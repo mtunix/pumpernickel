@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { AddFoodSheet, QuickAddForm } from './AddFoodSheet.tsx'
 import { api } from './api.ts'
@@ -205,7 +205,7 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
       <SheetContent
         side="bottom"
         className="mx-auto max-h-[92svh] max-w-xl overflow-y-auto pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl"
-        onOpenAutoFocus={(e) => e.preventDefault()} // no keyboard popping up over the form
+        onOpenAutoFocus={focusSheet} // no keyboard popping up over the form
       >
         <div className="border-b px-4 py-3 pr-12">
           <SheetTitle>Change entry</SheetTitle>

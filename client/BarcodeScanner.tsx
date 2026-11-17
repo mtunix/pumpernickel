@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, Flashlight, FlashlightOff, LoaderCircle, PackagePlus, RotateCw, ScanBarcode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import type { AddSheetActions } from './AddFoodSheet.tsx'
 import { codeOf, createDetector, lookupBarcode, twiceInARow, type Detector } from './barcode.ts'
 
@@ -149,7 +149,7 @@ export function BarcodeScanner(props: {
       <SheetContent
         side="bottom"
         className="mx-auto max-w-xl gap-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-[side=bottom]:h-svh sm:rounded-t-xl sm:data-[side=bottom]:h-[92svh]"
-        onOpenAutoFocus={(e) => e.preventDefault()} // no keyboard over the camera
+        onOpenAutoFocus={focusSheet} // no keyboard over the camera
       >
         <div className="border-b px-4 py-3 pr-12">
           <SheetTitle>Scan barcode</SheetTitle>

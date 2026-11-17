@@ -3,7 +3,7 @@ import { ChevronLeft, CircleAlert, PackagePlus, Zap } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { api } from './api.ts'
 import { AmountStep, defaultAmount, MealPicker, parseNumber } from './AmountStep.tsx'
 import { ComboStep, type ComboLog } from './ComboStep.tsx'
@@ -118,7 +118,7 @@ export function AddFoodSheet(props: {
       <SheetContent
         side="bottom"
         className="mx-auto max-w-xl gap-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-[side=bottom]:h-svh sm:rounded-t-xl sm:data-[side=bottom]:h-[92svh]"
-        onOpenAutoFocus={(e) => step.name !== 'search' && e.preventDefault()}
+        onOpenAutoFocus={(e) => step.name !== 'search' && focusSheet(e)}
       >
         <div className="flex items-center gap-1 border-b px-2 py-2 pr-12">
           {step.name !== 'search' && (

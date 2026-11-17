@@ -133,6 +133,12 @@ function SheetDescription({
   )
 }
 
+/** Focus the sheet itself instead of its first field: screen readers start in it, no keyboard pops up. */
+export function focusSheet(event: Event) {
+  event.preventDefault()
+  ;(event.currentTarget as HTMLElement | null)?.focus()
+}
+
 export {
   Sheet,
   SheetTrigger,
