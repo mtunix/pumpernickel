@@ -1,0 +1,257 @@
+import { existsSync, rmSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { itemFromRef, type FoodItem, type RefFood } from './item.ts'
+import { searchText } from './normalize.ts'
+
+// foods.db holds only reference data (BLS + OFF Germany). It is rebuilt by import.ts and can be deleted any time.
+export const schemaVersion = '1'
+
+const schema = `
+  CREATE TABLE ref_foods (
+    id INTEGER PRIMARY KEY,
+    source TEXT NOT NULL, -- 'bls' | 'off'
+    ref_id TEXT NOT NULL, -- BLS code or OFF barcode as given
+    name TEXT NOT NULL,
+    brand TEXT,
+    search_name TEXT NOT NULL, -- name and brand folded for search, see normalize.ts
+    barcode TEXT, -- OFF barcode without leading zeros, for lookups
+    unit TEXT NOT NULL, -- 'g' | 'ml': what the nutrients and portion amounts refer to
+    kcal REAL,
+    protein REAL,
+    carbs REAL,
+    sugar REAL,
+    fat REAL,
+    saturated_fat REAL,
+    fibre REAL,
+    salt REAL,
+    alcohol REAL, -- only for the kcal check
+    quantity TEXT,
+    package_amount REAL,
+    serving_name TEXT,
+    serving_amount REAL,
+    popularity INTEGER,
+    countries TEXT NOT NULL, -- JSON array of English country names
+    nutriscore TEXT
+  );
+  CREATE UNIQUE INDEX ref_foods_ref ON ref_foods (source, ref_id);
+  CREATE INDEX ref_foods_barcode ON ref_foods (barcode);
+  CREATE INDEX ref_foods_name ON ref_foods (source, search_name);
+  -- Trigram index: finds any part of a word ("brot" in "vollkornbrot").
+  CREATE VIRTUAL TABLE ref_foods_fts USING fts5(
+    search_name, content = 'ref_foods', content_rowid = 'id', tokenize = 'trigram remove_diacritics 1'
+  );
+  CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`
+
+const columns = [
+  'source',
+  'ref_id',
+  'name',
+  'brand',
+  'search_name',
+  'barcode',
+  'unit',
+  'kcal',
+  'protein',
+  'carbs',
+  'sugar',
+  'fat',
+  'saturated_fat',
+  'fibre',
+  'salt',
+  'alcohol',
+  'quantity',
+  'package_amount',
+  'serving_name',
+  'serving_amount',
+  'popularity',
+  'countries',
+  'nutriscore',
+].join(', ')
+
+export function barcodeKey(code: string) {
+  return code.replace(/^0+/, '')
+}
+
+/** Writes a new foods.db at path (replacing whatever is there). */
+export function createFoodsWriter(path: string) {
+  rmSync(path, { force: true })
+  const db = new DatabaseSync(path)
+  // A fresh file that is thrown away on failure: no journal needed.
+  db.exec('PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA cache_size = -32000')
+  db.exec(schema)
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO ref_foods (${columns}) VALUES (${columns.replace(/\w+/g, '?')})`,
+  )
+  let inTransaction = false
+
+  return {
+    /** Adds a food; false when the source already has one with this id. */
+    add(food: RefFood) {
+      if (!inTransaction) db.exec('BEGIN')
+      inTransaction = true
+      const n = food.nutrients
+      const { changes } = insert.run(
+        food.source,
+        food.refId,
+        food.name,
+        food.brand,
+        food.brand ? `${searchText(food.name)} ${searchText(food.brand)}` : searchText(food.name),
+        food.source === 'off' ? barcodeKey(food.refId) : null,
+        food.unit,
+        n.kcal,
+        n.protein,
+        n.carbs,
+        n.sugar,
+        n.fat,
+        n.saturatedFat,
+        n.fibre,
+        n.salt,
+        food.alcohol,
+        food.quantity,
+        food.packageAmount,
+        food.servingName,
+        food.servingAmount,
+        food.popularity,
+        JSON.stringify(food.countries),
+        food.nutriscore,
+      )
+      return changes > 0
+    },
+
+    /** Copies one source's foods from an existing foods.db (to re-import only the other source). */
+    copySource(oldPath: string, source: 'bls' | 'off') {
+      if (inTransaction) db.exec('COMMIT')
+      inTransaction = false
+      if (!existsSync(oldPath)) throw new Error(`No ${oldPath} to keep the ${source} data from`)
+      db.prepare('ATTACH DATABASE ? AS old').run(oldPath)
+      try {
+        const version = db.prepare("SELECT value FROM old.meta WHERE key = 'schema_version'").get()?.value
+        if (version !== schemaVersion) throw new Error(`${oldPath} has another layout; import ${source} again`)
+        db.prepare(`INSERT INTO ref_foods (${columns}) SELECT ${columns} FROM old.ref_foods WHERE source = ?`).run(source)
+        return Object.fromEntries(
+          db
+            .prepare("SELECT key, value FROM old.meta WHERE key LIKE ? || '_%'")
+            .all(source)
+            .map((row) => [row.key, row.value]),
+        ) as Record<string, string>
+      } finally {
+        db.exec('DETACH DATABASE old')
+      }
+    },
+
+    count(source: 'bls' | 'off') {
+      return Number(db.prepare('SELECT count(*) AS n FROM ref_foods WHERE source = ?').get(source)!.n)
+    },
+
+    /** Builds the search index, stores the meta data and closes the file. */
+    finish(meta: Record<string, string>) {
+      if (inTransaction) db.exec('COMMIT')
+      inTransaction = false
+      db.exec("INSERT INTO ref_foods_fts (ref_foods_fts) VALUES ('rebuild')")
+      db.exec("INSERT INTO ref_foods_fts (ref_foods_fts) VALUES ('optimize')")
+      const insertMeta = db.prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)')
+      for (const [key, value] of Object.entries({ ...meta, schema_version: schemaVersion })) insertMeta.run(key, value)
+      db.exec('ANALYZE')
+      db.close()
+    },
+
+    abort() {
+      if (db.isOpen) db.close()
+      rmSync(path, { force: true })
+    },
+  }
+}
+
+export function readMeta(db: DatabaseSync) {
+  const rows = db.prepare('SELECT key, value FROM meta').all()
+  return Object.fromEntries(rows.map((row) => [row.key, String(row.value)])) as Record<string, string>
+}
+
+type Row = Record<string, string | number | null>
+
+function rowToItem(row: Row): FoodItem {
+  const num = (key: string) => (row[key] === null ? null : Number(row[key]))
+  return itemFromRef({
+    source: row.source as RefFood['source'],
+    refId: String(row.ref_id),
+    name: String(row.name),
+    brand: row.brand as string | null,
+    unit: row.unit as RefFood['unit'],
+    nutrients: {
+      kcal: num('kcal'),
+      protein: num('protein'),
+      carbs: num('carbs'),
+      sugar: num('sugar'),
+      fat: num('fat'),
+      saturatedFat: num('saturated_fat'),
+      fibre: num('fibre'),
+      salt: num('salt'),
+    },
+    alcohol: num('alcohol'),
+    quantity: row.quantity as string | null,
+    packageAmount: num('package_amount'),
+    servingName: row.serving_name as string | null,
+    servingAmount: num('serving_amount'),
+    popularity: num('popularity'),
+    countries: JSON.parse(String(row.countries)),
+    nutriscore: row.nutriscore as string | null,
+  })
+}
+
+/** One food by its API id ("bls:<code>" or "off:<barcode>"). */
+export function findById(db: DatabaseSync, id: string) {
+  const [, source, refId] = id.match(/^(bls|off):(.+)$/) ?? []
+  if (!source) return null
+  const row = db.prepare(`SELECT ${columns} FROM ref_foods WHERE source = ? AND ref_id = ?`).get(source, refId)
+  return row ? rowToItem(row as Row) : null
+}
+
+export function findByBarcode(db: DatabaseSync, code: string) {
+  const row = db
+    .prepare(`SELECT ${columns} FROM ref_foods WHERE barcode = ? ORDER BY popularity DESC LIMIT 1`)
+    .get(barcodeKey(code))
+  return row ? rowToItem(row as Row) : null
+}
+
+/**
+ * Foods of one source matching all query words, best matches first. Per word 0 = a whole word,
+ * 2 = the start of a word, 4 = inside a word; plus 1 unless the name starts with the first word.
+ * Ties: OFF by popularity (scans); then shorter names first ("Apfel roh" before "Apfel getrocknet").
+ * Words of 3+ letters use the trigram index; shorter ones must start a word.
+ */
+export function searchFoods(db: DatabaseSync, words: string[], source: 'bls' | 'off', limit: number) {
+  if (!words.length) return []
+  const params: Record<string, string | number> = { source, limit, first: words[0] }
+  const scores = words.map((word, i) => {
+    params[`w${i}`] = word
+    return `CASE WHEN (' ' || f.search_name || ' ') LIKE ('% ' || $w${i} || ' %') THEN 0
+                 WHEN (' ' || f.search_name) LIKE ('% ' || $w${i} || '%') THEN 2 ELSE 4 END`
+  })
+  // Spaces removed, so "Hafer Flocken" starts with "haferflocken" too.
+  const score = `(CASE WHEN replace(f.search_name, ' ', '') LIKE ($first || '%') THEN 0 ELSE 1 END) + ${scores.join(' + ')}`
+  const long = words.filter((word) => word.length >= 3)
+  const shortFilters = words.flatMap((word, i) =>
+    word.length < 3 ? [`(' ' || f.search_name) LIKE ('% ' || $w${i} || '%')`] : [],
+  )
+  let from = 'ref_foods f'
+  const where = ['f.source = $source', ...shortFilters]
+  if (long.length) {
+    from = 'ref_foods_fts JOIN ref_foods f ON f.id = ref_foods_fts.rowid'
+    where.unshift('ref_foods_fts MATCH $match')
+    params.match = long.map((word) => `"${word}"`).join(' ')
+  } else if (source === 'off') {
+    // Only short words: OFF is too big to scan, so its names must start with the first word (uses the index).
+    where.push('f.search_name >= $first AND f.search_name < $firstEnd')
+    params.firstEnd = words[0].slice(0, -1) + String.fromCodePoint(words[0].codePointAt(words[0].length - 1)! + 1)
+  }
+  const rows = db
+    .prepare(
+      `SELECT ${columns.replace(/(\w+)/g, 'f.$1')}, ${score} AS score
+       FROM ${from} WHERE ${where.join(' AND ')}
+       ORDER BY score, coalesce(f.popularity, 0) DESC, length(f.name), f.name
+       LIMIT $limit`,
+    )
+    .all(params)
+  return rows.map((row) => rowToItem(row as Row))
+}

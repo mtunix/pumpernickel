@@ -17,6 +17,7 @@ services:
       - "127.0.0.1:3003:3000"
     environment:
       - DB_PATH=/data/training.db
+      - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by food-import (excluded from pi-backup)
     volumes:
       - ./data:/data # SQLite database (in pi-backup)
     healthcheck:
@@ -24,3 +25,19 @@ services:
       interval: 1m
       timeout: 10s
       retries: 3
+
+  # Rebuilds /data/foods.db from BLS 4.0 and Open Food Facts (Germany), see README "Food data".
+  # One-off: started monthly by deploy/training-food-import.timer via `docker compose run --rm food-import`.
+  food-import:
+    image: training:local # built by the training service
+    profiles: ["import"]
+    restart: "no"
+    labels:
+      - diun.enable=false
+    mem_limit: 512m
+    environment:
+      - FOODS_DB_PATH=/data/foods.db
+      - NODE_OPTIONS=--max-old-space-size=256
+    volumes:
+      - ./data:/data
+    command: ["node", "server/foods/import.ts"]
