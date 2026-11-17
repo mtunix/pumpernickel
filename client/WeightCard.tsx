@@ -1,0 +1,85 @@
+import { useState } from 'react'
+import { Scale, Trash2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { formatShortDay } from './dates.ts'
+import type { WeightInfo } from './nutrition-types.ts'
+
+const kg1 = (kg: number) => kg.toFixed(1)
+const signed = (value: number, digits: number) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value).toFixed(digits)}`
+
+/** Current (7-day) weight with the week's change, and the weigh-in of the shown date. */
+export function WeightCard(props: {
+  date: string
+  weight: WeightInfo | null
+  onSave: (kg: number) => Promise<boolean>
+  onDelete: () => Promise<boolean>
+}) {
+  const { weight } = props
+  const weighIn = weight?.weighIn ?? null
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold">Weight</h2>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {weight ? (
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <span className="text-2xl font-semibold tabular-nums">{kg1(weight.kg)} kg</span>
+            <span className="text-sm text-muted-foreground">
+              7-day average{weight.asOf !== props.date && ` until ${formatShortDay(weight.asOf)}`}
+            </span>
+            {weight.fewDataPoints && <Badge variant="secondary">few data points</Badge>}
+            {weight.changeKg !== null && weight.changePct !== null && (
+              <span className="w-full text-sm text-muted-foreground">
+                {signed(weight.changeKg, 1)} kg ({signed(weight.changePct, 1)} %) per week
+              </span>
+            )}
+          </div>
+        ) : (
+          <p className="text-muted-foreground">No weigh-ins yet.</p>
+        )}
+        {/* key: a new date or a saved weigh-in starts the field afresh */}
+        <WeighInForm key={`${props.date}-${weighIn}`} weighIn={weighIn} onSave={props.onSave} onDelete={props.onDelete} />
+      </CardContent>
+    </Card>
+  )
+}
+
+function WeighInForm(props: {
+  weighIn: number | null
+  onSave: (kg: number) => Promise<boolean>
+  onDelete: () => Promise<boolean>
+}) {
+  const [value, setValue] = useState(props.weighIn === null ? '' : String(props.weighIn))
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    props.onSave(Number(value.replace(',', '.')))
+  }
+
+  return (
+    <form className="flex gap-2" onSubmit={submit}>
+      <Input
+        aria-label="Weigh-in (kg)"
+        placeholder="Weigh-in (kg)"
+        inputMode="decimal"
+        className="flex-1"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        pattern="\d{2,3}([.,]\d{1,2})?"
+        required
+      />
+      <Button type="submit" variant="outline">
+        <Scale /> {props.weighIn === null ? 'Weigh in' : 'Update'}
+      </Button>
+      {props.weighIn !== null && (
+        <Button type="button" variant="ghost" size="icon" className="text-muted-foreground" aria-label="Delete weigh-in" onClick={props.onDelete}>
+          <Trash2 />
+        </Button>
+      )}
+    </form>
+  )
+}

@@ -81,3 +81,26 @@ test('offers the data as downloads', async () => {
   expect(await screen.findByRole('link', { name: 'All data (JSON)' })).toHaveAttribute('href', '/api/export.json')
   expect(screen.getByRole('link', { name: 'Logged sets (CSV)' })).toHaveAttribute('href', '/api/export.csv')
 })
+
+test('charts the weigh-ins with their 7-day average; a weigh-in can be deleted', async () => {
+  const api = await seed()
+  await api.put('/api/weights/2026-11-02').send({ kg: 81 })
+  await api.put('/api/weights/2026-11-05').send({ kg: 80 })
+  render(<HistoryPage today="2026-11-06" />)
+
+  expect(await screen.findByRole('img', { name: 'Weight (kg)' })).toBeInTheDocument()
+  const table = screen.getByRole('table', { name: 'Weigh-ins' })
+  const rows = within(table).getAllByRole('row')
+  expect(rows[1]).toHaveTextContent('Thu 5 Nov80.0 kg80.5 kg')
+  expect(rows[2]).toHaveTextContent('Mon 2 Nov81.0 kg81.0 kg')
+
+  await userEvent.click(within(table).getByRole('button', { name: 'Delete weigh-in of Mon 2 Nov' }))
+  await vi.waitFor(() => expect(within(screen.getByRole('table', { name: 'Weigh-ins' })).getAllByRole('row')).toHaveLength(2))
+  expect((await api.get('/api/weights?from=2026-11-01&to=2026-11-06')).body.weighIns).toEqual([{ date: '2026-11-05', kg: 80 }])
+})
+
+test('says when there are no weigh-ins yet', async () => {
+  await seed()
+  render(<HistoryPage today="2026-11-06" />)
+  expect(await screen.findByText('No weigh-ins yet. Weigh in on Today.')).toBeInTheDocument()
+})

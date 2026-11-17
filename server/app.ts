@@ -1,6 +1,9 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import { registerActivityRoutes } from './activities/activities.ts'
+import { registerBodyRoutes } from './body.ts'
 import { addDays, weekdayOf, weekOf } from './dates.ts'
+import { registerEnergyRoutes } from './energy-api.ts'
 
 /** Lower end of planned sets like "5–6"; mirrors setRange in client/sets.ts. */
 function minSets(sets: string) {
@@ -332,6 +335,10 @@ export function createApp(db: DatabaseSync) {
       .type('text/csv')
       .send(lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n')
   })
+
+  registerBodyRoutes(app, db)
+  registerActivityRoutes(app, db)
+  registerEnergyRoutes(app, db)
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {

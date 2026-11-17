@@ -1,0 +1,203 @@
+// Profile & goal settings and weigh-ins: GET/PUT /api/profile, /api/weights, /api/weight/:date.
+import type { Express } from 'express'
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import { addDays } from './dates.ts'
+
+export const bodySchema = `
+  -- Profile and goal settings. A row applies from valid_from until the next one, so a past day is
+  -- always judged by the settings it had. Amounts: rate_pct is % body weight per week, fixed_kcal kcal
+  -- per day; goal says whether they are lost or gained.
+  CREATE TABLE IF NOT EXISTS profile (
+    valid_from TEXT PRIMARY KEY, -- YYYY-MM-DD
+    sex TEXT NOT NULL CHECK (sex IN ('male', 'female')),
+    birth_date TEXT NOT NULL,
+    height_cm REAL NOT NULL CHECK (height_cm BETWEEN 100 AND 250),
+    pal REAL NOT NULL CHECK (pal BETWEEN 1 AND 2.5), -- activity level of a day without training
+    goal TEXT NOT NULL CHECK (goal IN ('cut', 'maintain', 'gain')),
+    goal_mode TEXT NOT NULL CHECK (goal_mode IN ('rate', 'kcal')),
+    rate_pct REAL NOT NULL CHECK (rate_pct BETWEEN 0 AND 2),
+    fixed_kcal REAL NOT NULL CHECK (fixed_kcal BETWEEN 0 AND 1500),
+    macro_mode TEXT NOT NULL CHECK (macro_mode IN ('perKg', 'ratio')),
+    protein_per_kg REAL NOT NULL CHECK (protein_per_kg >= 0),
+    fat_per_kg REAL NOT NULL CHECK (fat_per_kg >= 0),
+    protein_pct REAL NOT NULL,
+    carbs_pct REAL NOT NULL,
+    fat_pct REAL NOT NULL,
+    activity_share REAL NOT NULL CHECK (activity_share BETWEEN 0 AND 1),
+    fibre_min_g REAL NOT NULL,
+    salt_max_g REAL NOT NULL,
+    sugar_max_pct REAL NOT NULL,
+    saturated_fat_max_pct REAL NOT NULL,
+    tdee_mode TEXT NOT NULL CHECK (tdee_mode IN ('formula', 'adaptive')),
+    adaptive_base_kcal REAL, -- accepted adaptive TDEE estimate, used while tdee_mode = 'adaptive'
+    CHECK (abs(protein_pct + carbs_pct + fat_pct - 100) < 0.01)
+  );
+  -- One weigh-in per date; entering again replaces it.
+  CREATE TABLE IF NOT EXISTS weights (
+    date TEXT PRIMARY KEY, -- YYYY-MM-DD
+    kg REAL NOT NULL CHECK (kg BETWEEN 20 AND 400)
+  );
+`
+
+export const profileDefaults = {
+  pal: 1.4,
+  goal: 'cut',
+  goalMode: 'rate',
+  ratePct: 0.5,
+  fixedKcal: 500,
+  macroMode: 'perKg',
+  proteinPerKg: 2.0,
+  fatPerKg: 0.8,
+  proteinPct: 30,
+  carbsPct: 40,
+  fatPct: 30,
+  activityShare: 0.5,
+  fibreMinG: 30,
+  saltMaxG: 6,
+  sugarMaxPct: 10,
+  saturatedFatMaxPct: 10,
+  tdeeMode: 'formula',
+  adaptiveBaseKcal: null,
+}
+
+export type Profile = {
+  validFrom: string
+  sex: 'male' | 'female'
+  birthDate: string
+  heightCm: number
+  pal: number
+  goal: 'cut' | 'maintain' | 'gain'
+  goalMode: 'rate' | 'kcal'
+  ratePct: number
+  fixedKcal: number
+  macroMode: 'perKg' | 'ratio'
+  proteinPerKg: number
+  fatPerKg: number
+  proteinPct: number
+  carbsPct: number
+  fatPct: number
+  activityShare: number
+  fibreMinG: number
+  saltMaxG: number
+  sugarMaxPct: number
+  saturatedFatMaxPct: number
+  tdeeMode: 'formula' | 'adaptive'
+  adaptiveBaseKcal: number | null
+}
+
+const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
+const fields = Object.keys({ validFrom: 0, sex: 0, birthDate: 0, heightCm: 0, ...profileDefaults })
+const numberFields = fields.filter((field) => typeof profileDefaults[field as keyof typeof profileDefaults] === 'number')
+const profileColumns = fields.map((field) => `${snake(field)} AS ${field}`).join(', ')
+const isDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+
+/** The settings in force on date: the latest version from then or before, else the first one. */
+export function profileOn(db: DatabaseSync, date: string) {
+  const row =
+    db.prepare(`SELECT ${profileColumns} FROM profile WHERE valid_from <= ? ORDER BY valid_from DESC LIMIT 1`).get(date) ??
+    db.prepare(`SELECT ${profileColumns} FROM profile ORDER BY valid_from LIMIT 1`).get()
+  return row as Profile | undefined
+}
+
+export type WeightInfo = {
+  kg: number // mean of the weigh-ins asOf−6..asOf
+  asOf: string // the asked date, or the last date with weigh-ins before it when its window is empty
+  count: number // weigh-ins in the window
+  fewDataPoints: boolean // fewer than 3
+  weighIn: number | null // the weigh-in on the asked date itself
+  changeKg: number | null // this 7-day average minus the one 7 days earlier
+  changePct: number | null // the same in % of body weight (per week)
+}
+
+function windowAverage(db: DatabaseSync, date: string) {
+  const row = db
+    .prepare('SELECT avg(kg) AS kg, count(*) AS count FROM weights WHERE date BETWEEN ? AND ?')
+    .get(addDays(date, -6), date) as { kg: number | null; count: number }
+  return row.count ? { kg: row.kg!, count: row.count } : undefined
+}
+
+/** Current weight on date: the 7-day average, falling back to the last known one. Undefined before the first weigh-in. */
+export function weightOn(db: DatabaseSync, date: string): WeightInfo | undefined {
+  let asOf = date
+  let average = windowAverage(db, date)
+  if (!average) {
+    const last = db.prepare('SELECT max(date) AS date FROM weights WHERE date < ?').get(date)?.date as string | null
+    if (!last) return undefined
+    asOf = last
+    average = windowAverage(db, last)!
+  }
+  const before = windowAverage(db, addDays(asOf, -7))
+  const changeKg = before ? average.kg - before.kg : null
+  return {
+    kg: average.kg,
+    asOf,
+    count: average.count,
+    fewDataPoints: average.count < 3,
+    weighIn: (db.prepare('SELECT kg FROM weights WHERE date = ?').get(date)?.kg as number | undefined) ?? null,
+    changeKg,
+    changePct: before && changeKg !== null ? (changeKg / before.kg) * 100 : null,
+  }
+}
+
+export function registerBodyRoutes(app: Express, db: DatabaseSync) {
+  app.get('/api/profile/defaults', (_req, res) => {
+    res.json(profileDefaults)
+  })
+
+  // The profile in force on ?date (default: the latest one), or null before it was filled in.
+  app.get('/api/profile', (req, res) => {
+    res.json(profileOn(db, String(req.query.date ?? '9999-12-31')) ?? null)
+  })
+
+  app.get('/api/profile/versions', (_req, res) => {
+    res.json(db.prepare(`SELECT ${profileColumns} FROM profile ORDER BY valid_from`).all())
+  })
+
+  // Saves all settings as the version starting on validFrom (replacing one that starts that day). Omitted settings take the defaults.
+  app.put('/api/profile', (req, res) => {
+    const profile = { ...profileDefaults, ...req.body }
+    const invalid = numberFields.find((field) => typeof profile[field] !== 'number' || !Number.isFinite(profile[field]))
+    if (invalid) return res.status(400).json({ error: `${invalid} must be a number.` })
+    if (!isDate(profile.validFrom) || !isDate(profile.birthDate))
+      return res.status(400).json({ error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' })
+    if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
+      return res.status(400).json({ error: 'adaptiveBaseKcal must be a number or null.' })
+    db.prepare(
+      `INSERT OR REPLACE INTO profile (${fields.map(snake).join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`,
+    ).run(...fields.map((field) => profile[field] as SQLInputValue))
+    res.json(profileOn(db, profile.validFrom))
+  })
+
+  // Weigh-ins from..to and the 7-day average on each of those dates that has weigh-ins in its window.
+  app.get('/api/weights', (req, res) => {
+    const to = String(req.query.to)
+    const from = String(req.query.from)
+    const weighIns = db
+      .prepare('SELECT date, kg FROM weights WHERE date BETWEEN ? AND ? ORDER BY date')
+      .all(addDays(from, -6), to) as { date: string; kg: number }[]
+    const averages = []
+    for (let date = from; date <= to; date = addDays(date, 1)) {
+      const window = weighIns.filter((w) => w.date > addDays(date, -7) && w.date <= date)
+      if (window.length) averages.push({ date, kg: window.reduce((sum, w) => sum + w.kg, 0) / window.length })
+    }
+    res.json({ weighIns: weighIns.filter((w) => w.date >= from), averages })
+  })
+
+  app.put('/api/weights/:date', (req, res) => {
+    const { date } = req.params
+    const { kg } = req.body
+    if (!isDate(date) || typeof kg !== 'number') return res.status(400).json({ error: 'Enter the weight in kg.' })
+    db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg').run(date, kg)
+    res.json({ date, kg })
+  })
+
+  app.delete('/api/weights/:date', (req, res) => {
+    db.prepare('DELETE FROM weights WHERE date = ?').run(req.params.date)
+    res.status(204).end()
+  })
+
+  // The current (7-day) weight on :date, or null before the first weigh-in.
+  app.get('/api/weight/:date', (req, res) => {
+    res.json(weightOn(db, req.params.date) ?? null)
+  })
+}

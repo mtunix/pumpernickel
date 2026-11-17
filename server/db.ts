@@ -1,4 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
+import { activitySchema, setExerciseActivityDefaults } from './activities/activities.ts'
+import { bodySchema } from './body.ts'
 
 const schema = `
   CREATE TABLE IF NOT EXISTS muscle_groups (
@@ -58,15 +60,22 @@ const schema = `
 const addedColumns = [
   ['exercises', 'measure', "TEXT NOT NULL DEFAULT 'reps' CHECK (measure IN ('reps', 'seconds'))"],
   ['exercises', 'archived', 'INTEGER NOT NULL DEFAULT 0'],
+  ['exercises', 'activity_code', "TEXT DEFAULT '02054'"], // Compendium code its sets count as; NULL = not counted
+  ['exercises', 'minutes_per_set', 'REAL NOT NULL DEFAULT 3 CHECK (minutes_per_set >= 0)'], // incl. rest
 ]
 
 export function openDatabase(path: string) {
   const db = new DatabaseSync(path)
   db.exec('PRAGMA foreign_keys = ON')
   db.exec(schema)
+  for (const moduleSchema of [bodySchema, activitySchema]) db.exec(moduleSchema)
+  const added = []
   for (const [table, column, definition] of addedColumns) {
     const exists = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)
-    if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+    if (exists) continue
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+    added.push(`${table}.${column}`)
   }
+  if (added.includes('exercises.activity_code')) setExerciseActivityDefaults(db) // once, for the existing exercises
   return db
 }

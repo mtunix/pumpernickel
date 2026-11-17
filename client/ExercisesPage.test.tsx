@@ -197,3 +197,27 @@ test('puts the old name back when a rename is refused', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('This name is already taken.')
   expect(within(dips).getByRole('textbox', { name: 'Exercise name' })).toHaveValue('Dips')
 })
+
+test('sets the activity a done set counts as and its minutes', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const dips = await screen.findByRole('group', { name: 'Dips' })
+
+  const activity = await within(dips).findByRole('combobox', { name: 'Counts as activity' })
+  expect(activity).toHaveValue('02054') // resistance training by default
+  expect(within(dips).getByRole('textbox', { name: 'Minutes per set' })).toHaveValue('3')
+
+  await userEvent.selectOptions(activity, '02022')
+  const minutes = within(dips).getByRole('textbox', { name: 'Minutes per set' })
+  await userEvent.clear(minutes)
+  await userEvent.type(minutes, '2,5')
+  await userEvent.tab()
+
+  await vi.waitFor(async () =>
+    expect((await api.get('/api/training-activities')).body[1]).toEqual({ exerciseId: 2, activityCode: '02022', minutesPerSet: 2.5 }),
+  )
+
+  await userEvent.selectOptions(activity, '')
+  expect(within(dips).queryByRole('textbox', { name: 'Minutes per set' })).not.toBeInTheDocument()
+  await vi.waitFor(async () => expect((await api.get('/api/training-activities')).body[1].activityCode).toBeNull())
+})

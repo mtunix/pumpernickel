@@ -1,0 +1,123 @@
+import { render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { startTestApi } from './test-api.ts'
+import { TodayOverview } from './TodayOverview.tsx'
+
+/** Profile and 80 kg all week: target 2,010 kcal on 10 Nov without activities (see server/energy-api.test.ts). */
+async function seed() {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  for (let day = 3; day <= 9; day++) await api.put(`/api/weights/2026-11-0${day}`).send({ kg: 80 })
+  return api
+}
+
+function renderToday(props: { onOpenProfile?: () => void } = {}) {
+  render(<TodayOverview today="2026-11-10" onOpenProfile={props.onOpenProfile ?? (() => {})} onOpenTraining={() => {}} />)
+}
+
+test('asks for the profile before showing numbers', async () => {
+  startTestApi()
+  const onOpenProfile = vi.fn()
+  renderToday({ onOpenProfile })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Set up profile' }))
+  expect(onOpenProfile).toHaveBeenCalled()
+  expect(screen.queryByText('kcal left today')).not.toBeInTheDocument()
+  expect(screen.getByText('No weigh-ins yet.')).toBeInTheDocument()
+})
+
+test("shows kcal left, target, macros, nutrient limits, the week and the current weight", async () => {
+  await seed()
+  renderToday()
+
+  expect(await screen.findByText('kcal left today')).toBeInTheDocument()
+  expect(screen.getByText('2,010', { selector: 'p' })).toBeInTheDocument()
+  expect(screen.getByText('BMR 1,750 × 1.4 = 2,450 − 440 deficit')).toBeInTheDocument()
+  expect(screen.getByLabelText('This week')).toHaveTextContent('14,070 kcal left this week · 0 of 14,070')
+  expect(screen.getByText('0 / 160 g')).toBeInTheDocument() // protein 2 g/kg
+  expect(screen.getByText('0 / 64 g')).toBeInTheDocument() // fat 0.8 g/kg
+  const nutrients = screen.getByLabelText('Nutrients')
+  expect(nutrients).toHaveTextContent('Fibre0 / ≥ 30 g')
+  expect(nutrients).toHaveTextContent('Salt0 / ≤ 6 g')
+  expect(nutrients).toHaveTextContent('Sugar0 / ≤ 50 g')
+  expect(screen.getByText('80.0 kg')).toBeInTheDocument()
+  expect(screen.getByText('7-day average')).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Meals' })).toBeInTheDocument()
+})
+
+test('a quick weigh-in is saved, can be changed and deleted', async () => {
+  const api = await seed()
+  renderToday()
+
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' }), '73')
+  await userEvent.click(screen.getByRole('button', { name: 'Weigh in' }))
+  expect(await screen.findByText('79.0 kg')).toBeInTheDocument() // (6 × 80 + 73) / 7 days 4–10 Nov
+  expect((await api.get('/api/weight/2026-11-10')).body.weighIn).toBe(73)
+
+  const field = screen.getByRole('textbox', { name: 'Weigh-in (kg)' })
+  expect(field).toHaveValue('73')
+  await userEvent.clear(field)
+  await userEvent.type(field, '80,0')
+  await userEvent.click(screen.getByRole('button', { name: 'Update' }))
+  expect(await screen.findByText('80.0 kg')).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Delete weigh-in' }))
+  expect(await screen.findByRole('button', { name: 'Weigh in' })).toBeInTheDocument()
+  expect((await api.get('/api/weight/2026-11-10')).body.weighIn).toBeNull()
+})
+
+test('lists the activities from training; their minutes can be corrected and reset', async () => {
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'Bench press', groupIds: [] })
+  await api.put('/api/days/2026-11-10/exercises/1').send({ setsDone: 4 })
+  renderToday()
+
+  const training = await screen.findByRole('region', { name: 'From training' })
+  const minutes = within(training).getByRole('textbox', { name: /^Minutes of Resistance/ })
+  expect(minutes).toHaveValue('12')
+  expect(within(training).getByText('Bench press')).toBeInTheDocument()
+  expect(within(training).getByText('40 kcal')).toBeInTheDocument()
+  expect(screen.getByText('+20')).toBeInTheDocument() // 50 % credited
+
+  await userEvent.clear(minutes)
+  await userEvent.type(minutes, '30{Enter}')
+  expect(await within(training).findByText('100 kcal')).toBeInTheDocument()
+  expect(within(training).getByText(/from sets: 12 min/)).toBeInTheDocument()
+
+  await userEvent.click(within(training).getByRole('button', { name: /^Reset minutes/ }))
+  expect(await within(training).findByText('40 kcal')).toBeInTheDocument()
+  expect(within(screen.getByRole('region', { name: 'From training' })).getByRole('textbox', { name: /^Minutes of/ })).toHaveValue('12')
+})
+
+test('adds an activity from the Compendium and deletes it', async () => {
+  await seed()
+  renderToday()
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add activity' }))
+  // The curated list shows before anything is typed.
+  expect(await screen.findByRole('button', { name: /Rock climbing, free boulder/ })).toBeInTheDocument()
+  await userEvent.type(screen.getByRole('textbox', { name: 'Search activities' }), 'yoga power')
+  await userEvent.click(await screen.findByRole('button', { name: /^Yoga, Power/ }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Minutes' }), '45')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Note' }), 'morning')
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+
+  const added = await screen.findByRole('list', { name: 'Added activities' })
+  expect(added).toHaveTextContent('Yoga, Power45 min · 180 kcal · morning') // (4 − 1) × 80 × 0.75
+  expect(screen.getByText('2,100', { selector: 'p' })).toBeInTheDocument() // 2,010 + 90
+
+  await userEvent.click(within(added).getByRole('button', { name: 'Delete Yoga, Power' }))
+  expect(await screen.findByText('No activities.')).toBeInTheDocument()
+})
+
+test('switches days', async () => {
+  await seed()
+  renderToday()
+  await screen.findByText('kcal left today')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  expect(screen.getByRole('heading', { name: 'Monday 9 November' })).toBeInTheDocument()
+  expect(await screen.findByText('80.0 kg')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Today' }))
+  expect(screen.getByRole('heading', { name: 'Tuesday 10 November' })).toBeInTheDocument()
+})

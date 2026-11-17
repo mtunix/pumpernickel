@@ -1,0 +1,216 @@
+import { rmSync } from 'node:fs'
+import { DatabaseSync } from 'node:sqlite'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import request from 'supertest'
+import { createApp } from '../app.ts'
+import { openDatabase } from '../db.ts'
+import { compendium, searchCompendium } from './activities.ts'
+import { curatedCodes } from './curated.ts'
+
+function newApp() {
+  return createApp(openDatabase(':memory:'))
+}
+
+describe('Compendium', () => {
+  test('holds the 2024 Adult Compendium with unique codes', () => {
+    expect(compendium).toHaveLength(1111)
+    expect(new Set(compendium.map((a) => a.code)).size).toBe(1111)
+    expect(compendium.find((a) => a.code === '15534')).toEqual({
+      code: '15534',
+      met: 8.8,
+      heading: 'Sports',
+      description: 'Rock climbing, free boulder',
+    })
+  })
+
+  test('every curated code is in it', () => {
+    const codes = new Set(compendium.map((a) => a.code))
+    expect(curatedCodes.filter((code) => !codes.has(code))).toEqual([])
+    expect(new Set(curatedCodes).size).toBe(curatedCodes.length)
+  })
+
+  test('search matches all words, curated activities first', () => {
+    const found = searchCompendium('walking brisk')
+    expect(found[0]).toMatchObject({ code: '17200', curated: true })
+    expect(found.every((a) => /walking/i.test(a.description + a.heading) && /brisk/i.test(a.description))).toBe(true)
+    expect(searchCompendium('boulder').map((a) => a.code)).toEqual(['15534'])
+  })
+
+  test('without a query the curated list comes back', async () => {
+    const { body } = await request(newApp()).get('/api/activities/search').expect(200)
+    expect(body.map((a: { code: string }) => a.code)).toEqual(curatedCodes)
+    const found = await request(newApp()).get('/api/activities/search?q=yoga%20power').expect(200)
+    expect(found.body).toEqual([
+      { code: '02160', met: 4, heading: 'Conditioning Exercise', description: 'Yoga, Power', curated: true },
+    ])
+  })
+})
+
+describe('manual activities', () => {
+  test('store minutes and a kcal snapshot from the current weight', async () => {
+    const app = newApp()
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
+    const { body } = await request(app)
+      .post('/api/days/2026-11-10/activities')
+      .send({ code: '17200', minutes: 45, note: 'to work' })
+      .expect(201)
+    expect(body).toEqual({ id: 1, date: '2026-11-10', code: '17200', minutes: 45, kcal: expect.closeTo(3.8 * 80 * 0.75), note: 'to work' })
+
+    // A later weigh-in does not change the snapshot.
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 70 })
+    const day = await request(app).get('/api/days/2026-11-10/activities').expect(200)
+    expect(day.body).toEqual([
+      {
+        source: 'manual',
+        id: 1,
+        code: '17200',
+        description: 'Walking, 3.5 to 3.9 mph, level, brisk, firm surface, walking for exercise',
+        met: 4.8,
+        minutes: 45,
+        kcal: expect.closeTo(228),
+        note: 'to work',
+        setMinutes: null,
+        overridden: false,
+      },
+    ])
+  })
+
+  test('can be deleted', async () => {
+    const app = newApp()
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
+    await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 })
+    await request(app).delete('/api/activities/1').expect(204)
+    await request(app).get('/api/days/2026-11-10/activities').expect(200, [])
+  })
+
+  test('need a known code, minutes and a weight', async () => {
+    const app = newApp()
+    await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 }).expect(400)
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
+    await request(app).post('/api/days/2026-11-10/activities').send({ code: '99999', minutes: 30 }).expect(400)
+    await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 0 }).expect(400)
+    await request(app).get('/api/days/2026-11-10/activities').expect(200, [])
+  })
+})
+
+describe('from training', () => {
+  async function seed() {
+    const app = newApp()
+    await request(app).post('/api/exercises').send({ name: 'Bench press', groupIds: [] }) // 1
+    await request(app).post('/api/exercises').send({ name: 'Rows', groupIds: [] }) // 2
+    await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] }) // 3
+    await request(app).put('/api/training-activities/3').send({ activityCode: '15534', minutesPerSet: 90 })
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
+    return app
+  }
+
+  test('new exercises count as resistance training, 3 minutes per set', async () => {
+    const app = await seed()
+    const { body } = await request(app).get('/api/training-activities').expect(200)
+    expect(body).toEqual([
+      { exerciseId: 1, activityCode: '02054', minutesPerSet: 3 },
+      { exerciseId: 2, activityCode: '02054', minutesPerSet: 3 },
+      { exerciseId: 3, activityCode: '15534', minutesPerSet: 90 },
+    ])
+  })
+
+  test('done sets give minutes and kcal per activity', async () => {
+    const app = await seed()
+    await request(app).put('/api/days/2026-11-10/exercises/1').send({ setsDone: 4 })
+    await request(app).put('/api/days/2026-11-10/exercises/2').send({ setsDone: 3 })
+    await request(app).put('/api/days/2026-11-10/exercises/3').send({ setsDone: 1 })
+
+    const { body } = await request(app).get('/api/days/2026-11-10/activities').expect(200)
+    expect(body).toEqual([
+      {
+        source: 'training',
+        id: null,
+        code: '02054',
+        description: 'Resistance (weight) training, multiple exercises, 8-15 reps at varied resistance',
+        met: 3.5,
+        minutes: 21,
+        kcal: expect.closeTo(2.5 * 80 * (21 / 60)),
+        note: 'Bench press, Rows',
+        setMinutes: 21,
+        overridden: false,
+      },
+      expect.objectContaining({ code: '15534', minutes: 90, kcal: expect.closeTo(7.8 * 80 * 1.5), note: 'Bouldering' }),
+    ])
+  })
+
+  test('not done, skipped and uncounted exercises count nothing', async () => {
+    const app = await seed()
+    await request(app).put('/api/days/2026-11-10/exercises/1').send({ setsDone: 0 })
+    await request(app).put('/api/days/2026-11-10/exercises/2').send({ setsDone: 3 })
+    await request(app).put('/api/days/2026-11-10/exercises/2/skip').send({})
+    await request(app).put('/api/days/2026-11-10/exercises/3').send({ setsDone: 1 })
+    await request(app).put('/api/training-activities/3').send({ activityCode: null, minutesPerSet: 90 })
+    await request(app).get('/api/days/2026-11-10/activities').expect(200, [])
+  })
+
+  test('minutes can be overridden for a date and reset', async () => {
+    const app = await seed()
+    await request(app).put('/api/days/2026-11-10/exercises/3').send({ setsDone: 1 })
+    await request(app).put('/api/days/2026-11-10/training-minutes/15534').send({ minutes: 120 }).expect(204)
+
+    let { body } = await request(app).get('/api/days/2026-11-10/activities')
+    expect(body[0]).toMatchObject({ code: '15534', minutes: 120, setMinutes: 90, overridden: true, kcal: expect.closeTo(1248) })
+    // The override stays when sets change, and belongs to that date only.
+    await request(app).put('/api/days/2026-11-10/exercises/3').send({ setsDone: 2 })
+    expect((await request(app).get('/api/days/2026-11-10/activities')).body[0]).toMatchObject({ minutes: 120, setMinutes: 180 })
+    await request(app).put('/api/days/2026-11-11/exercises/3').send({ setsDone: 1 })
+    expect((await request(app).get('/api/days/2026-11-11/activities')).body[0]).toMatchObject({ minutes: 90, overridden: false })
+
+    await request(app).delete('/api/days/2026-11-10/training-minutes/15534').expect(204)
+    ;({ body } = await request(app).get('/api/days/2026-11-10/activities'))
+    expect(body[0]).toMatchObject({ minutes: 180, overridden: false })
+  })
+
+  test('kcal are left out before the first weigh-in', async () => {
+    const app = newApp()
+    await request(app).post('/api/exercises').send({ name: 'Bench press', groupIds: [] })
+    await request(app).put('/api/days/2026-11-10/exercises/1').send({ setsDone: 2 })
+    expect((await request(app).get('/api/days/2026-11-10/activities')).body[0]).toMatchObject({ minutes: 6, kcal: null })
+  })
+
+  test('refuses unknown codes and negative minutes', async () => {
+    const app = await seed()
+    await request(app).put('/api/training-activities/1').send({ activityCode: '00000', minutesPerSet: 3 }).expect(400)
+    await request(app).put('/api/training-activities/1').send({ activityCode: '02054', minutesPerSet: -1 }).expect(400)
+    await request(app).put('/api/days/2026-11-10/training-minutes/02054').send({ minutes: 'long' }).expect(400)
+  })
+
+  test('existing exercises get sensible defaults once when the columns are added', async () => {
+    const path = join(tmpdir(), `training-activity-migration-${process.pid}.db`)
+    rmSync(path, { force: true })
+    const old = new DatabaseSync(path)
+    old.exec(`
+      CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,
+        measure TEXT NOT NULL DEFAULT 'reps', archived INTEGER NOT NULL DEFAULT 0);
+      INSERT INTO exercises (name, measure) VALUES ('Push-ups', 'reps'), ('Bouldering', 'reps'), ('Light hangs', 'seconds'),
+        ('Max hangs', 'seconds'), ('Hollow hold', 'seconds');
+    `)
+    old.close()
+
+    const app = createApp(openDatabase(path))
+    const expected = [
+      { exerciseId: 1, activityCode: '02054', minutesPerSet: 3 },
+      { exerciseId: 2, activityCode: '15537', minutesPerSet: 90 },
+      { exerciseId: 3, activityCode: '02024', minutesPerSet: 10 },
+      { exerciseId: 4, activityCode: '02022', minutesPerSet: 3.5 },
+      { exerciseId: 5, activityCode: '02024', minutesPerSet: 2 },
+    ]
+    await request(app).get('/api/training-activities').expect(200, expected)
+
+    // Opening again keeps what was changed since.
+    await request(app).put('/api/training-activities/1').send({ activityCode: '02050', minutesPerSet: 4 })
+    const reopened = createApp(openDatabase(path))
+    expect((await request(reopened).get('/api/training-activities')).body[0]).toEqual({
+      exerciseId: 1,
+      activityCode: '02050',
+      minutesPerSet: 4,
+    })
+    rmSync(path)
+  })
+})

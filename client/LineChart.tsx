@@ -2,12 +2,16 @@ import { useState } from 'react'
 import { formatShortDay } from './dates.ts'
 
 // Single-series line chart in SVG: 2px line, 8px dots with a surface ring, hairline grid,
-// and a crosshair tooltip that snaps to the nearest session. The session table is its table view.
+// and a crosshair tooltip that snaps to the nearest date. The session table is its table view.
+// With `line`, the points become loose dots (e.g. daily weigh-ins) and `line` is drawn as the line
+// (e.g. their 7-day average), with a small legend. `fromZero={false}` fits the y axis to the values.
 
 const width = 340
 const height = 170
-const margin = { top: 12, right: 14, bottom: 22, left: 30 }
+const margin = { top: 12, right: 14, bottom: 22, left: 34 }
 const day = 24 * 60 * 60 * 1000
+
+type Point = { date: string; value: number }
 
 /** Round tick step: 1, 2, 2.5 or 5 times a power of ten. */
 function niceStep(rough: number) {
@@ -15,36 +19,61 @@ function niceStep(rough: number) {
   return [1, 2, 2.5, 5, 10].map((factor) => factor * power).find((step) => step >= rough) ?? rough
 }
 
-export function LineChart(props: { label: string; unit: string; points: { date: string; value: number }[] }) {
-  const [hovered, setHovered] = useState<number>()
-  const times = props.points.map((point) => Date.parse(point.date))
-  const firstTime = Math.min(...times)
-  const span = Math.max(Math.max(...times) - firstTime, day)
-  const step = niceStep(Math.max(...props.points.map((point) => point.value), 1) / 3)
-  const ticks = [0, step, step * 2, step * 3]
-  const top = ticks[3]
+/** Ticks from 0, or from just below the values when fromZero is off: 4, or 5 when the values need it. */
+function ticksFor(values: number[], fromZero: boolean) {
+  const low = fromZero ? 0 : Math.min(...values)
+  const high = Math.max(...values)
+  const step = niceStep(Math.max(high - low, 1) / 3)
+  const first = Math.floor(low / step) * step
+  const ticks = [first, first + step, first + step * 2, first + step * 3]
+  if (ticks[3] < high) ticks.push(first + step * 4)
+  return ticks
+}
+
+const tickLabel = (tick: number) => String(Math.round(tick * 100) / 100)
+
+export function LineChart(props: { label: string; unit: string; points: Point[]; line?: Point[]; fromZero?: boolean; legend?: [string, string] }) {
+  const [hovered, setHovered] = useState<string>()
+  const line = props.line ?? props.points
+  const dots = props.points
+  const dates = [...new Set([...dots, ...line].map((point) => point.date))].sort()
+  const firstTime = Date.parse(dates[0])
+  const span = Math.max(Date.parse(dates[dates.length - 1]) - firstTime, day)
+  const ticks = ticksFor([...dots, ...line].map((point) => point.value), props.fromZero ?? true)
+  const bottom = ticks[0]
+  const top = ticks[ticks.length - 1]
 
   const plotWidth = width - margin.left - margin.right
   const plotHeight = height - margin.top - margin.bottom
-  const x = (time: number) =>
-    props.points.length === 1 ? margin.left + plotWidth / 2 : margin.left + ((time - firstTime) / span) * plotWidth
-  const y = (value: number) => margin.top + plotHeight - (value / top) * plotHeight
-  const xs = times.map(x)
+  const x = (date: string) =>
+    dates.length === 1 ? margin.left + plotWidth / 2 : margin.left + ((Date.parse(date) - firstTime) / span) * plotWidth
+  const y = (value: number) => margin.top + plotHeight - ((value - bottom) / (top - bottom)) * plotHeight
 
   function nearest(event: React.PointerEvent<SVGSVGElement>) {
     const box = event.currentTarget.getBoundingClientRect()
     const pointerX = ((event.clientX - box.left) / box.width) * width
-    let best = 0
-    xs.forEach((pointX, i) => {
-      if (Math.abs(pointX - pointerX) < Math.abs(xs[best] - pointerX)) best = i
-    })
+    let best = dates[0]
+    for (const date of dates) if (Math.abs(x(date) - pointerX) < Math.abs(x(best) - pointerX)) best = date
     setHovered(best)
   }
 
-  const hoveredPoint = hovered === undefined ? undefined : props.points[hovered]
+  const separate = props.line !== undefined
+  const hoveredDot = dots.find((point) => point.date === hovered)
+  const hoveredLine = separate ? line.find((point) => point.date === hovered) : undefined
+  const format = (value: number) => `${Math.round(value * 10) / 10} ${props.unit}`
   return (
     <figure className="relative m-0">
       <figcaption className="mb-1 text-sm font-medium">{props.label}</figcaption>
+      {separate && props.legend && (
+        <div className="mb-1 flex gap-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-primary/45" /> {props.legend[0]}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-0.5 w-4 rounded-full bg-primary" /> {props.legend[1]}
+          </span>
+        </div>
+      )}
       <svg
         role="img"
         aria-label={props.label}
@@ -54,63 +83,78 @@ export function LineChart(props: { label: string; unit: string; points: { date: 
         onPointerDown={nearest}
         onPointerLeave={() => setHovered(undefined)}
       >
-        {ticks.map((tick) => (
+        {ticks.map((tick, i) => (
           <g key={tick}>
             <line
               x1={margin.left}
               x2={width - margin.right}
               y1={y(tick)}
               y2={y(tick)}
-              className={tick === 0 ? 'stroke-border' : 'stroke-border/60'}
+              className={i === 0 ? 'stroke-border' : 'stroke-border/60'}
               strokeWidth={1}
             />
             <text x={margin.left - 6} y={y(tick)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[10px]">
-              {tick}
+              {tickLabel(tick)}
             </text>
           </g>
         ))}
-        <text x={xs[0]} y={height - 6} textAnchor="start" className="fill-muted-foreground text-[10px]">
-          {formatShortDay(props.points[0].date)}
+        <text x={x(dates[0])} y={height - 6} textAnchor="start" className="fill-muted-foreground text-[10px]">
+          {formatShortDay(dates[0])}
         </text>
-        {props.points.length > 1 && (
-          <text x={xs[xs.length - 1]} y={height - 6} textAnchor="end" className="fill-muted-foreground text-[10px]">
-            {formatShortDay(props.points[props.points.length - 1].date)}
+        {dates.length > 1 && (
+          <text x={x(dates[dates.length - 1])} y={height - 6} textAnchor="end" className="fill-muted-foreground text-[10px]">
+            {formatShortDay(dates[dates.length - 1])}
           </text>
         )}
         {hovered !== undefined && (
-          <line x1={xs[hovered]} x2={xs[hovered]} y1={margin.top} y2={margin.top + plotHeight} className="stroke-muted-foreground/50" strokeWidth={1} />
+          <line x1={x(hovered)} x2={x(hovered)} y1={margin.top} y2={margin.top + plotHeight} className="stroke-muted-foreground/50" strokeWidth={1} />
         )}
+        {separate &&
+          dots.map((point) => (
+            <circle
+              key={point.date}
+              cx={x(point.date)}
+              cy={y(point.value)}
+              r={hovered === point.date ? 4.5 : 3.5}
+              className="fill-primary/45 stroke-card"
+              strokeWidth={1.5}
+            />
+          ))}
         <polyline
-          points={props.points.map((point, i) => `${xs[i]},${y(point.value)}`).join(' ')}
+          points={line.map((point) => `${x(point.date)},${y(point.value)}`).join(' ')}
           fill="none"
           className="stroke-primary"
           strokeWidth={2}
           strokeLinejoin="round"
           strokeLinecap="round"
         />
-        {props.points.map((point, i) => (
-          <circle
-            key={point.date}
-            cx={xs[i]}
-            cy={y(point.value)}
-            r={hovered === i ? 5 : 4}
-            className="fill-primary stroke-card"
-            strokeWidth={2}
-          />
-        ))}
+        {!separate &&
+          dots.map((point) => (
+            <circle
+              key={point.date}
+              cx={x(point.date)}
+              cy={y(point.value)}
+              r={hovered === point.date ? 5 : 4}
+              className="fill-primary stroke-card"
+              strokeWidth={2}
+            />
+          ))}
       </svg>
-      {hoveredPoint && (
+      {hovered && (hoveredDot || hoveredLine) && (
         <div
           className="pointer-events-none absolute top-6 rounded-md border bg-popover px-2 py-1 text-xs shadow-sm"
           style={{
-            left: `${(xs[hovered!] / width) * 100}%`,
-            transform: `translateX(${xs[hovered!] > width / 2 ? '-105%' : '5%'})`,
+            left: `${(x(hovered) / width) * 100}%`,
+            transform: `translateX(${x(hovered) > width / 2 ? '-105%' : '5%'})`,
           }}
         >
-          <div className="font-semibold">
-            {hoveredPoint.value} {props.unit}
-          </div>
-          <div className="text-muted-foreground">{formatShortDay(hoveredPoint.date)}</div>
+          {hoveredDot && <div className="font-semibold">{separate ? format(hoveredDot.value) : `${hoveredDot.value} ${props.unit}`}</div>}
+          {hoveredLine && props.legend && (
+            <div>
+              {props.legend[1]}: {format(hoveredLine.value)}
+            </div>
+          )}
+          <div className="text-muted-foreground">{formatShortDay(hovered)}</div>
         </div>
       )}
     </figure>
