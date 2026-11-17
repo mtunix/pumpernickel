@@ -487,6 +487,25 @@ describe('barcode lookup', () => {
   })
 })
 
+describe('live OFF client', () => {
+  test('keeps answers 10 minutes, then forgets them; asks only for real barcodes', async () => {
+    let time = 0
+    const { fetch, calls } = fakeFetch(() => ({ body: { status: 1, product: liveProduct } }))
+    const off = createOffClient({ fetch, now: () => time })
+    await off.product('8076809513753')
+    await off.product('8076809513753')
+    expect(calls).toHaveLength(1)
+    for (let i = 0; i < 20; i++) await off.product(String(4000000000000 + i))
+    expect(off.cacheSize()).toBe(21)
+    time += 11 * 60_000
+    await off.product('8076809513753')
+    expect(calls).toHaveLength(22)
+    expect(off.cacheSize()).toBe(1) // the expired answers were dropped
+    expect(await off.product('../../search?q=x')).toEqual({ item: null })
+    expect(calls).toHaveLength(22)
+  })
+})
+
 describe('other countries', () => {
   const hits = [
     { ...liveProduct, code: '1', product_name_de: undefined, product_name: 'Pesto (DE)', countries_tags: ['en:germany'] },

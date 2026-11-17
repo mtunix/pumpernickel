@@ -52,11 +52,12 @@ function rateLimit(max: number, now: () => number) {
 export function createOffClient(options: { fetch?: typeof fetch; now?: () => number; timeoutMs?: number } = {}) {
   const now = options.now ?? Date.now
   const limits = { product: rateLimit(60, now), search: rateLimit(8, now) }
-  const cache = new Map<string, { at: number; value: unknown }>()
+  const cache = new Map<string, { at: number; value: unknown }>() // oldest first
+  const keepMs = 10 * 60_000
 
   async function getJson(kind: keyof typeof limits, url: string): Promise<{ status: number; data?: unknown; error?: LiveError }> {
     const cached = cache.get(url)
-    if (cached && cached.at > now() - 10 * 60_000) return cached.value as { status: number; data: unknown }
+    if (cached && cached.at > now() - keepMs) return cached.value as { status: number; data: unknown }
     if (!limits[kind]()) return { status: 0, error: 'rateLimited' }
     try {
       const response = await (options.fetch ?? fetch)(url, {
@@ -66,8 +67,11 @@ export function createOffClient(options: { fetch?: typeof fetch; now?: () => num
       if (response.status === 429) return { status: 429, error: 'rateLimited' }
       if (!response.ok && response.status !== 404) return { status: response.status, error: 'unavailable' }
       const value = { status: response.status, data: await response.json() }
+      // Expired answers go (a search answer can be 100 kB+), and at most 100 are kept.
+      for (const [key, entry] of cache) if (entry.at <= now() - keepMs || cache.size >= 100) cache.delete(key)
+      else break
+      cache.delete(url)
       cache.set(url, { at: now(), value })
-      if (cache.size > 200) cache.delete(cache.keys().next().value!)
       return value
     } catch (error) {
       const name = (error as Error).name
@@ -77,6 +81,7 @@ export function createOffClient(options: { fetch?: typeof fetch; now?: () => num
 
   /** The product with this barcode, or null; error when OFF could not be asked. */
   async function product(code: string): Promise<{ item: FoodItem | null; error?: LiveError }> {
+    if (!/^\d{4,14}$/.test(code)) return { item: null } // e.g. GET /api/foods/ref/off:<anything>
     const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=${productFields}`
     const { data, error } = await getJson('product', url)
     if (error) return { item: null, error }
@@ -103,7 +108,7 @@ export function createOffClient(options: { fetch?: typeof fetch; now?: () => num
     return { items: items.filter((item) => item.nutrients.kcal !== null) }
   }
 
-  return { product, searchOther }
+  return { product, searchOther, cacheSize: () => cache.size }
 }
 
 export type OffClient = ReturnType<typeof createOffClient>
