@@ -192,7 +192,7 @@ function entryPortions(entry: DiaryEntry): Portion[] {
 }
 
 /** Change an entry's amount, portion or meal (a quick add: its values), or delete it. */
-function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () => void; onSave: (request: Promise<unknown>) => void }) {
+function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () => void; onSave: (request: Promise<unknown>) => Promise<void> }) {
   const { entry } = props
   const url = `/api/diary/${entry?.id}`
   const deleteButton = (

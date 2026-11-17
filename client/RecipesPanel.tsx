@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
+import { useBusy } from './use-busy.ts'
 import { formatNumber, NutrientPreview, parseNumber } from './AmountStep.tsx'
 import type { FoodNutrients, Recipe } from './diary-types.ts'
 import { ArchivedToggle } from './ArchivedToggle.tsx'
@@ -101,6 +102,7 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
   const [favourite, setFavourite] = useState(recipe?.favourite ?? false)
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState('')
+  const [busy, run] = useBusy()
 
   const cookedWeight = optionalNumber(cooked)
   const servingCount = optionalNumber(servings)
@@ -120,7 +122,7 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
     if (drafts.some((draft) => !(amountOf(draft) > 0))) return setError('Enter the amount of every ingredient.')
     if (Number.isNaN(cookedWeight) || Number.isNaN(servingCount)) return setError('Cooked weight and portions must be numbers (or empty).')
     const body = { name, cookedWeight, servings: servingCount, favourite, ingredients: drafts.map(itemBody) }
-    send(recipe ? api.put(`/api/recipes/${recipe.foodId}`, body) : api.post('/api/recipes', body))
+    void run(() => send(recipe ? api.put(`/api/recipes/${recipe.foodId}`, body) : api.post('/api/recipes', body)))
   }
 
   if (picking)
@@ -213,7 +215,7 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
             </label>
 
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!drafts.length}>
+              <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!drafts.length || busy}>
                 {recipe ? 'Save' : 'Create recipe'}
               </Button>
               {recipe && !recipe.archived && (

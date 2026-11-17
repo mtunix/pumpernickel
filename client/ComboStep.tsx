@@ -3,13 +3,15 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MealPicker, NutrientPreview } from './AmountStep.tsx'
 import type { Combo, Meal, MealKey } from './diary-types.ts'
+import { useBusy } from './use-busy.ts'
 import { amountOf, draftOf, draftTotals, itemBody, ItemRow, type ItemDraft } from './ItemRows.tsx'
 
 /** The body of POST /api/days/:date/diary/combo. */
 export type ComboLog = { comboId: number; meal: MealKey; items: { foodId: number; amount: number; portionName?: string; portionCount?: number }[] }
 
 /** Logging a combo: its foods, each with an amount to change and a tick to leave it out, the meal and the total. */
-export function ComboStep(props: { combo: Combo; meals: Meal[]; meal: MealKey; onSubmit: (body: ComboLog) => void }) {
+export function ComboStep(props: { combo: Combo; meals: Meal[]; meal: MealKey; onSubmit: (body: ComboLog) => unknown }) {
+  const [busy, run] = useBusy()
   const [drafts, setDrafts] = useState(() => props.combo.items.map(draftOf))
   const [left, setLeft] = useState<Set<number>>(new Set()) // keys left out
   const [meal, setMeal] = useState(props.meal)
@@ -27,11 +29,8 @@ export function ComboStep(props: { combo: Combo; meals: Meal[]; meal: MealKey; o
   function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!valid) return
-    props.onSubmit({
-      comboId: props.combo.id,
-      meal,
-      items: chosen.map(itemBody) as ComboLog['items'], // combo items are always your foods: { foodId, amount, … }
-    })
+    const body = { comboId: props.combo.id, meal, items: chosen.map(itemBody) as ComboLog['items'] } // combo items are always your foods
+    void run(() => props.onSubmit(body))
   }
 
   return (
@@ -50,7 +49,7 @@ export function ComboStep(props: { combo: Combo; meals: Meal[]; meal: MealKey; o
       </ul>
       <MealPicker meals={props.meals} value={meal} onChange={setMeal} />
       <NutrientPreview nutrients={draftTotals(chosen)} label="These foods" />
-      <Button type="submit" size="lg" className="h-11 text-base" disabled={!valid}>
+      <Button type="submit" size="lg" className="h-11 text-base" disabled={!valid || busy}>
         Add {chosen.length} {chosen.length === 1 ? 'food' : 'foods'}
       </Button>
     </form>

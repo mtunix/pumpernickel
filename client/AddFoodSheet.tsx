@@ -11,6 +11,7 @@ import { isYourFood, type AmountChoice, type Combo, type DiaryEntry, type FoodIn
 import { FoodForm, type FoodDraft } from './FoodForm.tsx'
 import { FoodSearch, Hint } from './FoodSearch.tsx'
 import { refreshOfflineData } from './offline/local-data.ts'
+import { useBusy } from './use-busy.ts'
 import { optimisticCombo, optimisticEntry, optimisticQuick } from './offline/optimistic.ts'
 
 /** What a toolbar (e.g. the barcode scanner) can do in the sheet. */
@@ -187,9 +188,10 @@ export function QuickAddForm(props: {
   meal: MealKey
   initial?: { name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null }
   submitLabel?: string
-  onSubmit: (body: { meal: MealKey; quick: { name: string; nutrients: Record<string, number | null> } }) => void
+  onSubmit: (body: { meal: MealKey; quick: { name: string; nutrients: Record<string, number | null> } }) => unknown
   children?: React.ReactNode
 }) {
+  const [busy, run] = useBusy()
   const shown = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value))
   const [meal, setMeal] = useState(props.meal)
   const [name, setName] = useState(props.initial?.name ?? '')
@@ -204,7 +206,7 @@ export function QuickAddForm(props: {
   function submit(event: React.FormEvent) {
     event.preventDefault()
     const nutrients = Object.fromEntries(Object.entries(values).map(([key, text]) => [key, text.trim() === '' ? null : parseNumber(text)]))
-    props.onSubmit({ meal, quick: { name: name.trim() || 'Quick add', nutrients } })
+    void run(() => props.onSubmit({ meal, quick: { name: name.trim() || 'Quick add', nutrients } }))
   }
 
   return (
@@ -230,7 +232,7 @@ export function QuickAddForm(props: {
       </div>
       <MealPicker meals={props.meals} value={meal} onChange={setMeal} />
       <div className="flex gap-2">
-        <Button type="submit" size="lg" className="h-11 flex-1 text-base">
+        <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={busy}>
           {props.submitLabel ?? 'Add'}
         </Button>
         {props.children}

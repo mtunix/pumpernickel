@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from './api.ts'
+import { useBusy } from './use-busy.ts'
 import type { CompendiumActivity, DayActivity } from './nutrition-types.ts'
 import { optimisticActivity } from './offline/optimistic.ts'
 
@@ -131,13 +132,14 @@ function TrainingRow(props: { date: string; activity: DayActivity; save: (reques
 
 function AddActivityForm(props: {
   onCancel: () => void
-  onAdd: (body: { code: string; minutes: number; note: string }, activity: CompendiumActivity) => void
+  onAdd: (body: { code: string; minutes: number; note: string }, activity: CompendiumActivity) => unknown
 }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<CompendiumActivity[]>([])
   const [chosen, setChosen] = useState<CompendiumActivity>()
   const [minutes, setMinutes] = useState('')
   const [note, setNote] = useState('')
+  const [busy, run] = useBusy()
 
   useEffect(() => {
     let current = true // a slower answer to an older query must not replace a newer one
@@ -152,7 +154,7 @@ function AddActivityForm(props: {
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (chosen) props.onAdd({ code: chosen.code, minutes: Number(minutes.replace(',', '.')), note }, chosen)
+    if (chosen) void run(() => props.onAdd({ code: chosen.code, minutes: Number(minutes.replace(',', '.')), note }, chosen))
   }
 
   if (chosen)
@@ -177,7 +179,9 @@ function AddActivityForm(props: {
           <Input aria-label="Note" placeholder="Note (optional)" className="flex-1 bg-background" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <div className="flex gap-2">
-          <Button type="submit">Add</Button>
+          <Button type="submit" disabled={busy}>
+            Add
+          </Button>
           <Button type="button" variant="ghost" onClick={() => setChosen(undefined)}>
             Back
           </Button>

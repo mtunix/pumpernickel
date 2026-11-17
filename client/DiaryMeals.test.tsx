@@ -275,3 +275,16 @@ test('meals show their changed names', async () => {
   expect(await screen.findByRole('region', { name: 'Frühstück' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add to Frühstück' })).toBeInTheDocument()
 })
+
+test('a double tap on Add logs the food once', async () => {
+  const api = await seed()
+  renderToday()
+  await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: 'Add to Lunch' }))
+  await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'apfel roh')
+  await userEvent.click(within(await screen.findByRole('region', { name: 'Generic (BLS)' })).getByRole('button', { name: /Apfel roh/ }))
+  const amount = within(await screen.findByRole('form', { name: 'Amount' }))
+  await userEvent.dblClick(amount.getByRole('button', { name: 'Add' }))
+  expect(await (await inMeal('Lunch')).findByText('Apfel roh')).toBeInTheDocument()
+  const { body } = await api.get('/api/days/2026-11-10/diary')
+  expect(body.meals.find((m: { key: string }) => m.key === 'lunch').entries).toHaveLength(1)
+})

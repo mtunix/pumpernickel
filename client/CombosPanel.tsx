@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
+import { useBusy } from './use-busy.ts'
 import { NutrientPreview } from './AmountStep.tsx'
 import type { Combo } from './diary-types.ts'
 import { ArchivedToggle } from './ArchivedToggle.tsx'
@@ -70,6 +71,7 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
   const [favourite, setFavourite] = useState(combo?.favourite ?? false)
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState('')
+  const [busy, run] = useBusy()
 
   async function send(request: Promise<unknown>) {
     try {
@@ -84,7 +86,7 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
     event.preventDefault()
     if (drafts.some((draft) => !(amountOf(draft) > 0))) return setError('Enter the amount of every food.')
     const body = { name, favourite, items: drafts.map(itemBody) }
-    send(combo ? api.put(`/api/combos/${combo.id}`, body) : api.post('/api/combos', body))
+    void run(() => send(combo ? api.put(`/api/combos/${combo.id}`, body) : api.post('/api/combos', body)))
   }
 
   if (picking)
@@ -139,7 +141,7 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
               <Switch checked={favourite} onCheckedChange={setFavourite} aria-label="Favourite" />
             </label>
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!drafts.length}>
+              <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!drafts.length || busy}>
                 {combo ? 'Save' : 'Create combo'}
               </Button>
               {combo && !combo.archived && (
