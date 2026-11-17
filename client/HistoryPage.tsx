@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Download } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
@@ -28,24 +26,6 @@ export function HistoryPage({ today }: { today: string }) {
       {history && <TrainingDays history={history} today={today} />}
       <ExerciseProgress exercises={exercises} />
       <WeightHistory today={today} />
-      <Card>
-        <CardHeader>
-          <h2 className="font-heading text-base font-semibold">Your data</h2>
-          <CardDescription>Download everything, e.g. as an extra backup or for a spreadsheet.</CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild>
-            <a href="/api/export.json" download>
-              <Download /> All data (JSON)
-            </a>
-          </Button>
-          <Button variant="outline" asChild>
-            <a href="/api/export.csv" download>
-              <Download /> Logged sets (CSV)
-            </a>
-          </Button>
-        </CardContent>
-      </Card>
     </div>
   )
 }

@@ -2,8 +2,11 @@ import { useState } from 'react'
 import { ChartLine, ChevronLeft, Dumbbell, Ellipsis, House } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { DataPage } from './DataPage.tsx'
 import { ExercisesPage } from './ExercisesPage.tsx'
+import { FoodsPage } from './FoodsPage.tsx'
 import { HistoryPage } from './HistoryPage.tsx'
+import { MealNamesCard } from './MealNamesCard.tsx'
 import { MorePage, type MorePageName, morePageTitles } from './MorePage.tsx'
 import { PlanPage } from './PlanPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
@@ -67,7 +70,14 @@ export function App() {
         {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
         {tab === 'more' && morePage === 'plan' && <PlanPage />}
         {tab === 'more' && morePage === 'exercises' && <ExercisesPage />}
-        {tab === 'more' && morePage === 'profile' && <ProfilePage today={localToday()} />}
+        {tab === 'more' && morePage === 'foods' && <FoodsPage />}
+        {tab === 'more' && morePage === 'profile' && (
+          <div className="flex flex-col gap-4">
+            <ProfilePage today={localToday()} />
+            <MealNamesCard />
+          </div>
+        )}
+        {tab === 'more' && morePage === 'data' && <DataPage />}
       </main>
       <nav
         aria-label="Main"
