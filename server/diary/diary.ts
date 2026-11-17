@@ -35,6 +35,7 @@ export const diarySchema = `
   );
   CREATE INDEX IF NOT EXISTS diary_entries_date ON diary_entries (date, meal, sort);
   CREATE INDEX IF NOT EXISTS diary_entries_food ON diary_entries (food_id);
+  CREATE INDEX IF NOT EXISTS diary_entries_food_date ON diary_entries (food_id, date);
   -- "I logged everything on this day" (the adaptive TDEE only uses complete days).
   CREATE TABLE IF NOT EXISTS day_status (
     date TEXT PRIMARY KEY,

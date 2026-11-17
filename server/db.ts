@@ -90,5 +90,6 @@ export function openDatabase(path: string) {
     added.push(`${table}.${column}`)
   }
   if (added.includes('exercises.activity_code')) setExerciseActivityDefaults(db) // once, for the existing exercises
+  db.exec('CREATE INDEX IF NOT EXISTS diary_entries_combo ON diary_entries (combo_id)') // after combo_id was added
   return db
 }
