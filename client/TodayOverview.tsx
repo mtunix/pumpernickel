@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, CircleAlert, Dumbbell, UserRound } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -23,9 +23,12 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
   const [energy, setEnergy] = useState<Energy>()
   const [error, setError] = useState('')
   const shown = energy?.date === date ? energy : undefined
+  const current = useRef(date)
+  current.current = date
 
   function load() {
-    api.get<Energy>(`/api/energy/${date}`).then(setEnergy)
+    // A slower answer for a day already left (quick taps on the arrows) must not replace the one shown.
+    api.get<Energy>(`/api/energy/${date}`).then((next) => next.date === current.current && setEnergy(next))
   }
 
   useEffect(load, [date])

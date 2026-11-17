@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, CloudUpload, Copy, Layers, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -27,9 +27,12 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const shown = day?.date === props.date ? day : undefined
+  const current = useRef(props.date)
+  current.current = props.date
 
   function load() {
-    api.get<DiaryDay>(`/api/days/${props.date}/diary`).then(setDay)
+    // A slower answer for a day already left must not replace the one shown.
+    api.get<DiaryDay>(`/api/days/${props.date}/diary`).then((next) => next.date === current.current && setDay(next))
   }
 
   useEffect(load, [props.date])
