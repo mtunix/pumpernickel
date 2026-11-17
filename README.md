@@ -34,7 +34,7 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 
 A bottom bar (one-handed, respects the phone's safe areas): **Today** (kcal left, macros, week, weight, meals,
 activities, link to the training), **Training** (the sets of the day, as described above), **History** (training +
-weight chart), **More** (Plan, Exercises, Foods, Profile & targets with the meal names, Data). The app is installable
+weight chart), **More** (Plan, Exercises, Foods with recipes and combos, Profile & targets with the meal names, Data). The app is installable
 (PWA, see Code).
 
 ## Body & energy
@@ -177,15 +177,56 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
   "Other countries" list that asks the live OFF search only when opened; then the amount (g/ml or a portion, live kcal
   and macros, meal preselected, a warning when kcal don't fit the macros). Also Quick add (name + kcal, macros optional)
   and Create food. The common path: + on a meal → 3 letters → tap the food → Add.
-- More → Foods: your foods and copies (Active / Archived), search, edit nutrients, portions, barcodes, favourite;
-  archive, restore, delete (only never logged ones).
+- More → Foods: tabs Foods, Recipes, Combos. Foods: your foods, copies and recipes (Active / Archived), search, edit
+  nutrients, portions, barcodes, favourite; archive, restore, delete (only foods never logged and in no recipe or combo;
+  tapping a recipe opens it under Recipes).
+- **Recipes**: a food of kind `recipe` plus its ingredients (`recipe_ingredients`: food, amount in that food's unit,
+  position; a portion name + count only says how it was entered). Ingredients are picked with the same search; a BLS/OFF
+  food is copied into your foods as when logging it. An ingredient can't be a recipe itself (one level, kept simple).
+  Optional cooked weight and number of portions (`foods.recipe_weight`, `foods.recipe_portions`):
+  - per 100 g = Σ ingredient nutrients ÷ (cooked weight, else Σ raw amounts; ml count as g) × 100. A nutrient is unknown
+    only when no ingredient knows it; otherwise unknown ones count as 0 (as in the day totals).
+  - with portions, the recipe has one portion "Portion" = weight ÷ portions.
+  - The values are worked out again and stored on the foods row whenever the recipe is saved and whenever one of its
+    ingredients is changed (`server/diary/recipe-nutrients.ts`), so a recipe is searched ("Yours"), suggested and logged
+    like any food. Logged entries keep their snapshot. Nutrients typed into a recipe by hand are overwritten.
+- **Combos** (`combos`, `combo_items`: food, amount, portion name + count, position): several foods logged with one tap.
+  Made under More → Foods → Combos or with "Save as combo" under a meal on Today (its foods with their amounts; quick adds
+  are left out). In the add sheet they show as "Combos" after Yours when searching (name or a food in it), and before
+  typing: favourites, combos logged in the last 30 days (that meal first), then new ones (made in the last 30 days).
+  Picking one lists its foods with editable amounts and a tick each → one entry per ticked food, marked with
+  `diary_entries.combo_id` (a combo counts as used once per meal and date). Deleting a combo keeps the entries.
+- A food that is an ingredient or in a combo is archived instead of deleted, like a logged one; recipes and combos keep
+  working with archived foods.
 
 API: `GET /api/days/:date/diary` (meals with entries and totals, day totals, complete), `POST /api/days/:date/diary`
 (`{ meal, foodId | refId, amount | portionName + portionCount }` or `{ meal, quick: { name, nutrients } }`),
 `PUT/DELETE /api/diary/:id`, `POST /api/days/:date/diary/copy` (`{ from, meal?, toMeal? }`),
 `GET/PUT /api/days/:date/status`, `GET /api/diary/suggestions?meal=&date=`, `GET/PUT /api/meals`,
 `GET/POST /api/your-foods` (`?q=`, `?archived=1`), `GET/PUT/DELETE /api/your-foods/:id` (PUT takes only the fields to
-change; DELETE answers `{ archived: true }` for a logged food), `GET /api/export-diary.csv`.
+change; DELETE answers `{ archived: true }` for a food that was logged or is in a recipe or combo), `GET /api/export-diary.csv`.
+Recipes: `GET/POST /api/recipes` (`{ name, cookedWeight?, servings?, favourite?, ingredients: [{ foodId | refId, amount |
+portionName + portionCount }] }`), `GET/PUT /api/recipes/:id` (archive and delete via `/api/your-foods/:id`).
+Combos: `GET/POST /api/combos` (`{ name, items }` or `{ name, from: { date, meal } }`), `GET /api/combos/suggestions?meal=&date=`,
+`GET/PUT/DELETE /api/combos/:id`, `POST /api/days/:date/diary/combo` (`{ comboId, meal, items?: [{ foodId, amount,
+portionName?, portionCount? }] }`).
+
+## Barcode scanning
+
+- "Scan" next to the search in the add sheet opens a full-screen camera view (rear camera, `getUserMedia` with
+  `facingMode: environment`; a torch button when the camera has one). EAN-13, EAN-8, UPC-A and UPC-E (expanded to its
+  UPC-A). A code counts once it was read twice in a row (a blurry frame can be read wrong once).
+- Reading: the browser's `BarcodeDetector` when it supports these formats (Chrome on Android); otherwise
+  [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT), loaded only then (a separate 36 kB chunk plus a 950 kB wasm
+  file, 410 kB gzipped). The wasm is bundled into `dist/assets/` and served by the app (Express serves it as
+  `application/wasm`), not from zxing-wasm's default CDN, so it works without the internet.
+- Then the lookup (`GET /api/foods/barcode/:code`: your foods → `foods.db` → live OFF): found → the amount step (a
+  product from live OFF is copied into your foods when logged, with its barcode, so the next scan finds the copy);
+  not found → Create food with the barcode filled in; OFF not reachable → the message with Retry / Create food / Scan again.
+- Camera denied, no camera, or no camera API (it needs HTTPS) → a message; the barcode can always be typed in below the
+  camera. Closing the scanner stops the camera.
+- The own-food form has a Scan button next to "Add barcode" that only fills in the code.
+
 
 ## Code
 
@@ -198,15 +239,19 @@ change; DELETE answers `{ archived: true }` for a logged food), `GET /api/export
     `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF. `eaten.ts`: the diary hook.
     `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows.
   - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`),
-    `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, totals for `eatenByDate`, diary CSV).
+    `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, totals for `eatenByDate`, diary CSV),
+    `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo) with `items.ts` (their foods with
+    amounts) and `recipe-nutrients.ts` (a recipe's per-100 values).
     `csv.ts`: CSV quoting for both exports.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
   `ActivitiesCard`), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
   Training screen (log sets, details, note, week totals),
   `PlanPage`, `ExercisesPage` (exercises, muscle groups and which belongs to which), `HistoryPage` (+ `LineChart`).
-  `DiaryMeals` (meals on Today, entry edit sheet), `AddFoodSheet` (the add sheet; `toolbar` prop for a scanner, see the
-  comment there), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
-  `FoodsPage`, `DataPage`, `MealNamesCard`.
+  `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet; its `toolbar` holds
+  the Scan button), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
+  `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
+  the picker), `ComboStep` (logging a combo), `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector,
+  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`.
   `sets.ts` reads planned sets like "5–6" and holds the weekly zone. Set changes on the Today page are sent one
   after another (a queue), so quick taps arrive in order; a failed save shows an error and reloads the day.
 - `client/components/ui/` — shadcn/ui components (style radix-nova, see `components.json`), copied into the project
@@ -220,9 +265,9 @@ change; DELETE answers `{ archived: true }` for a logged food), `GET /api/export
   (readers for the BLS download), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
   `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of both sources).
 - Tests: `server/*.test.ts` (API and energy math), `server/foods/foods.test.ts` (food import and endpoints,
-  live OFF faked), `server/diary/diary.test.ts` and `client/*.test.tsx` (pages, against the real API with an
+  live OFF faked), `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
   in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
-  `client/test-foods.ts` builds a `foods.db` from the fixtures).
+  `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
 
 ## Develop
 
