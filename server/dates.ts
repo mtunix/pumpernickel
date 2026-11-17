@@ -1,0 +1,22 @@
+// Dates are plain "YYYY-MM-DD" strings. They are parsed as UTC so the server's time zone never shifts a day.
+
+function parse(date: string) {
+  return new Date(`${date}T00:00:00Z`)
+}
+
+/** 1 = Monday ... 7 = Sunday */
+export function weekdayOf(date: string) {
+  return parse(date).getUTCDay() || 7
+}
+
+export function addDays(date: string, days: number) {
+  const result = parse(date)
+  result.setUTCDate(result.getUTCDate() + days)
+  return result.toISOString().slice(0, 10)
+}
+
+/** Monday and Sunday of the week that contains date. */
+export function weekOf(date: string) {
+  const start = addDays(date, 1 - weekdayOf(date))
+  return { start, end: addDays(start, 6) }
+}

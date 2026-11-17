@@ -1,0 +1,83 @@
+import { render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { HistoryPage } from './HistoryPage.tsx'
+import { startTestApi } from './test-api.ts'
+
+async function seed() {
+  const api = startTestApi()
+  await api.post('/api/groups').send({ name: 'Chest' })
+  await api.post('/api/exercises').send({ name: 'Push-ups', groupIds: [1] })
+  await api.post('/api/exercises').send({ name: 'Weighted pull-ups', groupIds: [] })
+  await api.put('/api/days/2026-10-27/exercises/1').send({ setsDone: 9 })
+  await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 3 })
+  await api.put('/api/days/2026-10-30/exercises/2').send({ setsDone: 4 })
+  await api.put('/api/days/2026-11-06/exercises/2').send({ setsDone: 2 })
+  await api.put('/api/days/2026-11-06/exercises/2/sets/1').send({ reps: 8, weightKg: 17.5 })
+  await api.put('/api/days/2026-11-06/exercises/2/sets/2').send({ reps: 6, weightKg: 20 })
+  return api
+}
+
+test('shows the done sets per muscle group for the last 8 weeks', async () => {
+  await seed()
+  render(<HistoryPage today="2026-11-06" />)
+
+  const grid = await screen.findByRole('table', { name: 'Sets per muscle group and week' })
+  expect(within(grid).getAllByRole('columnheader')).toHaveLength(9) // group names + 8 weeks
+  expect(await within(grid).findByRole('cell', { name: 'Chest, week of 2 Nov: 3 sets' })).toHaveTextContent('3')
+  expect(within(grid).getByRole('cell', { name: 'Chest, week of 26 Oct: 9 sets, in zone' })).toHaveTextContent('9')
+})
+
+test('shows the training days of those weeks', async () => {
+  await seed()
+  render(<HistoryPage today="2026-11-06" />)
+
+  expect(await screen.findByText('4 training days in 8 weeks')).toBeInTheDocument()
+  expect(screen.getByRole('cell', { name: 'Fri 6 Nov: 2 sets' })).toBeInTheDocument()
+  expect(screen.getByRole('cell', { name: 'Thu 5 Nov: rest' })).toBeInTheDocument()
+})
+
+test("shows how an exercise's sessions developed", async () => {
+  await seed()
+  render(<HistoryPage today="2026-11-06" />)
+
+  await screen.findByRole('option', { name: 'Weighted pull-ups' })
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Exercise' }), 'Weighted pull-ups')
+
+  expect(await screen.findByRole('img', { name: 'Heaviest set per session (kg)' })).toBeInTheDocument()
+  const sessions = screen.getByRole('table', { name: 'Sessions' })
+  const rows = within(sessions).getAllByRole('row')
+  expect(rows[1]).toHaveTextContent('Fri 6 Nov2 sets8, 6 reps · best 20 kg')
+  expect(rows[2]).toHaveTextContent('Fri 30 Oct4 sets')
+})
+
+test('keeps archived exercises in the progress picker', async () => {
+  const api = await seed()
+  await api.put('/api/exercises/2').send({ name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: true })
+  render(<HistoryPage today="2026-11-06" />)
+
+  expect(await screen.findByRole('option', { name: 'Weighted pull-ups (archived)' })).toBeInTheDocument()
+})
+
+test('charts holds in seconds', async () => {
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'Hollow hold', groupIds: [] })
+  await api.put('/api/exercises/3').send({ name: 'Hollow hold', groupIds: [], measure: 'seconds', archived: false })
+  await api.put('/api/days/2026-11-05/exercises/3').send({ setsDone: 2 })
+  await api.put('/api/days/2026-11-05/exercises/3/sets/1').send({ reps: 30, weightKg: null })
+  await api.put('/api/days/2026-11-05/exercises/3/sets/2').send({ reps: 25, weightKg: null })
+  render(<HistoryPage today="2026-11-06" />)
+
+  await screen.findByRole('option', { name: 'Hollow hold' })
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Exercise' }), 'Hollow hold')
+
+  expect(await screen.findByRole('img', { name: 'Longest hold (s)' })).toBeInTheDocument()
+  expect(within(screen.getByRole('table', { name: 'Sessions' })).getAllByRole('row')[1]).toHaveTextContent('30, 25 s')
+})
+
+test('offers the data as downloads', async () => {
+  await seed()
+  render(<HistoryPage today="2026-11-06" />)
+
+  expect(await screen.findByRole('link', { name: 'All data (JSON)' })).toHaveAttribute('href', '/api/export.json')
+  expect(screen.getByRole('link', { name: 'Logged sets (CSV)' })).toHaveAttribute('href', '/api/export.csv')
+})

@@ -1,0 +1,26 @@
+# ~/stacks/training/docker-compose.yml
+# Training log (own code in this directory, see README.md): weekly plan, sets done per day,
+# and done sets per muscle group per week. Single user, no login.
+# Reached at https://pumpernickel.example.org (tailscale serve on the tailnet, Caddy on the LAN);
+# the container is published on localhost only.
+
+services:
+  training:
+    container_name: training
+    build: .
+    image: training:local
+    restart: unless-stopped
+    labels:
+      - diun.enable=false # Local image; its node base image is watched in diun-images.yml
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:3003:3000"
+    environment:
+      - DB_PATH=/data/training.db
+    volumes:
+      - ./data:/data # SQLite database (in pi-backup)
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 1m
+      timeout: 10s
+      retries: 3

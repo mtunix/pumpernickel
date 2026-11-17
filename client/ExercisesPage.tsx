@@ -1,0 +1,296 @@
+import { useEffect, useState } from 'react'
+import { Archive, ArchiveRestore, CircleAlert, Plus, Trash2 } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { api } from './api.ts'
+import type { Exercise, Group } from './types.ts'
+
+export function ExercisesPage() {
+  const [groups, setGroups] = useState<Group[]>([])
+  const [exercises, setExercises] = useState<Exercise[]>([])
+  const [error, setError] = useState('')
+
+  function reload() {
+    api.get<Group[]>('/api/groups').then(setGroups)
+    api.get<Exercise[]>('/api/exercises').then(setExercises)
+  }
+
+  useEffect(reload, [])
+
+  /** Sends a change that is already shown. If the server refuses it, says why and shows what the server has. */
+  async function save(request: Promise<unknown>) {
+    try {
+      await request
+      setError('')
+      return true
+    } catch (e) {
+      setError((e as Error).message)
+      reload()
+      return false
+    }
+  }
+
+  /** Sends an addition or deletion, then shows the result. */
+  async function saveAndReload(request: Promise<unknown>) {
+    const saved = await save(request)
+    if (saved) reload()
+    return saved
+  }
+
+  function saveExercise(changed: Exercise) {
+    // Show the change right away, so a quick second tick builds on the first.
+    setExercises((list) => list.map((exercise) => (exercise.id === changed.id ? changed : exercise)))
+    return save(api.put(`/api/exercises/${changed.id}`, changed))
+  }
+
+  function saveGroup(changed: Group) {
+    setGroups((list) => list.map((group) => (group.id === changed.id ? changed : group)))
+    return save(api.put(`/api/groups/${changed.id}`, changed))
+  }
+
+  function toggleGroup(exercise: Exercise, groupId: number) {
+    const groupIds = exercise.groupIds.includes(groupId)
+      ? exercise.groupIds.filter((id) => id !== groupId)
+      : [...exercise.groupIds, groupId]
+    saveExercise({ ...exercise, groupIds })
+  }
+
+  const active = exercises.filter((exercise) => !exercise.archived)
+  const archived = exercises.filter((exercise) => exercise.archived)
+
+  return (
+    <div className="flex flex-col gap-4">
+      {error && (
+        <Alert variant="destructive" className="sticky top-16 z-10">
+          <CircleAlert />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      <Card>
+        <CardHeader>
+          <h2 className="font-heading text-base font-semibold">Exercises</h2>
+          <CardDescription>Tick the muscle groups each exercise trains. A set counts for all of them.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-3">
+          {active.map((exercise) => (
+            <fieldset key={exercise.id} aria-label={exercise.name} className="flex flex-col gap-2 rounded-lg border p-3">
+              <div className="flex items-center gap-2">
+                <NameInput
+                  label="Exercise name"
+                  name={exercise.name}
+                  onSave={(name) => saveExercise({ ...exercise, name })}
+                />
+                <ConfirmButton
+                  icon={<Archive />}
+                  buttonLabel="Archive"
+                  title={`Archive "${exercise.name}"?`}
+                  description="It leaves the plan. Its logged sets stay, and you can restore it."
+                  actionLabel="Archive"
+                  onConfirm={() => saveExercise({ ...exercise, archived: true })}
+                />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {groups.map((group) => (
+                  <GroupChip
+                    key={group.id}
+                    name={group.name}
+                    checked={exercise.groupIds.includes(group.id)}
+                    onChange={() => toggleGroup(exercise, group.id)}
+                  />
+                ))}
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                Measured in
+                <NativeSelect
+                  size="sm"
+                  aria-label="Measured in"
+                  value={exercise.measure}
+                  onChange={(e) => saveExercise({ ...exercise, measure: e.target.value as Exercise['measure'] })}
+                >
+                  <NativeSelectOption value="reps">reps</NativeSelectOption>
+                  <NativeSelectOption value="seconds">seconds</NativeSelectOption>
+                </NativeSelect>
+              </label>
+            </fieldset>
+          ))}
+        </CardContent>
+        <CardFooter className="border-t bg-muted/50 py-3">
+          <AddForm
+            label="New exercise"
+            buttonLabel="Add exercise"
+            onAdd={(name) => saveAndReload(api.post('/api/exercises', { name, groupIds: [] }))}
+          />
+        </CardFooter>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <h2 className="font-heading text-base font-semibold">Muscle groups</h2>
+        </CardHeader>
+        <CardContent>
+          <ul aria-label="Muscle groups" className="flex flex-col gap-2">
+            {groups.map((group) => (
+              <li key={group.id} className="flex items-center gap-2">
+                <NameInput label="Muscle group name" name={group.name} onSave={(name) => saveGroup({ ...group, name })} />
+                <ConfirmButton
+                  icon={<Trash2 />}
+                  buttonLabel={`Delete ${group.name}`}
+                  title={`Delete "${group.name}"?`}
+                  description="It is removed from all exercises. Logged sets stay."
+                  actionLabel="Delete"
+                  destructive
+                  onConfirm={() => saveAndReload(api.delete(`/api/groups/${group.id}`))}
+                />
+              </li>
+            ))}
+          </ul>
+        </CardContent>
+        <CardFooter className="border-t bg-muted/50 py-3">
+          <AddForm
+            label="New muscle group"
+            buttonLabel="Add muscle group"
+            onAdd={(name) => saveAndReload(api.post('/api/groups', { name }))}
+          />
+        </CardFooter>
+      </Card>
+
+      {archived.length > 0 && (
+        <Card>
+          <CardHeader>
+            <h2 className="font-heading text-base font-semibold">Archive</h2>
+            <CardDescription>Not in the plan or pickers; their logged sets still count in the history.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul aria-label="Archived exercises" className="flex flex-col gap-1">
+              {archived.map((exercise) => (
+                <li key={exercise.id} className="flex items-center gap-2">
+                  <span className="flex-1 text-muted-foreground">{exercise.name}</span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`Restore ${exercise.name}`}
+                    onClick={() => saveExercise({ ...exercise, archived: false })}
+                  >
+                    <ArchiveRestore /> Restore
+                  </Button>
+                  <ConfirmButton
+                    icon={<Trash2 />}
+                    buttonLabel={`Delete ${exercise.name}`}
+                    title={`Delete "${exercise.name}" for good?`}
+                    description="Its logged sets are deleted too. This cannot be undone."
+                    actionLabel="Delete"
+                    destructive
+                    onConfirm={() => saveAndReload(api.delete(`/api/exercises/${exercise.id}`))}
+                  />
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}
+
+/** A checkbox that looks like a pill; filled when ticked. */
+function GroupChip(props: { name: string; checked: boolean; onChange: () => void }) {
+  return (
+    <label className="cursor-pointer rounded-full border px-2.5 py-0.5 text-[13px] transition-colors select-none has-checked:border-primary has-checked:bg-primary has-checked:text-primary-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50">
+      <input type="checkbox" className="sr-only" checked={props.checked} onChange={props.onChange} />
+      {props.name}
+    </label>
+  )
+}
+
+/** An icon button that asks before it acts. */
+function ConfirmButton(props: {
+  icon: React.ReactNode
+  buttonLabel: string
+  title: string
+  description: string
+  actionLabel: string
+  destructive?: boolean
+  onConfirm: () => void
+}) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={props.buttonLabel}>
+          {props.icon}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{props.title}</AlertDialogTitle>
+          <AlertDialogDescription>{props.description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction variant={props.destructive ? 'destructive' : 'default'} onClick={props.onConfirm}>
+            {props.actionLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  )
+}
+
+/** A name that is saved when the field loses focus, and put back if saving is refused. */
+function NameInput(props: { label: string; name: string; onSave: (name: string) => Promise<boolean> }) {
+  const [value, setValue] = useState(props.name)
+
+  async function save() {
+    if (value !== props.name && !(await props.onSave(value))) setValue(props.name)
+  }
+
+  return (
+    <Input
+      aria-label={props.label}
+      className="-ml-2.5 flex-1 border-transparent bg-transparent font-medium shadow-none hover:border-input focus-visible:border-ring dark:bg-transparent"
+      value={value}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={save}
+    />
+  )
+}
+
+/** A field plus button that adds something by name; the field is emptied once it was added. */
+function AddForm(props: { label: string; buttonLabel: string; onAdd: (name: string) => Promise<boolean> }) {
+  const [name, setName] = useState('')
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (await props.onAdd(name)) setName('')
+  }
+
+  return (
+    <form className="flex w-full gap-2" onSubmit={submit}>
+      <Input
+        aria-label={props.label}
+        placeholder={props.label}
+        className="flex-1 bg-background"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        required
+      />
+      <Button type="submit" variant="outline">
+        <Plus /> {props.buttonLabel}
+      </Button>
+    </form>
+  )
+}

@@ -1,0 +1,72 @@
+import { DatabaseSync } from 'node:sqlite'
+
+const schema = `
+  CREATE TABLE IF NOT EXISTS muscle_groups (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE CHECK (name <> '')
+  );
+  CREATE TABLE IF NOT EXISTS exercises (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE CHECK (name <> ''),
+    measure TEXT NOT NULL DEFAULT 'reps' CHECK (measure IN ('reps', 'seconds')), -- what set_details.reps counts
+    archived INTEGER NOT NULL DEFAULT 0 -- hidden from plan and pickers, history kept
+  );
+  CREATE TABLE IF NOT EXISTS exercise_groups (
+    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
+    group_id INTEGER NOT NULL REFERENCES muscle_groups ON DELETE CASCADE,
+    PRIMARY KEY (exercise_id, group_id)
+  );
+  -- The plan repeats every week. sets and reps are free text such as "5–6" or "~10 min".
+  CREATE TABLE IF NOT EXISTS plan_entries (
+    id INTEGER PRIMARY KEY,
+    weekday INTEGER NOT NULL CHECK (weekday BETWEEN 1 AND 7), -- 1 = Monday
+    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
+    sets TEXT NOT NULL,
+    reps TEXT NOT NULL,
+    notes TEXT NOT NULL,
+    optional INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS set_logs (
+    date TEXT NOT NULL, -- YYYY-MM-DD
+    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
+    sets_done INTEGER NOT NULL,
+    PRIMARY KEY (date, exercise_id)
+  );
+  -- Optional reps/weight of single done sets. Removed with their day's log entry.
+  CREATE TABLE IF NOT EXISTS set_details (
+    date TEXT NOT NULL,
+    exercise_id INTEGER NOT NULL,
+    set_number INTEGER NOT NULL, -- 1 = first set of that exercise on that date
+    reps INTEGER, -- or seconds, see exercises.measure
+    weight_kg REAL,
+    PRIMARY KEY (date, exercise_id, set_number),
+    FOREIGN KEY (date, exercise_id) REFERENCES set_logs (date, exercise_id) ON DELETE CASCADE
+  );
+  -- Planned exercises left out on purpose on one date.
+  CREATE TABLE IF NOT EXISTS skipped_exercises (
+    date TEXT NOT NULL,
+    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
+    PRIMARY KEY (date, exercise_id)
+  );
+  CREATE TABLE IF NOT EXISTS day_notes (
+    date TEXT PRIMARY KEY, -- YYYY-MM-DD
+    note TEXT NOT NULL
+  );
+`
+
+// Columns added after a table was first created: CREATE TABLE IF NOT EXISTS leaves existing tables as they are.
+const addedColumns = [
+  ['exercises', 'measure', "TEXT NOT NULL DEFAULT 'reps' CHECK (measure IN ('reps', 'seconds'))"],
+  ['exercises', 'archived', 'INTEGER NOT NULL DEFAULT 0'],
+]
+
+export function openDatabase(path: string) {
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA foreign_keys = ON')
+  db.exec(schema)
+  for (const [table, column, definition] of addedColumns) {
+    const exists = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)
+    if (!exists) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+  }
+  return db
+}
