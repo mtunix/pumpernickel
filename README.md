@@ -142,7 +142,8 @@ with a fixture built from them (`server/import-ont/fixtures/`).
   (99999, kcal only) becomes 02060 with 1 minute. The note says `ONT: <name> (<description>)`.
 - **Profile**: ONT does not export height, birthday, sex or PAL. The dry run shows the last daily goal from
   `user_tracked_day.json`, `goal_settings.json` (kcal adjustment, macro split) and the last weight, for reference.
-- **Idempotent**: every imported entry, activity and food is recorded in `imported_items` (source, kind, ONT id → row);
+- **Idempotent**: every imported entry, activity, food and weigh-in is recorded in `imported_items` (source, kind, ONT id
+  or the weigh-in's date → row);
   importing again skips them, also those you deleted since (they don't come back; a deleted food is made again only when
   a new entry needs it). Intakes with a blank id get one from a hash of their
   fields, as ONT does. Not imported: tracked-day totals, favourites, activity templates, photos.

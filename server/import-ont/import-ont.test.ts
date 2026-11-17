@@ -139,12 +139,22 @@ test('importing again does not bring back what you deleted since', async () => {
   await request(app).delete(`/api/your-foods/${chiliFood}`).expect(204)
   const activity = db.prepare('SELECT id FROM activities ORDER BY id LIMIT 1').get()!
   await request(app).delete(`/api/activities/${activity.id}`).expect(204)
+  await request(app).delete('/api/weights/2026-10-05').expect(204)
+  await request(app).put('/api/weights/2026-10-06').send({ kg: 81 }).expect(200) // corrected by hand
   const left = entries().length
 
   const dry = (await upload(app, '?dryRun=1').expect(200)).body
-  expect(dry).toMatchObject({ diary: { new: 0, alreadyImported: 9, newFoods: 0 }, activities: { new: 0, alreadyImported: 3 } })
-  const { body } = await upload(app, '').expect(200)
-  expect(body).toMatchObject({ entries: 0, foods: 0, activities: 0 })
+  expect(dry).toMatchObject({
+    diary: { new: 0, alreadyImported: 9, newFoods: 0 },
+    activities: { new: 0, alreadyImported: 3 },
+    weights: { new: 0, alreadyImported: 3, conflictDates: [] },
+  })
+  const { body } = await upload(app, '?weights=replace').expect(200)
+  expect(body).toMatchObject({ entries: 0, foods: 0, activities: 0, weights: 0 })
+  expect((await request(app).get('/api/weights?from=2026-10-05&to=2026-10-07')).body.weighIns).toEqual([
+    { date: '2026-10-06', kg: 81 },
+    { date: '2026-10-07', kg: 82.6 },
+  ])
   expect(entries()).toHaveLength(left)
   expect(entries().map((entry) => entry.name)).not.toContain('Kernige Haferflocken')
   expect(db.prepare('SELECT count(*) AS n FROM activities').get()!.n).toBe(2)
