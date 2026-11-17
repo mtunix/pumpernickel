@@ -1,0 +1,163 @@
+import request from 'supertest'
+import { createApp } from './app.ts'
+import { addDays } from './dates.ts'
+import { openDatabase } from './db.ts'
+
+const person = { validFrom: '2026-09-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
+type App = ReturnType<typeof createApp>
+
+/** Weigh-ins from..to, losing 0.05 kg a day from 85 kg on 2026-09-01. */
+async function weighIns(app: App, from: string, to: string) {
+  for (let date = from, i = 0; date <= to; date = addDays(date, 1), i++) {
+    const day = Math.round((Date.parse(date) - Date.parse('2026-09-01')) / 864e5)
+    await request(app).put(`/api/weights/${date}`).send({ kg: Math.round((85 - 0.05 * day) * 1000) / 1000 })
+  }
+}
+
+/** A quick add of kcal (and protein) on each date from..to, marked complete unless said otherwise. */
+async function logDays(app: App, from: string, to: string, kcal: number, options: { protein?: number; complete?: boolean } = {}) {
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    await request(app).post(`/api/days/${date}/diary`).send({ meal: 'lunch', quick: { name: 'Food', nutrients: { kcal, protein: options.protein ?? 100 } } })
+    if (options.complete !== false) await request(app).put(`/api/days/${date}/status`).send({ complete: true })
+  }
+}
+
+async function setup() {
+  const app = createApp(openDatabase(':memory:'))
+  await request(app).put('/api/profile').send(person)
+  return app
+}
+
+describe('adaptive TDEE', () => {
+  test('says why there is no estimate yet', async () => {
+    const app = await setup()
+    expect((await request(app).get('/api/adaptive-tdee/2026-11-17')).body.estimate).toMatchObject({
+      tdee: null,
+      reason: 'tooFewDays',
+      days: 0,
+      from: null,
+      to: '2026-11-16',
+      rules: { minDays: 21, minCompleteShare: 0.8, minWeightDays: 14 },
+    })
+    await logDays(app, '2026-11-08', '2026-11-16', 2000)
+    // The window starts with the first logged day: 9 days.
+    expect((await request(app).get('/api/adaptive-tdee/2026-11-17')).body.estimate).toMatchObject({ reason: 'tooFewDays', days: 9, from: '2026-11-08' })
+  })
+
+  test('needs 80 % complete days and 14 days with a weight average', async () => {
+    const app = await setup()
+    await logDays(app, '2026-10-20', '2026-11-16', 2000, { complete: false })
+    await logDays(app, '2026-11-01', '2026-11-16', 0)
+    expect((await request(app).get('/api/adaptive-tdee/2026-11-17')).body.estimate).toMatchObject({
+      reason: 'tooFewCompleteDays',
+      days: 28,
+      completeDays: 16,
+    })
+    await request(app).put('/api/days/2026-10-20/status').send({ complete: true })
+    for (let date = '2026-10-21'; date <= '2026-10-26'; date = addDays(date, 1)) await request(app).put(`/api/days/${date}/status`).send({ complete: true })
+    await weighIns(app, '2026-11-05', '2026-11-16') // 12 days with an average
+    expect((await request(app).get('/api/adaptive-tdee/2026-11-17')).body.estimate).toMatchObject({ reason: 'tooFewWeights', weightDays: 12 })
+  })
+
+  test('estimates from intake and weight trend, and is accepted as a new profile version', async () => {
+    const app = await setup()
+    await weighIns(app, '2026-10-05', '2026-11-17')
+    await logDays(app, '2026-10-20', '2026-11-16', 2600)
+    const { body } = await request(app).get('/api/adaptive-tdee/2026-11-17').expect(200)
+    // 2,600 kcal eaten while losing 0.05 kg a day: TDEE = 2,600 + 0.05 × 7,700 = 2,985.
+    expect(body.estimate).toMatchObject({ from: '2026-10-20', to: '2026-11-16', tdee: 2985, meanIntake: 2600, kgPerWeek: -0.35, days: 28, completeDays: 28 })
+    expect(body.current).toMatchObject({ tdeeMode: 'formula', adaptiveBaseKcal: null })
+    expect(body.current.base).toBe(body.current.formulaBase)
+    expect(body.differs).toBe(true) // the formula gives about 2,450
+
+    const accepted = (await request(app).post('/api/adaptive-tdee/2026-11-17/accept').expect(200)).body
+    expect(accepted).toMatchObject({ current: { tdeeMode: 'adaptive', base: 2985, adaptiveBaseKcal: 2985 }, differs: false })
+    expect((await request(app).get('/api/profile/versions')).body.map((v: { validFrom: string }) => v.validFrom)).toEqual(['2026-09-01', '2026-11-17'])
+    expect((await request(app).get('/api/energy/2026-11-17')).body).toMatchObject({ tdeeSource: 'adaptive', base: 2985 })
+    expect((await request(app).get('/api/energy/2026-11-16')).body).toMatchObject({ tdeeSource: 'formula' }) // the past is unchanged
+
+    const back = (await request(app).post('/api/adaptive-tdee/2026-11-17/formula').expect(200)).body
+    expect(back.current).toMatchObject({ tdeeMode: 'formula' })
+    expect(back.current.base).toBe(back.current.formulaBase)
+  })
+
+  test('cannot accept without an estimate or a profile', async () => {
+    const app = await setup()
+    expect((await request(app).post('/api/adaptive-tdee/2026-11-17/accept').expect(400)).body.error).toBe('There is no estimate yet.')
+    const empty = createApp(openDatabase(':memory:'))
+    expect((await request(empty).post('/api/adaptive-tdee/2026-11-17/formula').expect(400)).body.error).toBe('Set up your profile first.')
+  })
+})
+
+describe('nutrition history', () => {
+  async function seeded() {
+    const app = await setup()
+    await weighIns(app, '2026-10-20', '2026-11-17')
+    await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-04', goal: 'maintain' })
+    await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-11', goal: 'maintain', pal: 1.5 }) // same phase
+    await logDays(app, '2026-11-02', '2026-11-06', 2000, { protein: 170 })
+    await logDays(app, '2026-11-07', '2026-11-08', 3000, { protein: 90, complete: false })
+    await logDays(app, '2026-11-10', '2026-11-14', 2200, { protein: 170 })
+    return app
+  }
+
+  test('gives each day eaten vs the target of the profile version in force then', async () => {
+    const app = await seeded()
+    const { body } = await request(app).get('/api/nutrition-history?from=2026-11-02&to=2026-11-17').expect(200)
+    expect(body.days).toHaveLength(16)
+    const [cutDay, , , maintainDay] = body.days
+    expect(cutDay).toMatchObject({ date: '2026-11-02', logged: true, complete: true, eaten: { kcal: 2000, protein: 170 }, proteinHit: true })
+    // Cut on 2 Nov: the deficit is taken off; maintain from 4 Nov: target = base.
+    expect(cutDay.targets.kcal).toBeLessThan(cutDay.base)
+    expect(maintainDay.targets.kcal).toBe(maintainDay.base)
+    expect(cutDay.targets).toMatchObject({ protein: expect.any(Number), fibre: 30, salt: 6 })
+    expect(body.days[5]).toMatchObject({ date: '2026-11-07', logged: true, complete: false, proteinHit: false })
+    expect(body.days[7]).toMatchObject({ date: '2026-11-09', logged: false, complete: false, proteinHit: null, eaten: { kcal: 0 } })
+  })
+
+  test('averages the logged days per week', async () => {
+    const app = await seeded()
+    const { body } = await request(app).get('/api/nutrition-history?from=2026-11-02&to=2026-11-17').expect(200)
+    expect(body.weeks.map((w: { start: string }) => w.start)).toEqual(['2026-11-02', '2026-11-09', '2026-11-16'])
+    const [first, second, current] = body.weeks
+    expect(first).toMatchObject({ days: 7, loggedDays: 7, completeDays: 5, proteinDaysHit: 5, eaten: { kcal: 2286, protein: 147 } })
+    expect(second).toMatchObject({ days: 7, loggedDays: 5, completeDays: 5, proteinDaysHit: 5, eaten: { kcal: 2200, protein: 170 } })
+    expect(second.targets.kcal).toBeGreaterThan(2000)
+    expect(current).toMatchObject({ days: 2, loggedDays: 0, eaten: null, targets: null })
+    // The estimate per week (too few days here) next to the formula base.
+    expect(first.adaptive).toMatchObject({ to: '2026-11-08', tdee: null, reason: 'tooFewDays', days: 7 })
+    expect(current.adaptive).toMatchObject({ to: '2026-11-16' })
+    expect(second.formulaBase).toBeGreaterThan(first.formulaBase) // PAL 1.5 from 11 Nov
+  })
+
+  test('derives diet phases from the goal changes of the profile versions', async () => {
+    const app = await seeded()
+    const { body } = await request(app).get('/api/nutrition-history?from=2026-11-02&to=2026-11-17')
+    expect(body.phases).toEqual([
+      { from: '2026-09-01', to: '2026-11-03', goal: 'cut', goalMode: 'rate', ratePct: 0.5, fixedKcal: 500 },
+      { from: '2026-11-04', to: null, goal: 'maintain', goalMode: 'rate', ratePct: 0.5, fixedKcal: 500 },
+    ])
+  })
+
+  test('checks the range', async () => {
+    const app = await setup()
+    await request(app).get('/api/nutrition-history?from=2026-11-10&to=2026-11-02').expect(400)
+    await request(app).get('/api/nutrition-history?from=2024-01-01&to=2026-11-02').expect(400)
+  })
+})
+
+test('the weekly check-in sums up last week', async () => {
+  const app = createApp(openDatabase(':memory:'))
+  await request(app).put('/api/profile').send(person)
+  await weighIns(app, '2026-10-20', '2026-11-17')
+  await logDays(app, '2026-11-09', '2026-11-13', 2000, { protein: 170 })
+  await logDays(app, '2026-11-14', '2026-11-14', 2500, { protein: 100, complete: false })
+  const { body } = await request(app).get('/api/check-in/2026-11-16').expect(200)
+  expect(body.week).toMatchObject({ start: '2026-11-09', end: '2026-11-15', loggedDays: 6, completeDays: 5, proteinDaysHit: 5, eaten: { kcal: 2083 } })
+  // 7-day average on Sunday vs a week earlier: −0.35 kg; the goal is −0.5 % a week.
+  expect(body.weight).toMatchObject({ asOf: '2026-11-15', changeKg: -0.35 })
+  expect(body.weight.changePct).toBeCloseTo(-0.43, 2)
+  expect(body.goal).toMatchObject({ goal: 'cut', pctPerWeek: -0.5 })
+  expect(body.goal.kgPerWeek).toBeCloseTo(-0.41, 2)
+  expect(body.adaptive.estimate).toMatchObject({ to: '2026-11-15', reason: 'tooFewDays', days: 7 })
+})

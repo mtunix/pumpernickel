@@ -10,7 +10,7 @@ import { ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets } fr
 const round = (value: number) => Math.round(value)
 const round1 = (value: number) => Math.round(value * 10) / 10
 
-function roundNutrients(eaten: Nutrients): Nutrients {
+export function roundNutrients(eaten: Nutrients): Nutrients {
   return {
     kcal: round(eaten.kcal),
     protein: round(eaten.protein),
