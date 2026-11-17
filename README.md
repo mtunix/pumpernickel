@@ -327,8 +327,8 @@ The app keeps working without a connection to the Pi (no network, Tailscale down
 - **Idempotency**: every queued write carries an `Idempotency-Key` (a random UUID). The server
   (`server/idempotency.ts`) stores the answer to each key (`idempotency_keys`: key, method, path, status, body; kept
   7 days) before sending it. The same key again gets the stored answer (header `Idempotent-Replay: true`) instead of
-  running twice, so a POST resent after its answer was lost doesn't log the food twice. 2xx and 4xx answers are kept,
-  5xx not (the next try runs again); the same key on another route answers 422, one still running 409 (tried later).
+  running twice, so a POST resent after its answer was lost doesn't log the food twice. Only 2xx answers are kept: a
+  refusal (4xx) changed nothing, so Retry after fixing its cause runs it again, and so does the next try after a 5xx; the same key on another route answers 422, one still running 409 (tried later).
 - **Searching offline**: your foods (own, copies, recipes) and combos are kept in IndexedDB, refreshed when the app
   starts, after syncing and when the add sheet opens (at most once a minute). Offline the add sheet searches them on
   the phone with the server's folding (`server/foods/normalize.ts` is shared: "musli" finds "Müsli") and order (most

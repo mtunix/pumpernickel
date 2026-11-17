@@ -4,7 +4,7 @@ import type { NextFunction, Request, Response } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 
 export const idempotencySchema = `
-  -- Answers to writes sent with an Idempotency-Key, kept 7 days. A cache: not part of the export.
+  -- Successful answers to writes sent with an Idempotency-Key, kept 7 days. A cache: not part of the export.
   CREATE TABLE IF NOT EXISTS idempotency_keys (
     key TEXT PRIMARY KEY,
     method TEXT NOT NULL,
@@ -20,8 +20,9 @@ const writes = new Set(['POST', 'PUT', 'DELETE'])
 
 /**
  * Middleware: answers a known key from the table; otherwise runs the route and stores its answer when it was a
- * success or a refusal (2xx/4xx; a 5xx may work on the next try). The same key on another route is refused (422),
- * one still running answers 409 so the client tries again later.
+ * success (2xx). A refusal (4xx) changed nothing and is not stored, so a retry after fixing its cause (e.g. a weigh-in
+ * entered before an activity) runs again; a 5xx may work on the next try. The same key on another route is refused
+ * (422), one still running answers 409 so the client tries again later.
  */
 export function idempotency(db: DatabaseSync) {
   const running = new Set<string>()
@@ -52,7 +53,7 @@ export function idempotency(db: DatabaseSync) {
     function remember(body: string | null) {
       if (stored) return
       stored = true
-      if (res.statusCode >= 500) return
+      if (res.statusCode < 200 || res.statusCode >= 300) return
       prune()
       db.prepare('INSERT OR IGNORE INTO idempotency_keys (key, method, path, status, body, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
         key!,
