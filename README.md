@@ -119,7 +119,8 @@ of yours**: it is written against ONT's source and `docs/export-format.md` (repo
 with a fixture built from them (`server/import-ont/fixtures/`).
 
 - The upload is the zip itself as the request body (`Content-Type: application/zip`, up to 64 MB; no multipart, no new
-  dependency), read with `server/foods/zip.ts` via a temporary file.
+  dependency), streamed into a temporary file (never held in memory as a whole) and read with `server/foods/zip.ts`.
+  Its JSON/CSV files may unpack to at most 24 MB together (parsing takes about 4× that in memory; the container has 128 MB).
 - **Diary**: `user_intake.json` (or `.csv`). ONT stores the amount already in g/ml (servings and oz are converted when
   logging) and nutrients per 100, so the snapshot is amount × value / 100. Unit ml for `ml`/`fl.oz`, else g (for
   `g/ml` and servings: ml if the food's unit is ml). breakfast/lunch/dinner/snack → our four meals. Salt = sodium × 2.5;
@@ -142,7 +143,8 @@ with a fixture built from them (`server/import-ont/fixtures/`).
 - **Profile**: ONT does not export height, birthday, sex or PAL. The dry run shows the last daily goal from
   `user_tracked_day.json`, `goal_settings.json` (kcal adjustment, macro split) and the last weight, for reference.
 - **Idempotent**: every imported entry, activity and food is recorded in `imported_items` (source, kind, ONT id → row);
-  importing again skips them (rows you deleted since come back). Intakes with a blank id get one from a hash of their
+  importing again skips them, also those you deleted since (they don't come back; a deleted food is made again only when
+  a new entry needs it). Intakes with a blank id get one from a hash of their
   fields, as ONT does. Not imported: tracked-day totals, favourites, activity templates, photos.
 - `node server/import-ont/fixture-zip.ts json out.zip` writes the fixture as a zip to try it in the app.
 
