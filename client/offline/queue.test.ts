@@ -207,3 +207,24 @@ test('right after a reload the first reads already show the saved waiting change
   expect(day.totals.kcal).toBe(200)
   expect(day.meals[0].entries).toMatchObject([{ name: 'Riegel' }])
 })
+
+test('a write made while an earlier one is still on its way waits for it: the order holds when the earlier one fails', async () => {
+  const { server, calls } = setup()
+  const online = globalThis.fetch
+  let fail = () => {}
+  vi.stubGlobal('fetch', ((url: string, init?: RequestInit) =>
+    calls.length === 0 // the first write hangs, then fails for lack of a network
+      ? (calls.push({ method: init?.method ?? 'GET', url }), new Promise((_, reject) => (fail = () => reject(new TypeError('Failed to fetch')))))
+      : online(url, init)) as typeof fetch)
+  const first = api.put(`/api/days/${date}/status`, { complete: true })
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  const second = api.put(`/api/days/${date}/status`, { complete: false })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(calls).toHaveLength(1) // the second waits
+  fail()
+  await first
+  await second
+  await flush()
+  expect(getStatus().pending).toBe(0)
+  expect((await server.get(`/api/days/${date}/status`)).body.complete).toBe(false)
+})

@@ -130,6 +130,22 @@ function realIdsOf(answer: unknown): number[] {
  * network) queues it and answers `optimistic`. A refusal by the server is thrown as an HttpError, as before.
  */
 export async function write<T>(method: Method, url: string, body?: unknown, options: { optimistic?: T } = {}): Promise<T> {
+  // One write at a time: one sent while an earlier one is still on its way could overtake it (and if the earlier one
+  // then fails for lack of a network, it would be queued and sent after it), e.g. "day complete" on, off.
+  const earlier = writing
+  let done = () => {}
+  writing = new Promise<void>((resolve) => (done = resolve))
+  try {
+    await earlier
+    return await writeNow(method, url, body, options)
+  } finally {
+    done()
+  }
+}
+
+let writing: Promise<void> = Promise.resolve()
+
+async function writeNow<T>(method: Method, url: string, body: unknown, options: { optimistic?: T }): Promise<T> {
   await ready()
   url = resolveUrl(url)
   const key = newKey()
