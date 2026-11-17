@@ -351,6 +351,49 @@ describe('food search', () => {
     expect(gone.body.databaseMissing).toBe(true)
   })
 
+  test('a name with the word only in parentheses, or starting with it as part of a word, comes later', async () => {
+    const path = join(dir, 'rank.db')
+    const writer = createFoodsWriter(path)
+    const names = [
+      'Kräuterquark (aus Magerquark)',
+      'Schnittlauchquark (aus Magerquark)',
+      'Speisequark Magerstufe, Magerquark < 10 % Fett i. Tr.',
+      'Milchreis gesüßt, mit Milch 3,5 % Fett',
+      'Milch fettarm, frisch, 1,5 % Fett, pasteurisiert',
+      'Joghurt-Dip',
+      'Joghurt mild, mind. 3,5 % Fett',
+    ]
+    names.forEach((name, i) =>
+      writer.add({
+        source: 'bls',
+        refId: `R${i}`,
+        name,
+        brand: null,
+        unit: 'g',
+        nutrients: { kcal: 100, protein: null, carbs: null, sugar: null, fat: null, saturatedFat: null, fibre: null, salt: null },
+        alcohol: null,
+        quantity: null,
+        packageAmount: null,
+        servingName: null,
+        servingAmount: null,
+        popularity: null,
+        countries: [],
+        nutriscore: null,
+      }),
+    )
+    writer.finish({ bls_rows: String(names.length), off_rows: '0' })
+    const app = newApp({ dbPath: path })
+    const search = async (q: string) =>
+      (await request(app).get('/api/foods/search').query({ q }).expect(200)).body.generic.map((item: FoodItem) => item.name)
+    expect(await search('magerquark')).toEqual([
+      'Speisequark Magerstufe, Magerquark < 10 % Fett i. Tr.',
+      'Kräuterquark (aus Magerquark)',
+      'Schnittlauchquark (aus Magerquark)',
+    ])
+    expect(await search('milch')).toEqual(['Milch fettarm, frisch, 1,5 % Fett, pasteurisiert', 'Milchreis gesüßt, mit Milch 3,5 % Fett'])
+    expect(await search('joghurt')).toEqual(['Joghurt mild, mind. 3,5 % Fett', 'Joghurt-Dip'])
+  })
+
   test('status tells when and from what foods.db was built', async () => {
     const { body } = await request(newApp()).get('/api/foods/status').expect(200)
     expect(body).toMatchObject({
@@ -441,6 +484,25 @@ describe('barcode lookup', () => {
     const off = createOffClient({ fetch: hanging, timeoutMs: 20 })
     const { body } = await request(newApp({ off })).get('/api/foods/barcode/4000000000001').expect(404)
     expect(body.liveError).toBe('timeout')
+  })
+})
+
+describe('live OFF client', () => {
+  test('keeps answers 10 minutes, then forgets them; asks only for real barcodes', async () => {
+    let time = 0
+    const { fetch, calls } = fakeFetch(() => ({ body: { status: 1, product: liveProduct } }))
+    const off = createOffClient({ fetch, now: () => time })
+    await off.product('8076809513753')
+    await off.product('8076809513753')
+    expect(calls).toHaveLength(1)
+    for (let i = 0; i < 20; i++) await off.product(String(4000000000000 + i))
+    expect(off.cacheSize()).toBe(21)
+    time += 11 * 60_000
+    await off.product('8076809513753')
+    expect(calls).toHaveLength(22)
+    expect(off.cacheSize()).toBe(1) // the expired answers were dropped
+    expect(await off.product('../../search?q=x')).toEqual({ item: null })
+    expect(calls).toHaveLength(22)
   })
 })
 

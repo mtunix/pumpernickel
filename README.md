@@ -20,8 +20,8 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good.
-- More → Data: `/api/export.json` (all tables, training and nutrition, waist, reminder settings and sent reminders; not
-  the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
+- More → Data: `/api/export.json` (all tables, training and nutrition, waist, reminder settings and sent reminders,
+  `imported_items`; not the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
   (heaviest set if any kg was noted, else most reps, else sets).
 - An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
@@ -61,7 +61,8 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   - Macros per kg: protein and fat from the 7-day weight, carbs fill the rest (never below 0); or a % ratio of the
     target. The resulting ratio is shown. Sugar and saturated fat limits are % of the target (4 and 9 kcal/g).
   - Weekly line: the sum of the 7 day targets (Mon–Sun, each with its own settings, weight and activities; days ahead
-    use the last known weight) against what was eaten so far.
+    use the last known weight) against what was eaten so far. A day without a target (before the first weigh-in) adds
+    0 to the target sum (its `target` is null in `week.days`), but what was eaten on it still counts.
   - Eaten comes from `eatenByDate` in `server/eaten.ts`: the sums of the diary entries per date (see Diary).
   - **Adaptive TDEE** (`adaptiveTdee` in `server/energy.ts`, used by `server/adaptive.ts`): the window is the 28 days
     up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
@@ -119,7 +120,8 @@ of yours**: it is written against ONT's source and `docs/export-format.md` (repo
 with a fixture built from them (`server/import-ont/fixtures/`).
 
 - The upload is the zip itself as the request body (`Content-Type: application/zip`, up to 64 MB; no multipart, no new
-  dependency), read with `server/foods/zip.ts` via a temporary file.
+  dependency), streamed into a temporary file (never held in memory as a whole) and read with `server/foods/zip.ts`.
+  Its JSON/CSV files may unpack to at most 24 MB together (parsing takes about 4× that in memory; the container has 256 MB).
 - **Diary**: `user_intake.json` (or `.csv`). ONT stores the amount already in g/ml (servings and oz are converted when
   logging) and nutrients per 100, so the snapshot is amount × value / 100. Unit ml for `ml`/`fl.oz`, else g (for
   `g/ml` and servings: ml if the food's unit is ml). breakfast/lunch/dinner/snack → our four meals. Salt = sodium × 2.5;
@@ -141,8 +143,10 @@ with a fixture built from them (`server/import-ont/fixtures/`).
   (99999, kcal only) becomes 02060 with 1 minute. The note says `ONT: <name> (<description>)`.
 - **Profile**: ONT does not export height, birthday, sex or PAL. The dry run shows the last daily goal from
   `user_tracked_day.json`, `goal_settings.json` (kcal adjustment, macro split) and the last weight, for reference.
-- **Idempotent**: every imported entry, activity and food is recorded in `imported_items` (source, kind, ONT id → row);
-  importing again skips them (rows you deleted since come back). Intakes with a blank id get one from a hash of their
+- **Idempotent**: every imported entry, activity, food and weigh-in is recorded in `imported_items` (source, kind, ONT id
+  or the weigh-in's date → row);
+  importing again skips them, also those you deleted since (they don't come back; a deleted food is made again only when
+  a new entry needs it). Intakes with a blank id get one from a hash of their
   fields, as ONT does. Not imported: tracked-day totals, favourites, activity templates, photos.
 - `node server/import-ont/fixture-zip.ts json out.zip` writes the fixture as a zip to try it in the app.
 
@@ -202,8 +206,10 @@ How search works (`GET /api/foods/search?q=…&limit=20` → `{ yours, generic, 
   way, so "Müsli", "muesli" and "musli" all find "Müsli", and "haferflocken" finds "Hafer Flocken".
 - Words of 3+ letters are looked up in an FTS5 trigram index (finds parts of words: "brot" → "Vollkornbrötchen");
   shorter words must start a word. All words must match.
-- Order: per word a whole-word match beats the start of a word, which beats a part inside a word; a name that
-  starts with the first word goes first. Ties: OFF by scans, then shorter names ("Apfel roh" before
+- Order: per word a whole-word match beats the start of a word, which beats a part inside a word, and a word found
+  only in parentheses counts less ("Kräuterquark (aus Magerquark)" after "Speisequark …, Magerquark" for "magerquark");
+  a name whose first word is the first query word goes first ("Milch fettarm"), then one that starts with it
+  ("Milchreis", "Joghurt-Dip"). Ties: OFF by scans, then shorter names ("Apfel roh" before
   "Apfel getrocknet"). Queries under 2 letters return nothing.
 - Every item has the same shape (see `FoodItem` in `server/foods/item.ts`): `id` (`bls:<code>` / `off:<barcode>`),
   `source` (`bls`, `off`, `off-live`), name, brand, barcodes, unit, `nutrients` per 100 (kcal, protein, carbs,
@@ -323,8 +329,8 @@ The app keeps working without a connection to the Pi (no network, Tailscale down
 - **Idempotency**: every queued write carries an `Idempotency-Key` (a random UUID). The server
   (`server/idempotency.ts`) stores the answer to each key (`idempotency_keys`: key, method, path, status, body; kept
   7 days) before sending it. The same key again gets the stored answer (header `Idempotent-Replay: true`) instead of
-  running twice, so a POST resent after its answer was lost doesn't log the food twice. 2xx and 4xx answers are kept,
-  5xx not (the next try runs again); the same key on another route answers 422, one still running 409 (tried later).
+  running twice, so a POST resent after its answer was lost doesn't log the food twice. Only 2xx answers are kept: a
+  refusal (4xx) changed nothing, so Retry after fixing its cause runs it again, and so does the next try after a 5xx; the same key on another route answers 422, one still running 409 (tried later).
 - **Searching offline**: your foods (own, copies, recipes) and combos are kept in IndexedDB, refreshed when the app
   starts, after syncing and when the add sheet opens (at most once a minute). Offline the add sheet searches them on
   the phone with the server's folding (`server/foods/normalize.ts` is shared: "musli" finds "Müsli") and order (most
@@ -434,6 +440,9 @@ sudo systemctl start training-food-import.service   # first import now (~10 min)
 ```
 
 `foods.db`, `foods.db.new` and `foods.db.bls-*` should be excluded from pi-backup (they are rebuilt from the sources).
+
+Memory: the `training` service has `mem_limit: 256m` (the app takes ~105 MB at rest) and
+`NODE_OPTIONS=--max-old-space-size=160`, so V8 collects garbage before the container limit is reached.
 
 Environment of the `training` service: `TZ=Europe/Berlin` (the reminders use local time), `NTFY_URL` (default ntfy
 server for the reminders, reachable from inside the container), optionally `NTFY_TOKEN` (if the topic needs a token)

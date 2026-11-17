@@ -55,8 +55,14 @@ export function openZipEntry(path: string, entry: ZipEntry): Readable {
   return raw.pipe(inflate)
 }
 
-export async function readZipText(path: string, entry: ZipEntry) {
+/** The content of one entry as text; throws beyond maxBytes unpacked (the size in the directory can lie). */
+export async function readZipText(path: string, entry: ZipEntry, maxBytes = Infinity) {
   const chunks: Buffer[] = []
-  for await (const chunk of openZipEntry(path, entry)) chunks.push(chunk)
+  let size = 0
+  for await (const chunk of openZipEntry(path, entry)) {
+    size += chunk.length
+    if (size > maxBytes) throw new Error(`${entry.name} is larger than ${maxBytes} bytes unpacked`)
+    chunks.push(chunk)
+  }
   return Buffer.concat(chunks).toString('utf8')
 }

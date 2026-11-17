@@ -12,13 +12,14 @@ services:
     restart: unless-stopped
     labels:
       - diun.enable=false # Local image; its node base image is watched in diun-images.yml
-    mem_limit: 128m
+    mem_limit: 256m # ~105 MB at rest; ONT import, export.json and a year of history need headroom
     ports:
       - "127.0.0.1:3003:3000"
     environment:
       - DB_PATH=/data/training.db
       - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by food-import (excluded from pi-backup)
       - TZ=Europe/Berlin # the reminders check the local time
+      - NODE_OPTIONS=--max-old-space-size=160 # below mem_limit, so V8 collects garbage before the container runs out
       # - NTFY_URL=http://<ntfy host>:<port> # default ntfy server for the reminders (README "Reminders")
     volumes:
       - ./data:/data # SQLite database (in pi-backup)

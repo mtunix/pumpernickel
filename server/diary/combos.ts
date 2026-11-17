@@ -37,11 +37,11 @@ export const comboTables = ['combos', 'combo_items']
 
 const itemTable = { table: 'combo_items', owner: 'combo_id' } as const
 
-// Per combo: how often it was logged (one meal of one date counts once) and when last.
-const comboQuery = `
-  SELECT c.*, coalesce(u.uses, 0) AS uses, u.last_used FROM combos c
-  LEFT JOIN (SELECT combo_id, count(DISTINCT date || meal) AS uses, max(date) AS last_used FROM diary_entries
-             WHERE combo_id IS NOT NULL GROUP BY combo_id) u ON u.combo_id = c.id`
+// Per combo: how often it was logged (one meal of one date counts once) and when last (index diary_entries_combo).
+export const comboQuery = `
+  SELECT c.*, (SELECT count(DISTINCT date || meal) FROM diary_entries WHERE combo_id = c.id) AS uses,
+         (SELECT max(date) FROM diary_entries WHERE combo_id = c.id) AS last_used
+  FROM combos c`
 
 function totalsOf(items: Item[]): Nutrients {
   const total = Object.fromEntries(nutrientKeys.map((key) => [key, null])) as Nutrients
@@ -74,7 +74,7 @@ export function comboById(db: DatabaseSync, id: number) {
 function searchCombos(db: DatabaseSync, query: string, archived: boolean) {
   const words = queryWords(query)
   return db
-    .prepare(`${comboQuery} WHERE c.archived = ? ORDER BY c.favourite DESC, uses DESC, u.last_used DESC, c.name`)
+    .prepare(`${comboQuery} WHERE c.archived = ? ORDER BY c.favourite DESC, uses DESC, last_used DESC, c.name`)
     .all(archived ? 1 : 0)
     .map((row) => toCombo(db, row))
     .filter((combo) => {

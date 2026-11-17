@@ -11,23 +11,32 @@ export const importSchema = `
   -- Rows created by an import, by the key they had in the source, so importing the same file again skips them.
   CREATE TABLE IF NOT EXISTS imported_items (
     source TEXT NOT NULL, -- 'ont' (OpenNutriTracker)
-    kind TEXT NOT NULL CHECK (kind IN ('intake', 'activity', 'food')),
-    key TEXT NOT NULL, -- the source's id (intake/activity id; custom:<code or name>, recipe:<id> for foods)
-    row_id INTEGER NOT NULL, -- diary_entries.id, activities.id or foods.id
+    kind TEXT NOT NULL CHECK (kind IN ('intake', 'activity', 'food', 'weight')),
+    key TEXT NOT NULL, -- the source's id (intake/activity id; custom:<code or name>, recipe:<id> for foods; the date for weights)
+    row_id INTEGER NOT NULL, -- diary_entries.id, activities.id, foods.id or weights.rowid
     imported_at TEXT NOT NULL, -- ISO timestamp
     PRIMARY KEY (source, kind, key)
   );
 `
 
+export const importTables = ['imported_items']
+
 export type Choice = 'skip' | 'replace'
 export type ImportOptions = { diary: Choice; weights: Choice; activities: Choice; markComplete: boolean }
 
-const table = { intake: 'diary_entries', activity: 'activities', food: 'foods' } as const
+const table = { intake: 'diary_entries', activity: 'activities', food: 'foods', weight: 'weights' } as const
 
-/** The rows an earlier import created for kind, by key; rows deleted since are left out (they would be imported again). */
-function importedRows(db: DatabaseSync, kind: keyof typeof table) {
+/**
+ * The rows an earlier import created for kind, by key. With existing, only those still there (a food deleted since is
+ * made again when a new entry needs it); without, also the deleted ones, so an entry or activity you deleted after
+ * importing it does not come back.
+ */
+function importedRows(db: DatabaseSync, kind: keyof typeof table, existing = false) {
   const rows = db
-    .prepare(`SELECT i.key, i.row_id FROM imported_items i JOIN ${table[kind]} t ON t.id = i.row_id WHERE i.source = 'ont' AND i.kind = ?`)
+    .prepare(
+      `SELECT i.key, i.row_id FROM imported_items i ${existing ? `JOIN ${table[kind]} t ON t.rowid = i.row_id` : ''}
+       WHERE i.source = 'ont' AND i.kind = ?`,
+    )
     .all(kind)
   return new Map(rows.map((row) => [String(row.key), Number(row.row_id)]))
 }
@@ -163,15 +172,19 @@ function datesWithOwnRows(db: DatabaseSync, sql: string, dates: Set<string>, imp
 export function planImport(db: DatabaseSync, data: OntExport) {
   const intakeRows = importedRows(db, 'intake')
   const activityRows = importedRows(db, 'activity')
-  const foodRows = importedRows(db, 'food')
+  const foodRows = importedRows(db, 'food', true)
+  const foodKeys = importedRows(db, 'food')
   const newIntakes = data.intakes.filter((intake) => !intakeRows.has(intake.key))
   const newActivities = data.activities.filter((activity) => !activityRows.has(activity.key))
   const foods = foodsOf(data)
   const existingWeights = new Map(
     db.prepare('SELECT date, kg FROM weights').all().map((row) => [String(row.date), Number(row.kg)]),
   )
-  const newWeights = data.weights.filter((w) => !existingWeights.has(w.date))
-  const changedWeights = data.weights.filter((w) => existingWeights.has(w.date) && Math.abs(existingWeights.get(w.date)! - w.kg) > 1e-6)
+  // A weigh-in imported before is skipped, also when you changed or deleted it since.
+  const weightKeys = importedRows(db, 'weight')
+  const notImported = data.weights.filter((w) => !weightKeys.has(w.date))
+  const newWeights = notImported.filter((w) => !existingWeights.has(w.date))
+  const changedWeights = notImported.filter((w) => existingWeights.has(w.date) && Math.abs(existingWeights.get(w.date)! - w.kg) > 1e-6)
   const allDates = [...data.intakes, ...data.weights, ...data.activities].map((item) => item.date).sort()
   const matched = newActivities.map((activity) => ({ activity, ...matchActivity(activity) }))
   const lastDay = data.trackedDays[data.trackedDays.length - 1]
@@ -188,13 +201,17 @@ export function planImport(db: DatabaseSync, data: OntExport) {
       days: new Set(data.intakes.map((intake) => intake.date)).size,
       withFood: newIntakes.filter((intake) => foodKeyOf(intake)).length,
       quickAdds: newIntakes.filter((intake) => intake.quickAdd).length,
-      newFoods: foods.filter((food) => !foodRows.has(food.key)).length,
+      // Never imported, or deleted since and needed by a new entry (see runImport).
+      newFoods: foods.filter(
+        (food) => !foodKeys.has(food.key) || (!foodRows.has(food.key) && newIntakes.some((intake) => foodKeyOf(intake) === food.key)),
+      ).length,
       conflictDates: datesWithOwnRows(db, 'SELECT id, date FROM diary_entries', new Set(newIntakes.map((i) => i.date)), new Set(intakeRows.values())),
     },
     weights: {
       total: data.weights.length,
       new: newWeights.length,
-      same: data.weights.length - newWeights.length - changedWeights.length,
+      same: data.weights.length - newWeights.length - changedWeights.length, // incl. those imported before
+      alreadyImported: data.weights.length - notImported.length,
       conflictDates: changedWeights.map((w) => w.date),
     },
     activities: {
@@ -233,7 +250,8 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
   return inTransaction(db, () => {
     const result = { entries: 0, foods: 0, weights: 0, activities: 0, completeDays: 0, skippedDates: [] as string[] }
     const intakeRows = importedRows(db, 'intake')
-    const foodRows = importedRows(db, 'food')
+    const foodRows = importedRows(db, 'food', true)
+    const foodKeys = importedRows(db, 'food')
 
     // Diary: the dates with entries of yours are skipped, or those entries deleted first.
     const conflicts = new Set(plan.diary.conflictDates)
@@ -264,13 +282,18 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       result.entries++
     }
     if (options.diary === 'skip') result.skippedDates.push(...conflicts)
+    // The other foods (recipes not logged, foods of skipped entries), unless an earlier import made them.
+    for (const key of foods.keys()) if (!foodKeys.has(key)) foodId(key)
 
-    // Weights: new dates are added; a different weight on a date you have is kept or replaced.
+    // Weights: new dates are added; a different weight on a date you have is kept or replaced; imported ones are skipped.
     const changed = new Set(plan.weights.conflictDates)
+    const weightKeys = importedRows(db, 'weight')
     for (const weight of data.weights) {
+      if (weightKeys.has(weight.date)) continue
       const exists = db.prepare('SELECT kg FROM weights WHERE date = ?').get(weight.date)
       if (exists && (!changed.has(weight.date) || options.weights === 'skip')) continue
       db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg').run(weight.date, weight.kg)
+      remember(db, 'weight', weight.date, Number(db.prepare('SELECT rowid FROM weights WHERE date = ?').get(weight.date)!.rowid))
       result.weights++
     }
 

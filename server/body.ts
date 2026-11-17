@@ -1,7 +1,7 @@
 // Profile & goal settings and weigh-ins: GET/PUT /api/profile, /api/weights, /api/weight/:date.
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import { addDays } from './dates.ts'
+import { addDays, isDate } from './dates.ts'
 
 export const bodySchema = `
   -- Profile and goal settings. A row applies from valid_from until the next one, so a past day is
@@ -89,7 +89,6 @@ const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.to
 const fields = Object.keys({ validFrom: 0, sex: 0, birthDate: 0, heightCm: 0, ...profileDefaults })
 const numberFields = fields.filter((field) => typeof profileDefaults[field as keyof typeof profileDefaults] === 'number')
 const profileColumns = fields.map((field) => `${snake(field)} AS ${field}`).join(', ')
-const isDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 
 /** The settings in force on date: the latest version from then or before, else the first one. */
 export function profileOn(db: DatabaseSync, date: string) {
@@ -180,8 +179,9 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
 
   // Weigh-ins from..to and the 7-day average on each of those dates that has weigh-ins in its window.
   app.get('/api/weights', (req, res) => {
-    const to = String(req.query.to)
-    const from = String(req.query.from)
+    const { from, to } = req.query
+    if (!isDate(from) || !isDate(to) || from > to || from < addDays(to, -3700))
+      return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD, at most 10 years).' })
     const weighIns = db
       .prepare('SELECT date, kg FROM weights WHERE date BETWEEN ? AND ? ORDER BY date')
       .all(addDays(from, -6), to) as { date: string; kg: number }[]
@@ -208,6 +208,7 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
 
   // The current (7-day) weight on :date, or null before the first weigh-in.
   app.get('/api/weight/:date', (req, res) => {
+    if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     res.json(weightOn(db, req.params.date) ?? null)
   })
 }

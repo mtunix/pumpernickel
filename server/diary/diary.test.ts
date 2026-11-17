@@ -7,6 +7,8 @@ import { openDatabase } from '../db.ts'
 import { eatenByDate } from '../eaten.ts'
 import { importFoods } from '../foods/import.ts'
 import type { FoodOptions } from '../foods/routes.ts'
+import { comboQuery } from './combos.ts'
+import { foodQuery } from './foods.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
 let dir: string
@@ -367,4 +369,25 @@ describe('copying, day complete, suggestions', () => {
     expect(data.foods[0]).toMatchObject({ name: 'Skyr natur', kind: 'own' })
     expect(data.food_portions).toHaveLength(1)
   })
+})
+
+test('one food or combo is read from its own entries, not by a pass over the whole diary', () => {
+  const db = openDatabase(':memory:')
+  const plan = (sql: string) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((row) => String(row.detail))
+  for (const sql of [`${foodQuery} WHERE f.id = 1`, `${comboQuery} WHERE c.id = 1`]) {
+    const steps = plan(sql)
+    expect(steps.filter((step) => /diary_entries/.test(step) && !/USING (COVERING )?INDEX|INTEGER PRIMARY KEY/.test(step))).toEqual([])
+    expect(steps.some((step) => step.startsWith('MATERIALIZE'))).toBe(false)
+  }
+})
+
+test('moving an entry to another meal keeps its amount exactly', async () => {
+  const db = openDatabase(':memory:')
+  const app = createApp(db)
+  const { body: food } = await request(app)
+    .post('/api/your-foods')
+    .send({ name: 'Brot', unit: 'g', nutrients: { kcal: 250 }, portions: [{ name: 'Drittel', amount: 100 / 3 }] })
+  const { body: entry } = await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: food.foodId, portionName: 'Drittel' })
+  await request(app).put(`/api/diary/${entry.id}`).send({ meal: 'dinner' }).expect(200)
+  expect(db.prepare('SELECT amount FROM diary_entries WHERE id = ?').get(entry.id)!.amount).toBe(100 / 3)
 })

@@ -126,6 +126,53 @@ test('importing the same file twice adds nothing', async () => {
   expect(db.prepare('SELECT count(*) AS n FROM day_status WHERE complete = 1').get()!.n).toBe(3)
 })
 
+test('importing again does not bring back what you deleted since', async () => {
+  const { db, app } = setup()
+  await upload(app, '').expect(200)
+  const entries = () => db.prepare('SELECT id, name FROM diary_entries ORDER BY id').all() as { id: number; name: string }[]
+  const deleted = entries().find((entry) => entry.name === 'Kernige Haferflocken')!
+  await request(app).delete(`/api/diary/${deleted.id}`).expect(204)
+  // Chili sin Carne: its entry, then the food itself
+  const chili = entries().find((entry) => entry.name === 'Chili sin Carne')!
+  const chiliFood = Number(db.prepare('SELECT food_id FROM diary_entries WHERE id = ?').get(chili.id)!.food_id)
+  await request(app).delete(`/api/diary/${chili.id}`).expect(204)
+  await request(app).delete(`/api/your-foods/${chiliFood}`).expect(204)
+  const activity = db.prepare('SELECT id FROM activities ORDER BY id LIMIT 1').get()!
+  await request(app).delete(`/api/activities/${activity.id}`).expect(204)
+  await request(app).delete('/api/weights/2026-10-05').expect(204)
+  await request(app).put('/api/weights/2026-10-06').send({ kg: 81 }).expect(200) // corrected by hand
+  const left = entries().length
+
+  const dry = (await upload(app, '?dryRun=1').expect(200)).body
+  expect(dry).toMatchObject({
+    diary: { new: 0, alreadyImported: 9, newFoods: 0 },
+    activities: { new: 0, alreadyImported: 3 },
+    weights: { new: 0, alreadyImported: 3, conflictDates: [] },
+  })
+  const { body } = await upload(app, '?weights=replace').expect(200)
+  expect(body).toMatchObject({ entries: 0, foods: 0, activities: 0, weights: 0 })
+  expect((await request(app).get('/api/weights?from=2026-10-05&to=2026-10-07')).body.weighIns).toEqual([
+    { date: '2026-10-06', kg: 81 },
+    { date: '2026-10-07', kg: 82.6 },
+  ])
+  expect(entries()).toHaveLength(left)
+  expect(entries().map((entry) => entry.name)).not.toContain('Kernige Haferflocken')
+  expect(db.prepare('SELECT count(*) AS n FROM activities').get()!.n).toBe(2)
+  expect(db.prepare("SELECT count(*) AS n FROM foods WHERE name = 'Chili sin Carne'").get()!.n).toBe(0)
+})
+
+test('a recipe never logged in ONT becomes one of your foods too', async () => {
+  const { app } = setup()
+  const files = fixtureFiles('json')
+  const recipes = JSON.parse(files['user_recipes.json'])
+  recipes.push({ ...recipes[0], id: 'never-logged', name: 'Linsencurry' })
+  const zip = zipFiles({ ...files, 'user_recipes.json': JSON.stringify(recipes) })
+  expect((await upload(app, '?dryRun=1', zip).expect(200)).body.diary.newFoods).toBe(3)
+  expect((await upload(app, '', zip).expect(200)).body.foods).toBe(3)
+  const foods = (await request(app).get('/api/your-foods?q=linsencurry')).body
+  expect(foods).toMatchObject([{ name: 'Linsencurry', nutrients: { kcal: 98 }, portions: [{ name: 'Serving', amount: 450 }] }])
+})
+
 test('dates with your own entries are skipped or replaced', async () => {
   const { app } = setup()
   await request(app).post('/api/days/2026-10-05/diary').send({ meal: 'lunch', quick: { name: 'Mine', nutrients: { kcal: 500 } } })
@@ -173,4 +220,12 @@ test('refuses files that are not an ONT export', async () => {
   const broken = zipFiles({ ...fixtureFiles('json'), 'user_intake.json': '[{' })
   expect((await upload(app, '?dryRun=1', broken)).body.error).toBe('user_intake.json is not valid JSON.')
   expect((await request(app).post('/api/import/ont?dryRun=1')).status).toBe(400)
+})
+
+test('refuses an export that unpacks to more data than fits in memory', async () => {
+  const { app } = setup()
+  const huge = zipFiles({ ...fixtureFiles('json'), 'user_intake.json': `[${' '.repeat(25 * 1024 * 1024)}]` })
+  expect(huge.length).toBeLessThan(1024 * 1024) // a small upload
+  const { body } = await upload(app, '?dryRun=1', huge).expect(400)
+  expect(body.error).toMatch(/too big to import/)
 })

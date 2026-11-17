@@ -15,6 +15,11 @@ export function addDays(date: string, days: number) {
   return result.toISOString().slice(0, 10)
 }
 
+/** True for a real calendar date "YYYY-MM-DD" (not "2026-02-30"). */
+export function isDate(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parse(value).getTime()) && addDays(value, 0) === value
+}
+
 /** Monday and Sunday of the week that contains date. */
 export function weekOf(date: string) {
   const start = addDays(date, 1 - weekdayOf(date))

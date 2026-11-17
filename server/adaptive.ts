@@ -4,7 +4,7 @@
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { profileOn, saveProfile } from './body.ts'
-import { addDays } from './dates.ts'
+import { addDays, isDate } from './dates.ts'
 import { completeDates } from './diary/diary.ts'
 import { eatenByDate } from './eaten.ts'
 import { dayEnergy } from './energy-api.ts'
@@ -115,6 +115,12 @@ export function adaptiveSummary(db: DatabaseSync, date: string) {
 }
 
 export function registerAdaptiveRoutes(app: Express, db: DatabaseSync) {
+  // Every route here takes a date.
+  app.use('/api/adaptive-tdee/:date', (req, res, next) => {
+    if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
+    next()
+  })
+
   app.get('/api/adaptive-tdee/:date', (req, res) => {
     res.json(adaptiveSummary(db, req.params.date))
   })

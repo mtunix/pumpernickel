@@ -2,9 +2,7 @@
 // files or the CSV files. Field names, units and day rules follow ONT's docs/export-format.md and its source
 // (lib/core/data/dbo/*.g.dart, csv_data_exporter.dart, day_boundary_calc.dart); see the README.
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import type { MealKey } from '../diary/meals.ts'
 import type { Nutrients, Unit } from '../foods/item.ts'
 import { readZipEntries, readZipText } from '../foods/zip.ts'
@@ -58,27 +56,33 @@ export type OntExport = {
 
 const meals: Record<string, MealKey> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snack: 'snacks' }
 
-/** The files in a zip, by base name (ONT writes them at the top level; photos are skipped). */
-export async function readZip(zip: Buffer) {
-  const dir = await mkdtemp(join(tmpdir(), 'ont-import-'))
+/** Unpacked JSON/CSV text read from one export at most: parsing takes about 4× that in memory (256 MB container, ~105 MB at rest). */
+export const maxTextBytes = 24 * 1024 * 1024
+
+/** The JSON and CSV files in the zip at path, by base name (ONT writes them at the top level; photos are skipped). */
+export async function readZip(path: string) {
+  let entries
   try {
-    const path = join(dir, 'export.zip')
-    await writeFile(path, zip)
-    let entries
-    try {
-      entries = await readZipEntries(path)
-    } catch {
-      throw new OntFormatError('This is not a zip file.')
-    }
-    const files = new Map<string, string>()
-    for (const entry of entries) {
-      const name = basename(entry.name)
-      if (/\.(json|csv)$/.test(name)) files.set(name, await readZipText(path, entry))
-    }
-    return files
-  } finally {
-    await rm(dir, { recursive: true, force: true })
+    entries = await readZipEntries(path)
+  } catch {
+    throw new OntFormatError('This is not a zip file.')
   }
+  const files = new Map<string, string>()
+  let left = maxTextBytes
+  for (const entry of entries) {
+    const name = basename(entry.name)
+    if (!/\.(json|csv)$/.test(name)) continue
+    if (entry.size > left) throw new OntFormatError(`The export is too big to import here (more than ${maxTextBytes / 1024 / 1024} MB of data).`)
+    let content
+    try {
+      content = await readZipText(path, entry, left)
+    } catch {
+      throw new OntFormatError(`${name} could not be unpacked, or the export is too big to import here.`)
+    }
+    left -= Buffer.byteLength(content)
+    files.set(name, content)
+  }
+  return files
 }
 
 /**

@@ -67,15 +67,15 @@ export type YourFood = FoodItem & {
 const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 export const nutrientColumns = nutrientKeys.map(snake) // kcal, protein, …, saturated_fat, fibre, salt
 
-// Per food: how often and when it was last logged, and the amount of that last entry.
-const foodQuery = `
-  SELECT f.*, coalesce(u.uses, 0) AS uses, u.last_used,
+// Per food: how often and when it was last logged, and the amount of that last entry. Subqueries per food (index
+// diary_entries_food_date), so one food costs only its own entries, not a pass over the whole diary.
+export const foodQuery = `
+  SELECT f.*, (SELECT count(*) FROM diary_entries WHERE food_id = f.id) AS uses,
+         (SELECT max(date) FROM diary_entries WHERE food_id = f.id) AS last_used,
          (SELECT count(DISTINCT recipe_id) FROM recipe_ingredients WHERE food_id = f.id) +
          (SELECT count(DISTINCT combo_id) FROM combo_items WHERE food_id = f.id) AS used_in,
          l.amount AS last_amount, l.portion_name AS last_portion_name, l.portion_count AS last_portion_count
   FROM foods f
-  LEFT JOIN (SELECT food_id, count(*) AS uses, max(date) AS last_used FROM diary_entries
-             WHERE food_id IS NOT NULL GROUP BY food_id) u ON u.food_id = f.id
   LEFT JOIN diary_entries l ON l.id = (SELECT id FROM diary_entries WHERE food_id = f.id AND amount IS NOT NULL
                                        ORDER BY date DESC, id DESC LIMIT 1)`
 

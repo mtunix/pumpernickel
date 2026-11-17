@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { weightOn } from '../body.ts'
+import { isDate } from '../dates.ts'
 import { activityKcal } from '../energy.ts'
 import { curatedCodes } from './curated.ts'
 
@@ -141,12 +142,15 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
 
   app.get('/api/days/:date/activities', (req, res) => {
     const { date } = req.params
+    if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     res.json(dayActivities(db, date, weightOn(db, date)?.kg))
   })
 
   app.post('/api/days/:date/activities', (req, res) => {
     const { date } = req.params
     const { code, minutes, note = '' } = req.body
+    if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
+    if (typeof note !== 'string') return res.status(400).json({ error: 'The note is text.' })
     const activity = byCode.get(code)
     if (!activity) return res.status(400).json({ error: 'Unknown activity.' })
     if (typeof minutes !== 'number' || minutes <= 0) return res.status(400).json({ error: 'Enter the minutes.' })
@@ -166,6 +170,8 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
 
   app.put('/api/days/:date/training-minutes/:code', (req, res) => {
     const { minutes } = req.body
+    if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
+    if (!byCode.has(req.params.code)) return res.status(400).json({ error: 'Unknown activity.' })
     if (typeof minutes !== 'number' || minutes < 0) return res.status(400).json({ error: 'Enter the minutes.' })
     db.prepare(
       `INSERT INTO training_minutes (date, activity_code, minutes) VALUES (?, ?, ?)

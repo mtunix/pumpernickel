@@ -214,11 +214,22 @@ export function findByBarcode(db: DatabaseSync, code: string) {
   return row ? rowToItem(row as Row) : null
 }
 
+/** SQL: text lower case with umlauts spelled out and spaces and hyphens removed (a rough fold of a raw name). */
+function sqlFold(text: string) {
+  const pairs = [['ä', 'ae'], ['ö', 'oe'], ['ü', 'ue'], ['Ä', 'ae'], ['Ö', 'oe'], ['Ü', 'ue'], ['ß', 'ss'], [' ', ''], ['-', '']]
+  return pairs.reduce((expr, [from, to]) => `replace(${expr}, '${from}', '${to}')`, `lower(${text})`)
+}
+
+// The name without its first "( … )": "Kräuterquark (aus Magerquark)" → "Kräuterquark ".
+const outsideParens = `substr(f.name, 1, instr(f.name, '(') - 1) || ' ' || substr(f.name, instr(f.name, ')') + 1)`
+
 /**
  * Foods of one source matching all query words, best matches first. Per word 0 = a whole word,
- * 2 = the start of a word, 4 = inside a word; plus 1 unless the name starts with the first word.
- * Ties: OFF by popularity (scans); then shorter names first ("Apfel roh" before "Apfel getrocknet").
- * Words of 3+ letters use the trigram index; shorter ones must start a word.
+ * 2 = the start of a word, 4 = inside a word, plus 2 when the name has the word only in parentheses
+ * ("Kräuterquark (aus Magerquark)" for "magerquark"); plus 0 when the name starts with the first word as a
+ * whole word ("Milch fettarm", also "Hafer Flocken" for "haferflocken"), 1 when it starts with it as part of a
+ * word ("Milchreis", "Joghurt-Dip"), else 2. Ties: OFF by popularity (scans); then shorter names first ("Apfel roh" before
+ * "Apfel getrocknet"). Words of 3+ letters use the trigram index; shorter ones must start a word.
  */
 export function searchFoods(db: DatabaseSync, words: string[], source: 'bls' | 'off', limit: number) {
   if (!words.length) return []
@@ -226,10 +237,19 @@ export function searchFoods(db: DatabaseSync, words: string[], source: 'bls' | '
   const scores = words.map((word, i) => {
     params[`w${i}`] = word
     return `CASE WHEN (' ' || f.search_name || ' ') LIKE ('% ' || $w${i} || ' %') THEN 0
-                 WHEN (' ' || f.search_name) LIKE ('% ' || $w${i} || '%') THEN 2 ELSE 4 END`
+                 WHEN (' ' || f.search_name) LIKE ('% ' || $w${i} || '%') THEN 2 ELSE 4 END
+            + CASE WHEN instr(f.name, '(') > 0 AND ${sqlFold('f.name')} LIKE ('%' || $w${i} || '%')
+                        AND ${sqlFold(outsideParens)} NOT LIKE ('%' || $w${i} || '%') THEN 2 ELSE 0 END`
   })
-  // Spaces removed, so "Hafer Flocken" starts with "haferflocken" too.
-  const score = `(CASE WHEN replace(f.search_name, ' ', '') LIKE ($first || '%') THEN 0 ELSE 1 END) + ${scores.join(' + ')}`
+  // The first word as the name's first word, or its first two words joined ("Hafer Flocken"); spaces removed,
+  // "Hafer Flocken" starts with "haferflocken" too.
+  // A hyphen in the name's first word makes it a compound ("Joghurt-Dip"): only the start of it.
+  const start = `CASE WHEN (f.search_name = $first OR f.search_name LIKE ($first || ' %')
+                         OR (replace(substr(f.search_name, 1, length($first) + 1), ' ', '') = $first
+                             AND substr(f.search_name, length($first) + 2, 1) IN ('', ' ')))
+                        AND NOT (instr(f.name, '-') > 0 AND (instr(f.name, ' ') = 0 OR instr(f.name, '-') < instr(f.name, ' '))) THEN 0
+                      WHEN replace(f.search_name, ' ', '') LIKE ($first || '%') THEN 1 ELSE 2 END`
+  const score = `(${start}) + ${scores.join(' + ')}`
   const long = words.filter((word) => word.length >= 3)
   const shortFilters = words.flatMap((word, i) =>
     word.length < 3 ? [`(' ' || f.search_name) LIKE ('% ' || $w${i} || '%')`] : [],

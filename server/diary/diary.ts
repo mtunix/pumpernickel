@@ -2,7 +2,7 @@
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
-import { addDays } from '../dates.ts'
+import { addDays, isDate } from '../dates.ts'
 import type { Nutrients as Eaten } from '../eaten.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
 import { copyOfRef, foodById, InputError, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
@@ -35,6 +35,7 @@ export const diarySchema = `
   );
   CREATE INDEX IF NOT EXISTS diary_entries_date ON diary_entries (date, meal, sort);
   CREATE INDEX IF NOT EXISTS diary_entries_food ON diary_entries (food_id);
+  CREATE INDEX IF NOT EXISTS diary_entries_food_date ON diary_entries (food_id, date);
   -- "I logged everything on this day" (the adaptive TDEE only uses complete days).
   CREATE TABLE IF NOT EXISTS day_status (
     date TEXT PRIMARY KEY,
@@ -45,7 +46,7 @@ export const diarySchema = `
 export const diaryTables = ['foods', 'food_barcodes', 'food_portions', 'meal_names', 'diary_entries', 'day_status']
 
 const noNutrients: Eaten = { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 }
-export const isDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+export { isDate } from '../dates.ts'
 const now = () => new Date().toISOString()
 
 type Row = Record<string, SQLInputValue>
@@ -273,7 +274,8 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
     if (body.meal !== undefined && !isMeal(body.meal)) return res.status(400).json({ error: 'Choose a meal.' })
     const entry = toEntry(db, row)
     try {
-      let { name, amount, portionName, portionCount } = entry
+      let { name, portionName, portionCount } = entry
+      let amount = row.amount as number | null // as stored, not rounded like entry.amount
       let nutrients = nutrientsOf(row)
       if (entry.quick) {
         if (body.name !== undefined || body.nutrients !== undefined) {

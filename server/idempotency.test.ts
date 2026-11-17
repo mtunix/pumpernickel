@@ -29,15 +29,25 @@ test('without a key nothing changes: every POST counts', async () => {
   expect((await request(app).get('/api/days/2026-11-10/diary')).body.meals[0].entries).toHaveLength(2)
 })
 
-test('empty answers (204) and refusals (400) are replayed too', async () => {
+test('empty answers (204) are replayed too', async () => {
   const { app } = newApp()
   const { body: entry } = await request(app).post('/api/days/2026-11-10/diary').send(quick)
   await request(app).delete(`/api/diary/${entry.id}`).set('Idempotency-Key', 'd1').expect(204)
   const replay = await request(app).delete(`/api/diary/${entry.id}`).set('Idempotency-Key', 'd1').expect(204)
   expect(replay.headers['idempotent-replay']).toBe('true')
 
-  await request(app).post('/api/days/2026-11-10/diary').set('Idempotency-Key', 'bad').send({ meal: 'nope' }).expect(400, { error: 'Choose a meal.' })
-  await request(app).post('/api/days/2026-11-10/diary').set('Idempotency-Key', 'bad').send({ meal: 'nope' }).expect(400, { error: 'Choose a meal.' })
+})
+
+test('a refusal is not stored: retried with the same key after fixing its cause, the write goes through', async () => {
+  const { app } = newApp()
+  const run = { code: '12150', minutes: 30 }
+  const refused = await request(app).post('/api/days/2026-11-10/activities').set('Idempotency-Key', 'a1').send(run).expect(400)
+  expect(refused.body.error).toMatch(/weight first/)
+  await request(app).put('/api/weights/2026-11-10').send({ kg: 80 }).expect(200)
+  const saved = await request(app).post('/api/days/2026-11-10/activities').set('Idempotency-Key', 'a1').send(run).expect(201)
+  const again = await request(app).post('/api/days/2026-11-10/activities').set('Idempotency-Key', 'a1').send(run).expect(201)
+  expect(again.headers['idempotent-replay']).toBe('true')
+  expect(again.body).toEqual(saved.body)
 })
 
 test('a combo log replayed after a lost answer gives the same entries', async () => {
