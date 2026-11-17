@@ -380,3 +380,14 @@ test('one food or combo is read from its own entries, not by a pass over the who
     expect(steps.some((step) => step.startsWith('MATERIALIZE'))).toBe(false)
   }
 })
+
+test('moving an entry to another meal keeps its amount exactly', async () => {
+  const db = openDatabase(':memory:')
+  const app = createApp(db)
+  const { body: food } = await request(app)
+    .post('/api/your-foods')
+    .send({ name: 'Brot', unit: 'g', nutrients: { kcal: 250 }, portions: [{ name: 'Drittel', amount: 100 / 3 }] })
+  const { body: entry } = await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: food.foodId, portionName: 'Drittel' })
+  await request(app).put(`/api/diary/${entry.id}`).send({ meal: 'dinner' }).expect(200)
+  expect(db.prepare('SELECT amount FROM diary_entries WHERE id = ?').get(entry.id)!.amount).toBe(100 / 3)
+})

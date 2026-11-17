@@ -274,7 +274,8 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
     if (body.meal !== undefined && !isMeal(body.meal)) return res.status(400).json({ error: 'Choose a meal.' })
     const entry = toEntry(db, row)
     try {
-      let { name, amount, portionName, portionCount } = entry
+      let { name, portionName, portionCount } = entry
+      let amount = row.amount as number | null // as stored, not rounded like entry.amount
       let nutrients = nutrientsOf(row)
       if (entry.quick) {
         if (body.name !== undefined || body.nutrients !== undefined) {
