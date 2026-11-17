@@ -195,7 +195,7 @@ export function TdeeChart({ weeks }: { weeks: NutritionHistory['weeks'] }) {
   const formula = weeks.map((w) => w.formulaBase)
   const values = [...estimates, ...formula].filter((v) => v !== null)
   if (values.length === 0) return null
-  const ticks = ticksFor(values, false)
+  const ticks = ticksFor(values, false, 300) // kcal: a few kcal of difference stay a flat line
   const bottom = ticks[0]
   const top = ticks[ticks.length - 1]
   const y = (value: number) => margin.top + plotHeight - ((value - bottom) / (top - bottom)) * plotHeight

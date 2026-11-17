@@ -19,11 +19,14 @@ function niceStep(rough: number) {
   return [1, 2, 2.5, 5, 10].map((factor) => factor * power).find((step) => step >= rough) ?? rough
 }
 
-/** Ticks from 0, or from just below the values when fromZero is off: 4, or 5 when the values need it. */
-export function ticksFor(values: number[], fromZero: boolean) {
+/**
+ * Ticks from 0, or from just below the values when fromZero is off: 4, or 5 when the values need it. The axis spans
+ * at least minSpan, so nearly equal values don't look like a big swing (2469 and 2471 kcal on a 2-kcal axis).
+ */
+export function ticksFor(values: number[], fromZero: boolean, minSpan = 1) {
   const low = fromZero ? 0 : Math.min(...values)
   const high = Math.max(...values)
-  const step = niceStep(Math.max(high - low, 1) / 3)
+  const step = niceStep(Math.max(high - low, minSpan) / 3)
   const first = Math.floor(low / step) * step
   const ticks = [first, first + step, first + step * 2, first + step * 3]
   if (ticks[3] < high) ticks.push(first + step * 4)
