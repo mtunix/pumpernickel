@@ -1,0 +1,98 @@
+// Shapes of the body & energy API's JSON (server/body.ts, server/activities/activities.ts, server/energy-api.ts).
+
+export type ProfileSettings = {
+  sex: 'male' | 'female'
+  birthDate: string
+  heightCm: number
+  pal: number // activity level of a day without training
+  goal: 'cut' | 'maintain' | 'gain'
+  goalMode: 'rate' | 'kcal'
+  ratePct: number // % body weight per week, as an amount (the goal gives the direction)
+  fixedKcal: number // kcal per day, as an amount
+  macroMode: 'perKg' | 'ratio'
+  proteinPerKg: number
+  fatPerKg: number
+  proteinPct: number
+  carbsPct: number
+  fatPct: number
+  activityShare: number // 0–1 of activity kcal added to the day's target
+  fibreMinG: number
+  saltMaxG: number
+  sugarMaxPct: number
+  saturatedFatMaxPct: number
+  tdeeMode: 'formula' | 'adaptive'
+  adaptiveBaseKcal: number | null
+}
+
+export type Profile = ProfileSettings & { validFrom: string }
+
+export type WeightInfo = {
+  kg: number // 7-day average
+  asOf: string // date of that average (earlier than asked when the last week has no weigh-ins)
+  count: number
+  fewDataPoints: boolean
+  weighIn: number | null // the weigh-in on the asked date
+  changeKg: number | null // vs the 7-day average a week earlier
+  changePct: number | null
+}
+
+export type Weights = { weighIns: { date: string; kg: number }[]; averages: { date: string; kg: number }[] }
+
+export type CompendiumActivity = { code: string; met: number; heading: string; description: string; curated: boolean }
+
+export type DayActivity = {
+  source: 'training' | 'manual'
+  id: number | null
+  code: string
+  description: string
+  met: number
+  minutes: number
+  kcal: number | null
+  note: string // manual: the note; training: its exercises
+  setMinutes: number | null // training: done sets × minutes per set
+  overridden: boolean // training: minutes set by hand for this date
+}
+
+export type TrainingActivity = { exerciseId: number; activityCode: string | null; minutesPerSet: number }
+
+export type Nutrients = {
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  fibre: number
+  sugar: number
+  saturatedFat: number
+  salt: number
+}
+
+export type Energy =
+  | { ready: false; date: string; missing: ('profile' | 'weight')[]; weight: WeightInfo | null; activities: DayActivity[] }
+  | {
+      ready: true
+      date: string
+      profileValidFrom: string
+      weight: WeightInfo
+      bmr: number
+      tdeeSource: 'formula' | 'adaptive'
+      pal: number
+      base: number
+      deficit: number // negative when gaining
+      activities: DayActivity[]
+      activityKcal: number
+      activityShare: number
+      creditedActivityKcal: number
+      target: number
+      eaten: Nutrients
+      left: number
+      macros: { proteinG: number; carbsG: number; fatG: number; ratio: { protein: number; carbs: number; fat: number } }
+      nutrients: { fibreMinG: number; saltMaxG: number; sugarMaxG: number; saturatedFatMaxG: number }
+      week: {
+        start: string
+        end: string
+        target: number
+        eaten: number
+        left: number
+        days: { date: string; target: number | null; eaten: number }[]
+      }
+    }

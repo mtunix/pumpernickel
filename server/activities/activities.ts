@@ -1,6 +1,7 @@
 // Activities: the Compendium search, manual activities per date, and "From training" (done sets → minutes → kcal).
 import type { Express } from 'express'
 import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { weightOn } from '../body.ts'
 import { activityKcal } from '../energy.ts'
@@ -9,7 +10,7 @@ import { curatedCodes } from './curated.ts'
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
 
 export const compendium: CompendiumActivity[] = JSON.parse(
-  readFileSync(new URL('compendium-2024.json', import.meta.url), 'utf8'),
+  readFileSync(join(import.meta.dirname, 'compendium-2024.json'), 'utf8'),
 )
 const byCode = new Map(compendium.map((activity) => [activity.code, activity]))
 

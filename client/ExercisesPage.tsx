@@ -17,16 +17,19 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/co
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from './api.ts'
+import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import type { Exercise, Group } from './types.ts'
 
 export function ExercisesPage() {
   const [groups, setGroups] = useState<Group[]>([])
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [error, setError] = useState('')
+  const training = useTrainingActivities(setError)
 
   function reload() {
     api.get<Group[]>('/api/groups').then(setGroups)
     api.get<Exercise[]>('/api/exercises').then(setExercises)
+    training.reload()
   }
 
   useEffect(reload, [])
@@ -84,7 +87,10 @@ export function ExercisesPage() {
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">Exercises</h2>
-          <CardDescription>Tick the muscle groups each exercise trains. A set counts for all of them.</CardDescription>
+          <CardDescription>
+            Tick the muscle groups each exercise trains. A set counts for all of them. Below: the activity a done set counts
+            as on the Today page, and its minutes incl. rest.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {active.map((exercise) => (
@@ -126,6 +132,7 @@ export function ExercisesPage() {
                   <NativeSelectOption value="seconds">seconds</NativeSelectOption>
                 </NativeSelect>
               </label>
+              <ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />
             </fieldset>
           ))}
         </CardContent>

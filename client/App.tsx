@@ -1,8 +1,13 @@
-import { Dumbbell } from 'lucide-react'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useState } from 'react'
+import { ChartLine, ChevronLeft, Dumbbell, Ellipsis, House } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { ExercisesPage } from './ExercisesPage.tsx'
 import { HistoryPage } from './HistoryPage.tsx'
+import { MorePage, type MorePageName, morePageTitles } from './MorePage.tsx'
 import { PlanPage } from './PlanPage.tsx'
+import { ProfilePage } from './ProfilePage.tsx'
+import { TodayOverview } from './TodayOverview.tsx'
 import { TodayPage } from './TodayPage.tsx'
 
 /** Today's date on this device, as "YYYY-MM-DD". */
@@ -12,40 +17,80 @@ function localToday() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
 }
 
+const tabs = [
+  { name: 'today', label: 'Today', icon: House },
+  { name: 'training', label: 'Training', icon: Dumbbell },
+  { name: 'history', label: 'History', icon: ChartLine },
+  { name: 'more', label: 'More', icon: Ellipsis },
+] as const
+
+type Tab = (typeof tabs)[number]['name']
+
 export function App() {
+  const [tab, setTab] = useState<Tab>('today')
+  const [morePage, setMorePage] = useState<MorePageName>()
+  const title = tab === 'more' && morePage ? morePageTitles[morePage] : tabs.find((t) => t.name === tab)!.label
+
+  function open(next: Tab, page?: MorePageName) {
+    setTab(next)
+    setMorePage(page)
+    window.scrollTo?.({ top: 0 })
+  }
+
+  // Only the open page is mounted, so each page loads fresh when opened.
   return (
-    <Tabs defaultValue="today" className="min-h-svh gap-0 bg-muted">
-      <header className="sticky top-0 z-10 border-b bg-background/80 backdrop-blur-lg">
-        <div className="mx-auto flex max-w-xl items-center gap-3 px-4 py-3">
-          <div className="flex items-center gap-2 font-semibold">
+    <div className="min-h-svh bg-muted">
+      <header className="sticky top-0 z-10 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
+        <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-3">
+          {tab === 'more' && morePage ? (
+            <Button variant="ghost" size="icon" className="-ml-2" aria-label="Back" onClick={() => setMorePage(undefined)}>
+              <ChevronLeft />
+            </Button>
+          ) : (
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <Dumbbell className="size-4" />
             </span>
-            <span className="hidden sm:inline">Training</span>
-          </div>
-          <TabsList className="ml-auto">
-            <TabsTrigger value="today">Today</TabsTrigger>
-            <TabsTrigger value="plan">Plan</TabsTrigger>
-            <TabsTrigger value="exercises">Exercises</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
-          </TabsList>
+          )}
+          <h1 className="font-semibold">{title}</h1>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-16">
-        {/* Radix only mounts the active tab, so each page loads fresh when opened. */}
-        <TabsContent value="today">
-          <TodayPage today={localToday()} />
-        </TabsContent>
-        <TabsContent value="plan">
-          <PlanPage />
-        </TabsContent>
-        <TabsContent value="exercises">
-          <ExercisesPage />
-        </TabsContent>
-        <TabsContent value="history">
-          <HistoryPage today={localToday()} />
-        </TabsContent>
+      <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
+        {tab === 'today' && (
+          <TodayOverview
+            today={localToday()}
+            onOpenProfile={() => open('more', 'profile')}
+            onOpenTraining={() => open('training')}
+          />
+        )}
+        {tab === 'training' && <TodayPage today={localToday()} />}
+        {tab === 'history' && <HistoryPage today={localToday()} />}
+        {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
+        {tab === 'more' && morePage === 'plan' && <PlanPage />}
+        {tab === 'more' && morePage === 'exercises' && <ExercisesPage />}
+        {tab === 'more' && morePage === 'profile' && <ProfilePage today={localToday()} />}
       </main>
-    </Tabs>
+      <nav
+        aria-label="Main"
+        className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg"
+      >
+        <div className="mx-auto grid max-w-xl grid-cols-4">
+          {tabs.map(({ name, label, icon: Icon }) => (
+            <button
+              key={name}
+              type="button"
+              aria-current={tab === name ? 'page' : undefined}
+              onClick={() => open(name)}
+              className={cn(
+                'flex min-h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-muted-foreground outline-none focus-visible:bg-muted',
+                tab === name && 'text-primary',
+              )}
+            >
+              <Icon className="size-5" aria-hidden />
+              {label}
+            </button>
+          ))}
+        </div>
+      </nav>
+    </div>
   )
 }

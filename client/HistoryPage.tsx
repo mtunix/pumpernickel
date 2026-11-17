@@ -9,6 +9,7 @@ import { addDays, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { LineChart } from './LineChart.tsx'
 import { weeklyZone } from './sets.ts'
 import type { Exercise, History, Session } from './types.ts'
+import { WeightHistory } from './WeightHistory.tsx'
 
 const weekCount = 8
 
@@ -26,6 +27,7 @@ export function HistoryPage({ today }: { today: string }) {
       {history && <GroupWeeks history={history} />}
       {history && <TrainingDays history={history} today={today} />}
       <ExerciseProgress exercises={exercises} />
+      <WeightHistory today={today} />
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">Your data</h2>
