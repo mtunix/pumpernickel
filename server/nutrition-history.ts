@@ -5,12 +5,11 @@ import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { adaptiveInputs, adaptiveSummary, estimateEnding, firstLoggedDate, windowDays, type AdaptiveInput } from './adaptive.ts'
 import { weightOn, type Profile } from './body.ts'
-import { addDays, weekOf } from './dates.ts'
+import { addDays, isDate, weekOf } from './dates.ts'
 import { eatenByDate, noNutrients, type Nutrients } from './eaten.ts'
 import { dayEnergy, roundNutrients } from './energy-api.ts'
 import { kcalPerKg, macroTargets, nutrientTargets } from './energy.ts'
 
-const isDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
 const round = (value: number) => Math.round(value)
 const round1 = (value: number) => Math.round(value * 10) / 10

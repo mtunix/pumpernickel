@@ -171,3 +171,21 @@ describe('current weight', () => {
     expect(body.changePct).toBeCloseTo(-0.5)
   })
 })
+
+test('dates that are not real calendar dates are refused, and so are unbounded ranges', async () => {
+  const app = newApp()
+  await request(app).put('/api/profile').send({ validFrom: '2026-02-30', ...person }).expect(400)
+  await request(app).put('/api/weights/2026-02-30').send({ kg: 80 }).expect(400)
+  await request(app).put('/api/weights/2026-11-10').send({ kg: 80 }).expect(200)
+  await request(app).get('/api/weights').expect(400) // no from/to: used to loop over "undefined"
+  await request(app).get('/api/weights?from=2000-01-01&to=9999-12-31').expect(400) // millions of days
+  await request(app).get('/api/weights?from=2026-11-01&to=2026-11-30').expect(200)
+  await request(app).get('/api/weight/someday').expect(400)
+  await request(app).get('/api/energy/2026-13-01').expect(400)
+  await request(app).post('/api/days/2026-02-30/activities').send({ code: '12150', minutes: 30 }).expect(400)
+  await request(app).put('/api/days/2026-02-30/training-minutes/02054').send({ minutes: 10 }).expect(400)
+  await request(app).put('/api/days/2026-11-10/training-minutes/nope').send({ minutes: 10 }).expect(400)
+  await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person }).expect(200)
+  await request(app).post('/api/adaptive-tdee/2026-02-30/formula').expect(400)
+  expect((await request(app).get('/api/profile/versions')).body.map((v: { validFrom: string }) => v.validFrom)).toEqual(['2026-11-01'])
+})

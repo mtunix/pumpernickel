@@ -3,7 +3,7 @@ import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { dayActivities } from './activities/activities.ts'
 import { profileOn, weightOn } from './body.ts'
-import { weekOf } from './dates.ts'
+import { isDate, weekOf } from './dates.ts'
 import { eatenByDate, type Nutrients } from './eaten.ts'
 import { ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets } from './energy.ts'
 
@@ -45,6 +45,7 @@ export function dayEnergy(db: DatabaseSync, date: string) {
 export function registerEnergyRoutes(app: Express, db: DatabaseSync) {
   app.get('/api/energy/:date', (req, res) => {
     const { date } = req.params
+    if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     const day = dayEnergy(db, date)
     const activities = day.activities.map((a) => ({ ...a, kcal: a.kcal === null ? null : round(a.kcal) }))
     if (!day.ready) return res.json({ ...day, activities })
