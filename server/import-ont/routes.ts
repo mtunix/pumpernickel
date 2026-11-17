@@ -1,6 +1,6 @@
 // POST /api/import/ont?dryRun=1 (the summary) and POST /api/import/ont?diary=&weights=&activities=&markComplete=
 // (the import). The body is the export zip itself (Content-Type application/zip), so no multipart parser is needed.
-// It is streamed into a temporary file, never held in memory as a whole (the container has 128 MB).
+// It is streamed into a temporary file, never held in memory as a whole (the container has 256 MB).
 import type { Express, Request } from 'express'
 import { createWriteStream } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'

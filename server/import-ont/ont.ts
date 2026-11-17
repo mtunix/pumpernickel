@@ -56,7 +56,7 @@ export type OntExport = {
 
 const meals: Record<string, MealKey> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', snack: 'snacks' }
 
-/** Unpacked JSON/CSV text read from one export at most: parsing takes about 4× that in memory (128 MB container). */
+/** Unpacked JSON/CSV text read from one export at most: parsing takes about 4× that in memory (256 MB container, ~105 MB at rest). */
 export const maxTextBytes = 24 * 1024 * 1024
 
 /** The JSON and CSV files in the zip at path, by base name (ONT writes them at the top level; photos are skipped). */

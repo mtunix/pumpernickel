@@ -440,6 +440,9 @@ sudo systemctl start training-food-import.service   # first import now (~10 min)
 
 `foods.db`, `foods.db.new` and `foods.db.bls-*` should be excluded from pi-backup (they are rebuilt from the sources).
 
+Memory: the `training` service has `mem_limit: 256m` (the app takes ~105 MB at rest) and
+`NODE_OPTIONS=--max-old-space-size=160`, so V8 collects garbage before the container limit is reached.
+
 Environment of the `training` service: `TZ=Europe/Berlin` (the reminders use local time), `NTFY_URL` (default ntfy
 server for the reminders, reachable from inside the container), optionally `NTFY_TOKEN` (if the topic needs a token)
 and `APP_URL` (opened when a reminder is tapped, e.g. https://pumpernickel.example.org).
