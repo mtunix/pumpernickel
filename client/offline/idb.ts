@@ -5,6 +5,7 @@ const name = 'training-offline'
 export type StoreName = 'queue' | 'ids' | 'data'
 
 let opening: Promise<IDBDatabase> | undefined
+const openTimeout = 3000
 
 function open() {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
@@ -17,6 +18,8 @@ function open() {
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
+    // Some browsers never answer (private mode, a stuck upgrade): give up, so the app works online without it.
+    setTimeout(() => reject(new Error('IndexedDB did not open')), openTimeout)
   })
   return opening
 }
@@ -55,7 +58,7 @@ export async function clear(storeName: StoreName) {
 
 /** For tests: forget the open connection and delete the database. */
 export async function deleteDatabase() {
-  if (opening) (await opening).close()
+  if (opening) (await opening.catch(() => undefined))?.close()
   opening = undefined
   await done(indexedDB.deleteDatabase(name))
 }

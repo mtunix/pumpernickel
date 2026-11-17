@@ -2,6 +2,7 @@ import { api } from '../api.ts'
 import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
 import { startTestApi } from '../test-api.ts'
 import { optimisticQuick } from './optimistic.ts'
+import { deleteDatabase } from './idb.ts'
 import { discard, flush, pendingWrites, resetQueue, retry } from './queue.ts'
 import { getStatus, setStatus } from './status.ts'
 
@@ -175,4 +176,22 @@ test('the server restarting behind the proxy (502 without JSON) counts as no con
   await flush()
   expect(getStatus()).toMatchObject({ pending: 0, failed: null })
   expect(await entriesOn(server)).toMatchObject([{ name: 'Riegel' }])
+})
+
+test('without a working IndexedDB (it never answers) writes still go straight to the server', async () => {
+  await deleteDatabase()
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  vi.stubGlobal('indexedDB', { open: () => ({}) }) // no onsuccess, no onerror, ever
+  try {
+    await resetQueue({ keepSaved: true })
+    const { server } = setup()
+    const writing = api.post(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic: optimisticQuick(date, quick('Riegel', 200)) })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await writing).toMatchObject({ id: expect.any(Number), name: 'Riegel' })
+    expect(await entriesOn(server)).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    await deleteDatabase()
+  }
 })
