@@ -213,4 +213,26 @@ describe('from training', () => {
     })
     rmSync(path)
   })
+
+  test('a migration that fails half-way leaves nothing behind, so the defaults are set on the next start', async () => {
+    const path = join(tmpdir(), `training-activity-migration-fail-${process.pid}.db`)
+    rmSync(path, { force: true })
+    const old = new DatabaseSync(path)
+    old.exec(`
+      CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,
+        measure TEXT NOT NULL DEFAULT 'reps', archived INTEGER NOT NULL DEFAULT 0);
+      INSERT INTO exercises (name, measure) VALUES ('Hollow hold', 'seconds');
+      CREATE TRIGGER fail BEFORE UPDATE ON exercises BEGIN SELECT RAISE(ABORT, 'crash'); END;
+    `)
+    old.close()
+    expect(() => openDatabase(path)).toThrow('crash') // after the columns were added, before the defaults
+    const check = new DatabaseSync(path)
+    expect(check.prepare("SELECT 1 FROM pragma_table_info('exercises') WHERE name = 'activity_code'").get()).toBeUndefined()
+    check.exec('DROP TRIGGER fail')
+    check.close()
+
+    const app = createApp(openDatabase(path))
+    await request(app).get('/api/training-activities').expect(200, [{ exerciseId: 1, activityCode: '02024', minutesPerSet: 2 }])
+    rmSync(path)
+  })
 })
