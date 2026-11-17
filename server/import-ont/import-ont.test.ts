@@ -1,0 +1,176 @@
+import request from 'supertest'
+import { createApp } from '../app.ts'
+import { openDatabase } from '../db.ts'
+import { fixtureFiles, ontFixtureZip, zipFiles } from './fixture-zip.ts'
+import { matchActivity } from './import.ts'
+import { ontDay, parseCsv } from './ont.ts'
+
+function setup() {
+  const db = openDatabase(':memory:')
+  return { db, app: createApp(db) }
+}
+
+const upload = (app: ReturnType<typeof createApp>, query: string, zip = ontFixtureZip()) =>
+  request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').send(zip)
+
+test('files a timestamp under its diary day like ONT', () => {
+  expect(ontDay('2026-10-06T01:30:00.000', 240)).toBe('2026-10-05') // before the 04:00 boundary
+  expect(ontDay('2026-10-06T04:00:00.000', 240)).toBe('2026-10-06')
+  expect(ontDay('2026-10-07T00:00:00.000Z', 240)).toBe('2026-10-07') // a day label stays
+  expect(ontDay('2026-10-07T00:30:00.000', 0)).toBe('2026-10-07')
+})
+
+test('reads ONT CSV with quotes, doubled quotes and line breaks', () => {
+  expect(parseCsv('ID,Name\n1,"Brot, ""dunkel""\nfrisch"\n2,x\n')).toEqual([
+    { id: '1', name: 'Brot, "dunkel"\nfrisch' },
+    { id: '2', name: 'x' },
+  ])
+})
+
+test('maps ONT activities to the 2024 Compendium', () => {
+  expect(matchActivity({ code: '12150', name: 'running', description: 'general', mets: 8.3, type: 'running' })).toEqual({ code: '12150', exact: true })
+  // 02080 is "ski machine" in 2024: the closest rowing ergometer instead.
+  expect(matchActivity({ code: '02080', name: 'rowing machine', description: 'moderate effort', mets: 7, type: 'conditioningExercise' })).toEqual({
+    code: '02070',
+    exact: false,
+  })
+  expect(matchActivity({ code: '19260', name: 'snowshoeing', description: 'general', mets: 5.3, type: 'winterActivities' }).code).toBe('19075')
+  expect(matchActivity({ code: '99999', name: 'custom', description: '', mets: 0, type: 'conditioningExercise' })).toEqual({ code: '02060', exact: false })
+})
+
+test('a dry run counts what would be imported and writes nothing', async () => {
+  const { db, app } = setup()
+  const { body } = await upload(app, '?dryRun=1').expect(200)
+  expect(body).toMatchObject({
+    format: 'json',
+    dayStartMinutes: 240,
+    from: '2026-10-05',
+    to: '2026-10-07',
+    diary: { total: 9, new: 9, days: 3, withFood: 3, quickAdds: 1, newFoods: 2, conflictDates: [] },
+    weights: { total: 3, new: 3, conflictDates: [] },
+    activities: { total: 3, new: 3, approximate: [{ name: 'rowing machine', code: '02070' }, { name: 'custom', code: '02060' }] },
+    profile: { lastWeight: { date: '2026-10-07', kg: 82.6 }, lastCalorieGoal: { kcal: 2310, proteinG: 150 }, goalSettings: { kcalAdjustment: -300 } },
+  })
+  expect(db.prepare('SELECT count(*) AS n FROM diary_entries').get()!.n).toBe(0)
+})
+
+test('imports diary items as snapshots, custom foods and recipes as your foods', async () => {
+  const { db, app } = setup()
+  const { body } = await upload(app, '').expect(200)
+  expect(body).toMatchObject({ entries: 9, foods: 2, weights: 3, activities: 3, completeDays: 0 })
+
+  const day = (await request(app).get('/api/days/2026-10-05/diary')).body
+  const entries = day.meals.flatMap((meal: { entries: object[] }) => meal.entries)
+  expect(entries.map((e: { name: string }) => e.name)).toEqual([
+    'Kernige Haferflocken',
+    'Frische Vollmilch 3,5 %',
+    'Linsensuppe (selbst gekocht)',
+    'Chili sin Carne',
+    'Ritter Sport Ganze Haselnüsse', // logged at 01:30 the next morning, before the 04:00 boundary
+  ])
+  // The first of two copies of one id wins (60 g, not 80 g); sodium in mg → salt.
+  expect(entries[0]).toMatchObject({ foodId: null, amount: 60, unit: 'g', nutrients: { kcal: 223.2, protein: 8.1, salt: 0.02 } })
+  // An old OFF row (no dataVersion) has sodium in grams: 0.04 g/100 ml → 0.1 g salt per 100 ml.
+  expect(entries[1]).toMatchObject({ amount: 200, unit: 'ml', nutrients: { kcal: 128, salt: 0.2 } })
+  expect(entries[2]).toMatchObject({ amount: 350, portionName: 'Serving', portionCount: 1, nutrients: { kcal: 287 } })
+  expect(entries[3]).toMatchObject({ amount: 450, portionCount: 1, nutrients: { kcal: 441 } })
+
+  const foods = (await request(app).get('/api/your-foods')).body
+  expect(foods.map((f: { name: string; kind: string; uses: number }) => [f.name, f.kind, f.uses])).toEqual(
+    expect.arrayContaining([
+      ['Linsensuppe (selbst gekocht)', 'own', 2],
+      ['Chili sin Carne', 'own', 1],
+    ]),
+  )
+  const chili = foods.find((f: { name: string }) => f.name === 'Chili sin Carne')
+  expect(chili).toMatchObject({ unit: 'g', nutrients: { kcal: 98, salt: 0.95 }, portions: [{ name: 'Serving', amount: 450 }] })
+
+  // ONT's Quick add stays a quick add; the FDC banana keeps its amount without a food.
+  const next = (await request(app).get('/api/days/2026-10-06/diary')).body
+  const lunch = next.meals.find((m: { key: string }) => m.key === 'lunch').entries
+  expect(lunch[0]).toMatchObject({ name: 'Kantine Mittag', quick: true, amount: null, nutrients: { kcal: 750, protein: 35, sugar: null } })
+  const snacks = (await request(app).get('/api/days/2026-10-07/diary')).body.meals.find((m: { key: string }) => m.key === 'snacks')
+  expect(snacks.entries.map((e: { name: string; amount: number }) => [e.name, e.amount])).toEqual([
+    ['Bananas, raw', 118],
+    ['Skyr Natur', 150], // blank id: imported with a key derived from its fields
+  ])
+  expect(db.prepare("SELECT count(*) AS n FROM day_status WHERE complete = 1").get()!.n).toBe(0)
+})
+
+test('imports weights (last per day) and activities with ONT kcal', async () => {
+  const { app } = setup()
+  await upload(app, '').expect(200)
+  expect((await request(app).get('/api/weights?from=2026-10-05&to=2026-10-07')).body.weighIns).toEqual([
+    { date: '2026-10-05', kg: 82.4 },
+    { date: '2026-10-06', kg: 82.1 },
+    { date: '2026-10-07', kg: 82.6 },
+  ])
+  const run = (await request(app).get('/api/days/2026-10-05/activities')).body
+  expect(run).toEqual([expect.objectContaining({ source: 'manual', code: '12150', minutes: 30, kcal: 345.6, note: 'ONT: running (general)' })])
+  const rowing = (await request(app).get('/api/days/2026-10-06/activities')).body
+  expect(rowing[0]).toMatchObject({ code: '02070', minutes: 20, kcal: 150 }) // the kcal the user corrected in ONT
+  const custom = (await request(app).get('/api/days/2026-10-07/activities')).body
+  expect(custom[0]).toMatchObject({ code: '02060', minutes: 1, kcal: 200 })
+})
+
+test('importing the same file twice adds nothing', async () => {
+  const { db, app } = setup()
+  await upload(app, '?markComplete=1').expect(200)
+  const count = () => db.prepare('SELECT (SELECT count(*) FROM diary_entries) + (SELECT count(*) FROM foods) + (SELECT count(*) FROM activities) AS n').get()!.n
+  const before = count()
+  const dry = (await upload(app, '?dryRun=1').expect(200)).body
+  expect(dry).toMatchObject({ diary: { new: 0, alreadyImported: 9, newFoods: 0, conflictDates: [] }, weights: { new: 0, same: 3 }, activities: { new: 0 } })
+  const { body } = await upload(app, '?markComplete=1').expect(200)
+  expect(body).toMatchObject({ entries: 0, foods: 0, weights: 0, activities: 0 })
+  expect(count()).toBe(before)
+  expect(db.prepare('SELECT count(*) AS n FROM day_status WHERE complete = 1').get()!.n).toBe(3)
+})
+
+test('dates with your own entries are skipped or replaced', async () => {
+  const { app } = setup()
+  await request(app).post('/api/days/2026-10-05/diary').send({ meal: 'lunch', quick: { name: 'Mine', nutrients: { kcal: 500 } } })
+  await request(app).put('/api/weights/2026-10-06').send({ kg: 80 })
+  await request(app).put('/api/weights/2026-10-05').send({ kg: 82.4 }) // the same as ONT: no conflict
+  const dry = (await upload(app, '?dryRun=1')).body
+  expect(dry.diary.conflictDates).toEqual(['2026-10-05'])
+  expect(dry.weights).toMatchObject({ new: 1, same: 1, conflictDates: ['2026-10-06'] })
+
+  const skipped = (await upload(app, '?diary=skip&weights=skip')).body
+  expect(skipped).toMatchObject({ entries: 4, weights: 1, skippedDates: ['2026-10-05'] })
+  const names = async (date: string) =>
+    (await request(app).get(`/api/days/${date}/diary`)).body.meals.flatMap((m: { entries: { name: string }[] }) => m.entries.map((e) => e.name))
+  expect(await names('2026-10-05')).toEqual(['Mine'])
+  expect((await request(app).get('/api/weight/2026-10-06')).body.weighIn).toBe(80)
+
+  // Again with replace: your entry goes, ONT's come in; the already imported ones are not doubled.
+  const replaced = (await upload(app, '?diary=replace&weights=replace')).body
+  expect(replaced).toMatchObject({ entries: 5, weights: 1 })
+  expect(await names('2026-10-05')).not.toContain('Mine')
+  expect(await names('2026-10-05')).toHaveLength(5)
+  expect(await names('2026-10-06')).toHaveLength(2)
+  expect((await request(app).get('/api/weight/2026-10-06')).body.weighIn).toBe(82.1)
+})
+
+test('marks the imported days complete on request', async () => {
+  const { app } = setup()
+  expect((await upload(app, '?markComplete=1')).body.completeDays).toBe(3)
+  expect((await request(app).get('/api/days/2026-10-06/status')).body.complete).toBe(true)
+})
+
+test('imports the CSV variant', async () => {
+  const { app } = setup()
+  const { body } = await upload(app, '', ontFixtureZip('csv')).expect(200)
+  expect(body).toMatchObject({ entries: 3, foods: 1, weights: 0, activities: 1 })
+  const day = (await request(app).get('/api/days/2026-10-05/diary')).body
+  expect(day.totals.kcal).toBe(638.2) // 223.2 + 128 + 287, as from the JSON
+})
+
+test('refuses files that are not an ONT export', async () => {
+  const { app } = setup()
+  expect((await upload(app, '?dryRun=1', Buffer.from('hello'))).status).toBe(400)
+  const other = zipFiles({ 'readme.txt': 'hi' })
+  expect((await upload(app, '?dryRun=1', other)).body.error).toMatch(/not an OpenNutriTracker export/)
+  const broken = zipFiles({ ...fixtureFiles('json'), 'user_intake.json': '[{' })
+  expect((await upload(app, '?dryRun=1', broken)).body.error).toBe('user_intake.json is not valid JSON.')
+  expect((await request(app).post('/api/import/ont?dryRun=1')).status).toBe(400)
+})

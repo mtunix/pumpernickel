@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { AdaptiveTdeeCard } from './AdaptiveTdeeCard.tsx'
 import { api } from './api.ts'
 import { formatShortDay } from './dates.ts'
 import type { Profile, ProfileSettings } from './nutrition-types.ts'
@@ -43,6 +44,7 @@ export function ProfilePage({ today }: { today: string }) {
   const [saved, setSaved] = useState<Profile | null>()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const [version, setVersion] = useState(0) // reloads the form after the adaptive card saved a version
 
   useEffect(() => {
     Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(
@@ -52,7 +54,7 @@ export function ProfilePage({ today }: { today: string }) {
         setForm(toForm(profile ?? { ...empty, ...defaults }, today))
       },
     )
-  }, [today])
+  }, [today, version])
 
   if (!form) return null
 
@@ -217,6 +219,8 @@ export function ProfilePage({ today }: { today: string }) {
           )}
         </CardContent>
       </Card>
+
+      {saved && <AdaptiveTdeeCard today={today} onChange={() => setVersion(version + 1)} />}
 
       <Card>
         <CardContent className="flex flex-col gap-3">

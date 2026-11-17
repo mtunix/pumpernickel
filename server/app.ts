@@ -1,6 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { registerActivityRoutes } from './activities/activities.ts'
+import { registerAdaptiveRoutes } from './adaptive.ts'
 import { registerBodyRoutes } from './body.ts'
 import { csvField } from './csv.ts'
 import { addDays, weekdayOf, weekOf } from './dates.ts'
@@ -10,6 +11,8 @@ import { yourFoodsHook } from './diary/foods.ts'
 import { recipeTables, registerRecipeRoutes } from './diary/recipes.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
+import { registerOntImportRoutes } from './import-ont/routes.ts'
+import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 
 /** Lower end of planned sets like "5–6"; mirrors setRange in client/sets.ts. */
 function minSets(sets: string) {
@@ -352,6 +355,9 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerDiaryRoutes(app, db, { refFood })
   registerRecipeRoutes(app, db, { refFood })
   registerComboRoutes(app, db, { refFood })
+  registerAdaptiveRoutes(app, db)
+  registerNutritionHistoryRoutes(app, db)
+  registerOntImportRoutes(app, db)
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {

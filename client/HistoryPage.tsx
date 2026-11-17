@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { addDays, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { LineChart } from './LineChart.tsx'
+import { NutritionHistory } from './NutritionHistory.tsx'
 import { weeklyZone } from './sets.ts'
 import type { Exercise, History, Session } from './types.ts'
 import { WeightHistory } from './WeightHistory.tsx'
@@ -22,10 +23,12 @@ export function HistoryPage({ today }: { today: string }) {
 
   return (
     <div className="flex flex-col gap-4">
+      <NutritionHistory today={today} />
+      <WeightHistory today={today} />
+      <h2 className="mt-2 font-heading text-lg font-semibold">Training</h2>
       {history && <GroupWeeks history={history} />}
       {history && <TrainingDays history={history} today={today} />}
       <ExerciseProgress exercises={exercises} />
-      <WeightHistory today={today} />
     </div>
   )
 }

@@ -139,6 +139,24 @@ export function weightOn(db: DatabaseSync, date: string): WeightInfo | undefined
   }
 }
 
+/**
+ * Stores settings as the version starting on validFrom (replacing one that starts that day); omitted settings
+ * take the defaults. Returns the version, or { error } for invalid input.
+ */
+export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>): Profile | { error: string } {
+  const profile: Record<string, unknown> = { ...profileDefaults, ...settings }
+  const invalid = numberFields.find((field) => typeof profile[field] !== 'number' || !Number.isFinite(profile[field]))
+  if (invalid) return { error: `${invalid} must be a number.` }
+  if (!isDate(profile.validFrom) || !isDate(profile.birthDate))
+    return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
+  if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
+    return { error: 'adaptiveBaseKcal must be a number or null.' }
+  db.prepare(
+    `INSERT OR REPLACE INTO profile (${fields.map(snake).join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`,
+  ).run(...fields.map((field) => profile[field] as SQLInputValue))
+  return profileOn(db, profile.validFrom as string)!
+}
+
 export function registerBodyRoutes(app: Express, db: DatabaseSync) {
   app.get('/api/profile/defaults', (_req, res) => {
     res.json(profileDefaults)
@@ -155,17 +173,9 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
 
   // Saves all settings as the version starting on validFrom (replacing one that starts that day). Omitted settings take the defaults.
   app.put('/api/profile', (req, res) => {
-    const profile = { ...profileDefaults, ...req.body }
-    const invalid = numberFields.find((field) => typeof profile[field] !== 'number' || !Number.isFinite(profile[field]))
-    if (invalid) return res.status(400).json({ error: `${invalid} must be a number.` })
-    if (!isDate(profile.validFrom) || !isDate(profile.birthDate))
-      return res.status(400).json({ error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' })
-    if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
-      return res.status(400).json({ error: 'adaptiveBaseKcal must be a number or null.' })
-    db.prepare(
-      `INSERT OR REPLACE INTO profile (${fields.map(snake).join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`,
-    ).run(...fields.map((field) => profile[field] as SQLInputValue))
-    res.json(profileOn(db, profile.validFrom))
+    const saved = saveProfile(db, req.body)
+    if ('error' in saved) return res.status(400).json(saved)
+    res.json(saved)
   })
 
   // Weigh-ins from..to and the 7-day average on each of those dates that has weigh-ins in its window.

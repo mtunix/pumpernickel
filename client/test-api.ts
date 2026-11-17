@@ -17,7 +17,11 @@ export function startTestApi(foods: FoodOptions = {}) {
   const app = createApp(openDatabase(':memory:'), { fetch: offline, ...foods })
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = (init.method ?? 'GET').toLowerCase() as 'get' | 'post' | 'put' | 'delete'
-    const response = await request(app)[method](url).set('Content-Type', 'application/json').send(init.body as string)
+    // JSON as a string, uploads (a File/Blob, e.g. the ONT zip) as bytes with their own Content-Type.
+    const binary = init.body instanceof Blob
+    const type = binary ? (new Headers(init.headers).get('Content-Type') ?? 'application/octet-stream') : 'application/json'
+    const body = binary ? Buffer.from(await (init.body as Blob).arrayBuffer()) : (init.body as string)
+    const response = await request(app)[method](url).set('Content-Type', type).send(body)
     return new Response(response.status === 204 ? null : response.text, { status: response.status })
   })
   return request(app)

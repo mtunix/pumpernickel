@@ -17,7 +17,7 @@ const entries: { page: MorePageName; icon: typeof ListChecks; description: strin
   { page: 'exercises', icon: ListChecks, description: 'Exercises, muscle groups, activity per set' },
   { page: 'foods', icon: Apple, description: 'Your foods, corrected products, recipes and combos' },
   { page: 'profile', icon: UserRound, description: 'Body, goal, macros, nutrient targets and meals' },
-  { page: 'data', icon: HardDriveDownload, description: 'Download all your data' },
+  { page: 'data', icon: HardDriveDownload, description: 'Download your data, import from OpenNutriTracker' },
 ]
 
 export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {
