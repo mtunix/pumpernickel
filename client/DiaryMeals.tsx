@@ -1,26 +1,30 @@
 import { useEffect, useState } from 'react'
-import { CircleAlert, Copy, Plus, Trash2 } from 'lucide-react'
+import { CircleAlert, Copy, Layers, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { AddFoodSheet, QuickAddForm } from './AddFoodSheet.tsx'
 import { api } from './api.ts'
 import { AmountStep, amountText, formatNumber } from './AmountStep.tsx'
+import { ScanFoodButton } from './BarcodeScanner.tsx'
 import { addDays } from './dates.ts'
 import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
 
 /**
  * The date's meals on the Today screen: entries with amount, kcal and protein, "+" to add, tap to change,
- * "Copy from yesterday" for an empty meal, and the "Day complete" switch. onChange runs after every change
+ * "Copy from yesterday" for an empty meal, "Save as combo" for a meal with foods, and the "Day complete" switch. onChange runs after every change
  * (the energy numbers above depend on it).
  */
 export function DiaryMeals(props: { date: string; onChange: () => void }) {
   const [day, setDay] = useState<DiaryDay>()
   const [adding, setAdding] = useState<MealKey>()
   const [editing, setEditing] = useState<DiaryEntry>()
+  const [savingCombo, setSavingCombo] = useState<Meal>()
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const shown = day?.date === props.date ? day : undefined
 
   function load() {
@@ -31,6 +35,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
 
   /** Sends a change, then reloads the meals and the numbers above. */
   async function save(request: Promise<unknown>) {
+    setNotice('')
     try {
       const result = await request
       setError('')
@@ -59,6 +64,11 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
           <CircleAlert />
           <AlertDescription>{error}</AlertDescription>
         </Alert>
+      )}
+      {notice && (
+        <p role="status" className="mb-3 text-sm text-muted-foreground">
+          {notice}
+        </p>
       )}
       <Card className="gap-0 pb-0">
         <CardContent className="flex flex-col divide-y px-0">
@@ -98,6 +108,11 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                   <Copy /> Copy from yesterday
                 </Button>
               )}
+              {meal.entries.some((entry) => entry.foodId !== null) && (
+                <Button variant="link" size="sm" className="h-7 self-start px-0 text-muted-foreground" onClick={() => setSavingCombo(meal)}>
+                  <Layers /> Save as combo
+                </Button>
+              )}
             </section>
           ))}
         </CardContent>
@@ -129,6 +144,21 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
         onAdded={() => {
           load()
           props.onChange()
+        }}
+        toolbar={(actions) => <ScanFoodButton actions={actions} />}
+      />
+      <SaveComboSheet
+        meal={savingCombo}
+        onClose={() => setSavingCombo(undefined)}
+        onSave={async (name) => {
+          try {
+            await api.post('/api/combos', { name, from: { date: props.date, meal: savingCombo!.key } })
+            setError('')
+            setNotice(`Saved as combo "${name}". It shows up in the add sheet.`)
+            setSavingCombo(undefined)
+          } catch (e) {
+            return (e as Error).message
+          }
         }}
       />
       <EditEntrySheet
@@ -208,6 +238,46 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
             )}
           </div>
         )}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** "Save as combo": a name for the foods of a meal (quick adds are left out). onSave answers an error message or nothing. */
+function SaveComboSheet(props: { meal?: Meal; onClose: () => void; onSave: (name: string) => Promise<string | undefined> }) {
+  const [name, setName] = useState('')
+  const [problem, setProblem] = useState('')
+
+  useEffect(() => {
+    if (props.meal) (setName(props.meal.name), setProblem(''))
+  }, [props.meal])
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    setProblem((await props.onSave(name.trim())) ?? '')
+  }
+
+  return (
+    <Sheet open={props.meal !== undefined} onOpenChange={(open) => !open && props.onClose()}>
+      <SheetContent side="bottom" className="mx-auto max-w-xl pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl">
+        <div className="border-b px-4 py-3 pr-12">
+          <SheetTitle>Save as combo</SheetTitle>
+          <SheetDescription>The foods of {props.meal?.name} with their amounts, to log them again with one tap. Quick adds are left out.</SheetDescription>
+        </div>
+        <form className="flex flex-col gap-3 px-4 pb-4" onSubmit={submit} aria-label="Save as combo">
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">Name</span>
+            <Input value={name} onChange={(e) => setName(e.target.value)} required />
+          </label>
+          {problem && (
+            <p role="alert" className="text-sm text-destructive">
+              {problem}
+            </p>
+          )}
+          <Button type="submit" size="lg" className="h-11 text-base">
+            Save combo
+          </Button>
+        </form>
       </SheetContent>
     </Sheet>
   )

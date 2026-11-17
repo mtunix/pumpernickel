@@ -4,8 +4,10 @@ import { registerActivityRoutes } from './activities/activities.ts'
 import { registerBodyRoutes } from './body.ts'
 import { csvField } from './csv.ts'
 import { addDays, weekdayOf, weekOf } from './dates.ts'
+import { comboTables, registerComboRoutes } from './diary/combos.ts'
 import { diaryTables, registerDiaryRoutes } from './diary/diary.ts'
 import { yourFoodsHook } from './diary/foods.ts'
+import { recipeTables, registerRecipeRoutes } from './diary/recipes.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 
@@ -310,6 +312,8 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
       'activities',
       'training_minutes',
       ...diaryTables,
+      ...recipeTables,
+      ...comboTables,
     ]
     const data = Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]))
     res.attachment(`training-${new Date().toISOString().slice(0, 10)}.json`).send(JSON.stringify(data, null, 2))
@@ -346,6 +350,8 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerEnergyRoutes(app, db)
   const { refFood } = registerFoodRoutes(app, { yours: yourFoodsHook(db), ...foods })
   registerDiaryRoutes(app, db, { refFood })
+  registerRecipeRoutes(app, db, { refFood })
+  registerComboRoutes(app, db, { refFood })
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {

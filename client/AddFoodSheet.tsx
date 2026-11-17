@@ -6,18 +6,24 @@ import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { api } from './api.ts'
 import { AmountStep, defaultAmount, MealPicker, parseNumber } from './AmountStep.tsx'
-import { isYourFood, type AmountChoice, type DiaryEntry, type FoodInput, type FoodItem, type Meal, type MealKey, type Suggestions, type YourFood } from './diary-types.ts'
+import { ComboStep, type ComboLog } from './ComboStep.tsx'
+import { isYourFood, type AmountChoice, type Combo, type DiaryEntry, type FoodInput, type FoodItem, type Meal, type MealKey, type Suggestions, type YourFood } from './diary-types.ts'
 import { FoodForm, type FoodDraft } from './FoodForm.tsx'
-import { FoodSearch } from './FoodSearch.tsx'
+import { FoodSearch, Hint } from './FoodSearch.tsx'
 
 /** What a toolbar (e.g. the barcode scanner) can do in the sheet. */
 export type AddSheetActions = {
   pick: (food: FoodItem) => void // go to the amount step with this food (from the search, a barcode lookup, …)
-  createFood: (draft?: FoodDraft) => void // open "Create food", e.g. with { barcodes: [code] }
+  createFood: (draft?: FoodDraft, note?: string) => void // open "Create food", e.g. with { barcodes: [code] } and why
   quickAdd: () => void
 }
 
-type Step = { name: 'search' } | { name: 'amount'; food: FoodItem } | { name: 'quick' } | { name: 'create'; draft: FoodDraft }
+type Step =
+  | { name: 'search' }
+  | { name: 'amount'; food: FoodItem }
+  | { name: 'combo'; combo: Combo }
+  | { name: 'quick' }
+  | { name: 'create'; draft: FoodDraft; note?: string }
 
 /** The body of POST /api/days/:date/diary for a food: your food by id, a reference food by its id (copied on first use). */
 export function logBody(food: FoodItem, choice: AmountChoice & { meal: MealKey }) {
@@ -27,7 +33,7 @@ export function logBody(food: FoodItem, choice: AmountChoice & { meal: MealKey }
 
 /**
  * Full-screen sheet to log food into a date's meal: search (with suggestions before typing) → amount → added.
- * Also "Quick add" (name + kcal) and "Create food". `toolbar` renders next to the search field and gets the
+ * A combo → its foods with amounts → one entry each. Also "Quick add" (name + kcal) and "Create food". `toolbar` renders next to the search field and gets the
  * sheet's actions, so a scanner can plug in without changing this file.
  */
 export function AddFoodSheet(props: {
@@ -36,12 +42,13 @@ export function AddFoodSheet(props: {
   date: string
   meal: MealKey
   meals: Meal[]
-  onAdded: (entry: DiaryEntry) => void
+  onAdded: (entries: DiaryEntry[]) => void
   toolbar?: (actions: AddSheetActions) => React.ReactNode
 }) {
   const [step, setStep] = useState<Step>({ name: 'search' })
   const [query, setQuery] = useState('')
   const [suggestions, setSuggestions] = useState<Suggestions>()
+  const [combos, setCombos] = useState<Combo[]>()
   const [error, setError] = useState('')
   const mealName = props.meals.find((m) => m.key === props.meal)?.name ?? props.meal
 
@@ -52,12 +59,14 @@ export function AddFoodSheet(props: {
     setQuery('')
     setError('')
     setSuggestions(undefined)
+    setCombos(undefined)
     api.get<Suggestions>(`/api/diary/suggestions?meal=${props.meal}&date=${props.date}`).then(setSuggestions, () => {})
+    api.get<Combo[]>(`/api/combos/suggestions?meal=${props.meal}&date=${props.date}`).then(setCombos, () => {})
   }, [props.open, props.meal, props.date])
 
   const actions: AddSheetActions = {
     pick: (food) => go({ name: 'amount', food }),
-    createFood: (draft) => go({ name: 'create', draft: draft ?? {} }),
+    createFood: (draft, note) => go({ name: 'create', draft: draft ?? {}, note }),
     quickAdd: () => go({ name: 'quick' }),
   }
 
@@ -69,7 +78,17 @@ export function AddFoodSheet(props: {
   async function add(body: object) {
     try {
       const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, body)
-      props.onAdded(entry)
+      props.onAdded([entry])
+      props.onOpenChange(false)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  async function addCombo(body: ComboLog) {
+    try {
+      const { entries } = await api.post<{ entries: DiaryEntry[] }>(`/api/days/${props.date}/diary/combo`, body)
+      props.onAdded(entries)
       props.onOpenChange(false)
     } catch (e) {
       setError((e as Error).message)
@@ -85,7 +104,7 @@ export function AddFoodSheet(props: {
     }
   }
 
-  const titles = { search: `Add to ${mealName}`, amount: 'How much?', quick: 'Quick add', create: 'Create food' }
+  const titles = { search: `Add to ${mealName}`, amount: 'How much?', combo: 'Log combo', quick: 'Quick add', create: 'Create food' }
 
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
@@ -117,6 +136,8 @@ export function AddFoodSheet(props: {
                 onQueryChange={setQuery}
                 onPick={actions.pick}
                 suggestions={suggestions}
+                comboSuggestions={combos}
+                onPickCombo={(combo) => go({ name: 'combo', combo })}
                 toolbar={props.toolbar?.(actions)}
                 autoFocus
               />
@@ -140,8 +161,14 @@ export function AddFoodSheet(props: {
               onSubmit={(choice) => add(logBody(step.food, choice))}
             />
           )}
+          {step.name === 'combo' && <ComboStep key={step.combo.id} combo={step.combo} meals={props.meals} meal={props.meal} onSubmit={addCombo} />}
           {step.name === 'quick' && <QuickAddForm meals={props.meals} meal={props.meal} onSubmit={add} />}
-          {step.name === 'create' && <FoodForm initial={step.draft} submitLabel="Create and continue" onSubmit={create} />}
+          {step.name === 'create' && (
+            <div className="flex flex-col gap-4">
+              {step.note && <Hint>{step.note}</Hint>}
+              <FoodForm initial={step.draft} submitLabel="Create and continue" onSubmit={create} />
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>

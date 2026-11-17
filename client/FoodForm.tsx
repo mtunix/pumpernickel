@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { formatNumber, parseNumber } from './AmountStep.tsx'
+import { ScanBarcodeButton } from './BarcodeScanner.tsx'
 import { nutrientKeys, type FoodInput, type NutrientKey, type Unit } from './diary-types.ts'
 
 const nutrientLabels: Record<NutrientKey, string> = {
@@ -47,7 +48,7 @@ function toForm(draft: FoodDraft): Form {
 
 /**
  * An own food from its label (per 100 g or ml), with portions and barcodes, or the correction of a copy.
- * The barcode is typed in by hand here.
+ * A barcode is typed in or scanned (Scan only reads the code, nothing is looked up).
  */
 export function FoodForm(props: {
   initial?: FoodDraft
@@ -168,9 +169,14 @@ export function FoodForm(props: {
             </Button>
           </div>
         ))}
-        <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => update({ barcodes: [...form.barcodes, ''] })}>
-          <Plus /> Add barcode
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => update({ barcodes: [...form.barcodes, ''] })}>
+            <Plus /> Add barcode
+          </Button>
+          <ScanBarcodeButton
+            onCode={(code) => update({ barcodes: [...form.barcodes.filter((c) => c.trim() && c.trim() !== code), code] })}
+          />
+        </div>
       </fieldset>
 
       <label className="flex items-center justify-between gap-3 text-sm font-medium">

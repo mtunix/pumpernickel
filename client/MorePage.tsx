@@ -15,7 +15,7 @@ export type MorePageName = keyof typeof morePageTitles
 const entries: { page: MorePageName; icon: typeof ListChecks; description: string }[] = [
   { page: 'plan', icon: CalendarDays, description: 'The weekly training plan' },
   { page: 'exercises', icon: ListChecks, description: 'Exercises, muscle groups, activity per set' },
-  { page: 'foods', icon: Apple, description: 'Your own foods and corrected products' },
+  { page: 'foods', icon: Apple, description: 'Your foods, corrected products, recipes and combos' },
   { page: 'profile', icon: UserRound, description: 'Body, goal, macros, nutrient targets and meals' },
   { page: 'data', icon: HardDriveDownload, description: 'Download all your data' },
 ]

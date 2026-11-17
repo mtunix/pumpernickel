@@ -96,7 +96,7 @@ export type AmountFood = {
  */
 export function AmountStep(props: {
   food: AmountFood
-  meals: Meal[]
+  meals: Meal[] // none: no meal picker (an ingredient)
   initial: AmountChoice & { meal: MealKey }
   submitLabel: string
   onSubmit: (choice: AmountChoice & { meal: MealKey }) => void
@@ -176,7 +176,7 @@ export function AmountStep(props: {
           </div>
         )}
       </div>
-      <MealPicker meals={props.meals} value={meal} onChange={setMeal} />
+      {props.meals.length > 0 && <MealPicker meals={props.meals} value={meal} onChange={setMeal} />}
       <NutrientPreview nutrients={valid ? scaleNutrients(food.nutrients, amount) : scaleNutrients(food.nutrients, 0)} label="This amount" />
       <div className="flex gap-2">
         <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!valid}>

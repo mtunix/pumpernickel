@@ -1,4 +1,4 @@
-// Your foods in training.db: own foods and copies of reference foods (later recipes), with portions and barcodes.
+// Your foods in training.db: own foods, copies of reference foods and recipes, with portions and barcodes.
 // /api/your-foods (list, create, change, archive, delete) and the "yours" hook of the food search.
 import type { Express, Response } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
@@ -6,11 +6,12 @@ import { barcodeKey } from '../foods/database.ts'
 import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../foods/item.ts'
 import { queryWords, searchText } from '../foods/normalize.ts'
 import type { YourFoods } from '../foods/routes.ts'
+import { updateRecipesWith } from './recipe-nutrients.ts'
 
 export const foodSchema = `
   -- Your foods: own ones (from a label), copies of reference foods (made the first time one is logged; editing
-  -- a copy is your correction, an import never touches it) and, later, recipes (kind 'recipe', their
-  -- ingredients in a table of their own). Nutrients per 100 g or 100 ml of unit; NULL = not known.
+  -- a copy is your correction, an import never touches it) and recipes (kind 'recipe', their ingredients in
+  -- recipe_ingredients, see recipes.ts). Nutrients per 100 g or 100 ml of unit; NULL = not known.
   CREATE TABLE IF NOT EXISTS foods (
     id INTEGER PRIMARY KEY,
     kind TEXT NOT NULL CHECK (kind IN ('own', 'copy', 'recipe')),
@@ -58,6 +59,7 @@ export type YourFood = FoodItem & {
   favourite: boolean
   archived: boolean
   uses: number // diary entries with this food
+  usedIn: number // recipes and combos it is part of
   lastUsed: string | null // date of the last one
   last: { amount: number; portionName: string | null; portionCount: number | null } | null // how it was logged last
 }
@@ -68,6 +70,8 @@ export const nutrientColumns = nutrientKeys.map(snake) // kcal, protein, …, sa
 // Per food: how often and when it was last logged, and the amount of that last entry.
 const foodQuery = `
   SELECT f.*, coalesce(u.uses, 0) AS uses, u.last_used,
+         (SELECT count(DISTINCT recipe_id) FROM recipe_ingredients WHERE food_id = f.id) +
+         (SELECT count(DISTINCT combo_id) FROM combo_items WHERE food_id = f.id) AS used_in,
          l.amount AS last_amount, l.portion_name AS last_portion_name, l.portion_count AS last_portion_count
   FROM foods f
   LEFT JOIN (SELECT food_id, count(*) AS uses, max(date) AS last_used FROM diary_entries
@@ -111,6 +115,7 @@ function toItem(db: DatabaseSync, row: FoodRow): YourFood {
     favourite: row.favourite === 1,
     archived: row.archived === 1,
     uses: Number(row.uses),
+    usedIn: Number(row.used_in),
     lastUsed: (row.last_used as string | null) ?? null,
     last:
       row.last_amount === null
@@ -244,7 +249,7 @@ function setPortionsAndBarcodes(db: DatabaseSync, id: number, food: Pick<FoodInp
   }
 }
 
-function inTransaction<T>(db: DatabaseSync, work: () => T): T {
+export function inTransaction<T>(db: DatabaseSync, work: () => T): T {
   db.exec('BEGIN')
   try {
     const result = work()
@@ -327,16 +332,24 @@ export function registerFoodListRoutes(app: Express, db: DatabaseSync) {
     if (!current) return res.status(404).json({ error: 'No such food.' })
     try {
       updateFood(db, id, checkFood({ ...current, ...req.body }))
+      updateRecipesWith(db, id) // a recipe's nutrients always come from its ingredients
       res.json(foodById(db, id))
     } catch (error) {
       sendInputError(res, error)
     }
   })
 
-  // A food that was logged is archived instead (its entries keep their snapshot anyway, but stay linked).
+  // A food that was logged, or is part of a recipe or combo, is archived instead (entries keep their snapshot
+  // anyway, but stay linked; recipes and combos keep working with it).
   app.delete('/api/your-foods/:id', (req, res) => {
     const id = Number(req.params.id)
-    if (db.prepare('SELECT 1 FROM diary_entries WHERE food_id = ? LIMIT 1').get(id)) {
+    const used = db
+      .prepare(
+        `SELECT EXISTS (SELECT 1 FROM diary_entries WHERE food_id = ?1) OR EXISTS (SELECT 1 FROM recipe_ingredients WHERE food_id = ?1)
+                OR EXISTS (SELECT 1 FROM combo_items WHERE food_id = ?1) AS used`,
+      )
+      .get(id)!.used
+    if (used) {
       db.prepare('UPDATE foods SET archived = 1, updated_at = ? WHERE id = ?').run(now(), id)
       return res.json({ archived: true })
     }

@@ -45,7 +45,7 @@ export const diarySchema = `
 export const diaryTables = ['foods', 'food_barcodes', 'food_portions', 'meal_names', 'diary_entries', 'day_status']
 
 const noNutrients: Eaten = { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 }
-const isDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
+export const isDate = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
 const now = () => new Date().toISOString()
 
 type Row = Record<string, SQLInputValue>
@@ -61,7 +61,7 @@ function snapshotOf(row: Row): Nutrients {
 }
 
 /** Nutrients scaled by factor; unknown stays unknown. */
-function scale(nutrients: Nutrients, factor: number): Nutrients {
+export function scale(nutrients: Nutrients, factor: number): Nutrients {
   return Object.fromEntries(nutrientKeys.map((key) => [key, nutrients[key] === null ? null : nutrients[key]! * factor])) as Nutrients
 }
 
@@ -120,7 +120,7 @@ function toEntry(db: DatabaseSync, row: Row) {
 
 export type DiaryEntry = ReturnType<typeof toEntry>
 
-function entryById(db: DatabaseSync, id: number) {
+export function entryById(db: DatabaseSync, id: number) {
   const row = db.prepare('SELECT * FROM diary_entries WHERE id = ?').get(id)
   return row ? toEntry(db, row) : undefined
 }
@@ -143,7 +143,7 @@ function nextSort(db: DatabaseSync, date: string, meal: string) {
   return Number(db.prepare('SELECT coalesce(max(sort), 0) + 1 AS next FROM diary_entries WHERE date = ? AND meal = ?').get(date, meal)!.next)
 }
 
-type NewEntry = {
+export type NewEntry = {
   date: string
   meal: MealKey
   foodId: number | null
@@ -154,14 +154,15 @@ type NewEntry = {
   portionName: string | null
   portionCount: number | null
   nutrients: Nutrients
+  comboId?: number | null // logged as part of a saved combo
 }
 
-function insertEntry(db: DatabaseSync, entry: NewEntry) {
+export function insertEntry(db: DatabaseSync, entry: NewEntry) {
   const { lastInsertRowid } = db
     .prepare(
       `INSERT INTO diary_entries (date, meal, food_id, name, brand, amount, unit, portion_name, portion_count,
-                                  ${nutrientColumns.join(', ')}, created_at, sort)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${nutrientColumns.map(() => '?').join(', ')}, ?, ?)`,
+                                  ${nutrientColumns.join(', ')}, created_at, sort, combo_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${nutrientColumns.map(() => '?').join(', ')}, ?, ?, ?)`,
     )
     .run(
       entry.date,
@@ -176,11 +177,12 @@ function insertEntry(db: DatabaseSync, entry: NewEntry) {
       ...nutrientKeys.map((key) => entry.nutrients[key]),
       now(),
       nextSort(db, entry.date, entry.meal),
+      entry.comboId ?? null,
     )
   return Number(lastInsertRowid)
 }
 
-const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
+export const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
 
 /**
  * The amount from a body: { amount } in the food's unit, or { portionName, portionCount } with a portion of the

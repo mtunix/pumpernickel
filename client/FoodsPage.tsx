@@ -5,15 +5,43 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from './api.ts'
+import { ArchivedToggle } from './ArchivedToggle.tsx'
+import { CombosPanel } from './CombosPanel.tsx'
 import type { FoodInput, YourFood } from './diary-types.ts'
 import { FoodForm } from './FoodForm.tsx'
 import { useDebounced } from './FoodSearch.tsx'
+import { RecipesPanel } from './RecipesPanel.tsx'
 
 const kindLabels = { own: 'Own', copy: 'Copy', recipe: 'Recipe' }
 
-/** More → Foods: your own foods and your copies of reference foods; edit, favourite, archive, restore. */
+/** More → Foods: tabs for your foods, recipes and combos. */
 export function FoodsPage() {
+  const [tab, setTab] = useState('foods')
+  const [recipeId, setRecipeId] = useState<number>()
+  return (
+    <Tabs value={tab} onValueChange={(value) => (setTab(value), setRecipeId(undefined))}>
+      <TabsList className="w-full">
+        <TabsTrigger value="foods">Foods</TabsTrigger>
+        <TabsTrigger value="recipes">Recipes</TabsTrigger>
+        <TabsTrigger value="combos">Combos</TabsTrigger>
+      </TabsList>
+      <TabsContent value="foods">
+        <YourFoodsPanel onOpenRecipe={(id) => (setRecipeId(id), setTab('recipes'))} />
+      </TabsContent>
+      <TabsContent value="recipes">
+        <RecipesPanel openId={recipeId} />
+      </TabsContent>
+      <TabsContent value="combos">
+        <CombosPanel />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+/** Your own foods, your copies of reference foods and your recipes; edit, favourite, archive, restore. */
+function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
   const [query, setQuery] = useState('')
   const [archived, setArchived] = useState(false)
   const [foods, setFoods] = useState<YourFood[]>()
@@ -79,7 +107,7 @@ export function FoodsPage() {
                   <ArchiveRestore /> Restore
                 </Button>
               )}
-              {food && food.uses === 0 && (
+              {food && food.uses === 0 && food.usedIn === 0 && (
                 <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => save(api.delete(`/api/your-foods/${food.foodId}`))}>
                   <Trash2 /> Delete
                 </Button>
@@ -103,20 +131,7 @@ export function FoodsPage() {
           <Plus /> New food
         </Button>
       </div>
-      <div role="radiogroup" aria-label="Show" className="grid grid-cols-2 gap-1 self-start rounded-lg bg-background p-1">
-        {[false, true].map((value) => (
-          <button
-            key={String(value)}
-            type="button"
-            role="radio"
-            aria-checked={archived === value}
-            onClick={() => setArchived(value)}
-            className="min-h-8 rounded-md px-3 text-sm font-medium text-muted-foreground aria-checked:bg-muted aria-checked:text-foreground"
-          >
-            {value ? 'Archived' : 'Active'}
-          </button>
-        ))}
-      </div>
+      <ArchivedToggle value={archived} onChange={setArchived} />
       {foods && foods.length === 0 && (
         <p className="text-sm text-muted-foreground">
           {archived ? 'No archived foods.' : query ? 'Nothing found.' : 'No foods yet. Foods you log and foods you create show up here.'}
@@ -127,14 +142,19 @@ export function FoodsPage() {
           <ul aria-label="Your foods" className="divide-y">
             {foods.map((food) => (
               <li key={food.id}>
-                <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => setEditing(food)}>
+                <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => (food.kind === 'recipe' ? props.onOpenRecipe(food.foodId) : setEditing(food))}>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex items-center gap-1.5 font-medium">
                       <span className="truncate">{food.name}</span>
                       {food.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label="Favourite" />}
                     </span>
                     <span className="truncate text-sm text-muted-foreground">
-                      {[food.brand, `${Math.round(food.nutrients.kcal ?? 0)} kcal / 100 ${food.unit}`, food.uses ? `logged ${food.uses}×` : null]
+                      {[
+                        food.brand,
+                        `${Math.round(food.nutrients.kcal ?? 0)} kcal / 100 ${food.unit}`,
+                        food.uses ? `logged ${food.uses}×` : null,
+                        food.usedIn ? `in ${food.usedIn} ${food.usedIn === 1 ? 'recipe/combo' : 'recipes/combos'}` : null,
+                      ]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
