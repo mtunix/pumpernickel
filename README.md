@@ -404,8 +404,9 @@ to the topic (default `training`) in the ntfy app.
   by `npx shadcn@latest add <name>`. They are ours to change: `progress.tsx` passes `value` on for screen readers.
   The theme is in `client/styles.css` (shadcn's neutral colours with an emerald accent, plus the validated `--zone-*`
   ramp of the History grid); dark mode follows the phone.
-- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (the lucide dumbbell on the emerald accent;
-  PNGs made from the SVGs with `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc.). Service worker: `client/sw.js`,
+- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (the lucide dumbbell on near-black `#0a0a0a`, the
+  dark background; it is also the manifest's theme and background colour, so the Android gesture bar and the splash
+  screen match the bottom bar; PNGs made from the SVGs with `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc.). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `overlay.ts`
   (waiting changes over loaded data), `optimistic.ts` (an entry/activity before the server has it), `local-data.ts`
