@@ -120,7 +120,7 @@ with a fixture built from them (`server/import-ont/fixtures/`).
 
 - The upload is the zip itself as the request body (`Content-Type: application/zip`, up to 64 MB; no multipart, no new
   dependency), streamed into a temporary file (never held in memory as a whole) and read with `server/foods/zip.ts`.
-  Its JSON/CSV files may unpack to at most 24 MB together (parsing takes about 4× that in memory; the container has 128 MB).
+  Its JSON/CSV files may unpack to at most 24 MB together (parsing takes about 4× that in memory; the container has 256 MB).
 - **Diary**: `user_intake.json` (or `.csv`). ONT stores the amount already in g/ml (servings and oz are converted when
   logging) and nutrients per 100, so the snapshot is amount × value / 100. Unit ml for `ml`/`fl.oz`, else g (for
   `g/ml` and servings: ml if the food's unit is ml). breakfast/lunch/dinner/snack → our four meals. Salt = sodium × 2.5;
