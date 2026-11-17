@@ -61,7 +61,8 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   - Macros per kg: protein and fat from the 7-day weight, carbs fill the rest (never below 0); or a % ratio of the
     target. The resulting ratio is shown. Sugar and saturated fat limits are % of the target (4 and 9 kcal/g).
   - Weekly line: the sum of the 7 day targets (Mon–Sun, each with its own settings, weight and activities; days ahead
-    use the last known weight) against what was eaten so far.
+    use the last known weight) against what was eaten so far. A day without a target (before the first weigh-in) adds
+    0 to the target sum (its `target` is null in `week.days`), but what was eaten on it still counts.
   - Eaten comes from `eatenByDate` in `server/eaten.ts`: the sums of the diary entries per date (see Diary).
   - **Adaptive TDEE** (`adaptiveTdee` in `server/energy.ts`, used by `server/adaptive.ts`): the window is the 28 days
     up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
