@@ -535,3 +535,9 @@ describe('database', () => {
     rmSync(path)
   })
 })
+
+test('CSV fields with a carriage return are quoted too', async () => {
+  const { csvField } = await import('./csv.ts')
+  expect(csvField('Brot\rfrisch')).toBe('"Brot\rfrisch"')
+  expect(csvField('Brot')).toBe('Brot')
+})
