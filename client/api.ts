@@ -27,7 +27,9 @@ async function get<T>(url: string): Promise<T> {
     data = (await offlineAnswer(url)) ?? seen.get(url)
     if (data === undefined) throw new Error("No connection, and this wasn't loaded before.")
   }
-  return applyPending(url, structuredClone(data), pendingWrites(), { realId, seen: (seenUrl) => seen.get(seenUrl) }) as T
+  const writes = pendingWrites()
+  if (!writes.length) return data as T
+  return applyPending(url, structuredClone(data), writes, { realId, seen: (seenUrl) => seen.get(seenUrl) }) as T
 }
 
 /** What a write shows until it is sent, when it has to wait for a connection (see offline/queue.ts). */

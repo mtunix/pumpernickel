@@ -45,8 +45,8 @@ test('+ and − count done sets and save them', async () => {
   await userEvent.click(minus)
 
   expect(pushUps).toHaveTextContent('1 / 4 sets')
-  const saved = await api.get('/api/days/2026-11-02')
-  expect(saved.body.entries[0].setsDone).toBe(1)
+  // the page sends the taps one after another
+  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].setsDone).toBe(1))
 })
 
 test('an exercise is done once the lower end of its sets is reached', async () => {
