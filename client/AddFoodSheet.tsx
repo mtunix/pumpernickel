@@ -1,0 +1,207 @@
+import { useEffect, useState } from 'react'
+import { ChevronLeft, CircleAlert, PackagePlus, Zap } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { api } from './api.ts'
+import { AmountStep, defaultAmount, MealPicker, parseNumber } from './AmountStep.tsx'
+import { isYourFood, type AmountChoice, type DiaryEntry, type FoodInput, type FoodItem, type Meal, type MealKey, type Suggestions, type YourFood } from './diary-types.ts'
+import { FoodForm, type FoodDraft } from './FoodForm.tsx'
+import { FoodSearch } from './FoodSearch.tsx'
+
+/** What a toolbar (e.g. the barcode scanner) can do in the sheet. */
+export type AddSheetActions = {
+  pick: (food: FoodItem) => void // go to the amount step with this food (from the search, a barcode lookup, …)
+  createFood: (draft?: FoodDraft) => void // open "Create food", e.g. with { barcodes: [code] }
+  quickAdd: () => void
+}
+
+type Step = { name: 'search' } | { name: 'amount'; food: FoodItem } | { name: 'quick' } | { name: 'create'; draft: FoodDraft }
+
+/** The body of POST /api/days/:date/diary for a food: your food by id, a reference food by its id (copied on first use). */
+export function logBody(food: FoodItem, choice: AmountChoice & { meal: MealKey }) {
+  const which = isYourFood(food) ? { foodId: food.foodId } : { refId: food.id }
+  return { ...which, meal: choice.meal, ...(choice.portionName ? { portionName: choice.portionName, portionCount: choice.portionCount } : { amount: choice.amount }) }
+}
+
+/**
+ * Full-screen sheet to log food into a date's meal: search (with suggestions before typing) → amount → added.
+ * Also "Quick add" (name + kcal) and "Create food". `toolbar` renders next to the search field and gets the
+ * sheet's actions, so a scanner can plug in without changing this file.
+ */
+export function AddFoodSheet(props: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  date: string
+  meal: MealKey
+  meals: Meal[]
+  onAdded: (entry: DiaryEntry) => void
+  toolbar?: (actions: AddSheetActions) => React.ReactNode
+}) {
+  const [step, setStep] = useState<Step>({ name: 'search' })
+  const [query, setQuery] = useState('')
+  const [suggestions, setSuggestions] = useState<Suggestions>()
+  const [error, setError] = useState('')
+  const mealName = props.meals.find((m) => m.key === props.meal)?.name ?? props.meal
+
+  // Every time it opens: back to an empty search with fresh suggestions for that meal.
+  useEffect(() => {
+    if (!props.open) return
+    setStep({ name: 'search' })
+    setQuery('')
+    setError('')
+    setSuggestions(undefined)
+    api.get<Suggestions>(`/api/diary/suggestions?meal=${props.meal}&date=${props.date}`).then(setSuggestions, () => {})
+  }, [props.open, props.meal, props.date])
+
+  const actions: AddSheetActions = {
+    pick: (food) => go({ name: 'amount', food }),
+    createFood: (draft) => go({ name: 'create', draft: draft ?? {} }),
+    quickAdd: () => go({ name: 'quick' }),
+  }
+
+  function go(next: Step) {
+    setError('')
+    setStep(next)
+  }
+
+  async function add(body: object) {
+    try {
+      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, body)
+      props.onAdded(entry)
+      props.onOpenChange(false)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  async function create(food: FoodInput) {
+    try {
+      const created = await api.post<YourFood>('/api/your-foods', food)
+      go({ name: 'amount', food: created })
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  const titles = { search: `Add to ${mealName}`, amount: 'How much?', quick: 'Quick add', create: 'Create food' }
+
+  return (
+    <Sheet open={props.open} onOpenChange={props.onOpenChange}>
+      <SheetContent
+        side="bottom"
+        className="mx-auto max-w-xl gap-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-[side=bottom]:h-svh sm:rounded-t-xl sm:data-[side=bottom]:h-[92svh]"
+        onOpenAutoFocus={(e) => step.name !== 'search' && e.preventDefault()}
+      >
+        <div className="flex items-center gap-1 border-b px-2 py-2 pr-12">
+          {step.name !== 'search' && (
+            <Button variant="ghost" size="icon-lg" aria-label="Back" onClick={() => go({ name: 'search' })}>
+              <ChevronLeft />
+            </Button>
+          )}
+          <SheetTitle className={step.name === 'search' ? 'px-2' : ''}>{titles[step.name]}</SheetTitle>
+          <SheetDescription className="sr-only">Log food in {mealName}.</SheetDescription>
+        </div>
+        <div className="flex-1 overflow-y-auto p-4">
+          {error && (
+            <Alert variant="destructive" className="mb-4">
+              <CircleAlert />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+          {step.name === 'search' && (
+            <div className="flex flex-col gap-4">
+              <FoodSearch
+                query={query}
+                onQueryChange={setQuery}
+                onPick={actions.pick}
+                suggestions={suggestions}
+                toolbar={props.toolbar?.(actions)}
+                autoFocus
+              />
+              <div className="grid grid-cols-2 gap-2 border-t pt-4">
+                <Button variant="outline" size="lg" onClick={actions.quickAdd}>
+                  <Zap /> Quick add
+                </Button>
+                <Button variant="outline" size="lg" onClick={() => actions.createFood({ name: query.trim() })}>
+                  <PackagePlus /> Create food
+                </Button>
+              </div>
+            </div>
+          )}
+          {step.name === 'amount' && (
+            <AmountStep
+              key={step.food.id}
+              food={step.food}
+              meals={props.meals}
+              initial={{ meal: props.meal, ...defaultAmount({ portions: step.food.portions, last: isYourFood(step.food) ? step.food.last : null }) }}
+              submitLabel="Add"
+              onSubmit={(choice) => add(logBody(step.food, choice))}
+            />
+          )}
+          {step.name === 'quick' && <QuickAddForm meals={props.meals} meal={props.meal} onSubmit={add} />}
+          {step.name === 'create' && <FoodForm initial={step.draft} submitLabel="Create and continue" onSubmit={create} />}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** Name + kcal, macros optional, straight into the diary. */
+export function QuickAddForm(props: {
+  meals: Meal[]
+  meal: MealKey
+  initial?: { name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null }
+  submitLabel?: string
+  onSubmit: (body: { meal: MealKey; quick: { name: string; nutrients: Record<string, number | null> } }) => void
+  children?: React.ReactNode
+}) {
+  const shown = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value))
+  const [meal, setMeal] = useState(props.meal)
+  const [name, setName] = useState(props.initial?.name ?? '')
+  const [values, setValues] = useState({
+    kcal: shown(props.initial?.kcal),
+    protein: shown(props.initial?.protein),
+    carbs: shown(props.initial?.carbs),
+    fat: shown(props.initial?.fat),
+  })
+  const labels = { kcal: 'kcal', protein: 'Protein (g)', carbs: 'Carbs (g)', fat: 'Fat (g)' }
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    const nutrients = Object.fromEntries(Object.entries(values).map(([key, text]) => [key, text.trim() === '' ? null : parseNumber(text)]))
+    props.onSubmit({ meal, quick: { name: name.trim() || 'Quick add', nutrients } })
+  }
+
+  return (
+    <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Quick add">
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">Name</span>
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Quick add" />
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        {(Object.keys(labels) as (keyof typeof labels)[]).map((key) => (
+          <label key={key} className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">{labels[key]}</span>
+            <Input
+              inputMode="decimal"
+              pattern="\d+([.,]\d+)?"
+              value={values[key]}
+              onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+              required={key === 'kcal'}
+              placeholder={key === 'kcal' ? undefined : 'optional'}
+            />
+          </label>
+        ))}
+      </div>
+      <MealPicker meals={props.meals} value={meal} onChange={setMeal} />
+      <div className="flex gap-2">
+        <Button type="submit" size="lg" className="h-11 flex-1 text-base">
+          {props.submitLabel ?? 'Add'}
+        </Button>
+        {props.children}
+      </div>
+    </form>
+  )
+}
