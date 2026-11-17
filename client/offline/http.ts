@@ -29,12 +29,17 @@ export function isNetworkError(error: unknown) {
   return (
     error instanceof TypeError ||
     error instanceof ServerUnreachable ||
-    (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError'))
+    ['AbortError', 'TimeoutError'].includes((error as { name?: string } | null)?.name ?? '') // a DOMException, not always an Error
   )
 }
 
 /** Writes give up after 15 s on a bad connection (and are queued; the Idempotency-Key makes a resend safe). */
 const writeTimeout = 15_000
+/**
+ * Reads give up after 10 s (then the saved data is shown): with the Pi down but Tailscale up a request can hang for
+ * minutes. The service worker answers saved API data after 6 s already; this covers the rest (e.g. the food search).
+ */
+const readTimeout = 10_000
 
 export async function send(method: string, url: string, body?: unknown, idempotencyKey?: string) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -43,7 +48,7 @@ export async function send(method: string, url: string, body?: unknown, idempote
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: method !== 'GET' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(writeTimeout) : undefined,
+    signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(method === 'GET' ? readTimeout : writeTimeout) : undefined,
   })
   if (!response.ok) {
     if (isGatewayError(response)) throw new ServerUnreachable(response.status)

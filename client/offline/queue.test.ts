@@ -228,3 +228,18 @@ test('a write made while an earlier one is still on its way waits for it: the or
   expect(getStatus().pending).toBe(0)
   expect((await server.get(`/api/days/${date}/status`)).body.complete).toBe(false)
 })
+
+test('a read that hangs (Pi down, Tailscale up) gives up and shows what was loaded before', async () => {
+  const { server } = setup()
+  await server.post('/api/your-foods').send({ name: 'Skyr', unit: 'g', nutrients: { kcal: 60 } })
+  const loaded = await api.get('/api/your-foods')
+  const timeout = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal)
+  vi.stubGlobal('fetch', ((_url: string, init?: RequestInit) =>
+    new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))) as typeof fetch)
+  const reading = api.get('/api/your-foods')
+  timeout.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+  expect(await reading).toEqual(loaded)
+  expect(getStatus()).toMatchObject({ online: false, stale: true })
+  vi.restoreAllMocks()
+})
