@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/co
 import { Input } from '@/components/ui/input'
 import { api } from './api.ts'
 import type { CompendiumActivity, DayActivity } from './nutrition-types.ts'
+import { optimisticActivity } from './offline/optimistic.ts'
 
 const kcalText = (kcal: number | null) => (kcal === null ? '– kcal' : `${kcal} kcal`)
 
@@ -63,8 +64,9 @@ export function ActivitiesCard(props: { date: string; activities: DayActivity[];
         {adding ? (
           <AddActivityForm
             onCancel={() => setAdding(false)}
-            onAdd={async (body) => {
-              if (await props.save(api.post(`/api/days/${props.date}/activities`, body))) setAdding(false)
+            onAdd={async (body, activity) => {
+              const optimistic = optimisticActivity(activity, body.minutes, body.note) // shown while offline
+              if (await props.save(api.post(`/api/days/${props.date}/activities`, body, { optimistic }))) setAdding(false)
             }}
           />
         ) : (
@@ -127,7 +129,10 @@ function TrainingRow(props: { date: string; activity: DayActivity; save: (reques
   )
 }
 
-function AddActivityForm(props: { onCancel: () => void; onAdd: (body: { code: string; minutes: number; note: string }) => void }) {
+function AddActivityForm(props: {
+  onCancel: () => void
+  onAdd: (body: { code: string; minutes: number; note: string }, activity: CompendiumActivity) => void
+}) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<CompendiumActivity[]>([])
   const [chosen, setChosen] = useState<CompendiumActivity>()
@@ -136,7 +141,10 @@ function AddActivityForm(props: { onCancel: () => void; onAdd: (body: { code: st
 
   useEffect(() => {
     let current = true // a slower answer to an older query must not replace a newer one
-    api.get<CompendiumActivity[]>(`/api/activities/search?q=${encodeURIComponent(query)}`).then((found) => current && setResults(found))
+    api
+      .get<CompendiumActivity[]>(`/api/activities/search?q=${encodeURIComponent(query)}`)
+      .then((found) => current && setResults(found))
+      .catch(() => {})
     return () => {
       current = false
     }
@@ -144,7 +152,7 @@ function AddActivityForm(props: { onCancel: () => void; onAdd: (body: { code: st
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (chosen) props.onAdd({ code: chosen.code, minutes: Number(minutes.replace(',', '.')), note })
+    if (chosen) props.onAdd({ code: chosen.code, minutes: Number(minutes.replace(',', '.')), note }, chosen)
   }
 
   if (chosen)

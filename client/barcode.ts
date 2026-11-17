@@ -1,6 +1,7 @@
 // Barcode scanning without the camera: the detector (the browser's BarcodeDetector, else zxing-wasm), reading
 // a code twice before trusting it, and what to do with the lookup's answer. The camera view is BarcodeScanner.tsx.
 import type { FoodItem } from './diary-types.ts'
+import { offlineBarcode } from './offline/local-data.ts'
 
 /** What the scanner looks for (names of the BarcodeDetector API). */
 export const barcodeFormats = ['ean_13', 'ean_8', 'upc_a', 'upc_e']
@@ -77,12 +78,14 @@ export function scanOutcome(status: number, body: { error?: string; liveError?: 
   return { action: 'retry', message: answer.error ?? `The lookup failed (${status}). Try again.` }
 }
 
-/** Your foods → foods.db → live Open Food Facts (see server/foods/routes.ts). */
+/** Your foods → foods.db → live Open Food Facts (see server/foods/routes.ts). Offline: your saved foods only. */
 export async function lookupBarcode(code: string): Promise<ScanOutcome> {
   try {
     const response = await fetch(`/api/foods/barcode/${encodeURIComponent(code)}`)
     return scanOutcome(response.status, await response.json().catch(() => ({})))
   } catch {
-    return { action: 'retry', message: "The lookup didn't answer. Check the connection and try again." }
+    const food = await offlineBarcode(code)
+    if (food) return { action: 'pick', food }
+    return { action: 'retry', message: "Offline: this barcode isn't one of your foods. The food database needs a connection." }
   }
 }

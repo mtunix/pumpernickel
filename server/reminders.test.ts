@@ -1,0 +1,157 @@
+import request from 'supertest'
+import { createApp } from './app.ts'
+import { openDatabase } from './db.ts'
+import { reminderChecker, startReminders } from './reminders.ts'
+
+// Tests run with TZ=Europe/Berlin (vite.config.ts): 2026-11-10T09:00:00Z is 10:00 local.
+const at = (localTime: string, date = '2026-11-10') => new Date(`${date}T${localTime}:00+01:00`)
+
+function setup(env: Record<string, string> = { NTFY_URL: 'http://ntfy.local' }) {
+  const db = openDatabase(':memory:')
+  const app = createApp(db)
+  const sent: { url: string; init: RequestInit }[] = []
+  const fakeFetch = (async (url: string, init: RequestInit) => {
+    sent.push({ url, init })
+    return new Response('{}', { status: 200 })
+  }) as unknown as typeof fetch
+  const logs: string[] = []
+  const check = reminderChecker(db, { fetch: fakeFetch, env, log: (message) => logs.push(message) })
+  return { db, app, sent, logs, check }
+}
+
+describe('settings', () => {
+  test('off by default, topic training, 10:00 and 20:00; the env URL is the default server', async () => {
+    const { app } = setup()
+    await request(app)
+      .get('/api/reminders')
+      .expect(200, { enabled: false, serverUrl: null, topic: 'training', weighInBy: '10:00', loggedBy: '20:00', defaultServerUrl: null })
+  })
+
+  test('saves changes and refuses bad values', async () => {
+    const { app } = setup()
+    const saved = await request(app).put('/api/reminders').send({ enabled: true, serverUrl: 'http://ntfy:80/', weighInBy: '09:30', loggedBy: '' }).expect(200)
+    expect(saved.body).toMatchObject({ enabled: true, serverUrl: 'http://ntfy:80/', topic: 'training', weighInBy: '09:30', loggedBy: null })
+    await request(app).put('/api/reminders').send({ topic: 'a b' }).expect(400)
+    await request(app).put('/api/reminders').send({ weighInBy: '9:30' }).expect(400)
+    await request(app).put('/api/reminders').send({ serverUrl: 'ntfy' }).expect(400)
+    await request(app).put('/api/reminders').send({ enabled: 'yes' }).expect(400)
+  })
+})
+
+describe('the minute check', () => {
+  test('sends nothing while switched off', async () => {
+    const { check, sent } = setup()
+    await check(at('21:00'))
+    expect(sent).toEqual([])
+  })
+
+  test('no weigh-in by 10:00: one message that day, none before 10:00', async () => {
+    const { app, check, sent } = setup()
+    await request(app).put('/api/reminders').send({ enabled: true })
+    await check(at('09:59'))
+    expect(sent).toEqual([])
+    await check(at('10:00'))
+    expect(sent).toHaveLength(1)
+    expect(sent[0].url).toBe('http://ntfy.local/training')
+    expect(sent[0].init).toMatchObject({ method: 'POST', body: 'No weigh-in today yet.', headers: { Title: 'Weigh-in' } })
+    await check(at('10:01'))
+    await check(at('13:00'))
+    expect(sent).toHaveLength(1)
+    // the next day again
+    await check(at('10:00', '2026-11-11'))
+    expect(sent).toHaveLength(2)
+  })
+
+  test('a weigh-in or a logged food stops the reminder', async () => {
+    const { app, check, sent } = setup()
+    await request(app).put('/api/reminders').send({ enabled: true })
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', quick: { name: 'Müsli', nutrients: { kcal: 300 } } })
+    await check(at('21:00'))
+    expect(sent).toEqual([])
+  })
+
+  test('nothing logged by 20:00, unless the day is marked complete', async () => {
+    const { app, check, sent } = setup()
+    await request(app).put('/api/reminders').send({ enabled: true, weighInBy: null, serverUrl: 'http://other:8080', topic: 'food' })
+    await check(at('19:59'))
+    expect(sent).toEqual([])
+    await check(at('20:00'))
+    expect(sent.map((s) => [s.url, s.init.body])).toEqual([['http://other:8080/food', 'Nothing logged today yet.']])
+
+    await request(app).put('/api/days/2026-11-11/status').send({ complete: true })
+    await check(at('20:30', '2026-11-11'))
+    expect(sent).toHaveLength(1)
+  })
+
+  test('the sent reminders are kept in the database', async () => {
+    const { app, check, db } = setup()
+    await request(app).put('/api/reminders').send({ enabled: true })
+    await check(at('20:00'))
+    expect(db.prepare('SELECT date, kind FROM reminders_sent ORDER BY kind').all()).toEqual([
+      { date: '2026-11-10', kind: 'logged' },
+      { date: '2026-11-10', kind: 'weighIn' },
+    ])
+  })
+
+  test('without a server URL nothing is sent', async () => {
+    const { app, check, sent } = setup({})
+    await request(app).put('/api/reminders').send({ enabled: true })
+    await check(at('21:00'))
+    expect(sent).toEqual([])
+  })
+
+  test('ntfy unreachable: logged once, no crash, sent on a later minute', async () => {
+    const db = openDatabase(':memory:')
+    const app = createApp(db)
+    await request(app).put('/api/reminders').send({ enabled: true, loggedBy: null })
+    let reachable = false
+    const calls: string[] = []
+    const fakeFetch = (async (url: string) => {
+      calls.push(url)
+      if (!reachable) throw new TypeError('fetch failed')
+      return new Response('{}')
+    }) as unknown as typeof fetch
+    const logs: string[] = []
+    const check = reminderChecker(db, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' }, log: (m) => logs.push(m) })
+    await check(at('10:00'))
+    await check(at('10:01'))
+    expect(calls).toHaveLength(2)
+    expect(logs).toEqual(['reminders: could not send the weighIn reminder to http://ntfy.local: fetch failed'])
+    reachable = true
+    await check(at('10:02'))
+    await check(at('10:03'))
+    expect(calls).toHaveLength(3)
+  })
+
+  test('the timer runs the check every minute', async () => {
+    vi.useFakeTimers({ now: at('10:00') })
+    try {
+      const db = openDatabase(':memory:')
+      await request(createApp(db)).put('/api/reminders').send({ enabled: true })
+      const urls: string[] = []
+      const fakeFetch = (async (url: string) => (urls.push(url), new Response('{}'))) as unknown as typeof fetch
+      const stop = startReminders(db, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' } })
+      expect(urls).toEqual([])
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(urls).toEqual(['http://ntfy.local/training'])
+      stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+test('POST /api/reminders/test sends a test message or says why not', async () => {
+  const db = openDatabase(':memory:')
+  const fakeFetch = vi.fn(async () => new Response('{}')) as unknown as typeof fetch
+  const app = createApp(db, { fetch: fakeFetch })
+  await request(app).post('/api/reminders/test').expect(400, { error: 'Enter the ntfy server first.' })
+  await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy.local' })
+  await request(app).post('/api/reminders/test').expect(200, { ok: true })
+  expect(fakeFetch).toHaveBeenCalledWith('http://ntfy.local/training', expect.objectContaining({ method: 'POST' }))
+
+  const down = createApp(db, { fetch: (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch })
+  const answer = await request(down).post('/api/reminders/test').expect(502)
+  expect(answer.body.error).toBe('Could not reach ntfy at http://ntfy.local: ntfy answered 500')
+})

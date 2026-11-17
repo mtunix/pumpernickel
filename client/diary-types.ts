@@ -49,7 +49,8 @@ export type YourFood = FoodItem & {
 
 export const isYourFood = (food: FoodItem): food is YourFood => food.id.startsWith('food:')
 
-export type FoodSearch = { yours: YourFood[]; generic: FoodItem[]; germany: FoodItem[]; databaseMissing: boolean }
+// offline: answered on the phone from your saved foods (client/offline/local-data.ts); generic and germany are empty
+export type FoodSearch = { yours: YourFood[]; generic: FoodItem[]; germany: FoodItem[]; databaseMissing: boolean; offline?: boolean }
 export type OtherSearch = { items: FoodItem[]; error: null | 'rateLimited' | 'timeout' | 'unavailable' }
 export type Suggestions = { favourites: YourFood[]; recent: YourFood[] }
 

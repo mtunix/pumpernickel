@@ -113,13 +113,15 @@ export function FoodSearch(props: {
 
       {failed && searchable(props.query) && <Hint>The search didn't answer. Check the connection and try again.</Hint>}
       {shown?.databaseMissing && <Hint>The food database isn't there yet, so only your own foods are searched.</Hint>}
+      {shown?.offline && <Hint>Offline: only your foods are searched. Generic foods and products: search needs a connection.</Hint>}
       {shown && (
         <>
           <Group title="Yours" foods={shown.yours} onPick={props.onPick} />
           {props.onPickCombo && <ComboGroup combos={shownCombos} onPick={props.onPickCombo} />}
           <Group title="Generic (BLS)" foods={shown.generic} onPick={props.onPick} />
           <Group title="Products in Germany" foods={shown.germany} onPick={props.onPick} />
-          {empty && <p className="text-sm text-muted-foreground">Nothing found in Germany. Try other words or the other countries.</p>}
+          {empty && !shown.offline && <p className="text-sm text-muted-foreground">Nothing found in Germany. Try other words or the other countries.</p>}
+          {empty && shown.offline && <p className="text-sm text-muted-foreground">Nothing found in your foods.</p>}
         </>
       )}
 

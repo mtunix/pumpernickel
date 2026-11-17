@@ -1,4 +1,5 @@
 import { codeOf, createDetector, lookupBarcode, scanOutcome, twiceInARow, upcEToUpcA } from './barcode.ts'
+import { keepForOffline } from './offline/local-data.ts'
 import { startTestApi } from './test-api.ts'
 
 test('UPC-E is expanded to its UPC-A; other codes stay as they are', () => {
@@ -35,7 +36,7 @@ test("the lookup's answer decides: log it, create it with the barcode, or show t
   expect(scanOutcome(502, {})).toEqual({ action: 'retry', message: 'The lookup failed (502). Try again.' })
 })
 
-test('lookupBarcode asks the API: your food, not found, Open Food Facts unreachable, no connection', async () => {
+test('lookupBarcode asks the API: your food, not found, Open Food Facts unreachable, no connection (your saved foods only)', async () => {
   const notFound = (async () => new Response(JSON.stringify({ status: 0 }), { status: 404 })) as typeof fetch
   const api = startTestApi({ fetch: notFound })
   await api.post('/api/your-foods').send({ name: 'Skyr', unit: 'g', nutrients: { kcal: 60 }, barcodes: ['4056489000000'] })
@@ -45,8 +46,13 @@ test('lookupBarcode asks the API: your food, not found, Open Food Facts unreacha
   startTestApi() // live OFF offline
   expect(await lookupBarcode('4000000000000')).toMatchObject({ action: 'retry', message: expect.stringMatching(/can't be reached/) })
 
+  await api.get('/api/your-foods').then(({ body }) => keepForOffline('/api/your-foods', body)) // as api.get does online
   vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
-  expect(await lookupBarcode('4000000000000')).toEqual({ action: 'retry', message: "The lookup didn't answer. Check the connection and try again." })
+  expect(await lookupBarcode('4000000000000')).toEqual({
+    action: 'retry',
+    message: "Offline: this barcode isn't one of your foods. The food database needs a connection.",
+  })
+  expect(await lookupBarcode('04056489000000')).toMatchObject({ action: 'pick', food: { name: 'Skyr' } }) // leading zero: the same code
 })
 
 test("the browser's BarcodeDetector is used when it reads EAN/UPC", async () => {

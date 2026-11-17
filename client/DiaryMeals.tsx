@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CircleAlert, Copy, Layers, Plus, Trash2 } from 'lucide-react'
+import { CircleAlert, CloudUpload, Copy, Layers, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
@@ -12,6 +12,7 @@ import { AmountStep, amountText, formatNumber } from './AmountStep.tsx'
 import { ScanFoodButton } from './BarcodeScanner.tsx'
 import { addDays } from './dates.ts'
 import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
+import { useOnSynced } from './offline/status.ts'
 
 /**
  * The date's meals on the Today screen: entries with amount, kcal and protein, "+" to add, tap to change,
@@ -32,6 +33,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
   }
 
   useEffect(load, [props.date])
+  useOnSynced(load) // changes made offline reached the server
 
   /** Sends a change, then reloads the meals and the numbers above. */
   async function save(request: Promise<unknown>) {
@@ -91,7 +93,10 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                         onClick={() => setEditing(entry)}
                       >
                         <span className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate text-sm font-medium">{entry.name}</span>
+                          <span className="flex items-center gap-1 truncate text-sm font-medium">
+                            {entry.name}
+                            {entry.id < 0 && <CloudUpload className="size-3.5 shrink-0 text-muted-foreground" aria-label="Waiting to sync" />}
+                          </span>
                           <span className="truncate text-xs text-muted-foreground">{entry.quick ? 'Quick add' : amountText(entry)}</span>
                         </span>
                         <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">

@@ -2,6 +2,7 @@ import request from 'supertest'
 import { createApp } from '../server/app.ts'
 import { openDatabase } from '../server/db.ts'
 import type { FoodOptions } from '../server/foods/routes.ts'
+import { track } from './test-requests.ts'
 
 // Live Open Food Facts calls must not reach the stubbed fetch below (or the internet).
 const offline = (async () => {
@@ -15,14 +16,19 @@ const offline = (async () => {
  */
 export function startTestApi(foods: FoodOptions = {}) {
   const app = createApp(openDatabase(':memory:'), { fetch: offline, ...foods })
-  vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
-    const method = (init.method ?? 'GET').toLowerCase() as 'get' | 'post' | 'put' | 'delete'
-    // JSON as a string, uploads (a File/Blob, e.g. the ONT zip) as bytes with their own Content-Type.
-    const binary = init.body instanceof Blob
-    const type = binary ? (new Headers(init.headers).get('Content-Type') ?? 'application/octet-stream') : 'application/json'
-    const body = binary ? Buffer.from(await (init.body as Blob).arrayBuffer()) : (init.body as string)
-    const response = await request(app)[method](url).set('Content-Type', type).send(body)
-    return new Response(response.status === 204 ? null : response.text, { status: response.status })
-  })
+  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) =>
+    track(
+      (async () => {
+        const method = (init.method ?? 'GET').toLowerCase() as 'get' | 'post' | 'put' | 'delete'
+        // JSON as a string, uploads (a File/Blob, e.g. the ONT zip) as bytes with their own Content-Type.
+        const binary = init.body instanceof Blob
+        const headers = new Headers(init.headers)
+        if (!headers.has('Content-Type')) headers.set('Content-Type', binary ? 'application/octet-stream' : 'application/json')
+        const body = binary ? Buffer.from(await (init.body as Blob).arrayBuffer()) : (init.body as string)
+        const response = await request(app)[method](url).set(Object.fromEntries(headers)).send(body)
+        return new Response(response.status === 204 ? null : response.text, { status: response.status })
+      })(),
+    ),
+  )
   return request(app)
 }

@@ -11,6 +11,8 @@ import { MondayCheckIn } from './CheckInCard.tsx'
 import { addDays, formatDay } from './dates.ts'
 import { DiaryMeals } from './DiaryMeals.tsx'
 import type { Energy } from './nutrition-types.ts'
+import { useOnSynced } from './offline/status.ts'
+import { WaistEntry } from './WaistEntry.tsx'
 import { WeightCard } from './WeightCard.tsx'
 
 export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-GB')
@@ -27,6 +29,7 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
   }
 
   useEffect(load, [date])
+  useOnSynced(load) // changes made offline reached the server
 
   /** Sends a change, then shows the new numbers; a refused change says why. */
   async function save(request: Promise<unknown>) {
@@ -102,7 +105,9 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
           weight={shown.weight}
           onSave={(kg) => save(api.put(`/api/weights/${date}`, { kg }))}
           onDelete={() => save(api.delete(`/api/weights/${date}`))}
-        />
+        >
+          <WaistEntry date={date} save={save} />
+        </WeightCard>
       )}
 
       <DiaryMeals date={date} onChange={load} />

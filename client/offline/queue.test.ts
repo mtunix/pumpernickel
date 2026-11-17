@@ -1,0 +1,163 @@
+import { api } from '../api.ts'
+import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
+import { startTestApi } from '../test-api.ts'
+import { optimisticQuick } from './optimistic.ts'
+import { discard, flush, pendingWrites, resetQueue, retry } from './queue.ts'
+import { getStatus, setStatus } from './status.ts'
+
+const date = '2026-11-10'
+const quick = (name: string, kcal: number) => ({ meal: 'breakfast' as const, quick: { name, nutrients: { kcal } } })
+const noNetwork = (async () => {
+  throw new TypeError('Failed to fetch')
+}) as typeof fetch
+
+/** The test API, and switches between it and no network. Every request's method, url and Idempotency-Key is noted. */
+function setup() {
+  const server = startTestApi()
+  const online = globalThis.fetch
+  const calls: { method: string; url: string; key?: string }[] = []
+  const noting = (async (url: string, init: RequestInit = {}) => {
+    calls.push({ method: init.method ?? 'GET', url, key: (init.headers as Record<string, string> | undefined)?.['Idempotency-Key'] })
+    return online(url, init)
+  }) as typeof fetch
+  vi.stubGlobal('fetch', noting)
+  return {
+    server,
+    calls,
+    goOffline: () => vi.stubGlobal('fetch', noNetwork),
+    goOnline: () => vi.stubGlobal('fetch', noting),
+    /** The request reaches the server, but its answer is lost on the way back. */
+    loseAnswers: () =>
+      vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) => {
+        await noting(url, init)
+        throw new TypeError('Network connection lost')
+      }) as typeof fetch),
+  }
+}
+
+const entriesOn = async (server: ReturnType<typeof startTestApi>) =>
+  ((await server.get(`/api/days/${date}/diary`)).body as DiaryDay).meals.flatMap((meal) => meal.entries)
+
+beforeEach(async () => {
+  await resetQueue()
+  setStatus({ online: true, stale: false })
+})
+
+test('online, a write goes straight to the server with an Idempotency-Key', async () => {
+  const { server, calls } = setup()
+  const entry = await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic: optimisticQuick(date, quick('Riegel', 200)) })
+  expect(entry.id).toBeGreaterThan(0)
+  expect(calls).toEqual([{ method: 'POST', url: `/api/days/${date}/diary`, key: expect.any(String) }])
+  expect(await entriesOn(server)).toHaveLength(1)
+  expect(getStatus().pending).toBe(0)
+})
+
+test('offline, writes are queued in order, shown at once, and sent when the connection is back', async () => {
+  const { server, goOffline, goOnline, calls } = setup()
+  goOffline()
+  const optimistic = optimisticQuick(date, quick('Riegel', 200))
+  const entry = await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })
+  expect(entry).toBe(optimistic)
+  expect(entry.id).toBeLessThan(0)
+  await api.put(`/api/weights/${date}`, { kg: 80 })
+  await api.put(`/api/days/${date}/status`, { complete: true })
+  expect(getStatus()).toMatchObject({ pending: 3, online: false })
+  expect(pendingWrites().map((w) => w.label)).toEqual(['Log food · “Riegel” · 2026-11-10', 'Weigh-in · 2026-11-10', 'Day complete · 2026-11-10'])
+
+  goOnline()
+  await flush()
+  expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`POST /api/days/${date}/diary`, `PUT /api/weights/${date}`, `PUT /api/days/${date}/status`])
+  expect(getStatus()).toMatchObject({ pending: 0, online: true, syncing: false })
+  expect(await entriesOn(server)).toMatchObject([{ name: 'Riegel' }])
+  expect((await server.get(`/api/days/${date}/status`)).body.complete).toBe(true)
+})
+
+test('an entry created offline can be changed and deleted before it is synced: the real id is used when sending', async () => {
+  const { server, goOffline, goOnline, calls } = setup()
+  goOffline()
+  const a = await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('A', 100), { optimistic: optimisticQuick(date, quick('A', 100)) })
+  const b = await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('B', 100), { optimistic: optimisticQuick(date, quick('B', 100)) })
+  await api.put(`/api/diary/${a.id}`, { nutrients: { kcal: 150 } })
+  await api.delete(`/api/diary/${b.id}`)
+  goOnline()
+  await flush()
+  const entries = await entriesOn(server)
+  expect(entries.map((e) => [e.name, e.nutrients.kcal])).toEqual([['A', 150]])
+  expect(calls.slice(2).map((c) => `${c.method} ${c.url}`)).toEqual([`PUT /api/diary/${entries[0].id}`, `DELETE /api/diary/${entries[0].id + 1}`])
+
+  // later, online: the page still shows the temporary id; it is sent with the real one
+  await api.put(`/api/diary/${a.id}`, { nutrients: { kcal: 160 } })
+  expect((await entriesOn(server))[0].nutrients.kcal).toBe(160)
+})
+
+test('a resend after a lost answer is not stored twice (Idempotency-Key)', async () => {
+  const { server, loseAnswers, goOnline, calls } = setup()
+  loseAnswers()
+  await api.post(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic: optimisticQuick(date, quick('Riegel', 200)) })
+  expect(await entriesOn(server)).toHaveLength(1) // it did arrive
+  expect(getStatus().pending).toBe(1) // but the phone doesn't know
+  await flush() // answer lost again
+  goOnline()
+  await flush()
+  expect(await entriesOn(server)).toHaveLength(1)
+  expect(calls.length).toBeGreaterThanOrEqual(3)
+  expect(new Set(calls.map((c) => c.key)).size).toBe(1) // the same key every time
+  expect(getStatus().pending).toBe(0)
+})
+
+test('a write the server refuses stops the queue until it is discarded; changes to what it created go with it', async () => {
+  const { server, goOffline, goOnline } = setup()
+  goOffline()
+  const bad = await api.post<DiaryEntry>(`/api/days/${date}/diary`, { meal: 'brunch', quick: { name: 'X', nutrients: { kcal: 1 } } }, { optimistic: optimisticQuick(date, quick('X', 1)) })
+  await api.put(`/api/diary/${bad.id}`, { nutrients: { kcal: 2 } })
+  await api.put(`/api/weights/${date}`, { kg: 80 })
+  goOnline()
+  await flush()
+  expect(getStatus()).toMatchObject({ pending: 3, failed: { label: 'Log food · “X” · 2026-11-10', error: 'Choose a meal.' } })
+  expect((await server.get(`/api/weight/${date}`)).body).toBeNull() // waits behind the failed one
+
+  await retry(getStatus().failed!.seq) // refused again
+  expect(getStatus().failed?.error).toBe('Choose a meal.')
+
+  await discard(getStatus().failed!.seq)
+  await flush()
+  expect(getStatus()).toMatchObject({ pending: 0, failed: null })
+  expect((await server.get(`/api/weight/${date}`)).body.weighIn).toBe(80)
+  expect(await entriesOn(server)).toEqual([])
+})
+
+test('the queue is kept on the phone: after a reload it is still there and is sent', async () => {
+  const { server, goOffline, goOnline } = setup()
+  goOffline()
+  await api.put(`/api/weights/${date}`, { kg: 81 })
+  await resetQueue({ keepSaved: true }) // the page is reloaded
+  expect(pendingWrites()).toHaveLength(0)
+  goOnline()
+  await flush()
+  expect((await server.get(`/api/weight/${date}`)).body.weighIn).toBe(81)
+  expect(getStatus().pending).toBe(0)
+})
+
+test('writes that need the server fail offline with a clear message; reads show what was loaded before', async () => {
+  const { goOffline } = setup()
+  await api.post('/api/your-foods', { name: 'Skyr', unit: 'g', nutrients: { kcal: 60 } })
+  const foods = await api.get('/api/your-foods')
+  goOffline()
+  await expect(api.post('/api/your-foods', { name: 'Quark', unit: 'g', nutrients: { kcal: 70 } })).rejects.toThrow("You're offline. This needs a connection.")
+  expect(await api.get('/api/your-foods')).toEqual(foods)
+  expect(getStatus()).toMatchObject({ online: false, stale: true })
+  await expect(api.get('/api/plan')).rejects.toThrow("No connection, and this wasn't loaded before.")
+})
+
+test('while something waits, new writes queue behind it even when online, so the order holds', async () => {
+  const { server, goOffline, goOnline, calls } = setup()
+  goOffline()
+  await api.put(`/api/days/${date}/exercises/1`, { setsDone: 1 })
+  goOnline()
+  vi.stubGlobal('navigator', { ...navigator, onLine: true })
+  await server.post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
+  await api.put(`/api/days/${date}/exercises/1`, { setsDone: 2 })
+  await flush()
+  expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PUT /api/days/${date}/exercises/1`, `PUT /api/days/${date}/exercises/1`])
+  expect((await server.get(`/api/days/${date}`)).body.entries[0]).toMatchObject({ setsDone: 2 })
+})

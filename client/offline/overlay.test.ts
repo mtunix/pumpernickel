@@ -1,0 +1,192 @@
+import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
+import type { Energy } from '../nutrition-types.ts'
+import type { Day } from '../types.ts'
+import { applyPending, changedEntry, type OverlayContext, type PendingWrite } from './overlay.ts'
+
+const none = { kcal: 0, protein: 0, carbs: 0, sugar: 0, fat: 0, saturatedFat: 0, fibre: 0, salt: 0 }
+
+function entry(id: number, meal: DiaryEntry['meal'], kcal: number, extra: Partial<DiaryEntry> = {}): DiaryEntry {
+  return {
+    id,
+    date: '2026-11-10',
+    meal,
+    foodId: 1,
+    quick: false,
+    name: `Food ${id}`,
+    brand: null,
+    amount: 100,
+    unit: 'g',
+    portionName: null,
+    portionCount: null,
+    nutrients: { ...none, kcal, protein: kcal / 10 },
+    portions: [{ name: 'Becher', amount: 150 }],
+    createdAt: '2026-11-10T08:00:00Z',
+    ...extra,
+  }
+}
+
+function day(entries: DiaryEntry[]): DiaryDay {
+  const meals = (['breakfast', 'lunch', 'dinner', 'snacks'] as const).map((key) => ({
+    key,
+    name: key,
+    entries: entries.filter((e) => e.meal === key),
+    totals: { ...none },
+  }))
+  return { date: '2026-11-10', complete: false, meals, totals: { ...none } }
+}
+
+const context = (ids: Record<number, number> = {}, seen: Record<string, unknown> = {}): OverlayContext => ({
+  realId: (id) => ids[id] ?? id,
+  seen: (url) => structuredClone(seen[url]),
+})
+
+const diaryUrl = '/api/days/2026-11-10/diary'
+
+describe('diary', () => {
+  test('adds entries logged offline, changes and deletes entries, and sums the meals again', () => {
+    const writes: PendingWrite[] = [
+      { method: 'POST', url: diaryUrl, optimistic: entry(-5, 'breakfast', 200) },
+      { method: 'POST', url: `${diaryUrl}/combo`, optimistic: { entries: [entry(-6, 'lunch', 50), entry(-7, 'lunch', 70)] } },
+      { method: 'PUT', url: '/api/diary/1', body: { amount: 50 } },
+      { method: 'PUT', url: '/api/diary/-6', body: { meal: 'dinner' } },
+      { method: 'DELETE', url: '/api/diary/2' },
+      { method: 'PUT', url: '/api/days/2026-11-10/status', body: { complete: true } },
+      { method: 'POST', url: '/api/days/2026-11-11/diary', optimistic: entry(-8, 'breakfast', 999) }, // another day
+    ]
+    const result = applyPending(diaryUrl, day([entry(1, 'breakfast', 100), entry(2, 'breakfast', 300)]), writes, context()) as DiaryDay
+    const [breakfast, lunch, dinner] = result.meals
+    expect(breakfast.entries.map((e) => [e.id, e.nutrients.kcal])).toEqual([
+      [1, 50],
+      [-5, 200],
+    ])
+    expect(breakfast.totals).toMatchObject({ kcal: 250, protein: 25 })
+    expect(lunch.entries.map((e) => e.id)).toEqual([-7])
+    expect(dinner.entries.map((e) => e.id)).toEqual([-6])
+    expect(result.totals.kcal).toBe(370)
+    expect(result.complete).toBe(true)
+  })
+
+  test('a change to an entry created offline still applies once the real id is known; nothing is added twice', () => {
+    const writes: PendingWrite[] = [
+      { method: 'POST', url: diaryUrl, optimistic: entry(-5, 'breakfast', 200) },
+      { method: 'PUT', url: '/api/diary/-5', body: { amount: 50 } },
+    ]
+    // the POST reached the server (id 42) while this answer was on its way
+    const fromServer = day([entry(42, 'breakfast', 200)])
+    const result = applyPending(diaryUrl, fromServer, writes, context({ [-5]: 42 })) as DiaryDay
+    expect(result.meals[0].entries.map((e) => [e.id, e.nutrients.kcal])).toEqual([[42, 100]])
+  })
+
+  test('changedEntry works like the server: portions, the logged portion, quick adds', () => {
+    const logged = entry(1, 'lunch', 100)
+    expect(changedEntry(logged, { portionName: 'Becher', portionCount: 2 })).toMatchObject({ amount: 300, portionName: 'Becher', portionCount: 2, nutrients: { kcal: 300 } })
+    const asPortion = entry(2, 'lunch', 120, { amount: 120, portionName: 'Scheibe', portionCount: 3, portions: [] })
+    expect(changedEntry(asPortion, { portionName: 'Scheibe', portionCount: 1 })).toMatchObject({ amount: 40, nutrients: { kcal: 40 } })
+    const quick = entry(3, 'snacks', 200, { quick: true, amount: null, foodId: null })
+    expect(changedEntry(quick, { name: 'Riegel', nutrients: { kcal: 250 } })).toMatchObject({ name: 'Riegel', nutrients: { kcal: 250, protein: 20 } })
+  })
+})
+
+const energy = (): Extract<Energy, { ready: true }> =>
+  ({
+    ready: true,
+    date: '2026-11-10',
+    weight: { kg: 80, asOf: '2026-11-10', count: 7, fewDataPoints: false, weighIn: null, changeKg: null, changePct: null },
+    activities: [{ source: 'manual', id: 9, code: '17200', description: 'Walking', met: 3.5, minutes: 60, kcal: 200, note: '', setMinutes: null, overridden: false }],
+    activityKcal: 200,
+    activityShare: 0.5,
+    creditedActivityKcal: 100,
+    target: 2100,
+    eaten: { ...none, kcal: 400, protein: 40 },
+    left: 1700,
+    week: { start: '2026-11-09', end: '2026-11-15', target: 14000, eaten: 3000, left: 11000, days: [{ date: '2026-11-10', target: 2100, eaten: 400 }] },
+  }) as unknown as Extract<Energy, { ready: true }>
+
+describe('energy', () => {
+  test('eaten follows the queued diary writes (from the day as last loaded), the weigh-in and activities too', () => {
+    const raw = day([entry(1, 'breakfast', 400)])
+    raw.totals = { ...none, kcal: 400, protein: 40 }
+    raw.meals[0].totals = raw.totals
+    const writes: PendingWrite[] = [
+      { method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 300) },
+      { method: 'DELETE', url: '/api/diary/1' },
+      { method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 79.5 } },
+      { method: 'POST', url: '/api/days/2026-11-10/activities', optimistic: { source: 'manual', id: -3, code: '01015', description: 'Cycling', met: 7, minutes: 30, kcal: null, note: '', setMinutes: null, overridden: false } },
+      { method: 'DELETE', url: '/api/activities/9' },
+    ]
+    const result = applyPending('/api/energy/2026-11-10', energy(), writes, context({}, { [diaryUrl]: raw })) as Extract<Energy, { ready: true }>
+    expect(result.eaten).toMatchObject({ kcal: 300, protein: 30 })
+    expect(result.weight.weighIn).toBe(79.5)
+    // cycling: (7 − 1) × 80 kg × 0.5 h = 240 kcal, half of it credited; walking (200, 100 credited) gone
+    expect(result.activities.map((a) => [a.description, a.kcal])).toEqual([['Cycling', 240]])
+    expect(result.creditedActivityKcal).toBe(120)
+    expect(result.target).toBe(2120)
+    expect(result.left).toBe(2120 - 300)
+    expect(result.week).toMatchObject({ eaten: 2900, target: 14020, left: 11120 })
+    expect(result.week.days[0]).toEqual({ date: '2026-11-10', target: 2120, eaten: 300 })
+  })
+
+  test('without the diary loaded, eaten stays as the server says', () => {
+    const writes: PendingWrite[] = [{ method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 300) }]
+    expect((applyPending('/api/energy/2026-11-10', energy(), writes, context()) as Extract<Energy, { ready: true }>).eaten.kcal).toBe(400)
+  })
+})
+
+test('training: sets, details, skip, note, an extra added and one removed', () => {
+  const day: Day = {
+    date: '2026-11-10',
+    note: '',
+    entries: [
+      { exerciseId: 1, name: 'Push-ups', sets: '3', reps: '10', notes: '', optional: false, setsDone: 2, extra: false, skipped: false, details: [{ setNumber: 2, reps: 9, weightKg: null }] },
+      { exerciseId: 2, name: 'Rows', sets: '3', reps: '8', notes: '', optional: false, setsDone: 0, extra: false, skipped: false, details: [] },
+      { exerciseId: 3, name: 'Dips', sets: '', reps: '', notes: '', optional: false, setsDone: 1, extra: true, skipped: false, details: [] },
+    ],
+  }
+  const base = '/api/days/2026-11-10'
+  const writes: PendingWrite[] = [
+    { method: 'PUT', url: `${base}/exercises/1`, body: { setsDone: 1 } },
+    { method: 'PUT', url: `${base}/exercises/1/sets/1`, body: { reps: 12, weightKg: 5 } },
+    { method: 'PUT', url: `${base}/exercises/2/skip`, body: {} },
+    { method: 'DELETE', url: `${base}/exercises/3` },
+    { method: 'PUT', url: `${base}/exercises/4`, body: { setsDone: 0 }, optimistic: { name: 'Plank' } },
+    { method: 'PUT', url: `${base}/note`, body: { note: 'Tired' } },
+  ]
+  const result = applyPending(base, day, writes, context()) as Day
+  expect(result.entries.map((e) => [e.name, e.setsDone, e.skipped, e.details.length])).toEqual([
+    ['Push-ups', 1, false, 1],
+    ['Rows', 0, true, 0],
+    ['Plank', 0, false, 0],
+  ])
+  expect(result.entries[0].details).toEqual([{ setNumber: 1, reps: 12, weightKg: 5 }])
+  expect(result.entries[2].extra).toBe(true)
+  expect(result.note).toBe('Tired')
+})
+
+test('weigh-ins and waist in their date range', () => {
+  const writes: PendingWrite[] = [
+    { method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 80 } },
+    { method: 'DELETE', url: '/api/weights/2026-11-08' },
+    { method: 'PUT', url: '/api/weights/2025-01-01', body: { kg: 90 } }, // outside
+    { method: 'PUT', url: '/api/waist/2026-11-09', body: { cm: 88 } },
+  ]
+  const weights = { weighIns: [{ date: '2026-11-08', kg: 81 }, { date: '2026-11-09', kg: 80.5 }], averages: [] }
+  expect(applyPending('/api/weights?from=2026-11-01&to=2026-11-10', weights, writes, context())).toEqual({
+    weighIns: [
+      { date: '2026-11-09', kg: 80.5 },
+      { date: '2026-11-10', kg: 80 },
+    ],
+    averages: [],
+  })
+  const waist = { date: '2026-11-10', cm: null, last: { date: '2026-11-02', cm: 90 } }
+  expect(applyPending('/api/waist/2026-11-10', waist, writes, context())).toEqual({ date: '2026-11-10', cm: null, last: { date: '2026-11-09', cm: 88 } })
+  expect(applyPending('/api/waist?from=2026-11-01&to=2026-11-30', [{ date: '2026-11-02', cm: 90 }], writes, context())).toEqual([
+    { date: '2026-11-02', cm: 90 },
+    { date: '2026-11-09', cm: 88 },
+  ])
+})
+
+test('other answers and an empty queue pass through unchanged', () => {
+  const data = { a: 1 }
+  expect(applyPending('/api/plan', data, [{ method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 80 } }], context())).toBe(data)
+  expect(applyPending(diaryUrl, data, [], context())).toBe(data)
+})

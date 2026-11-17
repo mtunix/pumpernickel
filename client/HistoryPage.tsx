@@ -8,6 +8,7 @@ import { LineChart } from './LineChart.tsx'
 import { NutritionHistory } from './NutritionHistory.tsx'
 import { weeklyZone } from './sets.ts'
 import type { Exercise, History, Session } from './types.ts'
+import { WaistHistory } from './WaistHistory.tsx'
 import { WeightHistory } from './WeightHistory.tsx'
 
 const weekCount = 8
@@ -25,6 +26,7 @@ export function HistoryPage({ today }: { today: string }) {
     <div className="flex flex-col gap-4">
       <NutritionHistory today={today} />
       <WeightHistory today={today} />
+      <WaistHistory today={today} />
       <h2 className="mt-2 font-heading text-lg font-semibold">Training</h2>
       {history && <GroupWeeks history={history} />}
       {history && <TrainingDays history={history} today={today} />}

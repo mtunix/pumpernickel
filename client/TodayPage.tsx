@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { addDays, formatDay, formatShortDay } from './dates.ts'
+import { useOnSynced } from './offline/status.ts'
 import { setRange, setsLabel, weeklyZone } from './sets.ts'
 import type { Day, DayEntry, Exercise, SetDetail, Week } from './types.ts'
 
@@ -45,7 +46,14 @@ export function TodayPage({ today }: { today: string }) {
     api.get<Exercise[]>('/api/exercises').then(setExercises)
   }, [])
 
+  // Changes made offline reached the server: show what it has now.
+  useOnSynced(() => {
+    loadDay()
+    loadWeek()
+  })
+
   // Changes are sent one after another, so a quick second tap can never be overtaken by the first.
+  // Without a connection api.put/delete queue them on the phone (offline/queue.ts) and answer at once, in the same order.
   const queue = useRef(Promise.resolve())
 
   function send(request: () => Promise<unknown>, afterwards = () => {}) {
@@ -75,7 +83,8 @@ export function TodayPage({ today }: { today: string }) {
 
   // An extra is a log entry for this date only: it never touches the plan.
   function addExtra(exerciseId: number) {
-    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone: 0 }), loadDay)
+    const optimistic = { name: exercises.find((exercise) => exercise.id === exerciseId)?.name } // its name while offline
+    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone: 0 }, { optimistic }), loadDay)
   }
 
   function removeExtra(exerciseId: number) {

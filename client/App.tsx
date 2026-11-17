@@ -10,6 +10,8 @@ import { MealNamesCard } from './MealNamesCard.tsx'
 import { MorePage, type MorePageName, morePageTitles } from './MorePage.tsx'
 import { PlanPage } from './PlanPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
+import { RemindersCard } from './RemindersCard.tsx'
+import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
 import { TodayPage } from './TodayPage.tsx'
 
@@ -57,6 +59,7 @@ export function App() {
           <h1 className="font-semibold">{title}</h1>
         </div>
       </header>
+      <SyncStatus />
       <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         {tab === 'today' && (
           <TodayOverview
@@ -75,6 +78,7 @@ export function App() {
           <div className="flex flex-col gap-4">
             <ProfilePage today={localToday()} />
             <MealNamesCard />
+            <RemindersCard />
           </div>
         )}
         {tab === 'more' && morePage === 'data' && <DataPage />}

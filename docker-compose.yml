@@ -18,6 +18,8 @@ services:
     environment:
       - DB_PATH=/data/training.db
       - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by food-import (excluded from pi-backup)
+      - TZ=Europe/Berlin # the reminders check the local time
+      # - NTFY_URL=http://<ntfy host>:<port> # default ntfy server for the reminders (README "Reminders")
     volumes:
       - ./data:/data # SQLite database (in pi-backup)
     healthcheck:
