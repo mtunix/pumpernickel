@@ -1,0 +1,370 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import request from 'supertest'
+import { createApp } from '../app.ts'
+import { openDatabase } from '../db.ts'
+import { eatenByDate } from '../eaten.ts'
+import { importFoods } from '../foods/import.ts'
+import type { FoodOptions } from '../foods/routes.ts'
+
+const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
+let dir: string
+let foodsDb: string
+
+beforeAll(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'diary-'))
+  foodsDb = join(dir, 'foods.db')
+  await importFoods({
+    out: foodsDb,
+    bls: join(fixtures, 'bls-sample.zip'),
+    off: join(fixtures, 'off-sample.csv.gz'),
+    minRows: { bls: 1, off: 1 },
+    log: () => {},
+  })
+})
+
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
+
+const offline = (async () => {
+  throw new Error('no network in tests')
+}) as typeof fetch
+
+function newApp(options: FoodOptions = {}) {
+  const db = openDatabase(':memory:')
+  return { app: createApp(db, { dbPath: foodsDb, fetch: offline, ...options }), db }
+}
+
+const skyr = {
+  name: 'Skyr natur',
+  brand: 'Milbona',
+  unit: 'g',
+  nutrients: { kcal: 63, protein: 11, carbs: 4, sugar: 4, fat: 0.2, saturatedFat: 0.1, fibre: null, salt: 0.1 },
+  portions: [{ name: '1 Becher', amount: 450 }],
+  barcodes: ['4056489000000'],
+}
+
+describe('your foods', () => {
+  test('are created with portions and barcodes, found with folded umlauts and changed in parts', async () => {
+    const { app } = newApp()
+    const created = await request(app).post('/api/your-foods').send(skyr).expect(201)
+    expect(created.body).toMatchObject({
+      id: 'food:1',
+      foodId: 1,
+      source: 'own',
+      kind: 'own',
+      name: 'Skyr natur',
+      brand: 'Milbona',
+      unit: 'g',
+      nutrients: skyr.nutrients,
+      portions: [{ name: '1 Becher', amount: 450 }],
+      barcodes: ['4056489000000'],
+      favourite: false,
+      archived: false,
+      uses: 0,
+      last: null,
+      kcalMismatch: false,
+    })
+    await request(app).post('/api/your-foods').send({ name: 'Müsli Mix', unit: 'g', nutrients: { kcal: 380 } }).expect(201)
+
+    for (const q of ['muesli', 'müsli', 'musli', 'mix']) {
+      const { body } = await request(app).get('/api/your-foods').query({ q }).expect(200)
+      expect(body.map((food: { name: string }) => food.name)).toEqual(['Müsli Mix'])
+    }
+    expect((await request(app).get('/api/your-foods?q=milbona').expect(200)).body).toHaveLength(1) // brand
+
+    const changed = await request(app).put('/api/your-foods/1').send({ favourite: true }).expect(200)
+    expect(changed.body).toMatchObject({ favourite: true, name: 'Skyr natur', portions: skyr.portions })
+    await request(app).get('/api/your-foods/1').expect(200)
+    await request(app).get('/api/your-foods/9').expect(404)
+  })
+
+  test('refuses bad input and a barcode of another food', async () => {
+    const { app } = newApp()
+    await request(app).post('/api/your-foods').send(skyr).expect(201)
+    const refuse = async (food: object, error: string) =>
+      expect((await request(app).post('/api/your-foods').send(food).expect(400)).body.error).toBe(error)
+    await refuse({ ...skyr, name: ' ' }, 'Enter a name.')
+    await refuse({ ...skyr, nutrients: { protein: 3 } }, 'Enter the kcal per 100.')
+    await refuse({ ...skyr, unit: 'kg' }, 'The unit is g or ml.')
+    await refuse({ ...skyr, nutrients: { kcal: -1 } }, 'kcal must be a number of 0 or more.')
+    await refuse({ ...skyr, portions: [{ name: 'Löffel', amount: 0 }] }, 'Enter the amount of "Löffel".')
+    await refuse({ ...skyr, barcodes: ['12ab'] }, '"12ab" is not a barcode (4 to 14 digits).')
+    // the same code with a leading zero is the same barcode
+    await refuse({ ...skyr, name: 'Other', barcodes: ['04056489000000'] }, 'Barcode 04056489000000 already belongs to Skyr natur.')
+    expect((await request(app).get('/api/your-foods').expect(200)).body).toHaveLength(1)
+  })
+
+  test('are deleted when never logged, else archived; archived ones can be restored', async () => {
+    const { app } = newApp()
+    await request(app).post('/api/your-foods').send(skyr)
+    await request(app).post('/api/your-foods').send({ ...skyr, name: 'Quark', barcodes: [] })
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 150 }).expect(201)
+
+    await request(app).delete('/api/your-foods/2').expect(204)
+    await request(app).delete('/api/your-foods/1').expect(200, { archived: true })
+    expect((await request(app).get('/api/your-foods').expect(200)).body).toEqual([])
+    expect((await request(app).get('/api/your-foods?archived=1').expect(200)).body.map((f: { name: string }) => f.name)).toEqual(['Skyr natur'])
+    // archived foods are left out of the search and the barcode lookup; the entry stays
+    expect((await request(app).get('/api/foods/search?q=skyr').expect(200)).body.yours).toEqual([])
+    expect((await request(app).get('/api/days/2026-11-10/diary').expect(200)).body.totals.kcal).toBe(94.5)
+
+    await request(app).put('/api/your-foods/1').send({ archived: false }).expect(200)
+    expect((await request(app).get('/api/foods/search?q=skyr').expect(200)).body.yours).toHaveLength(1)
+  })
+
+  test('make the "yours" search group, most used first, and answer barcode lookups first', async () => {
+    const { app } = newApp()
+    await request(app).post('/api/your-foods').send({ ...skyr, name: 'Haferdrink', barcodes: [] })
+    await request(app).post('/api/your-foods').send({ ...skyr, name: 'Hafer Porridge', barcodes: [] })
+    await request(app).post('/api/days/2026-11-09/diary').send({ meal: 'breakfast', foodId: 2, amount: 50 })
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 2, amount: 60 })
+
+    const { body } = await request(app).get('/api/foods/search?q=hafer').expect(200)
+    expect(body.yours.map((food: { name: string }) => food.name)).toEqual(['Hafer Porridge', 'Haferdrink'])
+    expect(body.yours[0]).toMatchObject({ uses: 2, lastUsed: '2026-11-10', last: { amount: 60, portionName: null } })
+    expect(body.generic.length).toBeGreaterThan(0)
+
+    await request(app).put('/api/your-foods/1').send({ barcodes: ['20283360'] }).expect(200)
+    const scanned = await request(app).get('/api/foods/barcode/20283360').expect(200)
+    expect(scanned.body).toMatchObject({ id: 'food:1', name: 'Haferdrink' }) // before the OFF product of that barcode
+  })
+})
+
+describe('diary entries', () => {
+  test('log a reference food by copying it once; the copy hides it from the other groups', async () => {
+    const { app } = newApp()
+    const first = await request(app)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'breakfast', refId: 'off:20283360', portionName: '1 portion (40 g)', portionCount: 2 })
+      .expect(201)
+    expect(first.body).toMatchObject({
+      date: '2026-11-10',
+      meal: 'breakfast',
+      foodId: 1,
+      quick: false,
+      name: 'Kernige Haferflocken',
+      brand: 'Crownfield',
+      amount: 80,
+      unit: 'g',
+      portionName: '1 portion (40 g)',
+      portionCount: 2,
+      nutrients: { kcal: 297.6, protein: 10.8, carbs: 46.96, sugar: 0.56, fat: 5.6, saturatedFat: 1.04, fibre: 8, salt: 0.02 },
+    })
+    const copy = (await request(app).get('/api/your-foods/1').expect(200)).body
+    expect(copy).toMatchObject({ kind: 'copy', refId: 'off:20283360', barcodes: ['20283360'], uses: 1 })
+    expect(copy.portions).toEqual([
+      { name: '1 portion (40 g)', amount: 40 },
+      { name: 'Package', amount: 500 },
+    ])
+
+    await request(app).post('/api/days/2026-11-11/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: 50 }).expect(201)
+    expect((await request(app).get('/api/your-foods').expect(200)).body).toHaveLength(1)
+
+    const search = (await request(app).get('/api/foods/search?q=kernige').expect(200)).body
+    expect(search.yours.map((food: { id: string }) => food.id)).toEqual(['food:1'])
+    expect(search.germany).toEqual([])
+  })
+
+  test('correcting a food changes later logs, never logged ones', async () => {
+    const { app } = newApp()
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', refId: 'bls:C133000', amount: 100 })
+    await request(app).put('/api/your-foods/1').send({ nutrients: { kcal: 370, protein: 13.5 } }).expect(200)
+    await request(app).post('/api/days/2026-11-11/diary').send({ meal: 'breakfast', refId: 'bls:C133000', amount: 100 })
+
+    expect((await request(app).get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(348)
+    expect((await request(app).get('/api/days/2026-11-11/diary')).body.totals).toMatchObject({ kcal: 370, protein: 13.5, fat: 0 })
+  })
+
+  test('unknown foods, meals and amounts are refused', async () => {
+    const { app } = newApp()
+    await request(app).post('/api/your-foods').send(skyr)
+    const post = (body: object) => request(app).post('/api/days/2026-11-10/diary').send(body)
+    expect((await post({ meal: 'brunch', foodId: 1, amount: 100 }).expect(400)).body.error).toBe('Choose a meal.')
+    expect((await post({ meal: 'lunch', foodId: 1 }).expect(400)).body.error).toBe('Enter the amount.')
+    expect((await post({ meal: 'lunch', foodId: 1, portionName: 'Glas' }).expect(400)).body.error).toBe('The food has no portion "Glas".')
+    await post({ meal: 'lunch', foodId: 7, amount: 100 }).expect(404)
+    await post({ meal: 'lunch', refId: 'bls:NOPE', amount: 100 }).expect(404)
+    expect((await post({ meal: 'lunch', quick: { name: 'Kuchen' } }).expect(400)).body.error).toBe('Enter the kcal.')
+    await request(app).post('/api/days/10.11.2026/diary').send({ meal: 'lunch', foodId: 1, amount: 1 }).expect(400)
+  })
+
+  test('a live OFF product is copied too', async () => {
+    const product = {
+      code: '8001',
+      product_name: 'Pesto Genovese',
+      brands: 'Barilla',
+      serving_size: '1 portion (50 g)',
+      serving_quantity: 50,
+      countries_tags: ['en:italy'],
+      nutriments: { 'energy-kcal_100g': 516, proteins_100g: 5, carbohydrates_100g: 6, fat_100g: 51 },
+    }
+    const fetch = (async () => new Response(JSON.stringify({ status: 1, product }))) as typeof globalThis.fetch
+    const { app } = newApp({ fetch })
+    const { body } = await request(app)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'dinner', refId: 'off:8001', portionName: '1 portion (50 g)' })
+      .expect(201)
+    expect(body).toMatchObject({ name: 'Pesto Genovese', amount: 50, portionCount: 1, nutrients: { kcal: 258, fibre: null } })
+  })
+
+  test('quick adds have a name and kcal, macros optional', async () => {
+    const { app } = newApp()
+    const { body } = await request(app)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'snacks', quick: { name: 'Kuchen bei Oma', nutrients: { kcal: 350, protein: 5 } } })
+      .expect(201)
+    expect(body).toMatchObject({ quick: true, foodId: null, amount: null, unit: null, name: 'Kuchen bei Oma' })
+    expect(body.nutrients).toEqual({ kcal: 350, protein: 5, carbs: null, sugar: null, fat: null, saturatedFat: null, fibre: null, salt: null })
+
+    const changed = await request(app).put(`/api/diary/${body.id}`).send({ nutrients: { kcal: 400 }, meal: 'dinner' }).expect(200)
+    expect(changed.body).toMatchObject({ meal: 'dinner', name: 'Kuchen bei Oma', nutrients: { kcal: 400, protein: 5 } })
+  })
+
+  test('a new amount, portion or meal rescales the entry\'s own snapshot', async () => {
+    const { app } = newApp()
+    await request(app).post('/api/your-foods').send(skyr)
+    const { body: entry } = await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 150 })
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: 1, amount: 100 })
+    // the food changes after logging: the entry keeps its values per gram
+    await request(app).put('/api/your-foods/1').send({ nutrients: { kcal: 100 } })
+
+    const doubled = await request(app).put(`/api/diary/${entry.id}`).send({ amount: 300 }).expect(200)
+    expect(doubled.body.nutrients).toMatchObject({ kcal: 189, protein: 33, fibre: null })
+
+    const asPortion = await request(app).put(`/api/diary/${entry.id}`).send({ portionName: '1 Becher', portionCount: 0.5 }).expect(200)
+    expect(asPortion.body).toMatchObject({ amount: 225, portionName: '1 Becher', portionCount: 0.5, nutrients: { kcal: 141.75 } })
+
+    const moved = await request(app).put(`/api/diary/${entry.id}`).send({ meal: 'lunch' }).expect(200)
+    expect(moved.body).toMatchObject({ meal: 'lunch', amount: 225 })
+    const day = (await request(app).get('/api/days/2026-11-10/diary')).body
+    expect(day.meals[1].entries.map((e: { amount: number }) => e.amount)).toEqual([100, 225]) // moved to the end
+    expect(day.meals[0].entries).toEqual([])
+
+    await request(app).put(`/api/diary/${entry.id}`).send({ amount: 0 }).expect(400)
+    await request(app).put('/api/diary/99').send({ amount: 1 }).expect(404)
+    await request(app).delete(`/api/diary/${entry.id}`).expect(204)
+    expect((await request(app).get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(63)
+  })
+
+  test('the day lists the meals with their names, entries and totals', async () => {
+    const { app } = newApp()
+    await request(app).post('/api/your-foods').send(skyr)
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 200 })
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'snacks', quick: { name: 'Riegel', nutrients: { kcal: 100, protein: 2.5 } } })
+    await request(app).put('/api/meals').send([{ key: 'breakfast', name: 'Frühstück' }]).expect(200)
+
+    const { body } = await request(app).get('/api/days/2026-11-10/diary').expect(200)
+    expect(body.complete).toBe(false)
+    expect(body.meals.map((meal: { key: string; name: string }) => `${meal.key}:${meal.name}`)).toEqual([
+      'breakfast:Frühstück',
+      'lunch:Lunch',
+      'dinner:Dinner',
+      'snacks:Snacks',
+    ])
+    expect(body.meals[0].entries[0]).toMatchObject({ name: 'Skyr natur', portions: skyr.portions })
+    expect(body.meals[0].totals).toEqual({ kcal: 126, protein: 22, carbs: 8, sugar: 8, fat: 0.4, saturatedFat: 0.2, fibre: 0, salt: 0.2 })
+    expect(body.totals).toMatchObject({ kcal: 226, protein: 24.5 })
+
+    expect(eatenByDate(newApp().db, '2026-11-09', '2026-11-10').map((d) => d.kcal)).toEqual([0, 0])
+  })
+
+  test('feed what was eaten into the energy numbers', async () => {
+    const { app, db } = newApp()
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'snacks', quick: { name: 'Pizza', nutrients: { kcal: 800, fat: 30 } } })
+    await request(app).post('/api/days/2026-11-12/diary').send({ meal: 'snacks', quick: { name: 'Eis', nutrients: { kcal: 200 } } })
+    expect(eatenByDate(db, '2026-11-09', '2026-11-12')).toEqual([
+      { date: '2026-11-09', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
+      { date: '2026-11-10', kcal: 800, protein: 0, carbs: 0, fat: 30, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
+      { date: '2026-11-11', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
+      { date: '2026-11-12', kcal: 200, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
+    ])
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
+    const energy = (await request(app).get('/api/energy/2026-11-10')).body
+    expect(energy.eaten).toMatchObject({ kcal: 800, fat: 30 })
+    expect(energy.week.eaten).toBe(1000)
+  })
+})
+
+describe('copying, day complete, suggestions', () => {
+  test('copies a meal (also into another meal) or a whole day', async () => {
+    const { app } = newApp()
+    await request(app).post('/api/your-foods').send(skyr)
+    await request(app).post('/api/days/2026-11-09/diary').send({ meal: 'breakfast', foodId: 1, portionName: '1 Becher' })
+    await request(app).post('/api/days/2026-11-09/diary').send({ meal: 'dinner', quick: { name: 'Brot', nutrients: { kcal: 250 } } })
+
+    const meal = await request(app).post('/api/days/2026-11-10/diary/copy').send({ from: '2026-11-09', meal: 'breakfast' }).expect(200)
+    expect(meal.body.copied).toBe(1)
+    expect(meal.body.day.meals[0].entries[0]).toMatchObject({ name: 'Skyr natur', amount: 450, portionName: '1 Becher', portionCount: 1, foodId: 1 })
+
+    await request(app).post('/api/days/2026-11-10/diary/copy').send({ from: '2026-11-09', meal: 'breakfast', toMeal: 'snacks' }).expect(200)
+    const day = await request(app).post('/api/days/2026-11-11/diary/copy').send({ from: '2026-11-09' }).expect(200)
+    expect(day.body.copied).toBe(2)
+    expect(day.body.day.totals.kcal).toBe(533.5)
+    expect((await request(app).get('/api/days/2026-11-10/diary')).body.meals[3].entries).toHaveLength(1)
+
+    const none = await request(app).post('/api/days/2026-11-10/diary/copy').send({ from: '2026-11-01', meal: 'lunch' }).expect(200)
+    expect(none.body.copied).toBe(0)
+    await request(app).post('/api/days/2026-11-10/diary/copy').send({ from: 'yesterday' }).expect(400)
+  })
+
+  test('a day can be marked complete and unmarked', async () => {
+    const { app } = newApp()
+    await request(app).get('/api/days/2026-11-10/status').expect(200, { date: '2026-11-10', complete: false })
+    await request(app).put('/api/days/2026-11-10/status').send({ complete: true }).expect(200, { date: '2026-11-10', complete: true })
+    expect((await request(app).get('/api/days/2026-11-10/diary')).body.complete).toBe(true)
+    await request(app).put('/api/days/2026-11-10/status').send({ complete: false }).expect(200)
+    await request(app).get('/api/days/2026-11-10/status').expect(200, { date: '2026-11-10', complete: false })
+    await request(app).put('/api/days/2026-11-10/status').send({ complete: 'yes' }).expect(400)
+  })
+
+  test('suggests the foods logged in that meal lately first, then other recent ones; favourites apart', async () => {
+    const { app } = newApp()
+    for (const name of ['Skyr', 'Brot', 'Apfel', 'Alt']) await request(app).post('/api/your-foods').send({ ...skyr, name, barcodes: [] })
+    const log = (date: string, meal: string, foodId: number) => request(app).post(`/api/days/${date}/diary`).send({ meal, foodId, amount: 100 })
+    await log('2026-11-08', 'breakfast', 1)
+    await log('2026-11-09', 'breakfast', 1)
+    await log('2026-11-09', 'dinner', 2)
+    await log('2026-11-10', 'breakfast', 3)
+    await log('2026-09-01', 'breakfast', 4) // too long ago
+    await request(app).put('/api/your-foods/4').send({ favourite: true })
+
+    const { body } = await request(app).get('/api/diary/suggestions?meal=breakfast&date=2026-11-10').expect(200)
+    expect(body.recent.map((food: { name: string }) => food.name)).toEqual(['Skyr', 'Apfel', 'Brot'])
+    expect(body.favourites.map((food: { name: string }) => food.name)).toEqual(['Alt'])
+    await request(app).get('/api/diary/suggestions?meal=elevenses&date=2026-11-10').expect(400)
+  })
+
+  test('meal names can be changed and reset', async () => {
+    const { app } = newApp()
+    await request(app).put('/api/meals').send([{ key: 'snacks', name: ' Zwischendurch ' }]).expect(200)
+    expect((await request(app).get('/api/meals')).body[3]).toEqual({ key: 'snacks', name: 'Zwischendurch' })
+    await request(app).put('/api/meals').send([{ key: 'snacks', name: '' }]).expect(200)
+    expect((await request(app).get('/api/meals')).body[3]).toEqual({ key: 'snacks', name: 'Snacks' })
+    await request(app).put('/api/meals').send([{ key: 'tea', name: 'Tea' }]).expect(400)
+  })
+
+  test('the diary downloads as CSV, one row per entry, and is in the JSON export', async () => {
+    const { app } = newApp()
+    await request(app).post('/api/your-foods').send(skyr)
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'snacks', quick: { name: 'Kuchen, Oma', nutrients: { kcal: 350 } } })
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, portionName: '1 Becher', portionCount: 0.5 })
+
+    const csv = await request(app).get('/api/export-diary.csv').expect(200)
+    expect(csv.headers['content-type']).toMatch(/text\/csv/)
+    expect(csv.headers['content-disposition']).toMatch(/training-diary-\d{4}-\d{2}-\d{2}\.csv/)
+    expect(csv.text).toBe(
+      [
+        'date,meal,food,brand,amount,unit,portion,portions,kcal,protein g,carbs g,sugar g,fat g,saturated fat g,fibre g,salt g',
+        '2026-11-10,Breakfast,Skyr natur,Milbona,225,g,1 Becher,0.5,141.75,24.75,9,9,0.45,0.23,,0.23',
+        '2026-11-10,Snacks,"Kuchen, Oma",,,,,,350,,,,,,,',
+        '',
+      ].join('\n'),
+    )
+    const data = JSON.parse((await request(app).get('/api/export.json')).text)
+    expect(data.diary_entries).toHaveLength(2)
+    expect(data.foods[0]).toMatchObject({ name: 'Skyr natur', kind: 'own' })
+    expect(data.food_portions).toHaveLength(1)
+  })
+})

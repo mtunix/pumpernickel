@@ -2,17 +2,16 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { registerActivityRoutes } from './activities/activities.ts'
 import { registerBodyRoutes } from './body.ts'
+import { csvField } from './csv.ts'
 import { addDays, weekdayOf, weekOf } from './dates.ts'
+import { diaryTables, registerDiaryRoutes } from './diary/diary.ts'
+import { yourFoodsHook } from './diary/foods.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 
 /** Lower end of planned sets like "5–6"; mirrors setRange in client/sets.ts. */
 function minSets(sets: string) {
   return Number(sets.match(/\d+/)?.[0] ?? 1)
-}
-
-function csvField(value: string) {
-  return /[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
 }
 
 export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
@@ -306,6 +305,11 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
       'set_details',
       'skipped_exercises',
       'day_notes',
+      'profile',
+      'weights',
+      'activities',
+      'training_minutes',
+      ...diaryTables,
     ]
     const data = Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]))
     res.attachment(`training-${new Date().toISOString().slice(0, 10)}.json`).send(JSON.stringify(data, null, 2))
@@ -340,7 +344,8 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerBodyRoutes(app, db)
   registerActivityRoutes(app, db)
   registerEnergyRoutes(app, db)
-  registerFoodRoutes(app, foods)
+  const { refFood } = registerFoodRoutes(app, { yours: yourFoodsHook(db), ...foods })
+  registerDiaryRoutes(app, db, { refFood })
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {
