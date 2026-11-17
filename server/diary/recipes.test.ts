@@ -198,10 +198,11 @@ describe('combos', () => {
     await request(app).post('/api/days/2026-11-01/diary/combo').send({ comboId: 1, meal: 'lunch' })
     await request(app).post('/api/days/2026-09-01/diary/combo').send({ comboId: 2, meal: 'lunch' }) // long ago
     await request(app).put('/api/combos/3').send({ favourite: true }).expect(200)
-    vi.useRealTimers()
-    // C is a favourite, A was logged on 1 November, B is new (made in the 30 days, not logged in them)
+    // on 10 November: C is a favourite, A was logged on 1 November, B is new (made in the last 30 days)
+    vi.setSystemTime(new Date('2026-11-10T08:00:00Z'))
     const suggested = await request(app).get('/api/combos/suggestions?meal=breakfast&date=2026-11-10').expect(200)
     expect(suggested.body.map((c: { name: string }) => c.name)).toEqual(['C', 'A', 'B'])
+    vi.setSystemTime(new Date('2026-12-20T08:00:00Z'))
     const later = await request(app).get('/api/combos/suggestions?meal=breakfast&date=2026-12-20').expect(200)
     expect(later.body.map((c: { name: string }) => c.name)).toEqual(['C'])
 

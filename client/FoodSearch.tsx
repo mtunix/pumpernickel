@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Info, Search, Star } from 'lucide-react'
+import { ChevronDown, Info, Layers, Search, Star } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { formatNumber } from './AmountStep.tsx'
-import type { FoodItem, FoodSearch as SearchResult, OtherSearch, Suggestions } from './diary-types.ts'
+import type { Combo, FoodItem, FoodSearch as SearchResult, OtherSearch, Suggestions } from './diary-types.ts'
 
 /** Waits until typing pauses before searching. */
 export function useDebounced<T>(value: T, ms = 250) {
@@ -27,6 +27,7 @@ const liveErrors = {
 /**
  * The food search of the add sheet: groups Yours, Generic (BLS) and Products in Germany, a collapsed
  * "Other countries" list (live, only asked when opened) and, before anything is typed, the suggestions.
+ * With onPickCombo, matching combos come right after Yours (and comboSuggestions before typing).
  * `toolbar` sits next to the search field (for a scan button).
  */
 export function FoodSearch(props: {
@@ -34,6 +35,8 @@ export function FoodSearch(props: {
   onQueryChange: (query: string) => void
   onPick: (food: FoodItem) => void
   suggestions?: Suggestions
+  comboSuggestions?: Combo[]
+  onPickCombo?: (combo: Combo) => void
   toolbar?: React.ReactNode
   autoFocus?: boolean
 }) {
@@ -42,6 +45,8 @@ export function FoodSearch(props: {
   const [othersOpen, setOthersOpen] = useState(false)
   const [others, setOthers] = useState<OtherSearch & { query: string }>()
   const [failed, setFailed] = useState(false)
+  const [combos, setCombos] = useState<{ query: string; items: Combo[] }>()
+  const withCombos = !!props.onPickCombo
 
   useEffect(() => {
     if (!searchable(query)) return
@@ -56,6 +61,18 @@ export function FoodSearch(props: {
   }, [query])
 
   useEffect(() => {
+    if (!withCombos || !searchable(query)) return
+    let current = true
+    api
+      .get<Combo[]>(`/api/combos?q=${encodeURIComponent(query)}`)
+      .then((items) => current && setCombos({ query, items }))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [query, withCombos])
+
+  useEffect(() => {
     if (!othersOpen || !searchable(query) || others?.query === query) return
     let current = true
     api
@@ -68,7 +85,8 @@ export function FoodSearch(props: {
   }, [othersOpen, query, others?.query])
 
   const shown = searchable(props.query) && result ? result : undefined
-  const empty = shown && !shown.yours.length && !shown.generic.length && !shown.germany.length
+  const shownCombos = shown && combos?.query === shown.query ? combos.items : []
+  const empty = shown && !shown.yours.length && !shownCombos.length && !shown.generic.length && !shown.germany.length
 
   return (
     <div className="flex flex-col gap-4">
@@ -89,13 +107,16 @@ export function FoodSearch(props: {
         {props.toolbar}
       </div>
 
-      {!searchable(props.query) && props.suggestions && <SuggestionList suggestions={props.suggestions} onPick={props.onPick} />}
+      {!searchable(props.query) && props.suggestions && (
+        <SuggestionList suggestions={props.suggestions} onPick={props.onPick} combos={props.comboSuggestions ?? []} onPickCombo={props.onPickCombo} />
+      )}
 
       {failed && searchable(props.query) && <Hint>The search didn't answer. Check the connection and try again.</Hint>}
       {shown?.databaseMissing && <Hint>The food database isn't there yet, so only your own foods are searched.</Hint>}
       {shown && (
         <>
           <Group title="Yours" foods={shown.yours} onPick={props.onPick} />
+          {props.onPickCombo && <ComboGroup combos={shownCombos} onPick={props.onPickCombo} />}
           <Group title="Generic (BLS)" foods={shown.generic} onPick={props.onPick} />
           <Group title="Products in Germany" foods={shown.germany} onPick={props.onPick} />
           {empty && <p className="text-sm text-muted-foreground">Nothing found in Germany. Try other words or the other countries.</p>}
@@ -127,16 +148,52 @@ export function FoodSearch(props: {
   )
 }
 
-function SuggestionList({ suggestions, onPick }: { suggestions: Suggestions; onPick: (food: FoodItem) => void }) {
+function SuggestionList(props: { suggestions: Suggestions; onPick: (food: FoodItem) => void; combos: Combo[]; onPickCombo?: (combo: Combo) => void }) {
+  const { suggestions, onPick } = props
   const favouriteIds = new Set(suggestions.favourites.map((food) => food.id))
   const recent = suggestions.recent.filter((food) => !favouriteIds.has(food.id))
-  if (!suggestions.favourites.length && !recent.length)
+  if (!suggestions.favourites.length && !recent.length && !props.combos.length)
     return <p className="text-sm text-muted-foreground">Type at least 2 letters. Foods you log show up here next time.</p>
   return (
     <>
       <Group title="Favourites" foods={suggestions.favourites} onPick={onPick} />
+      {props.onPickCombo && <ComboGroup combos={props.combos} onPick={props.onPickCombo} />}
       <Group title="Recent" foods={recent} onPick={onPick} />
     </>
+  )
+}
+
+/** Combos: name, how many foods, total kcal and protein. */
+function ComboGroup(props: { combos: Combo[]; onPick: (combo: Combo) => void }) {
+  if (!props.combos.length) return null
+  return (
+    <section aria-label="Combos" className="flex flex-col gap-1.5">
+      <h3 className="text-xs font-medium text-muted-foreground uppercase">Combos</h3>
+      <ul className="flex flex-col overflow-hidden rounded-lg border bg-background">
+        {props.combos.map((combo) => (
+          <li key={combo.id} className="border-b last:border-b-0">
+            <button
+              type="button"
+              className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+              onClick={() => props.onPick(combo)}
+            >
+              <Layers className="size-4 shrink-0 text-primary" aria-hidden />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center gap-1 text-sm font-medium">
+                  <span className="line-clamp-2">{combo.name}</span>
+                  {combo.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label="Favourite" />}
+                </span>
+                <span className="truncate text-xs text-muted-foreground">{combo.items.map((item) => item.food.name).join(', ')}</span>
+              </span>
+              <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">
+                <span className="text-sm font-medium text-foreground">{Math.round(combo.totals.kcal ?? 0)} kcal</span>
+                <span>{combo.totals.protein === null ? '–' : formatNumber(combo.totals.protein)} g P</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

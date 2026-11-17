@@ -41,7 +41,8 @@ export type YourFood = FoodItem & {
   kind: 'own' | 'copy' | 'recipe'
   favourite: boolean
   archived: boolean
-  uses: number
+  uses: number // diary entries
+  usedIn: number // recipes and combos it is part of
   lastUsed: string | null
   last: { amount: number; portionName: string | null; portionCount: number | null } | null
 }
@@ -94,3 +95,27 @@ export type DiaryDay = {
 
 /** How much of a food: grams/ml, or a number of one of its portions. */
 export type AmountChoice = { amount: number; portionName: string | null; portionCount: number | null }
+
+/** A food with an amount in a recipe or combo (server/diary/items.ts). */
+export type Item = {
+  foodId: number
+  food: YourFood // as it is now
+  amount: number // in the food's unit
+  portionName: string | null // entered as portions (a label)
+  portionCount: number | null
+  nutrients: FoodNutrients // of the amount
+}
+
+/** GET /api/recipes/:id: the recipe's food (per 100 g, "Portion") plus how it is made. */
+export type Recipe = YourFood & { cookedWeight: number | null; servings: number | null; rawWeight: number; ingredients: Item[] }
+
+export type Combo = {
+  id: number
+  name: string
+  favourite: boolean
+  archived: boolean
+  items: Item[]
+  totals: FoodNutrients
+  uses: number
+  lastUsed: string | null
+}

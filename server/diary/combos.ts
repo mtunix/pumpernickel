@@ -105,7 +105,7 @@ export function registerComboRoutes(app: Express, db: DatabaseSync, options: { r
   })
 
   // For the add sheet before typing: favourite combos, then those logged in the 30 days before ?date (in ?meal
-  // first, then most recent), then those made in these 30 days and not logged yet.
+  // first, then most recent), then new ones (made in the last 30 days, not logged in that window).
   app.get('/api/combos/suggestions', (req, res) => {
     const { meal, date } = req.query
     if (!isMeal(meal) || !isDate(date)) return res.status(400).json({ error: 'Send ?meal= and ?date=.' })
@@ -113,10 +113,10 @@ export function registerComboRoutes(app: Express, db: DatabaseSync, options: { r
       .prepare(
         `SELECT c.id FROM combos c LEFT JOIN diary_entries e ON e.combo_id = c.id AND e.date BETWEEN date(?1, '-30 days') AND ?1
          WHERE c.archived = 0 GROUP BY c.id
-         HAVING c.favourite = 1 OR count(e.id) > 0 OR substr(c.created_at, 1, 10) BETWEEN date(?1, '-30 days') AND ?1
+         HAVING c.favourite = 1 OR count(e.id) > 0 OR c.created_at >= ?3
          ORDER BY c.favourite DESC, count(e.id) > 0 DESC, sum(e.meal = ?2) DESC, max(e.date) DESC, c.created_at DESC LIMIT 10`,
       )
-      .all(String(date), meal)
+      .all(String(date), meal, new Date(Date.now() - 30 * 86_400_000).toISOString())
     res.json(rows.map((row) => comboById(db, Number(row.id))))
   })
 
