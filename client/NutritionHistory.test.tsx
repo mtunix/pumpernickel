@@ -127,3 +127,10 @@ test('no check-in on other days', async () => {
   await screen.findByText('kcal left today')
   expect(screen.queryByRole('region', { name: 'Weekly check-in' })).not.toBeInTheDocument()
 })
+
+test('a new user (no profile, nothing logged) gets a kcal axis in kcal, not 0–1.5', async () => {
+  startTestApi()
+  render(<HistoryPage today="2026-11-16" />)
+  const chart = await screen.findByRole('img', { name: 'kcal eaten per day against the target' })
+  expect([...chart.querySelectorAll('text')].map((text) => text.textContent).slice(0, 4)).toEqual(['0', '500', '1k', '1.5k'])
+})

@@ -9,13 +9,37 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * The proxy in front of the app (tailscale serve, Caddy) answered 502/503/504 without the server's JSON: the app
+ * itself is not running (e.g. restarting during a deploy). That counts as no connection, not as a refusal.
+ */
+export class ServerUnreachable extends Error {
+  constructor(status: number) {
+    super(`The server is not reachable (${status}).`)
+    this.name = 'ServerUnreachable'
+  }
+}
+
+/** A gateway error of the proxy rather than an answer of the app (which always sends JSON). */
+export const isGatewayError = (response: Response) =>
+  [502, 503, 504].includes(response.status) && !response.headers.get('Content-Type')?.includes('application/json')
+
 /** No answer at all: no network, the server unreachable, or no answer in time. fetch() rejects with a TypeError then. */
 export function isNetworkError(error: unknown) {
-  return error instanceof TypeError || (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError'))
+  return (
+    error instanceof TypeError ||
+    error instanceof ServerUnreachable ||
+    ['AbortError', 'TimeoutError'].includes((error as { name?: string } | null)?.name ?? '') // a DOMException, not always an Error
+  )
 }
 
 /** Writes give up after 15 s on a bad connection (and are queued; the Idempotency-Key makes a resend safe). */
 const writeTimeout = 15_000
+/**
+ * Reads give up after 10 s (then the saved data is shown): with the Pi down but Tailscale up a request can hang for
+ * minutes. The service worker answers saved API data after 6 s already; this covers the rest (e.g. the food search).
+ */
+const readTimeout = 10_000
 
 export async function send(method: string, url: string, body?: unknown, idempotencyKey?: string) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -24,9 +48,10 @@ export async function send(method: string, url: string, body?: unknown, idempote
     method,
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: method !== 'GET' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(writeTimeout) : undefined,
+    signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(method === 'GET' ? readTimeout : writeTimeout) : undefined,
   })
   if (!response.ok) {
+    if (isGatewayError(response)) throw new ServerUnreachable(response.status)
     const { error } = await response.json().catch(() => ({}))
     throw new HttpError(error ?? `Request failed (${response.status})`, response.status)
   }

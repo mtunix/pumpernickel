@@ -26,7 +26,11 @@ export function startTestApi(foods: FoodOptions = {}) {
         if (!headers.has('Content-Type')) headers.set('Content-Type', binary ? 'application/octet-stream' : 'application/json')
         const body = binary ? Buffer.from(await (init.body as Blob).arrayBuffer()) : (init.body as string)
         const response = await request(app)[method](url).set(Object.fromEntries(headers)).send(body)
-        return new Response(response.status === 204 ? null : response.text, { status: response.status })
+        const contentType = response.headers['content-type'] as string | undefined
+        return new Response(response.status === 204 ? null : response.text, {
+          status: response.status,
+          headers: contentType ? { 'Content-Type': contentType } : {},
+        })
       })(),
     ),
   )

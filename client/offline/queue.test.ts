@@ -2,6 +2,7 @@ import { api } from '../api.ts'
 import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
 import { startTestApi } from '../test-api.ts'
 import { optimisticQuick } from './optimistic.ts'
+import { deleteDatabase } from './idb.ts'
 import { discard, flush, pendingWrites, resetQueue, retry } from './queue.ts'
 import { getStatus, setStatus } from './status.ts'
 
@@ -160,4 +161,85 @@ test('while something waits, new writes queue behind it even when online, so the
   await flush()
   expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PUT /api/days/${date}/exercises/1`, `PUT /api/days/${date}/exercises/1`])
   expect((await server.get(`/api/days/${date}`)).body.entries[0]).toMatchObject({ setsDone: 2 })
+})
+
+test('the server restarting behind the proxy (502 without JSON) counts as no connection: queued, not refused', async () => {
+  const { server, goOnline } = setup()
+  vi.stubGlobal('fetch', (async () => new Response('Bad Gateway', { status: 502, headers: { 'Content-Type': 'text/plain' } })) as typeof fetch)
+  const optimistic = optimisticQuick(date, quick('Riegel', 200))
+  expect(await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })).toBe(optimistic)
+  await flush()
+  expect(getStatus()).toMatchObject({ pending: 1, failed: null, online: false })
+  await expect(api.post('/api/your-foods', { name: 'X' })).rejects.toThrow("You're offline")
+
+  goOnline()
+  await flush()
+  expect(getStatus()).toMatchObject({ pending: 0, failed: null })
+  expect(await entriesOn(server)).toMatchObject([{ name: 'Riegel' }])
+})
+
+test('without a working IndexedDB (it never answers) writes still go straight to the server', async () => {
+  await deleteDatabase()
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  vi.stubGlobal('indexedDB', { open: () => ({}) }) // no onsuccess, no onerror, ever
+  try {
+    await resetQueue({ keepSaved: true })
+    const { server } = setup()
+    const writing = api.post(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic: optimisticQuick(date, quick('Riegel', 200)) })
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(await writing).toMatchObject({ id: expect.any(Number), name: 'Riegel' })
+    expect(await entriesOn(server)).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    await deleteDatabase()
+  }
+})
+
+test('right after a reload the first reads already show the saved waiting changes', async () => {
+  const { goOffline, goOnline } = setup()
+  goOffline()
+  const optimistic = optimisticQuick(date, quick('Riegel', 200))
+  await api.post(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })
+  await resetQueue({ keepSaved: true }) // the page is reloaded; nothing has read the saved queue yet
+  vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' ? (goOnline(), globalThis.fetch(url, init)) : noNetwork(url, init))) as typeof fetch)
+  const day = await api.get<DiaryDay>(`/api/days/${date}/diary`)
+  expect(day.totals.kcal).toBe(200)
+  expect(day.meals[0].entries).toMatchObject([{ name: 'Riegel' }])
+})
+
+test('a write made while an earlier one is still on its way waits for it: the order holds when the earlier one fails', async () => {
+  const { server, calls } = setup()
+  const online = globalThis.fetch
+  let fail = () => {}
+  vi.stubGlobal('fetch', ((url: string, init?: RequestInit) =>
+    calls.length === 0 // the first write hangs, then fails for lack of a network
+      ? (calls.push({ method: init?.method ?? 'GET', url }), new Promise((_, reject) => (fail = () => reject(new TypeError('Failed to fetch')))))
+      : online(url, init)) as typeof fetch)
+  const first = api.put(`/api/days/${date}/status`, { complete: true })
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  const second = api.put(`/api/days/${date}/status`, { complete: false })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  expect(calls).toHaveLength(1) // the second waits
+  fail()
+  await first
+  await second
+  await flush()
+  expect(getStatus().pending).toBe(0)
+  expect((await server.get(`/api/days/${date}/status`)).body.complete).toBe(false)
+})
+
+test('a read that hangs (Pi down, Tailscale up) gives up and shows what was loaded before', async () => {
+  const { server } = setup()
+  await server.post('/api/your-foods').send({ name: 'Skyr', unit: 'g', nutrients: { kcal: 60 } })
+  const loaded = await api.get('/api/your-foods')
+  const timeout = new AbortController()
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal)
+  vi.stubGlobal('fetch', ((_url: string, init?: RequestInit) =>
+    new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))) as typeof fetch)
+  const reading = api.get('/api/your-foods')
+  timeout.abort(new DOMException('The operation timed out.', 'TimeoutError'))
+  expect(await reading).toEqual(loaded)
+  expect(getStatus()).toMatchObject({ online: false, stale: true })
+  vi.restoreAllMocks()
 })

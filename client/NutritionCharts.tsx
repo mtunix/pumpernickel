@@ -100,7 +100,7 @@ export function dayState(d: HistoryDay) {
 export function DailyKcalChart({ days, phases }: { days: HistoryDay[]; phases: DietPhase[] }) {
   const [hovered, setHovered] = useState<number>()
   const values = days.flatMap((d) => [d.eaten.kcal, ...(d.targets ? [d.targets.kcal] : [])])
-  const ticks = ticksFor(values.length ? values : [0], true)
+  const ticks = ticksFor(values.length ? values : [0], true, 1500) // nothing logged, no target yet: 0–1.5k, not 0–1.5 kcal
   const top = ticks[ticks.length - 1]
   const y = (value: number) => margin.top + plotHeight - (value / top) * plotHeight
   const slot = plotWidth / days.length
@@ -195,7 +195,7 @@ export function TdeeChart({ weeks }: { weeks: NutritionHistory['weeks'] }) {
   const formula = weeks.map((w) => w.formulaBase)
   const values = [...estimates, ...formula].filter((v) => v !== null)
   if (values.length === 0) return null
-  const ticks = ticksFor(values, false)
+  const ticks = ticksFor(values, false, 300) // kcal: a few kcal of difference stay a flat line
   const bottom = ticks[0]
   const top = ticks[ticks.length - 1]
   const y = (value: number) => margin.top + plotHeight - ((value - bottom) / (top - bottom)) * plotHeight

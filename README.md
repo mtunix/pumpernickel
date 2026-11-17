@@ -311,12 +311,14 @@ The app keeps working without a connection to the Pi (no network, Tailscale down
   the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
   new build still uses the same file.
 - **Reading**: `GET /api/*` goes to the network first and the answer is saved; without a network (or no answer within
-  6 s) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
-  then shows "Offline — showing saved data". Searches, exports and `/api/foods/*` are not saved.
+  6 s, or a 502/503/504 of the proxy while the app restarts) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
+  then shows "Offline — showing saved data". Searches, exports and `/api/foods/*` are not saved. The page gives up on any
+  read after 10 s (e.g. the food search with the Pi down) and uses what it has.
 - **Writing**: the common changes go through a queue (`client/offline/queue.ts`, kept in IndexedDB): logging food
   (food, reference food, quick add, combo), changing and deleting entries, day complete, weigh-ins, waist, sets/skips/
   details/note on Training, manual activities and training minutes. With nothing waiting and a connection they are
-  sent at once; otherwise, or when the request fails for lack of a network (15 s timeout), they are queued and the app
+  sent at once, one after another; otherwise, or when the request fails for lack of a network (15 s timeout; a 502/503/504
+  without the app's JSON, i.e. tailscale serve or Caddy while the container restarts, counts as that too), they are queued and the app
   shows them right away: the pages lay the waiting changes over what they load (`client/offline/overlay.ts`: entries,
   meal and day totals, kcal left, weigh-in, activities, sets). "N changes waiting to sync" shows under the header. The
   queue is sent in order when the connection is back (the browser's `online` event, opening the app again, every

@@ -3,6 +3,7 @@ import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { useBusy } from './use-busy.ts'
 import type { AmountChoice, FoodNutrients, Meal, MealKey, Portion, Unit } from './diary-types.ts'
 
 /** "1,5" or "1.5" → 1.5; NaN when it is no number. */
@@ -99,10 +100,11 @@ export function AmountStep(props: {
   meals: Meal[] // none: no meal picker (an ingredient)
   initial: AmountChoice & { meal: MealKey }
   submitLabel: string
-  onSubmit: (choice: AmountChoice & { meal: MealKey }) => void
+  onSubmit: (choice: AmountChoice & { meal: MealKey }) => unknown // a promise: no second submit until it is done
   children?: React.ReactNode // more buttons next to submit
 }) {
   const { food } = props
+  const [busy, run] = useBusy()
   const [meal, setMeal] = useState(props.initial.meal)
   const [portionName, setPortionName] = useState(props.initial.portionName)
   const [text, setText] = useState(formatNumber(props.initial.portionName ? (props.initial.portionCount ?? 1) : props.initial.amount, 2))
@@ -123,7 +125,7 @@ export function AmountStep(props: {
   function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!valid) return
-    props.onSubmit({ meal, amount, portionName: portion ? portion.name : null, portionCount: portion ? typed : null })
+    void run(() => props.onSubmit({ meal, amount, portionName: portion ? portion.name : null, portionCount: portion ? typed : null }))
   }
 
   return (
@@ -179,7 +181,7 @@ export function AmountStep(props: {
       {props.meals.length > 0 && <MealPicker meals={props.meals} value={meal} onChange={setMeal} />}
       <NutrientPreview nutrients={valid ? scaleNutrients(food.nutrients, amount) : scaleNutrients(food.nutrients, 0)} label="This amount" />
       <div className="flex gap-2">
-        <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!valid}>
+        <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!valid || busy}>
           {props.submitLabel}
         </Button>
         {props.children}

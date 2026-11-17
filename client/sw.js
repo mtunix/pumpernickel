@@ -76,8 +76,12 @@ async function saved(request) {
   return new Response(cached.body, { status: cached.status, statusText: cached.statusText, headers })
 }
 
+/** 502/503/504 from the proxy in front of the app (not JSON from the app): the server is down, e.g. restarting. */
+const unreachable = (response) => [502, 503, 504].includes(response.status) && !response.headers.get('Content-Type')?.includes('application/json')
+
 async function networkFirst(request) {
   const network = fetch(request).then(async (response) => {
+    if (unreachable(response)) return (await saved(request)) ?? response
     if (response.ok) {
       const cache = await caches.open(API)
       await cache.put(request, response.clone())

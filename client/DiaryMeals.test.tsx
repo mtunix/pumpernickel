@@ -275,3 +275,26 @@ test('meals show their changed names', async () => {
   expect(await screen.findByRole('region', { name: 'Frühstück' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Add to Frühstück' })).toBeInTheDocument()
 })
+
+test('a double tap on Add logs the food once', async () => {
+  const api = await seed()
+  renderToday()
+  await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: 'Add to Lunch' }))
+  await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'apfel roh')
+  await userEvent.click(within(await screen.findByRole('region', { name: 'Generic (BLS)' })).getByRole('button', { name: /Apfel roh/ }))
+  const amount = within(await screen.findByRole('form', { name: 'Amount' }))
+  await userEvent.dblClick(amount.getByRole('button', { name: 'Add' }))
+  expect(await (await inMeal('Lunch')).findByText('Apfel roh')).toBeInTheDocument()
+  const { body } = await api.get('/api/days/2026-11-10/diary')
+  expect(body.meals.find((m: { key: string }) => m.key === 'lunch').entries).toHaveLength(1)
+})
+
+test('the change sheet takes the focus (not left on the entry behind it), without focusing a field', async () => {
+  const api = await seed()
+  await api.post('/api/days/2026-11-10/diary').send({ meal: 'lunch', quick: { name: 'Riegel', nutrients: { kcal: 200 } } })
+  renderToday()
+  await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: /Riegel/ }))
+  const sheet = await screen.findByRole('dialog', { name: 'Change entry' })
+  await vi.waitFor(() => expect(sheet).toContainElement(document.activeElement as HTMLElement))
+  expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement)
+})

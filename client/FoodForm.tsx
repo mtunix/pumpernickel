@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { formatNumber, parseNumber } from './AmountStep.tsx'
 import { ScanBarcodeButton } from './BarcodeScanner.tsx'
 import { nutrientKeys, type FoodInput, type NutrientKey, type Unit } from './diary-types.ts'
+import { useBusy } from './use-busy.ts'
 
 const nutrientLabels: Record<NutrientKey, string> = {
   kcal: 'kcal',
@@ -53,11 +54,12 @@ function toForm(draft: FoodDraft): Form {
 export function FoodForm(props: {
   initial?: FoodDraft
   submitLabel: string
-  onSubmit: (food: FoodInput) => void
+  onSubmit: (food: FoodInput) => unknown // a promise: no second submit until it is done
   children?: React.ReactNode // more buttons next to submit
 }) {
   const [form, setForm] = useState(() => toForm(props.initial ?? {}))
   const [problem, setProblem] = useState('')
+  const [busy, run] = useBusy()
 
   const update = (change: Partial<Form>) => setForm({ ...form, ...change })
 
@@ -73,7 +75,7 @@ export function FoodForm(props: {
       .filter((p) => p.name.trim() || p.amount.trim())
       .map((p) => ({ name: p.name.trim(), amount: parseNumber(p.amount) }))
     setProblem('')
-    props.onSubmit({
+    const food = {
       name: form.name,
       brand: form.brand.trim() || null,
       unit: form.unit,
@@ -81,7 +83,8 @@ export function FoodForm(props: {
       portions,
       barcodes: form.barcodes.map((code) => code.trim()).filter(Boolean),
       favourite: form.favourite,
-    })
+    }
+    void run(() => props.onSubmit(food))
   }
 
   return (
@@ -190,7 +193,7 @@ export function FoodForm(props: {
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="lg" className="h-11 flex-1 text-base">
+        <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={busy}>
           {props.submitLabel}
         </Button>
         {props.children}

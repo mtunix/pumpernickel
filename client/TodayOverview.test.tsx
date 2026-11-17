@@ -121,3 +121,21 @@ test('switches days', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Today' }))
   expect(screen.getByRole('heading', { name: 'Tuesday 10 November' })).toBeInTheDocument()
 })
+
+test('quick taps on the arrows: a slower answer for a day already left does not blank the day shown', async () => {
+  await seed()
+  renderToday()
+  await screen.findByText('kcal left today')
+  const fetchToApi = globalThis.fetch
+  const slow = (url: string) => url.includes('2026-11-09') // the day passed on the way: its answers come last
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (slow(url)) await new Promise((resolve) => setTimeout(resolve, 300))
+    return fetchToApi(url, init)
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  expect(screen.getByRole('heading', { name: 'Sunday 8 November' })).toBeInTheDocument()
+  await new Promise((resolve) => setTimeout(resolve, 500)) // the answers for the 9th have arrived
+  expect(screen.getByText('kcal left today')).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Breakfast' })).toBeInTheDocument()
+})

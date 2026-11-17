@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, CloudUpload, Copy, Layers, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { AddFoodSheet, QuickAddForm } from './AddFoodSheet.tsx'
 import { api } from './api.ts'
@@ -27,9 +27,12 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const shown = day?.date === props.date ? day : undefined
+  const current = useRef(props.date)
+  current.current = props.date
 
   function load() {
-    api.get<DiaryDay>(`/api/days/${props.date}/diary`).then(setDay)
+    // A slower answer for a day already left must not replace the one shown.
+    api.get<DiaryDay>(`/api/days/${props.date}/diary`).then((next) => next.date === current.current && setDay(next))
   }
 
   useEffect(load, [props.date])
@@ -192,7 +195,7 @@ function entryPortions(entry: DiaryEntry): Portion[] {
 }
 
 /** Change an entry's amount, portion or meal (a quick add: its values), or delete it. */
-function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () => void; onSave: (request: Promise<unknown>) => void }) {
+function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () => void; onSave: (request: Promise<unknown>) => Promise<void> }) {
   const { entry } = props
   const url = `/api/diary/${entry?.id}`
   const deleteButton = (
@@ -205,7 +208,7 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
       <SheetContent
         side="bottom"
         className="mx-auto max-h-[92svh] max-w-xl overflow-y-auto pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl"
-        onOpenAutoFocus={(e) => e.preventDefault()} // no keyboard popping up over the form
+        onOpenAutoFocus={focusSheet} // no keyboard popping up over the form
       >
         <div className="border-b px-4 py-3 pr-12">
           <SheetTitle>Change entry</SheetTitle>
