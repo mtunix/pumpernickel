@@ -197,7 +197,7 @@ test('says so when a set could not be saved and shows what is saved', async () =
   await seedMondayPlan()
   const fetchToApi = globalThis.fetch
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
-    init?.method === 'PUT' ? new Response('', { status: 502 }) : fetchToApi(url, init),
+    init?.method === 'PUT' ? new Response('', { status: 500 }) : fetchToApi(url, init),
   )
   render(<TodayPage today="2026-11-02" />)
   const pushUps = await screen.findByRole('listitem', { name: 'Push-ups' })
