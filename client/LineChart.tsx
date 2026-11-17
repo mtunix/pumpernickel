@@ -20,7 +20,7 @@ function niceStep(rough: number) {
 }
 
 /** Ticks from 0, or from just below the values when fromZero is off: 4, or 5 when the values need it. */
-function ticksFor(values: number[], fromZero: boolean) {
+export function ticksFor(values: number[], fromZero: boolean) {
   const low = fromZero ? 0 : Math.min(...values)
   const high = Math.max(...values)
   const step = niceStep(Math.max(high - low, 1) / 3)
@@ -30,7 +30,7 @@ function ticksFor(values: number[], fromZero: boolean) {
   return ticks
 }
 
-const tickLabel = (tick: number) => String(Math.round(tick * 100) / 100)
+export const tickLabel = (tick: number) => String(Math.round(tick * 100) / 100)
 
 export function LineChart(props: { label: string; unit: string; points: Point[]; line?: Point[]; fromZero?: boolean; legend?: [string, string] }) {
   const [hovered, setHovered] = useState<string>()

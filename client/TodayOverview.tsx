@@ -7,6 +7,7 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { ActivitiesCard } from './ActivitiesCard.tsx'
 import { api } from './api.ts'
+import { MondayCheckIn } from './CheckInCard.tsx'
 import { addDays, formatDay } from './dates.ts'
 import { DiaryMeals } from './DiaryMeals.tsx'
 import type { Energy } from './nutrition-types.ts'
@@ -89,6 +90,8 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
           <CardContent className="text-muted-foreground">Enter your weight below to see your kcal target.</CardContent>
         </Card>
       )}
+
+      {date === props.today && <MondayCheckIn today={props.today} />}
 
       {shown?.ready && <Budget energy={shown} />}
       {shown?.ready && <Macros energy={shown} />}
