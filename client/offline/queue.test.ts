@@ -161,3 +161,18 @@ test('while something waits, new writes queue behind it even when online, so the
   expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PUT /api/days/${date}/exercises/1`, `PUT /api/days/${date}/exercises/1`])
   expect((await server.get(`/api/days/${date}`)).body.entries[0]).toMatchObject({ setsDone: 2 })
 })
+
+test('the server restarting behind the proxy (502 without JSON) counts as no connection: queued, not refused', async () => {
+  const { server, goOnline } = setup()
+  vi.stubGlobal('fetch', (async () => new Response('Bad Gateway', { status: 502, headers: { 'Content-Type': 'text/plain' } })) as typeof fetch)
+  const optimistic = optimisticQuick(date, quick('Riegel', 200))
+  expect(await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })).toBe(optimistic)
+  await flush()
+  expect(getStatus()).toMatchObject({ pending: 1, failed: null, online: false })
+  await expect(api.post('/api/your-foods', { name: 'X' })).rejects.toThrow("You're offline")
+
+  goOnline()
+  await flush()
+  expect(getStatus()).toMatchObject({ pending: 0, failed: null })
+  expect(await entriesOn(server)).toMatchObject([{ name: 'Riegel' }])
+})

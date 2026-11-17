@@ -149,3 +149,16 @@ test('a new version takes over only when the page says so', () => {
   worker.listeners.get('message')!({ data: 'skipWaiting' })
   expect(worker.self.skipWaiting).toHaveBeenCalled()
 })
+
+test('a 502 of the proxy (the server restarting) answers the saved copy; a JSON error of the app is passed on', async () => {
+  const caches = fakeCaches()
+  let network = online
+  const worker = runWorker(build(files), caches, (request) => network(request))
+  await worker.request('/api/energy/2026-11-10')
+  network = async () => new Response('Bad Gateway', { status: 502, headers: { 'Content-Type': 'text/plain' } })
+  const saved = await worker.request('/api/energy/2026-11-10')
+  expect(saved!.headers.get('X-Served-From')).toBe('cache')
+  expect(await saved!.text()).toBe('network /api/energy/2026-11-10')
+  network = async () => Response.json({ error: 'ntfy down' }, { status: 502 })
+  expect((await worker.request('/api/energy/2026-11-10'))!.status).toBe(502)
+})

@@ -9,9 +9,28 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * The proxy in front of the app (tailscale serve, Caddy) answered 502/503/504 without the server's JSON: the app
+ * itself is not running (e.g. restarting during a deploy). That counts as no connection, not as a refusal.
+ */
+export class ServerUnreachable extends Error {
+  constructor(status: number) {
+    super(`The server is not reachable (${status}).`)
+    this.name = 'ServerUnreachable'
+  }
+}
+
+/** A gateway error of the proxy rather than an answer of the app (which always sends JSON). */
+export const isGatewayError = (response: Response) =>
+  [502, 503, 504].includes(response.status) && !response.headers.get('Content-Type')?.includes('application/json')
+
 /** No answer at all: no network, the server unreachable, or no answer in time. fetch() rejects with a TypeError then. */
 export function isNetworkError(error: unknown) {
-  return error instanceof TypeError || (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError'))
+  return (
+    error instanceof TypeError ||
+    error instanceof ServerUnreachable ||
+    (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError'))
+  )
 }
 
 /** Writes give up after 15 s on a bad connection (and are queued; the Idempotency-Key makes a resend safe). */
@@ -27,6 +46,7 @@ export async function send(method: string, url: string, body?: unknown, idempote
     signal: method !== 'GET' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(writeTimeout) : undefined,
   })
   if (!response.ok) {
+    if (isGatewayError(response)) throw new ServerUnreachable(response.status)
     const { error } = await response.json().catch(() => ({}))
     throw new HttpError(error ?? `Request failed (${response.status})`, response.status)
   }
