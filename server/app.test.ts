@@ -433,6 +433,9 @@ describe('export', () => {
       'meal_names',
       'diary_entries',
       'day_status',
+      'recipe_ingredients',
+      'combos',
+      'combo_items',
     ])
     expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20 }])
   })

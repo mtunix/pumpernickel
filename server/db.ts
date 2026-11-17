@@ -1,9 +1,11 @@
 import { DatabaseSync } from 'node:sqlite'
 import { activitySchema, setExerciseActivityDefaults } from './activities/activities.ts'
 import { bodySchema } from './body.ts'
+import { comboSchema } from './diary/combos.ts'
 import { diarySchema } from './diary/diary.ts'
 import { foodSchema } from './diary/foods.ts'
 import { mealSchema } from './diary/meals.ts'
+import { recipeSchema } from './diary/recipes.ts'
 
 const schema = `
   CREATE TABLE IF NOT EXISTS muscle_groups (
@@ -65,13 +67,16 @@ const addedColumns = [
   ['exercises', 'archived', 'INTEGER NOT NULL DEFAULT 0'],
   ['exercises', 'activity_code', "TEXT DEFAULT '02054'"], // Compendium code its sets count as; NULL = not counted
   ['exercises', 'minutes_per_set', 'REAL NOT NULL DEFAULT 3 CHECK (minutes_per_set >= 0)'], // incl. rest
+  ['foods', 'recipe_weight', 'REAL CHECK (recipe_weight > 0)'], // recipes: cooked weight in g; NULL = sum of the ingredients
+  ['foods', 'recipe_portions', 'REAL CHECK (recipe_portions > 0)'], // recipes: number of portions; NULL = none
+  ['diary_entries', 'combo_id', 'INTEGER REFERENCES combos ON DELETE SET NULL'], // logged as part of this combo
 ]
 
 export function openDatabase(path: string) {
   const db = new DatabaseSync(path)
   db.exec('PRAGMA foreign_keys = ON')
   db.exec(schema)
-  for (const moduleSchema of [bodySchema, activitySchema, foodSchema, mealSchema, diarySchema]) db.exec(moduleSchema)
+  for (const moduleSchema of [bodySchema, activitySchema, foodSchema, mealSchema, diarySchema, recipeSchema, comboSchema]) db.exec(moduleSchema)
   const added = []
   for (const [table, column, definition] of addedColumns) {
     const exists = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)
