@@ -1,0 +1,277 @@
+import { render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import type { FoodOptions } from '../server/foods/routes.ts'
+import { buildTestFoodsDb } from './test-foods.ts'
+import { startTestApi } from './test-api.ts'
+import { TodayOverview } from './TodayOverview.tsx'
+
+let dbPath: string
+beforeAll(async () => {
+  dbPath = await buildTestFoodsDb()
+})
+
+/** Profile and 80 kg all week: target 2,010 kcal on 10 Nov (see TodayOverview.test.tsx). */
+async function seed(foods: FoodOptions = { dbPath }) {
+  const api = startTestApi(foods)
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  for (let day = 3; day <= 9; day++) await api.put(`/api/weights/2026-11-0${day}`).send({ kg: 80 })
+  return api
+}
+
+const skyr = {
+  name: 'Skyr natur',
+  unit: 'g',
+  nutrients: { kcal: 60, protein: 11, carbs: 4, fat: 0.2 },
+  portions: [{ name: 'Becher', amount: 450 }],
+}
+
+function renderToday() {
+  render(<TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+}
+
+const meal = (name: string) => within(screen.getByRole('region', { name }))
+const inMeal = async (name: string) => within(await screen.findByRole('region', { name }))
+
+test('the common path: + on a meal, type, tap a product, confirm its serving; the numbers above follow', async () => {
+  const api = await seed()
+  renderToday()
+  expect(await screen.findByText('2,010', { selector: 'p' })).toBeInTheDocument()
+
+  await userEvent.click(meal('Breakfast').getByRole('button', { name: 'Add to Breakfast' }))
+  const sheet = within(await screen.findByRole('dialog', { name: 'Add to Breakfast' }))
+  await userEvent.type(sheet.getByRole('searchbox', { name: 'Search foods' }), 'kern')
+  const germany = within(await sheet.findByRole('region', { name: 'Products in Germany' }))
+  await userEvent.click(germany.getByRole('button', { name: /Kernige Haferflocken/ }))
+
+  // The serving is preselected: 1 × 40 g = 149 kcal
+  const amount = within(await screen.findByRole('form', { name: 'Amount' }))
+  expect(amount.getByRole('textbox', { name: 'Number of portions' })).toHaveValue('1')
+  expect(amount.getByRole('radio', { name: '1 portion (40 g)' })).toHaveAttribute('aria-checked', 'true')
+  expect(amount.getByRole('radio', { name: 'Breakfast' })).toHaveAttribute('aria-checked', 'true')
+  expect(amount.getByLabelText('This amount')).toHaveTextContent('kcal149Protein5.4 gCarbs23.5 gFat2.8 g')
+  await userEvent.click(amount.getByRole('button', { name: 'Add' }))
+
+  expect(await (await inMeal('Breakfast')).findByText('Kernige Haferflocken')).toBeInTheDocument()
+  expect(meal('Breakfast').getByText('1 portion (40 g)')).toBeInTheDocument()
+  expect(meal('Breakfast').getByText('5.4 g protein')).toBeInTheDocument()
+  expect(meal('Breakfast').getAllByText('149 kcal')).toHaveLength(2) // meal total and entry
+  expect(await screen.findByText('1,861', { selector: 'p' })).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  // it was copied into your foods
+  expect((await api.get('/api/your-foods')).body[0]).toMatchObject({ kind: 'copy', refId: 'off:20283360' })
+})
+
+test('grams instead of a portion, another meal, and the amount of the last time', async () => {
+  await seed()
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: 'Add to Lunch' }))
+  await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'apfel roh')
+  await userEvent.click(within(await screen.findByRole('region', { name: 'Generic (BLS)' })).getByRole('button', { name: /Apfel roh/ }))
+  const amount = within(await screen.findByRole('form', { name: 'Amount' }))
+  const grams = amount.getByRole('textbox', { name: 'Amount (g)' })
+  expect(grams).toHaveValue('100') // BLS has no portions
+  await userEvent.clear(grams)
+  await userEvent.type(grams, '150')
+  expect(amount.getByLabelText('This amount')).toHaveTextContent('kcal87')
+  await userEvent.click(amount.getByRole('radio', { name: 'Snacks' }))
+  await userEvent.click(amount.getByRole('button', { name: 'Add' }))
+  expect(await (await inMeal('Snacks')).findByText('Apfel roh')).toBeInTheDocument()
+  expect(meal('Snacks').getByText('150 g')).toBeInTheDocument()
+
+  // Next time it is a suggestion, before typing, with the same amount
+  await userEvent.click(meal('Lunch').getByRole('button', { name: 'Add to Lunch' }))
+  const recent = within(await screen.findByRole('region', { name: 'Recent' }))
+  await userEvent.click(recent.getByRole('button', { name: /Apfel roh/ }))
+  expect(await screen.findByRole('textbox', { name: 'Amount (g)' })).toHaveValue('150')
+})
+
+test('your foods come first; without the food database a calm hint says so', async () => {
+  const api = await seed({})
+  await api.post('/api/your-foods').send(skyr)
+  await api.post('/api/your-foods').send({ name: 'Riegel', unit: 'g', nutrients: { kcal: 500, protein: 1, carbs: 1, fat: 1 } })
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Add to Breakfast' }))
+  await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'skyr')
+  expect(await screen.findByText("The food database isn't there yet, so only your own foods are searched.")).toBeInTheDocument()
+  await userEvent.click(within(screen.getByRole('region', { name: 'Yours' })).getByRole('button', { name: /Skyr natur/ }))
+  // own portions: the first one is preselected; switching to grams keeps the amount
+  expect(await screen.findByRole('radio', { name: 'Becher (450 g)' })).toHaveAttribute('aria-checked', 'true')
+  await userEvent.click(screen.getByRole('radio', { name: 'g' }))
+  expect(screen.getByRole('textbox', { name: 'Amount (g)' })).toHaveValue('450')
+
+  // a food whose kcal don't fit its macros gets a warning
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  await userEvent.clear(screen.getByRole('searchbox', { name: 'Search foods' }))
+  await userEvent.type(screen.getByRole('searchbox', { name: 'Search foods' }), 'riegel')
+  await userEvent.click(await screen.findByRole('button', { name: /Riegel/ }))
+  expect(await screen.findByText(/The kcal don't match protein, carbs and fat/)).toBeInTheDocument()
+})
+
+test('"Other countries" is asked only when opened, each product with its countries', async () => {
+  const calls: string[] = []
+  const hit = {
+    code: '8001',
+    product_name: 'Pesto Genovese',
+    countries_tags: ['en:italy', 'en:san-marino'],
+    nutriments: { 'energy-kcal_100g': 516, proteins_100g: 5, carbohydrates_100g: 6, fat_100g: 51 },
+  }
+  const fetch = (async (url: string) => {
+    calls.push(url)
+    return new Response(JSON.stringify(url.includes('/search?') ? { hits: [hit] } : { status: 1, product: hit }))
+  }) as typeof globalThis.fetch
+  await seed({ dbPath, fetch })
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Dinner')).findByRole('button', { name: 'Add to Dinner' }))
+  await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'pesto')
+  const others = within(await screen.findByRole('region', { name: 'Other countries' }))
+  expect(calls).toEqual([])
+  await userEvent.click(others.getByRole('button', { name: 'Other countries' }))
+  const found = within(await others.findByRole('list', { name: 'Other countries found' }))
+  expect(found.getByText('Italy, San Marino')).toBeInTheDocument()
+  expect(calls).toHaveLength(1)
+
+  await userEvent.click(found.getByRole('button', { name: /Pesto Genovese/ }))
+  await userEvent.type(await screen.findByRole('textbox', { name: 'Amount (g)' }), '{Backspace}{Backspace}{Backspace}50')
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+  expect(await (await inMeal('Dinner')).findByText('Pesto Genovese')).toBeInTheDocument()
+  expect(meal('Dinner').getAllByText('258 kcal')).toHaveLength(2)
+})
+
+test('a live error in the other countries is a hint, not a failure', async () => {
+  const fetch = (async () => new Response('{}', { status: 503 })) as typeof globalThis.fetch
+  await seed({ dbPath, fetch })
+  renderToday()
+  await userEvent.click(await (await inMeal('Dinner')).findByRole('button', { name: 'Add to Dinner' }))
+  await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'pesto')
+  await userEvent.click(await screen.findByRole('button', { name: 'Other countries' }))
+  expect(await screen.findByText("Open Food Facts can't be reached right now. Try again later.")).toBeInTheDocument()
+})
+
+test('an entry can be changed (amount, portion, meal) and deleted', async () => {
+  const api = await seed()
+  await api.post('/api/your-foods').send(skyr)
+  await api.post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 200 })
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: /Skyr natur/ }))
+  const sheet = within(await screen.findByRole('dialog', { name: 'Change entry' }))
+  const grams = sheet.getByRole('textbox', { name: 'Amount (g)' })
+  expect(grams).toHaveValue('200')
+  await userEvent.clear(grams)
+  await userEvent.type(grams, '300')
+  await userEvent.click(sheet.getByRole('radio', { name: 'Dinner' }))
+  await userEvent.click(sheet.getByRole('button', { name: 'Save' }))
+
+  expect(await (await inMeal('Dinner')).findByText('300 g')).toBeInTheDocument()
+  expect(meal('Dinner').getAllByText('180 kcal')).toHaveLength(2)
+  expect(meal('Breakfast').queryByText('Skyr natur')).not.toBeInTheDocument()
+  expect(await screen.findByText('1,830', { selector: 'p' })).toBeInTheDocument()
+
+  await userEvent.click(meal('Dinner').getByRole('button', { name: /Skyr natur/ }))
+  await userEvent.click(await screen.findByRole('radio', { name: 'Becher (450 g)' }))
+  const count = screen.getByRole('textbox', { name: 'Number of portions' })
+  await userEvent.clear(count)
+  await userEvent.type(count, '1')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await (await inMeal('Dinner')).findByText('Becher (450 g)')).toBeInTheDocument()
+
+  await userEvent.click(meal('Dinner').getByRole('button', { name: /Skyr natur/ }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+  expect(await screen.findByText('2,010', { selector: 'p' })).toBeInTheDocument()
+  expect(meal('Dinner').queryByText('Skyr natur')).not.toBeInTheDocument()
+})
+
+test('quick add: name and kcal, macros optional; it can be changed later', async () => {
+  await seed()
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Snacks')).findByRole('button', { name: 'Add to Snacks' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Quick add' }))
+  const form = within(await screen.findByRole('form', { name: 'Quick add' }))
+  await userEvent.type(form.getByRole('textbox', { name: 'Name' }), 'Kuchen bei Oma')
+  await userEvent.type(form.getByRole('textbox', { name: 'kcal' }), '350')
+  await userEvent.type(form.getByRole('textbox', { name: 'Protein (g)' }), '5,5')
+  await userEvent.click(form.getByRole('button', { name: 'Add' }))
+
+  expect(await (await inMeal('Snacks')).findByText('Kuchen bei Oma')).toBeInTheDocument()
+  expect(meal('Snacks').getByText('Quick add')).toBeInTheDocument()
+  expect(meal('Snacks').getByText('5.5 g protein')).toBeInTheDocument()
+  expect(await screen.findByText('1,660', { selector: 'p' })).toBeInTheDocument()
+
+  await userEvent.click(meal('Snacks').getByRole('button', { name: /Kuchen bei Oma/ }))
+  const kcal = await screen.findByRole('textbox', { name: 'kcal' })
+  await userEvent.clear(kcal)
+  await userEvent.type(kcal, '400')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('1,610', { selector: 'p' })).toBeInTheDocument()
+})
+
+test('create a food from its label with a portion and a barcode, then log it', async () => {
+  const api = await seed()
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Add to Breakfast' }))
+  await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'Hüttenkäse')
+  await userEvent.click(screen.getByRole('button', { name: 'Create food' }))
+  const form = within(await screen.findByRole('form', { name: 'Food' }))
+  expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('Hüttenkäse') // from the search
+  await userEvent.type(form.getByRole('textbox', { name: 'kcal' }), '98')
+  await userEvent.type(form.getByRole('textbox', { name: 'Protein (g)' }), '12,6')
+  await userEvent.click(form.getByRole('button', { name: 'Add portion' }))
+  await userEvent.type(form.getByRole('textbox', { name: 'Portion 1 name' }), 'Becher')
+  await userEvent.type(form.getByRole('textbox', { name: 'Portion 1 amount (g)' }), '200')
+  await userEvent.click(form.getByRole('button', { name: 'Add barcode' }))
+  await userEvent.type(form.getByRole('textbox', { name: 'Barcode 1' }), '4001234567890')
+  await userEvent.click(form.getByRole('button', { name: 'Create and continue' }))
+
+  expect(await screen.findByRole('radio', { name: 'Becher (200 g)' })).toHaveAttribute('aria-checked', 'true')
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+  expect(await (await inMeal('Breakfast')).findByText('Hüttenkäse')).toBeInTheDocument()
+  expect(meal('Breakfast').getAllByText('196 kcal')).toHaveLength(2)
+  expect((await api.get('/api/foods/barcode/4001234567890')).body).toMatchObject({ name: 'Hüttenkäse', source: 'own' })
+})
+
+test('copies a meal or the whole day from yesterday; says when there is nothing', async () => {
+  const api = await seed()
+  await api.post('/api/days/2026-11-09/diary').send({ meal: 'breakfast', quick: { name: 'Müsli', nutrients: { kcal: 400 } } })
+  await api.post('/api/days/2026-11-10/diary').send({ meal: 'dinner', quick: { name: 'Pasta', nutrients: { kcal: 700 } } })
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Lunch')).findByRole('button', { name: 'Copy from yesterday' }))
+  expect(await screen.findByText('Nothing was logged in Lunch yesterday.')).toBeInTheDocument()
+
+  await userEvent.click(meal('Breakfast').getByRole('button', { name: 'Copy from yesterday' }))
+  expect(await (await inMeal('Breakfast')).findByText('Müsli')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Copy whole day from yesterday' })).not.toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+  expect(await screen.findByRole('heading', { name: 'Wednesday 11 November' })).toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: 'Copy whole day from yesterday' }))
+  expect(await (await inMeal('Dinner')).findByText('Pasta')).toBeInTheDocument()
+  expect(meal('Breakfast').getByText('Müsli')).toBeInTheDocument()
+})
+
+test('the day can be marked complete', async () => {
+  const api = await seed()
+  renderToday()
+
+  const complete = await screen.findByRole('switch', { name: 'Day complete' })
+  expect(complete).not.toBeChecked()
+  await userEvent.click(complete)
+  expect(await screen.findByRole('switch', { name: 'Day complete', checked: true })).toBeInTheDocument()
+  expect((await api.get('/api/days/2026-11-10/status')).body.complete).toBe(true)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  expect(await screen.findByRole('switch', { name: 'Day complete', checked: false })).toBeInTheDocument()
+})
+
+test('meals show their changed names', async () => {
+  const api = await seed()
+  await api.put('/api/meals').send([{ key: 'breakfast', name: 'Frühstück' }])
+  renderToday()
+  expect(await screen.findByRole('region', { name: 'Frühstück' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Add to Frühstück' })).toBeInTheDocument()
+})

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, CircleAlert, Dumbbell, UserRound, Utensils } from 'lucide-react'
+import { ChevronLeft, ChevronRight, CircleAlert, Dumbbell, UserRound } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
@@ -8,12 +8,13 @@ import { cn } from '@/lib/utils'
 import { ActivitiesCard } from './ActivitiesCard.tsx'
 import { api } from './api.ts'
 import { addDays, formatDay } from './dates.ts'
+import { DiaryMeals } from './DiaryMeals.tsx'
 import type { Energy } from './nutrition-types.ts'
 import { WeightCard } from './WeightCard.tsx'
 
 export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-GB')
 
-/** The Today screen: kcal left, macros, week, weight, (meals), activities and a link to the training. */
+/** The Today screen: kcal left, macros, week, weight, meals, activities and a link to the training. */
 export function TodayOverview(props: { today: string; onOpenProfile: () => void; onOpenTraining: () => void }) {
   const [date, setDate] = useState(props.today)
   const [energy, setEnergy] = useState<Energy>()
@@ -101,15 +102,7 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
         />
       )}
 
-      {/* The diary puts the day's meals (Breakfast, Lunch, Dinner, Snacks, each with "+") here. */}
-      <section aria-label="Meals">
-        <Card>
-          <CardContent className="flex items-center gap-3 text-muted-foreground">
-            <Utensils className="size-4 shrink-0" aria-hidden />
-            Meals come with the food diary.
-          </CardContent>
-        </Card>
-      </section>
+      <DiaryMeals date={date} onChange={load} />
 
       {shown && <ActivitiesCard date={date} activities={shown.activities} save={save} />}
 

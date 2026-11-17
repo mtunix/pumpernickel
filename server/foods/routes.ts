@@ -50,13 +50,16 @@ export function registerFoodRoutes(app: Express, options: FoodOptions = {}) {
     res.json({ yours, generic: search('bls'), germany: search('off'), databaseMissing: !db })
   })
 
-  // One reference food; an OFF product that is not in foods.db is looked up live.
-  app.get('/api/foods/ref/:id', async (req, res) => {
-    const { id } = req.params
+  /** One reference food; an OFF product that is not in foods.db is looked up live. */
+  async function refFood(id: string) {
     const db = store.get()
-    const item = (db && findById(db, id)) ?? (id.startsWith('off:') ? (await off.product(id.slice(4))).item : null)
+    return (db && findById(db, id)) ?? (id.startsWith('off:') ? (await off.product(id.slice(4))).item : null)
+  }
+
+  app.get('/api/foods/ref/:id', async (req, res) => {
+    const item = await refFood(req.params.id)
     if (item) res.json(item)
-    else res.status(404).json({ error: 'No such food.', databaseMissing: !db })
+    else res.status(404).json({ error: 'No such food.', databaseMissing: !store.get() })
   })
 
   // Own foods, then foods.db, then the live OFF API (source 'off-live').
@@ -94,4 +97,6 @@ export function registerFoodRoutes(app: Express, options: FoodOptions = {}) {
     const source = (name: string) => ({ version: meta[`${name}_version`] ?? null, rows: Number(meta[`${name}_rows`] ?? 0) })
     res.json({ databaseMissing: false, importedAt: meta.imported_at ?? null, bls: source('bls'), off: source('off') })
   })
+
+  return { refFood }
 }

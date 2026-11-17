@@ -1,11 +1,13 @@
-import { CalendarDays, ChevronRight, ListChecks, UserRound } from 'lucide-react'
+import { Apple, CalendarDays, ChevronRight, HardDriveDownload, ListChecks, UserRound } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 
-// The pages behind "More". The diary adds "Foods" (own foods, recipes, combos) and "Data" (export/import) here.
+// The pages behind "More".
 export const morePageTitles = {
   plan: 'Plan',
   exercises: 'Exercises',
+  foods: 'Foods',
   profile: 'Profile & targets',
+  data: 'Data',
 }
 
 export type MorePageName = keyof typeof morePageTitles
@@ -13,8 +15,9 @@ export type MorePageName = keyof typeof morePageTitles
 const entries: { page: MorePageName; icon: typeof ListChecks; description: string }[] = [
   { page: 'plan', icon: CalendarDays, description: 'The weekly training plan' },
   { page: 'exercises', icon: ListChecks, description: 'Exercises, muscle groups, activity per set' },
-  // { page: 'foods', ... }, { page: 'data', ... } — added by the diary
-  { page: 'profile', icon: UserRound, description: 'Body, goal, macros and nutrient targets' },
+  { page: 'foods', icon: Apple, description: 'Your own foods and corrected products' },
+  { page: 'profile', icon: UserRound, description: 'Body, goal, macros, nutrient targets and meals' },
+  { page: 'data', icon: HardDriveDownload, description: 'Download all your data' },
 ]
 
 export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {

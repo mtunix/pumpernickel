@@ -74,14 +74,6 @@ test('charts holds in seconds', async () => {
   expect(within(screen.getByRole('table', { name: 'Sessions' })).getAllByRole('row')[1]).toHaveTextContent('30, 25 s')
 })
 
-test('offers the data as downloads', async () => {
-  await seed()
-  render(<HistoryPage today="2026-11-06" />)
-
-  expect(await screen.findByRole('link', { name: 'All data (JSON)' })).toHaveAttribute('href', '/api/export.json')
-  expect(screen.getByRole('link', { name: 'Logged sets (CSV)' })).toHaveAttribute('href', '/api/export.csv')
-})
-
 test('charts the weigh-ins with their 7-day average; a weigh-in can be deleted', async () => {
   const api = await seed()
   await api.put('/api/weights/2026-11-02').send({ kg: 81 })

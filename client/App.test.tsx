@@ -33,8 +33,18 @@ test("opens on today's date in local time and switches pages with the bottom bar
   await userEvent.click(screen.getByRole('button', { name: /^Exercises/ }))
   expect(screen.getByRole('heading', { level: 2, name: 'Exercises' })).toBeInTheDocument()
 
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Foods/ }))
+  expect(screen.getByRole('heading', { level: 1, name: 'Foods' })).toBeInTheDocument()
+  expect(await screen.findByText(/^No foods yet/)).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Data/ }))
+  expect(screen.getByRole('link', { name: 'Food diary (CSV)' })).toBeInTheDocument()
+
   await userEvent.click(nav().getByRole('button', { name: 'Today' }))
   expect(screen.getByRole('heading', { name: 'Wednesday 4 November' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Breakfast' })).toBeInTheDocument()
 })
 
 test('the profile prompt on Today opens the profile, and the training link the Training page', async () => {
@@ -45,6 +55,7 @@ test('the profile prompt on Today opens the profile, and the training link the T
   expect(screen.getByRole('heading', { level: 1, name: 'Profile & targets' })).toBeInTheDocument()
   expect(nav().getByRole('button', { name: 'More' })).toHaveAttribute('aria-current', 'page')
   expect(await screen.findByRole('textbox', { name: 'Height (cm)' })).toBeInTheDocument()
+  expect(await screen.findByRole('form', { name: 'Meal names' })).toBeInTheDocument()
 
   await userEvent.click(nav().getByRole('button', { name: 'Today' }))
   await userEvent.click(screen.getByRole('button', { name: "Today's training" }))

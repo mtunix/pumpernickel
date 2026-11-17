@@ -20,7 +20,8 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good.
-- History → "Your data": `/api/export.json` (all tables) and `/api/export.csv` (one row per done set).
+- More → Data: `/api/export.json` (all tables, training and nutrition), `/api/export.csv` (one row per done set) and
+  `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
   (heaviest set if any kg was noted, else most reps, else sets).
 - An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
@@ -31,9 +32,10 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 
 ## Screens
 
-A bottom bar (one-handed, respects the phone's safe areas): **Today** (kcal left, macros, week, weight, activities,
-link to the training), **Training** (the sets of the day, as described above), **History** (training + weight chart),
-**More** (Plan, Exercises, Profile & targets). The app is installable (PWA, see Code).
+A bottom bar (one-handed, respects the phone's safe areas): **Today** (kcal left, macros, week, weight, meals,
+activities, link to the training), **Training** (the sets of the day, as described above), **History** (training +
+weight chart), **More** (Plan, Exercises, Foods, Profile & targets with the meal names, Data). The app is installable
+(PWA, see Code).
 
 ## Body & energy
 
@@ -55,7 +57,7 @@ link to the training), **Training** (the sets of the day, as described above), *
     target. The resulting ratio is shown. Sugar and saturated fat limits are % of the target (4 and 9 kcal/g).
   - Weekly line: the sum of the 7 day targets (Mon–Sun, each with its own settings, weight and activities; days ahead
     use the last known weight) against what was eaten so far.
-  - Eaten comes from `eatenByDate` in `server/eaten.ts`, which returns zeros until the diary implements it.
+  - Eaten comes from `eatenByDate` in `server/eaten.ts`: the sums of the diary entries per date (see Diary).
   - The adaptive TDEE estimate is a pure function (`adaptiveTdee` in `server/energy.ts`): 21–28 days, ≥ 80 % of
     them marked complete, ≥ 14 days with a 7-day weight average; TDEE = mean intake of the complete days − slope of
     the least-squares line through the averages (kg/day) × 7,700. Not shown in the app yet.
@@ -139,13 +141,51 @@ How search works (`GET /api/foods/search?q=…&limit=20` → `{ yours, generic, 
   sugar, fat, saturatedFat, fibre, salt; null when unknown), `portions` (`{ name, amount }`, OFF serving and
   package), quantity, nutriscore, countries, popularity, and `kcalMismatch`: kcal more than 15 % (and 10 kcal) away
   from 4 × protein + 4 × carbs + 9 × fat (+ 2 × fibre + 7 × alcohol, as on EU labels).
-- `yours` is filled by a hook (`yours` in the options of `registerFoodRoutes`, see `server/foods/routes.ts`) for the
-  diary's own foods in `training.db`; a copy with `refId` hides that reference food from the other groups.
+- `yours` is filled by a hook (`yours` in the options of `registerFoodRoutes`, see `server/foods/routes.ts`) with your
+  foods from `training.db` (see Diary); a copy with `refId` hides that reference food from the other groups.
 
 Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` are looked up live),
 `GET /api/foods/barcode/:code` (your foods via the hook → `foods.db` → live OFF, else 404 with `liveError`),
 `GET /api/foods/search-other?q=` (`{ items, error }`, live, products not sold in Germany),
 `GET /api/foods/status` (import date, source versions, row counts).
+
+## Diary
+
+- A day has four meals, stored by key (`breakfast`, `lunch`, `dinner`, `snacks`); their names can be changed under
+  Profile & targets → Meals (`meal_names`, not part of the profile versions, so renaming changes no day).
+- **Your foods** (`foods`): own foods (from a label, per 100 g or ml, kcal needed, the rest optional = unknown), and
+  copies of reference foods. Logging a BLS/OFF food the first time copies it (name, brand, unit, nutrients, its OFF
+  serving and package as portions, its barcode); later logs use the copy. Editing a copy is your correction; imports
+  never touch it. Foods have portions ("1 Scheibe = 40 g") and barcodes (with or without leading zeros is the same
+  code; a barcode belongs to one food). A food that was logged is archived instead of deleted; archived foods are left
+  out of the search and the barcode lookup and can be restored.
+- **Entries** (`diary_entries`): date, meal, food (none for a quick add), name, amount in g/ml or a count of a portion,
+  and a snapshot of the nutrients of that amount. Changing the food later never changes a logged day; changing an
+  entry's amount scales its own snapshot. Unknown nutrients count as 0 in the totals.
+- Search group **Yours**: your foods whose name or brand contain all query words (folded like the food search), most
+  logged first, then most recently logged. The barcode lookup asks your foods before `foods.db`.
+- **Suggestions** before typing: favourites, and the foods logged in the last 30 days, those of that meal first (most
+  often, then most recent), then the others. A food you logged before starts with the amount of its last entry; a
+  product with its serving; else 100 g/ml.
+- Copy a meal (into the same or another meal) or a whole day from another date; the copies keep the snapshots.
+- **Day complete** (`day_status`) marks a day as fully logged (for the adaptive TDEE; `completeDates` in
+  `server/diary/diary.ts`).
+- Today: each meal with its entries (amount, kcal, protein), meal kcal and "+" (opens the add sheet), tap an entry to
+  change amount/portion/meal or delete it, "Copy from yesterday" on an empty meal, "Copy whole day from yesterday" on an
+  empty day, the "Day complete" switch. The numbers above reload after every change.
+- The add sheet (full screen): search (250 ms debounce) with Yours, Generic (BLS), Products in Germany, and a collapsed
+  "Other countries" list that asks the live OFF search only when opened; then the amount (g/ml or a portion, live kcal
+  and macros, meal preselected, a warning when kcal don't fit the macros). Also Quick add (name + kcal, macros optional)
+  and Create food. The common path: + on a meal → 3 letters → tap the food → Add.
+- More → Foods: your foods and copies (Active / Archived), search, edit nutrients, portions, barcodes, favourite;
+  archive, restore, delete (only never logged ones).
+
+API: `GET /api/days/:date/diary` (meals with entries and totals, day totals, complete), `POST /api/days/:date/diary`
+(`{ meal, foodId | refId, amount | portionName + portionCount }` or `{ meal, quick: { name, nutrients } }`),
+`PUT/DELETE /api/diary/:id`, `POST /api/days/:date/diary/copy` (`{ from, meal?, toMeal? }`),
+`GET/PUT /api/days/:date/status`, `GET /api/diary/suggestions?meal=&date=`, `GET/PUT /api/meals`,
+`GET/POST /api/your-foods` (`?q=`, `?archived=1`), `GET/PUT/DELETE /api/your-foods/:id` (PUT takes only the fields to
+change; DELETE answers `{ archived: true }` for a logged food), `GET /api/export-diary.csv`.
 
 ## Code
 
@@ -157,10 +197,16 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
     `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF. `eaten.ts`: the diary hook.
     `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows.
+  - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`),
+    `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, totals for `eatenByDate`, diary CSV).
+    `csv.ts`: CSV quoting for both exports.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
   `ActivitiesCard`), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
   Training screen (log sets, details, note, week totals),
   `PlanPage`, `ExercisesPage` (exercises, muscle groups and which belongs to which), `HistoryPage` (+ `LineChart`).
+  `DiaryMeals` (meals on Today, entry edit sheet), `AddFoodSheet` (the add sheet; `toolbar` prop for a scanner, see the
+  comment there), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
+  `FoodsPage`, `DataPage`, `MealNamesCard`.
   `sets.ts` reads planned sets like "5–6" and holds the weekly zone. Set changes on the Today page are sent one
   after another (a queue), so quick taps arrive in order; a failed save shows an error and reloads the day.
 - `client/components/ui/` — shadcn/ui components (style radix-nova, see `components.json`), copied into the project
@@ -174,8 +220,9 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
   (readers for the BLS download), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
   `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of both sources).
 - Tests: `server/*.test.ts` (API and energy math), `server/foods/foods.test.ts` (food import and endpoints,
-  live OFF faked) and `client/*.test.tsx` (pages, against the real API with an
-  in-memory database, see `client/test-api.ts`).
+  live OFF faked), `server/diary/diary.test.ts` and `client/*.test.tsx` (pages, against the real API with an
+  in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
+  `client/test-foods.ts` builds a `foods.db` from the fixtures).
 
 ## Develop
 
