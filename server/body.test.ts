@@ -1,0 +1,173 @@
+import request from 'supertest'
+import { createApp } from './app.ts'
+import { openDatabase } from './db.ts'
+
+function newApp() {
+  return createApp(openDatabase(':memory:'))
+}
+
+const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
+
+describe('profile', () => {
+  test('is null until it is filled in', async () => {
+    await request(newApp()).get('/api/profile').expect(200, 'null')
+  })
+
+  test('takes the defaults for settings that are left out', async () => {
+    const app = newApp()
+    const saved = await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-01', ...person })
+      .expect(200)
+    expect(saved.body).toEqual({
+      validFrom: '2026-11-01',
+      ...person,
+      pal: 1.4,
+      goal: 'cut',
+      goalMode: 'rate',
+      ratePct: 0.5,
+      fixedKcal: 500,
+      macroMode: 'perKg',
+      proteinPerKg: 2,
+      fatPerKg: 0.8,
+      proteinPct: 30,
+      carbsPct: 40,
+      fatPct: 30,
+      activityShare: 0.5,
+      fibreMinG: 30,
+      saltMaxG: 6,
+      sugarMaxPct: 10,
+      saturatedFatMaxPct: 10,
+      tdeeMode: 'formula',
+      adaptiveBaseKcal: null,
+    })
+    expect((await request(app).get('/api/profile')).body).toEqual(saved.body)
+    expect((await request(app).get('/api/profile/defaults')).body).toMatchObject({ pal: 1.4, proteinPerKg: 2 })
+  })
+
+  test('keeps a version per start date, so a past day keeps its settings', async () => {
+    const app = newApp()
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ratePct: 0.5 })
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-10', ...person, ratePct: 0.75 })
+
+    expect((await request(app).get('/api/profile?date=2026-11-09')).body.ratePct).toBe(0.5)
+    expect((await request(app).get('/api/profile?date=2026-11-10')).body.ratePct).toBe(0.75)
+    expect((await request(app).get('/api/profile')).body.ratePct).toBe(0.75)
+    // Days before the first version use the first one.
+    expect((await request(app).get('/api/profile?date=2026-10-01')).body.ratePct).toBe(0.5)
+    expect((await request(app).get('/api/profile/versions')).body.map((p: { validFrom: string }) => p.validFrom)).toEqual([
+      '2026-11-01',
+      '2026-11-10',
+    ])
+  })
+
+  test('saving again on the same start date replaces that version', async () => {
+    const app = newApp()
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person })
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, pal: 1.6 })
+    const versions = (await request(app).get('/api/profile/versions')).body
+    expect(versions).toHaveLength(1)
+    expect(versions[0].pal).toBe(1.6)
+  })
+
+  test('refuses invalid settings', async () => {
+    const app = newApp()
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, heightCm: 'tall' }).expect(400)
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, sex: 'other' }).expect(400)
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, proteinPct: 50 }).expect(400) // not 100 %
+    await request(app).put('/api/profile').send({ validFrom: 'today', ...person }).expect(400)
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-01' }).expect(400)
+    await request(app).get('/api/profile').expect(200, 'null')
+  })
+})
+
+describe('weights', () => {
+  test('one weigh-in per date: entering again replaces it, and it can be deleted', async () => {
+    const app = newApp()
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80.4 }).expect(200, { date: '2026-11-10', kg: 80.4 })
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80.1 })
+    await request(app).put('/api/weights/2026-11-11').send({ kg: 79.9 })
+    expect((await request(app).get('/api/weights?from=2026-11-10&to=2026-11-11')).body.weighIns).toEqual([
+      { date: '2026-11-10', kg: 80.1 },
+      { date: '2026-11-11', kg: 79.9 },
+    ])
+
+    await request(app).delete('/api/weights/2026-11-10').expect(204)
+    expect((await request(app).get('/api/weights?from=2026-11-10&to=2026-11-11')).body.weighIns).toEqual([
+      { date: '2026-11-11', kg: 79.9 },
+    ])
+  })
+
+  test('refuses a weight that is not a number', async () => {
+    const app = newApp()
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 'heavy' }).expect(400)
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 5 }).expect(400)
+  })
+
+  test('lists the 7-day average for each date that has weigh-ins in its window', async () => {
+    const app = newApp()
+    await request(app).put('/api/weights/2026-11-01').send({ kg: 81 })
+    await request(app).put('/api/weights/2026-11-03').send({ kg: 80 })
+    const { body } = await request(app).get('/api/weights?from=2026-11-02&to=2026-11-09').expect(200)
+    expect(body.weighIns).toEqual([{ date: '2026-11-03', kg: 80 }])
+    expect(body.averages).toEqual([
+      { date: '2026-11-02', kg: 81 },
+      { date: '2026-11-03', kg: 80.5 },
+      { date: '2026-11-04', kg: 80.5 },
+      { date: '2026-11-05', kg: 80.5 },
+      { date: '2026-11-06', kg: 80.5 },
+      { date: '2026-11-07', kg: 80.5 },
+      { date: '2026-11-08', kg: 80 }, // 1 Nov left the window
+      { date: '2026-11-09', kg: 80 },
+    ])
+  })
+})
+
+describe('current weight', () => {
+  test('is null before the first weigh-in', async () => {
+    await request(newApp()).get('/api/weight/2026-11-10').expect(200, 'null')
+  })
+
+  test('is the mean of the weigh-ins of the date and the 6 days before', async () => {
+    const app = newApp()
+    for (const [date, kg] of [['2026-11-03', 90], ['2026-11-04', 81], ['2026-11-07', 80], ['2026-11-10', 79]] as const)
+      await request(app).put(`/api/weights/${date}`).send({ kg })
+    const { body } = await request(app).get('/api/weight/2026-11-10').expect(200)
+    expect(body).toEqual({
+      kg: 80, // 3 Nov is outside the window
+      asOf: '2026-11-10',
+      count: 3,
+      fewDataPoints: false,
+      weighIn: 79,
+      changeKg: -10, // against the window 28 Oct–3 Nov
+      changePct: expect.closeTo(-11.11),
+    })
+  })
+
+  test('marks fewer than 3 weigh-ins as few data points', async () => {
+    const app = newApp()
+    await request(app).put('/api/weights/2026-11-08').send({ kg: 80 })
+    await request(app).put('/api/weights/2026-11-09').send({ kg: 81 })
+    const { body } = await request(app).get('/api/weight/2026-11-10')
+    expect(body).toMatchObject({ kg: 80.5, count: 2, fewDataPoints: true, weighIn: null, changeKg: null, changePct: null })
+  })
+
+  test('falls back to the last known 7-day average and says from when', async () => {
+    const app = newApp()
+    await request(app).put('/api/weights/2026-10-20').send({ kg: 82 })
+    await request(app).put('/api/weights/2026-10-22').send({ kg: 81 })
+    const { body } = await request(app).get('/api/weight/2026-11-10')
+    expect(body).toMatchObject({ kg: 81.5, asOf: '2026-10-22', count: 2, fewDataPoints: true, weighIn: null })
+  })
+
+  test('compares with the 7-day average a week earlier', async () => {
+    const app = newApp()
+    for (let day = 1; day <= 14; day++)
+      await request(app)
+        .put(`/api/weights/2026-11-${String(day).padStart(2, '0')}`)
+        .send({ kg: day <= 7 ? 80 : 79.6 })
+    const { body } = await request(app).get('/api/weight/2026-11-14')
+    expect(body.changeKg).toBeCloseTo(-0.4)
+    expect(body.changePct).toBeCloseTo(-0.5)
+  })
+})
