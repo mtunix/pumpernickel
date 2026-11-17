@@ -136,6 +136,8 @@ describe('recipes', () => {
 })
 
 describe('combos', () => {
+  afterEach(() => vi.useRealTimers())
+
   test('are made from foods or a logged meal, found by name and logged as one entry per item', async () => {
     const app = newApp()
     await request(app).post('/api/your-foods').send(oats)
@@ -187,15 +189,21 @@ describe('combos', () => {
     )
   })
 
-  test('suggestions: favourites, then logged in the last 30 days; changed, archived and deleted', async () => {
+  test('suggestions: favourites, then logged in the last 30 days, then new ones; changed, archived and deleted', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-25T08:00:00Z')) // the combos are made on 25 October
     const app = newApp()
     await request(app).post('/api/your-foods').send(oats)
     for (const name of ['A', 'B', 'C']) await request(app).post('/api/combos').send({ name, items: [{ foodId: 1, amount: 50 }] })
     await request(app).post('/api/days/2026-11-01/diary/combo').send({ comboId: 1, meal: 'lunch' })
-    await request(app).post('/api/days/2026-09-01/diary/combo').send({ comboId: 2, meal: 'lunch' }) // too long ago
+    await request(app).post('/api/days/2026-09-01/diary/combo').send({ comboId: 2, meal: 'lunch' }) // long ago
     await request(app).put('/api/combos/3').send({ favourite: true }).expect(200)
+    vi.useRealTimers()
+    // C is a favourite, A was logged on 1 November, B is new (made in the 30 days, not logged in them)
     const suggested = await request(app).get('/api/combos/suggestions?meal=breakfast&date=2026-11-10').expect(200)
-    expect(suggested.body.map((c: { name: string }) => c.name)).toEqual(['C', 'A'])
+    expect(suggested.body.map((c: { name: string }) => c.name)).toEqual(['C', 'A', 'B'])
+    const later = await request(app).get('/api/combos/suggestions?meal=breakfast&date=2026-12-20').expect(200)
+    expect(later.body.map((c: { name: string }) => c.name)).toEqual(['C'])
 
     const renamed = await request(app).put('/api/combos/1').send({ name: 'A2', items: [{ foodId: 1, amount: 70 }] }).expect(200)
     expect(renamed.body).toMatchObject({ name: 'A2', items: [{ amount: 70 }], totals: { kcal: 259 } })
