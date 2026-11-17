@@ -45,6 +45,9 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   (or the first one for days before it), so changing the goal never rewrites the past. Until a profile exists, Today
   asks for it instead of showing numbers. Defaults: PAL 1.4, lose 0.5 % body weight per week, protein 2.0 g/kg,
   fat 0.8 g/kg, 50 % of activity kcal added, fibre ≥ 30 g, salt ≤ 6 g, sugar and saturated fat ≤ 10 % of kcal each.
+  Under the pace the profile page shows what it means for today's 7-day average weight (`paceHint` in
+  `client/ProfilePage.tsx`, same math as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
+  a month; "500 kcal" → kg and % a week. Without a weigh-in it asks for one.
 - **Weight**: one weigh-in per date (again replaces it, can be deleted). The current weight on a date is the mean of
   the weigh-ins of that date and the 6 days before; under 3 weigh-ins it is marked "few data points"; with none in
   that week the last known 7-day average is used and its date shown. "Per week" compares with the 7-day average 7 days

@@ -8,7 +8,8 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { AdaptiveTdeeCard } from './AdaptiveTdeeCard.tsx'
 import { api } from './api.ts'
 import { formatShortDay } from './dates.ts'
-import type { Profile, ProfileSettings } from './nutrition-types.ts'
+import { kcalPerKg } from '../server/energy.ts'
+import type { Profile, ProfileSettings, WeightInfo } from './nutrition-types.ts'
 
 // The form keeps every value as typed text; numbers are converted when saving.
 type Form = Record<keyof ProfileSettings, string> & { validFrom: string }
@@ -38,6 +39,27 @@ function fromForm(form: Form) {
   return profile
 }
 
+const kgText = (kg: number) => `${kg.toFixed(2).replace(/\.?0+$/, '')} kg`
+
+/**
+ * What the pace means for this body weight (the 7-day average), with the same math as the day target
+ * (dailyDeficit in server/energy.ts): "0.5 %" → kg a week and kcal a day, "500 kcal" → % and kg a week.
+ */
+export function paceHint(goal: string, goalMode: string, value: string, weight: WeightInfo | null) {
+  const amount = Number(value.replace(',', '.'))
+  if (goal === 'maintain' || !(amount > 0)) return undefined
+  if (!weight) return 'Add a weigh-in to see this in kg and kcal.'
+  const perWeekKg = goalMode === 'kcal' ? (amount * 7) / kcalPerKg : (amount / 100) * weight.kg
+  const kcalPerDay = goalMode === 'kcal' ? amount : (perWeekKg * kcalPerKg) / 7
+  const verb = goal === 'cut' ? 'lose' : 'gain'
+  const sign = goal === 'cut' ? 'below' : 'above'
+  const first =
+    goalMode === 'kcal'
+      ? `= ${verb} ${kgText(perWeekKg)} a week (${((perWeekKg / weight.kg) * 100).toFixed(2)} % of ${kgText(weight.kg)})`
+      : `= ${verb} ${kgText(perWeekKg)} a week, about ${Math.round(kcalPerDay)} kcal a day ${sign} your base`
+  return `${first}; ${kgText(perWeekKg * (30 / 7))} a month. Based on ${kgText(weight.kg)} (7-day average).`
+}
+
 /** Body, goal, macros, nutrient targets and daily base. Saving starts a new version from the "applies from" date. */
 export function ProfilePage({ today }: { today: string }) {
   const [form, setForm] = useState<Form>()
@@ -45,6 +67,7 @@ export function ProfilePage({ today }: { today: string }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [version, setVersion] = useState(0) // reloads the form after the adaptive card saved a version
+  const [weight, setWeight] = useState<WeightInfo | null>(null) // for the pace hint
 
   useEffect(() => {
     Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(
@@ -55,6 +78,10 @@ export function ProfilePage({ today }: { today: string }) {
       },
     )
   }, [today, version])
+
+  useEffect(() => {
+    api.get<WeightInfo | null>(`/api/weight/${today}`).then(setWeight, () => setWeight(null))
+  }, [today])
 
   if (!form) return null
 
@@ -128,11 +155,14 @@ export function ProfilePage({ today }: { today: string }) {
                 </NativeSelect>
               </Field>
               {form.goalMode === 'rate' ? (
-                <Field label="% body weight per week" hint={form.goal === 'cut' ? 'e.g. 0.5 = lose 0.5 % a week' : undefined}>
+                <Field label="% body weight per week" hint={paceHint(form.goal, 'rate', form.ratePct, weight)}>
                   <NumberInput value={form.ratePct} onChange={set('ratePct')} />
                 </Field>
               ) : (
-                <Field label={form.goal === 'cut' ? 'Deficit (kcal/day)' : 'Surplus (kcal/day)'}>
+                <Field
+                  label={form.goal === 'cut' ? 'Deficit (kcal/day)' : 'Surplus (kcal/day)'}
+                  hint={paceHint(form.goal, 'kcal', form.fixedKcal, weight)}
+                >
                   <NumberInput value={form.fixedKcal} onChange={set('fixedKcal')} />
                 </Field>
               )}
