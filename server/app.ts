@@ -1,6 +1,7 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { addDays, weekdayOf, weekOf } from './dates.ts'
+import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 
 /** Lower end of planned sets like "5–6"; mirrors setRange in client/sets.ts. */
 function minSets(sets: string) {
@@ -11,7 +12,7 @@ function csvField(value: string) {
   return /[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
 }
 
-export function createApp(db: DatabaseSync) {
+export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   const app = express()
   app.use(express.json())
 
@@ -332,6 +333,8 @@ export function createApp(db: DatabaseSync) {
       .type('text/csv')
       .send(lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n')
   })
+
+  registerFoodRoutes(app, foods)
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {
