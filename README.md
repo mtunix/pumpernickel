@@ -202,8 +202,10 @@ How search works (`GET /api/foods/search?q=…&limit=20` → `{ yours, generic, 
   way, so "Müsli", "muesli" and "musli" all find "Müsli", and "haferflocken" finds "Hafer Flocken".
 - Words of 3+ letters are looked up in an FTS5 trigram index (finds parts of words: "brot" → "Vollkornbrötchen");
   shorter words must start a word. All words must match.
-- Order: per word a whole-word match beats the start of a word, which beats a part inside a word; a name that
-  starts with the first word goes first. Ties: OFF by scans, then shorter names ("Apfel roh" before
+- Order: per word a whole-word match beats the start of a word, which beats a part inside a word, and a word found
+  only in parentheses counts less ("Kräuterquark (aus Magerquark)" after "Speisequark …, Magerquark" for "magerquark");
+  a name whose first word is the first query word goes first ("Milch fettarm"), then one that starts with it
+  ("Milchreis", "Joghurt-Dip"). Ties: OFF by scans, then shorter names ("Apfel roh" before
   "Apfel getrocknet"). Queries under 2 letters return nothing.
 - Every item has the same shape (see `FoodItem` in `server/foods/item.ts`): `id` (`bls:<code>` / `off:<barcode>`),
   `source` (`bls`, `off`, `off-live`), name, brand, barcodes, unit, `nutrients` per 100 (kcal, protein, carbs,
