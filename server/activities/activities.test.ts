@@ -196,7 +196,7 @@ describe('from training', () => {
     const app = createApp(openDatabase(path))
     const expected = [
       { exerciseId: 1, activityCode: '02054', minutesPerSet: 3 },
-      { exerciseId: 2, activityCode: '15534', minutesPerSet: 90 },
+      { exerciseId: 2, activityCode: '15537', minutesPerSet: 90 },
       { exerciseId: 3, activityCode: '02024', minutesPerSet: 10 },
       { exerciseId: 4, activityCode: '02022', minutesPerSet: 3.5 },
       { exerciseId: 5, activityCode: '02024', minutesPerSet: 2 },

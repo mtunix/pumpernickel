@@ -48,8 +48,8 @@ export const curatedCodes = [
   '02048', // elliptical trainer
   '02068', // rope skipping
   // Climbing (the Compendium has no hangboard entry; hangs use the calisthenics codes above)
-  '15534', // bouldering
-  '15537', // rock climbing, low-to-moderate difficulty
+  '15534', // bouldering (free boulder)
+  '15537', // rock climbing, low-to-moderate difficulty (default for Bouldering)
   '15535', // rock climbing, high difficulty
   '15533', // rock or mountain climbing
   // Yoga and stretching

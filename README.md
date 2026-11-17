@@ -70,7 +70,7 @@ link to the training), **Training** (the sets of the day, as described above), *
 - **From training**: each exercise has an activity type and minutes per set incl. rest (Exercises page; "Not counted"
   is possible). New exercises: resistance training (02054, 3.5 MET), 3 min/set. When the columns were added to the
   existing database, these were set once: strength exercises 02054 at 3 min, exercises measured in seconds 02024
-  (calisthenics, light) at 2 min, Bouldering 15534 (free boulder, 8.8 MET) at 90 min (1 set = a session), Light hangs
+  (calisthenics, light) at 2 min, Bouldering 15537 (rock climbing, low-to-moderate, 5.8 MET; a session is mostly rest, "free boulder" 15534 at 8.8 MET would overcount) at 90 min (1 set = a session), Light hangs
   02024 at 10 min, Max hangs 02022 (calisthenics, moderate) at 3.5 min. Per date the done sets give per activity type
   minutes = Σ sets × minutes per set, and kcal with the current weight, computed live. Not done and skipped exercises
   count nothing. The minutes can be overridden for a date (kept when sets change) and reset.

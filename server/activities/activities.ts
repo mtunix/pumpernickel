@@ -55,7 +55,7 @@ export function setExerciseActivityDefaults(db: DatabaseSync) {
   db.exec(`
     UPDATE exercises SET activity_code = '02054', minutes_per_set = 3; -- resistance training, multiple exercises
     UPDATE exercises SET activity_code = '02024', minutes_per_set = 2 WHERE measure = 'seconds'; -- holds: calisthenics, light
-    UPDATE exercises SET activity_code = '15534', minutes_per_set = 90 WHERE lower(name) LIKE '%boulder%'; -- 1 set = session
+    UPDATE exercises SET activity_code = '15537', minutes_per_set = 90 WHERE lower(name) LIKE '%boulder%'; -- 1 set = session
     UPDATE exercises SET activity_code = '02024', minutes_per_set = 10 WHERE lower(name) = 'light hangs';
     UPDATE exercises SET activity_code = '02022', minutes_per_set = 3.5 WHERE lower(name) = 'max hangs'; -- calisthenics, moderate
   `)
