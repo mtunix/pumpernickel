@@ -109,7 +109,8 @@ const rows: { key: keyof NonNullable<WeekSummary['eaten']>; label: string; unit:
 
 /** Averages of one week (picked with the arrows) per logged day against the targets of those days. */
 function WeekAverages({ weeks }: { weeks: History['weeks'] }) {
-  const lastLogged = weeks.findLastIndex((w) => w.loggedDays > 0)
+  // By default the last finished week with something logged (the running one is only partly over).
+  const lastLogged = weeks.findLastIndex((w, i) => w.loggedDays > 0 && i < weeks.length - 1)
   const [picked, setPicked] = useState<string>() // the week's Monday, so it stays picked when the range changes
   const pickedIndex = weeks.findIndex((w) => w.start === picked)
   const index = pickedIndex >= 0 ? pickedIndex : lastLogged < 0 ? weeks.length - 1 : lastLogged

@@ -86,7 +86,7 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
             )}
             {goal && (
               <span className="block text-muted-foreground">
-                Goal: {goal.goal === 'maintain' ? 'keep it' : `${signed(goal.kgPerWeek, 2)} kg (${signed(goal.pctPerWeek, 1)} %)`}
+                Goal: {goal.goal === 'maintain' ? 'keep it' : `${signed(goal.kgPerWeek, 2)} kg (${signed(goal.pctPerWeek, 2)} %)`}
               </span>
             )}
           </dd>

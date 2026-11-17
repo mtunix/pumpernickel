@@ -111,7 +111,7 @@ const signed = (value: number, digits = 0) => `${value > 0 ? '+' : value < 0 ? '
 export function phaseLabel(phase: Pick<DietPhase, 'goal' | 'goalMode' | 'ratePct' | 'fixedKcal'>) {
   if (phase.goal === 'maintain') return 'Maintain'
   const sign = phase.goal === 'cut' ? -1 : 1
-  const pace = phase.goalMode === 'rate' ? `${signed(sign * phase.ratePct, 1)} % / week` : `${signed(sign * phase.fixedKcal)} kcal / day`
+  const pace = phase.goalMode === 'rate' ? `${signed(sign * phase.ratePct, 2).replace(/\.?0+$/, '')} % / week` : `${signed(sign * phase.fixedKcal)} kcal / day`
   return `${phase.goal === 'cut' ? 'Cut' : 'Gain'} ${pace}`
 }
 

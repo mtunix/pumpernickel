@@ -13,7 +13,7 @@ test('shows a dry run of an ONT export, then imports it', async () => {
   await userEvent.upload(screen.getByLabelText('Export file (.zip)'), exportFile())
   const summary = await screen.findByRole('region', { name: 'Import summary' })
   expect(summary).toHaveTextContent('JSON export, 5 Oct – 7 Oct (ONT days start at 04:00)')
-  expect(summary).toHaveTextContent('Diary: 9 new entries on 3 days. 2 new foods from your custom foods and recipes; 1 quick adds')
+  expect(summary).toHaveTextContent('Diary: 9 new entries on 3 days. 2 new foods from your custom foods and recipes; 1 quick add')
   expect(summary).toHaveTextContent('Weights: 3 new weigh-ins.')
   expect(summary).toHaveTextContent('rowing machine (02080 → 02070)')
   expect(summary).toHaveTextContent('Daily goal on 7 Oct: 2,310 kcal, protein 150 g')

@@ -124,7 +124,7 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
         <li>
           <span className="font-medium">Diary:</span> {plural(diary.new, 'new entry', 'new entries')} on {plural(diary.days, 'day')}
           {diary.alreadyImported > 0 && `, ${diary.alreadyImported} imported before`}. {plural(diary.newFoods, 'new food')} from your
-          custom foods and recipes; {diary.quickAdds} quick adds; other products are kept as entries with their nutrients.
+          custom foods and recipes; {plural(diary.quickAdds, 'quick add')}; other products are kept as entries with their nutrients.
           <Conflict
             dates={diary.conflictDates}
             what="Your own entries"
@@ -162,8 +162,8 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
           />
         </li>
       </ul>
-      <label className="flex items-center gap-3">
-        <Switch checked={options.markComplete} onCheckedChange={(checked) => set({ markComplete: checked })} />
+      <label className="flex items-start gap-3">
+        <Switch className="mt-0.5" checked={options.markComplete} onCheckedChange={(checked) => set({ markComplete: checked })} />
         <span>
           Mark imported days complete
           <span className="block text-xs text-muted-foreground">Only if you logged everything in ONT: the adaptive TDEE uses complete days.</span>
