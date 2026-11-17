@@ -17,7 +17,8 @@ export function startTestApi(foods: FoodOptions = {}) {
   const app = createApp(openDatabase(':memory:'), { fetch: offline, ...foods })
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = (init.method ?? 'GET').toLowerCase() as 'get' | 'post' | 'put' | 'delete'
-    const response = await request(app)[method](url).set('Content-Type', 'application/json').send(init.body as string)
+    const headers = { 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) }
+    const response = await request(app)[method](url).set(headers).send(init.body as string)
     return new Response(response.status === 204 ? null : response.text, { status: response.status })
   })
   return request(app)

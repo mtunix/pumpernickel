@@ -1,0 +1,98 @@
+// Service worker (plain JS, not bundled): the app works offline with the data last seen.
+// sw-plugin.ts fills in the version and the file lists at build time and writes it to dist/sw.js.
+// - The app shell (HTML, JS, CSS, fonts, icons, manifest) is cached on install, one cache per version.
+// - The barcode reader's chunk and wasm (~1 MB) are cached the first time they are used and kept while still current.
+// - GET /api/* goes to the network first; without one, the last answer is served, marked X-Served-From: cache.
+//   Writes are never touched here: the page queues them (client/offline/queue.ts).
+// - A new version waits until the page tells it to take over (a "Reload" button, or right away on the next launch).
+
+const VERSION = '__VERSION__'
+const PRECACHE = __PRECACHE__
+const LAZY = __LAZY__
+
+const SHELL = `shell-${VERSION}`
+const ASSETS = 'assets'
+const API = 'api'
+const apiTimeout = 6000 // a bad connection falls back to the saved answer after this long
+const apiEntries = 400 // at most this many saved API answers (oldest go first)
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' })))))
+})
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      for (const name of await caches.keys()) if (name.startsWith('shell-') && name !== SHELL) await caches.delete(name)
+      const assets = await caches.open(ASSETS)
+      for (const request of await assets.keys()) if (!LAZY.includes(new URL(request.url).pathname)) await assets.delete(request)
+      await self.clients.claim()
+    })(),
+  )
+})
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'skipWaiting') self.skipWaiting()
+})
+
+/** API answers worth keeping for offline: not downloads, not searches (the page searches its saved foods). */
+function savable(url) {
+  return !url.pathname.startsWith('/api/export') && !url.pathname.startsWith('/api/foods/') && !url.searchParams.has('q') && url.pathname !== '/api/health'
+}
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  if (request.method !== 'GET') return
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin) return
+  if (url.pathname.startsWith('/api/')) {
+    if (savable(url)) event.respondWith(networkFirst(request))
+    return
+  }
+  if (request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')) event.respondWith(fromShell('/index.html', request))
+  else if (PRECACHE.includes(url.pathname)) event.respondWith(fromShell(url.pathname, request))
+  else if (LAZY.includes(url.pathname)) event.respondWith(cacheFirst(request))
+})
+
+async function fromShell(path, request) {
+  return (await caches.match(path, { cacheName: SHELL })) ?? fetch(request)
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(ASSETS)
+  const cached = await cache.match(request)
+  if (cached) return cached
+  const response = await fetch(request)
+  if (response.ok) await cache.put(request, response.clone())
+  return response
+}
+
+/** The saved answer, marked so the page can say it shows saved data. */
+async function saved(request) {
+  const cached = await (await caches.open(API)).match(request)
+  if (!cached) return undefined
+  const headers = new Headers(cached.headers)
+  headers.set('X-Served-From', 'cache')
+  return new Response(cached.body, { status: cached.status, statusText: cached.statusText, headers })
+}
+
+async function networkFirst(request) {
+  const network = fetch(request).then(async (response) => {
+    if (response.ok) {
+      const cache = await caches.open(API)
+      await cache.put(request, response.clone())
+      const keys = await cache.keys()
+      for (const old of keys.slice(0, Math.max(0, keys.length - apiEntries))) await cache.delete(old)
+    }
+    return response
+  })
+  network.catch(() => {}) // handled below; no "unhandled rejection" when the saved copy answered first
+  // Slow network: answer from the saved copy after apiTimeout, if there is one (the network answer still updates it).
+  const slow = new Promise((resolve) => setTimeout(resolve, apiTimeout)).then(() => saved(request))
+  try {
+    const first = await Promise.race([network, slow])
+    return first ?? (await network)
+  } catch {
+    return (await saved(request)) ?? Response.error()
+  }
+}

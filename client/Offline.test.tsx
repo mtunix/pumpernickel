@@ -1,0 +1,168 @@
+import { act, render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { flush, resetQueue } from './offline/queue.ts'
+import { resetLocalData } from './offline/local-data.ts'
+import { setStatus } from './offline/status.ts'
+import { SyncStatus } from './SyncStatus.tsx'
+import { startTestApi } from './test-api.ts'
+import { TodayOverview } from './TodayOverview.tsx'
+import { TodayPage } from './TodayPage.tsx'
+
+const noNetwork = (async () => {
+  throw new TypeError('Failed to fetch')
+}) as typeof fetch
+
+beforeEach(async () => {
+  await resetQueue()
+  resetLocalData()
+  setStatus({ online: true, stale: false })
+})
+
+/** Profile and 80 kg all week: target 2,010 kcal on 10 Nov (see TodayOverview.test.tsx). */
+async function seed() {
+  const server = startTestApi()
+  await server.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  for (let day = 3; day <= 9; day++) await server.put(`/api/weights/2026-11-0${day}`).send({ kg: 80 })
+  const online = globalThis.fetch
+  return { server, goOffline: () => vi.stubGlobal('fetch', noNetwork), goOnline: () => vi.stubGlobal('fetch', online) }
+}
+
+function renderToday() {
+  render(
+    <>
+      <SyncStatus />
+      <TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />
+    </>,
+  )
+}
+
+const kcalLeft = (kcal: string) => screen.findByText(kcal, { selector: 'p' })
+
+test('offline: a quick add shows at once (kcal left too), waits to sync, and is sent when the connection is back', async () => {
+  const { server, goOffline, goOnline } = await seed()
+  renderToday()
+  expect(await kcalLeft('2,010')).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Breakfast' })).toBeInTheDocument()
+
+  goOffline()
+  await userEvent.click(screen.getByRole('button', { name: 'Add to Breakfast' }))
+  const sheet = within(await screen.findByRole('dialog', { name: 'Add to Breakfast' }))
+  await userEvent.click(sheet.getByRole('button', { name: 'Quick add' }))
+  const form = within(await screen.findByRole('form', { name: 'Quick add' }))
+  await userEvent.type(form.getByRole('textbox', { name: 'Name' }), 'Riegel')
+  await userEvent.type(form.getByRole('textbox', { name: 'kcal' }), '250')
+  await userEvent.click(form.getByRole('button', { name: 'Add' }))
+
+  const breakfast = within(await screen.findByRole('region', { name: 'Breakfast' }))
+  expect(await breakfast.findByText('Riegel')).toBeInTheDocument()
+  expect(breakfast.getByLabelText('Waiting to sync')).toBeInTheDocument()
+  expect(await kcalLeft('1,760')).toBeInTheDocument()
+  expect(screen.getByText('Offline — showing saved data')).toBeInTheDocument()
+  expect(screen.getByText('1 change waiting to sync')).toBeInTheDocument()
+  expect((await server.get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(0)
+
+  goOnline()
+  await act(() => flush())
+  expect((await server.get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(250)
+  expect(screen.queryByText('1 change waiting to sync')).not.toBeInTheDocument()
+  expect(screen.queryByText('Offline — showing saved data')).not.toBeInTheDocument()
+  expect(await kcalLeft('1,760')).toBeInTheDocument()
+  await vi.waitFor(() => expect(breakfast.queryByLabelText('Waiting to sync')).not.toBeInTheDocument())
+})
+
+test('offline: weigh-in and an entry created offline can be changed, then all goes out in order', async () => {
+  const { server, goOffline, goOnline } = await seed()
+  renderToday()
+  expect(await kcalLeft('2,010')).toBeInTheDocument()
+  goOffline()
+
+  await userEvent.type(screen.getByRole('textbox', { name: 'Weigh-in (kg)' }), '79.5')
+  await userEvent.click(screen.getByRole('button', { name: 'Weigh in' }))
+  expect(await screen.findByRole('button', { name: 'Update' })).toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Weigh-in (kg)' })).toHaveValue('79.5')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Add to Snacks' }))
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Quick add' }))
+  const form = within(await screen.findByRole('form', { name: 'Quick add' }))
+  await userEvent.type(form.getByRole('textbox', { name: 'kcal' }), '100')
+  await userEvent.click(form.getByRole('button', { name: 'Add' }))
+  const snacks = within(await screen.findByRole('region', { name: 'Snacks' }))
+  await userEvent.click(await snacks.findByRole('button', { name: /Quick add/ }))
+  const edit = within(await screen.findByRole('form', { name: 'Quick add' }))
+  await userEvent.clear(edit.getByRole('textbox', { name: 'kcal' }))
+  await userEvent.type(edit.getByRole('textbox', { name: 'kcal' }), '150')
+  await userEvent.click(edit.getByRole('button', { name: 'Save' }))
+  expect(await snacks.findByText('150 kcal', { selector: 'span.text-foreground' })).toBeInTheDocument()
+  expect(await screen.findByText('3 changes waiting to sync')).toBeInTheDocument()
+
+  goOnline()
+  await act(() => flush())
+  expect((await server.get('/api/weight/2026-11-10')).body.weighIn).toBe(79.5)
+  expect((await server.get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(150)
+})
+
+test('offline search in the add sheet: your foods only, the rest needs a connection', async () => {
+  const { server, goOffline } = await seed()
+  await server.post('/api/your-foods').send({ name: 'Müsli Schoko', unit: 'g', nutrients: { kcal: 400 } })
+  renderToday()
+  await userEvent.click(await screen.findByRole('button', { name: 'Add to Breakfast' }))
+  const sheet = within(await screen.findByRole('dialog', { name: 'Add to Breakfast' }))
+  await userEvent.type(sheet.getByRole('searchbox', { name: 'Search foods' }), 'musli') // loads your foods (online)
+  expect(await sheet.findByRole('region', { name: 'Yours' })).toHaveTextContent('Müsli Schoko')
+
+  goOffline()
+  await userEvent.clear(sheet.getByRole('searchbox', { name: 'Search foods' }))
+  await userEvent.type(sheet.getByRole('searchbox', { name: 'Search foods' }), 'muesli')
+  expect(await sheet.findByText(/Offline: only your foods are searched/)).toBeInTheDocument()
+  expect(sheet.getByRole('region', { name: 'Yours' })).toHaveTextContent('Müsli Schoko')
+})
+
+test('a queued change the server refuses shows its error and can be discarded', async () => {
+  const { server, goOffline, goOnline } = await seed()
+  renderToday()
+  expect(await kcalLeft('2,010')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Add activity' }))
+  const found = within(await screen.findByRole('list', { name: 'Activities found' }))
+  await vi.waitFor(() => expect(found.getAllByRole('button').length).toBeGreaterThan(0))
+  goOffline()
+  await userEvent.click(found.getAllByRole('button')[0])
+  await userEvent.type(screen.getByRole('textbox', { name: 'Minutes' }), '30')
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+  expect(await screen.findByText('1 change waiting to sync')).toBeInTheDocument()
+
+  await server.delete('/api/weights/2026-11-09') // meanwhile: no weight on that day any more → the server refuses
+  for (let day = 3; day <= 8; day++) await server.delete(`/api/weights/2026-11-0${day}`)
+  goOnline()
+  await act(() => flush())
+  const alert = within(await screen.findByRole('alert'))
+  expect(alert.getByText(/Not saved: Add activity · 2026-11-10/)).toBeInTheDocument()
+  expect(alert.getByText('Enter your weight first: activity kcal depend on it.')).toBeInTheDocument()
+  await userEvent.click(alert.getByRole('button', { name: 'Discard change' }))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument()
+})
+
+test('training offline: set taps keep their order and are sent later', async () => {
+  const { server, goOffline, goOnline } = await seed()
+  await server.post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
+  await server.post('/api/plan').send({ weekday: 2, exerciseId: 1, sets: '3', reps: '10', notes: '', optional: false })
+  render(
+    <>
+      <SyncStatus />
+      <TodayPage today="2026-11-10" />
+    </>,
+  )
+  const card = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+  goOffline()
+  await userEvent.click(card.getByRole('button', { name: 'One set more' }))
+  await userEvent.click(card.getByRole('button', { name: 'One set more' }))
+  await userEvent.click(card.getByRole('button', { name: 'One set more' }))
+  expect(await screen.findByText('3 changes waiting to sync')).toBeInTheDocument()
+  expect(card.getByRole('img', { name: 'Done' })).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+  goOnline()
+  await act(() => flush())
+  expect((await server.get('/api/days/2026-11-10')).body.entries[0].setsDone).toBe(3)
+  expect(card.getByRole('img', { name: 'Done' })).toBeInTheDocument()
+})

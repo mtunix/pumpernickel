@@ -16,6 +16,7 @@ export function WeightCard(props: {
   weight: WeightInfo | null
   onSave: (kg: number) => Promise<boolean>
   onDelete: () => Promise<boolean>
+  children?: React.ReactNode // below the weigh-in (the waist entry)
 }) {
   const { weight } = props
   const weighIn = weight?.weighIn ?? null
@@ -43,6 +44,7 @@ export function WeightCard(props: {
         )}
         {/* key: a new date or a saved weigh-in starts the field afresh */}
         <WeighInForm key={`${props.date}-${weighIn}`} weighIn={weighIn} onSave={props.onSave} onDelete={props.onDelete} />
+        {props.children}
       </CardContent>
     </Card>
   )

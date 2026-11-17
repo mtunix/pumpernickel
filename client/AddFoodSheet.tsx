@@ -10,6 +10,8 @@ import { ComboStep, type ComboLog } from './ComboStep.tsx'
 import { isYourFood, type AmountChoice, type Combo, type DiaryEntry, type FoodInput, type FoodItem, type Meal, type MealKey, type Suggestions, type YourFood } from './diary-types.ts'
 import { FoodForm, type FoodDraft } from './FoodForm.tsx'
 import { FoodSearch, Hint } from './FoodSearch.tsx'
+import { refreshOfflineData } from './offline/local-data.ts'
+import { optimisticCombo, optimisticEntry, optimisticQuick } from './offline/optimistic.ts'
 
 /** What a toolbar (e.g. the barcode scanner) can do in the sheet. */
 export type AddSheetActions = {
@@ -62,6 +64,7 @@ export function AddFoodSheet(props: {
     setCombos(undefined)
     api.get<Suggestions>(`/api/diary/suggestions?meal=${props.meal}&date=${props.date}`).then(setSuggestions, () => {})
     api.get<Combo[]>(`/api/combos/suggestions?meal=${props.meal}&date=${props.date}`).then(setCombos, () => {})
+    void refreshOfflineData(api.get, { force: false }) // your foods and combos for searching offline
   }, [props.open, props.meal, props.date])
 
   const actions: AddSheetActions = {
@@ -75,9 +78,10 @@ export function AddFoodSheet(props: {
     setStep(next)
   }
 
-  async function add(body: object) {
+  // optimistic: the entry as it shows while it waits for a connection (offline/queue.ts)
+  async function add(body: object, optimistic: DiaryEntry) {
     try {
-      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, body)
+      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, body, { optimistic })
       props.onAdded([entry])
       props.onOpenChange(false)
     } catch (e) {
@@ -85,9 +89,11 @@ export function AddFoodSheet(props: {
     }
   }
 
-  async function addCombo(body: ComboLog) {
+  async function addCombo(combo: Combo, body: ComboLog) {
     try {
-      const { entries } = await api.post<{ entries: DiaryEntry[] }>(`/api/days/${props.date}/diary/combo`, body)
+      const { entries } = await api.post<{ entries: DiaryEntry[] }>(`/api/days/${props.date}/diary/combo`, body, {
+        optimistic: optimisticCombo(props.date, combo, body),
+      })
       props.onAdded(entries)
       props.onOpenChange(false)
     } catch (e) {
@@ -158,11 +164,11 @@ export function AddFoodSheet(props: {
               meals={props.meals}
               initial={{ meal: props.meal, ...defaultAmount({ portions: step.food.portions, last: isYourFood(step.food) ? step.food.last : null }) }}
               submitLabel="Add"
-              onSubmit={(choice) => add(logBody(step.food, choice))}
+              onSubmit={(choice) => add(logBody(step.food, choice), optimisticEntry(props.date, step.food, choice))}
             />
           )}
-          {step.name === 'combo' && <ComboStep key={step.combo.id} combo={step.combo} meals={props.meals} meal={props.meal} onSubmit={addCombo} />}
-          {step.name === 'quick' && <QuickAddForm meals={props.meals} meal={props.meal} onSubmit={add} />}
+          {step.name === 'combo' && <ComboStep key={step.combo.id} combo={step.combo} meals={props.meals} meal={props.meal} onSubmit={(body) => addCombo(step.combo, body)} />}
+          {step.name === 'quick' && <QuickAddForm meals={props.meals} meal={props.meal} onSubmit={(body) => add(body, optimisticQuick(props.date, body))} />}
           {step.name === 'create' && (
             <div className="flex flex-col gap-4">
               {step.note && <Hint>{step.note}</Hint>}
