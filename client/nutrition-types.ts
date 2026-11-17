@@ -22,6 +22,7 @@ export type ProfileSettings = {
   saturatedFatMaxPct: number
   tdeeMode: 'formula' | 'adaptive'
   adaptiveBaseKcal: number | null
+  goalWeightKg: number | null // optional, for the forecast only
 }
 
 export type Profile = ProfileSettings & { validFrom: string }
@@ -34,6 +35,16 @@ export type WeightInfo = {
   weighIn: number | null // the weigh-in on the asked date
   changeKg: number | null // vs the 7-day average a week earlier
   changePct: number | null
+}
+
+/** server/goal.ts: the goal weight and when it is reached at the weight trend and at the profile's pace. */
+export type GoalForecast = {
+  goalKg: number
+  currentKg: number // 7-day average
+  toGoKg: number // goal − current: negative while there is weight to lose
+  reached: boolean
+  trend: { kgPerWeek: number; date: string | null } | null // null with fewer than 14 days of 7-day averages in 28
+  plan: { kgPerWeek: number; date: string | null } // date null: the pace doesn't lead there (or too far away)
 }
 
 export type Weights = { weighIns: { date: string; kg: number }[]; averages: { date: string; kg: number }[] }
@@ -73,6 +84,7 @@ export type Energy =
       date: string
       profileValidFrom: string
       weight: WeightInfo
+      goalWeight: GoalForecast | null
       bmr: number
       tdeeSource: 'formula' | 'adaptive'
       pal: number

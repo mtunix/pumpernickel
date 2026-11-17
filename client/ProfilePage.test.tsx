@@ -26,7 +26,25 @@ test('fills in the profile with the defaults and saves it from today', async () 
     ratePct: 0.5,
     activityShare: 0.5,
     adaptiveBaseKcal: null,
+    goalWeightKg: null,
   })
+})
+
+test('the goal weight is optional', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  render(<ProfilePage today="2026-11-17" />)
+
+  const goal = await screen.findByRole('textbox', { name: 'Goal weight (kg)' })
+  expect(goal).toHaveValue('')
+  await userEvent.type(goal, '79,5')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
+  expect((await api.get('/api/profile')).body.goalWeightKg).toBe(79.5)
+
+  await userEvent.clear(goal)
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await vi.waitFor(async () => expect((await api.get('/api/profile')).body.goalWeightKg).toBeNull())
 })
 
 test('a change applies from the chosen date; earlier days keep the old settings', async () => {

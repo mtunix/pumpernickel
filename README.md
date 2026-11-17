@@ -52,6 +52,13 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   the weigh-ins of that date and the 6 days before; under 3 weigh-ins it is marked "few data points"; with none in
   that week the last known 7-day average is used and its date shown. "Per week" compares with the 7-day average 7 days
   earlier (kg and %). History charts the weigh-ins as dots and the 7-day average as a line (last 90 days).
+- **Goal weight** (optional, in the profile; it changes no target): Today shows it under the weight with the kg to go
+  and two arrival dates, also in the weekly check-in (as of Sunday) and as a dashed line on the weight chart.
+  - Trend: the least-squares slope of the daily 7-day averages over the last 28 days (needs 14 of them), straight on.
+  - Plan: the pace in the profile. A rate in % shrinks with the weight like the day target does, so it compounds
+    (weeks = ln(goal ÷ current) ÷ ln(1 − rate)); a fixed kcal deficit loses the same kg each week.
+  - No date when the pace leads away from the goal or would take over 5 years; "reached" once a cut is at or below
+    the goal (a gain at or above it). `server/goal.ts`, sent as `goalWeight` in `/api/energy/:date` and `/api/check-in/:date`.
 - **Waist** (optional, about weekly): one measurement per date (`waist`, 30–250 cm), entered on Today under the weigh-in
   ("Measure waist", collapsed); the line shows the last one and its date. History charts the last 180 days next to the
   weight (only once there is one). API: `GET /api/waist?from=&to=`, `GET /api/waist/:date` (`{ date, cm, last }`),
@@ -107,7 +114,7 @@ Profile & targets with the meal names and reminders, Data). The app is installab
     starts no phase). Shown as shaded bands with their name on the kcal chart and as a list.
 - **Weekly check-in** (Today, Mondays; × closes it for that Monday on this device, History → "Weekly check-in" opens it
   again): last week Mon–Sun — the 7-day weight on Sunday vs a week earlier (kg and %) against the goal pace (rate, or
-  fixed kcal ÷ 7,700 × 7), mean intake vs mean target per logged day, protein days, logged and complete days, and the
+  fixed kcal ÷ 7,700 × 7) and the goal weight forecast, mean intake vs mean target per logged day, protein days, logged and complete days, and the
   adaptive estimate with "Use this estimate" when it is more than 100 kcal away from the base in use.
 - API: `GET /api/nutrition-history?from&to` (days, weeks, phases; at most a year; 12 weeks take ~40 ms on a laptop),
   `GET /api/check-in/:date` (the week before the week of :date), `GET /api/adaptive-tdee/:date`,
@@ -371,7 +378,7 @@ to the topic (default `training`) in the ntfy app.
     `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF. `eaten.ts`: the diary hook.
     `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows. `adaptive.ts`: the adaptive estimate
     over the last 28 days and accepting it (`saveProfile` in `body.ts` stores a version). `nutrition-history.ts`: the
-    history range, diet phases and the weekly check-in.
+    history range, diet phases and the weekly check-in. `goal.ts`: the goal weight forecast.
   - `import-ont/`: `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity matching,
     `imported_items`), `routes.ts`, `fixture-zip.ts` and `fixtures/` (a made-up export in ONT's format).
   - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`),

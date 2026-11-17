@@ -1,7 +1,7 @@
 // Shapes of the history, adaptive TDEE, check-in and ONT import APIs (server/nutrition-history.ts, server/adaptive.ts,
 // server/import-ont/), and the texts derived from them.
 import { formatShortDay } from './dates.ts'
-import type { Nutrients } from './nutrition-types.ts'
+import type { GoalForecast, Nutrients } from './nutrition-types.ts'
 
 export type Estimate = {
   from: string | null
@@ -71,6 +71,7 @@ export type CheckIn = {
   week: WeekSummary
   weight: { kg: number; asOf: string; changeKg: number | null; changePct: number | null } | null
   goal: { goal: DietPhase['goal']; pctPerWeek: number; kgPerWeek: number } | null
+  goalWeight: GoalForecast | null // as of last Sunday
   adaptive: AdaptiveSummary
 }
 

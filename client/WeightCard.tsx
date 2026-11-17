@@ -5,15 +5,37 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { formatShortDay } from './dates.ts'
-import type { WeightInfo } from './nutrition-types.ts'
+import type { GoalForecast, WeightInfo } from './nutrition-types.ts'
 
 const kg1 = (kg: number) => kg.toFixed(1)
 const signed = (value: number, digits: number) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value).toFixed(digits)}`
+
+/** "3 Jan", with the year when it isn't the year of from. */
+function arrivalDay(date: string, from: string) {
+  return date.slice(0, 4) === from.slice(0, 4) ? formatShortDay(date) : `${formatShortDay(date)} ${date.slice(0, 4)}`
+}
+
+/** "−0.42 kg/week → around 3 Jan", or why there is no date. */
+function forecast(pace: { kgPerWeek: number; date: string | null }, from: string) {
+  const perWeek = `${signed(pace.kgPerWeek, 2)} kg/week`
+  if (pace.date) return `${perWeek} → around ${arrivalDay(pace.date, from)}`
+  return pace.kgPerWeek === 0 ? 'maintain' : `${perWeek}, not heading there`
+}
+
+/** The goal weight's distance and when it is reached at the trend and at the planned pace, as of date. */
+export function goalLines(goal: GoalForecast, date: string) {
+  if (goal.reached) return [`Goal ${kg1(goal.goalKg)} kg reached.`, 'Switch the goal to maintain in your profile when you want to stay there.']
+  return [
+    `Goal ${kg1(goal.goalKg)} kg: ${kg1(Math.abs(goal.toGoKg))} kg to go.`,
+    `Trend: ${goal.trend ? forecast(goal.trend, date) : 'needs 14 days of weigh-ins'}. Plan: ${forecast(goal.plan, date)}.`,
+  ]
+}
 
 /** Current (7-day) weight with the week's change, and the weigh-in of the shown date. */
 export function WeightCard(props: {
   date: string
   weight: WeightInfo | null
+  goal?: GoalForecast | null
   onSave: (kg: number) => Promise<boolean>
   onDelete: () => Promise<boolean>
   children?: React.ReactNode // below the weigh-in (the waist entry)
@@ -37,6 +59,15 @@ export function WeightCard(props: {
               <span className="w-full text-sm text-muted-foreground">
                 {signed(weight.changeKg, 1)} kg ({signed(weight.changePct, 1)} %) per week
               </span>
+            )}
+            {props.goal && (
+              <p aria-label="Goal weight" className="w-full text-sm">
+                {goalLines(props.goal, props.date).map((line, i) => (
+                  <span key={i} className={i === 0 ? 'block font-medium' : 'block text-muted-foreground'}>
+                    {line}
+                  </span>
+                ))}
+              </p>
             )}
           </div>
         ) : (

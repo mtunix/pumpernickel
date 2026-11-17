@@ -106,6 +106,7 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
         <WeightCard
           date={date}
           weight={shown.weight}
+          goal={shown.ready ? shown.goalWeight : null}
           onSave={(kg) => save(api.put(`/api/weights/${date}`, { kg }))}
           onDelete={() => save(api.delete(`/api/weights/${date}`))}
         >

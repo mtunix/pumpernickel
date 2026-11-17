@@ -5,19 +5,23 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { api } from './api.ts'
 import { addDays, formatWeekdayShort } from './dates.ts'
 import { LineChart } from './LineChart.tsx'
-import type { Weights } from './nutrition-types.ts'
+import type { Profile, Weights } from './nutrition-types.ts'
 
 const days = 90
 
 /** Weigh-ins of the last 90 days with their 7-day average, and the recent weigh-ins as a table (with delete). */
 export function WeightHistory({ today }: { today: string }) {
   const [weights, setWeights] = useState<Weights>()
+  const [goalKg, setGoalKg] = useState<number | null>(null)
 
   function load() {
     api.get<Weights>(`/api/weights?from=${addDays(today, -(days - 1))}&to=${today}`).then(setWeights)
   }
 
   useEffect(load, [today])
+  useEffect(() => {
+    api.get<Profile | null>('/api/profile').then((profile) => setGoalKg(profile?.goalWeightKg ?? null), () => setGoalKg(null))
+  }, [])
 
   async function remove(date: string) {
     await api.delete(`/api/weights/${date}`)
@@ -31,7 +35,9 @@ export function WeightHistory({ today }: { today: string }) {
     <Card>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">Weight</h2>
-        <CardDescription>Last {days} days. The line is the 7-day average the targets use.</CardDescription>
+        <CardDescription>
+          Last {days} days. The line is the 7-day average the targets use{goalKg !== null && ', the dashed line your goal weight'}.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {weights.weighIns.length === 0 ? (
@@ -45,6 +51,7 @@ export function WeightHistory({ today }: { today: string }) {
               line={weights.averages.map((a) => ({ date: a.date, value: round(a.kg) }))}
               legend={['Weigh-in', '7-day average']}
               fromZero={false}
+              reference={goalKg === null ? undefined : { value: goalKg, label: `Goal ${goalKg} kg` }}
             />
             <table aria-label="Weigh-ins" className="w-full text-sm">
               <thead className="text-left text-xs text-muted-foreground">

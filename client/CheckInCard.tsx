@@ -5,6 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader } from '@/co
 import { AdaptiveSuggestion } from './AdaptiveTdeeCard.tsx'
 import { api } from './api.ts'
 import { estimateReason, formatKcal, formatRange, signed, type CheckIn } from './history-types.ts'
+import { goalLines } from './WeightCard.tsx'
 
 const dismissedKey = 'check-in-dismissed' // the Monday whose check-in was closed (this device only)
 
@@ -56,7 +57,7 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
   }, [today])
 
   if (!checkIn) return null
-  const { week, weight, goal, adaptive } = checkIn
+  const { week, weight, goal, goalWeight, adaptive } = checkIn
   return (
     <Card role="region" aria-label="Weekly check-in">
       <CardHeader>
@@ -86,9 +87,15 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
             )}
             {goal && (
               <span className="block text-muted-foreground">
-                Goal: {goal.goal === 'maintain' ? 'keep it' : `${signed(goal.kgPerWeek, 2)} kg (${signed(goal.pctPerWeek, 2)} %)`}
+                Planned: {goal.goal === 'maintain' ? 'keep it' : `${signed(goal.kgPerWeek, 2)} kg (${signed(goal.pctPerWeek, 2)} %)`}
               </span>
             )}
+            {goalWeight &&
+              goalLines(goalWeight, week.end).map((line, i) => (
+                <span key={i} className="block text-muted-foreground">
+                  {line}
+                </span>
+              ))}
           </dd>
           <dt className="text-muted-foreground">Intake</dt>
           <dd>

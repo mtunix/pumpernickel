@@ -32,7 +32,7 @@ function fromForm(form: Form) {
   for (const [key, value] of Object.entries(form)) {
     if (key === 'validFrom') continue
     if ((textFields as readonly string[]).includes(key)) profile[key] = value
-    else if (key === 'adaptiveBaseKcal') profile[key] = value.trim() === '' ? null : Number(value.replace(',', '.'))
+    else if (key === 'adaptiveBaseKcal' || key === 'goalWeightKg') profile[key] = value.trim() === '' ? null : Number(value.replace(',', '.'))
     else profile[key] = Number(value.replace(',', '.'))
   }
   profile.activityShare = Number(profile.activityShare) / 100
@@ -145,6 +145,9 @@ export function ProfilePage({ today }: { today: string }) {
               <NativeSelectOption value="maintain">maintain</NativeSelectOption>
               <NativeSelectOption value="gain">gain weight</NativeSelectOption>
             </NativeSelect>
+          </Field>
+          <Field label="Goal weight (kg)" hint="Optional. Today shows when you get there.">
+            <NumberInput value={form.goalWeightKg ?? ''} onChange={set('goalWeightKg')} required={false} />
           </Field>
           {form.goal !== 'maintain' && (
             <>

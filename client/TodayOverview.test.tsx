@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { startTestApi } from './test-api.ts'
 import { TodayOverview } from './TodayOverview.tsx'
+import { goalLines } from './WeightCard.tsx'
 
 /** Profile and 80 kg all week: target 2,010 kcal on 10 Nov without activities (see server/energy-api.test.ts). */
 async function seed() {
@@ -138,4 +139,29 @@ test('quick taps on the arrows: a slower answer for a day already left does not 
   await new Promise((resolve) => setTimeout(resolve, 500)) // the answers for the 9th have arrived
   expect(screen.getByText('kcal left today')).toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'Breakfast' })).toBeInTheDocument()
+})
+
+test('shows the goal weight with when it is reached', async () => {
+  const api = await seed()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180, goalWeightKg: 79 })
+  renderToday()
+
+  // 0.5 % a week from 80 kg: ln(79 / 80) / ln(0.995) = 2.5 weeks = 18 days. Only 7 days of weigh-ins: no trend yet.
+  expect(await screen.findByLabelText('Goal weight')).toHaveTextContent(
+    'Goal 79.0 kg: 1.0 kg to go.Trend: needs 14 days of weigh-ins. Plan: −0.40 kg/week → around 28 Nov.',
+  )
+})
+
+test('the goal lines give the year of a later arrival and say when a pace leads elsewhere', () => {
+  const goal = { goalKg: 79, currentKg: 82.2, toGoKg: -3.2, reached: false }
+  expect(goalLines({ ...goal, trend: { kgPerWeek: -0.42, date: '2027-01-09' }, plan: { kgPerWeek: 0.2, date: null } }, '2026-11-17')).toEqual([
+    'Goal 79.0 kg: 3.2 kg to go.',
+    'Trend: −0.42 kg/week → around 9 Jan 2027. Plan: +0.20 kg/week, not heading there.',
+  ])
+  expect(goalLines({ ...goal, trend: null, plan: { kgPerWeek: 0, date: null } }, '2026-11-17')[1]).toBe(
+    'Trend: needs 14 days of weigh-ins. Plan: maintain.',
+  )
+  expect(goalLines({ ...goal, toGoKg: 0.3, reached: true, trend: null, plan: { kgPerWeek: -0.4, date: null } }, '2026-11-17')[0]).toBe(
+    'Goal 79.0 kg reached.',
+  )
 })

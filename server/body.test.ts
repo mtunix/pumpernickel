@@ -40,6 +40,7 @@ describe('profile', () => {
       saturatedFatMaxPct: 10,
       tdeeMode: 'formula',
       adaptiveBaseKcal: null,
+      goalWeightKg: null,
     })
     expect((await request(app).get('/api/profile')).body).toEqual(saved.body)
     expect((await request(app).get('/api/profile/defaults')).body).toMatchObject({ pal: 1.4, proteinPerKg: 2 })

@@ -5,6 +5,7 @@ import { formatShortDay } from './dates.ts'
 // and a crosshair tooltip that snaps to the nearest date. The session table is its table view.
 // With `line`, the points become loose dots (e.g. daily weigh-ins) and `line` is drawn as the line
 // (e.g. their 7-day average), with a small legend. `fromZero={false}` fits the y axis to the values.
+// `reference` adds a dashed horizontal line with a label (e.g. the goal weight); the axis includes it.
 
 const width = 340
 const height = 170
@@ -35,14 +36,23 @@ export function ticksFor(values: number[], fromZero: boolean, minSpan = 1) {
 
 export const tickLabel = (tick: number) => String(Math.round(tick * 100) / 100)
 
-export function LineChart(props: { label: string; unit: string; points: Point[]; line?: Point[]; fromZero?: boolean; legend?: [string, string] }) {
+export function LineChart(props: {
+  label: string
+  unit: string
+  points: Point[]
+  line?: Point[]
+  fromZero?: boolean
+  legend?: [string, string]
+  reference?: { value: number; label: string }
+}) {
   const [hovered, setHovered] = useState<string>()
   const line = props.line ?? props.points
   const dots = props.points
   const dates = [...new Set([...dots, ...line].map((point) => point.date))].sort()
   const firstTime = Date.parse(dates[0])
   const span = Math.max(Date.parse(dates[dates.length - 1]) - firstTime, day)
-  const ticks = ticksFor([...dots, ...line].map((point) => point.value), props.fromZero ?? true)
+  const values = [...dots, ...line].map((point) => point.value)
+  const ticks = ticksFor(props.reference ? [...values, props.reference.value] : values, props.fromZero ?? true)
   const bottom = ticks[0]
   const top = ticks[ticks.length - 1]
 
@@ -108,6 +118,22 @@ export function LineChart(props: { label: string; unit: string; points: Point[];
           <text x={x(dates[dates.length - 1])} y={height - 6} textAnchor="end" className="fill-muted-foreground text-[10px]">
             {formatShortDay(dates[dates.length - 1])}
           </text>
+        )}
+        {props.reference && (
+          <g aria-label={props.reference.label}>
+            <line
+              x1={margin.left}
+              x2={width - margin.right}
+              y1={y(props.reference.value)}
+              y2={y(props.reference.value)}
+              className="stroke-muted-foreground"
+              strokeWidth={1}
+              strokeDasharray="4 3"
+            />
+            <text x={width - margin.right} y={y(props.reference.value) - 4} textAnchor="end" className="fill-muted-foreground text-[10px]">
+              {props.reference.label}
+            </text>
+          </g>
         )}
         {hovered !== undefined && (
           <line x1={x(hovered)} x2={x(hovered)} y1={margin.top} y2={margin.top + plotHeight} className="stroke-muted-foreground/50" strokeWidth={1} />

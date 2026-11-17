@@ -9,6 +9,7 @@ import { addDays, isDate, weekOf } from './dates.ts'
 import { eatenByDate, noNutrients, type Nutrients } from './eaten.ts'
 import { dayEnergy, roundNutrients } from './energy-api.ts'
 import { kcalPerKg, macroTargets, nutrientTargets } from './energy.ts'
+import { goalForecast } from './goal.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
 const round = (value: number) => Math.round(value)
@@ -172,6 +173,7 @@ export function checkIn(db: DatabaseSync, date: string) {
       ? { kg: round1(weight.kg), asOf: weight.asOf, changeKg: weight.changeKg === null ? null : Math.round(weight.changeKg * 100) / 100, changePct: weight.changePct === null ? null : Math.round(weight.changePct * 100) / 100 }
       : null,
     goal: energy.ready ? { goal: energy.profile.goal, ...goalPace(energy.profile, energy.weight.kg) } : null,
+    goalWeight: goalForecast(db, end),
     adaptive: adaptiveSummary(db, date),
   }
 }

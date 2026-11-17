@@ -100,7 +100,7 @@ test('Today shows the weekly check-in on Mondays until it is closed; History ope
   const checkIn = await screen.findByRole('region', { name: 'Weekly check-in' })
   expect(checkIn).toHaveTextContent('Last week, 9–15 Nov')
   expect(checkIn).toHaveTextContent('−0.35 kg (−0.43 %) in 7 days')
-  expect(checkIn).toHaveTextContent('Goal: keep it')
+  expect(checkIn).toHaveTextContent('Planned: keep it')
   expect(checkIn).toHaveTextContent(/Ø 2,600 kcal of Ø 2,\d{3} target/)
   expect(checkIn).toHaveTextContent('Target hit on 6 of 6 logged days')
   expect(checkIn).toHaveTextContent('6 of 7 days logged, 5 marked complete')

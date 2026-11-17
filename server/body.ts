@@ -31,7 +31,7 @@ export const bodySchema = `
     tdee_mode TEXT NOT NULL CHECK (tdee_mode IN ('formula', 'adaptive')),
     adaptive_base_kcal REAL, -- accepted adaptive TDEE estimate, used while tdee_mode = 'adaptive'
     CHECK (abs(protein_pct + carbs_pct + fat_pct - 100) < 0.01)
-  );
+  ); -- plus goal_weight_kg (see addedColumns in db.ts): optional, for the forecast only
   -- One weigh-in per date; entering again replaces it.
   CREATE TABLE IF NOT EXISTS weights (
     date TEXT PRIMARY KEY, -- YYYY-MM-DD
@@ -58,6 +58,7 @@ export const profileDefaults = {
   saturatedFatMaxPct: 10,
   tdeeMode: 'formula',
   adaptiveBaseKcal: null,
+  goalWeightKg: null,
 }
 
 export type Profile = {
@@ -83,6 +84,7 @@ export type Profile = {
   saturatedFatMaxPct: number
   tdeeMode: 'formula' | 'adaptive'
   adaptiveBaseKcal: number | null
+  goalWeightKg: number | null // optional; only for the forecast, the targets don't use it
 }
 
 const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
@@ -138,6 +140,19 @@ export function weightOn(db: DatabaseSync, date: string): WeightInfo | undefined
   }
 }
 
+/** The 7-day average on each date from..to that has weigh-ins in its window, oldest first. */
+export function dailyAverages(db: DatabaseSync, from: string, to: string) {
+  const weighIns = db
+    .prepare('SELECT date, kg FROM weights WHERE date BETWEEN ? AND ? ORDER BY date')
+    .all(addDays(from, -6), to) as { date: string; kg: number }[]
+  const averages = []
+  for (let date = from; date <= to; date = addDays(date, 1)) {
+    const window = weighIns.filter((w) => w.date > addDays(date, -7) && w.date <= date)
+    if (window.length) averages.push({ date, kg: window.reduce((sum, w) => sum + w.kg, 0) / window.length })
+  }
+  return averages
+}
+
 /**
  * Stores settings as the version starting on validFrom (replacing one that starts that day); omitted settings
  * take the defaults. Returns the version, or { error } for invalid input.
@@ -150,6 +165,9 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
     return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
   if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
     return { error: 'adaptiveBaseKcal must be a number or null.' }
+  const goalKg = profile.goalWeightKg
+  if (goalKg !== null && (typeof goalKg !== 'number' || !(goalKg >= 20 && goalKg <= 400)))
+    return { error: 'The goal weight must be between 20 and 400 kg, or empty.' }
   db.prepare(
     `INSERT OR REPLACE INTO profile (${fields.map(snake).join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`,
   ).run(...fields.map((field) => profile[field] as SQLInputValue))
@@ -182,15 +200,8 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
     const { from, to } = req.query
     if (!isDate(from) || !isDate(to) || from > to || from < addDays(to, -3700))
       return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD, at most 10 years).' })
-    const weighIns = db
-      .prepare('SELECT date, kg FROM weights WHERE date BETWEEN ? AND ? ORDER BY date')
-      .all(addDays(from, -6), to) as { date: string; kg: number }[]
-    const averages = []
-    for (let date = from; date <= to; date = addDays(date, 1)) {
-      const window = weighIns.filter((w) => w.date > addDays(date, -7) && w.date <= date)
-      if (window.length) averages.push({ date, kg: window.reduce((sum, w) => sum + w.kg, 0) / window.length })
-    }
-    res.json({ weighIns: weighIns.filter((w) => w.date >= from), averages })
+    const weighIns = db.prepare('SELECT date, kg FROM weights WHERE date BETWEEN ? AND ? ORDER BY date').all(from, to)
+    res.json({ weighIns, averages: dailyAverages(db, from, to) })
   })
 
   app.put('/api/weights/:date', (req, res) => {

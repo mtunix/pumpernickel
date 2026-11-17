@@ -5,6 +5,7 @@ import { dayActivities } from './activities/activities.ts'
 import { profileOn, weightOn } from './body.ts'
 import { isDate, weekOf } from './dates.ts'
 import { eatenByDate, type Nutrients } from './eaten.ts'
+import { goalForecast } from './goal.ts'
 import { ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets } from './energy.ts'
 
 const round = (value: number) => Math.round(value)
@@ -67,6 +68,7 @@ export function registerEnergyRoutes(app: Express, db: DatabaseSync) {
       date,
       profileValidFrom: day.profile.validFrom,
       weight: day.weight,
+      goalWeight: goalForecast(db, date),
       bmr: round(day.bmr),
       tdeeSource: day.adaptive ? 'adaptive' : 'formula',
       pal: day.profile.pal,
