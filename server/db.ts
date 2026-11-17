@@ -6,6 +6,9 @@ import { diarySchema } from './diary/diary.ts'
 import { foodSchema } from './diary/foods.ts'
 import { mealSchema } from './diary/meals.ts'
 import { recipeSchema } from './diary/recipes.ts'
+import { idempotencySchema } from './idempotency.ts'
+import { reminderSchema } from './reminders.ts'
+import { waistSchema } from './waist.ts'
 
 const schema = `
   CREATE TABLE IF NOT EXISTS muscle_groups (
@@ -77,6 +80,7 @@ export function openDatabase(path: string) {
   db.exec('PRAGMA foreign_keys = ON')
   db.exec(schema)
   for (const moduleSchema of [bodySchema, activitySchema, foodSchema, mealSchema, diarySchema, recipeSchema, comboSchema]) db.exec(moduleSchema)
+  for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema]) db.exec(moduleSchema)
   const added = []
   for (const [table, column, definition] of addedColumns) {
     const exists = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)
