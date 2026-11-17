@@ -78,6 +78,9 @@ async function load() {
 
 const ready = () => (loading ??= load())
 
+/** Resolves once the saved queue is read (after a reload the pages must wait for it to show the waiting changes). */
+export const queueLoaded = ready
+
 function publish() {
   const failed = items.find((item) => item.error)
   setStatus({ pending: items.length, failed: failed ? { seq: failed.seq, label: failed.label, error: failed.error! } : null })

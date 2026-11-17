@@ -195,3 +195,15 @@ test('without a working IndexedDB (it never answers) writes still go straight to
     await deleteDatabase()
   }
 })
+
+test('right after a reload the first reads already show the saved waiting changes', async () => {
+  const { goOffline, goOnline } = setup()
+  goOffline()
+  const optimistic = optimisticQuick(date, quick('Riegel', 200))
+  await api.post(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })
+  await resetQueue({ keepSaved: true }) // the page is reloaded; nothing has read the saved queue yet
+  vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' ? (goOnline(), globalThis.fetch(url, init)) : noNetwork(url, init))) as typeof fetch)
+  const day = await api.get<DiaryDay>(`/api/days/${date}/diary`)
+  expect(day.totals.kcal).toBe(200)
+  expect(day.meals[0].entries).toMatchObject([{ name: 'Riegel' }])
+})

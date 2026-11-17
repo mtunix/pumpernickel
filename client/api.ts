@@ -1,7 +1,7 @@
 import { isNetworkError, json, send } from './offline/http.ts'
 import { keepForOffline, offlineAnswer } from './offline/local-data.ts'
 import { applyPending } from './offline/overlay.ts'
-import { isQueueable, pendingWrites, realId, write, type Method } from './offline/queue.ts'
+import { isQueueable, pendingWrites, queueLoaded, realId, write, type Method } from './offline/queue.ts'
 import { setStatus } from './offline/status.ts'
 
 // The raw answers of this session: the energy overlay reads the day's diary from here, and they are the last
@@ -27,6 +27,7 @@ async function get<T>(url: string): Promise<T> {
     data = (await offlineAnswer(url)) ?? seen.get(url)
     if (data === undefined) throw new Error("No connection, and this wasn't loaded before.")
   }
+  await queueLoaded() // just after a reload the saved queue may not be read yet
   const writes = pendingWrites()
   if (!writes.length) return data as T
   // The energy overlay works out "eaten" from the day's diary as loaded: load it first if this session hasn't yet
