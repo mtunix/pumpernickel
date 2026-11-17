@@ -29,6 +29,10 @@ async function get<T>(url: string): Promise<T> {
   }
   const writes = pendingWrites()
   if (!writes.length) return data as T
+  // The energy overlay works out "eaten" from the day's diary as loaded: load it first if this session hasn't yet
+  // (e.g. the app opened with changes waiting; Today loads both at once and the energy may answer first).
+  const energyDate = url.match(/^\/api\/energy\/([\d-]+)$/)?.[1]
+  if (energyDate && !seen.has(`/api/days/${energyDate}/diary`)) await get(`/api/days/${energyDate}/diary`).catch(() => {})
   return applyPending(url, structuredClone(data), writes, { realId, seen: (seenUrl) => seen.get(seenUrl) }) as T
 }
 

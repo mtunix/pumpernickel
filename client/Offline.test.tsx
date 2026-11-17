@@ -1,4 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
+import { api } from './api.ts'
+import type { Energy } from './nutrition-types.ts'
+import { optimisticQuick } from './offline/optimistic.ts'
 import { userEvent } from '@testing-library/user-event'
 import { flush, resetQueue } from './offline/queue.ts'
 import { resetLocalData } from './offline/local-data.ts'
@@ -165,4 +168,16 @@ test('training offline: set taps keep their order and are sent later', async () 
   await act(() => flush())
   expect((await server.get('/api/days/2026-11-10')).body.entries[0].setsDone).toBe(3)
   expect(card.getByRole('img', { name: 'Done' })).toBeInTheDocument()
+})
+
+test('kcal left include waiting entries even when the energy answers before the day was loaded', async () => {
+  const { server } = await seed()
+  const online = globalThis.fetch
+  vi.stubGlobal('fetch', ((url: string, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' ? online(url, init) : noNetwork(url, init))) as typeof fetch)
+  const body = { meal: 'snacks' as const, quick: { name: 'Riegel', nutrients: { kcal: 250 } } }
+  await api.post('/api/days/2026-11-12/diary', body, { optimistic: optimisticQuick('2026-11-12', body) })
+  const target = (await server.get('/api/energy/2026-11-12')).body.target
+  const energy = await api.get<Extract<Energy, { ready: true }>>('/api/energy/2026-11-12') // the diary of that date was never loaded
+  expect(energy.eaten.kcal).toBe(250)
+  expect(energy.left).toBe(target - 250)
 })
