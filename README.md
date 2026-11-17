@@ -20,8 +20,8 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good.
-- More → Data: `/api/export.json` (all tables, training and nutrition), `/api/export.csv` (one row per done set) and
-  `/api/export-diary.csv` (one row per diary entry).
+- More → Data: `/api/export.json` (all tables, training and nutrition, waist, reminder settings and sent reminders; not
+  the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
   (heaviest set if any kg was noted, else most reps, else sets).
 - An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
@@ -34,8 +34,8 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 
 A bottom bar (one-handed, respects the phone's safe areas): **Today** (kcal left, macros, week, weight, meals,
 activities, link to the training), **Training** (the sets of the day, as described above), **History** (training +
-weight chart), **More** (Plan, Exercises, Foods with recipes and combos, Profile & targets with the meal names, Data). The app is installable
-(PWA, see Code).
+weight and waist charts), **More** (Plan, Exercises, Foods with recipes and combos, Profile & targets with the meal names and
+reminders, Data). The app is installable (PWA, see Code) and works offline (see Offline).
 
 ## Body & energy
 
@@ -48,6 +48,10 @@ weight chart), **More** (Plan, Exercises, Foods with recipes and combos, Profile
   the weigh-ins of that date and the 6 days before; under 3 weigh-ins it is marked "few data points"; with none in
   that week the last known 7-day average is used and its date shown. "Per week" compares with the 7-day average 7 days
   earlier (kg and %). History charts the weigh-ins as dots and the 7-day average as a line (last 90 days).
+- **Waist** (optional, about weekly): one measurement per date (`waist`, 30–250 cm), entered on Today under the weigh-in
+  ("Measure waist", collapsed); the line shows the last one and its date. History charts the last 180 days next to the
+  weight (only once there is one). API: `GET /api/waist?from=&to=`, `GET /api/waist/:date` (`{ date, cm, last }`),
+  `PUT/DELETE /api/waist/:date`.
 - **Daily target** = base − deficit + share × activity kcal.
   - BMR after Mifflin-St Jeor (age on that day, current weight); base = BMR × PAL. The PAL describes a day *without*
     training. With "accepted estimate" as daily base and a value entered, that value is the base instead.
@@ -227,6 +231,58 @@ portionName?, portionCount? }] }`).
   camera. Closing the scanner stops the camera.
 - The own-food form has a Scan button next to "Add barcode" that only fills in the code.
 
+## Offline
+
+The app keeps working without a connection to the Pi (no network, Tailscale down, server restarting).
+
+- **Service worker** (`client/sw.js`, hand-written, ~100 lines; the build fills in a version and the file lists via
+  `sw-plugin.ts`, so no workbox). On install it caches the app shell: `index.html`, the JS/CSS bundles, fonts, icons and
+  the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
+  new build still uses the same file.
+- **Reading**: `GET /api/*` goes to the network first and the answer is saved; without a network (or no answer within
+  6 s) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
+  then shows "Offline — showing saved data". Searches, exports and `/api/foods/*` are not saved.
+- **Writing**: the common changes go through a queue (`client/offline/queue.ts`, kept in IndexedDB): logging food
+  (food, reference food, quick add, combo), changing and deleting entries, day complete, weigh-ins, waist, sets/skips/
+  details/note on Training, manual activities and training minutes. With nothing waiting and a connection they are
+  sent at once; otherwise, or when the request fails for lack of a network (15 s timeout), they are queued and the app
+  shows them right away: the pages lay the waiting changes over what they load (`client/offline/overlay.ts`: entries,
+  meal and day totals, kcal left, weigh-in, activities, sets). "N changes waiting to sync" shows under the header. The
+  queue is sent in order when the connection is back (the browser's `online` event, opening the app again, every
+  30 s); the pages then reload. Other changes (foods, recipes, plan, profile, …) need the connection and say so.
+- **Refused changes**: when the server refuses a queued change (e.g. an activity for a day without a weight), the
+  queue stops there and shows "Not saved: …" with the server's message, **Retry** and **Discard change** (discarding
+  a new entry also drops the queued changes to it). Later changes wait, so the order always holds.
+- **Temporary ids**: an entry or activity created offline gets a negative id. It can be changed or deleted before it
+  is synced; when its POST is answered, the real id is remembered (IndexedDB, 30 days) and later requests use it.
+- **Idempotency**: every queued write carries an `Idempotency-Key` (a random UUID). The server
+  (`server/idempotency.ts`) stores the answer to each key (`idempotency_keys`: key, method, path, status, body; kept
+  7 days) before sending it. The same key again gets the stored answer (header `Idempotent-Replay: true`) instead of
+  running twice, so a POST resent after its answer was lost doesn't log the food twice. 2xx and 4xx answers are kept,
+  5xx not (the next try runs again); the same key on another route answers 422, one still running 409 (tried later).
+- **Searching offline**: your foods (own, copies, recipes) and combos are kept in IndexedDB, refreshed when the app
+  starts, after syncing and when the add sheet opens (at most once a minute). Offline the add sheet searches them on
+  the phone with the server's folding (`server/foods/normalize.ts` is shared: "musli" finds "Müsli") and order (most
+  used first), and says the generic foods and products need a connection. Suggestions are the last ones loaded for
+  that meal (else favourites and foods logged in the last 30 days). A barcode scan offline finds your foods' barcodes only.
+- **Updates after a deploy**: the browser checks `/sw.js` on every start (and the app every hour and whenever it comes
+  back to the front). A new build has a new version, so a new worker installs in the background. If the app is open,
+  "A new version of the app is ready — Reload" appears; otherwise the waiting version takes over on the next launch
+  (the page reloads itself right away). Queued changes survive the reload. Old shell caches are deleted then.
+
+## Reminders
+
+Optional, off by default (More → Profile & targets → Reminders). Push messages via [ntfy](https://ntfy.sh): subscribe
+to the topic (default `training`) in the ntfy app.
+
+- Settings (`reminder_settings`, one row): on/off, ntfy server (empty = `NTFY_URL` of the server), topic, "No weigh-in
+  by" (default 10:00) and "Nothing logged by" (default 20:00); an empty time switches that reminder off. "Send test
+  message" posts one right away.
+- The server process checks once a minute (`server/reminders.ts`): from that time on, if today (local time, `TZ`) has no
+  weigh-in, or no diary entry and isn't marked complete, it posts to `<server>/<topic>` (title, text, tag; `Click` =
+  `APP_URL` if set, `Authorization: Bearer NTFY_TOKEN` if set). Each reminder goes out at most once a day
+  (`reminders_sent`). ntfy not reachable: logged once per reminder and day, tried again the next minute, never a crash.
+- API: `GET/PUT /api/reminders` (PUT takes the fields to change), `POST /api/reminders/test`.
 
 ## Code
 
@@ -259,8 +315,14 @@ portionName?, portionCount? }] }`).
   The theme is in `client/styles.css` (shadcn's neutral colours with an emerald accent, plus the validated `--zone-*`
   ramp of the History grid); dark mode follows the phone.
 - PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (the lucide dumbbell on the emerald accent;
-  PNGs made from the SVGs with `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc.). No service worker yet:
-  current Chrome installs without one.
+  PNGs made from the SVGs with `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc.). Service worker: `client/sw.js`,
+  written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
+- `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `overlay.ts`
+  (waiting changes over loaded data), `optimistic.ts` (an entry/activity before the server has it), `local-data.ts`
+  (saved foods, combos, suggestions; offline search and barcodes), `idb.ts` (IndexedDB), `status.ts` (online, waiting,
+  failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
+  bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
+- Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy).
 - `server/foods/` — food data: `import.ts` (import job), `bls.ts`/`off.ts` (the two sources), `zip.ts`/`xlsx.ts`
   (readers for the BLS download), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
   `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of both sources).
@@ -268,6 +330,9 @@ portionName?, portionCount? }] }`).
   live OFF faked), `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
   in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
   `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
+  Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, overlay, offline search), `client/Offline.test.tsx`
+  (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
+  `server/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
 
 ## Develop
 
@@ -297,6 +362,10 @@ sudo systemctl start training-food-import.service   # first import now (~10 min)
 ```
 
 `foods.db`, `foods.db.new` and `foods.db.bls-*` should be excluded from pi-backup (they are rebuilt from the sources).
+
+Environment of the `training` service: `TZ=Europe/Berlin` (the reminders use local time), `NTFY_URL` (default ntfy
+server for the reminders, reachable from inside the container), optionally `NTFY_TOKEN` (if the topic needs a token)
+and `APP_URL` (opened when a reminder is tapped, e.g. https://pumpernickel.example.org).
 
 The database is `./data/training.db` (backed up by `pi-backup`). New tables are created on startup;
 columns added to existing tables are listed in `addedColumns` in `server/db.ts` and added on startup too.
