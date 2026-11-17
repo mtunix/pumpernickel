@@ -432,7 +432,7 @@ sudo docker compose build && sudo docker compose up -d   # the build runs the te
 ```
 
 Food database: the `food-import` service in `docker-compose.yml` (profile `import`, same image, 512 MB) builds
-`./data/foods.db`. The systemd units in `deploy/` run it monthly (2nd of the month, 03:30, catching up
+`./data/foods.db`. The systemd units in `deploy/` run it monthly (2nd of the month, 04:30, after pi-backup, catching up
 after downtime) and report failures via `notify-failure@`:
 
 ```sh

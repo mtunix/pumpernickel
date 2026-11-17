@@ -1,6 +1,6 @@
 # ~/stacks/training/docker-compose.yml
-# Training log (own code in this directory, see README.md): weekly plan, sets done per day,
-# and done sets per muscle group per week. Single user, no login.
+# Training log + nutrition tracker (own code in this directory, see README.md): weekly plan, sets per day,
+# food diary, weight, energy targets. Single user, no login.
 # Reached at https://pumpernickel.example.org (tailscale serve on the tailnet, Caddy on the LAN);
 # the container is published on localhost only.
 
@@ -20,9 +20,13 @@ services:
       - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by food-import (excluded from pi-backup)
       - TZ=Europe/Berlin # the reminders check the local time
       - NODE_OPTIONS=--max-old-space-size=160 # below mem_limit, so V8 collects garbage before the container runs out
-      # - NTFY_URL=http://<ntfy host>:<port> # default ntfy server for the reminders (README "Reminders")
+      - NTFY_URL=http://ntfy:8090 # reminders go to ntfy in ~/stacks/monitoring, reached over its network (README "Reminders")
+      - APP_URL=https://pumpernickel.example.org # opened when a reminder is tapped
     volumes:
       - ./data:/data # SQLite database (in pi-backup)
+    networks:
+      - default
+      - monitoring # to reach ntfy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 1m
@@ -38,9 +42,15 @@ services:
     labels:
       - diun.enable=false
     mem_limit: 512m
+    cpus: 1.0 # one core, so Pi-hole and the rest stay responsive during the ~10 min import
     environment:
       - FOODS_DB_PATH=/data/foods.db
       - NODE_OPTIONS=--max-old-space-size=256
     volumes:
       - ./data:/data
     command: ["node", "server/foods/import.ts"]
+
+networks:
+  monitoring:
+    external: true
+    name: monitoring_default # ~/stacks/monitoring (ntfy)
