@@ -439,7 +439,12 @@ describe('export', () => {
       'waist',
       'reminder_settings',
       'reminders_sent',
+      'imported_items',
     ])
+    // Every table of yours: all but the idempotency cache.
+    const db = openDatabase(':memory:')
+    const all = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'idempotency_keys'").all().map((row) => row.name)
+    expect(Object.keys(data).sort()).toEqual(all.sort())
     expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20 }])
   })
 

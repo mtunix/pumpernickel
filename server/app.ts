@@ -11,6 +11,7 @@ import { yourFoodsHook } from './diary/foods.ts'
 import { recipeTables, registerRecipeRoutes } from './diary/recipes.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
+import { importTables } from './import-ont/import.ts'
 import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import { idempotency } from './idempotency.ts'
@@ -323,6 +324,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
       ...comboTables,
       ...waistTables,
       ...reminderTables,
+      ...importTables, // keeps a re-import after a restore from adding everything again
     ]
     const data = Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]))
     res.attachment(`training-${new Date().toISOString().slice(0, 10)}.json`).send(JSON.stringify(data, null, 2))

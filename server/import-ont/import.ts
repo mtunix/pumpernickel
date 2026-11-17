@@ -19,6 +19,8 @@ export const importSchema = `
   );
 `
 
+export const importTables = ['imported_items']
+
 export type Choice = 'skip' | 'replace'
 export type ImportOptions = { diary: Choice; weights: Choice; activities: Choice; markComplete: boolean }
 

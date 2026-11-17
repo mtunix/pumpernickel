@@ -20,8 +20,8 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good.
-- More → Data: `/api/export.json` (all tables, training and nutrition, waist, reminder settings and sent reminders; not
-  the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
+- More → Data: `/api/export.json` (all tables, training and nutrition, waist, reminder settings and sent reminders,
+  `imported_items`; not the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
   (heaviest set if any kg was noted, else most reps, else sets).
 - An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
