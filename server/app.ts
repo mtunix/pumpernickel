@@ -4,6 +4,7 @@ import { registerActivityRoutes } from './activities/activities.ts'
 import { registerBodyRoutes } from './body.ts'
 import { addDays, weekdayOf, weekOf } from './dates.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
+import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 
 /** Lower end of planned sets like "5–6"; mirrors setRange in client/sets.ts. */
 function minSets(sets: string) {
@@ -14,7 +15,7 @@ function csvField(value: string) {
   return /[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value
 }
 
-export function createApp(db: DatabaseSync) {
+export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   const app = express()
   app.use(express.json())
 
@@ -339,6 +340,7 @@ export function createApp(db: DatabaseSync) {
   registerBodyRoutes(app, db)
   registerActivityRoutes(app, db)
   registerEnergyRoutes(app, db)
+  registerFoodRoutes(app, foods)
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {
