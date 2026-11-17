@@ -33,8 +33,8 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 ## Screens
 
 A bottom bar (one-handed, respects the phone's safe areas): **Today** (kcal left, macros, week, weight, meals,
-activities, link to the training), **Training** (the sets of the day, as described above), **History** (training +
-weight chart), **More** (Plan, Exercises, Foods, Profile & targets with the meal names, Data). The app is installable
+activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, as described above),
+**History** (nutrition, weight chart, training), **More** (Plan, Exercises, Foods, Profile & targets with the meal names, Data). The app is installable
 (PWA, see Code).
 
 ## Body & energy
@@ -58,9 +58,14 @@ weight chart), **More** (Plan, Exercises, Foods, Profile & targets with the meal
   - Weekly line: the sum of the 7 day targets (Mon–Sun, each with its own settings, weight and activities; days ahead
     use the last known weight) against what was eaten so far.
   - Eaten comes from `eatenByDate` in `server/eaten.ts`: the sums of the diary entries per date (see Diary).
-  - The adaptive TDEE estimate is a pure function (`adaptiveTdee` in `server/energy.ts`): 21–28 days, ≥ 80 % of
-    them marked complete, ≥ 14 days with a 7-day weight average; TDEE = mean intake of the complete days − slope of
-    the least-squares line through the averages (kg/day) × 7,700. Not shown in the app yet.
+  - **Adaptive TDEE** (`adaptiveTdee` in `server/energy.ts`, used by `server/adaptive.ts`): the window is the 28 days
+    up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
+    and ≥ 14 days with a 7-day weight average (mean of the weigh-ins of that day and the 6 before, no fallback);
+    TDEE = mean intake of the complete days − slope of the least-squares line through the averages (kg/day) × 7,700.
+    It is worked out again each time it is shown (nothing stored). Profile & targets shows it with the base in use, or
+    why there is none ("Needs 21 days of logging, have 9."). **Use this estimate** saves a copy of the settings in force
+    today as a new version from today with daily base "accepted estimate" = the estimate (computed again on the
+    server); **Back to formula** saves one with BMR × PAL. Nothing changes on its own.
 - **Activities**: types and MET values from the
   [2024 Adult Compendium of Physical Activities](https://pacompendium.com/) (Herrmann SD et al., 2024 Adult Compendium
   of Physical Activities: A third update of the energy costs of human activities. J Sport Health Sci 2024;13(1):6–12).
@@ -76,6 +81,65 @@ weight chart), **More** (Plan, Exercises, Foods, Profile & targets with the meal
   02024 at 10 min, Max hangs 02022 (calisthenics, moderate) at 3.5 min. Per date the done sets give per activity type
   minutes = Σ sets × minutes per set, and kcal with the current weight, computed live. Not done and skipped exercises
   count nothing. The minutes can be overridden for a date (kept when sets change) and reset.
+
+## Nutrition history & weekly check-in
+
+- History starts with the nutrition (4 or 12 weeks, the switch scopes all of it):
+  - **kcal per day**: columns of what was eaten (days not marked complete in the lighter green), that day's target as a
+    step line, a ring under the axis for days with nothing logged. Each day's target comes from `dayEnergy`, so it uses
+    the profile version, weight and activities of that day. Tooltip per day; "Days as a table" is the same as a table.
+  - **Weekly averages** (arrows pick the week, the last finished one first): kcal, protein, carbs, fat, fibre, sugar,
+    saturated fat and salt per *logged* day (a day with entries) against the mean target of those days; fibre below its
+    minimum and the limits above their maximum in red. Plus logged and complete days and the days the protein target
+    was reached (eaten protein ≥ that day's target).
+  - **Adaptive TDEE** per week: the estimate for the 28 days up to each Sunday (the running week: up to yesterday) as a
+    line next to the week's mean BMR × PAL. Weeks without an estimate leave a gap; the table lists them with "–".
+  - **Diet phases**: the profile versions merged while the goal and its pace stay the same (a change of PAL or macros
+    starts no phase). Shown as shaded bands with their name on the kcal chart and as a list.
+- **Weekly check-in** (Today, Mondays; × closes it for that Monday on this device, History → "Weekly check-in" opens it
+  again): last week Mon–Sun — the 7-day weight on Sunday vs a week earlier (kg and %) against the goal pace (rate, or
+  fixed kcal ÷ 7,700 × 7), mean intake vs mean target per logged day, protein days, logged and complete days, and the
+  adaptive estimate with "Use this estimate" when it is more than 100 kcal away from the base in use.
+- API: `GET /api/nutrition-history?from&to` (days, weeks, phases; at most a year; 12 weeks take ~40 ms on a laptop),
+  `GET /api/check-in/:date` (the week before the week of :date), `GET /api/adaptive-tdee/:date`,
+  `POST /api/adaptive-tdee/:date/accept`, `POST /api/adaptive-tdee/:date/formula`.
+
+## OpenNutriTracker import
+
+More → Data → Import from OpenNutriTracker. In ONT: Settings → Export / Import App Data → Export, JSON or CSV. Choose
+the zip; the **dry run** shows the counts per type, the date range, the dates that clash with your data (per type:
+skip those dates or replace yours), activities matched only approximately, and ONT's goals (shown, never applied).
+"Mark imported days complete" is off by default. Then **Import** (one transaction). **Not yet tried with a real export
+of yours**: it is written against ONT's source and `docs/export-format.md` (repository state of 9 Nov 2026) and tested
+with a fixture built from them (`server/import-ont/fixtures/`).
+
+- The upload is the zip itself as the request body (`Content-Type: application/zip`, up to 64 MB; no multipart, no new
+  dependency), read with `server/foods/zip.ts` via a temporary file.
+- **Diary**: `user_intake.json` (or `.csv`). ONT stores the amount already in g/ml (servings and oz are converted when
+  logging) and nutrients per 100, so the snapshot is amount × value / 100. Unit ml for `ml`/`fl.oz`, else g (for
+  `g/ml` and servings: ml if the food's unit is ml). breakfast/lunch/dinner/snack → our four meals. Salt = sodium × 2.5;
+  ONT keeps sodium in mg, except OFF rows from before its `dataVersion` 1 (grams as OFF sends them). Logged as
+  `serving` → portion "Serving" × count. The day: ONT timestamps are wall-clock; before the "day starts at" boundary
+  (`tracked_day_boundary.json`) an entry belongs to the day before, a timestamp of exactly midnight is a day label and
+  stays (ONT's `DayBoundaryCalc`). Of two rows with one id the first wins, as in ONT.
+- **Foods**: ONT's saved custom-meal library is not in its export, so custom foods come from the diary: each custom
+  food (by its code, else its name) becomes one of your foods (kind own; its last logged values, a "Serving" portion,
+  the code as barcode if it is 8–14 digits and free), and so does each recipe of `user_recipes.json` (nutrients per
+  100 g, a portion of total weight ÷ servings); their entries link to them. ONT's Quick add (a custom food of 100 g
+  holding the typed values) stays a quick add. OFF and FDC products are entries with name, brand and snapshot, no food.
+- **Weights**: `weight_log.json` (JSON only; ONT's CSV export has none), several on a date → the last. A date where you
+  have a different weight is a clash; the same weight is not.
+- **Activities**: ONT's minutes and kcal (`userKcal` if edited, else `burnedKcal`) are kept. ONT uses Compendium codes,
+  partly from the 2011 edition where some codes meant something else (02080 rowing machine = "ski machine" in 2024),
+  so its code is used when the 2024 activity of that code starts with the same word; otherwise the 2024 activity
+  sharing most words with ONT's name (closest MET on a tie), else a general one per ONT type. ONT's custom activity
+  (99999, kcal only) becomes 02060 with 1 minute. The note says `ONT: <name> (<description>)`.
+- **Profile**: ONT does not export height, birthday, sex or PAL. The dry run shows the last daily goal from
+  `user_tracked_day.json`, `goal_settings.json` (kcal adjustment, macro split) and the last weight, for reference.
+- **Idempotent**: every imported entry, activity and food is recorded in `imported_items` (source, kind, ONT id → row);
+  importing again skips them (rows you deleted since come back). Intakes with a blank id get one from a hash of their
+  fields, as ONT does. Not imported: tracked-day totals, favourites, activity templates, photos.
+- `node server/import-ont/fixture-zip.ts json out.zip` writes the fixture as a zip to try it in the app.
 
 ## Food data
 
@@ -196,7 +260,11 @@ change; DELETE answers `{ archived: true }` for a logged food), `GET /api/export
     `/api/weight/:date`). `activities/`: Compendium data, search, manual activities, From training and minutes overrides
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
     `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF. `eaten.ts`: the diary hook.
-    `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows.
+    `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows. `adaptive.ts`: the adaptive estimate
+    over the last 28 days and accepting it (`saveProfile` in `body.ts` stores a version). `nutrition-history.ts`: the
+    history range, diet phases and the weekly check-in.
+  - `import-ont/`: `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity matching,
+    `imported_items`), `routes.ts`, `fixture-zip.ts` and `fixtures/` (a made-up export in ONT's format).
   - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`),
     `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, totals for `eatenByDate`, diary CSV).
     `csv.ts`: CSV quoting for both exports.
@@ -206,7 +274,9 @@ change; DELETE answers `{ archived: true }` for a logged food), `GET /api/export
   `PlanPage`, `ExercisesPage` (exercises, muscle groups and which belongs to which), `HistoryPage` (+ `LineChart`).
   `DiaryMeals` (meals on Today, entry edit sheet), `AddFoodSheet` (the add sheet; `toolbar` prop for a scanner, see the
   comment there), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
-  `FoodsPage`, `DataPage`, `MealNamesCard`.
+  `FoodsPage`, `DataPage`, `MealNamesCard`. `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per
+  week), `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard`
+  (`MondayCheckIn` on Today), `OntImportCard` (More → Data); API shapes and texts in `history-types.ts`.
   `sets.ts` reads planned sets like "5–6" and holds the weekly zone. Set changes on the Today page are sent one
   after another (a queue), so quick taps arrive in order; a failed save shows an error and reloads the day.
 - `client/components/ui/` — shadcn/ui components (style radix-nova, see `components.json`), copied into the project
