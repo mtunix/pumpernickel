@@ -151,6 +151,18 @@ test('importing again does not bring back what you deleted since', async () => {
   expect(db.prepare("SELECT count(*) AS n FROM foods WHERE name = 'Chili sin Carne'").get()!.n).toBe(0)
 })
 
+test('a recipe never logged in ONT becomes one of your foods too', async () => {
+  const { app } = setup()
+  const files = fixtureFiles('json')
+  const recipes = JSON.parse(files['user_recipes.json'])
+  recipes.push({ ...recipes[0], id: 'never-logged', name: 'Linsencurry' })
+  const zip = zipFiles({ ...files, 'user_recipes.json': JSON.stringify(recipes) })
+  expect((await upload(app, '?dryRun=1', zip).expect(200)).body.diary.newFoods).toBe(3)
+  expect((await upload(app, '', zip).expect(200)).body.foods).toBe(3)
+  const foods = (await request(app).get('/api/your-foods?q=linsencurry')).body
+  expect(foods).toMatchObject([{ name: 'Linsencurry', nutrients: { kcal: 98 }, portions: [{ name: 'Serving', amount: 450 }] }])
+})
+
 test('dates with your own entries are skipped or replaced', async () => {
   const { app } = setup()
   await request(app).post('/api/days/2026-10-05/diary').send({ meal: 'lunch', quick: { name: 'Mine', nutrients: { kcal: 500 } } })
