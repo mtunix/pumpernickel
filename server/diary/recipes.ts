@@ -6,9 +6,10 @@ import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { nutrientKeys, type Nutrients } from '../foods/item.ts'
 import { inTransaction } from '../transaction.ts'
-import { createFood, foodById, InputError, searchYourFoods, sendInputError } from './foods.ts'
+import { createFood, foodById, searchYourFoods, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type RefFood } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
+import { InputError } from './rules.ts'
 
 export const recipeSchema = `
   -- The ingredients of a recipe (foods.kind = 'recipe'). An ingredient is never a recipe itself. A food that is an

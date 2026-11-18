@@ -1,8 +1,8 @@
 // Lists of foods with amounts, as recipes (recipe_ingredients) and combos (combo_items) keep them.
 import type { DatabaseSync } from 'node:sqlite'
 import { round, type FoodItem, type Nutrients } from '../foods/item.ts'
-import { positive, scale } from './diary.ts'
-import { copyOfRef, foodById, InputError, type YourFood } from './foods.ts'
+import { copyOfRef, foodById, type YourFood } from './foods.ts'
+import { InputError, positive, scale } from './rules.ts'
 
 /** One item as stored: amount in the food's unit; a portion name + count only says how it was entered. */
 export type ItemInput = { foodId: number; amount: number; portionName: string | null; portionCount: number | null }

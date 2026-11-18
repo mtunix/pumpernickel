@@ -352,8 +352,11 @@ The app keeps working without a connection to the Pi (no network, Tailscale down
   in `client/offline/writes.ts`: its url, its label in the status bar and what it changes in each answer (entries,
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
   the rule it is imported, not copied: activity kcal and the rounding (`server/energy.ts`), which set details are kept
-  (`server/training/rules.ts`) and From training (`server/activities/from-training.ts`; `/api/energy/:date` sends its
-  inputs as `training`, so sets and training minutes logged offline move kcal left too). The target's base and the
+  (`server/training/rules.ts`), From training (`server/activities/from-training.ts`; `/api/energy/:date` sends its
+  inputs as `training`, so sets and training minutes logged offline move kcal left too) and the diary's
+  (`server/diary/rules.ts`: a changed amount or portion, quick adds, rounding, meal and day totals, the search of your
+  foods and combos). The phone works from what the API sent (amounts and nutrients to 2 decimals), the server from
+  what it stored, so an entry changed offline can be a rounding step off until it is synced. The target's base and the
   7-day weight stay as last loaded. "N changes waiting to sync" shows under the header. The
   queue is sent in order when the connection is back (the browser's `online` event, opening the app again, every
   30 s); the pages then reload. Other changes (foods, recipes, plan, profile, …) need the connection and say so.
@@ -426,6 +429,9 @@ to the topic (default `training`) in the ntfy app.
     `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV; `insertEntry`,
     `deleteEntry`, `setDayComplete`), `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo)
     with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values).
+    `rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds them, a changed
+    amount or portion (also the portion an entry was logged with), a quick add's name and nutrients, meal and day
+    totals, and how your foods and combos are matched and ordered in a search.
     `csv.ts`: CSV quoting for both exports.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
   `ActivitiesCard`), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
@@ -455,8 +461,9 @@ to the topic (default `training`) in the ntfy app.
   `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc., `apple-touch-icon.png` (180) from `icon-maskable.svg`). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
-  (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an entry/activity before the server has it), `local-data.ts`
-  (saved foods, combos, suggestions; offline search and barcodes), `idb.ts` (IndexedDB), `status.ts` (online, waiting,
+  (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
+  entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with the
+  server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
 - Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy).

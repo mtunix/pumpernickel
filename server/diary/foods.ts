@@ -4,10 +4,10 @@ import type { Express, Response } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { barcodeKey } from '../foods/database.ts'
 import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../foods/item.ts'
-import { queryWords, searchText } from '../foods/normalize.ts'
 import type { YourFoods } from '../foods/routes.ts'
 import { inTransaction } from '../transaction.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
+import { findFoods, InputError } from './rules.ts'
 
 export const foodSchema = `
   -- Your foods: own ones (from a label), copies of reference foods (made the first time one is logged; editing
@@ -134,30 +134,16 @@ export function foodById(db: DatabaseSync, id: number) {
   return row ? toItem(db, row) : undefined
 }
 
-/** True when every query word is in the folded text; words under 3 letters must start a word (as in the food search). */
-function matches(text: string, words: string[]) {
-  const tokens = text.split(' ')
-  return words.every((word) => (word.length >= 3 ? text.includes(word) : tokens.some((token) => token.startsWith(word))))
-}
-
-/** Most used first, then most recently used, then names starting with the first word, then shorter names. */
-function byUse(firstWord = '') {
-  return (a: FoodRow, b: FoodRow) =>
-    Number(b.uses) - Number(a.uses) ||
-    String(b.last_used ?? '').localeCompare(String(a.last_used ?? '')) ||
-    Number(searchText(String(b.name)).startsWith(firstWord)) - Number(searchText(String(a.name)).startsWith(firstWord)) ||
-    String(a.name).length - String(b.name).length
-}
+/** Rows of foodQuery as the search ranks them (rules.ts findFoods), each with its row. */
+const usesOf = (rows: FoodRow[]) =>
+  rows.map((row) => ({ row, name: String(row.name), brand: (row.brand as string | null) ?? null, uses: Number(row.uses), lastUsed: (row.last_used as string | null) ?? null }))
 
 /** Your foods matching query (all when it is empty), ranked by use. Archived ones only with archived. */
 export function searchYourFoods(db: DatabaseSync, query: string, options: { limit?: number; archived?: boolean } = {}) {
-  const words = queryWords(query)
   const rows = db.prepare(`${foodQuery} WHERE f.archived = ?`).all(options.archived ? 1 : 0)
-  return rows
-    .filter((row) => matches(searchText(`${row.name} ${row.brand ?? ''}`), words))
-    .sort(byUse(words[0]))
+  return findFoods(usesOf(rows), query)
     .slice(0, options.limit ?? rows.length)
-    .map((row) => toItem(db, row))
+    .map(({ row }) => toItem(db, row))
 }
 
 /** The hook for the food search (server/foods/routes.ts): your foods first, by use; barcodes of your foods first. */
@@ -186,11 +172,7 @@ export function suggestions(db: DatabaseSync, meal: string, date: string, limit 
     )
     .all(meal, date, date, limit)
     .map((row) => foodById(db, Number(row.id))!)
-  const favourites = db
-    .prepare(`${foodQuery} WHERE f.favourite = 1 AND f.archived = 0`)
-    .all()
-    .sort(byUse())
-    .map((row) => toItem(db, row))
+  const favourites = findFoods(usesOf(db.prepare(`${foodQuery} WHERE f.favourite = 1 AND f.archived = 0`).all()), '').map(({ row }) => toItem(db, row))
   return { favourites, recent }
 }
 
@@ -205,8 +187,6 @@ export type FoodInput = {
   favourite: boolean
   archived: boolean
 }
-
-export class InputError extends Error {}
 
 /** Checks a food body; throws an InputError with a message for the user. */
 export function checkFood(body: Partial<FoodInput>): FoodInput {

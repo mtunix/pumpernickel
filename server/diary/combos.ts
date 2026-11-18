@@ -3,12 +3,12 @@
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { nutrientKeys, round, type Nutrients } from '../foods/item.ts'
-import { queryWords, searchText } from '../foods/normalize.ts'
-import { diaryDay, entryById, insertEntry, isDate, positive, scale } from './diary.ts'
+import { diaryDay, entryById, insertEntry, isDate } from './diary.ts'
 import { inTransaction } from '../transaction.ts'
-import { foodById, InputError, sendInputError } from './foods.ts'
+import { foodById, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type Item, type ItemInput, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
+import { findCombos, InputError, positive, scale } from './rules.ts'
 
 export const comboSchema = `
   CREATE TABLE IF NOT EXISTS combos (
@@ -71,17 +71,10 @@ export function comboById(db: DatabaseSync, id: number) {
   return row ? toCombo(db, row) : undefined
 }
 
-/** Combos whose name (or a food in them) has all query words; favourites, then most used, then most recent. */
+/** Combos whose name (or a food in them) has all query words (rules.ts). */
 function searchCombos(db: DatabaseSync, query: string, archived: boolean) {
-  const words = queryWords(query)
-  return db
-    .prepare(`${comboQuery} WHERE c.archived = ? ORDER BY c.favourite DESC, uses DESC, last_used DESC, c.name`)
-    .all(archived ? 1 : 0)
-    .map((row) => toCombo(db, row))
-    .filter((combo) => {
-      const text = searchText(`${combo.name} ${combo.items.map((item) => item.food.name).join(' ')}`)
-      return words.every((word) => text.includes(word))
-    })
+  const rows = db.prepare(`${comboQuery} WHERE c.archived = ?`).all(archived ? 1 : 0)
+  return findCombos(rows.map((row) => toCombo(db, row)), query)
 }
 
 /** The items of the foods logged in one meal of a date (quick adds can't be part of a combo). */

@@ -1,7 +1,7 @@
 import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
 import type { Energy } from '../nutrition-types.ts'
 import type { Day } from '../types.ts'
-import { applyPending, changedEntry, type OverlayContext, type PendingWrite } from './writes.ts'
+import { applyPending, type OverlayContext, type PendingWrite } from './writes.ts'
 
 const none = { kcal: 0, protein: 0, carbs: 0, sugar: 0, fat: 0, saturatedFat: 0, fibre: 0, salt: 0 }
 
@@ -77,13 +77,14 @@ describe('diary', () => {
     expect(result.meals[0].entries.map((e) => [e.id, e.nutrients.kcal])).toEqual([[42, 100]])
   })
 
-  test('changedEntry works like the server: portions, the logged portion, quick adds', () => {
-    const logged = entry(1, 'lunch', 100)
-    expect(changedEntry(logged, { portionName: 'Becher', portionCount: 2 })).toMatchObject({ amount: 300, portionName: 'Becher', portionCount: 2, nutrients: { kcal: 300 } })
-    const asPortion = entry(2, 'lunch', 120, { amount: 120, portionName: 'Scheibe', portionCount: 3, portions: [] })
-    expect(changedEntry(asPortion, { portionName: 'Scheibe', portionCount: 1 })).toMatchObject({ amount: 40, nutrients: { kcal: 40 } })
-    const quick = entry(3, 'snacks', 200, { quick: true, amount: null, foodId: null })
-    expect(changedEntry(quick, { name: 'Riegel', nutrients: { kcal: 250 } })).toMatchObject({ name: 'Riegel', nutrients: { kcal: 250, protein: 20 } })
+  test("a change is the server's (server/diary/rules.ts), answered as the API does: 2 decimals; one it refuses changes nothing", () => {
+    const change = (body: unknown, logged = entry(1, 'lunch', 100)) =>
+      (applyPending(diaryUrl, day([logged]), [{ method: 'PUT', url: '/api/diary/1', body }], context()) as DiaryDay).meals.flatMap((m) => m.entries)[0]
+    expect(change({ portionName: 'Becher', portionCount: 2 })).toMatchObject({ amount: 300, portionName: 'Becher', portionCount: 2, nutrients: { kcal: 300 } })
+    expect(change({ amount: 33.3333 })).toMatchObject({ amount: 33.33, nutrients: { kcal: 33.33, protein: 3.33 } })
+    expect(change({ amount: -1, meal: 'dinner' })).toEqual(entry(1, 'lunch', 100))
+    const quick = entry(1, 'snacks', 200, { quick: true, amount: null, foodId: null })
+    expect(change({ name: '  Riegel ', nutrients: { kcal: 250 } }, quick)).toMatchObject({ name: 'Riegel', nutrients: { kcal: 250, protein: 20 } })
   })
 })
 

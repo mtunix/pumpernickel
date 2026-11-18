@@ -79,10 +79,11 @@ export function AddFoodSheet(props: {
     setStep(next)
   }
 
-  // optimistic: the entry as it shows while it waits for a connection (offline/queue.ts)
-  async function add(body: object, optimistic: DiaryEntry) {
+  // optimistic: the entry as it shows while it waits for a connection (offline/queue.ts); it throws the server's
+  // refusal for input the server would refuse, shown like the server's answer
+  async function add(body: object, optimistic: () => DiaryEntry) {
     try {
-      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, body, { optimistic })
+      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, body, { optimistic: optimistic() })
       props.onAdded([entry])
       props.onOpenChange(false)
     } catch (e) {
@@ -165,11 +166,11 @@ export function AddFoodSheet(props: {
               meals={props.meals}
               initial={{ meal: props.meal, ...defaultAmount({ portions: step.food.portions, last: isYourFood(step.food) ? step.food.last : null }) }}
               submitLabel="Add"
-              onSubmit={(choice) => add(logBody(step.food, choice), optimisticEntry(props.date, step.food, choice))}
+              onSubmit={(choice) => add(logBody(step.food, choice), () => optimisticEntry(props.date, step.food, choice))}
             />
           )}
           {step.name === 'combo' && <ComboStep key={step.combo.id} combo={step.combo} meals={props.meals} meal={props.meal} onSubmit={(body) => addCombo(step.combo, body)} />}
-          {step.name === 'quick' && <QuickAddForm meals={props.meals} meal={props.meal} onSubmit={(body) => add(body, optimisticQuick(props.date, body))} />}
+          {step.name === 'quick' && <QuickAddForm meals={props.meals} meal={props.meal} onSubmit={(body) => add(body, () => optimisticQuick(props.date, body))} />}
           {step.name === 'create' && (
             <div className="flex flex-col gap-4">
               {step.note && <Hint>{step.note}</Hint>}

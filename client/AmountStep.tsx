@@ -3,6 +3,7 @@ import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { scale } from '../server/diary/rules.ts'
 import { useBusy } from './use-busy.ts'
 import type { AmountChoice, FoodNutrients, Meal, MealKey, Portion, Unit } from './diary-types.ts'
 
@@ -71,9 +72,8 @@ export function NutrientPreview({ nutrients, label }: { nutrients: FoodNutrients
   )
 }
 
-export function scaleNutrients(per100: FoodNutrients, amount: number): FoodNutrients {
-  return Object.fromEntries(Object.entries(per100).map(([key, value]) => [key, value === null ? null : (value * amount) / 100])) as FoodNutrients
-}
+/** The nutrients of an amount, scaled as the server logs it. */
+export const scaleNutrients = (per100: FoodNutrients, amount: number): FoodNutrients => scale(per100, amount / 100)
 
 /** What a food is logged with first: how it was logged last, else its first portion, else 100 g/ml. */
 export function defaultAmount(food: { portions: Portion[]; last?: AmountChoice | null }): AmountChoice {

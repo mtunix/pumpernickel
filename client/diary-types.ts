@@ -1,4 +1,5 @@
 // Shapes of the food and diary API's JSON (server/foods/item.ts, server/diary/*.ts).
+import { nutrientKeys } from '../server/foods/item.ts'
 
 /** Per 100 g/ml for a food, or for the eaten amount in an entry. null = not known. */
 export type FoodNutrients = {
@@ -12,7 +13,7 @@ export type FoodNutrients = {
   salt: number | null
 }
 
-export const nutrientKeys = ['kcal', 'protein', 'carbs', 'sugar', 'fat', 'saturatedFat', 'fibre', 'salt'] as const
+export { nutrientKeys }
 export type NutrientKey = (typeof nutrientKeys)[number]
 
 export type Unit = 'g' | 'ml'

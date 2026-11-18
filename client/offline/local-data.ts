@@ -1,7 +1,7 @@
 // What the add sheet can still do offline: your foods (own, copies, recipes) and combos are kept on the phone
-// (refreshed whenever they are loaded online) and searched here with the server's folding (ä = ae = a, see
-// server/foods/normalize.ts); the suggestions per meal are the last ones loaded. BLS/OFF need the connection.
-import { queryWords, searchText } from '../../server/foods/normalize.ts'
+// (refreshed whenever they are loaded online) and searched here by the server's own search (server/diary/rules.ts:
+// matching, folding ä = ae = a, order); the suggestions per meal are the last ones loaded. BLS/OFF need the connection.
+import { findCombos, findFoods } from '../../server/diary/rules.ts'
 import type { Combo, FoodSearch, Suggestions, YourFood } from '../diary-types.ts'
 import * as idb from './idb.ts'
 
@@ -58,43 +58,16 @@ export async function refreshOfflineData(get: (url: string) => Promise<unknown>,
   await Promise.all(['/api/your-foods', '/api/combos'].map((url) => get(url).catch(() => {}))) // offline: keep what is saved
 }
 
-/** True when every query word is in the folded text; words under 3 letters must start a word (as on the server). */
-function matches(text: string, words: string[]) {
-  const tokens = text.split(' ')
-  return words.every((word) => (word.length >= 3 ? text.includes(word) : tokens.some((token) => token.startsWith(word))))
-}
+export const searchFoods = (foods: YourFood[], query: string, limit = 20) => findFoods(foods.filter((food) => !food.archived), query).slice(0, limit)
 
-/** Most used first, then most recently used, then names starting with the first word, then shorter names (as on the server). */
-function byUse(firstWord = '') {
-  return (a: YourFood, b: YourFood) =>
-    b.uses - a.uses ||
-    (b.lastUsed ?? '').localeCompare(a.lastUsed ?? '') ||
-    Number(searchText(b.name).startsWith(firstWord)) - Number(searchText(a.name).startsWith(firstWord)) ||
-    a.name.length - b.name.length
-}
-
-export function searchFoods(foods: YourFood[], query: string, limit = 20) {
-  const words = queryWords(query)
-  return foods
-    .filter((food) => !food.archived && matches(searchText(`${food.name} ${food.brand ?? ''}`), words))
-    .sort(byUse(words[0]))
-    .slice(0, limit)
-}
-
-export function searchCombos(combos: Combo[], query: string) {
-  const words = queryWords(query)
-  return combos.filter((combo) => {
-    const text = searchText(`${combo.name} ${combo.items.map((item) => item.food.name).join(' ')}`)
-    return !combo.archived && words.every((word) => text.includes(word))
-  })
-}
+export const searchCombos = (combos: Combo[], query: string) => findCombos(combos.filter((combo) => !combo.archived), query)
 
 /** Suggestions without a saved answer for that meal: favourites, and the foods logged in the last 30 days. */
 function suggestionsFrom(foods: YourFood[], date: string): Suggestions {
   const active = foods.filter((food) => !food.archived)
   const monthAgo = new Date(Date.parse(`${date}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10)
   return {
-    favourites: active.filter((food) => food.favourite).sort(byUse()),
+    favourites: findFoods(active.filter((food) => food.favourite), ''),
     recent: active
       .filter((food) => food.lastUsed && food.lastUsed >= monthAgo)
       .sort((a, b) => b.lastUsed!.localeCompare(a.lastUsed!))

@@ -1,11 +1,14 @@
 // The changes that can wait for a connection, each defined once: how it is recognised, what the status bar calls it,
 // and what it changes in the answers the pages read until the server has it. queue.ts keeps and sends them
 // (isQueueable, labelOf); api.ts lays the waiting ones over every answer it reads (applyPending). Where the server
-// has the rule (activity kcal, rounding, which set details are kept, From training), its own function is used here.
+// has the rule (activity kcal, rounding, which set details are kept, From training, the diary's changes and totals),
+// its own function is used here.
 import { fromTraining } from '../../server/activities/from-training.ts'
+import { changedEntry as changeOf, InputError, snapshot, totals } from '../../server/diary/rules.ts'
 import { activityKcal, roundEaten } from '../../server/energy.ts'
+import { round } from '../../server/foods/item.ts'
 import { detailsWithin, withSetDetail } from '../../server/training/rules.ts'
-import { nutrientKeys, type DiaryDay, type DiaryEntry, type FoodNutrients, type Totals } from '../diary-types.ts'
+import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
 import type { DayActivity, Energy, Weights } from '../nutrition-types.ts'
 import type { Day, DayEntry } from '../types.ts'
 
@@ -50,8 +53,6 @@ const at = (pattern: string) =>
       .replace(':setNumber', '(?<setNumber>\\d+)')
       .replace(':code', '(?<code>[^/]+)'),
   )
-
-const round1 = (value: number) => Math.round(value * 10) / 10
 
 const definitions: Definition[] = [
   {
@@ -305,37 +306,16 @@ export function applyPending(url: string, data: unknown, writes: readonly Pendin
 
 // Diary
 
-function totalsOf(entries: DiaryEntry[]): Totals {
-  const totals = Object.fromEntries(nutrientKeys.map((key) => [key, 0])) as Totals
-  for (const entry of entries) for (const key of nutrientKeys) totals[key] += entry.nutrients[key] ?? 0
-  return Object.fromEntries(nutrientKeys.map((key) => [key, round1(totals[key])])) as Totals
-}
-
-const scaled = (nutrients: FoodNutrients, factor: number) =>
-  Object.fromEntries(nutrientKeys.map((key) => [key, nutrients[key] === null ? null : nutrients[key]! * factor])) as FoodNutrients
-
-/** An entry with the change of PUT /api/diary/:id applied, as the server does it. */
-export function changedEntry(entry: DiaryEntry, body: Body): DiaryEntry {
-  const changed = { ...entry, meal: (body.meal as DiaryEntry['meal']) ?? entry.meal }
-  if (entry.quick) {
-    if (typeof body.name === 'string') changed.name = body.name
-    if (body.nutrients) changed.nutrients = { ...entry.nutrients, ...(body.nutrients as Partial<FoodNutrients>) }
-    return changed
+/** The entry as PUT /api/diary/:id answers it (rules.ts, from what the API sent); unchanged when the server would refuse the change. */
+function changedEntry(entry: DiaryEntry, body: Body): DiaryEntry {
+  try {
+    const changed = changeOf(entry, body)
+    const amount = changed.amount === null ? null : round(changed.amount)
+    return { ...entry, ...changed, meal: (body.meal as DiaryEntry['meal']) ?? entry.meal, amount, nutrients: snapshot(changed.nutrients) }
+  } catch (error) {
+    if (error instanceof InputError) return entry
+    throw error
   }
-  if (!entry.amount || (body.amount === undefined && body.portionName === undefined)) return changed
-  let amount = Number(body.amount)
-  let portionName: string | null = null
-  let portionCount: number | null = null
-  if (typeof body.portionName === 'string' && body.portionName) {
-    const logged = entry.portionName ? { name: entry.portionName, amount: entry.amount / (entry.portionCount ?? 1) } : undefined
-    const portion = entry.portions.find((p) => p.name === body.portionName) ?? (logged?.name === body.portionName ? logged : undefined)
-    if (!portion) return changed
-    portionName = portion.name
-    portionCount = Number(body.portionCount ?? 1)
-    amount = portion.amount * portionCount
-  }
-  if (!(amount > 0)) return changed
-  return { ...changed, amount, portionName, portionCount, nutrients: scaled(entry.nutrients, amount / entry.amount) }
 }
 
 const allEntries = (day: DiaryDay) => day.meals.flatMap((meal) => meal.entries)
@@ -360,8 +340,8 @@ function replaceEntry(day: DiaryDay, id: number, { realId }: OverlayContext, cha
 
 function diaryWithPending(day: DiaryDay, date: string, writes: readonly PendingWrite[], context: OverlayContext): DiaryDay {
   each(writes, 'diary', (effect, write) => effect(day, write, date, context))
-  for (const meal of day.meals) meal.totals = totalsOf(meal.entries)
-  day.totals = totalsOf(allEntries(day))
+  for (const meal of day.meals) meal.totals = totals(meal.entries)
+  day.totals = totals(allEntries(day))
   return day
 }
 

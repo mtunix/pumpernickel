@@ -4,8 +4,9 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
 import { addDays, isDate } from '../dates.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
-import { copyOfRef, foodById, InputError, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
+import { copyOfRef, foodById, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
+import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from './rules.ts'
 
 export const diarySchema = `
   -- What was eaten. Each entry keeps a snapshot of the nutrients of the eaten amount, so changing or archiving
@@ -44,19 +45,6 @@ export const diarySchema = `
 
 export const diaryTables = ['foods', 'food_barcodes', 'food_portions', 'meal_names', 'diary_entries', 'day_status']
 
-/** What was eaten, as on a German label: kcal and grams (unknown values of the entries count as 0). */
-export type Eaten = {
-  kcal: number
-  protein: number
-  carbs: number
-  fat: number
-  fibre: number
-  sugar: number
-  saturatedFat: number
-  salt: number
-}
-
-export const noNutrients: Eaten = { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 }
 export { isDate } from '../dates.ts'
 const now = () => new Date().toISOString()
 
@@ -67,21 +55,8 @@ function nutrientsOf(row: Row): Nutrients {
   return Object.fromEntries(nutrientKeys.map((key, i) => [key, row[nutrientColumns[i]] as number | null])) as Nutrients
 }
 
-/** The same rounded for the API. */
-function snapshotOf(row: Row): Nutrients {
-  return Object.fromEntries(Object.entries(nutrientsOf(row)).map(([key, value]) => [key, value === null ? null : round(value)])) as Nutrients
-}
-
-/** Nutrients scaled by factor; unknown stays unknown. */
-export function scale(nutrients: Nutrients, factor: number): Nutrients {
-  return Object.fromEntries(nutrientKeys.map((key) => [key, nutrients[key] === null ? null : nutrients[key]! * factor])) as Nutrients
-}
-
-function sum(entries: { nutrients: Nutrients }[]): Eaten {
-  const total = { ...noNutrients }
-  for (const { nutrients } of entries) for (const key of nutrientKeys) total[key] += nutrients[key] ?? 0
-  return Object.fromEntries(nutrientKeys.map((key) => [key, round(total[key], 1)])) as Eaten
-}
+/** The same as the API sends them. */
+const snapshotOf = (row: Row) => snapshot(nutrientsOf(row))
 
 /** Total nutrients of the entries per date from..to (both included, oldest first, every date listed). */
 export function diaryTotals(db: DatabaseSync, from: string, to: string): ({ date: string } & Eaten)[] {
@@ -146,9 +121,9 @@ export function diaryDay(db: DatabaseSync, date: string) {
   const complete = db.prepare('SELECT complete FROM day_status WHERE date = ?').get(date)?.complete === 1
   const dayMeals = meals(db).map((meal) => {
     const inMeal = entries.filter((entry) => entry.meal === meal.key)
-    return { ...meal, entries: inMeal, totals: sum(inMeal) }
+    return { ...meal, entries: inMeal, totals: totals(inMeal) }
   })
-  return { date, complete, meals: dayMeals, totals: sum(entries) }
+  return { date, complete, meals: dayMeals, totals: totals(entries) }
 }
 
 function nextSort(db: DatabaseSync, date: string, meal: string) {
@@ -205,39 +180,6 @@ export function setDayComplete(db: DatabaseSync, date: string, complete: boolean
     date,
     complete ? 1 : 0,
   )
-}
-
-export const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
-
-/**
- * The amount from a body: { amount } in the food's unit, or { portionName, portionCount } with a portion of the
- * food (or, when changing an entry, the portion it was logged with even if the food no longer has it).
- */
-function amountFrom(body: Record<string, unknown>, portions: Portion[], logged?: { name: string; amount: number }) {
-  if (typeof body.portionName === 'string' && body.portionName) {
-    const count = body.portionCount ?? 1
-    if (!positive(count)) throw new InputError('Enter how many portions.')
-    const portion = portions.find((p) => p.name === body.portionName) ?? (logged?.name === body.portionName ? logged : undefined)
-    if (!portion) throw new InputError(`The food has no portion "${body.portionName}".`)
-    return { amount: portion.amount * count, portionName: portion.name, portionCount: count }
-  }
-  if (!positive(body.amount)) throw new InputError('Enter the amount.')
-  return { amount: body.amount, portionName: null, portionCount: null }
-}
-
-/** A quick add's name and nutrients: kcal needed, macros optional. */
-function quickFrom(body: Record<string, unknown>) {
-  const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'Quick add'
-  const given = (body.nutrients ?? {}) as Partial<Nutrients>
-  const nutrients = {} as Nutrients
-  for (const key of nutrientKeys) {
-    const value = given[key] ?? null
-    if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0))
-      throw new InputError(`${key} must be a number of 0 or more.`)
-    nutrients[key] = value
-  }
-  if (nutrients.kcal === null) throw new InputError('Enter the kcal.')
-  return { name, nutrients }
 }
 
 export type DiaryOptions = {
@@ -298,26 +240,14 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
     if (body.meal !== undefined && !isMeal(body.meal)) return res.status(400).json({ error: 'Choose a meal.' })
     const entry = toEntry(db, row)
     try {
-      let { name, portionName, portionCount } = entry
-      let amount = row.amount as number | null // as stored, not rounded like entry.amount
-      let nutrients = nutrientsOf(row)
-      if (entry.quick) {
-        if (body.name !== undefined || body.nutrients !== undefined) {
-          const quick = quickFrom({ name: body.name ?? name, nutrients: { ...nutrients, ...body.nutrients } })
-          ;({ name, nutrients } = quick)
-        }
-      } else if (body.amount !== undefined || body.portionName !== undefined) {
-        const logged = entry.portionName ? { name: entry.portionName, amount: Number(row.amount) / entry.portionCount! } : undefined
-        const changed = amountFrom(body, entry.portions, logged)
-        nutrients = scale(nutrients, changed.amount / Number(row.amount))
-        ;({ amount, portionName, portionCount } = changed)
-      }
+      // from the stored amount and nutrients, not the rounded ones of entry
+      const { name, amount, portionName, portionCount, nutrients } = changedEntry({ ...entry, amount: row.amount as number | null, nutrients: nutrientsOf(row) }, body)
       const meal = body.meal ?? entry.meal
       const sort = meal === entry.meal ? Number(row.sort) : nextSort(db, entry.date, meal)
       db.prepare(
         `UPDATE diary_entries SET meal = ?, name = ?, amount = ?, portion_name = ?, portion_count = ?,
                                   ${nutrientColumns.map((column) => `${column} = ?`).join(', ')}, sort = ? WHERE id = ?`,
-      ).run(meal, name, entry.quick ? null : Number(amount), portionName, portionCount, ...nutrientKeys.map((key) => nutrients[key]), sort, id)
+      ).run(meal, name, amount, portionName, portionCount, ...nutrientKeys.map((key) => nutrients[key]), sort, id)
       res.json(entryById(db, id))
     } catch (error) {
       sendInputError(res, error)

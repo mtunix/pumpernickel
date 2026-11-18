@@ -7,7 +7,7 @@ import { adaptiveInputs, adaptiveSummary, estimateEnding, firstLoggedDate, windo
 import type { Profile } from './body.ts'
 import { addDays, isDate, weekOf } from './dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
-import { noNutrients, type Eaten as Nutrients } from './diary/diary.ts'
+import { noNutrients, type Eaten as Nutrients } from './diary/rules.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
 const round = (value: number) => Math.round(value)

@@ -1,11 +1,12 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { api } from './api.ts'
+import type { DiaryDay } from './diary-types.ts'
 import type { Energy } from './nutrition-types.ts'
 import { optimisticQuick } from './offline/optimistic.ts'
 import { userEvent } from '@testing-library/user-event'
-import { flush, resetQueue } from './offline/queue.ts'
+import { discard, flush, resetQueue } from './offline/queue.ts'
 import { resetLocalData } from './offline/local-data.ts'
-import { setStatus } from './offline/status.ts'
+import { getStatus, setStatus } from './offline/status.ts'
 import { SyncStatus } from './SyncStatus.tsx'
 import { startTestApi } from './test-api.ts'
 import { TodayOverview } from './TodayOverview.tsx'
@@ -204,4 +205,37 @@ test('offline sets, training minutes and a quick add show the same Today numbers
   const synced = (await server.get('/api/energy/2026-11-10')).body
   for (const key of ['activities', 'training', 'activityKcal', 'creditedActivityKcal', 'target', 'eaten', 'left', 'week'] as const)
     expect([key, offline[key]]).toEqual([key, synced[key]])
+})
+
+// The phone changes an entry from what the API sent (amount and nutrients to 2 decimals), the server from what it
+// stored; these entries are logged so that both are the same, so a difference would be one in the rules.
+test('entries changed offline (amount, portions, the portion logged with, a quick add) show what the server gives once synced', async () => {
+  const { server, goOffline, goOnline } = await seed()
+  const nutrients = { kcal: 383.7, protein: 27.13, carbs: 0.07, sugar: 0.07, fat: 30.41, saturatedFat: 19.73, fibre: null, salt: 1.53 }
+  const portions = [{ name: 'Scheibe', amount: 25 }, { name: 'Stück', amount: 50 }]
+  const food = { name: 'Bergkäse', brand: null, unit: 'g', barcodes: [], favourite: false, nutrients, portions }
+  const id = (await server.post('/api/your-foods').send(food)).body.foodId as number
+  const log = async (body: object) => (await server.post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: id, ...body })).body.id as number
+  const asAmount = await log({ amount: 100 })
+  const asSlices = await log({ portionName: 'Scheibe', portionCount: 4 })
+  const asPieces = await log({ portionName: 'Stück', portionCount: 2 })
+  await server.put(`/api/your-foods/${id}`).send({ portions: [{ name: 'Stück', amount: 50 }] }) // "Scheibe" is gone from the food
+  const quick = { meal: 'snacks', quick: { name: 'Riegel', nutrients: { kcal: 213.3, protein: 9.87 } } }
+  const quickId = (await server.post('/api/days/2026-11-10/diary').send(quick)).body.id as number
+  await api.get('/api/days/2026-11-10/diary')
+
+  goOffline()
+  await api.put(`/api/diary/${asAmount}`, { amount: 112.6 })
+  await api.put(`/api/diary/${asSlices}`, { portionName: 'Scheibe', portionCount: 3 }) // the portion it was logged with
+  await api.put(`/api/diary/${asPieces}`, { portionName: 'Stück', portionCount: 0.75, meal: 'dinner' })
+  await api.put(`/api/diary/${quickId}`, { name: '  Proteinriegel ', nutrients: { kcal: 199.9 } })
+  await api.put(`/api/diary/${asAmount}`, { portionName: 'Scheibe' }) // refused: the food has no "Scheibe" any more
+  const offline = await api.get<DiaryDay>('/api/days/2026-11-10/diary')
+  expect(offline.meals[2].entries.map((e) => e.name)).toEqual(['Bergkäse'])
+
+  goOnline()
+  await act(() => flush())
+  expect(getStatus().failed?.error).toBe('The food has no portion "Scheibe".')
+  await act(() => discard(getStatus().failed!.seq))
+  expect(offline).toEqual((await server.get('/api/days/2026-11-10/diary')).body) // entries, meal and day totals
 })
