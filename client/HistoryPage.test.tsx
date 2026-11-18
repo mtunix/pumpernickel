@@ -46,7 +46,7 @@ test("shows how an exercise's sessions developed", async () => {
   expect(await screen.findByRole('img', { name: 'Heaviest set per session (kg)' })).toBeInTheDocument()
   const sessions = screen.getByRole('table', { name: 'Sessions' })
   const rows = within(sessions).getAllByRole('row')
-  expect(rows[1]).toHaveTextContent('Fri 6 Nov2 sets8, 6 reps · best 20 kg')
+  expect(rows[1]).toHaveTextContent('Fri 6 Nov2 sets8 × 17.5, 6 × 20 kg')
   expect(rows[2]).toHaveTextContent('Fri 30 Oct4 sets')
 })
 

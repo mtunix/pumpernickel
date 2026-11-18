@@ -7,8 +7,12 @@ export type Exercise = {
   name: string
   groupIds: number[]
   measure: 'reps' | 'seconds' // what the reps field of set details counts
+  track: Track
   archived: boolean // hidden from plan and pickers, history kept
 }
+
+/** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg. */
+export type Track = 'sets' | 'amount' | 'weighted'
 
 export type PlanEntry = {
   id: number
@@ -27,6 +31,7 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday'> & {
   extra: boolean
   skipped: boolean // left out on purpose on this date
   details: SetDetail[] // only the done sets that have reps or weight noted
+  previous: { date: string; details: SetDetail[] } | null // the last earlier session with details
 }
 
 export type Day = { date: string; entries: DayEntry[]; note: string }

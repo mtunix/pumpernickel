@@ -166,7 +166,9 @@ function trainingWithPending(day: Day, date: string, writes: readonly PendingWri
       if (!entry || write.method !== 'PUT') continue
       const setNumber = Number(match[3])
       const detail = { setNumber, reps: (body.reps as number | null) ?? null, weightKg: (body.weightKg as number | null) ?? null }
-      entry.details = [...entry.details.filter((d) => d.setNumber !== setNumber), detail].sort((a, b) => a.setNumber - b.setNumber)
+      const others = entry.details.filter((d) => d.setNumber !== setNumber)
+      const noted = detail.reps !== null || detail.weightKg !== null // as the server: nothing noted removes it
+      entry.details = (noted ? [...others, detail] : others).sort((a, b) => a.setNumber - b.setNumber)
     } else if (write.method === 'PUT') {
       const setsDone = Number(body.setsDone)
       if (entry) {
@@ -174,7 +176,7 @@ function trainingWithPending(day: Day, date: string, writes: readonly PendingWri
         entry.details = entry.details.filter((d) => d.setNumber <= setsDone)
       } else {
         const name = (write.optimistic as { name?: string } | undefined)?.name ?? 'Extra'
-        const extra: DayEntry = { exerciseId, name, sets: '', reps: '', notes: '', optional: false, setsDone, extra: true, skipped: false, details: [] }
+        const extra: DayEntry = { exerciseId, name, sets: '', reps: '', notes: '', optional: false, setsDone, extra: true, skipped: false, details: [], previous: null }
         day.entries.push(extra)
       }
     } else if (entry?.extra) day.entries = day.entries.filter((e) => e !== entry)

@@ -6,7 +6,7 @@ import { api } from './api.ts'
 import { addDays, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { LineChart } from './LineChart.tsx'
 import { NutritionHistory } from './NutritionHistory.tsx'
-import { weeklyZone } from './sets.ts'
+import { detailsLabel, weeklyZone } from './sets.ts'
 import type { Exercise, History, Session } from './types.ts'
 import { WaistHistory } from './WaistHistory.tsx'
 import { WeightHistory } from './WeightHistory.tsx'
@@ -250,14 +250,6 @@ function SessionChart({ sessions, measure }: { sessions: Session[]; measure: Exe
   )
 }
 
-function detailSummary(session: Session, measure: Exercise['measure']) {
-  const reps = session.details.map((detail) => detail.reps).filter((value) => value !== null)
-  const best = maxOf(session.details.map((detail) => detail.weightKg))
-  return [reps.length ? `${reps.join(', ')} ${measure === 'seconds' ? 's' : 'reps'}` : '', best !== null ? `best ${best} kg` : '']
-    .filter(Boolean)
-    .join(' · ')
-}
-
 function SessionTable({ sessions, measure }: { sessions: Session[]; measure: Exercise['measure'] }) {
   return (
     <table aria-label="Sessions" className="w-full text-sm">
@@ -275,7 +267,7 @@ function SessionTable({ sessions, measure }: { sessions: Session[]; measure: Exe
             <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">
               {session.setsDone} {session.setsDone === 1 ? 'set' : 'sets'}
             </td>
-            <td className="py-1.5 text-muted-foreground">{detailSummary(session, measure)}</td>
+            <td className="py-1.5 text-muted-foreground">{detailsLabel(session.details, measure)}</td>
           </tr>
         ))}
       </tbody>

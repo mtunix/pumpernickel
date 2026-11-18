@@ -20,6 +20,21 @@ import { api } from './api.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import type { Exercise, Group } from './types.ts'
 
+// What Today asks for per set, as one choice: track, and for the tracked ones what the number counts.
+const perSetChoices = [
+  { value: 'sets', label: 'just the set' },
+  { value: 'amount reps', label: 'reps' },
+  { value: 'amount seconds', label: 'seconds' },
+  { value: 'weighted reps', label: 'reps + kg' },
+  { value: 'weighted seconds', label: 'seconds + kg' },
+]
+const perSetOf = (exercise: Exercise) => (exercise.track === 'sets' ? 'sets' : `${exercise.track} ${exercise.measure}`)
+
+function withPerSet(exercise: Exercise, choice: string): Exercise {
+  const [track, measure = exercise.measure] = choice.split(' ') as [Exercise['track'], Exercise['measure']?]
+  return { ...exercise, track, measure }
+}
+
 export function ExercisesPage() {
   const [groups, setGroups] = useState<Group[]>([])
   const [exercises, setExercises] = useState<Exercise[]>([])
@@ -88,8 +103,9 @@ export function ExercisesPage() {
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">Exercises</h2>
           <CardDescription>
-            Tick the muscle groups each exercise trains. A set counts for all of them. Below: the activity a done set counts
-            as on the Today page, and its minutes incl. rest.
+            Tick the muscle groups each exercise trains. A set counts for all of them. Below: what Today asks for per set
+            (reps, seconds, kg: it suggests the next set from the one before or last time), the activity a done set
+            counts as, and its minutes incl. rest.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -121,15 +137,18 @@ export function ExercisesPage() {
                 ))}
               </div>
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                Measured in
+                Per set, log
                 <NativeSelect
                   size="sm"
-                  aria-label="Measured in"
-                  value={exercise.measure}
-                  onChange={(e) => saveExercise({ ...exercise, measure: e.target.value as Exercise['measure'] })}
+                  aria-label="Per set, log"
+                  value={perSetOf(exercise)}
+                  onChange={(e) => saveExercise(withPerSet(exercise, e.target.value))}
                 >
-                  <NativeSelectOption value="reps">reps</NativeSelectOption>
-                  <NativeSelectOption value="seconds">seconds</NativeSelectOption>
+                  {perSetChoices.map((choice) => (
+                    <NativeSelectOption key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </NativeSelectOption>
+                  ))}
                 </NativeSelect>
               </label>
               <ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />

@@ -60,8 +60,10 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
     for (const groupId of groupIds) insert.run(exerciseId, groupId)
   }
 
+  const tracks = ['sets', 'amount', 'weighted']
+
   app.get('/api/exercises', (_req, res) => {
-    const exercises = db.prepare('SELECT id, name, measure, archived FROM exercises ORDER BY id').all()
+    const exercises = db.prepare('SELECT id, name, measure, track, archived FROM exercises ORDER BY id').all()
     const links = db.prepare('SELECT exercise_id, group_id FROM exercise_groups ORDER BY group_id').all()
     res.json(
       exercises.map((exercise) => ({
@@ -69,6 +71,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
         name: exercise.name,
         groupIds: links.filter((link) => link.exercise_id === exercise.id).map((link) => link.group_id),
         measure: exercise.measure,
+        track: exercise.track,
         archived: exercise.archived === 1,
       })),
     )
@@ -78,22 +81,22 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
     const { name, groupIds } = req.body
     const id = Number(db.prepare('INSERT INTO exercises (name) VALUES (?)').run(name).lastInsertRowid)
     setExerciseGroups(id, groupIds)
-    res.status(201).json({ id, name, groupIds, measure: 'reps', archived: false })
+    res.status(201).json({ id, name, groupIds, measure: 'reps', track: 'sets', archived: false })
   })
 
   app.put('/api/exercises/:id', (req, res) => {
     const id = Number(req.params.id)
     const { name, groupIds, measure, archived } = req.body
-    db.prepare('UPDATE exercises SET name = ?, measure = ?, archived = ? WHERE id = ?').run(
-      name,
-      measure,
-      archived ? 1 : 0,
-      id,
-    )
+    if (req.body.track !== undefined && !tracks.includes(req.body.track))
+      return res.status(400).json({ error: `track must be one of ${tracks.join(', ')}.` })
+    // Left out: stays as it is.
+    const { track } = db
+      .prepare('UPDATE exercises SET name = ?, measure = ?, track = coalesce(?, track), archived = ? WHERE id = ? RETURNING track')
+      .get(name, measure, req.body.track ?? null, archived ? 1 : 0, id) ?? { track: undefined }
     setExerciseGroups(id, groupIds)
     // An archived exercise leaves the plan; its logged sets stay.
     if (archived) db.prepare('DELETE FROM plan_entries WHERE exercise_id = ?').run(id)
-    res.json({ id, name, groupIds, measure, archived })
+    res.json({ id, name, groupIds, measure, track, archived })
   })
 
   // Its groups, plan entries and logged sets go with it (ON DELETE CASCADE).
@@ -116,6 +119,12 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
     return db
       .prepare(`SELECT ${detailColumns} FROM set_details WHERE date = ? AND exercise_id = ? ORDER BY set_number`)
       .all(date, exerciseId)
+  }
+
+  /** The last session before date with reps or weight noted, to repeat or beat. */
+  function previousSession(date: string, exerciseId: SQLInputValue) {
+    const row = db.prepare('SELECT max(date) AS date FROM set_details WHERE date < ? AND exercise_id = ?').get(date, exerciseId)
+    return row?.date ? { date: row.date, details: setDetails(row.date, exerciseId) } : null
   }
 
   /** Per muscle group: sets of required, not skipped plan entries from..end that are not done yet. */
@@ -209,6 +218,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
       extra: row.extra === 1,
       skipped: row.skipped === 1,
       details: setDetails(date, row.exerciseId),
+      previous: previousSession(date, row.exerciseId),
     }))
     res.json({ date, entries, note })
   })
@@ -229,12 +239,23 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   })
 
   app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', (req, res) => {
-    const { date, exerciseId, setNumber } = req.params
-    const { reps, weightKg } = req.body
-    db.prepare(
-      `INSERT INTO set_details (date, exercise_id, set_number, reps, weight_kg) VALUES (?, ?, ?, ?, ?)
-       ON CONFLICT (date, exercise_id, set_number) DO UPDATE SET reps = excluded.reps, weight_kg = excluded.weight_kg`,
-    ).run(date, Number(exerciseId), Number(setNumber), reps, weightKg)
+    const { date } = req.params
+    const exerciseId = Number(req.params.exerciseId)
+    const setNumber = Number(req.params.setNumber)
+    const { reps = null, weightKg = null } = req.body ?? {}
+    const isCount = (value: unknown) => value === null || (Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 9999)
+    const isKg = (value: unknown) => value === null || (typeof value === 'number' && value >= -500 && value <= 1000)
+    if (!isCount(reps) || !isKg(weightKg)) return res.status(400).json({ error: 'Reps are whole numbers, kg a number.' })
+    const done = db.prepare('SELECT sets_done FROM set_logs WHERE date = ? AND exercise_id = ?').get(date, exerciseId)?.sets_done
+    // Only done sets have details: a late write for a set that was taken back meanwhile is dropped, not kept for later.
+    if (reps === null && weightKg === null) {
+      db.prepare('DELETE FROM set_details WHERE date = ? AND exercise_id = ? AND set_number = ?').run(date, exerciseId, setNumber)
+    } else if (setNumber >= 1 && setNumber <= Number(done ?? 0)) {
+      db.prepare(
+        `INSERT INTO set_details (date, exercise_id, set_number, reps, weight_kg) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (date, exercise_id, set_number) DO UPDATE SET reps = excluded.reps, weight_kg = excluded.weight_kg`,
+      ).run(date, exerciseId, setNumber, reps, weightKg)
+    }
     res.status(204).end()
   })
 

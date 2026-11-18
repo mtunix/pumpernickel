@@ -15,8 +15,17 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   without done sets can be skipped on purpose for that date (and the skip undone).
 - The week card also shows "+N planned": sets of required, not skipped plan entries from today to Sunday that are
   not done yet (from the lower end of "5–6").
-- Reps and kg per set are optional ("Details" on a card, only for done sets). Taking a set back drops its details.
-  Exercises measured in seconds (holds) ask for seconds instead of reps; they are stored in the same field.
+- Reps and kg per set: each exercise says what Today asks for per set (More → Exercises → "Per set, log": just the
+  set, reps, seconds, reps + kg, seconds + kg; `exercises.track` = `sets`/`amount`/`weighted` plus `measure`). Tracked
+  exercises list their done sets with fields and a next set filled in from the set before it today, else the same set
+  last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/sets.ts`); +
+  or "Log" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
+  details, `previous` in `GET /api/days/:date`). Untracked exercises can still note them under "Details".
+  Fields are text with a numeric keyboard and take a decimal comma; they save while typing (0.8 s after the last key,
+  at once when a field is left, the day changes or the page closes) and what is no number is marked, not saved.
+  The server keeps details only for done sets (later writes for a set taken back are dropped), removes a set's
+  details when both are emptied, and refuses non-whole reps. Taking a set back drops its details. Seconds (holds)
+  are stored in the reps field. When `track` was added, exercises with reps or kg noted before got `amount`/`weighted`.
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good.
@@ -59,10 +68,14 @@ Profile & targets with the meal names and reminders, Data). The app is installab
     (weeks = ln(goal ÷ current) ÷ ln(1 − rate)); a fixed kcal deficit loses the same kg each week.
   - No date when the pace leads away from the goal or would take over 5 years; "reached" once a cut is at or below
     the goal (a gain at or above it). `server/goal.ts`, sent as `goalWeight` in `/api/energy/:date` and `/api/check-in/:date`.
-- **Waist** (optional, about weekly): one measurement per date (`waist`, 30–250 cm), entered on Today under the weigh-in
-  ("Measure waist", collapsed); the line shows the last one and its date. History charts the last 180 days next to the
-  weight (only once there is one). API: `GET /api/waist?from=&to=`, `GET /api/waist/:date` (`{ date, cm, last }`),
-  `PUT/DELETE /api/waist/:date`.
+- **Waist and neck** (optional, about weekly): one measurement per date (`waist`: `cm` 30–250, optional `neck_cm`
+  20–80), entered on Today under the weigh-in ("Measure waist", collapsed); the line shows the last waist and its date,
+  below it the neck and the body fat by the US Navy method (men: 495 / (1.0324 − 0.19077·log10(waist − neck) +
+  0.15456·log10(height)) − 450, height from the profile in force on that date; women would need the hip, not tracked,
+  so none). A waist without a neck uses the last neck before it (the neck changes slowly). History charts the waist
+  and the body fat over the last 180 days. API: `GET /api/waist?from=&to=` (rows with `neckCm`, `bodyFatPct`),
+  `GET /api/waist/:date` (`{ date, cm, neckCm, last, lastNeck, bodyFatPct }`), `PUT /api/waist/:date`
+  (`{ cm, neckCm? }`), `DELETE /api/waist/:date`.
 - **Daily target** = base − deficit + share × activity kcal.
   - BMR after Mifflin-St Jeor (age on that day, current weight); base = BMR × PAL. The PAL describes a day *without*
     training. With "accepted estimate" as daily base and a value entered, that value is the base instead.

@@ -120,14 +120,19 @@ test('deletes an archived exercise for good after asking', async () => {
   await vi.waitFor(() => expect(screen.queryByRole('list', { name: 'Archived exercises' })).not.toBeInTheDocument())
 })
 
-test('an exercise can be measured in seconds', async () => {
+test('what Today asks for per set: just the set, reps or seconds, with or without kg', async () => {
   const api = await seed()
   render(<ExercisesPage />)
   const dips = await screen.findByRole('group', { name: 'Dips' })
 
-  await userEvent.selectOptions(within(dips).getByRole('combobox', { name: 'Measured in' }), 'seconds')
+  const perSet = within(dips).getByRole('combobox', { name: 'Per set, log' })
+  expect(perSet).toHaveDisplayValue('just the set')
 
-  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1].measure).toBe('seconds'))
+  await userEvent.selectOptions(perSet, 'seconds + kg')
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'seconds', track: 'weighted' }))
+
+  await userEvent.selectOptions(perSet, 'just the set') // keeps what the numbers counted, for the sets noted so far
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'seconds', track: 'sets' }))
 })
 
 test('adds a muscle group, which every exercise can then be ticked for', async () => {

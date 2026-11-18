@@ -21,7 +21,7 @@ const schema = `
     name TEXT NOT NULL UNIQUE CHECK (name <> ''),
     measure TEXT NOT NULL DEFAULT 'reps' CHECK (measure IN ('reps', 'seconds')), -- what set_details.reps counts
     archived INTEGER NOT NULL DEFAULT 0 -- hidden from plan and pickers, history kept
-  );
+  ); -- plus track (see addedColumns)
   CREATE TABLE IF NOT EXISTS exercise_groups (
     exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
     group_id INTEGER NOT NULL REFERENCES muscle_groups ON DELETE CASCADE,
@@ -71,12 +71,22 @@ const addedColumns = [
   ['exercises', 'archived', 'INTEGER NOT NULL DEFAULT 0'],
   ['exercises', 'activity_code', "TEXT DEFAULT '02054'"], // Compendium code its sets count as; NULL = not counted
   ['exercises', 'minutes_per_set', 'REAL NOT NULL DEFAULT 3 CHECK (minutes_per_set >= 0)'], // incl. rest
+  // What Today asks for per done set: just the count, its reps (or seconds, see measure), or those and the kg.
+  ['exercises', 'track', "TEXT NOT NULL DEFAULT 'sets' CHECK (track IN ('sets', 'amount', 'weighted'))"],
   ['foods', 'recipe_weight', 'REAL CHECK (recipe_weight > 0)'], // recipes: cooked weight in g; NULL = sum of the ingredients
   ['foods', 'recipe_portions', 'REAL CHECK (recipe_portions > 0)'], // recipes: number of portions; NULL = none
   ['profile', 'goal_weight_kg', 'REAL CHECK (goal_weight_kg BETWEEN 20 AND 400)'], // optional, for the forecast only
   ['diary_entries', 'combo_id', 'INTEGER REFERENCES combos ON DELETE SET NULL'], // logged as part of this combo
   ['waist', 'neck_cm', 'REAL CHECK (neck_cm BETWEEN 20 AND 80)'], // optional, for the Navy body fat estimate
 ]
+
+/** Once, when exercises.track is added: exercises keep asking for what was already noted for their sets. */
+function trackWhatWasLogged(db: DatabaseSync) {
+  db.exec(`
+    UPDATE exercises SET track = 'amount' WHERE id IN (SELECT exercise_id FROM set_details WHERE reps IS NOT NULL);
+    UPDATE exercises SET track = 'weighted' WHERE id IN (SELECT exercise_id FROM set_details WHERE weight_kg IS NOT NULL);
+  `)
+}
 
 export function openDatabase(path: string) {
   const db = new DatabaseSync(path)
@@ -95,6 +105,7 @@ export function openDatabase(path: string) {
       added.push(`${table}.${column}`)
     }
     if (added.includes('exercises.activity_code')) setExerciseActivityDefaults(db) // once, for the existing exercises
+    if (added.includes('exercises.track')) trackWhatWasLogged(db)
     db.exec('CREATE INDEX IF NOT EXISTS diary_entries_combo ON diary_entries (combo_id)') // after combo_id was added
     db.exec('COMMIT')
   } catch (error) {

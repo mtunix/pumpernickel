@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Minus, Plus, Undo2, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Minus, Plus, Undo2, X } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,10 +10,19 @@ import { Progress } from '@/components/ui/progress'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
-import { addDays, formatDay, formatShortDay } from './dates.ts'
+import { addDays, formatDay, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { useOnSynced } from './offline/status.ts'
-import { setRange, setsLabel, weeklyZone } from './sets.ts'
-import type { Day, DayEntry, Exercise, SetDetail, Week } from './types.ts'
+import { detailsLabel, fieldText, parseAmount, parseKg, setRange, setsLabel, suggestedSet, weeklyZone } from './sets.ts'
+import type { Day, DayEntry, Exercise, SetDetail, Track, Week } from './types.ts'
+
+type SetValues = Omit<SetDetail, 'setNumber'>
+
+/** The entry with this set's reps/kg: replaced, or removed when nothing is noted (as the server keeps them). */
+function withDetail(entry: DayEntry, detail: SetDetail): DayEntry {
+  const others = entry.details.filter((d) => d.setNumber !== detail.setNumber)
+  const noted = detail.reps !== null || detail.weightKg !== null
+  return { ...entry, details: (noted ? [...others, detail] : others).sort((a, b) => a.setNumber - b.setNumber) }
+}
 
 const isDone = (entry: DayEntry) => entry.setsDone >= setRange(entry.sets).min
 
@@ -30,7 +39,9 @@ export function TodayPage({ today }: { today: string }) {
   const shownDay = day?.date === date ? day : undefined
 
   function loadDay() {
-    api.get<Day>(`/api/days/${date}`).then(setDay)
+    flushDetails()
+    // After the changes still being sent, so it never shows a day without the reps just typed.
+    queue.current.then(() => api.get<Day>(`/api/days/${date}`)).then(setDay)
   }
 
   function loadWeek() {
@@ -70,15 +81,46 @@ export function TodayPage({ today }: { today: string }) {
     )
   }
 
-  function changeSetsDone(exerciseId: number, setsDone: number) {
-    setDay(
-      (day) =>
-        day && {
-          ...day,
-          entries: day.entries.map((entry) => (entry.exerciseId === exerciseId ? { ...entry, setsDone } : entry)),
-        },
-    )
+  function changeEntry(exerciseId: number, change: (entry: DayEntry) => DayEntry) {
+    setDay((day) => day && { ...day, entries: day.entries.map((entry) => (entry.exerciseId === exerciseId ? change(entry) : entry)) })
+  }
+
+  /** Sets done; with values, the new last set's reps/kg too (logging a set of an exercise that tracks them). */
+  function changeSetsDone(exerciseId: number, setsDone: number, values?: SetValues) {
+    flushDetails() // typed reps of a set that is now taken back reach the server first, so they go with it
+    changeEntry(exerciseId, (entry) => {
+      const changed = { ...entry, setsDone, details: entry.details.filter((detail) => detail.setNumber <= setsDone) }
+      return values ? withDetail(changed, { setNumber: setsDone, ...values }) : changed
+    })
     send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone }), loadWeek)
+    if (values && (values.reps !== null || values.weightKg !== null))
+      send(() => api.put(`/api/days/${date}/exercises/${exerciseId}/sets/${setsDone}`, values))
+  }
+
+  // Reps and kg are saved while typing: a moment after the last key, at once when the field is left, the day changes
+  // or the page closes. Shown right away, so closing and opening a card shows them.
+  const pendingDetails = useRef(new Map<string, { timer: ReturnType<typeof setTimeout>; run: () => void }>())
+
+  function flushDetails() {
+    for (const { timer, run } of [...pendingDetails.current.values()]) {
+      clearTimeout(timer)
+      run()
+    }
+  }
+
+  useEffect(() => flushDetails, [date])
+
+  function changeDetail(exerciseId: number, detail: SetDetail) {
+    changeEntry(exerciseId, (entry) => withDetail(entry, detail))
+    const key = `${exerciseId}/${detail.setNumber}`
+    const url = `/api/days/${date}/exercises/${exerciseId}/sets/${detail.setNumber}`
+    const values = { reps: detail.reps, weightKg: detail.weightKg }
+    clearTimeout(pendingDetails.current.get(key)?.timer)
+    const run = () => {
+      pendingDetails.current.delete(key)
+      send(() => api.put(url, values))
+    }
+    pendingDetails.current.set(key, { timer: setTimeout(run, 800), run })
   }
 
   // An extra is a log entry for this date only: it never touches the plan.
@@ -109,12 +151,7 @@ export function TodayPage({ today }: { today: string }) {
     send(() => (skipped ? api.put(url, {}) : api.delete(url)), loadWeek)
   }
 
-  const measureOf = (exerciseId: number) => exercises.find((exercise) => exercise.id === exerciseId)?.measure ?? 'reps'
-
-  function saveDetail(exerciseId: number, detail: SetDetail) {
-    const { setNumber, ...values } = detail
-    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}/sets/${setNumber}`, values))
-  }
+  const exerciseOf = (exerciseId: number) => exercises.find((exercise) => exercise.id === exerciseId)
 
   function saveNote(note: string) {
     send(() => api.put(`/api/days/${date}/note`, { note }))
@@ -161,11 +198,13 @@ export function TodayPage({ today }: { today: string }) {
           <EntryCard
             key={entry.exerciseId}
             entry={entry}
-            onChange={(setsDone) => changeSetsDone(entry.exerciseId, setsDone)}
-            measure={measureOf(entry.exerciseId)}
+            onChange={(setsDone, values) => changeSetsDone(entry.exerciseId, setsDone, values)}
+            measure={exerciseOf(entry.exerciseId)?.measure ?? 'reps'}
+            track={exerciseOf(entry.exerciseId)?.track ?? 'sets'}
             onRemove={() => removeExtra(entry.exerciseId)}
             onSkip={(skipped) => setSkipped(entry.exerciseId, skipped)}
-            onSaveDetail={(detail) => saveDetail(entry.exerciseId, detail)}
+            onChangeDetail={(detail) => changeDetail(entry.exerciseId, detail)}
+            onLeaveField={flushDetails}
           />
         ))}
       </ul>
@@ -199,22 +238,32 @@ function DayProgress({ entries }: { entries: DayEntry[] }) {
   )
 }
 
+/**
+ * One exercise of the day: −/+ count its sets. An exercise that tracks reps (or seconds) and maybe kg lists its done
+ * sets to note them, and a next set filled in from the set before or last time, which + (or Log) logs as it stands.
+ * Others can note them under Details.
+ */
 function EntryCard({
   entry,
   measure,
+  track,
   onChange,
   onRemove,
   onSkip,
-  onSaveDetail,
+  onChangeDetail,
+  onLeaveField,
 }: {
   entry: DayEntry
-  measure: 'reps' | 'seconds'
-  onChange: (setsDone: number) => void
+  measure: Exercise['measure']
+  track: Track
+  onChange: (setsDone: number, values?: SetValues) => void
   onRemove: () => void
   onSkip: (skipped: boolean) => void
-  onSaveDetail: (detail: SetDetail) => void
+  onChangeDetail: (detail: SetDetail) => void
+  onLeaveField: () => void
 }) {
   const [showDetails, setShowDetails] = useState(false)
+  const [typedNext, setTypedNext] = useState<SetText>() // unset: the suggestion
   if (entry.skipped) {
     return (
       <li aria-label={entry.name}>
@@ -234,6 +283,21 @@ function EntryCard({
   const target = [entry.sets, entry.reps].filter(Boolean).join(' × ')
   const { min, max } = setRange(entry.sets)
   const done = isDone(entry)
+  const tracked = track !== 'sets'
+  const weighted = track !== 'amount' // Details of untracked exercises offer both
+  const suggestion = suggestedSet(entry)
+  const next = typedNext ?? { reps: fieldText(suggestion.reps), kg: fieldText(suggestion.weightKg) }
+  const lastTime = tracked && entry.previous ? detailsLabel(entry.previous.details, measure) : ''
+
+  function addSet() {
+    if (!tracked) return onChange(entry.setsDone + 1)
+    onChange(entry.setsDone + 1, {
+      reps: parseAmount(next.reps) ?? null,
+      weightKg: weighted ? (parseKg(next.kg) ?? null) : null,
+    })
+    setTypedNext(undefined)
+  }
+
   return (
     <li aria-label={entry.name}>
       <Card className={cn('transition-colors', done && 'bg-primary/10 ring-primary/40')}>
@@ -247,6 +311,12 @@ function EntryCard({
               </div>
               {target && <div className="text-muted-foreground">{target}</div>}
               {entry.notes && <div className="mt-1 text-xs text-muted-foreground">{entry.notes}</div>}
+              {lastTime && (
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Last time, {formatWeekdayShort(entry.previous!.date)}:{' '}
+                  <span className="font-medium text-foreground tabular-nums">{lastTime}</span>
+                </div>
+              )}
             </div>
             {done && <CircleCheck role="img" aria-label="Done" className="size-6 shrink-0 text-primary" />}
             {entry.extra && (
@@ -276,16 +346,11 @@ function EntryCard({
               <span className="text-sm font-medium tabular-nums">{setsLabel(entry.setsDone, entry.sets)}</span>
               <SetDots done={entry.setsDone} min={min} max={max} />
             </div>
-            <Button
-              size="icon-lg"
-              className="size-11 rounded-full"
-              aria-label="One set more"
-              onClick={() => onChange(entry.setsDone + 1)}
-            >
+            <Button size="icon-lg" className="size-11 rounded-full" aria-label="One set more" onClick={addSet}>
               <Plus />
             </Button>
           </div>
-          {entry.setsDone > 0 && (
+          {!tracked && entry.setsDone > 0 && (
             <Button
               variant="ghost"
               size="sm"
@@ -301,22 +366,34 @@ function EntryCard({
               Skip
             </Button>
           )}
-          {showDetails && (
+          {(tracked || (showDetails && entry.setsDone > 0)) && (
             <div className="flex flex-col gap-2 border-t pt-3">
               {Array.from({ length: entry.setsDone }, (_, i) => i + 1).map((setNumber) => (
-                <SetDetailFields
+                <DoneSetRow
                   key={setNumber}
+                  setNumber={setNumber}
                   measure={measure}
-                  detail={
-                    entry.details.find((detail) => detail.setNumber === setNumber) ?? {
-                      setNumber,
-                      reps: null,
-                      weightKg: null,
-                    }
-                  }
-                  onSave={onSaveDetail}
+                  weighted={weighted}
+                  detail={entry.details.find((detail) => detail.setNumber === setNumber)}
+                  onChange={(values) => onChangeDetail({ setNumber, ...values })}
+                  onLeave={onLeaveField}
                 />
               ))}
+              {tracked && (
+                <SetFields
+                  label={`Set ${entry.setsDone + 1}`}
+                  name="next set"
+                  measure={measure}
+                  weighted={weighted}
+                  text={next}
+                  onChange={setTypedNext}
+                  upcoming
+                >
+                  <Button variant="outline" size="sm" className="ml-auto" aria-label="Log next set" onClick={addSet}>
+                    <Check /> Log
+                  </Button>
+                </SetFields>
+              )}
             </div>
           )}
         </CardContent>
@@ -325,48 +402,116 @@ function EntryCard({
   )
 }
 
-/** Reps and kg of one done set, both optional; saved when a field loses focus. */
-function SetDetailFields({
+type SetText = { reps: string; kg: string } // as typed
+
+/**
+ * The reps (or seconds) and kg of one done set, both optional. Shows what is typed; passes numbers on once both fields
+ * hold one (or nothing), so "22," waits for its decimal.
+ */
+function DoneSetRow({
+  setNumber,
   detail,
   measure,
-  onSave,
+  weighted,
+  onChange,
+  onLeave,
 }: {
-  detail: SetDetail
-  measure: 'reps' | 'seconds'
-  onSave: (detail: SetDetail) => void
+  setNumber: number
+  detail: SetDetail | undefined
+  measure: Exercise['measure']
+  weighted: boolean
+  onChange: (values: SetValues) => void
+  onLeave: () => void
 }) {
-  const [reps, setReps] = useState(detail.reps?.toString() ?? '')
-  const [weightKg, setWeightKg] = useState(detail.weightKg?.toString() ?? '')
-  const toNumber = (text: string) => (text === '' ? null : Number(text))
+  const reps = detail?.reps ?? null
+  const weightKg = detail?.weightKg ?? null
+  const [text, setText] = useState<SetText>({ reps: fieldText(reps), kg: fieldText(weightKg) })
+  const typed = useRef({ reps, weightKg }) // the numbers the fields hold
 
-  function saveIfChanged() {
-    const changed = { setNumber: detail.setNumber, reps: toNumber(reps), weightKg: toNumber(weightKg) }
-    if (changed.reps !== detail.reps || changed.weightKg !== detail.weightKg) onSave(changed)
+  // Values that come from elsewhere (a reload, another phone) replace the fields; the user's own typing comes back
+  // here as the same numbers and is left alone.
+  useEffect(() => {
+    if (reps !== typed.current.reps) setText((text) => ({ ...text, reps: fieldText(reps) }))
+    if (weightKg !== typed.current.weightKg) setText((text) => ({ ...text, kg: fieldText(weightKg) }))
+    typed.current = { reps, weightKg }
+  }, [reps, weightKg])
+
+  function change(changed: SetText) {
+    setText(changed)
+    const values = { reps: parseAmount(changed.reps), weightKg: parseKg(changed.kg) }
+    if (values.reps === undefined || values.weightKg === undefined) return
+    typed.current = values as SetValues
+    if (values.reps !== reps || values.weightKg !== weightKg) onChange(values as SetValues)
   }
 
   return (
+    <SetFields
+      label={`Set ${setNumber}`}
+      name={`set ${setNumber}`}
+      measure={measure}
+      weighted={weighted}
+      text={text}
+      onChange={change}
+      onLeave={onLeave}
+    />
+  )
+}
+
+/** The fields of one set: reps (or seconds) and, for weighted exercises, kg. Comma or point both work. */
+function SetFields({
+  label,
+  name,
+  measure,
+  weighted,
+  text,
+  onChange,
+  onLeave,
+  upcoming = false,
+  children,
+}: {
+  label: string
+  name: string // in the field names: "Reps of set 2"
+  measure: Exercise['measure']
+  weighted: boolean
+  text: SetText
+  onChange: (text: SetText) => void
+  onLeave?: () => void
+  upcoming?: boolean // the next set, not done yet
+  children?: React.ReactNode
+}) {
+  const field = cn('h-9 w-16 text-center tabular-nums', upcoming && 'border-dashed')
+  return (
     <div className="flex items-center gap-2 text-sm">
-      <span className="w-12 shrink-0 text-muted-foreground">Set {detail.setNumber}</span>
+      <span className={cn('w-12 shrink-0 text-muted-foreground', upcoming && 'italic')}>{label}</span>
       <Input
-        type="number"
         inputMode="numeric"
-        min={0}
-        aria-label={`${measure === 'seconds' ? 'Seconds' : 'Reps'} of set ${detail.setNumber}`}
-        placeholder={measure === 'seconds' ? 's' : 'reps'}
-        value={reps}
-        onChange={(e) => setReps(e.target.value)}
-        onBlur={saveIfChanged}
+        enterKeyHint="done"
+        autoComplete="off"
+        className={field}
+        aria-label={`${measure === 'seconds' ? 'Seconds' : 'Reps'} of ${name}`}
+        aria-invalid={parseAmount(text.reps) === undefined}
+        value={text.reps}
+        onChange={(e) => onChange({ ...text, reps: e.target.value })}
+        onBlur={onLeave}
       />
-      <Input
-        type="number"
-        inputMode="decimal"
-        step="0.5"
-        aria-label={`kg of set ${detail.setNumber}`}
-        placeholder="kg"
-        value={weightKg}
-        onChange={(e) => setWeightKg(e.target.value)}
-        onBlur={saveIfChanged}
-      />
+      <span className="w-7 shrink-0 text-xs text-muted-foreground">{measure === 'seconds' ? 's' : 'reps'}</span>
+      {weighted && (
+        <>
+          <Input
+            inputMode="decimal"
+            enterKeyHint="done"
+            autoComplete="off"
+            className={field}
+            aria-label={`kg of ${name}`}
+            aria-invalid={parseKg(text.kg) === undefined}
+            value={text.kg}
+            onChange={(e) => onChange({ ...text, kg: e.target.value })}
+            onBlur={onLeave}
+          />
+          <span className="shrink-0 text-xs text-muted-foreground">kg</span>
+        </>
+      )}
+      {children}
     </div>
   )
 }

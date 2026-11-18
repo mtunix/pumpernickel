@@ -137,9 +137,9 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
     date: '2026-11-10',
     note: '',
     entries: [
-      { exerciseId: 1, name: 'Push-ups', sets: '3', reps: '10', notes: '', optional: false, setsDone: 2, extra: false, skipped: false, details: [{ setNumber: 2, reps: 9, weightKg: null }] },
-      { exerciseId: 2, name: 'Rows', sets: '3', reps: '8', notes: '', optional: false, setsDone: 0, extra: false, skipped: false, details: [] },
-      { exerciseId: 3, name: 'Dips', sets: '', reps: '', notes: '', optional: false, setsDone: 1, extra: true, skipped: false, details: [] },
+      { exerciseId: 1, name: 'Push-ups', sets: '3', reps: '10', notes: '', optional: false, setsDone: 2, extra: false, skipped: false, details: [{ setNumber: 2, reps: 9, weightKg: null }], previous: null },
+      { exerciseId: 2, name: 'Rows', sets: '3', reps: '8', notes: '', optional: false, setsDone: 0, extra: false, skipped: false, details: [], previous: null },
+      { exerciseId: 3, name: 'Dips', sets: '', reps: '', notes: '', optional: false, setsDone: 1, extra: true, skipped: false, details: [], previous: null },
     ],
   }
   const base = '/api/days/2026-11-10'
