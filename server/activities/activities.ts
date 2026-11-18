@@ -114,6 +114,20 @@ export function dayActivities(db: DatabaseSync, date: string, kg: number | undef
   return [...fromSets, ...manual]
 }
 
+export type NewActivity = { date: string; code: string; minutes: number; kcal: number; note: string }
+
+/** Adds a manual activity (kcal as worked out by the caller); returns its id. The route and the ONT import add through here. */
+export function insertActivity(db: DatabaseSync, activity: NewActivity) {
+  const { lastInsertRowid } = db
+    .prepare('INSERT INTO activities (date, code, minutes, kcal, note) VALUES (?, ?, ?, ?, ?)')
+    .run(activity.date, activity.code, activity.minutes, activity.kcal, activity.note)
+  return Number(lastInsertRowid)
+}
+
+export function deleteActivity(db: DatabaseSync, id: number) {
+  db.prepare('DELETE FROM activities WHERE id = ?').run(id)
+}
+
 export function registerActivityRoutes(app: Express, db: DatabaseSync) {
   // ?q= searches all Compendium activities; without it the curated short list.
   app.get('/api/activities/search', (req, res) => {
@@ -137,14 +151,12 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
     const kg = weightLog(db).current(date)?.kg
     if (kg === undefined) return res.status(400).json({ error: 'Enter your weight first: activity kcal depend on it.' })
     const kcal = activityKcal(activity.met, kg, minutes)
-    const { lastInsertRowid } = db
-      .prepare('INSERT INTO activities (date, code, minutes, kcal, note) VALUES (?, ?, ?, ?, ?)')
-      .run(date, code, minutes, kcal, note)
-    res.status(201).json({ id: Number(lastInsertRowid), date, code, minutes, kcal, note })
+    const id = insertActivity(db, { date, code, minutes, kcal, note })
+    res.status(201).json({ id, date, code, minutes, kcal, note })
   })
 
   app.delete('/api/activities/:id', (req, res) => {
-    db.prepare('DELETE FROM activities WHERE id = ?').run(Number(req.params.id))
+    deleteActivity(db, Number(req.params.id))
     res.status(204).end()
   })
 

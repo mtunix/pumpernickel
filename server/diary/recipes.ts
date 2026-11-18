@@ -4,7 +4,9 @@
 // /api/recipes; archiving and deleting go through /api/your-foods/:id like other foods.
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
-import { foodById, inTransaction, InputError, searchYourFoods, sendInputError } from './foods.ts'
+import { nutrientKeys, type Nutrients } from '../foods/item.ts'
+import { inTransaction } from '../transaction.ts'
+import { createFood, foodById, InputError, searchYourFoods, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type RefFood } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
 
@@ -62,6 +64,7 @@ function checkRecipe(body: Record<string, unknown>, current?: { name: string; co
 }
 
 const flag = (value: unknown, current = false) => (value === undefined ? current : value === true)
+const noNutrients = Object.fromEntries(nutrientKeys.map((key) => [key, null])) as Nutrients
 
 export function registerRecipeRoutes(app: Express, db: DatabaseSync, options: { refFood: RefFood }) {
   // ?q= filters like /api/your-foods, ?archived=1 lists the archived ones.
@@ -83,14 +86,12 @@ export function registerRecipeRoutes(app: Express, db: DatabaseSync, options: { 
       const recipe = checkRecipe(body)
       const ingredients = await checkItems(db, body.ingredients, options.refFood, { noRecipes: true })
       const id = inTransaction(db, () => {
-        const now = new Date().toISOString()
-        const { lastInsertRowid } = db
-          .prepare(
-            `INSERT INTO foods (kind, name, unit, kcal, recipe_weight, recipe_portions, favourite, archived, created_at, updated_at)
-             VALUES ('recipe', ?, 'g', 0, ?, ?, ?, 0, ?, ?)`,
-          )
-          .run(recipe.name, recipe.weight, recipe.servings, flag(body.favourite) ? 1 : 0, now, now)
-        const id = Number(lastInsertRowid)
+        // A food of kind 'recipe' with no nutrients yet: storeRecipeNutrients works them out from the ingredients.
+        const nutrients = { ...noNutrients, kcal: 0 }
+        const food = { name: recipe.name, brand: null, unit: 'g' as const, nutrients, portions: [], barcodes: [], favourite: flag(body.favourite), archived: false }
+        const id = createFood(db, food, { kind: 'recipe' })
+        // recipe_weight and recipe_portions are this module's columns on foods.
+        db.prepare('UPDATE foods SET recipe_weight = ?, recipe_portions = ? WHERE id = ?').run(recipe.weight, recipe.servings, id)
         saveItems(db, ingredientTable, id, ingredients)
         storeRecipeNutrients(db, id)
         return id

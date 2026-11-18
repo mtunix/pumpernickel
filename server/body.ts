@@ -1,8 +1,9 @@
-// Profile & goal settings and weigh-ins: GET/PUT /api/profile, /api/weights, /api/weight/:date.
+// Profile & goal settings, and the weigh-in routes: GET/PUT /api/profile, /api/weights, /api/weight/:date (the
+// weigh-ins themselves are weight.ts's).
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { addDays, isDate } from './dates.ts'
-import { weightLog } from './weight.ts'
+import { deleteWeighIn, saveWeighIn, weightLog } from './weight.ts'
 
 export const bodySchema = `
   -- Profile and goal settings. A row applies from valid_from until the next one, so a past day is
@@ -33,11 +34,6 @@ export const bodySchema = `
     adaptive_base_kcal REAL, -- accepted adaptive TDEE estimate, used while tdee_mode = 'adaptive'
     CHECK (abs(protein_pct + carbs_pct + fat_pct - 100) < 0.01)
   ); -- plus goal_weight_kg (see addedColumns in db.ts): optional, for the forecast only
-  -- One weigh-in per date; entering again replaces it.
-  CREATE TABLE IF NOT EXISTS weights (
-    date TEXT PRIMARY KEY, -- YYYY-MM-DD
-    kg REAL NOT NULL CHECK (kg BETWEEN 20 AND 400)
-  );
 `
 
 export const profileDefaults = {
@@ -158,20 +154,20 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
     const { from, to } = req.query
     if (!isDate(from) || !isDate(to) || from > to || from < addDays(to, -3700))
       return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD, at most 10 years).' })
-    const weighIns = db.prepare('SELECT date, kg FROM weights WHERE date BETWEEN ? AND ? ORDER BY date').all(from, to)
-    res.json({ weighIns, averages: weightLog(db).averages(from, to) })
+    const log = weightLog(db)
+    res.json({ weighIns: log.weighIns(from, to), averages: log.averages(from, to) })
   })
 
   app.put('/api/weights/:date', (req, res) => {
     const { date } = req.params
     const { kg } = req.body
     if (!isDate(date) || typeof kg !== 'number') return res.status(400).json({ error: 'Enter the weight in kg.' })
-    db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg').run(date, kg)
+    saveWeighIn(db, date, kg)
     res.json({ date, kg })
   })
 
   app.delete('/api/weights/:date', (req, res) => {
-    db.prepare('DELETE FROM weights WHERE date = ?').run(req.params.date)
+    deleteWeighIn(db, req.params.date)
     res.status(204).end()
   })
 

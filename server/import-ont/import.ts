@@ -1,10 +1,14 @@
 // The ONT import: a dry run that says what would happen (counts, date range, conflicts, profile values), and the
 // import itself in one transaction. Every imported diary entry, activity and food is recorded in imported_items
-// with its ONT key, so importing the same file again adds nothing.
+// with its ONT key, so importing the same file again adds nothing. The rows themselves are written by the modules
+// that own them (the diary, your foods, the weigh-ins, the activities), as the app's own routes write them.
 import type { DatabaseSync } from 'node:sqlite'
-import { compendium, compendiumActivity } from '../activities/activities.ts'
-import { nutrientColumns } from '../diary/foods.ts'
-import { nutrientKeys, type Nutrients } from '../foods/item.ts'
+import { compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/activities.ts'
+import { deleteEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
+import { createFood, type FoodInput } from '../diary/foods.ts'
+import type { Nutrients } from '../foods/item.ts'
+import { inTransaction } from '../transaction.ts'
+import { saveWeighIn } from '../weight.ts'
 import type { OntActivity, OntExport, OntIntake, OntRecipe } from './ont.ts'
 
 export const importSchema = `
@@ -111,52 +115,42 @@ function foodsOf(data: OntExport): NewFood[] {
   return [...foods.values()]
 }
 
-function insertFood(db: DatabaseSync, food: NewFood) {
-  const now = new Date().toISOString()
-  const per100 = { ...food.per100, kcal: food.per100.kcal ?? 0 }
-  const { lastInsertRowid } = db
-    .prepare(
-      `INSERT INTO foods (kind, name, brand, unit, ${nutrientColumns.join(', ')}, created_at, updated_at)
-       VALUES ('own', ?, ?, ?, ${nutrientColumns.map(() => '?').join(', ')}, ?, ?)`,
-    )
-    .run(food.name, food.brand, food.unit, ...nutrientKeys.map((key) => per100[key]), now, now)
-  const id = Number(lastInsertRowid)
-  if (food.serving) db.prepare("INSERT INTO food_portions (food_id, name, amount, position) VALUES (?, 'Serving', ?, 0)").run(id, food.serving)
-  // A barcode another food already has stays with that food.
-  if (food.barcode && !db.prepare("SELECT 1 FROM food_barcodes WHERE ltrim(barcode, '0') = ltrim(?, '0')").get(food.barcode))
-    db.prepare('INSERT INTO food_barcodes (barcode, food_id) VALUES (?, ?)').run(food.barcode, id)
-  return id
+/**
+ * Your food for an ONT food, created as the food form creates one. Not through checkFood: ONT's values go in as
+ * they are (a negative nutrient included), as before; only a missing kcal becomes 0. A barcode another food already
+ * has stays with that food.
+ */
+function createOntFood(db: DatabaseSync, food: NewFood) {
+  const input: FoodInput = {
+    name: food.name,
+    brand: food.brand,
+    unit: food.unit,
+    nutrients: { ...food.per100, kcal: food.per100.kcal ?? 0 },
+    portions: food.serving ? [{ name: 'Serving', amount: food.serving }] : [],
+    barcodes: food.barcode ? [food.barcode] : [],
+    favourite: false,
+    archived: false,
+  }
+  return createFood(db, input, { takenBarcodes: 'skip' })
 }
 
-function insertEntry(db: DatabaseSync, intake: OntIntake, foodId: number | null) {
-  const sort = Number(
-    db.prepare('SELECT coalesce(max(sort), 0) + 1 AS next FROM diary_entries WHERE date = ? AND meal = ?').get(intake.date, intake.meal)!.next,
-  )
-  const nutrients = { ...intake.nutrients, kcal: intake.nutrients.kcal ?? 0 }
+/** The diary entry of an intake: a snapshot of ONT's nutrients. */
+function entryOf(intake: OntIntake, foodId: number | null): NewEntry {
   // ONT's Quick add becomes ours (no amount); everything else keeps its amount, also without a food.
   const amount = intake.quickAdd || !(intake.amount > 0) ? null : intake.amount
   const portion = amount !== null && intake.servings ? { name: 'Serving', count: intake.servings } : null
-  const { lastInsertRowid } = db
-    .prepare(
-      `INSERT INTO diary_entries (date, meal, food_id, name, brand, amount, unit, portion_name, portion_count,
-                                  ${nutrientColumns.join(', ')}, created_at, sort)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${nutrientColumns.map(() => '?').join(', ')}, ?, ?)`,
-    )
-    .run(
-      intake.date,
-      intake.meal,
-      foodId,
-      intake.name,
-      intake.brand,
-      amount,
-      amount === null ? null : intake.unit,
-      portion?.name ?? null,
-      portion?.count ?? null,
-      ...nutrientKeys.map((key) => nutrients[key]),
-      new Date().toISOString(),
-      sort,
-    )
-  return Number(lastInsertRowid)
+  return {
+    date: intake.date,
+    meal: intake.meal,
+    foodId,
+    name: intake.name,
+    brand: intake.brand,
+    amount,
+    unit: amount === null ? null : intake.unit,
+    portionName: portion?.name ?? null,
+    portionCount: portion?.count ?? null,
+    nutrients: { ...intake.nutrients, kcal: intake.nutrients.kcal ?? 0 },
+  }
 }
 
 // Dry run and import ------------------------------------------------------------------------------------------
@@ -232,18 +226,6 @@ export function planImport(db: DatabaseSync, data: OntExport) {
 
 export type ImportPlan = ReturnType<typeof planImport>
 
-function inTransaction<T>(db: DatabaseSync, work: () => T): T {
-  db.exec('BEGIN')
-  try {
-    const result = work()
-    db.exec('COMMIT')
-    return result
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
-}
-
 /** Imports the export: new items only; on a conflicting date per type keep ours (skip) or replace ours. */
 export function runImport(db: DatabaseSync, data: OntExport, options: ImportOptions) {
   const plan = planImport(db, data)
@@ -259,11 +241,11 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
     if (options.diary === 'replace')
       for (const date of conflicts)
         for (const row of db.prepare('SELECT id FROM diary_entries WHERE date = ?').all(date))
-          if (!ours.has(Number(row.id))) db.prepare('DELETE FROM diary_entries WHERE id = ?').run(row.id)
+          if (!ours.has(Number(row.id))) deleteEntry(db, Number(row.id))
     const foods = new Map(foodsOf(data).map((food) => [food.key, food]))
     const foodId = (key: string) => {
       if (!foodRows.has(key)) {
-        foodRows.set(key, insertFood(db, foods.get(key)!))
+        foodRows.set(key, createOntFood(db, foods.get(key)!))
         remember(db, 'food', key, foodRows.get(key)!)
         result.foods++
       }
@@ -277,7 +259,7 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       }
       if (options.diary === 'skip' && conflicts.has(intake.date)) continue
       const key = foodKeyOf(intake)
-      remember(db, 'intake', intake.key, insertEntry(db, intake, key ? foodId(key) : null))
+      remember(db, 'intake', intake.key, insertEntry(db, entryOf(intake, key ? foodId(key) : null)))
       diaryDates.add(intake.date)
       result.entries++
     }
@@ -292,8 +274,7 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       if (weightKeys.has(weight.date)) continue
       const exists = db.prepare('SELECT kg FROM weights WHERE date = ?').get(weight.date)
       if (exists && (!changed.has(weight.date) || options.weights === 'skip')) continue
-      db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg').run(weight.date, weight.kg)
-      remember(db, 'weight', weight.date, Number(db.prepare('SELECT rowid FROM weights WHERE date = ?').get(weight.date)!.rowid))
+      remember(db, 'weight', weight.date, saveWeighIn(db, weight.date, weight.kg))
       result.weights++
     }
 
@@ -304,7 +285,7 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
     if (options.activities === 'replace')
       for (const date of activityConflicts)
         for (const row of db.prepare('SELECT id FROM activities WHERE date = ?').all(date))
-          if (!ourActivities.has(Number(row.id))) db.prepare('DELETE FROM activities WHERE id = ?').run(row.id)
+          if (!ourActivities.has(Number(row.id))) deleteActivity(db, Number(row.id))
     for (const activity of data.activities) {
       if (activityRows.has(activity.key)) continue
       if (options.activities === 'skip' && activityConflicts.has(activity.date)) continue
@@ -312,17 +293,14 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       const note = `ONT: ${activity.name}${activity.description ? ` (${activity.description})` : ''}`
       // ONT's custom activity is a kcal figure without minutes; ours need some.
       const minutes = activity.minutes > 0 ? activity.minutes : 1
-      const { lastInsertRowid } = db
-        .prepare('INSERT INTO activities (date, code, minutes, kcal, note) VALUES (?, ?, ?, ?, ?)')
-        .run(activity.date, code, minutes, activity.kcal, note)
-      remember(db, 'activity', activity.key, Number(lastInsertRowid))
+      remember(db, 'activity', activity.key, insertActivity(db, { date: activity.date, code, minutes, kcal: activity.kcal, note }))
       result.activities++
     }
 
     // Day complete only on request: old logging may have gaps.
     if (options.markComplete)
       for (const date of diaryDates) {
-        db.prepare('INSERT INTO day_status (date, complete) VALUES (?, 1) ON CONFLICT (date) DO UPDATE SET complete = 1').run(date)
+        setDayComplete(db, date, true)
         result.completeDays++
       }
     return result

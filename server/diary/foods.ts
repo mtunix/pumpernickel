@@ -6,6 +6,7 @@ import { barcodeKey } from '../foods/database.ts'
 import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../foods/item.ts'
 import { queryWords, searchText } from '../foods/normalize.ts'
 import type { YourFoods } from '../foods/routes.ts'
+import { inTransaction } from '../transaction.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
 
 export const foodSchema = `
@@ -233,8 +234,11 @@ export function checkFood(body: Partial<FoodInput>): FoodInput {
   return { name, brand, unit: body.unit, nutrients, portions, barcodes, favourite: !!body.favourite, archived: !!body.archived }
 }
 
-/** Replaces a food's portions and barcodes. A barcode of another food is refused (unless skipTaken, for copies). */
-function setPortionsAndBarcodes(db: DatabaseSync, id: number, food: Pick<FoodInput, 'portions' | 'barcodes'>, skipTaken = false) {
+/** What to do with a barcode another food already has: refuse it (the food form), or leave it with that food. */
+type TakenBarcodes = 'refuse' | 'skip'
+
+/** Replaces a food's portions and barcodes. A barcode of another food (same digits without leading zeros) is refused or skipped. */
+function setPortionsAndBarcodes(db: DatabaseSync, id: number, food: Pick<FoodInput, 'portions' | 'barcodes'>, taken: TakenBarcodes = 'refuse') {
   db.prepare('DELETE FROM food_portions WHERE food_id = ?').run(id)
   const insertPortion = db.prepare('INSERT INTO food_portions (food_id, name, amount, position) VALUES (?, ?, ?, ?)')
   food.portions.forEach((portion, i) => insertPortion.run(id, portion.name, portion.amount, i))
@@ -243,36 +247,37 @@ function setPortionsAndBarcodes(db: DatabaseSync, id: number, food: Pick<FoodInp
     const owner = db
       .prepare("SELECT f.name FROM food_barcodes b JOIN foods f ON f.id = b.food_id WHERE ltrim(b.barcode, '0') = ?")
       .get(barcodeKey(code))
-    if (owner && skipTaken) continue
+    if (owner && taken === 'skip') continue
     if (owner) throw new InputError(`Barcode ${code} already belongs to ${owner.name}.`)
     db.prepare('INSERT INTO food_barcodes (barcode, food_id) VALUES (?, ?)').run(code, id)
   }
 }
 
-export function inTransaction<T>(db: DatabaseSync, work: () => T): T {
-  db.exec('BEGIN')
-  try {
-    const result = work()
-    db.exec('COMMIT')
-    return result
-  } catch (error) {
-    db.exec('ROLLBACK')
-    throw error
-  }
-}
-
 const now = () => new Date().toISOString()
 
-export function createFood(db: DatabaseSync, food: FoodInput, kind: FoodKind = 'own', refId: string | null = null) {
+export type NewFoodOptions = {
+  kind?: FoodKind // default 'own'
+  refId?: string | null // copies: the reference food
+  takenBarcodes?: TakenBarcodes // default: skipped for copies, refused otherwise
+}
+
+/**
+ * Creates a food with its portions and barcodes; returns its id. Its own transaction, or part of the one open (a
+ * recipe, the ONT import). food is not checked here: the routes pass it through checkFood first; the ONT import
+ * builds it from the export (see import-ont/import.ts), which can hold values checkFood refuses (a negative nutrient).
+ */
+export function createFood(db: DatabaseSync, food: FoodInput, options: NewFoodOptions = {}) {
+  const { kind = 'own', refId = null } = options
   return inTransaction(db, () => {
+    const time = now()
     const { lastInsertRowid } = db
       .prepare(
         `INSERT INTO foods (kind, ref_id, name, brand, unit, ${nutrientColumns.join(', ')}, favourite, archived, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ${nutrientColumns.map(() => '?').join(', ')}, ?, ?, ?, ?)`,
       )
-      .run(kind, refId, food.name, food.brand, food.unit, ...nutrientKeys.map((key) => food.nutrients[key]), food.favourite ? 1 : 0, food.archived ? 1 : 0, now(), now())
+      .run(kind, refId, food.name, food.brand, food.unit, ...nutrientKeys.map((key) => food.nutrients[key]), food.favourite ? 1 : 0, food.archived ? 1 : 0, time, time)
     const id = Number(lastInsertRowid)
-    setPortionsAndBarcodes(db, id, food, kind === 'copy')
+    setPortionsAndBarcodes(db, id, food, options.takenBarcodes ?? (kind === 'copy' ? 'skip' : 'refuse'))
     return id
   })
 }
@@ -296,7 +301,7 @@ export function copyOfRef(db: DatabaseSync, item: FoodItem) {
   }
   const portions = item.portions.filter((portion, i) => item.portions.findIndex((p) => p.name === portion.name) === i)
   const food = checkFood({ ...item, portions, favourite: false, archived: false })
-  return createFood(db, food, 'copy', item.id)
+  return createFood(db, food, { kind: 'copy', refId: item.id })
 }
 
 export function sendInputError(res: Response, error: unknown) {

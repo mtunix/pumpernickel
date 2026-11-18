@@ -1,6 +1,8 @@
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
+import { nutrientColumns } from '../diary/foods.ts'
 import { fixtureFiles, ontFixtureZip, zipFiles } from './fixture-zip.ts'
 import { matchActivity } from './import.ts'
 import { ontDay, parseCsv } from './ont.ts'
@@ -202,6 +204,46 @@ test('marks the imported days complete on request', async () => {
   const { app } = setup()
   expect((await upload(app, '?markComplete=1')).body.completeDays).toBe(3)
   expect((await request(app).get('/api/days/2026-10-06/status')).body.complete).toBe(true)
+})
+
+test('an imported food and diary entry look like ones made in the app', async () => {
+  // Linsensuppe with a barcode as its code, so the food gets one.
+  const files = fixtureFiles('json')
+  const intakes = files['user_intake.json'].replaceAll('5e0f2b1a-77c4-4d0e-b8a1-9c2d3e4f5a61', '04012345678901')
+  const imported = setup()
+  await upload(imported.app, '', zipFiles({ ...files, 'user_intake.json': intakes })).expect(200)
+  const row = (db: DatabaseSync, sql: string, ...params: SQLInputValue[]) => db.prepare(sql).get(...params)!
+  const without = (record: Record<string, unknown>, ...keys: string[]) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)))
+  const foodRows = (db: DatabaseSync, id: number) => ({
+    food: without(row(db, 'SELECT * FROM foods WHERE id = ?', id), 'id', 'created_at', 'updated_at'),
+    portions: db.prepare('SELECT name, amount, position FROM food_portions WHERE food_id = ?').all(id),
+    barcodes: db.prepare('SELECT barcode FROM food_barcodes WHERE food_id = ?').all(id),
+  })
+  const entryRow = (db: DatabaseSync, name: string, date: string) =>
+    without(row(db, 'SELECT * FROM diary_entries WHERE name = ? AND date = ?', name, date), 'id', 'created_at', 'sort', 'food_id')
+
+  // The same food typed into the food form, logged the same way, and the same quick add, in a new database.
+  const soupId = Number(row(imported.db, "SELECT id FROM foods WHERE name LIKE 'Linsensuppe%'").id)
+  const soup = (await request(imported.app).get(`/api/your-foods/${soupId}`)).body
+  expect(soup.barcodes).toEqual(['04012345678901'])
+  const made = setup()
+  const { name, brand, unit, nutrients, portions, barcodes } = soup
+  const food = (await request(made.app).post('/api/your-foods').send({ name, brand, unit, nutrients, portions, barcodes }).expect(201)).body
+  expect(foodRows(made.db, food.foodId)).toEqual(foodRows(imported.db, soupId))
+
+  await request(made.app).post('/api/days/2026-10-05/diary').send({ meal: 'lunch', foodId: food.foodId, portionName: 'Serving', portionCount: 1 }).expect(201)
+  const quick = { name: 'Kantine Mittag', nutrients: { kcal: 750, protein: 35, carbs: 80, fat: 28 } }
+  await request(made.app).post('/api/days/2026-10-06/diary').send({ meal: 'lunch', quick }).expect(201)
+  for (const [entryName, date] of [['Linsensuppe (selbst gekocht)', '2026-10-05'], ['Kantine Mittag', '2026-10-06']]) {
+    const mine = entryRow(made.db, entryName, date)
+    const theirs = entryRow(imported.db, entryName, date)
+    // Nutrients: ONT's snapshot (per 100 × amount ÷ 100) and ours (per 100 × amount/100) may differ in the last bit.
+    for (const column of nutrientColumns) {
+      if (theirs[column] === null) expect(mine[column]).toBeNull()
+      else expect(mine[column]).toBeCloseTo(theirs[column] as number, 9)
+    }
+    expect(without(mine, ...nutrientColumns)).toEqual(without(theirs, ...nutrientColumns))
+  }
 })
 
 test('imports the CSV variant', async () => {

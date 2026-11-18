@@ -394,8 +394,11 @@ to the topic (default `training`) in the ntfy app.
 ## Code
 
 - `server/` — Express API on SQLite (`node:sqlite`, no native modules). `db.ts` opens the database (each module's
-  schema, added columns), `app.ts` puts the routes together (plus `/api/export.json`), `dates.ts` the week math. Node
-  runs the `.ts` files directly.
+  schema, added columns), `app.ts` puts the routes together (plus `/api/export.json`), `dates.ts` the week math,
+  `transaction.ts` the one transaction helper (`inTransaction`; nests as a savepoint, so a module's write function
+  can run on its own or inside a bigger write such as a recipe or the ONT import). The ONT import, recipes and combos
+  write the diary, your foods, weigh-ins and activities through those modules' write functions, not with SQL of their
+  own (recipes keep their columns and nutrients on `foods`). Node runs the `.ts` files directly.
   - `training/`: `plan.ts` (muscle groups, exercises, the weekly plan: `/api/groups`, `/api/exercises`, `/api/plan`),
     `log.ts` (the training log: sets done, set details, skips, day notes; the Training day `/api/days/:date`, the week
     `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`, and the minutes done sets
@@ -404,20 +407,25 @@ to the topic (default `training`) in the ntfy app.
   - `energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
-    `energyDay`). `weight.ts`: the weight log (current weight, 7-day averages, trend). `body.ts`: profile versions and
-    weigh-ins (`/api/profile`, `/api/weights`, `/api/weight/:date`). `activities/`: Compendium data, search, manual activities, From training (`from-training.ts`, pure, also used
-    offline by the client) and minutes overrides
+    `energyDay`). `weight.ts`: the weigh-ins (table, `saveWeighIn`, `deleteWeighIn`) and the weight log (the
+    weigh-ins of a range, current weight, 7-day averages, trend). `body.ts`: profile versions and the weigh-in routes
+    (`/api/profile`, `/api/weights`, `/api/weight/:date`). `activities/`: Compendium data, search, manual activities
+    (`insertActivity`, `deleteActivity`), From training (`from-training.ts`, pure, also used offline by the client)
+    and minutes overrides
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
     `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF.
     `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `adaptive.ts`: the adaptive estimate
     over the last 28 days and accepting it (`saveProfile` in `body.ts` stores a version). `nutrition-history.ts`: the
     history range, diet phases and the weekly check-in. `goal.ts`: the goal weight forecast (pure, used by the day energy).
   - `import-ont/`: `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity matching,
-    `imported_items`), `routes.ts`, `fixture-zip.ts` and `fixtures/` (a made-up export in ONT's format).
-  - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`),
-    `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV),
-    `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo) with `items.ts` (their foods with
-    amounts) and `recipe-nutrients.ts` (a recipe's per-100 values).
+    conflicts, `imported_items`; the entries, foods, weigh-ins, activities and day complete go in through the diary,
+    your foods, `weight.ts` and `activities.ts`, as the app's own routes write them), `routes.ts`, `fixture-zip.ts` and
+    `fixtures/` (a made-up export in ONT's format).
+  - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`;
+    `createFood` makes a food with its portions and barcodes, also for recipes, copies and the import),
+    `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV; `insertEntry`,
+    `deleteEntry`, `setDayComplete`), `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo)
+    with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values).
     `csv.ts`: CSV quoting for both exports.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
   `ActivitiesCard`), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the

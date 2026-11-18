@@ -169,6 +169,7 @@ export type NewEntry = {
   comboId?: number | null // logged as part of a saved combo
 }
 
+/** Adds an entry at the end of its meal; returns its id. The routes, combos and the ONT import all log through here. */
 export function insertEntry(db: DatabaseSync, entry: NewEntry) {
   const { lastInsertRowid } = db
     .prepare(
@@ -192,6 +193,18 @@ export function insertEntry(db: DatabaseSync, entry: NewEntry) {
       entry.comboId ?? null,
     )
   return Number(lastInsertRowid)
+}
+
+export function deleteEntry(db: DatabaseSync, id: number) {
+  db.prepare('DELETE FROM diary_entries WHERE id = ?').run(id)
+}
+
+/** Marks date complete (everything logged) or not. */
+export function setDayComplete(db: DatabaseSync, date: string, complete: boolean) {
+  db.prepare('INSERT INTO day_status (date, complete) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET complete = excluded.complete').run(
+    date,
+    complete ? 1 : 0,
+  )
 }
 
 export const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
@@ -312,7 +325,7 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
   })
 
   app.delete('/api/diary/:id', (req, res) => {
-    db.prepare('DELETE FROM diary_entries WHERE id = ?').run(Number(req.params.id))
+    deleteEntry(db, Number(req.params.id))
     res.status(204).end()
   })
 
@@ -341,10 +354,7 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
   app.put('/api/days/:date/status', (req, res) => {
     const { date } = req.params
     if (!isDate(date) || typeof req.body?.complete !== 'boolean') return res.status(400).json({ error: 'Send { complete: true | false }.' })
-    db.prepare('INSERT INTO day_status (date, complete) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET complete = excluded.complete').run(
-      date,
-      req.body.complete ? 1 : 0,
-    )
+    setDayComplete(db, date, req.body.complete)
     res.json({ date, complete: req.body.complete })
   })
 

@@ -1,9 +1,28 @@
+// The weigh-ins: their table, writing them (the /api/weights routes in body.ts, the ONT import) and the weight log.
 // Current weight: the mean of the weigh-ins of the 7 days up to a date, its change over a week and its trend.
 // Every question "what does the user weigh on this date" (Today, the targets, the adaptive TDEE, the goal forecast,
 // activity kcal, the weight chart) is answered here, so the window rule lives in one place.
 import type { DatabaseSync } from 'node:sqlite'
 import { addDays } from './dates.ts'
 import { slope } from './energy.ts'
+
+export const weightSchema = `
+  -- One weigh-in per date; entering again replaces it.
+  CREATE TABLE IF NOT EXISTS weights (
+    date TEXT PRIMARY KEY, -- YYYY-MM-DD
+    kg REAL NOT NULL CHECK (kg BETWEEN 20 AND 400)
+  );
+`
+
+/** Stores the weigh-in of date, replacing one there; returns its rowid (the ONT import remembers it). */
+export function saveWeighIn(db: DatabaseSync, date: string, kg: number) {
+  db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg').run(date, kg)
+  return Number(db.prepare('SELECT rowid FROM weights WHERE date = ?').get(date)!.rowid)
+}
+
+export function deleteWeighIn(db: DatabaseSync, date: string) {
+  db.prepare('DELETE FROM weights WHERE date = ?').run(date)
+}
 
 export type WeightInfo = {
   kg: number // mean of the weigh-ins asOf−6..asOf
@@ -19,6 +38,8 @@ export type WeightInfo = {
 export const trendRules = { days: 28, minDays: 14 }
 
 export type WeightLog = {
+  /** The weigh-ins from..to, oldest first. */
+  weighIns(from: string, to: string): { date: string; kg: number }[]
   /** Current weight on date, falling back to the last known one; undefined before the first weigh-in. */
   current(date: string): WeightInfo | undefined
   /** The 7-day average on date itself (no fallback), null without weigh-ins in date−6..date. */
@@ -77,6 +98,7 @@ export function weightLog(db: DatabaseSync): WeightLog {
   }
 
   return {
+    weighIns: (from, to) => rows.filter((row) => row.date >= from && row.date <= to),
     current(date) {
       let asOf = date
       let mean = windowMean(date)

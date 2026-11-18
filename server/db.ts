@@ -9,9 +9,11 @@ import { recipeSchema } from './diary/recipes.ts'
 import { importSchema } from './import-ont/import.ts'
 import { idempotencySchema } from './idempotency.ts'
 import { reminderSchema } from './reminders.ts'
+import { inTransaction } from './transaction.ts'
 import { logSchema } from './training/log.ts'
 import { planSchema } from './training/plan.ts'
 import { waistSchema } from './waist.ts'
+import { weightSchema } from './weight.ts'
 
 // Columns added after a table was first created: CREATE TABLE IF NOT EXISTS leaves existing tables as they are.
 const addedColumns = [
@@ -40,23 +42,22 @@ export function openDatabase(path: string) {
   const db = new DatabaseSync(path)
   db.exec('PRAGMA foreign_keys = ON') // outside the transaction: inside one it does nothing
   // All or nothing: a crash half-way would otherwise leave added columns without their one-time defaults.
-  db.exec('BEGIN')
   try {
-    for (const moduleSchema of [planSchema, logSchema, bodySchema, activitySchema, foodSchema, mealSchema, diarySchema, recipeSchema, comboSchema, importSchema]) db.exec(moduleSchema)
-    for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema]) db.exec(moduleSchema)
-    const added = []
-    for (const [table, column, definition] of addedColumns) {
-      const exists = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)
-      if (exists) continue
-      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
-      added.push(`${table}.${column}`)
-    }
-    if (added.includes('exercises.activity_code')) setExerciseActivityDefaults(db) // once, for the existing exercises
-    if (added.includes('exercises.track')) trackWhatWasLogged(db)
-    db.exec('CREATE INDEX IF NOT EXISTS diary_entries_combo ON diary_entries (combo_id)') // after combo_id was added
-    db.exec('COMMIT')
+    inTransaction(db, () => {
+      for (const moduleSchema of [planSchema, logSchema, bodySchema, weightSchema, activitySchema, foodSchema, mealSchema, diarySchema, recipeSchema, comboSchema, importSchema]) db.exec(moduleSchema)
+      for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema]) db.exec(moduleSchema)
+      const added = []
+      for (const [table, column, definition] of addedColumns) {
+        const exists = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)
+        if (exists) continue
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+        added.push(`${table}.${column}`)
+      }
+      if (added.includes('exercises.activity_code')) setExerciseActivityDefaults(db) // once, for the existing exercises
+      if (added.includes('exercises.track')) trackWhatWasLogged(db)
+      db.exec('CREATE INDEX IF NOT EXISTS diary_entries_combo ON diary_entries (combo_id)') // after combo_id was added
+    })
   } catch (error) {
-    db.exec('ROLLBACK')
     db.close()
     throw error
   }
