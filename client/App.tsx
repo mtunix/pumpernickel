@@ -85,7 +85,7 @@ export function App() {
       </main>
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg"
+        className="main-nav fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg"
       >
         <div className="mx-auto grid max-w-xl grid-cols-4">
           {tabs.map(({ name, label, icon: Icon }) => (

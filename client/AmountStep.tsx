@@ -180,7 +180,7 @@ export function AmountStep(props: {
       </div>
       {props.meals.length > 0 && <MealPicker meals={props.meals} value={meal} onChange={setMeal} />}
       <NutrientPreview nutrients={valid ? scaleNutrients(food.nutrients, amount) : scaleNutrients(food.nutrients, 0)} label="This amount" />
-      <div className="flex gap-2">
+      <div className="keyboard-bar flex gap-2 bg-popover">
         <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!valid || busy}>
           {props.submitLabel}
         </Button>

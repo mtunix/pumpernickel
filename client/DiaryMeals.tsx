@@ -194,7 +194,7 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
     <Sheet open={entry !== undefined} onOpenChange={(open) => !open && props.onClose()}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-h-[92svh] max-w-xl overflow-y-auto pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl"
+        className="mx-auto max-h-[92%] max-w-xl overflow-y-auto pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl"
         onOpenAutoFocus={focusSheet} // no keyboard popping up over the form
       >
         <div className="border-b px-4 py-3 pr-12">

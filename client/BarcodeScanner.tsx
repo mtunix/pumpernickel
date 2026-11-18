@@ -148,7 +148,7 @@ export function BarcodeScanner(props: {
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-w-xl gap-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-[side=bottom]:h-svh sm:rounded-t-xl sm:data-[side=bottom]:h-[92svh]"
+        className="mx-auto max-w-xl gap-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-[side=bottom]:top-0 sm:rounded-t-xl sm:data-[side=bottom]:top-[8%]"
         onOpenAutoFocus={focusSheet} // no keyboard over the camera
       >
         <div className="border-b px-4 py-3 pr-12">

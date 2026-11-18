@@ -118,7 +118,7 @@ export function AddFoodSheet(props: {
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
       <SheetContent
         side="bottom"
-        className="mx-auto max-w-xl gap-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-[side=bottom]:h-svh sm:rounded-t-xl sm:data-[side=bottom]:h-[92svh]"
+        className="mx-auto max-w-xl gap-0 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] data-[side=bottom]:top-0 sm:rounded-t-xl sm:data-[side=bottom]:top-[8%]"
         onOpenAutoFocus={(e) => step.name !== 'search' && focusSheet(e)}
       >
         <div className="flex items-center gap-1 border-b px-2 py-2 pr-12">
@@ -139,6 +139,14 @@ export function AddFoodSheet(props: {
           )}
           {step.name === 'search' && (
             <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" size="lg" onClick={actions.quickAdd}>
+                  <Zap /> Quick add
+                </Button>
+                <Button variant="outline" size="lg" onClick={() => actions.createFood({ name: query.trim() })}>
+                  <PackagePlus /> Create food
+                </Button>
+              </div>
               <FoodSearch
                 query={query}
                 onQueryChange={setQuery}
@@ -149,14 +157,6 @@ export function AddFoodSheet(props: {
                 toolbar={props.toolbar?.(actions)}
                 autoFocus
               />
-              <div className="grid grid-cols-2 gap-2 border-t pt-4">
-                <Button variant="outline" size="lg" onClick={actions.quickAdd}>
-                  <Zap /> Quick add
-                </Button>
-                <Button variant="outline" size="lg" onClick={() => actions.createFood({ name: query.trim() })}>
-                  <PackagePlus /> Create food
-                </Button>
-              </div>
             </div>
           )}
           {step.name === 'amount' && (
@@ -232,7 +232,7 @@ export function QuickAddForm(props: {
         ))}
       </div>
       <MealPicker meals={props.meals} value={meal} onChange={setMeal} />
-      <div className="flex gap-2">
+      <div className="keyboard-bar flex gap-2 bg-popover">
         <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={busy}>
           {props.submitLabel ?? 'Add'}
         </Button>

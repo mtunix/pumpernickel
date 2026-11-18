@@ -192,7 +192,7 @@ export function FoodForm(props: {
           {problem}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
+      <div className="keyboard-bar flex flex-wrap gap-2 bg-popover">
         <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={busy}>
           {props.submitLabel}
         </Button>

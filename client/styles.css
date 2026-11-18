@@ -151,3 +151,19 @@
     @apply font-sans;
     }
 }
+/* While the phone's keyboard is open (keyboard.ts): no tab bar riding on top of it, and a form's submit row stays
+   right above it, even when the form goes on below. */
+[data-keyboard] .main-nav {
+  display: none;
+}
+[data-keyboard] .keyboard-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  margin-block: -0.5rem;
+  padding-block: 0.5rem;
+}
+/* A card's overflow: hidden would make the card the bar's scroll box, so it would never stick; clip cuts the same. */
+[data-keyboard] [data-slot="card"]:has(.keyboard-bar) {
+  overflow: clip;
+}
