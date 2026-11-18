@@ -6,11 +6,22 @@ import { api } from './api.ts'
 import { formatShortDay } from './dates.ts'
 import { useOnSynced } from './offline/status.ts'
 
-export type Waist = { date: string; cm: number | null; last: { date: string; cm: number } | null }
+type Measured = { date: string; cm: number }
+export type Waist = {
+  date: string
+  cm: number | null
+  neckCm: number | null
+  last: Measured | null
+  lastNeck: Measured | null // used for the body fat of later waists measured without one
+  bodyFatPct: number | null // of the last waist, by the US Navy method (men; needs the profile's height)
+}
 
 const cm1 = (cm: number) => String(Math.round(cm * 10) / 10)
 
-/** The waist line in the weight card: the last measurement, and (opened) a field for the shown date. About weekly. */
+/**
+ * The waist line in the weight card: the last measurement with the neck and the Navy body fat, and (opened) fields for
+ * the shown date. About weekly.
+ */
 export function WaistEntry(props: { date: string; save: (request: Promise<unknown>) => Promise<boolean> }) {
   const [waist, setWaist] = useState<Waist>()
   const [open, setOpen] = useState(false)
@@ -51,10 +62,29 @@ export function WaistEntry(props: { date: string; save: (request: Promise<unknow
           </Button>
         )}
       </div>
+      {shown?.last && !open && (
+        <p className="pl-6 text-xs text-muted-foreground">
+          {shown.lastNeck ? (
+            <>
+              Neck {cm1(shown.lastNeck.cm)} cm
+              {shown.bodyFatPct !== null && (
+                <>
+                  {' · '}Body fat ≈ <span className="font-medium text-foreground tabular-nums">{Math.round(shown.bodyFatPct)} %</span>{' '}
+                  (Navy method)
+                </>
+              )}
+            </>
+          ) : (
+            'Add your neck to estimate body fat (Navy method).'
+          )}
+        </p>
+      )}
       {open && shown && (
         <WaistForm
           cm={shown.cm}
-          onSave={(cm) => run(api.put(`/api/waist/${props.date}`, { cm }))}
+          neckCm={shown.neckCm}
+          lastNeck={shown.lastNeck?.date !== props.date ? shown.lastNeck : null}
+          onSave={(cm, neckCm) => run(api.put(`/api/waist/${props.date}`, { cm, neckCm }))}
           onDelete={() => run(api.delete(`/api/waist/${props.date}`))}
           onCancel={() => setOpen(false)}
         />
@@ -63,12 +93,21 @@ export function WaistEntry(props: { date: string; save: (request: Promise<unknow
   )
 }
 
-function WaistForm(props: { cm: number | null; onSave: (cm: number) => void; onDelete: () => void; onCancel: () => void }) {
+function WaistForm(props: {
+  cm: number | null
+  neckCm: number | null
+  lastNeck: Measured | null // an earlier one, which a waist without a neck is paired with
+  onSave: (cm: number, neckCm: number | null) => void
+  onDelete: () => void
+  onCancel: () => void
+}) {
   const [value, setValue] = useState(props.cm === null ? '' : String(props.cm))
+  const [neck, setNeck] = useState(props.neckCm === null ? '' : String(props.neckCm))
+  const toCm = (text: string) => Number(text.replace(',', '.'))
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    props.onSave(Number(value.replace(',', '.')))
+    props.onSave(toCm(value), neck.trim() ? toCm(neck) : null)
   }
 
   return (
@@ -85,11 +124,20 @@ function WaistForm(props: { cm: number | null; onSave: (cm: number) => void; onD
           required
           autoFocus
         />
+        <Input
+          aria-label="Neck (cm)"
+          placeholder={props.lastNeck ? `Neck ${cm1(props.lastNeck.cm)}` : 'Neck (cm)'}
+          inputMode="decimal"
+          className="flex-1"
+          value={neck}
+          onChange={(e) => setNeck(e.target.value)}
+          pattern="\d{2}([.,]\d)?"
+        />
         <Button type="submit" variant="outline">
           Save
         </Button>
         {props.cm !== null ? (
-          <Button type="button" variant="ghost" size="icon" className="text-muted-foreground" aria-label="Delete waist" onClick={props.onDelete}>
+          <Button type="button" variant="ghost" size="icon" className="text-muted-foreground" aria-label="Delete measurement" onClick={props.onDelete}>
             <Trash2 />
           </Button>
         ) : (
@@ -98,7 +146,11 @@ function WaistForm(props: { cm: number | null; onSave: (cm: number) => void; onD
           </Button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">About once a week: at the navel, in the morning, relaxed, after breathing out.</p>
+      <p className="text-xs text-muted-foreground">
+        About once a week, in the morning. Waist: at the navel, relaxed, after breathing out. Neck: just below the larynx,
+        tape sloping slightly down to the front
+        {props.lastNeck ? `; leave it empty to keep ${cm1(props.lastNeck.cm)} cm from ${formatShortDay(props.lastNeck.date)}` : ''}.
+      </p>
     </form>
   )
 }

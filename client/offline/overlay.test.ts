@@ -167,7 +167,7 @@ test('weigh-ins and waist in their date range', () => {
     { method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 80 } },
     { method: 'DELETE', url: '/api/weights/2026-11-08' },
     { method: 'PUT', url: '/api/weights/2025-01-01', body: { kg: 90 } }, // outside
-    { method: 'PUT', url: '/api/waist/2026-11-09', body: { cm: 88 } },
+    { method: 'PUT', url: '/api/waist/2026-11-09', body: { cm: 88, neckCm: 39 } },
   ]
   const weights = { weighIns: [{ date: '2026-11-08', kg: 81 }, { date: '2026-11-09', kg: 80.5 }], averages: [] }
   expect(applyPending('/api/weights?from=2026-11-01&to=2026-11-10', weights, writes, context())).toEqual({
@@ -177,11 +177,16 @@ test('weigh-ins and waist in their date range', () => {
     ],
     averages: [],
   })
-  const waist = { date: '2026-11-10', cm: null, last: { date: '2026-11-02', cm: 90 } }
-  expect(applyPending('/api/waist/2026-11-10', waist, writes, context())).toEqual({ date: '2026-11-10', cm: null, last: { date: '2026-11-09', cm: 88 } })
-  expect(applyPending('/api/waist?from=2026-11-01&to=2026-11-30', [{ date: '2026-11-02', cm: 90 }], writes, context())).toEqual([
-    { date: '2026-11-02', cm: 90 },
-    { date: '2026-11-09', cm: 88 },
+  const waist = { date: '2026-11-10', cm: null, neckCm: null, last: { date: '2026-11-02', cm: 90 }, lastNeck: null, bodyFatPct: null }
+  expect(applyPending('/api/waist/2026-11-10', waist, writes, context())).toEqual({
+    ...waist,
+    last: { date: '2026-11-09', cm: 88 },
+    lastNeck: { date: '2026-11-09', cm: 39 },
+  })
+  const rows = [{ date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null }]
+  expect(applyPending('/api/waist?from=2026-11-01&to=2026-11-30', rows, writes, context())).toEqual([
+    { date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null },
+    { date: '2026-11-09', cm: 88, neckCm: 39, bodyFatPct: null },
   ])
 })
 

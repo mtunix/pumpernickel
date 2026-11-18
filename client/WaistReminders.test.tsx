@@ -20,17 +20,50 @@ test('waist: measured below the weigh-in, the last one shown on later days, char
   expect(waist.queryByText(/2 Nov/)).not.toBeInTheDocument()
   expect(waist.getByRole('button', { name: 'Change waist' })).toBeInTheDocument()
   expect((await api.get('/api/waist')).body).toEqual([
-    { date: '2026-11-02', cm: 90 },
-    { date: '2026-11-10', cm: 88.5 },
+    { date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null },
+    { date: '2026-11-10', cm: 88.5, neckCm: null, bodyFatPct: null },
   ])
 
   await userEvent.click(waist.getByRole('button', { name: 'Change waist' }))
-  await userEvent.click(waist.getByRole('button', { name: 'Delete waist' }))
+  await userEvent.click(waist.getByRole('button', { name: 'Delete measurement' }))
   expect(await waist.findByText('90 cm')).toBeInTheDocument()
   unmount()
 
   render(<HistoryPage today="2026-11-10" />)
   expect(await screen.findByRole('img', { name: 'Waist (cm)' })).toBeInTheDocument()
+  expect(screen.queryByRole('img', { name: 'Body fat, Navy method (%)' })).not.toBeInTheDocument() // no neck yet
+})
+
+test('neck: measured with the waist, kept for later waists, body fat by the Navy method on Today and in History', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-10-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  await api.put('/api/waist/2026-11-02').send({ cm: 91 })
+  const { unmount } = render(<TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  const waist = within(await screen.findByRole('group', { name: 'Waist' }))
+  expect(await waist.findByText('Add your neck to estimate body fat (Navy method).')).toBeInTheDocument()
+
+  await userEvent.click(waist.getByRole('button', { name: 'Measure waist' }))
+  await userEvent.type(waist.getByRole('textbox', { name: 'Waist (cm)' }), '90')
+  await userEvent.type(waist.getByRole('textbox', { name: 'Neck (cm)' }), '39')
+  await userEvent.click(waist.getByRole('button', { name: 'Save' }))
+  expect(await waist.findByText('39 cm', { exact: false })).toHaveTextContent('Neck 39 cm · Body fat ≈ 19 % (Navy method)')
+  expect((await api.get('/api/waist/2026-11-10')).body).toMatchObject({ cm: 90, neckCm: 39, bodyFatPct: 19.1 })
+  unmount()
+
+  // A week later the neck is left empty: the last one is shown as the placeholder and used.
+  const later = render(<TodayOverview today="2026-11-17" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  const nextWeek = within(await screen.findByRole('group', { name: 'Waist' }))
+  await userEvent.click(await nextWeek.findByRole('button', { name: 'Measure waist' }))
+  expect(nextWeek.getByRole('textbox', { name: 'Neck (cm)' })).toHaveAttribute('placeholder', 'Neck 39')
+  expect(nextWeek.getByText(/leave it empty to keep 39 cm from/)).toBeInTheDocument()
+  await userEvent.type(nextWeek.getByRole('textbox', { name: 'Waist (cm)' }), '89')
+  await userEvent.click(nextWeek.getByRole('button', { name: 'Save' }))
+  expect(await nextWeek.findByText('89 cm')).toBeInTheDocument()
+  expect((await api.get('/api/waist/2026-11-17')).body).toMatchObject({ cm: 89, neckCm: null, lastNeck: { date: '2026-11-10', cm: 39 } })
+  later.unmount()
+
+  render(<HistoryPage today="2026-11-17" />)
+  expect(await screen.findByRole('img', { name: 'Body fat, Navy method (%)' })).toBeInTheDocument()
 })
 
 test('History shows no waist card before the first measurement', async () => {

@@ -194,8 +194,12 @@ function weightsWithPending(weights: Weights, from: string, to: string, writes: 
   return weights
 }
 
-type WaistRow = { date: string; cm: number }
-type Waist = { date: string; cm: number | null; last: WaistRow | null }
+type WaistRow = { date: string; cm: number; neckCm: number | null; bodyFatPct: number | null }
+type Measured = { date: string; cm: number }
+// The body fat is the server's; offline it stays as it was loaded.
+type Waist = { date: string; cm: number | null; neckCm: number | null; last: Measured | null; lastNeck: Measured | null; bodyFatPct: number | null }
+
+const neckOf = (write: PendingWrite) => (typeof bodyOf(write).neckCm === 'number' ? (bodyOf(write).neckCm as number) : null)
 
 function waistWithPending(waist: Waist, date: string, writes: readonly PendingWrite[]): Waist {
   for (const write of writes) {
@@ -203,11 +207,15 @@ function waistWithPending(waist: Waist, date: string, writes: readonly PendingWr
     if (!on || on > date) continue
     if (write.method === 'PUT') {
       const cm = Number(bodyOf(write).cm)
-      if (on === date) waist.cm = cm
+      const neckCm = neckOf(write)
+      if (on === date) Object.assign(waist, { cm, neckCm })
       if (!waist.last || on >= waist.last.date) waist.last = { date: on, cm }
+      if (neckCm !== null && (!waist.lastNeck || on >= waist.lastNeck.date)) waist.lastNeck = { date: on, cm: neckCm }
+      else if (neckCm === null && waist.lastNeck?.date === on) waist.lastNeck = null
     } else {
-      if (on === date) waist.cm = null
+      if (on === date) Object.assign(waist, { cm: null, neckCm: null })
       if (waist.last?.date === on) waist.last = null // the one before it isn't known offline
+      if (waist.lastNeck?.date === on) waist.lastNeck = null
     }
   }
   return waist
@@ -218,7 +226,7 @@ function waistListWithPending(rows: WaistRow[], from: string, to: string, writes
     const date = write.url.match(/^\/api\/waist\/([\d-]+)$/)?.[1]
     if (!date || date < from || date > to) continue
     rows = rows.filter((row) => row.date !== date)
-    if (write.method === 'PUT') rows.push({ date, cm: Number(bodyOf(write).cm) })
+    if (write.method === 'PUT') rows.push({ date, cm: Number(bodyOf(write).cm), neckCm: neckOf(write), bodyFatPct: null })
   }
   return rows.sort((a, b) => a.date.localeCompare(b.date))
 }
