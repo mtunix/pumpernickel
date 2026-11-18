@@ -1,4 +1,5 @@
-import { detailsLabel, parseAmount, parseKg, setRange, suggestedSet } from './sets.ts'
+import { setRange } from '../server/training/rules.ts'
+import { detailsLabel, parseAmount, parseKg, suggestedSet } from './sets.ts'
 
 test.each([
   ['4', { min: 4, max: 4 }],
@@ -30,6 +31,7 @@ test('reps and kg as typed: comma or point, empty is nothing, the rest is not (y
   expect(parseKg('-10')).toBe(-10) // assisted
   expect(parseKg('')).toBeNull()
   expect(parseKg('22,')).toBeUndefined()
+  expect(parseKg('1200')).toBeUndefined() // more than a set holds: the server would refuse it
 })
 
 test('the next set is suggested from the set before it, else last time, else the plan', () => {

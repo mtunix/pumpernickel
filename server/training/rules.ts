@@ -1,0 +1,42 @@
+// The rules of the training log as pure functions, used by the server (training/log.ts) and the client (the Today
+// page and the offline overlay), so a set means the same thing on both sides.
+
+/** Reps (or seconds) and kg of one done set; null = not noted. */
+export type SetDetail = { setNumber: number; reps: number | null; weightKg: number | null }
+export type SetValues = Omit<SetDetail, 'setNumber'>
+
+/**
+ * Planned sets are free text like "4" or "5–6". An exercise is done at min sets; max is how many set dots to show.
+ * Without a number (logged, but no longer planned) one set counts as done.
+ */
+export function setRange(sets: string) {
+  const [min = 1, max = min] = (sets.match(/\d+/g) ?? []).map(Number)
+  return { min, max }
+}
+
+/** Done: at least the lower end of the planned sets. */
+export const isDone = (setsDone: number, sets: string) => setsDone >= setRange(sets).min
+
+/** What a set may hold: reps a whole number 0–9,999, kg −500 (assisted) to 1,000. */
+export const setLimits = { maxReps: 9999, minKg: -500, maxKg: 1000 }
+
+export const isReps = (value: unknown): value is number | null =>
+  value === null || (Number.isInteger(value) && Number(value) >= 0 && Number(value) <= setLimits.maxReps)
+
+export const isKg = (value: unknown): value is number | null =>
+  value === null || (typeof value === 'number' && value >= setLimits.minKg && value <= setLimits.maxKg)
+
+const noted = (values: SetValues) => values.reps !== null || values.weightKg !== null
+
+/** The details left when the sets done change: those of sets taken back go and don't reappear when done again. */
+export const detailsWithin = (details: SetDetail[], setsDone: number) => details.filter((detail) => detail.setNumber <= setsDone)
+
+/**
+ * The details after noting one set: replaced, removed when nothing is noted, and dropped for a set that is not done
+ * (a late write for a set taken back meanwhile is not kept for later). Sorted by set.
+ */
+export function withSetDetail(details: SetDetail[], setsDone: number, detail: SetDetail): SetDetail[] {
+  const others = details.filter((d) => d.setNumber !== detail.setNumber)
+  const kept = noted(detail) && detail.setNumber >= 1 && detail.setNumber <= setsDone
+  return kept ? [...others, detail].sort((a, b) => a.setNumber - b.setNumber) : others
+}

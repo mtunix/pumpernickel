@@ -1,13 +1,7 @@
+// How the Training screen shows and reads sets. What a set means (done, which details are kept, what a set may
+// hold) is in server/training/rules.ts, shared with the server.
+import { isKg, isReps, setRange } from '../server/training/rules.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
-
-/**
- * Planned sets are free text like "4" or "5–6". An exercise is done at min sets; max is how many set dots to show.
- * Without a number (logged, but no longer planned) one set counts as done.
- */
-export function setRange(sets: string) {
-  const [min = 1, max = min] = (sets.match(/\d+/g) ?? []).map(Number)
-  return { min, max }
-}
 
 /** Sets per muscle group and week that count as enough: the 8–12 "goldilocks" zone. */
 export const weeklyZone = { min: 8, max: 12 }
@@ -23,18 +17,21 @@ const kgText = (kg: number) => String(Math.round(kg * 100) / 100)
 /** What a set detail field shows: "" for nothing noted. */
 export const fieldText = (value: number | null) => (value === null ? '' : kgText(value))
 
-/** Reps or seconds as typed: null when empty, undefined when it is no whole number. */
+/** Reps or seconds as typed: null when empty, undefined when it is no whole number a set can hold. */
 export function parseAmount(text: string) {
   const trimmed = text.trim()
   if (!trimmed) return null
-  return /^\d{1,4}$/.test(trimmed) ? Number(trimmed) : undefined
+  return /^\d{1,4}$/.test(trimmed) && isReps(Number(trimmed)) ? Number(trimmed) : undefined
 }
 
-/** kg as typed, with a decimal point or comma: null when empty, undefined when it is no number (yet, as in "22,"). */
+/**
+ * kg as typed, with a decimal point or comma: null when empty, undefined when it is no number (yet, as in "22,") or
+ * more than a set can hold (the server would refuse it).
+ */
 export function parseKg(text: string) {
   const trimmed = text.trim().replace(',', '.')
   if (!trimmed) return null
-  return /^-?\d{1,4}(\.\d{1,2})?$/.test(trimmed) ? Number(trimmed) : undefined
+  return /^-?\d{1,4}(\.\d{1,2})?$/.test(trimmed) && isKg(Number(trimmed)) ? Number(trimmed) : undefined
 }
 
 /**

@@ -3,6 +3,7 @@
 // Pure functions: `data` is a copy and may be changed.
 import { nutrientKeys, type DiaryDay, type DiaryEntry, type FoodNutrients, type Totals } from '../diary-types.ts'
 import type { DayActivity, Energy, Weights } from '../nutrition-types.ts'
+import { detailsWithin, withSetDetail } from '../../server/training/rules.ts'
 import type { Day, DayEntry } from '../types.ts'
 
 export type PendingWrite = { method: string; url: string; body?: unknown; optimistic?: unknown }
@@ -166,14 +167,12 @@ function trainingWithPending(day: Day, date: string, writes: readonly PendingWri
       if (!entry || write.method !== 'PUT') continue
       const setNumber = Number(match[3])
       const detail = { setNumber, reps: (body.reps as number | null) ?? null, weightKg: (body.weightKg as number | null) ?? null }
-      const others = entry.details.filter((d) => d.setNumber !== setNumber)
-      const noted = detail.reps !== null || detail.weightKg !== null // as the server: nothing noted removes it
-      entry.details = (noted ? [...others, detail] : others).sort((a, b) => a.setNumber - b.setNumber)
+      entry.details = withSetDetail(entry.details, entry.setsDone, detail)
     } else if (write.method === 'PUT') {
       const setsDone = Number(body.setsDone)
       if (entry) {
         entry.setsDone = setsDone
-        entry.details = entry.details.filter((d) => d.setNumber <= setsDone)
+        entry.details = detailsWithin(entry.details, setsDone)
       } else {
         const name = (write.optimistic as { name?: string } | undefined)?.name ?? 'Extra'
         const extra: DayEntry = { exerciseId, name, sets: '', reps: '', notes: '', optional: false, setsDone, extra: true, skipped: false, details: [], previous: null }

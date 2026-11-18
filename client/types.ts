@@ -1,4 +1,7 @@
-// Shapes of the API's JSON (see server/app.ts).
+// Shapes of the API's JSON (see server/training/).
+import type { SetDetail } from '../server/training/rules.ts'
+
+export type { SetDetail }
 
 export type Group = { id: number; name: string }
 
@@ -42,7 +45,6 @@ export type Week = {
   groups: (Group & { setsDone: number; setsPlanned: number })[] // setsPlanned: still to come this week
 }
 
-export type SetDetail = { setNumber: number; reps: number | null; weightKg: number | null }
 
 export type History = {
   weeks: { start: string; end: string; groups: (Group & { setsDone: number })[] }[]

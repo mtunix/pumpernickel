@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
 import { activityKcal } from '../energy.ts'
+import { minutesFromSets } from '../training/log.ts'
 import { weightLog } from '../weight.ts'
 import { curatedCodes } from './curated.ts'
 
@@ -77,16 +78,7 @@ export type DayActivity = {
 
 /** Training and manual activities of a date; training kcal with the weight given. */
 export function dayActivities(db: DatabaseSync, date: string, kg: number | undefined): DayActivity[] {
-  const fromSets = db
-    .prepare(
-      `SELECT e.activity_code AS code, sum(l.sets_done * e.minutes_per_set) AS minutes,
-              group_concat(e.name, ', ') AS exercises
-       FROM set_logs l JOIN exercises e ON e.id = l.exercise_id
-       WHERE l.date = ? AND l.sets_done > 0 AND e.activity_code IS NOT NULL
-         AND l.exercise_id NOT IN (SELECT exercise_id FROM skipped_exercises WHERE date = ?)
-       GROUP BY e.activity_code ORDER BY min(e.id)`,
-    )
-    .all(date, date) as { code: string; minutes: number; exercises: string }[]
+  const fromSets = minutesFromSets(db, date)
   const overrides = new Map(
     db
       .prepare('SELECT activity_code AS code, minutes FROM training_minutes WHERE date = ?')

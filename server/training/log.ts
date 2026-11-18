@@ -1,0 +1,298 @@
+// The training log: per date the sets done of each exercise, the reps/kg of single done sets (set details), planned
+// exercises skipped on purpose and the day's note; read back as the Training day, the week's sets per muscle group,
+// the history, an exercise's sessions, the CSV, and the minutes the done sets count as (activities/activities.ts).
+// The rules of a set are in rules.ts, shared with the client.
+import type { Express } from 'express'
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import { csvField } from '../csv.ts'
+import { addDays, weekdayOf, weekOf } from '../dates.ts'
+import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail } from './rules.ts'
+
+export const logSchema = `
+  CREATE TABLE IF NOT EXISTS set_logs (
+    date TEXT NOT NULL, -- YYYY-MM-DD
+    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
+    sets_done INTEGER NOT NULL,
+    PRIMARY KEY (date, exercise_id)
+  );
+  -- Optional reps/weight of single done sets. Removed with their day's log entry.
+  CREATE TABLE IF NOT EXISTS set_details (
+    date TEXT NOT NULL,
+    exercise_id INTEGER NOT NULL,
+    set_number INTEGER NOT NULL, -- 1 = first set of that exercise on that date
+    reps INTEGER, -- or seconds, see exercises.measure
+    weight_kg REAL,
+    PRIMARY KEY (date, exercise_id, set_number),
+    FOREIGN KEY (date, exercise_id) REFERENCES set_logs (date, exercise_id) ON DELETE CASCADE
+  );
+  -- Planned exercises left out on purpose on one date.
+  CREATE TABLE IF NOT EXISTS skipped_exercises (
+    date TEXT NOT NULL,
+    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
+    PRIMARY KEY (date, exercise_id)
+  );
+  CREATE TABLE IF NOT EXISTS day_notes (
+    date TEXT PRIMARY KEY, -- YYYY-MM-DD
+    note TEXT NOT NULL
+  );
+`
+
+export const logTables = ['set_logs', 'set_details', 'skipped_exercises', 'day_notes']
+
+const detailColumns = 'set_number AS setNumber, reps, weight_kg AS weightKg'
+
+/** Reps/weight of the done sets of one exercise on one date. */
+function setDetails(db: DatabaseSync, date: SQLInputValue, exerciseId: SQLInputValue) {
+  return db
+    .prepare(`SELECT ${detailColumns} FROM set_details WHERE date = ? AND exercise_id = ? ORDER BY set_number`)
+    .all(date, exerciseId) as SetDetail[]
+}
+
+function setsDoneOn(db: DatabaseSync, date: string, exerciseId: number) {
+  return Number(db.prepare('SELECT sets_done FROM set_logs WHERE date = ? AND exercise_id = ?').get(date, exerciseId)?.sets_done ?? 0)
+}
+
+/** Stores the details of one exercise on one date as the rules left them (only the sets that changed are written). */
+function storeDetails(db: DatabaseSync, date: string, exerciseId: number, before: SetDetail[], after: SetDetail[]) {
+  const remove = db.prepare('DELETE FROM set_details WHERE date = ? AND exercise_id = ? AND set_number = ?')
+  const upsert = db.prepare(
+    `INSERT INTO set_details (date, exercise_id, set_number, reps, weight_kg) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (date, exercise_id, set_number) DO UPDATE SET reps = excluded.reps, weight_kg = excluded.weight_kg`,
+  )
+  for (const old of before) if (!after.some((d) => d.setNumber === old.setNumber)) remove.run(date, exerciseId, old.setNumber)
+  for (const detail of after) {
+    const old = before.find((d) => d.setNumber === detail.setNumber)
+    if (old?.reps !== detail.reps || old?.weightKg !== detail.weightKg)
+      upsert.run(date, exerciseId, detail.setNumber, detail.reps, detail.weightKg)
+  }
+}
+
+/** The last session before date with reps or weight noted, to repeat or beat. */
+function previousSession(db: DatabaseSync, date: string, exerciseId: SQLInputValue) {
+  const row = db.prepare('SELECT max(date) AS date FROM set_details WHERE date < ? AND exercise_id = ?').get(date, exerciseId)
+  return row?.date ? { date: row.date as string, details: setDetails(db, row.date as string, exerciseId) } : null
+}
+
+/** The Training day: planned entries of the weekday (with sets done, skipped), extras, details, last time, note. */
+export function trainingDay(db: DatabaseSync, date: string) {
+  const planned = db
+    .prepare(
+      `SELECT p.exercise_id AS exerciseId, e.name, p.sets, p.reps, p.notes, p.optional,
+              coalesce(l.sets_done, 0) AS setsDone, 0 AS extra, s.date IS NOT NULL AS skipped
+       FROM plan_entries p
+       JOIN exercises e ON e.id = p.exercise_id
+       LEFT JOIN set_logs l ON l.exercise_id = p.exercise_id AND l.date = ?
+       LEFT JOIN skipped_exercises s ON s.exercise_id = p.exercise_id AND s.date = ?
+       WHERE p.weekday = ?
+       ORDER BY p.id`,
+    )
+    .all(date, date, weekdayOf(date))
+  // Extras: exercises added to just this date, and logged sets of exercises no longer planned on this weekday.
+  const extras = db
+    .prepare(
+      `SELECT l.exercise_id AS exerciseId, e.name, '' AS sets, '' AS reps, '' AS notes, 0 AS optional,
+              l.sets_done AS setsDone, 1 AS extra, 0 AS skipped
+       FROM set_logs l JOIN exercises e ON e.id = l.exercise_id
+       WHERE l.date = ?
+         AND l.exercise_id NOT IN (SELECT exercise_id FROM plan_entries WHERE weekday = ?)
+       ORDER BY e.name`,
+    )
+    .all(date, weekdayOf(date))
+  const note = db.prepare('SELECT note FROM day_notes WHERE date = ?').get(date)?.note ?? ''
+  const entries = [...planned, ...extras].map((row) => ({
+    ...row,
+    optional: row.optional === 1,
+    extra: row.extra === 1,
+    skipped: row.skipped === 1,
+    details: setDetails(db, date, row.exerciseId),
+    previous: previousSession(db, date, row.exerciseId),
+  }))
+  return { date, entries, note }
+}
+
+/** Sets done of an exercise on a date (an extra when it isn't planned then); details of sets taken back go. */
+export function setSetsDone(db: DatabaseSync, date: string, exerciseId: number, setsDone: number) {
+  db.prepare(
+    `INSERT INTO set_logs (date, exercise_id, sets_done) VALUES (?, ?, ?)
+     ON CONFLICT (date, exercise_id) DO UPDATE SET sets_done = excluded.sets_done`,
+  ).run(date, exerciseId, setsDone)
+  const before = setDetails(db, date, exerciseId)
+  storeDetails(db, date, exerciseId, before, detailsWithin(before, setsDone))
+}
+
+/** Notes reps/kg of one set (both null removes them); false for values a set can't hold. */
+export function noteSet(db: DatabaseSync, date: string, exerciseId: number, setNumber: number, reps: unknown, weightKg: unknown) {
+  if (!isReps(reps) || !isKg(weightKg)) return false
+  const before = setDetails(db, date, exerciseId)
+  storeDetails(db, date, exerciseId, before, withSetDetail(before, setsDoneOn(db, date, exerciseId), { setNumber, reps, weightKg }))
+  return true
+}
+
+/** Per muscle group: sets of required, not skipped plan entries from..end that are not done yet. */
+function setsStillPlanned(db: DatabaseSync, from: string, end: string) {
+  const groupsOf = db.prepare('SELECT group_id FROM exercise_groups WHERE exercise_id = ?')
+  const entriesOn = db.prepare(
+    `SELECT p.exercise_id AS exerciseId, p.sets, coalesce(l.sets_done, 0) AS setsDone
+     FROM plan_entries p
+     LEFT JOIN set_logs l ON l.exercise_id = p.exercise_id AND l.date = ?
+     WHERE p.weekday = ? AND p.optional = 0
+       AND p.exercise_id NOT IN (SELECT exercise_id FROM skipped_exercises WHERE date = ?)`,
+  )
+  const planned = new Map<unknown, number>()
+  for (let date = from; date <= end; date = addDays(date, 1)) {
+    for (const entry of entriesOn.all(date, weekdayOf(date), date)) {
+      const left = Math.max(0, setRange(String(entry.sets)).min - Number(entry.setsDone))
+      for (const { group_id } of groupsOf.all(entry.exerciseId)) planned.set(group_id, (planned.get(group_id) ?? 0) + left)
+    }
+  }
+  return planned
+}
+
+function groupTotals(db: DatabaseSync, start: string, end: string) {
+  return db
+    .prepare(
+      `SELECT g.id, g.name, coalesce(sum(l.sets_done), 0) AS setsDone
+       FROM muscle_groups g
+       LEFT JOIN exercise_groups eg ON eg.group_id = g.id
+       LEFT JOIN set_logs l ON l.exercise_id = eg.exercise_id AND l.date BETWEEN ? AND ?
+       GROUP BY g.id
+       ORDER BY g.id`,
+    )
+    .all(start, end)
+}
+
+/** The week of date: sets per muscle group, and those still planned from `from` (the viewer's today) on. */
+export function trainingWeek(db: DatabaseSync, date: string, from: string) {
+  const { start, end } = weekOf(date)
+  const planned = setsStillPlanned(db, from > start ? from : start, end)
+  return { start, end, groups: groupTotals(db, start, end).map((g) => ({ ...g, setsPlanned: planned.get(g.id) ?? 0 })) }
+}
+
+/** The given number of weeks up to the one containing date (oldest first) and the training days in them. */
+export function trainingHistory(db: DatabaseSync, date: string, weekCount: number) {
+  const weeks = []
+  for (let back = weekCount - 1; back >= 0; back--) {
+    const { start, end } = weekOf(addDays(date, -7 * back))
+    weeks.push({ start, end, groups: groupTotals(db, start, end) })
+  }
+  const trainingDays = db
+    .prepare(
+      `SELECT date, sum(sets_done) AS setsDone FROM set_logs
+       WHERE date BETWEEN ? AND ?
+       GROUP BY date HAVING setsDone > 0
+       ORDER BY date`,
+    )
+    .all(weeks[0].start, weeks[weeks.length - 1].end)
+  return { weeks, trainingDays }
+}
+
+/** Per activity code: the minutes of the date's done sets (sets × minutes per set), not counting skipped exercises. */
+export function minutesFromSets(db: DatabaseSync, date: string) {
+  return db
+    .prepare(
+      `SELECT e.activity_code AS code, sum(l.sets_done * e.minutes_per_set) AS minutes,
+              group_concat(e.name, ', ') AS exercises
+       FROM set_logs l JOIN exercises e ON e.id = l.exercise_id
+       WHERE l.date = ? AND l.sets_done > 0 AND e.activity_code IS NOT NULL
+         AND l.exercise_id NOT IN (SELECT exercise_id FROM skipped_exercises WHERE date = ?)
+       GROUP BY e.activity_code ORDER BY min(e.id)`,
+    )
+    .all(date, date) as { code: string; minutes: number; exercises: string }[]
+}
+
+/** One row per done set, for spreadsheets. */
+function setsCsv(db: DatabaseSync) {
+  const logs = db
+    .prepare(
+      `SELECT l.date, l.exercise_id AS exerciseId, e.name, l.sets_done AS setsDone,
+              (SELECT group_concat(g.name, '; ' ORDER BY g.id) FROM exercise_groups eg
+               JOIN muscle_groups g ON g.id = eg.group_id WHERE eg.exercise_id = l.exercise_id) AS groups
+       FROM set_logs l JOIN exercises e ON e.id = l.exercise_id
+       WHERE l.sets_done > 0
+       ORDER BY l.date, e.name`,
+    )
+    .all()
+  const lines = [['date', 'exercise', 'muscle groups', 'set', 'reps or seconds', 'kg']]
+  for (const log of logs) {
+    const details = setDetails(db, log.date, log.exerciseId)
+    for (let set = 1; set <= Number(log.setsDone); set++) {
+      const detail = details.find((d) => d.setNumber === set)
+      lines.push([log.date, log.name, log.groups ?? '', set, detail?.reps ?? '', detail?.weightKg ?? ''].map(String))
+    }
+  }
+  return lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n'
+}
+
+export function registerLogRoutes(app: Express, db: DatabaseSync) {
+  app.get('/api/days/:date', (req, res) => {
+    res.json(trainingDay(db, req.params.date))
+  })
+
+  app.put('/api/days/:date/exercises/:exerciseId', (req, res) => {
+    setSetsDone(db, req.params.date, Number(req.params.exerciseId), req.body.setsDone)
+    res.status(204).end()
+  })
+
+  app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', (req, res) => {
+    const { reps = null, weightKg = null } = req.body ?? {}
+    const { date, exerciseId, setNumber } = req.params
+    if (!noteSet(db, date, Number(exerciseId), Number(setNumber), reps, weightKg))
+      return res.status(400).json({ error: 'Reps are whole numbers, kg a number.' })
+    res.status(204).end()
+  })
+
+  app.put('/api/days/:date/exercises/:exerciseId/skip', (req, res) => {
+    db.prepare('INSERT OR IGNORE INTO skipped_exercises (date, exercise_id) VALUES (?, ?)').run(
+      req.params.date,
+      Number(req.params.exerciseId),
+    )
+    res.status(204).end()
+  })
+
+  app.delete('/api/days/:date/exercises/:exerciseId/skip', (req, res) => {
+    db.prepare('DELETE FROM skipped_exercises WHERE date = ? AND exercise_id = ?').run(req.params.date, Number(req.params.exerciseId))
+    res.status(204).end()
+  })
+
+  app.put('/api/days/:date/note', (req, res) => {
+    db.prepare(`INSERT INTO day_notes (date, note) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET note = excluded.note`).run(
+      req.params.date,
+      req.body.note,
+    )
+    res.status(204).end()
+  })
+
+  // Takes the exercise out of the date's log (an extra disappears); its details go with it (ON DELETE CASCADE).
+  app.delete('/api/days/:date/exercises/:exerciseId', (req, res) => {
+    db.prepare('DELETE FROM set_logs WHERE date = ? AND exercise_id = ?').run(req.params.date, Number(req.params.exerciseId))
+    res.status(204).end()
+  })
+
+  app.get('/api/weeks/:date', (req, res) => {
+    // Planned sets still to come count from ?from (the viewer's today) on; earlier days are over.
+    res.json(trainingWeek(db, req.params.date, String(req.query.from ?? req.params.date)))
+  })
+
+  app.get('/api/history/:date', (req, res) => {
+    res.json(trainingHistory(db, req.params.date, Number(req.query.weeks ?? 8)))
+  })
+
+  app.get('/api/exercises/:id/sessions', (req, res) => {
+    const id = Number(req.params.id)
+    const sessions = db
+      .prepare(
+        `SELECT date, sets_done AS setsDone FROM set_logs
+         WHERE exercise_id = ? AND sets_done > 0
+         ORDER BY date DESC LIMIT 30`,
+      )
+      .all(id)
+    res.json(sessions.map((session) => ({ ...session, details: setDetails(db, session.date, id) })))
+  })
+
+  app.get('/api/export.csv', (_req, res) => {
+    res
+      .attachment(`training-sets-${new Date().toISOString().slice(0, 10)}.csv`)
+      .type('text/csv')
+      .send(setsCsv(db))
+  })
+}

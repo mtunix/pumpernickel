@@ -12,19 +12,17 @@ import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { addDays, formatDay, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { useOnSynced } from './offline/status.ts'
-import { detailsLabel, fieldText, parseAmount, parseKg, setRange, setsLabel, suggestedSet, weeklyZone } from './sets.ts'
+import { detailsWithin, isDone as setsAreDone, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
+import { detailsLabel, fieldText, parseAmount, parseKg, setsLabel, suggestedSet, weeklyZone } from './sets.ts'
 import type { Day, DayEntry, Exercise, SetDetail, Track, Week } from './types.ts'
 
-type SetValues = Omit<SetDetail, 'setNumber'>
+/** The entry with this set's reps/kg, kept as the server keeps them (server/training/rules.ts). */
+const withDetail = (entry: DayEntry, detail: SetDetail): DayEntry => ({
+  ...entry,
+  details: withSetDetail(entry.details, entry.setsDone, detail),
+})
 
-/** The entry with this set's reps/kg: replaced, or removed when nothing is noted (as the server keeps them). */
-function withDetail(entry: DayEntry, detail: SetDetail): DayEntry {
-  const others = entry.details.filter((d) => d.setNumber !== detail.setNumber)
-  const noted = detail.reps !== null || detail.weightKg !== null
-  return { ...entry, details: (noted ? [...others, detail] : others).sort((a, b) => a.setNumber - b.setNumber) }
-}
-
-const isDone = (entry: DayEntry) => entry.setsDone >= setRange(entry.sets).min
+const isDone = (entry: DayEntry) => setsAreDone(entry.setsDone, entry.sets)
 
 /** Entries that count for the day's progress: not skipped, and optional ones only once done. */
 const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone(entry))
@@ -89,7 +87,7 @@ export function TodayPage({ today }: { today: string }) {
   function changeSetsDone(exerciseId: number, setsDone: number, values?: SetValues) {
     flushDetails() // typed reps of a set that is now taken back reach the server first, so they go with it
     changeEntry(exerciseId, (entry) => {
-      const changed = { ...entry, setsDone, details: entry.details.filter((detail) => detail.setNumber <= setsDone) }
+      const changed = { ...entry, setsDone, details: detailsWithin(entry.details, setsDone) }
       return values ? withDetail(changed, { setNumber: setsDone, ...values }) : changed
     })
     send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone }), loadWeek)

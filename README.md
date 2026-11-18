@@ -24,7 +24,9 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   Fields are text with a numeric keyboard and take a decimal comma; they save while typing (0.8 s after the last key,
   at once when a field is left, the day changes or the page closes) and what is no number is marked, not saved.
   The server keeps details only for done sets (later writes for a set taken back are dropped), removes a set's
-  details when both are emptied, and refuses non-whole reps. Taking a set back drops its details. Seconds (holds)
+  details when both are emptied, and refuses non-whole reps (0–9,999) and kg outside −500–1,000; the fields mark
+  those too. Taking a set back drops its details. These rules are `server/training/rules.ts`, used by the server, the
+  Today page and the offline overlay alike. Seconds (holds)
   are stored in the reps field. When `track` was added, exercises with reps or kg noted before got `amount`/`weighted`.
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
@@ -386,8 +388,14 @@ to the topic (default `training`) in the ntfy app.
 
 ## Code
 
-- `server/` — Express API on SQLite (`node:sqlite`, no native modules). `db.ts` has the schema,
-  `app.ts` the training routes, `dates.ts` the week math. Node runs the `.ts` files directly.
+- `server/` — Express API on SQLite (`node:sqlite`, no native modules). `db.ts` opens the database (each module's
+  schema, added columns), `app.ts` puts the routes together (plus `/api/export.json`), `dates.ts` the week math. Node
+  runs the `.ts` files directly.
+  - `training/`: `plan.ts` (muscle groups, exercises, the weekly plan: `/api/groups`, `/api/exercises`, `/api/plan`),
+    `log.ts` (the training log: sets done, set details, skips, day notes; the Training day `/api/days/:date`, the week
+    `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`, and the minutes done sets
+    count as for From training), `rules.ts` (what a set means: done at the lower end of "5–6", which details are
+    kept, what a set may hold; also imported by the client).
   - `energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
@@ -417,7 +425,7 @@ to the topic (default `training`) in the ntfy app.
   `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per
   week), `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard`
   (`MondayCheckIn` on Today), `OntImportCard` (More → Data); API shapes and texts in `history-types.ts`.
-  `sets.ts` reads planned sets like "5–6" and holds the weekly zone. Set changes on the Today page are sent one
+  `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone. Set changes on the Today page are sent one
   after another (a queue), so quick taps arrive in order; a failed save shows an error and reloads the day.
 - `client/components/ui/` — shadcn/ui components (style radix-nova, see `components.json`), copied into the project
   by `npx shadcn@latest add <name>`. They are ours to change: `progress.tsx` passes `value` on for screen readers.
