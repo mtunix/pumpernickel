@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { CircleAlert, CloudUpload, Copy, Layers, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -11,8 +11,8 @@ import { api } from './api.ts'
 import { AmountStep, amountText, formatNumber } from './AmountStep.tsx'
 import { ScanFoodButton } from './BarcodeScanner.tsx'
 import { addDays } from './dates.ts'
+import { useDayData } from './day-data.ts'
 import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
-import { useOnSynced } from './offline/status.ts'
 
 /**
  * The date's meals on the Today screen: entries with amount, kcal and protein, "+" to add, tap to change,
@@ -20,43 +20,31 @@ import { useOnSynced } from './offline/status.ts'
  * (the energy numbers above depend on it).
  */
 export function DiaryMeals(props: { date: string; onChange: () => void }) {
-  const [day, setDay] = useState<DiaryDay>()
+  const diary = useDayData<DiaryDay>(`/api/days/${props.date}/diary`)
+  const shown = diary.data
   const [adding, setAdding] = useState<MealKey>()
   const [editing, setEditing] = useState<DiaryEntry>()
   const [savingCombo, setSavingCombo] = useState<Meal>()
-  const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const shown = day?.date === props.date ? day : undefined
-  const current = useRef(props.date)
-  current.current = props.date
+  // A combo saved after a refused change: its notice takes the place of the error line (the next save clears it).
+  const error = notice ? '' : diary.error
 
-  function load() {
-    // A slower answer for a day already left must not replace the one shown.
-    api.get<DiaryDay>(`/api/days/${props.date}/diary`).then((next) => next.date === current.current && setDay(next))
-  }
-
-  useEffect(load, [props.date])
-  useOnSynced(load) // changes made offline reached the server
-
-  /** Sends a change, then reloads the meals and the numbers above. */
+  /** Sends a change, then reloads the meals and the numbers above; a refused change says why. */
   async function save(request: Promise<unknown>) {
     setNotice('')
-    try {
-      const result = await request
-      setError('')
-      return result
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      load()
-      props.onChange()
-    }
+    const saved = await diary.save(request)
+    props.onChange()
+    return saved
   }
 
-  async function copyFromYesterday(meal?: Meal) {
+  function copyFromYesterday(meal?: Meal) {
     const yesterday = addDays(props.date, -1)
-    const result = (await save(api.post(`/api/days/${props.date}/diary/copy`, { from: yesterday, meal: meal?.key }))) as { copied: number } | undefined
-    if (result?.copied === 0) setError(meal ? `Nothing was logged in ${meal.name} yesterday.` : 'Nothing was logged yesterday.')
+    const copy = api.post<{ copied: number }>(`/api/days/${props.date}/diary/copy`, { from: yesterday, meal: meal?.key })
+    return save(
+      copy.then(({ copied }) => {
+        if (copied === 0) throw new Error(meal ? `Nothing was logged in ${meal.name} yesterday.` : 'Nothing was logged yesterday.')
+      }),
+    )
   }
 
   const meals: Meal[] = shown?.meals.map(({ key, name }) => ({ key, name })) ?? []
@@ -150,7 +138,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
         meal={adding ?? 'breakfast'}
         meals={meals}
         onAdded={() => {
-          load()
+          diary.reload()
           props.onChange()
         }}
         toolbar={(actions) => <ScanFoodButton actions={actions} />}
@@ -161,7 +149,6 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
         onSave={async (name) => {
           try {
             await api.post('/api/combos', { name, from: { date: props.date, meal: savingCombo!.key } })
-            setError('')
             setNotice(`Saved as combo "${name}". It shows up in the add sheet.`)
             setSavingCombo(undefined)
           } catch (e) {

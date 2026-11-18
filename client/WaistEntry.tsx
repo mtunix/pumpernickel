@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from './api.ts'
 import { formatShortDay } from './dates.ts'
-import { useOnSynced } from './offline/status.ts'
+import { useDayData } from './day-data.ts'
 
 type Measured = { date: string; cm: number }
 export type Waist = {
@@ -23,23 +23,16 @@ const cm1 = (cm: number) => String(Math.round(cm * 10) / 10)
  * the shown date. About weekly.
  */
 export function WaistEntry(props: { date: string; save: (request: Promise<unknown>) => Promise<boolean> }) {
-  const [waist, setWaist] = useState<Waist>()
+  const waist = useDayData<Waist>(`/api/waist/${props.date}`)
+  const shown = waist.data
   const [open, setOpen] = useState(false)
-  const shown = waist?.date === props.date ? waist : undefined
 
-  function load() {
-    api.get<Waist>(`/api/waist/${props.date}`).then(setWaist, () => {})
-  }
+  useEffect(() => setOpen(false), [props.date])
 
-  useEffect(() => {
-    load()
-    setOpen(false)
-  }, [props.date])
-  useOnSynced(load)
-
+  // props.save is the Today screen's: a refused change says why at the top, and the numbers there load again.
   async function run(request: Promise<unknown>) {
     if (await props.save(request)) setOpen(false)
-    load()
+    waist.reload()
   }
 
   return (

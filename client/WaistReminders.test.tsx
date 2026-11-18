@@ -4,6 +4,7 @@ import { HistoryPage } from './HistoryPage.tsx'
 import { RemindersCard } from './RemindersCard.tsx'
 import { startTestApi } from './test-api.ts'
 import { TodayOverview } from './TodayOverview.tsx'
+import { WaistEntry } from './WaistEntry.tsx'
 
 test('waist: measured below the weigh-in, the last one shown on later days, charted in History', async () => {
   const api = startTestApi()
@@ -64,6 +65,27 @@ test('neck: measured with the waist, kept for later waists, body fat by the Navy
 
   render(<HistoryPage today="2026-11-17" />)
   expect(await screen.findByRole('img', { name: 'Body fat, Navy method (%)' })).toBeInTheDocument()
+})
+
+test('waist: a slower answer for a date already left does not replace the date shown', async () => {
+  const api = startTestApi()
+  await api.put('/api/waist/2026-11-02').send({ cm: 90 })
+  const save = async () => true
+  const { rerender } = render(<WaistEntry date="2026-11-10" save={save} />)
+  const waist = within(screen.getByRole('group', { name: 'Waist' }))
+  expect(await waist.findByText('90 cm')).toBeInTheDocument()
+  const fetchToApi = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.includes('2026-11-09')) await new Promise((resolve) => setTimeout(resolve, 300)) // the date passed on the way
+    return fetchToApi(url, init)
+  })
+
+  rerender(<WaistEntry date="2026-11-09" save={save} />)
+  rerender(<WaistEntry date="2026-11-08" save={save} />)
+  expect(await waist.findByText('90 cm')).toBeInTheDocument()
+  await new Promise((resolve) => setTimeout(resolve, 500)) // the answer for the 9th has arrived
+  expect(waist.getByText('90 cm')).toBeInTheDocument()
+  expect(waist.queryByText('Waist: not measured yet')).not.toBeInTheDocument()
 })
 
 test('History shows no waist card before the first measurement', async () => {

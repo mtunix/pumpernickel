@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ChevronLeft, ChevronRight, CircleAlert, Dumbbell, UserRound } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -9,9 +9,9 @@ import { ActivitiesCard } from './ActivitiesCard.tsx'
 import { api } from './api.ts'
 import { MondayCheckIn } from './CheckInCard.tsx'
 import { addDays, formatDay } from './dates.ts'
+import { useDayData } from './day-data.ts'
 import { DiaryMeals } from './DiaryMeals.tsx'
 import type { Energy } from './nutrition-types.ts'
-import { useOnSynced } from './offline/status.ts'
 import { WaistEntry } from './WaistEntry.tsx'
 import { WeightCard } from './WeightCard.tsx'
 
@@ -20,33 +20,8 @@ export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-
 /** The Today screen: kcal left, macros, week, weight, meals, activities and a link to the training. */
 export function TodayOverview(props: { today: string; onOpenProfile: () => void; onOpenTraining: () => void }) {
   const [date, setDate] = useState(props.today)
-  const [energy, setEnergy] = useState<Energy>()
-  const [error, setError] = useState('')
-  const shown = energy?.date === date ? energy : undefined
-  const current = useRef(date)
-  current.current = date
-
-  function load() {
-    // A slower answer for a day already left (quick taps on the arrows) must not replace the one shown.
-    api.get<Energy>(`/api/energy/${date}`).then((next) => next.date === current.current && setEnergy(next))
-  }
-
-  useEffect(load, [date])
-  useOnSynced(load) // changes made offline reached the server
-
-  /** Sends a change, then shows the new numbers; a refused change says why. */
-  async function save(request: Promise<unknown>) {
-    try {
-      await request
-      setError('')
-      return true
-    } catch (e) {
-      setError((e as Error).message)
-      return false
-    } finally {
-      load()
-    }
-  }
+  // save: a refused change says why at the top; after any change the numbers load again.
+  const { data: shown, error, save, reload } = useDayData<Energy>(`/api/energy/${date}`)
 
   return (
     <div className="flex flex-col gap-4">
@@ -114,7 +89,7 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
         </WeightCard>
       )}
 
-      <DiaryMeals date={date} onChange={load} />
+      <DiaryMeals date={date} onChange={reload} />
 
       {shown && <ActivitiesCard date={date} activities={shown.activities} save={save} />}
 

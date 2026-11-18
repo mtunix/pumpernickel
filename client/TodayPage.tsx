@@ -11,7 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { addDays, formatDay, formatShortDay, formatWeekdayShort } from './dates.ts'
-import { useOnSynced } from './offline/status.ts'
+import { useDayData } from './day-data.ts'
 import { detailsWithin, isDone as setsAreDone, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
 import { detailsLabel, fieldText, parseAmount, parseKg, setsLabel, suggestedSet, weeklyZone } from './sets.ts'
 import type { Day, DayEntry, Exercise, SetDetail, Track, Week } from './types.ts'
@@ -29,41 +29,26 @@ const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone
 
 export function TodayPage({ today }: { today: string }) {
   const [date, setDate] = useState(today)
-  const [day, setDay] = useState<Day>()
-  const [week, setWeek] = useState<Week>()
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [error, setError] = useState('')
-  // Ignore a day that is still shown (or arrives late) after switching to another date.
-  const shownDay = day?.date === date ? day : undefined
-
-  function loadDay() {
-    flushDetails()
-    // After the changes still being sent, so it never shows a day without the reps just typed.
-    queue.current.then(() => api.get<Day>(`/api/days/${date}`)).then(setDay)
-  }
-
-  function loadWeek() {
-    api.get<Week>(`/api/weeks/${date}?from=${today}`).then(setWeek)
-  }
-
-  useEffect(() => {
-    loadDay()
-    loadWeek()
-  }, [date])
-
-  useEffect(() => {
-    api.get<Exercise[]>('/api/exercises').then(setExercises)
-  }, [])
-
-  // Changes made offline reached the server: show what it has now.
-  useOnSynced(() => {
-    loadDay()
-    loadWeek()
-  })
 
   // Changes are sent one after another, so a quick second tap can never be overtaken by the first.
   // Without a connection api.put/delete queue them on the phone (offline/queue.ts) and answer at once, in the same order.
   const queue = useRef(Promise.resolve())
+
+  // The day is read after the changes still being sent (typed reps first), so it never shows a day without them.
+  const day = useDayData<Day>(`/api/days/${date}`, {
+    after: () => {
+      flushDetails()
+      return queue.current
+    },
+  })
+  const week = useDayData<Week>(`/api/weeks/${date}?from=${today}`)
+  const shownDay = day.data
+
+  useEffect(() => {
+    api.get<Exercise[]>('/api/exercises').then(setExercises)
+  }, [])
 
   function send(request: () => Promise<unknown>, afterwards = () => {}) {
     queue.current = queue.current.then(request).then(
@@ -73,14 +58,14 @@ export function TodayPage({ today }: { today: string }) {
       },
       () => {
         setError('Could not save. Showing what is saved.')
-        loadDay()
-        loadWeek()
+        day.reload()
+        week.reload()
       },
     )
   }
 
   function changeEntry(exerciseId: number, change: (entry: DayEntry) => DayEntry) {
-    setDay((day) => day && { ...day, entries: day.entries.map((entry) => (entry.exerciseId === exerciseId ? change(entry) : entry)) })
+    day.update((shown) => ({ ...shown, entries: shown.entries.map((entry) => (entry.exerciseId === exerciseId ? change(entry) : entry)) }))
   }
 
   /** Sets done; with values, the new last set's reps/kg too (logging a set of an exercise that tracks them). */
@@ -90,7 +75,7 @@ export function TodayPage({ today }: { today: string }) {
       const changed = { ...entry, setsDone, details: detailsWithin(entry.details, setsDone) }
       return values ? withDetail(changed, { setNumber: setsDone, ...values }) : changed
     })
-    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone }), loadWeek)
+    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone }), week.reload)
     if (values && (values.reps !== null || values.weightKg !== null))
       send(() => api.put(`/api/days/${date}/exercises/${exerciseId}/sets/${setsDone}`, values))
   }
@@ -124,29 +109,23 @@ export function TodayPage({ today }: { today: string }) {
   // An extra is a log entry for this date only: it never touches the plan.
   function addExtra(exerciseId: number) {
     const optimistic = { name: exercises.find((exercise) => exercise.id === exerciseId)?.name } // its name while offline
-    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone: 0 }, { optimistic }), loadDay)
+    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone: 0 }, { optimistic }), day.reload)
   }
 
   function removeExtra(exerciseId: number) {
     send(
       () => api.delete(`/api/days/${date}/exercises/${exerciseId}`),
       () => {
-        loadDay()
-        loadWeek()
+        day.reload()
+        week.reload()
       },
     )
   }
 
   function setSkipped(exerciseId: number, skipped: boolean) {
-    setDay(
-      (day) =>
-        day && {
-          ...day,
-          entries: day.entries.map((entry) => (entry.exerciseId === exerciseId ? { ...entry, skipped } : entry)),
-        },
-    )
+    changeEntry(exerciseId, (entry) => ({ ...entry, skipped }))
     const url = `/api/days/${date}/exercises/${exerciseId}/skip`
-    send(() => (skipped ? api.put(url, {}) : api.delete(url)), loadWeek)
+    send(() => (skipped ? api.put(url, {}) : api.delete(url)), week.reload)
   }
 
   const exerciseOf = (exerciseId: number) => exercises.find((exercise) => exercise.id === exerciseId)
@@ -219,7 +198,7 @@ export function TodayPage({ today }: { today: string }) {
         </>
       )}
 
-      {week && <WeekTotals week={week} />}
+      {week.data && <WeekTotals week={week.data} />}
     </div>
   )
 }

@@ -172,6 +172,34 @@ test('says "set" for one and "sets" for more', async () => {
   expect(within(screen.getByRole('listitem', { name: 'Bulgarian split squats' })).getByText('1 / 5–6 sets')).toBeInTheDocument()
 })
 
+/** Today Tuesday 10 Nov; Previous day twice, the Monday passed on the way answering last. */
+async function quickTapsBackToSunday() {
+  await seedMondayPlan()
+  render(<TodayPage today="2026-11-10" />)
+  await screen.findByText('Nothing planned.')
+  const fetchToApi = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.includes('2026-11-09')) await new Promise((resolve) => setTimeout(resolve, 300))
+    return fetchToApi(url, init)
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  expect(screen.getByRole('heading', { name: 'Sunday 8 November' })).toBeInTheDocument()
+  await new Promise((resolve) => setTimeout(resolve, 500)) // the answers for Monday have arrived
+}
+
+test('quick taps on the arrows: a slower answer for a day already left does not blank the day shown', async () => {
+  await quickTapsBackToSunday()
+  expect(screen.getByText('Nothing planned.')).toBeInTheDocument()
+  expect(screen.queryByRole('listitem', { name: 'Push-ups' })).not.toBeInTheDocument()
+})
+
+test("quick taps on the arrows: a slower answer for a week already left does not replace the shown day's week", async () => {
+  await quickTapsBackToSunday()
+  expect(screen.getByText(/2 Nov – 8 Nov · aim for 8–12 sets/)).toBeInTheDocument()
+  expect(screen.queryByText(/9 Nov – 15 Nov/)).not.toBeInTheDocument()
+})
+
 test('saves quick taps in order, even if the network delivers them out of order', async () => {
   const api = await seedMondayPlan()
   const fetchToApi = globalThis.fetch

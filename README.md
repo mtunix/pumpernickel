@@ -433,6 +433,10 @@ to the topic (default `training`) in the ntfy app.
   (`MondayCheckIn` on Today), `OntImportCard` (More → Data); API shapes and texts in `history-types.ts`.
   `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone. Set changes on the Today page are sent one
   after another (a queue), so quick taps arrive in order; a failed save shows an error and reloads the day.
+  `day-data.ts` (`useDayData`) loads what a day screen shows for its date (Today's numbers, meals and waist, the
+  Training day and week): again after a change sent with its `save` (a refused one becomes the error line) and once
+  offline changes have synced, the Training day only after the changes still being sent. Only the latest answer is
+  shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown.
 - `client/components/ui/` — shadcn/ui components (style radix-nova, see `components.json`), copied into the project
   by `npx shadcn@latest add <name>`. They are ours to change: `progress.tsx` passes `value` on for screen readers.
   The theme is in `client/styles.css` (shadcn's neutral colours with an emerald accent, plus the validated `--zone-*`
