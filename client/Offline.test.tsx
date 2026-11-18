@@ -181,3 +181,27 @@ test('kcal left include waiting entries even when the energy answers before the 
   expect(energy.eaten.kcal).toBe(250)
   expect(energy.left).toBe(target - 250)
 })
+
+test('offline sets, training minutes and a quick add show the same Today numbers the server gives once synced', async () => {
+  const { server, goOffline, goOnline } = await seed()
+  await server.post('/api/exercises').send({ name: 'Bench press', groupIds: [] }) // resistance training, 3 min per set
+  await server.post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+  await server.put('/api/training-activities/2').send({ activityCode: '15537', minutesPerSet: 90 })
+  await api.get('/api/days/2026-11-10/diary')
+  const before = await api.get<Extract<Energy, { ready: true }>>('/api/energy/2026-11-10')
+
+  goOffline()
+  await api.put('/api/days/2026-11-10/exercises/1', { setsDone: 4 })
+  await api.put('/api/days/2026-11-10/exercises/2', { setsDone: 1 })
+  await api.put('/api/days/2026-11-10/training-minutes/15537', { minutes: 75 })
+  const body = { meal: 'snacks' as const, quick: { name: 'Riegel', nutrients: { kcal: 250, protein: 10.4, salt: 0.33 } } }
+  await api.post('/api/days/2026-11-10/diary', body, { optimistic: optimisticQuick('2026-11-10', body) })
+  const offline = await api.get<Extract<Energy, { ready: true }>>('/api/energy/2026-11-10')
+  expect(offline.target).toBeGreaterThan(before.target)
+
+  goOnline()
+  await act(() => flush())
+  const synced = (await server.get('/api/energy/2026-11-10')).body
+  for (const key of ['activities', 'training', 'activityKcal', 'creditedActivityKcal', 'target', 'eaten', 'left', 'week'] as const)
+    expect([key, offline[key]]).toEqual([key, synced[key]])
+})

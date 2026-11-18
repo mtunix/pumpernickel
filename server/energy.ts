@@ -135,3 +135,19 @@ export function adaptiveTdee(days: AdaptiveDay[]): AdaptiveEstimate {
   const meanIntake = complete.reduce((sum, day) => sum + day.intakeKcal, 0) / complete.length
   return { tdee: meanIntake - kgPerDay * kcalPerKg, meanIntake, kgPerWeek: kgPerDay * 7, ...counts }
 }
+
+/** What was eaten, rounded for display as everywhere in the app: kcal and grams whole, salt to 0.1 g. */
+export function roundEaten<T extends Record<'kcal' | 'protein' | 'carbs' | 'fat' | 'fibre' | 'sugar' | 'saturatedFat' | 'salt', number>>(eaten: T): T {
+  const round = Math.round
+  return {
+    ...eaten,
+    kcal: round(eaten.kcal),
+    protein: round(eaten.protein),
+    carbs: round(eaten.carbs),
+    fat: round(eaten.fat),
+    fibre: round(eaten.fibre),
+    sugar: round(eaten.sugar),
+    saturatedFat: round(eaten.saturatedFat),
+    salt: Math.round(eaten.salt * 10) / 10,
+  }
+}

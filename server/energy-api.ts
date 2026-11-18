@@ -10,8 +10,8 @@ export function registerEnergyRoutes(app: Express, db: DatabaseSync) {
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     const day = energyDay(db, date)
     if (!day.ready) {
-      const { ready, missing, weight, activities } = day
-      return res.json({ ready, date, missing, weight, activities })
+      const { ready, missing, weight, activities, training } = day
+      return res.json({ ready, date, missing, weight, activities, training })
     }
 
     const { start, end } = weekOf(date)
@@ -31,6 +31,7 @@ export function registerEnergyRoutes(app: Express, db: DatabaseSync) {
       base: day.base,
       deficit: day.deficit,
       activities: day.activities,
+      training: day.training,
       activityKcal: day.activityKcal,
       activityShare: profile.activityShare,
       creditedActivityKcal: day.creditedActivityKcal,

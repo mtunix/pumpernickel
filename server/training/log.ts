@@ -1,11 +1,12 @@
 // The training log: per date the sets done of each exercise, the reps/kg of single done sets (set details), planned
 // exercises skipped on purpose and the day's note; read back as the Training day, the week's sets per muscle group,
-// the history, an exercise's sessions, the CSV, and the minutes the done sets count as (activities/activities.ts).
+// the history, an exercise's sessions, the CSV, and what "From training" is worked out from (trainingSources).
 // The rules of a set are in rules.ts, shared with the client.
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
 import { addDays, weekdayOf, weekOf } from '../dates.ts'
+import type { TrainingSource } from '../activities/from-training.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail } from './rules.ts'
 
 export const logSchema = `
@@ -186,18 +187,22 @@ export function trainingHistory(db: DatabaseSync, date: string, weekCount: numbe
   return { weeks, trainingDays }
 }
 
-/** Per activity code: the minutes of the date's done sets (sets × minutes per set), not counting skipped exercises. */
-export function minutesFromSets(db: DatabaseSync, date: string) {
+/**
+ * Every exercise that counts as an activity (active ones, and archived ones with sets on date), with the date's sets
+ * done and whether it was skipped: what "From training" is worked out from (activities/from-training.ts).
+ */
+export function trainingSources(db: DatabaseSync, date: string) {
   return db
     .prepare(
-      `SELECT e.activity_code AS code, sum(l.sets_done * e.minutes_per_set) AS minutes,
-              group_concat(e.name, ', ') AS exercises
-       FROM set_logs l JOIN exercises e ON e.id = l.exercise_id
-       WHERE l.date = ? AND l.sets_done > 0 AND e.activity_code IS NOT NULL
-         AND l.exercise_id NOT IN (SELECT exercise_id FROM skipped_exercises WHERE date = ?)
-       GROUP BY e.activity_code ORDER BY min(e.id)`,
+      `SELECT e.id AS exerciseId, e.name, e.activity_code AS code, e.minutes_per_set AS minutesPerSet,
+              coalesce(l.sets_done, 0) AS setsDone,
+              EXISTS (SELECT 1 FROM skipped_exercises s WHERE s.date = ? AND s.exercise_id = e.id) AS skipped
+       FROM exercises e LEFT JOIN set_logs l ON l.exercise_id = e.id AND l.date = ?
+       WHERE e.activity_code IS NOT NULL AND (e.archived = 0 OR l.sets_done > 0)
+       ORDER BY e.id`,
     )
-    .all(date, date) as { code: string; minutes: number; exercises: string }[]
+    .all(date, date)
+    .map((row) => ({ ...row, skipped: row.skipped === 1 })) as TrainingSource[]
 }
 
 /** One row per done set, for spreadsheets. */

@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
 import { activityKcal } from '../energy.ts'
-import { minutesFromSets } from '../training/log.ts'
+import { trainingSources } from '../training/log.ts'
 import { weightLog } from '../weight.ts'
 import { curatedCodes } from './curated.ts'
+import { fromTraining, type TrainingInputs } from './from-training.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
 
@@ -76,36 +77,23 @@ export type DayActivity = {
   overridden: boolean // training: minutes set by hand for this date
 }
 
-/** Training and manual activities of a date; training kcal with the weight given. */
-export function dayActivities(db: DatabaseSync, date: string, kg: number | undefined): DayActivity[] {
-  const fromSets = minutesFromSets(db, date)
-  const overrides = new Map(
-    db
-      .prepare('SELECT activity_code AS code, minutes FROM training_minutes WHERE date = ?')
-      .all(date)
-      .map((row) => [row.code as string, row.minutes as number]),
-  )
-  const codes = [...new Set([...fromSets.map((row) => row.code), ...overrides.keys()])]
-  const training = codes.flatMap((code): DayActivity[] => {
+/** What the date's "From training" is worked out from: the exercises' sets, minutes set by hand, their activities. */
+export function trainingInputs(db: DatabaseSync, date: string): TrainingInputs {
+  const sources = trainingSources(db, date)
+  const overrides = db
+    .prepare('SELECT activity_code AS code, minutes FROM training_minutes WHERE date = ?')
+    .all(date) as TrainingInputs['overrides']
+  const codes: TrainingInputs['codes'] = {}
+  for (const code of [...sources.map((s) => s.code), ...overrides.map((o) => o.code)]) {
     const activity = byCode.get(code)
-    if (!activity) return []
-    const sets = fromSets.find((row) => row.code === code)
-    const minutes = overrides.get(code) ?? sets?.minutes ?? 0
-    return [
-      {
-        source: 'training',
-        id: null,
-        code,
-        description: activity.description,
-        met: activity.met,
-        minutes,
-        kcal: kg === undefined ? null : activityKcal(activity.met, kg, minutes),
-        note: sets?.exercises ?? '',
-        setMinutes: sets?.minutes ?? 0,
-        overridden: overrides.has(code),
-      },
-    ]
-  })
+    if (activity) codes[code] = { description: activity.description, met: activity.met }
+  }
+  return { sources, overrides, codes }
+}
+
+/** Training and manual activities of a date; training kcal with the weight given. */
+export function dayActivities(db: DatabaseSync, date: string, kg: number | undefined, training = trainingInputs(db, date)): DayActivity[] {
+  const fromSets: DayActivity[] = fromTraining(training, kg)
   const manual = db
     .prepare('SELECT id, code, minutes, kcal, note FROM activities WHERE date = ? ORDER BY id')
     .all(date)
@@ -123,7 +111,7 @@ export function dayActivities(db: DatabaseSync, date: string, kg: number | undef
         overridden: false,
       }),
     )
-  return [...training, ...manual]
+  return [...fromSets, ...manual]
 }
 
 export function registerActivityRoutes(app: Express, db: DatabaseSync) {

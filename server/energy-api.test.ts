@@ -17,7 +17,14 @@ test('asks for the profile and a weigh-in first', async () => {
   const app = createApp(openDatabase(':memory:'))
   await request(app)
     .get('/api/energy/2026-11-10')
-    .expect(200, { ready: false, date: '2026-11-10', missing: ['profile', 'weight'], weight: null, activities: [] })
+    .expect(200, {
+      ready: false,
+      date: '2026-11-10',
+      missing: ['profile', 'weight'],
+      weight: null,
+      activities: [],
+      training: { sources: [], overrides: [], codes: {} },
+    })
   await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
   expect((await request(app).get('/api/energy/2026-11-10')).body).toMatchObject({ ready: false, missing: ['profile'] })
 })
@@ -40,6 +47,12 @@ test("gives the day's target, macros, nutrient limits and week", async () => {
     base: 2450,
     deficit: 440,
     activities: [expect.objectContaining({ source: 'training', code: '02054', minutes: 12, kcal: 40, note: 'Bench press' })],
+    // What From training comes from, so the phone can work it out again offline (client/offline/writes.ts).
+    training: {
+      sources: [{ exerciseId: 1, name: 'Bench press', code: '02054', minutesPerSet: 3, setsDone: 4, skipped: false }],
+      overrides: [],
+      codes: { '02054': { description: expect.any(String), met: 3.5 } },
+    },
     activityKcal: 40,
     activityShare: 0.5,
     creditedActivityKcal: 20,

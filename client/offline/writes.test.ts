@@ -1,7 +1,7 @@
 import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
 import type { Energy } from '../nutrition-types.ts'
 import type { Day } from '../types.ts'
-import { applyPending, changedEntry, type OverlayContext, type PendingWrite } from './overlay.ts'
+import { applyPending, changedEntry, type OverlayContext, type PendingWrite } from './writes.ts'
 
 const none = { kcal: 0, protein: 0, carbs: 0, sugar: 0, fat: 0, saturatedFat: 0, fibre: 0, salt: 0 }
 

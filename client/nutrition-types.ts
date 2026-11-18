@@ -1,4 +1,5 @@
 // Shapes of the body & energy API's JSON (server/body.ts, server/activities/activities.ts, server/energy-api.ts).
+import type { TrainingInputs } from '../server/activities/from-training.ts'
 
 export type ProfileSettings = {
   sex: 'male' | 'female'
@@ -78,10 +79,11 @@ export type Nutrients = {
 }
 
 export type Energy =
-  | { ready: false; date: string; missing: ('profile' | 'weight')[]; weight: WeightInfo | null; activities: DayActivity[] }
+  | { ready: false; date: string; missing: ('profile' | 'weight')[]; weight: WeightInfo | null; activities: DayActivity[]; training?: TrainingInputs }
   | {
       ready: true
       date: string
+      training?: TrainingInputs // what From training comes from (missing in copies saved by older versions)
       profileValidFrom: string
       weight: WeightInfo
       goalWeight: GoalForecast | null

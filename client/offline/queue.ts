@@ -1,50 +1,20 @@
-// The offline write queue: the common changes (logging food, weigh-ins, sets, activities, …) are kept on the phone
-// when there is no connection and sent later, in order. Each carries an Idempotency-Key, so a resend after a lost
+// The offline write queue: the common changes (logging food, weigh-ins, sets, activities, …; which ones and what
+// they show meanwhile is writes.ts) are kept on the phone when there is no connection and sent later, in order. Each carries an Idempotency-Key, so a resend after a lost
 // answer is not stored twice (server/idempotency.ts). Entries created offline get temporary (negative) ids; the
 // server's answer maps them to the real ones, and later changes to them are sent with the real id.
 import * as idb from './idb.ts'
 import { HttpError, isNetworkError, json, send } from './http.ts'
 import { getStatus, notifySynced, setStatus } from './status.ts'
+import { labelOf, type Method, type PendingWrite } from './writes.ts'
 
-export type Method = 'POST' | 'PUT' | 'DELETE'
-
-export type QueuedWrite = {
+export type QueuedWrite = PendingWrite & {
   seq: number // order of sending
   method: Method
-  url: string
-  body?: unknown
   key: string // Idempotency-Key
   label: string // what it was, for the status bar
   createdAt: string
-  optimistic?: unknown // what the app shows until it is sent (with temporary ids)
   tempIds: number[] // the temporary ids in optimistic, in the order the server's answer has the real ones
   error?: string // the server refused it; the queue waits until it is discarded or retried
-}
-
-/** The writes that can wait for a connection, with what the status bar calls them. Everything else needs the network. */
-const queueable: { methods: Method[]; path: RegExp; label: string }[] = [
-  { methods: ['POST'], path: /^\/api\/days\/[\d-]+\/diary$/, label: 'Log food' },
-  { methods: ['POST'], path: /^\/api\/days\/[\d-]+\/diary\/combo$/, label: 'Log combo' },
-  { methods: ['PUT'], path: /^\/api\/diary\/-?\d+$/, label: 'Change entry' },
-  { methods: ['DELETE'], path: /^\/api\/diary\/-?\d+$/, label: 'Delete entry' },
-  { methods: ['PUT'], path: /^\/api\/days\/[\d-]+\/status$/, label: 'Day complete' },
-  { methods: ['PUT', 'DELETE'], path: /^\/api\/weights\/[\d-]+$/, label: 'Weigh-in' },
-  { methods: ['PUT', 'DELETE'], path: /^\/api\/waist\/[\d-]+$/, label: 'Waist' },
-  { methods: ['POST'], path: /^\/api\/days\/[\d-]+\/activities$/, label: 'Add activity' },
-  { methods: ['DELETE'], path: /^\/api\/activities\/-?\d+$/, label: 'Delete activity' },
-  { methods: ['PUT', 'DELETE'], path: /^\/api\/days\/[\d-]+\/training-minutes\/[^/]+$/, label: 'Training minutes' },
-  { methods: ['PUT', 'DELETE'], path: /^\/api\/days\/[\d-]+\/exercises\/\d+(\/skip|\/sets\/\d+)?$/, label: 'Sets' },
-  { methods: ['PUT'], path: /^\/api\/days\/[\d-]+\/note$/, label: 'Day note' },
-]
-
-const ruleFor = (method: string, url: string) => queueable.find((rule) => rule.methods.includes(method as Method) && rule.path.test(url))
-
-export const isQueueable = (method: string, url: string) => ruleFor(method, url) !== undefined
-
-function labelOf(method: Method, url: string, optimistic: unknown) {
-  const name = (optimistic as { name?: unknown } | undefined)?.name
-  const date = url.match(/\d{4}-\d{2}-\d{2}/)?.[0]
-  return [ruleFor(method, url)?.label, typeof name === 'string' ? `“${name}”` : null, date].filter(Boolean).join(' · ')
 }
 
 let items: QueuedWrite[] = []

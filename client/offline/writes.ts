@@ -1,0 +1,417 @@
+// The changes that can wait for a connection, each defined once: how it is recognised, what the status bar calls it,
+// and what it changes in the answers the pages read until the server has it. queue.ts keeps and sends them
+// (isQueueable, labelOf); api.ts lays the waiting ones over every answer it reads (applyPending). Where the server
+// has the rule (activity kcal, rounding, which set details are kept, From training), its own function is used here.
+import { fromTraining } from '../../server/activities/from-training.ts'
+import { activityKcal, roundEaten } from '../../server/energy.ts'
+import { detailsWithin, withSetDetail } from '../../server/training/rules.ts'
+import { nutrientKeys, type DiaryDay, type DiaryEntry, type FoodNutrients, type Totals } from '../diary-types.ts'
+import type { DayActivity, Energy, Weights } from '../nutrition-types.ts'
+import type { Day, DayEntry } from '../types.ts'
+
+export type Method = 'POST' | 'PUT' | 'DELETE'
+
+/** A write still waiting in the queue (queue.ts keeps more about it). */
+export type PendingWrite = { method: string; url: string; body?: unknown; optimistic?: unknown }
+
+export type OverlayContext = {
+  realId: (id: number) => number // temporary → real id once known
+  seen: (url: string) => unknown // the last raw answer of this session for a url (the energy needs the day's diary)
+}
+
+type Body = Record<string, unknown>
+/** A waiting write as its definition sees it: the parts of its url by name. */
+type Write = { method: string; params: Record<string, string>; body: Body; optimistic: unknown }
+type Range = { from: string; to: string }
+
+type WaistRow = { date: string; cm: number; neckCm: number | null; bodyFatPct: number | null }
+type Measured = { date: string; cm: number }
+// The body fat is the server's; offline it stays as it was loaded.
+type Waist = { date: string; cm: number | null; neckCm: number | null; last: Measured | null; lastNeck: Measured | null; bodyFatPct: number | null }
+
+/** What a write changes in each answer it shows in. Each gets a copy it may change, and the answer's date or range. */
+type Effects = {
+  diary?: (day: DiaryDay, write: Write, date: string, context: OverlayContext) => void // GET /api/days/:date/diary
+  training?: (day: Day, write: Write, date: string) => void // GET /api/days/:date
+  energy?: (energy: Energy, write: Write, date: string, context: OverlayContext) => void // GET /api/energy/:date (eaten: from the diary)
+  weights?: (weights: Weights, write: Write, range: Range) => void // GET /api/weights?from&to
+  waist?: (waist: Waist, write: Write, date: string) => void // GET /api/waist/:date
+  waistList?: (rows: WaistRow[], write: Write, range: Range) => WaistRow[] // GET /api/waist?from&to
+}
+
+type Definition = { label: string; methods: Method[]; path: RegExp; effects: Effects }
+
+const at = (pattern: string) =>
+  new RegExp(
+    `^/api/${pattern}$`
+      .replace(':date', '(?<date>[\\d-]+)')
+      .replace(':id', '(?<id>-?\\d+)')
+      .replace(':exerciseId', '(?<exerciseId>\\d+)')
+      .replace(':setNumber', '(?<setNumber>\\d+)')
+      .replace(':code', '(?<code>[^/]+)'),
+  )
+
+const round1 = (value: number) => Math.round(value * 10) / 10
+
+const definitions: Definition[] = [
+  {
+    label: 'Log food',
+    methods: ['POST'],
+    path: at('days/:date/diary'),
+    effects: { diary: (day, write, date, context) => write.params.date === date && addEntry(day, write.optimistic as DiaryEntry, context) },
+  },
+  {
+    label: 'Log combo',
+    methods: ['POST'],
+    path: at('days/:date/diary/combo'),
+    effects: {
+      diary(day, write, date, context) {
+        if (write.params.date !== date) return
+        for (const entry of (write.optimistic as { entries?: DiaryEntry[] } | undefined)?.entries ?? []) addEntry(day, entry, context)
+      },
+    },
+  },
+  {
+    label: 'Change entry',
+    methods: ['PUT'],
+    path: at('diary/:id'),
+    effects: { diary: (day, write, _date, context) => replaceEntry(day, Number(write.params.id), context, (entry) => changedEntry(entry, write.body)) },
+  },
+  {
+    label: 'Delete entry',
+    methods: ['DELETE'],
+    path: at('diary/:id'),
+    effects: { diary: (day, write, _date, context) => replaceEntry(day, Number(write.params.id), context, () => undefined) },
+  },
+  {
+    label: 'Day complete',
+    methods: ['PUT'],
+    path: at('days/:date/status'),
+    effects: { diary: (day, write, date) => write.params.date === date && (day.complete = write.body.complete === true) },
+  },
+  {
+    label: 'Weigh-in',
+    methods: ['PUT', 'DELETE'],
+    path: at('weights/:date'),
+    effects: {
+      weights(weights, write, { from, to }) {
+        const { date } = write.params
+        if (date < from || date > to) return
+        weights.weighIns = weights.weighIns.filter((w) => w.date !== date)
+        if (write.method === 'PUT') weights.weighIns.push({ date, kg: Number(write.body.kg) })
+        weights.weighIns.sort((a, b) => a.date.localeCompare(b.date))
+      },
+      // The weigh-in of the day; the 7-day average needs the server.
+      energy(energy, write, date) {
+        if (write.params.date !== date) return
+        const kg = write.method === 'PUT' ? Number(write.body.kg) : null
+        if (energy.weight) energy.weight = { ...energy.weight, weighIn: kg }
+        else if (kg !== null) energy.weight = { kg, asOf: date, count: 1, fewDataPoints: true, weighIn: kg, changeKg: null, changePct: null }
+      },
+    },
+  },
+  {
+    label: 'Waist',
+    methods: ['PUT', 'DELETE'],
+    path: at('waist/:date'),
+    effects: {
+      waist(waist, write, date) {
+        const on = write.params.date
+        if (on > date) return
+        if (write.method === 'PUT') {
+          const cm = Number(write.body.cm)
+          const neckCm = neckOf(write)
+          if (on === date) Object.assign(waist, { cm, neckCm })
+          if (!waist.last || on >= waist.last.date) waist.last = { date: on, cm }
+          if (neckCm !== null && (!waist.lastNeck || on >= waist.lastNeck.date)) waist.lastNeck = { date: on, cm: neckCm }
+          else if (neckCm === null && waist.lastNeck?.date === on) waist.lastNeck = null
+        } else {
+          if (on === date) Object.assign(waist, { cm: null, neckCm: null })
+          if (waist.last?.date === on) waist.last = null // the one before it isn't known offline
+          if (waist.lastNeck?.date === on) waist.lastNeck = null
+        }
+      },
+      waistList(rows, write, { from, to }) {
+        const { date } = write.params
+        if (date < from || date > to) return rows
+        rows = rows.filter((row) => row.date !== date)
+        if (write.method === 'PUT') rows.push({ date, cm: Number(write.body.cm), neckCm: neckOf(write), bodyFatPct: null })
+        return rows.sort((a, b) => a.date.localeCompare(b.date))
+      },
+    },
+  },
+  {
+    label: 'Add activity',
+    methods: ['POST'],
+    path: at('days/:date/activities'),
+    effects: {
+      energy(energy, write, date, { realId }) {
+        const activity = write.optimistic as DayActivity | undefined
+        if (write.params.date !== date || !activity) return
+        if (energy.activities.some((a) => a.id !== null && realId(a.id) === realId(activity.id!))) return // already on the server
+        const kg = energy.weight?.kg
+        const kcal = activity.kcal ?? (kg === undefined ? null : Math.round(activityKcal(activity.met, kg, activity.minutes)))
+        energy.activities.push({ ...activity, kcal })
+      },
+    },
+  },
+  {
+    label: 'Delete activity',
+    methods: ['DELETE'],
+    path: at('activities/:id'),
+    effects: {
+      energy(energy, write, _date, { realId }) {
+        const id = realId(Number(write.params.id))
+        energy.activities = energy.activities.filter((a) => !(a.source === 'manual' && a.id !== null && realId(a.id) === id))
+      },
+    },
+  },
+  {
+    label: 'Training minutes',
+    methods: ['PUT', 'DELETE'],
+    path: at('days/:date/training-minutes/:code'),
+    effects: {
+      energy(energy, write, date) {
+        if (write.params.date !== date || !energy.training) return
+        const { code } = write.params
+        const overrides = energy.training.overrides.filter((o) => o.code !== code)
+        if (write.method === 'PUT') overrides.push({ code, minutes: Number(write.body.minutes) })
+        energy.training.overrides = overrides
+      },
+    },
+  },
+  {
+    label: 'Sets',
+    methods: ['PUT', 'DELETE'],
+    path: at('days/:date/exercises/:exerciseId'),
+    effects: {
+      training(day, write, date) {
+        if (write.params.date !== date) return
+        const exerciseId = Number(write.params.exerciseId)
+        const entry = day.entries.find((e) => e.exerciseId === exerciseId)
+        if (write.method === 'PUT') {
+          const setsDone = Number(write.body.setsDone)
+          if (entry) Object.assign(entry, { setsDone, details: detailsWithin(entry.details, setsDone) })
+          else {
+            const name = (write.optimistic as { name?: string } | undefined)?.name ?? 'Extra'
+            const extra: DayEntry = { exerciseId, name, sets: '', reps: '', notes: '', optional: false, setsDone, extra: true, skipped: false, details: [], previous: null }
+            day.entries.push(extra)
+          }
+        } else if (entry?.extra) day.entries = day.entries.filter((e) => e !== entry)
+        else if (entry) Object.assign(entry, { setsDone: 0, details: [] })
+      },
+      energy(energy, write, date) {
+        const source = write.params.date === date && energy.training?.sources.find((s) => s.exerciseId === Number(write.params.exerciseId))
+        if (source) source.setsDone = write.method === 'PUT' ? Number(write.body.setsDone) : 0
+      },
+    },
+  },
+  {
+    label: 'Sets',
+    methods: ['PUT', 'DELETE'],
+    path: at('days/:date/exercises/:exerciseId/skip'),
+    effects: {
+      training(day, write, date) {
+        const entry = write.params.date === date && day.entries.find((e) => e.exerciseId === Number(write.params.exerciseId))
+        if (entry) entry.skipped = write.method === 'PUT'
+      },
+      energy(energy, write, date) {
+        const source = write.params.date === date && energy.training?.sources.find((s) => s.exerciseId === Number(write.params.exerciseId))
+        if (source) source.skipped = write.method === 'PUT'
+      },
+    },
+  },
+  {
+    label: 'Sets',
+    methods: ['PUT', 'DELETE'],
+    path: at('days/:date/exercises/:exerciseId/sets/:setNumber'),
+    effects: {
+      training(day, write, date) {
+        const entry = write.params.date === date && day.entries.find((e) => e.exerciseId === Number(write.params.exerciseId))
+        if (!entry || write.method !== 'PUT') return
+        const reps = (write.body.reps as number | null | undefined) ?? null
+        const weightKg = (write.body.weightKg as number | null | undefined) ?? null
+        entry.details = withSetDetail(entry.details, entry.setsDone, { setNumber: Number(write.params.setNumber), reps, weightKg })
+      },
+    },
+  },
+  {
+    label: 'Day note',
+    methods: ['PUT'],
+    path: at('days/:date/note'),
+    effects: { training: (day, write, date) => write.params.date === date && (day.note = String(write.body.note ?? '')) },
+  },
+]
+
+function parse(write: PendingWrite): (Write & { definition: Definition }) | undefined {
+  for (const definition of definitions) {
+    if (!definition.methods.includes(write.method as Method)) continue
+    const match = write.url.match(definition.path)
+    if (match)
+      return { definition, method: write.method, params: { ...match.groups }, body: (write.body ?? {}) as Body, optimistic: write.optimistic }
+  }
+  return undefined
+}
+
+/** True for the writes that can wait for a connection; everything else needs the network. */
+export const isQueueable = (method: string, url: string) => parse({ method, url }) !== undefined
+
+/** What the status bar calls a waiting write: "Log food · “Skyr” · 2026-11-10". */
+export function labelOf(method: string, url: string, optimistic: unknown) {
+  const name = (optimistic as { name?: unknown } | undefined)?.name
+  const date = url.match(/\d{4}-\d{2}-\d{2}/)?.[0]
+  return [parse({ method, url })?.definition.label, typeof name === 'string' ? `“${name}”` : null, date].filter(Boolean).join(' · ')
+}
+
+/** Runs the effect of one kind of every waiting write that has one, oldest first. */
+function each<K extends keyof Effects>(writes: readonly PendingWrite[], kind: K, run: (effect: NonNullable<Effects[K]>, write: Write) => void) {
+  for (const pending of writes) {
+    const write = parse(pending)
+    const effect = write?.definition.effects[kind]
+    if (write && effect) run(effect as NonNullable<Effects[K]>, write)
+  }
+}
+
+/** The answer of a GET with the waiting writes laid over it. `data` is a copy and may be changed. */
+export function applyPending(url: string, data: unknown, writes: readonly PendingWrite[], context: OverlayContext): unknown {
+  if (!writes.length || data === null || typeof data !== 'object') return data
+  const [path, search = ''] = url.split('?')
+  const params = new URLSearchParams(search)
+  let match: RegExpMatchArray | null
+  if ((match = path.match(/^\/api\/days\/([\d-]+)\/diary$/))) return diaryWithPending(data as DiaryDay, match[1], writes, context)
+  if ((match = path.match(/^\/api\/energy\/([\d-]+)$/))) return energyWithPending(data as Energy, match[1], writes, context)
+  if ((match = path.match(/^\/api\/days\/([\d-]+)$/))) {
+    const day = data as Day
+    each(writes, 'training', (effect, write) => effect(day, write, match![1]))
+    return day
+  }
+  if (path === '/api/weights') {
+    const range = { from: params.get('from') ?? '', to: params.get('to') ?? '' }
+    each(writes, 'weights', (effect, write) => effect(data as Weights, write, range))
+    return data
+  }
+  if ((match = path.match(/^\/api\/waist\/([\d-]+)$/))) {
+    each(writes, 'waist', (effect, write) => effect(data as Waist, write, match![1]))
+    return data
+  }
+  if (path === '/api/waist') {
+    const range = { from: params.get('from') ?? '0000', to: params.get('to') ?? '9999' }
+    let rows = data as WaistRow[]
+    each(writes, 'waistList', (effect, write) => (rows = effect(rows, write, range)))
+    return rows
+  }
+  return data
+}
+
+// Diary
+
+function totalsOf(entries: DiaryEntry[]): Totals {
+  const totals = Object.fromEntries(nutrientKeys.map((key) => [key, 0])) as Totals
+  for (const entry of entries) for (const key of nutrientKeys) totals[key] += entry.nutrients[key] ?? 0
+  return Object.fromEntries(nutrientKeys.map((key) => [key, round1(totals[key])])) as Totals
+}
+
+const scaled = (nutrients: FoodNutrients, factor: number) =>
+  Object.fromEntries(nutrientKeys.map((key) => [key, nutrients[key] === null ? null : nutrients[key]! * factor])) as FoodNutrients
+
+/** An entry with the change of PUT /api/diary/:id applied, as the server does it. */
+export function changedEntry(entry: DiaryEntry, body: Body): DiaryEntry {
+  const changed = { ...entry, meal: (body.meal as DiaryEntry['meal']) ?? entry.meal }
+  if (entry.quick) {
+    if (typeof body.name === 'string') changed.name = body.name
+    if (body.nutrients) changed.nutrients = { ...entry.nutrients, ...(body.nutrients as Partial<FoodNutrients>) }
+    return changed
+  }
+  if (!entry.amount || (body.amount === undefined && body.portionName === undefined)) return changed
+  let amount = Number(body.amount)
+  let portionName: string | null = null
+  let portionCount: number | null = null
+  if (typeof body.portionName === 'string' && body.portionName) {
+    const logged = entry.portionName ? { name: entry.portionName, amount: entry.amount / (entry.portionCount ?? 1) } : undefined
+    const portion = entry.portions.find((p) => p.name === body.portionName) ?? (logged?.name === body.portionName ? logged : undefined)
+    if (!portion) return changed
+    portionName = portion.name
+    portionCount = Number(body.portionCount ?? 1)
+    amount = portion.amount * portionCount
+  }
+  if (!(amount > 0)) return changed
+  return { ...changed, amount, portionName, portionCount, nutrients: scaled(entry.nutrients, amount / entry.amount) }
+}
+
+const allEntries = (day: DiaryDay) => day.meals.flatMap((meal) => meal.entries)
+
+function addEntry(day: DiaryDay, entry: DiaryEntry | undefined, { realId }: OverlayContext) {
+  if (!entry || allEntries(day).some((e) => realId(e.id) === realId(entry.id))) return // already on the server (sent while this loaded)
+  day.meals.find((meal) => meal.key === entry.meal)?.entries.push(entry)
+}
+
+/** Replaces the entry with what change makes of it (undefined deletes it); a changed meal moves it to the end of that meal. */
+function replaceEntry(day: DiaryDay, id: number, { realId }: OverlayContext, change: (entry: DiaryEntry) => DiaryEntry | undefined) {
+  const same = (e: DiaryEntry) => realId(e.id) === realId(id)
+  const meal = day.meals.find((m) => m.entries.some(same))
+  if (!meal) return
+  const index = meal.entries.findIndex(same)
+  const [entry] = meal.entries.splice(index, 1)
+  const changed = change(entry)
+  if (!changed) return
+  if (changed.meal === meal.key) meal.entries.splice(index, 0, changed)
+  else day.meals.find((m) => m.key === changed.meal)?.entries.push(changed)
+}
+
+function diaryWithPending(day: DiaryDay, date: string, writes: readonly PendingWrite[], context: OverlayContext): DiaryDay {
+  each(writes, 'diary', (effect, write) => effect(day, write, date, context))
+  for (const meal of day.meals) meal.totals = totalsOf(meal.entries)
+  day.totals = totalsOf(allEntries(day))
+  return day
+}
+
+// Energy
+
+const kcalOf = (activities: DayActivity[]) => activities.reduce((sum, activity) => sum + (activity.kcal ?? 0), 0)
+
+/**
+ * The energy with the waiting writes: eaten from the day's diary as last loaded (the difference the waiting diary
+ * writes make to it), activities and From training as the server works them out, then target, left and the week
+ * moved by what changed. The target's base and deficit, and the 7-day weight, stay the server's.
+ */
+function energyWithPending(energy: Energy, date: string, writes: readonly PendingWrite[], context: OverlayContext): Energy {
+  const activitiesBefore = kcalOf(energy.activities)
+  const trainingBefore = JSON.stringify(energy.training)
+  each(writes, 'energy', (effect, write) => effect(energy, write, date, context))
+  if (energy.training && JSON.stringify(energy.training) !== trainingBefore) {
+    const training = fromTraining(energy.training, energy.weight?.kg).map((a) => ({ ...a, kcal: a.kcal === null ? null : Math.round(a.kcal) }))
+    energy.activities = [...training, ...energy.activities.filter((a) => a.source === 'manual')]
+  }
+  if (!energy.ready) return energy
+
+  const eatenBefore = energy.eaten.kcal
+  const raw = context.seen(`/api/days/${date}/diary`) as DiaryDay | undefined
+  if (raw) {
+    const after = diaryWithPending(structuredClone(raw), date, writes, context)
+    const eaten = { ...energy.eaten }
+    for (const key of Object.keys(eaten) as (keyof typeof eaten)[]) eaten[key] += (after.totals[key] ?? 0) - (raw.totals[key] ?? 0)
+    energy.eaten = roundEaten(eaten)
+  }
+
+  const activityChange = kcalOf(energy.activities) - activitiesBefore
+  const target = Math.round(energy.target + activityChange * energy.activityShare)
+  const targetChange = target - energy.target
+  const eatenChange = energy.eaten.kcal - eatenBefore
+  energy.activityKcal += activityChange
+  energy.creditedActivityKcal = Math.round(energy.activityKcal * energy.activityShare)
+  energy.target = target
+  energy.left = target - energy.eaten.kcal
+  energy.week.target += targetChange
+  energy.week.eaten += eatenChange
+  energy.week.left = energy.week.target - energy.week.eaten
+  const weekDay = energy.week.days.find((d) => d.date === date)
+  if (weekDay) {
+    weekDay.eaten = energy.eaten.kcal
+    if (weekDay.target !== null) weekDay.target += targetChange
+  }
+  return energy
+}
+
+// Waist
+
+const neckOf = (write: Write) => (typeof write.body.neckCm === 'number' ? write.body.neckCm : null)

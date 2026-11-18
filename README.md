@@ -26,7 +26,7 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   The server keeps details only for done sets (later writes for a set taken back are dropped), removes a set's
   details when both are emptied, and refuses non-whole reps (0–9,999) and kg outside −500–1,000; the fields mark
   those too. Taking a set back drops its details. These rules are `server/training/rules.ts`, used by the server, the
-  Today page and the offline overlay alike. Seconds (holds)
+  Today page and the offline writes (`client/offline/writes.ts`) alike. Seconds (holds)
   are stored in the reps field. When `track` was added, exercises with reps or kg noted before got `amount`/`weighted`.
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
@@ -348,8 +348,13 @@ The app keeps working without a connection to the Pi (no network, Tailscale down
   details/note on Training, manual activities and training minutes. With nothing waiting and a connection they are
   sent at once, one after another; otherwise, or when the request fails for lack of a network (15 s timeout; a 502/503/504
   without the app's JSON, i.e. tailscale serve or Caddy while the container restarts, counts as that too), they are queued and the app
-  shows them right away: the pages lay the waiting changes over what they load (`client/offline/overlay.ts`: entries,
-  meal and day totals, kcal left, weigh-in, activities, sets). "N changes waiting to sync" shows under the header. The
+  shows them right away: the pages lay the waiting changes over what they load. Each queueable change is defined once
+  in `client/offline/writes.ts`: its url, its label in the status bar and what it changes in each answer (entries,
+  meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
+  the rule it is imported, not copied: activity kcal and the rounding (`server/energy.ts`), which set details are kept
+  (`server/training/rules.ts`) and From training (`server/activities/from-training.ts`; `/api/energy/:date` sends its
+  inputs as `training`, so sets and training minutes logged offline move kcal left too). The target's base and the
+  7-day weight stay as last loaded. "N changes waiting to sync" shows under the header. The
   queue is sent in order when the connection is back (the browser's `online` event, opening the app again, every
   30 s); the pages then reload. Other changes (foods, recipes, plan, profile, …) need the connection and say so.
 - **Refused changes**: when the server refuses a queued change (e.g. an activity for a day without a weight), the
@@ -400,7 +405,8 @@ to the topic (default `training`) in the ntfy app.
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
     `energyDay`). `weight.ts`: the weight log (current weight, 7-day averages, trend). `body.ts`: profile versions and
-    weigh-ins (`/api/profile`, `/api/weights`, `/api/weight/:date`). `activities/`: Compendium data, search, manual activities, From training and minutes overrides
+    weigh-ins (`/api/profile`, `/api/weights`, `/api/weight/:date`). `activities/`: Compendium data, search, manual activities, From training (`from-training.ts`, pure, also used
+    offline by the client) and minutes overrides
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
     `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF.
     `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `adaptive.ts`: the adaptive estimate
@@ -436,8 +442,8 @@ to the topic (default `training`) in the ntfy app.
   Android gesture bar and the splash screen match the bottom bar; PNGs made from the SVGs with
   `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc., `apple-touch-icon.png` (180) from `icon-maskable.svg`). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
-- `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `overlay.ts`
-  (waiting changes over loaded data), `optimistic.ts` (an entry/activity before the server has it), `local-data.ts`
+- `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
+  (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an entry/activity before the server has it), `local-data.ts`
   (saved foods, combos, suggestions; offline search and barcodes), `idb.ts` (IndexedDB), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
@@ -449,7 +455,7 @@ to the topic (default `training`) in the ntfy app.
   live OFF faked), `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
   in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
   `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
-  Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, overlay, offline search), `client/Offline.test.tsx`
+  Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/Offline.test.tsx`
   (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
   `server/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
 

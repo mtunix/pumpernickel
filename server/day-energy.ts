@@ -4,16 +4,18 @@
 // composition and the rounding live in one place. The numbers come rounded for display (weight stays as measured).
 // A range reads the profile versions, the weigh-ins and the diary once; only the activities are read per date.
 import type { DatabaseSync } from 'node:sqlite'
-import { dayActivities, type DayActivity } from './activities/activities.ts'
+import { dayActivities, trainingInputs, type DayActivity } from './activities/activities.ts'
+import type { TrainingInputs } from './activities/from-training.ts'
 import { profileVersions, versionOn, type Profile } from './body.ts'
 import { diaryTotals, type Eaten } from './diary/diary.ts'
-import { ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek } from './energy.ts'
+import { ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek, roundEaten } from './energy.ts'
 import { goalForecast, type GoalForecast } from './goal.ts'
 import { weightLog, type WeightInfo } from './weight.ts'
 
 type DayBasics = {
   date: string
   activities: DayActivity[] // training and manual, kcal rounded
+  training: TrainingInputs // what the training activities come from (the offline overlay works them out again)
   eaten: Eaten // rounded: kcal and grams whole, salt to 0.1 g
 }
 
@@ -48,19 +50,6 @@ const round = (value: number) => Math.round(value)
 const round1 = (value: number) => Math.round(value * 10) / 10
 const round2 = (value: number) => Math.round(value * 100) / 100
 
-function roundEaten(eaten: Eaten): Eaten {
-  return {
-    kcal: round(eaten.kcal),
-    protein: round(eaten.protein),
-    carbs: round(eaten.carbs),
-    fat: round(eaten.fat),
-    fibre: round(eaten.fibre),
-    sugar: round(eaten.sugar),
-    saturatedFat: round(eaten.saturatedFat),
-    salt: round1(eaten.salt),
-  }
-}
-
 /** The day energy of every date from..to (both included, oldest first). */
 export function energyDays(db: DatabaseSync, from: string, to: string): EnergyDay[] {
   const versions = profileVersions(db)
@@ -68,12 +57,13 @@ export function energyDays(db: DatabaseSync, from: string, to: string): EnergyDa
   return diaryTotals(db, from, to).map(({ date, ...eatenRaw }): EnergyDay => {
     const profile = versionOn(versions, date)
     const weight = weights.current(date)
-    const activitiesRaw = dayActivities(db, date, weight?.kg)
+    const training = trainingInputs(db, date)
+    const activitiesRaw = dayActivities(db, date, weight?.kg, training)
     const activities = activitiesRaw.map((a) => ({ ...a, kcal: a.kcal === null ? null : round(a.kcal) }))
     const eaten = roundEaten(eatenRaw)
     if (!profile || !weight) {
       const missing = [...(profile ? [] : ['profile' as const]), ...(weight ? [] : ['weight' as const])]
-      return { ready: false, date, missing, weight: weight ?? null, activities, eaten }
+      return { ready: false, date, missing, weight: weight ?? null, activities, training, eaten }
     }
 
     const kg = weight.kg
@@ -93,6 +83,7 @@ export function energyDays(db: DatabaseSync, from: string, to: string): EnergyDa
       profile,
       weight,
       activities,
+      training,
       eaten,
       bmr: round(bmrKcal),
       tdeeSource: adaptive ? 'adaptive' : 'formula',

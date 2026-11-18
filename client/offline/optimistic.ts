@@ -67,7 +67,7 @@ export function optimisticCombo(
   return { entries }
 }
 
-/** A manual activity; its kcal are worked out with the day's weight when shown (overlay.ts). */
+/** A manual activity; its kcal are worked out with the day's weight when shown (writes.ts). */
 export function optimisticActivity(activity: CompendiumActivity, minutes: number, note: string): DayActivity {
   return {
     source: 'manual',

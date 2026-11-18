@@ -1,8 +1,8 @@
 import { isNetworkError, json, send } from './offline/http.ts'
 import { keepForOffline, offlineAnswer } from './offline/local-data.ts'
-import { applyPending } from './offline/overlay.ts'
-import { isQueueable, pendingWrites, queueLoaded, realId, write, type Method } from './offline/queue.ts'
+import { pendingWrites, queueLoaded, realId, write } from './offline/queue.ts'
 import { setStatus } from './offline/status.ts'
+import { applyPending, isQueueable, type Method } from './offline/writes.ts'
 
 // The raw answers of this session: the energy overlay reads the day's diary from here, and they are the last
 // resort when there is no network and the service worker has no saved copy either.
