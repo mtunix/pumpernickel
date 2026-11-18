@@ -8,7 +8,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { AdaptiveTdeeCard } from './AdaptiveTdeeCard.tsx'
 import { api } from './api.ts'
 import { formatShortDay } from './dates.ts'
-import { kcalPerKg } from '../server/energy.ts'
+import { dailyDeficit, paceKgPerWeek, type Goal } from '../server/energy.ts'
 import type { Profile, ProfileSettings, WeightInfo } from './nutrition-types.ts'
 
 // The form keeps every value as typed text; numbers are converted when saving.
@@ -42,15 +42,16 @@ function fromForm(form: Form) {
 const kgText = (kg: number) => `${kg.toFixed(2).replace(/\.?0+$/, '')} kg`
 
 /**
- * What the pace means for this body weight (the 7-day average), with the same math as the day target
- * (dailyDeficit in server/energy.ts): "0.5 %" → kg a week and kcal a day, "500 kcal" → % and kg a week.
+ * What the pace means for this body weight (the 7-day average), with the server's own pace math (server/energy.ts):
+ * "0.5 %" → kg a week and kcal a day, "500 kcal" → % and kg a week.
  */
 export function paceHint(goal: string, goalMode: string, value: string, weight: WeightInfo | null) {
   const amount = Number(value.replace(',', '.'))
   if (goal === 'maintain' || !(amount > 0)) return undefined
   if (!weight) return 'Add a weigh-in to see this in kg and kcal.'
-  const perWeekKg = goalMode === 'kcal' ? (amount * 7) / kcalPerKg : (amount / 100) * weight.kg
-  const kcalPerDay = goalMode === 'kcal' ? amount : (perWeekKg * kcalPerKg) / 7
+  const pace = { goal, goalMode, ratePct: amount, fixedKcal: amount } as Goal
+  const perWeekKg = Math.abs(paceKgPerWeek(pace, weight.kg))
+  const kcalPerDay = Math.abs(dailyDeficit(pace, weight.kg))
   const verb = goal === 'cut' ? 'lose' : 'gain'
   const sign = goal === 'cut' ? 'below' : 'above'
   const first =

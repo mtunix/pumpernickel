@@ -2,6 +2,7 @@
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { addDays, isDate } from './dates.ts'
+import { weightLog } from './weight.ts'
 
 export const bodySchema = `
   -- Profile and goal settings. A row applies from valid_from until the next one, so a past day is
@@ -100,57 +101,14 @@ export function profileOn(db: DatabaseSync, date: string) {
   return row as Profile | undefined
 }
 
-export type WeightInfo = {
-  kg: number // mean of the weigh-ins asOf−6..asOf
-  asOf: string // the asked date, or the last date with weigh-ins before it when its window is empty
-  count: number // weigh-ins in the window
-  fewDataPoints: boolean // fewer than 3
-  weighIn: number | null // the weigh-in on the asked date itself
-  changeKg: number | null // this 7-day average minus the one 7 days earlier
-  changePct: number | null // the same in % of body weight (per week)
+/** All versions, oldest first. */
+export function profileVersions(db: DatabaseSync) {
+  return db.prepare(`SELECT ${profileColumns} FROM profile ORDER BY valid_from`).all() as Profile[]
 }
 
-function windowAverage(db: DatabaseSync, date: string) {
-  const row = db
-    .prepare('SELECT avg(kg) AS kg, count(*) AS count FROM weights WHERE date BETWEEN ? AND ?')
-    .get(addDays(date, -6), date) as { kg: number | null; count: number }
-  return row.count ? { kg: row.kg!, count: row.count } : undefined
-}
-
-/** Current weight on date: the 7-day average, falling back to the last known one. Undefined before the first weigh-in. */
-export function weightOn(db: DatabaseSync, date: string): WeightInfo | undefined {
-  let asOf = date
-  let average = windowAverage(db, date)
-  if (!average) {
-    const last = db.prepare('SELECT max(date) AS date FROM weights WHERE date < ?').get(date)?.date as string | null
-    if (!last) return undefined
-    asOf = last
-    average = windowAverage(db, last)!
-  }
-  const before = windowAverage(db, addDays(asOf, -7))
-  const changeKg = before ? average.kg - before.kg : null
-  return {
-    kg: average.kg,
-    asOf,
-    count: average.count,
-    fewDataPoints: average.count < 3,
-    weighIn: (db.prepare('SELECT kg FROM weights WHERE date = ?').get(date)?.kg as number | undefined) ?? null,
-    changeKg,
-    changePct: before && changeKg !== null ? (changeKg / before.kg) * 100 : null,
-  }
-}
-
-/** The 7-day average on each date from..to that has weigh-ins in its window, oldest first. */
-export function dailyAverages(db: DatabaseSync, from: string, to: string) {
-  const weighIns = db
-    .prepare('SELECT date, kg FROM weights WHERE date BETWEEN ? AND ? ORDER BY date')
-    .all(addDays(from, -6), to) as { date: string; kg: number }[]
-  const averages = []
-  for (let date = from; date <= to; date = addDays(date, 1)) {
-    const window = weighIns.filter((w) => w.date > addDays(date, -7) && w.date <= date)
-    if (window.length) averages.push({ date, kg: window.reduce((sum, w) => sum + w.kg, 0) / window.length })
-  }
-  return averages
+/** The version in force on date among versions (oldest first), as profileOn. */
+export function versionOn(versions: Profile[], date: string) {
+  return versions.findLast((version) => version.validFrom <= date) ?? versions[0]
 }
 
 /**
@@ -185,7 +143,7 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
   })
 
   app.get('/api/profile/versions', (_req, res) => {
-    res.json(db.prepare(`SELECT ${profileColumns} FROM profile ORDER BY valid_from`).all())
+    res.json(profileVersions(db))
   })
 
   // Saves all settings as the version starting on validFrom (replacing one that starts that day). Omitted settings take the defaults.
@@ -201,7 +159,7 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
     if (!isDate(from) || !isDate(to) || from > to || from < addDays(to, -3700))
       return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD, at most 10 years).' })
     const weighIns = db.prepare('SELECT date, kg FROM weights WHERE date BETWEEN ? AND ? ORDER BY date').all(from, to)
-    res.json({ weighIns, averages: dailyAverages(db, from, to) })
+    res.json({ weighIns, averages: weightLog(db).averages(from, to) })
   })
 
   app.put('/api/weights/:date', (req, res) => {
@@ -220,6 +178,6 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
   // The current (7-day) weight on :date, or null before the first weigh-in.
   app.get('/api/weight/:date', (req, res) => {
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    res.json(weightOn(db, req.params.date) ?? null)
+    res.json(weightLog(db).current(req.params.date) ?? null)
   })
 }

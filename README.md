@@ -55,7 +55,7 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   asks for it instead of showing numbers. Defaults: PAL 1.4, lose 0.5 % body weight per week, protein 2.0 g/kg,
   fat 0.8 g/kg, 50 % of activity kcal added, fibre ≥ 30 g, salt ≤ 6 g, sugar and saturated fat ≤ 10 % of kcal each.
   Under the pace the profile page shows what it means for today's 7-day average weight (`paceHint` in
-  `client/ProfilePage.tsx`, same math as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
+  `client/ProfilePage.tsx`, with `paceKgPerWeek` and `dailyDeficit` of `server/energy.ts`, as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
   a month; "500 kcal" → kg and % a week. Without a weigh-in it asks for one.
 - **Weight**: one weigh-in per date (again replaces it, can be deleted). The current weight on a date is the mean of
   the weigh-ins of that date and the 6 days before; under 3 weigh-ins it is marked "few data points"; with none in
@@ -67,7 +67,7 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   - Plan: the pace in the profile. A rate in % shrinks with the weight like the day target does, so it compounds
     (weeks = ln(goal ÷ current) ÷ ln(1 − rate)); a fixed kcal deficit loses the same kg each week.
   - No date when the pace leads away from the goal or would take over 5 years; "reached" once a cut is at or below
-    the goal (a gain at or above it). `server/goal.ts`, sent as `goalWeight` in `/api/energy/:date` and `/api/check-in/:date`.
+    the goal (a gain at or above it). `server/goal.ts`, part of the day energy, sent as `goalWeight` in `/api/energy/:date` and `/api/check-in/:date`.
 - **Waist and neck** (optional, about weekly): one measurement per date (`waist`: `cm` 30–250, optional `neck_cm`
   20–80), entered on Today under the weigh-in ("Measure waist", collapsed); the line shows the last waist and its date,
   below it the neck and the body fat by the US Navy method (men: 495 / (1.0324 − 0.19077·log10(waist − neck) +
@@ -86,7 +86,11 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   - Weekly line: the sum of the 7 day targets (Mon–Sun, each with its own settings, weight and activities; days ahead
     use the last known weight) against what was eaten so far. A day without a target (before the first weigh-in) adds
     0 to the target sum (its `target` is null in `week.days`), but what was eaten on it still counts.
-  - Eaten comes from `eatenByDate` in `server/eaten.ts`: the sums of the diary entries per date (see Diary).
+  - Eaten comes from `diaryTotals` in `server/diary/diary.ts`: the sums of the diary entries per date (see Diary).
+  - All of this is put together in one place, the **day energy** (`energyDays`/`energyDay` in `server/day-energy.ts`):
+    a date or a range in, per date the target, eaten, left, macros, nutrient limits, base, pace and goal forecast out,
+    rounded for display. Today, the weekly line, the nutrition history, the check-in and the adaptive card read it.
+    The current weight, its 7-day averages and its trend come from the weight log (`server/weight.ts`).
   - **Adaptive TDEE** (`adaptiveTdee` in `server/energy.ts`, used by `server/adaptive.ts`): the window is the 28 days
     up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
     and ≥ 14 days with a 7-day weight average (mean of the weigh-ins of that day and the 6 before, no fallback);
@@ -115,7 +119,7 @@ Profile & targets with the meal names and reminders, Data). The app is installab
 
 - History starts with the nutrition (4 or 12 weeks, the switch scopes all of it):
   - **kcal per day**: columns of what was eaten (days not marked complete in the lighter green), that day's target as a
-    step line, a ring under the axis for days with nothing logged. Each day's target comes from `dayEnergy`, so it uses
+    step line, a ring under the axis for days with nothing logged. Each day's target comes from the day energy, so it uses
     the profile version, weight and activities of that day. Tooltip per day; "Days as a table" is the same as a table.
   - **Weekly averages** (arrows pick the week, the last finished one first): kcal, protein, carbs, fat, fibre, sugar,
     saturated fat and salt per *logged* day (a day with entries) against the mean target of those days; fibre below its
@@ -384,18 +388,20 @@ to the topic (default `training`) in the ntfy app.
 
 - `server/` — Express API on SQLite (`node:sqlite`, no native modules). `db.ts` has the schema,
   `app.ts` the training routes, `dates.ts` the week math. Node runs the `.ts` files directly.
-  - `energy.ts`: the energy math as pure functions (BMR, deficit, activity kcal, day target, macros, nutrient limits,
-    least-squares slope, adaptive TDEE). `body.ts`: profile versions and weigh-ins (`/api/profile`, `/api/weights`,
-    `/api/weight/:date`). `activities/`: Compendium data, search, manual activities, From training and minutes overrides
+  - `energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
+    limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
+    numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
+    `energyDay`). `weight.ts`: the weight log (current weight, 7-day averages, trend). `body.ts`: profile versions and
+    weigh-ins (`/api/profile`, `/api/weights`, `/api/weight/:date`). `activities/`: Compendium data, search, manual activities, From training and minutes overrides
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
-    `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF. `eaten.ts`: the diary hook.
-    `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows. `adaptive.ts`: the adaptive estimate
+    `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF.
+    `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `adaptive.ts`: the adaptive estimate
     over the last 28 days and accepting it (`saveProfile` in `body.ts` stores a version). `nutrition-history.ts`: the
-    history range, diet phases and the weekly check-in. `goal.ts`: the goal weight forecast.
+    history range, diet phases and the weekly check-in. `goal.ts`: the goal weight forecast (pure, used by the day energy).
   - `import-ont/`: `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity matching,
     `imported_items`), `routes.ts`, `fixture-zip.ts` and `fixtures/` (a made-up export in ONT's format).
   - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`),
-    `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, totals for `eatenByDate`, diary CSV),
+    `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV),
     `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo) with `items.ts` (their foods with
     amounts) and `recipe-nutrients.ts` (a recipe's per-100 values).
     `csv.ts`: CSV quoting for both exports.

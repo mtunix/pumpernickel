@@ -3,7 +3,6 @@ import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
 import { addDays, isDate } from '../dates.ts'
-import type { Nutrients as Eaten } from '../eaten.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
 import { copyOfRef, foodById, InputError, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
@@ -45,7 +44,19 @@ export const diarySchema = `
 
 export const diaryTables = ['foods', 'food_barcodes', 'food_portions', 'meal_names', 'diary_entries', 'day_status']
 
-const noNutrients: Eaten = { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 }
+/** What was eaten, as on a German label: kcal and grams (unknown values of the entries count as 0). */
+export type Eaten = {
+  kcal: number
+  protein: number
+  carbs: number
+  fat: number
+  fibre: number
+  sugar: number
+  saturatedFat: number
+  salt: number
+}
+
+export const noNutrients: Eaten = { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 }
 export { isDate } from '../dates.ts'
 const now = () => new Date().toISOString()
 

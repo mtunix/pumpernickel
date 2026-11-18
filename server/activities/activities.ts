@@ -3,9 +3,9 @@ import type { Express } from 'express'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
-import { weightOn } from '../body.ts'
 import { isDate } from '../dates.ts'
 import { activityKcal } from '../energy.ts'
+import { weightLog } from '../weight.ts'
 import { curatedCodes } from './curated.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
@@ -143,7 +143,7 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
   app.get('/api/days/:date/activities', (req, res) => {
     const { date } = req.params
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    res.json(dayActivities(db, date, weightOn(db, date)?.kg))
+    res.json(dayActivities(db, date, weightLog(db).current(date)?.kg))
   })
 
   app.post('/api/days/:date/activities', (req, res) => {
@@ -154,7 +154,7 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
     const activity = byCode.get(code)
     if (!activity) return res.status(400).json({ error: 'Unknown activity.' })
     if (typeof minutes !== 'number' || minutes <= 0) return res.status(400).json({ error: 'Enter the minutes.' })
-    const kg = weightOn(db, date)?.kg
+    const kg = weightLog(db).current(date)?.kg
     if (kg === undefined) return res.status(400).json({ error: 'Enter your weight first: activity kcal depend on it.' })
     const kcal = activityKcal(activity.met, kg, minutes)
     const { lastInsertRowid } = db

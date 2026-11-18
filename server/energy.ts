@@ -28,6 +28,16 @@ export function dailyDeficit(goal: Goal, kg: number) {
   return goal.goal === 'cut' ? amount : -amount
 }
 
+/**
+ * The goal's pace in kg per week at this weight, signed (losing is negative): the same pace as dailyDeficit, which
+ * is this times 7,700 / 7 the other way round.
+ */
+export function paceKgPerWeek(goal: Goal, kg: number) {
+  if (goal.goal === 'maintain') return 0
+  const amount = goal.goalMode === 'kcal' ? (goal.fixedKcal * 7) / kcalPerKg : (goal.ratePct / 100) * kg
+  return goal.goal === 'cut' ? -amount : amount
+}
+
 /** kcal of an activity on top of the resting energy the base TDEE already holds for that time. */
 export function activityKcal(met: number, kg: number, minutes: number) {
   return Math.max(0, met - 1) * kg * (minutes / 60)

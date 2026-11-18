@@ -1,0 +1,127 @@
+// The day energy: everything the app says about one date's energy, with the profile version and the current weight
+// in force on that date. Target, eaten, kcal left, macros, label nutrient limits, base, pace and goal forecast.
+// Today, the weekly line, the nutrition history, the check-in and the adaptive TDEE all read it here, so the
+// composition and the rounding live in one place. The numbers come rounded for display (weight stays as measured).
+// A range reads the profile versions, the weigh-ins and the diary once; only the activities are read per date.
+import type { DatabaseSync } from 'node:sqlite'
+import { dayActivities, type DayActivity } from './activities/activities.ts'
+import { profileVersions, versionOn, type Profile } from './body.ts'
+import { diaryTotals, type Eaten } from './diary/diary.ts'
+import { ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek } from './energy.ts'
+import { goalForecast, type GoalForecast } from './goal.ts'
+import { weightLog, type WeightInfo } from './weight.ts'
+
+type DayBasics = {
+  date: string
+  activities: DayActivity[] // training and manual, kcal rounded
+  eaten: Eaten // rounded: kcal and grams whole, salt to 0.1 g
+}
+
+export type NotReadyDay = DayBasics & {
+  ready: false
+  missing: ('profile' | 'weight')[] // what is needed before there is a target
+  weight: WeightInfo | null
+}
+
+export type ReadyDay = DayBasics & {
+  ready: true
+  profile: Profile // the version in force on date
+  weight: WeightInfo
+  bmr: number
+  tdeeSource: 'formula' | 'adaptive'
+  formulaBase: number // BMR × PAL
+  base: number // the base in use: formulaBase, or the accepted adaptive estimate
+  deficit: number // kcal per day below the base (negative when gaining)
+  activityKcal: number
+  creditedActivityKcal: number // the profile's share of activityKcal, added to the target
+  target: number
+  left: number // target − eaten kcal (negative when over)
+  macros: { proteinG: number; carbsG: number; fatG: number; ratio: { protein: number; carbs: number; fat: number } }
+  nutrients: { fibreMinG: number; saltMaxG: number; sugarMaxG: number; saturatedFatMaxG: number }
+  pace: { kgPerWeek: number; pctPerWeek: number } // the goal's pace at this weight, signed (losing is negative)
+  goalWeight: GoalForecast | null // null without a goal weight
+}
+
+export type EnergyDay = NotReadyDay | ReadyDay
+
+const round = (value: number) => Math.round(value)
+const round1 = (value: number) => Math.round(value * 10) / 10
+const round2 = (value: number) => Math.round(value * 100) / 100
+
+function roundEaten(eaten: Eaten): Eaten {
+  return {
+    kcal: round(eaten.kcal),
+    protein: round(eaten.protein),
+    carbs: round(eaten.carbs),
+    fat: round(eaten.fat),
+    fibre: round(eaten.fibre),
+    sugar: round(eaten.sugar),
+    saturatedFat: round(eaten.saturatedFat),
+    salt: round1(eaten.salt),
+  }
+}
+
+/** The day energy of every date from..to (both included, oldest first). */
+export function energyDays(db: DatabaseSync, from: string, to: string): EnergyDay[] {
+  const versions = profileVersions(db)
+  const weights = weightLog(db)
+  return diaryTotals(db, from, to).map(({ date, ...eatenRaw }): EnergyDay => {
+    const profile = versionOn(versions, date)
+    const weight = weights.current(date)
+    const activitiesRaw = dayActivities(db, date, weight?.kg)
+    const activities = activitiesRaw.map((a) => ({ ...a, kcal: a.kcal === null ? null : round(a.kcal) }))
+    const eaten = roundEaten(eatenRaw)
+    if (!profile || !weight) {
+      const missing = [...(profile ? [] : ['profile' as const]), ...(weight ? [] : ['weight' as const])]
+      return { ready: false, date, missing, weight: weight ?? null, activities, eaten }
+    }
+
+    const kg = weight.kg
+    const bmrKcal = bmr({ sex: profile.sex, kg, heightCm: profile.heightCm, age: ageOn(profile.birthDate, date) })
+    const adaptive = profile.tdeeMode === 'adaptive' && profile.adaptiveBaseKcal !== null
+    const formulaBase = bmrKcal * profile.pal
+    const base = adaptive ? profile.adaptiveBaseKcal! : formulaBase
+    const deficit = dailyDeficit(profile, kg)
+    const activityKcal = activitiesRaw.reduce((sum, activity) => sum + (activity.kcal ?? 0), 0)
+    const target = dayTarget({ base, deficit, activityKcal, activityShare: profile.activityShare })
+    const macros = macroTargets(profile, target, kg)
+    const limits = nutrientTargets(profile, target)
+    const kgPerWeek = paceKgPerWeek(profile, kg)
+    return {
+      ready: true,
+      date,
+      profile,
+      weight,
+      activities,
+      eaten,
+      bmr: round(bmrKcal),
+      tdeeSource: adaptive ? 'adaptive' : 'formula',
+      formulaBase: round(formulaBase),
+      base: round(base),
+      deficit: round(deficit),
+      activityKcal: round(activityKcal),
+      creditedActivityKcal: round(activityKcal * profile.activityShare),
+      target: round(target),
+      left: round(target) - eaten.kcal,
+      macros: {
+        proteinG: round(macros.proteinG),
+        carbsG: round(macros.carbsG),
+        fatG: round(macros.fatG),
+        ratio: { protein: round(macros.ratio.protein), carbs: round(macros.ratio.carbs), fat: round(macros.ratio.fat) },
+      },
+      nutrients: {
+        fibreMinG: round(limits.fibreMinG),
+        saltMaxG: round1(limits.saltMaxG),
+        sugarMaxG: round(limits.sugarMaxG),
+        saturatedFatMaxG: round(limits.saturatedFatMaxG),
+      },
+      pace: { kgPerWeek: round2(kgPerWeek), pctPerWeek: round2((kgPerWeek * 100) / kg) },
+      goalWeight: goalForecast(profile, kg, weights.trendKgPerWeek(date), date),
+    }
+  })
+}
+
+/** The day energy of one date. */
+export function energyDay(db: DatabaseSync, date: string): EnergyDay {
+  return energyDays(db, date, date)[0]
+}

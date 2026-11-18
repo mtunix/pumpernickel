@@ -1,11 +1,8 @@
 // Goal weight: how far it is from the 7-day weight, and when you get there at your real weight trend and at the
-// pace set in the profile. Shown on Today (via /api/energy) and in the weekly check-in.
-import type { DatabaseSync } from 'node:sqlite'
-import { dailyAverages, profileOn, weightOn, type Profile } from './body.ts'
+// pace set in the profile. Part of the day energy (day-energy.ts), so shown on Today and in the weekly check-in.
+import type { Profile } from './body.ts'
 import { addDays } from './dates.ts'
-import { kcalPerKg, slope } from './energy.ts'
-
-export const trendRules = { days: 28, minDays: 14 } // window, and days in it with a 7-day average
+import { paceKgPerWeek } from './energy.ts'
 
 export type GoalForecast = {
   goalKg: number
@@ -31,42 +28,31 @@ function arrival(date: string, toGoKg: number, kgPerWeek: number) {
  * day target does, so its arrival compounds week by week; a fixed kcal pace loses the same kg every week.
  */
 function planned(profile: Profile, kg: number, goalKg: number, date: string) {
+  const kgPerWeek = paceKgPerWeek(profile, kg)
   if (profile.goal === 'maintain') return { kgPerWeek: 0, date: null }
-  const sign = profile.goal === 'cut' ? -1 : 1
-  if (profile.goalMode === 'kcal') {
-    const kgPerWeek = (sign * profile.fixedKcal * 7) / kcalPerKg
-    return { kgPerWeek: round2(kgPerWeek), date: arrival(date, goalKg - kg, kgPerWeek) }
-  }
-  const rate = (sign * profile.ratePct) / 100
+  if (profile.goalMode === 'kcal') return { kgPerWeek: round2(kgPerWeek), date: arrival(date, goalKg - kg, kgPerWeek) }
+  const rate = ((profile.goal === 'cut' ? -1 : 1) * profile.ratePct) / 100 // per week, of the weight then
   const weeks = Math.log(goalKg / kg) / Math.log(1 + rate)
   const ok = rate !== 0 && Number.isFinite(weeks) && weeks > 0 && weeks <= maxWeeks
-  return { kgPerWeek: round2(rate * kg), date: ok ? addDays(date, Math.round(weeks * 7)) : null }
+  return { kgPerWeek: round2(kgPerWeek), date: ok ? addDays(date, Math.round(weeks * 7)) : null }
 }
 
-/** Slope of the daily 7-day averages over the 28 days up to date, in kg per week; null with fewer than 14 of them. */
-export function weightTrend(db: DatabaseSync, date: string) {
-  const averages = dailyAverages(db, addDays(date, 1 - trendRules.days), date)
-  if (averages.length < trendRules.minDays) return null
-  const first = Date.parse(averages[0].date)
-  const points = averages.map((a) => ({ x: (Date.parse(a.date) - first) / 86_400_000, y: a.kg }))
-  return slope(points) * 7
-}
-
-/** The goal weight in force on date and the forecasts, or null without a goal weight or weigh-ins. */
-export function goalForecast(db: DatabaseSync, date: string): GoalForecast | null {
-  const profile = profileOn(db, date)
-  const weight = weightOn(db, date)
-  if (!profile || profile.goalWeightKg === null || !weight) return null
+/** The forecast on date from the profile in force, the current weight and its trend; null without a goal weight. */
+export function goalForecast(profile: Profile, kg: number, trendKgPerWeek: number | null, date: string): GoalForecast | null {
+  if (profile.goalWeightKg === null) return null
   const goalKg = profile.goalWeightKg
-  const toGoKg = goalKg - weight.kg
+  const toGoKg = goalKg - kg
   const reached = profile.goal === 'cut' ? toGoKg >= 0 : profile.goal === 'gain' ? toGoKg <= 0 : false
-  const trend = weightTrend(db, date)
+  const plan = planned(profile, kg, goalKg, date)
   return {
     goalKg,
-    currentKg: round2(weight.kg),
+    currentKg: round2(kg),
     toGoKg: round2(toGoKg),
     reached,
-    trend: trend === null ? null : { kgPerWeek: round2(trend), date: reached ? null : arrival(date, toGoKg, trend) },
-    plan: reached ? { ...planned(profile, weight.kg, goalKg, date), date: null } : planned(profile, weight.kg, goalKg, date),
+    trend:
+      trendKgPerWeek === null
+        ? null
+        : { kgPerWeek: round2(trendKgPerWeek), date: reached ? null : arrival(date, toGoKg, trendKgPerWeek) },
+    plan: reached ? { ...plan, date: null } : plan,
   }
 }

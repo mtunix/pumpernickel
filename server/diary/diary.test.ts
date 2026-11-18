@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
-import { eatenByDate } from '../eaten.ts'
+import { diaryTotals } from './diary.ts'
 import { importFoods } from '../foods/import.ts'
 import type { FoodOptions } from '../foods/routes.ts'
 import { comboQuery } from './combos.ts'
@@ -268,14 +268,14 @@ describe('diary entries', () => {
     expect(body.meals[0].totals).toEqual({ kcal: 126, protein: 22, carbs: 8, sugar: 8, fat: 0.4, saturatedFat: 0.2, fibre: 0, salt: 0.2 })
     expect(body.totals).toMatchObject({ kcal: 226, protein: 24.5 })
 
-    expect(eatenByDate(newApp().db, '2026-11-09', '2026-11-10').map((d) => d.kcal)).toEqual([0, 0])
+    expect(diaryTotals(newApp().db, '2026-11-09', '2026-11-10').map((d) => d.kcal)).toEqual([0, 0])
   })
 
   test('feed what was eaten into the energy numbers', async () => {
     const { app, db } = newApp()
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'snacks', quick: { name: 'Pizza', nutrients: { kcal: 800, fat: 30 } } })
     await request(app).post('/api/days/2026-11-12/diary').send({ meal: 'snacks', quick: { name: 'Eis', nutrients: { kcal: 200 } } })
-    expect(eatenByDate(db, '2026-11-09', '2026-11-12')).toEqual([
+    expect(diaryTotals(db, '2026-11-09', '2026-11-12')).toEqual([
       { date: '2026-11-09', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
       { date: '2026-11-10', kcal: 800, protein: 0, carbs: 0, fat: 30, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
       { date: '2026-11-11', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },

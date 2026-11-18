@@ -5,10 +5,10 @@ import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { profileOn, saveProfile } from './body.ts'
 import { addDays, isDate } from './dates.ts'
-import { completeDates } from './diary/diary.ts'
-import { eatenByDate } from './eaten.ts'
-import { dayEnergy } from './energy-api.ts'
+import { energyDay } from './day-energy.ts'
+import { completeDates, diaryTotals } from './diary/diary.ts'
 import { adaptiveRules, adaptiveTdee } from './energy.ts'
+import { weightLog } from './weight.ts'
 
 export const windowDays = 28
 
@@ -23,7 +23,7 @@ export type AdaptiveInput = {
 
 /** Per date from..to (oldest first, every date): intake, logged, complete, 7-day weight average. A few queries for any range. */
 export function adaptiveInputs(db: DatabaseSync, from: string, to: string): AdaptiveInput[] {
-  const eaten = eatenByDate(db, from, to)
+  const eaten = diaryTotals(db, from, to)
   const complete = new Set(completeDates(db, from, to))
   const logged = new Set(
     db
@@ -31,19 +31,14 @@ export function adaptiveInputs(db: DatabaseSync, from: string, to: string): Adap
       .all(from, to)
       .map((row) => String(row.date)),
   )
-  const weighIns = db
-    .prepare('SELECT date, kg FROM weights WHERE date BETWEEN ? AND ? ORDER BY date')
-    .all(addDays(from, -6), to) as { date: string; kg: number }[]
-  return eaten.map((day) => {
-    const window = weighIns.filter((w) => w.date > addDays(day.date, -7) && w.date <= day.date)
-    return {
-      date: day.date,
-      intakeKcal: day.kcal,
-      logged: logged.has(day.date),
-      complete: complete.has(day.date),
-      weightAvg: window.length ? window.reduce((sum, w) => sum + w.kg, 0) / window.length : null,
-    }
-  })
+  const weights = weightLog(db)
+  return eaten.map((day) => ({
+    date: day.date,
+    intakeKcal: day.kcal,
+    logged: logged.has(day.date),
+    complete: complete.has(day.date),
+    weightAvg: weights.average(day.date),
+  }))
 }
 
 /** The first date with diary entries or marked complete; the estimate's window never starts before it. */
@@ -101,14 +96,9 @@ export const suggestAbove = 100
 export function adaptiveSummary(db: DatabaseSync, date: string) {
   const end = addDays(date, -1)
   const estimate = estimateEnding(adaptiveInputs(db, addDays(end, 1 - windowDays), end), end, firstLoggedDate(db))
-  const day = dayEnergy(db, date)
+  const day = energyDay(db, date)
   const current = day.ready
-    ? {
-        tdeeMode: day.profile.tdeeMode,
-        base: Math.round(day.base),
-        formulaBase: Math.round(day.bmr * day.profile.pal),
-        adaptiveBaseKcal: day.profile.adaptiveBaseKcal,
-      }
+    ? { tdeeMode: day.profile.tdeeMode, base: day.base, formulaBase: day.formulaBase, adaptiveBaseKcal: day.profile.adaptiveBaseKcal }
     : null
   const differs = estimate.tdee !== null && current !== null && Math.abs(estimate.tdee - current.base) > suggestAbove
   return { date, estimate, current, differs }
