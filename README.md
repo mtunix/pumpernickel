@@ -144,7 +144,8 @@ Profile & targets with the meal names and reminders, Data). The app is installab
 More → Data → Import from OpenNutriTracker. In ONT: Settings → Export / Import App Data → Export, JSON or CSV. Choose
 the zip; the **dry run** shows the counts per type, the date range, the dates that clash with your data (per type:
 skip those dates or replace yours), activities matched only approximately, and ONT's goals (shown, never applied).
-"Mark imported days complete" is off by default. Then **Import** (one transaction). **Not yet tried with a real export
+"Mark imported days complete" is off by default (then the imported days without a mark are marked incomplete, so
+they aren't completed automatically). Then **Import** (one transaction). **Not yet tried with a real export
 of yours**: it is written against ONT's source and `docs/export-format.md` (repository state of 9 Nov 2026) and tested
 with a fixture built from them (`server/import-ont/fixtures/`).
 
@@ -273,7 +274,10 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
   product with its serving; else 100 g/ml.
 - Copy a meal (into the same or another meal) or a whole day from another date; the copies keep the snapshots.
 - **Day complete** (`day_status`) marks a day as fully logged (for the adaptive TDEE; `completeDates` in
-  `server/diary/diary.ts`).
+  `server/diary/diary.ts`). A day with diary entries is marked complete automatically once it is over (the server
+  checks at start and once a minute, local time, `completePastDays`), unless it already has a mark either way:
+  switching it off after the day ended keeps it incomplete; switching it off today only takes the mark back, so it is
+  still completed after midnight. Days with nothing logged stay "nothing logged".
 - Today: each meal with its entries (amount, kcal, protein), meal kcal and "+" (opens the add sheet), tap an entry to
   change amount/portion/meal or delete it, "Copy from yesterday" on an empty meal, "Copy whole day from yesterday" on an
   empty day, the "Day complete" switch. The numbers above reload after every change.

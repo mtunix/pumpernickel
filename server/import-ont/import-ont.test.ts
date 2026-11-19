@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
+import { completePastDays } from '../diary/diary.ts'
 import { nutrientColumns } from '../diary/foods.ts'
 import { fixtureFiles, ontFixtureZip, zipFiles } from './fixture-zip.ts'
 import { matchActivity } from './import.ts'
@@ -97,6 +98,7 @@ test('imports diary items as snapshots, custom foods and recipes as your foods',
     ['Skyr Natur', 150], // blank id: imported with a key derived from its fields
   ])
   expect(db.prepare("SELECT count(*) AS n FROM day_status WHERE complete = 1").get()!.n).toBe(0)
+  expect(completePastDays(db, '2026-12-01')).toEqual([]) // imported days aren't completed for being over
 })
 
 test('imports weights (last per day) and activities with ONT kcal', async () => {

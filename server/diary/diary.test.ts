@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
-import { diaryTotals } from './diary.ts'
+import { completePastDays, diaryTotals, setDayComplete } from './diary.ts'
 import { importFoods } from '../foods/import.ts'
 import type { FoodOptions } from '../foods/routes.ts'
 import { comboQuery } from './combos.ts'
@@ -319,6 +319,27 @@ describe('copying, day complete, suggestions', () => {
     await request(app).put('/api/days/2026-11-10/status').send({ complete: false }).expect(200)
     await request(app).get('/api/days/2026-11-10/status').expect(200, { date: '2026-11-10', complete: false })
     await request(app).put('/api/days/2026-11-10/status').send({ complete: 'yes' }).expect(400)
+  })
+
+  test('a day with entries is complete once it is over, unless it was unmarked after it', async () => {
+    const { app, db } = newApp()
+    const log = (date: string) => request(app).post(`/api/days/${date}/diary`).send({ meal: 'lunch', quick: { name: 'Brot', nutrients: { kcal: 200 } } }).expect(201)
+    const complete = async (date: string) => (await request(app).get(`/api/days/${date}/status`)).body.complete
+    for (const date of ['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12']) await log(date)
+    await request(app).put('/api/days/2026-11-09/status').send({ complete: false }).expect(200) // over: stays incomplete
+    await request(app).put('/api/days/2026-11-11/status').send({ complete: true }).expect(200)
+
+    expect(completePastDays(db, '2026-11-12')).toEqual(['2026-11-08', '2026-11-10'])
+    expect(await complete('2026-11-09')).toBe(false)
+    expect(await complete('2026-11-12')).toBe(false) // today
+    expect(await complete('2026-11-07')).toBe(false) // nothing logged
+    expect(completePastDays(db, '2026-11-12')).toEqual([])
+
+    // Unmarking today only takes the mark back: the day is still completed once it is over.
+    setDayComplete(db, '2026-11-12', true, '2026-11-12')
+    setDayComplete(db, '2026-11-12', false, '2026-11-12')
+    expect(await complete('2026-11-12')).toBe(false)
+    expect(completePastDays(db, '2026-11-13')).toEqual(['2026-11-12'])
   })
 
   test('suggests the foods logged in that meal lately first, then other recent ones; favourites apart', async () => {

@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { DataPage } from './DataPage.tsx'
 import { ExercisesPage } from './ExercisesPage.tsx'
 import { FoodsPage } from './FoodsPage.tsx'
+import { localToday } from './dates.ts'
 import { HistoryPage } from './HistoryPage.tsx'
 import { MealNamesCard } from './MealNamesCard.tsx'
 import { MorePage, type MorePageName, morePageTitles } from './MorePage.tsx'
@@ -14,13 +15,6 @@ import { RemindersCard } from './RemindersCard.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
 import { TodayPage } from './TodayPage.tsx'
-
-/** Today's date on this device, as "YYYY-MM-DD". */
-function localToday() {
-  const now = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
 
 const tabs = [
   { name: 'today', label: 'Today', icon: House },

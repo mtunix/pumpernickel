@@ -25,3 +25,10 @@ export function weekOf(date: string) {
   const start = addDays(date, 1 - weekdayOf(date))
   return { start, end: addDays(start, 6) }
 }
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** The local date "YYYY-MM-DD" of a moment (the server's TZ, Europe/Berlin in docker-compose). */
+export function localDate(now = new Date()) {
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}

@@ -2,7 +2,7 @@
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
-import { addDays, isDate } from '../dates.ts'
+import { addDays, isDate, localDate } from '../dates.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
 import { copyOfRef, foodById, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
@@ -174,12 +174,44 @@ export function deleteEntry(db: DatabaseSync, id: number) {
   db.prepare('DELETE FROM diary_entries WHERE id = ?').run(id)
 }
 
-/** Marks date complete (everything logged) or not. */
-export function setDayComplete(db: DatabaseSync, date: string, complete: boolean) {
+/**
+ * Marks date complete (everything logged) or not. Unmarking today (or a later date) only takes the mark back, so the
+ * day is still completed once it is over (completePastDays); unmarking an earlier day keeps it incomplete.
+ */
+export function setDayComplete(db: DatabaseSync, date: string, complete: boolean, today = localDate()) {
+  if (!complete && date >= today) return void db.prepare('DELETE FROM day_status WHERE date = ?').run(date)
   db.prepare('INSERT INTO day_status (date, complete) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET complete = excluded.complete').run(
     date,
     complete ? 1 : 0,
   )
+}
+
+/** Marks the days before today that have diary entries and no mark either way complete; returns those dates. */
+export function completePastDays(db: DatabaseSync, today = localDate()) {
+  return db
+    .prepare(
+      `INSERT INTO day_status (date, complete)
+       SELECT DISTINCT date, 1 FROM diary_entries WHERE date < ? AND date NOT IN (SELECT date FROM day_status)
+       RETURNING date`,
+    )
+    .all(today)
+    .map((row) => String(row.date))
+    .sort()
+}
+
+/** Completes the days that are over now and then once a minute; returns a function that stops it. */
+export function startCompletingPastDays(db: DatabaseSync) {
+  const complete = () => {
+    try {
+      completePastDays(db)
+    } catch (error) {
+      console.error('completing past days failed:', error)
+    }
+  }
+  complete()
+  const timer = setInterval(complete, 60_000)
+  timer.unref() // never keeps the process alive on its own
+  return () => clearInterval(timer)
 }
 
 export type DiaryOptions = {

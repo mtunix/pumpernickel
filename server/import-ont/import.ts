@@ -297,12 +297,13 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       result.activities++
     }
 
-    // Day complete only on request: old logging may have gaps.
-    if (options.markComplete)
-      for (const date of diaryDates) {
+    // Day complete only on request: old logging may have gaps. Otherwise imported days without a mark are marked
+    // incomplete, so they aren't completed automatically for being over (completePastDays).
+    for (const date of diaryDates)
+      if (options.markComplete) {
         setDayComplete(db, date, true)
         result.completeDays++
-      }
+      } else if (!db.prepare('SELECT 1 FROM day_status WHERE date = ?').get(date)) setDayComplete(db, date, false)
     return result
   })
 }

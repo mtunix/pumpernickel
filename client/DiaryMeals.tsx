@@ -10,7 +10,7 @@ import { AddFoodSheet, QuickAddForm } from './AddFoodSheet.tsx'
 import { api } from './api.ts'
 import { AmountStep, amountText, formatNumber } from './AmountStep.tsx'
 import { ScanFoodButton } from './BarcodeScanner.tsx'
-import { addDays } from './dates.ts'
+import { addDays, localToday } from './dates.ts'
 import { useDayData } from './day-data.ts'
 import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
 
@@ -120,7 +120,12 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                 onCheckedChange={(complete) => save(api.put(`/api/days/${props.date}/status`, { complete }))}
                 aria-label="Day complete"
               />
-              Day complete
+              <span>
+                Day complete
+                {props.date >= localToday() && (
+                  <span className="block text-xs font-normal text-muted-foreground">Automatic once the day is over</span>
+                )}
+              </span>
             </label>
             {dayEmpty && (
               <Button variant="outline" size="sm" onClick={() => copyFromYesterday()}>

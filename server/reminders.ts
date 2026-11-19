@@ -2,6 +2,7 @@
 // GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process.
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
+import { localDate } from './dates.ts'
 
 export const reminderSchema = `
   -- One row (id 1): the ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches that reminder off.
@@ -39,7 +40,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 /** Local date "YYYY-MM-DD" and time "HH:MM" of a moment (the server's TZ, Europe/Berlin in docker-compose). */
 export function localDateTime(now: Date) {
   return {
-    date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+    date: localDate(now),
     time: `${pad(now.getHours())}:${pad(now.getMinutes())}`,
   }
 }
