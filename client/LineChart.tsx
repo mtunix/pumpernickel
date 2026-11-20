@@ -7,6 +7,7 @@ import { formatShortDay } from './dates.ts'
 // (e.g. their 7-day average), with a small legend. `fromZero={false}` fits the y axis to the values.
 // `reference` adds a dashed horizontal line with a label (e.g. the goal weight); the axis includes it.
 // `error` draws error bars of ± that much around each dot (e.g. a method's typical error), with a legend; the axis includes them.
+// A finger held on the chart reads the tooltip: a long press selects no axis text and opens no callout or context menu.
 
 const width = 340
 const height = 170
@@ -78,7 +79,7 @@ export function LineChart(props: {
   const hoveredLine = separate ? line.find((point) => point.date === hovered) : undefined
   const format = (value: number) => `${Math.round(value * 10) / 10} ${props.unit}`
   return (
-    <figure className="relative m-0">
+    <figure className="relative m-0 select-none [-webkit-touch-callout:none]">
       <figcaption className="mb-1 text-sm font-medium">{props.label}</figcaption>
       {separate && props.legend && (
         <div className="mb-1 flex gap-4 text-xs text-muted-foreground">
@@ -108,6 +109,7 @@ export function LineChart(props: {
         onPointerMove={nearest}
         onPointerDown={nearest}
         onPointerLeave={() => setHovered(undefined)}
+        onContextMenu={(event) => event.preventDefault()}
       >
         {ticks.map((tick, i) => (
           <g key={tick}>

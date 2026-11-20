@@ -4,7 +4,8 @@ import { formatKcal, phaseLabel, type DietPhase, type HistoryDay, type Nutrition
 import { ticksFor } from './LineChart.tsx'
 
 // SVG charts of the nutrition history, in the style of LineChart: hairline grid, 2px lines, thin columns with a
-// 4px rounded top and a 2px gap, a crosshair tooltip on the nearest date, and a table view next to each chart.
+// 4px rounded top and a 2px gap, a crosshair tooltip on the nearest date (held with a finger like LineChart's, no text
+// selection), and a table view next to each chart.
 // Eaten kcal use the emerald zone ramp (complete days in the zone step, days not marked complete one step lighter),
 // targets and the formula are the neutral ink, diet phases are shaded bands with their name.
 
@@ -125,7 +126,7 @@ export function DailyKcalChart({ days, phases }: { days: HistoryDay[]; phases: D
 
   const shown = hovered === undefined ? undefined : days[hovered]
   return (
-    <figure className="relative m-0">
+    <figure className="relative m-0 select-none [-webkit-touch-callout:none]">
       <figcaption className="mb-1 text-sm font-medium">kcal per day</figcaption>
       <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <LegendItem swatch="zone-in" label="Eaten" />
@@ -141,6 +142,7 @@ export function DailyKcalChart({ days, phases }: { days: HistoryDay[]; phases: D
         onPointerMove={nearest}
         onPointerDown={nearest}
         onPointerLeave={() => setHovered(undefined)}
+        onContextMenu={(event) => event.preventDefault()}
       >
         <PhaseBands phases={phases} first={days[0].date} last={days[days.length - 1].date} x={x} slot={slot} />
         <Grid ticks={ticks} y={y} />
@@ -220,7 +222,7 @@ export function TdeeChart({ weeks }: { weeks: NutritionHistory['weeks'] }) {
 
   const shown = hovered === undefined ? undefined : weeks[hovered]
   return (
-    <figure className="relative m-0">
+    <figure className="relative m-0 select-none [-webkit-touch-callout:none]">
       <figcaption className="sr-only">Adaptive estimate and formula base per week</figcaption>
       <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <LegendItem swatch="zone-in" label="Estimate (28 days)" />
@@ -234,6 +236,7 @@ export function TdeeChart({ weeks }: { weeks: NutritionHistory['weeks'] }) {
         onPointerMove={nearest}
         onPointerDown={nearest}
         onPointerLeave={() => setHovered(undefined)}
+        onContextMenu={(event) => event.preventDefault()}
       >
         <g>
           <Grid ticks={ticks} y={y} />
