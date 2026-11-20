@@ -6,6 +6,7 @@ import { formatShortDay } from './dates.ts'
 // With `line`, the points become loose dots (e.g. daily weigh-ins) and `line` is drawn as the line
 // (e.g. their 7-day average), with a small legend. `fromZero={false}` fits the y axis to the values.
 // `reference` adds a dashed horizontal line with a label (e.g. the goal weight); the axis includes it.
+// `error` draws error bars of ± that much around each dot (e.g. a method's typical error), with a legend; the axis includes them.
 
 const width = 340
 const height = 170
@@ -44,6 +45,7 @@ export function LineChart(props: {
   fromZero?: boolean
   legend?: [string, string]
   reference?: { value: number; label: string }
+  error?: { value: number; label: string }
 }) {
   const [hovered, setHovered] = useState<string>()
   const line = props.line ?? props.points
@@ -51,7 +53,8 @@ export function LineChart(props: {
   const dates = [...new Set([...dots, ...line].map((point) => point.date))].sort()
   const firstTime = Date.parse(dates[0])
   const span = Math.max(Date.parse(dates[dates.length - 1]) - firstTime, day)
-  const values = [...dots, ...line].map((point) => point.value)
+  const error = props.error?.value ?? 0
+  const values = [...dots, ...line].flatMap((point) => [point.value - error, point.value + error])
   const ticks = ticksFor(props.reference ? [...values, props.reference.value] : values, props.fromZero ?? true)
   const bottom = ticks[0]
   const top = ticks[ticks.length - 1]
@@ -84,6 +87,16 @@ export function LineChart(props: {
           </span>
           <span className="flex items-center gap-1.5">
             <span className="h-0.5 w-4 rounded-full bg-primary" /> {props.legend[1]}
+          </span>
+        </div>
+      )}
+      {props.error && (
+        <div className="mb-1 flex gap-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <svg viewBox="0 0 8 12" className="h-3 w-2 stroke-primary/50" strokeWidth={1.5} aria-hidden>
+              <path d="M1 1h6M4 1v10M1 11h6" fill="none" />
+            </svg>{' '}
+            ± {props.error.value} {props.unit}: {props.error.label}
           </span>
         </div>
       )}
@@ -138,6 +151,16 @@ export function LineChart(props: {
         {hovered !== undefined && (
           <line x1={x(hovered)} x2={x(hovered)} y1={margin.top} y2={margin.top + plotHeight} className="stroke-muted-foreground/50" strokeWidth={1} />
         )}
+        {props.error &&
+          dots.map((point) => (
+            <path
+              key={point.date}
+              d={`M${x(point.date) - 3},${y(point.value + error)}h6M${x(point.date)},${y(point.value + error)}V${y(point.value - error)}M${x(point.date) - 3},${y(point.value - error)}h6`}
+              fill="none"
+              className="stroke-primary/50"
+              strokeWidth={1.5}
+            />
+          ))}
         {separate &&
           dots.map((point) => (
             <circle
@@ -171,13 +194,17 @@ export function LineChart(props: {
       </svg>
       {hovered && (hoveredDot || hoveredLine) && (
         <div
-          className="pointer-events-none absolute top-6 rounded-md border bg-popover px-2 py-1 text-xs shadow-sm"
+          className="pointer-events-none absolute top-6 whitespace-nowrap rounded-md border bg-popover px-2 py-1 text-xs shadow-sm"
           style={{
             left: `${(x(hovered) / width) * 100}%`,
             transform: `translateX(${x(hovered) > width / 2 ? '-105%' : '5%'})`,
           }}
         >
-          {hoveredDot && <div className="font-semibold">{separate ? format(hoveredDot.value) : `${hoveredDot.value} ${props.unit}`}</div>}
+          {hoveredDot && (
+            <div className="font-semibold">
+              {separate ? format(hoveredDot.value) : props.error ? `${hoveredDot.value} ± ${error} ${props.unit}` : `${hoveredDot.value} ${props.unit}`}
+            </div>
+          )}
           {hoveredLine && props.legend && (
             <div>
               {props.legend[1]}: {format(hoveredLine.value)}

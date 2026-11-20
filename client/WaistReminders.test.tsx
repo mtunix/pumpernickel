@@ -64,7 +64,8 @@ test('neck: measured with the waist, kept for later waists, body fat by the Navy
   later.unmount()
 
   render(<HistoryPage today="2026-11-17" />)
-  expect(await screen.findByRole('img', { name: 'Body fat, Navy method (%)' })).toBeInTheDocument()
+  const bodyFat = await screen.findByRole('img', { name: 'Body fat, Navy method (%)' })
+  expect(bodyFat.closest('figure')).toHaveTextContent('± 3.5 %: typical error of the method')
 })
 
 test('waist: a slower answer for a date already left does not replace the date shown', async () => {

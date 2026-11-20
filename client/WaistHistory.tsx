@@ -5,12 +5,14 @@ import { addDays } from './dates.ts'
 import { LineChart } from './LineChart.tsx'
 
 const days = 180 // measured about weekly, so a longer window than the weight
+// Standard error of estimate of the Navy equation for men against underwater weighing (Hodgdon & Beckett 1984).
+const navyErrorPct = 3.5
 
 type Row = { date: string; cm: number; neckCm: number | null; bodyFatPct: number | null }
 
 /**
  * Waist measurements of the last 180 days as a line, next to the weight chart, and the Navy body fat once a neck is
- * measured too. Hidden until there is one.
+ * measured too, with error bars of the method's typical error. Hidden until there is one.
  */
 export function WaistHistory({ today }: { today: string }) {
   const [rows, setRows] = useState<Row[]>([])
@@ -27,12 +29,21 @@ export function WaistHistory({ today }: { today: string }) {
         <h2 className="font-heading text-base font-semibold">Waist</h2>
         <CardDescription>
           Last {days} days. Enter it on Today, below the weigh-in; with the neck it gives body fat by the US Navy method
-          (an estimate, a few % off either way, but its trend is useful).
+          (an estimate: the bars show its typical error, but for one person it is mostly a steady offset, so the trend is
+          useful).
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <LineChart label="Waist (cm)" unit="cm" points={rows.map((row) => ({ date: row.date, value: row.cm }))} fromZero={false} />
-        {bodyFat.length > 0 && <LineChart label="Body fat, Navy method (%)" unit="%" points={bodyFat} fromZero={false} />}
+        {bodyFat.length > 0 && (
+          <LineChart
+            label="Body fat, Navy method (%)"
+            unit="%"
+            points={bodyFat}
+            fromZero={false}
+            error={{ value: navyErrorPct, label: 'typical error of the method' }}
+          />
+        )}
       </CardContent>
     </Card>
   )

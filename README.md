@@ -75,7 +75,8 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   below it the neck and the body fat by the US Navy method (men: 495 / (1.0324 − 0.19077·log10(waist − neck) +
   0.15456·log10(height)) − 450, height from the profile in force on that date; women would need the hip, not tracked,
   so none). A waist without a neck uses the last neck before it (the neck changes slowly). History charts the waist
-  and the body fat over the last 180 days. API: `GET /api/waist?from=&to=` (rows with `neckCm`, `bodyFatPct`),
+  and the body fat over the last 180 days, the body fat with error bars of ±3.5 % (the equation's standard error of
+  estimate for men, Hodgdon & Beckett 1984; `LineChart`'s `error`). API: `GET /api/waist?from=&to=` (rows with `neckCm`, `bodyFatPct`),
   `GET /api/waist/:date` (`{ date, cm, neckCm, last, lastNeck, bodyFatPct }`), `PUT /api/waist/:date`
   (`{ cm, neckCm? }`), `DELETE /api/waist/:date`.
 - **Daily target** = base − deficit + share × activity kcal.
