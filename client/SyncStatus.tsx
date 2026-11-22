@@ -47,7 +47,8 @@ export function SyncStatus() {
         <Alert>
           <Sparkles />
           <AlertDescription>A new version of the app is ready.</AlertDescription>
-          <AlertAction>
+          {/* centred on the one-line banner (the default top-2 left it sitting on the bottom edge) */}
+          <AlertAction className="top-1/2 -translate-y-1/2">
             <Button size="sm" onClick={applyUpdate}>
               Reload
             </Button>
