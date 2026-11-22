@@ -85,7 +85,7 @@ test('an accepted adaptive base can be entered', async () => {
   render(<ProfilePage today="2026-11-17" />)
 
   await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Base from' }), 'adaptive')
-  await userEvent.type(screen.getByRole('textbox', { name: 'Accepted base (kcal)' }), '2350')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Accepted TDEE (kcal)' }), '2350')
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
   await screen.findByRole('status')

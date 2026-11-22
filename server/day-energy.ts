@@ -9,7 +9,7 @@ import type { TrainingInputs } from './activities/from-training.ts'
 import { profileVersions, versionOn, type Profile } from './body.ts'
 import { diaryTotals } from './diary/diary.ts'
 import type { Eaten } from './diary/rules.ts'
-import { ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek, roundEaten } from './energy.ts'
+import { adaptiveBase, ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek, roundEaten } from './energy.ts'
 import { goalForecast, type GoalForecast } from './goal.ts'
 import { weightLog, type WeightInfo } from './weight.ts'
 
@@ -33,7 +33,8 @@ export type ReadyDay = DayBasics & {
   bmr: number
   tdeeSource: 'formula' | 'adaptive'
   formulaBase: number // BMR × PAL
-  base: number // the base in use: formulaBase, or the accepted adaptive estimate
+  base: number // the base in use: formulaBase, or adaptiveBase of the accepted estimate
+  usualActivityKcal: number // adaptive: what came off the accepted TDEE for its usual activity (0 with the formula)
   deficit: number // kcal per day below the base (negative when gaining)
   activityKcal: number
   creditedActivityKcal: number // the profile's share of activityKcal, added to the target
@@ -71,7 +72,10 @@ export function energyDays(db: DatabaseSync, from: string, to: string): EnergyDa
     const bmrKcal = bmr({ sex: profile.sex, kg, heightCm: profile.heightCm, age: ageOn(profile.birthDate, date) })
     const adaptive = profile.tdeeMode === 'adaptive' && profile.adaptiveBaseKcal !== null
     const formulaBase = bmrKcal * profile.pal
-    const base = adaptive ? profile.adaptiveBaseKcal! : formulaBase
+    const usualActivityKcal = adaptive ? profile.activityShare * (profile.adaptiveActivityKcal ?? 0) : 0
+    const base = adaptive
+      ? adaptiveBase({ tdee: profile.adaptiveBaseKcal!, meanActivityKcal: profile.adaptiveActivityKcal ?? 0, activityShare: profile.activityShare })
+      : formulaBase
     const deficit = dailyDeficit(profile, kg)
     const activityKcal = activitiesRaw.reduce((sum, activity) => sum + (activity.kcal ?? 0), 0)
     const target = dayTarget({ base, deficit, activityKcal, activityShare: profile.activityShare })
@@ -90,6 +94,7 @@ export function energyDays(db: DatabaseSync, from: string, to: string): EnergyDa
       tdeeSource: adaptive ? 'adaptive' : 'formula',
       formulaBase: round(formulaBase),
       base: round(base),
+      usualActivityKcal: round(base + usualActivityKcal) - round(base), // so that base + it shows the accepted TDEE
       deficit: round(deficit),
       activityKcal: round(activityKcal),
       creditedActivityKcal: round(activityKcal * profile.activityShare),

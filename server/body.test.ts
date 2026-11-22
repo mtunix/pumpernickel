@@ -40,6 +40,7 @@ describe('profile', () => {
       saturatedFatMaxPct: 10,
       tdeeMode: 'formula',
       adaptiveBaseKcal: null,
+      adaptiveActivityKcal: null,
       goalWeightKg: null,
     })
     expect((await request(app).get('/api/profile')).body).toEqual(saved.body)

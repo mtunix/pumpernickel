@@ -33,7 +33,7 @@ export const bodySchema = `
     tdee_mode TEXT NOT NULL CHECK (tdee_mode IN ('formula', 'adaptive')),
     adaptive_base_kcal REAL, -- accepted adaptive TDEE estimate, used while tdee_mode = 'adaptive'
     CHECK (abs(protein_pct + carbs_pct + fat_pct - 100) < 0.01)
-  ); -- plus goal_weight_kg (see addedColumns in db.ts): optional, for the forecast only
+  ); -- plus goal_weight_kg and adaptive_activity_kcal (see addedColumns in db.ts)
 `
 
 export const profileDefaults = {
@@ -55,6 +55,7 @@ export const profileDefaults = {
   saturatedFatMaxPct: 10,
   tdeeMode: 'formula',
   adaptiveBaseKcal: null,
+  adaptiveActivityKcal: null,
   goalWeightKg: null,
 }
 
@@ -81,6 +82,7 @@ export type Profile = {
   saturatedFatMaxPct: number
   tdeeMode: 'formula' | 'adaptive'
   adaptiveBaseKcal: number | null
+  adaptiveActivityKcal: number | null // daily mean activity kcal in the accepted estimate's window; null = 0
   goalWeightKg: number | null // optional; only for the forecast, the targets don't use it
 }
 
@@ -119,6 +121,9 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
     return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
   if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
     return { error: 'adaptiveBaseKcal must be a number or null.' }
+  const meanActivity = profile.adaptiveActivityKcal
+  if (meanActivity !== null && (typeof meanActivity !== 'number' || !(meanActivity >= 0)))
+    return { error: 'adaptiveActivityKcal must be a number of 0 or more, or null.' }
   const goalKg = profile.goalWeightKg
   if (goalKg !== null && (typeof goalKg !== 'number' || !(goalKg >= 20 && goalKg <= 400)))
     return { error: 'The goal weight must be between 20 and 400 kg, or empty.' }

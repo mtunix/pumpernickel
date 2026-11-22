@@ -74,10 +74,12 @@ test('the profile page shows the estimate and accepts it as a new version', asyn
   await seed('2026-10-18')
   render(<ProfilePage today="2026-11-17" />)
 
-  expect(await screen.findByText(/estimated base/)).toBeInTheDocument()
+  expect(await screen.findByText(/estimated TDEE/)).toBeInTheDocument()
+  expect(screen.getByText(/As your base:/)).toHaveTextContent(/As your base: 2,\d{3} kcal/)
   expect(screen.getByText(/Your base now:/)).toHaveTextContent('BMR × PAL')
   await userEvent.click(screen.getByRole('button', { name: 'Use this estimate' }))
   expect(await screen.findByRole('status')).toHaveTextContent(/From today your base is 2,\d{3} kcal\./)
+  expect(screen.queryByRole('button', { name: 'Use this estimate' })).not.toBeInTheDocument() // it is the one in use
   expect(screen.getByText(/Your base now:/)).toHaveTextContent('accepted estimate')
   expect(await screen.findByDisplayValue('accepted estimate')).toBeInTheDocument() // the form reloaded
 
@@ -104,7 +106,7 @@ test('Today shows the weekly check-in on Mondays until it is closed; History ope
   expect(checkIn).toHaveTextContent(/Ø 2,600 kcal of Ø 2,\d{3} target/)
   expect(checkIn).toHaveTextContent('Target hit on 6 of 6 logged days')
   expect(checkIn).toHaveTextContent('6 of 7 days logged, 5 marked complete')
-  expect(checkIn).toHaveTextContent('Your adaptive estimate differs from your base by more than 100 kcal.2,985 kcal estimated base')
+  expect(checkIn).toHaveTextContent('Your adaptive estimate differs from your base by more than 100 kcal.2,985 kcal estimated TDEE')
   expect(within(checkIn).getByRole('button', { name: 'Use this estimate' })).toBeInTheDocument()
 
   await userEvent.click(within(checkIn).getByRole('button', { name: 'Close check-in' }))

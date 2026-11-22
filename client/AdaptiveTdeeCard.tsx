@@ -22,8 +22,9 @@ export function AdaptiveTdeeCard({ today, onChange }: { today: string; onChange?
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">Adaptive estimate</h2>
         <CardDescription>
-          Your real daily base from the last 28 days (until yesterday): the intake of the days marked complete and the trend
-          of your 7-day weight. It never changes your target on its own.
+          Your real daily energy use (TDEE) from the last 28 days (until yesterday): the intake of the days marked complete
+          and the trend of your 7-day weight. It already holds your usual activity, so your share of that comes off your
+          base, while each day's activities are added on top. It never changes your target on its own.
         </CardDescription>
       </CardHeader>
       <CardContent>{summary && <AdaptiveSuggestion summary={summary} onChange={(next) => (setSummary(next), onChange?.())} />}</CardContent>
@@ -33,7 +34,7 @@ export function AdaptiveTdeeCard({ today, onChange }: { today: string; onChange?
 
 /** The estimate (or why there is none), the base in use and the two buttons. Also used by the weekly check-in. */
 export function AdaptiveSuggestion(props: { summary: AdaptiveSummary; onChange: (summary: AdaptiveSummary) => void; compact?: boolean }) {
-  const { estimate, current, date } = props.summary
+  const { estimate, suggestedBase, current, date } = props.summary
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
@@ -49,7 +50,10 @@ export function AdaptiveSuggestion(props: { summary: AdaptiveSummary; onChange: 
     }
   }
 
-  const inUse = current?.tdeeMode === 'adaptive' && current.adaptiveBaseKcal === estimate.tdee
+  const inUse =
+    current?.tdeeMode === 'adaptive' &&
+    current.adaptiveBaseKcal === estimate.tdee &&
+    (current.adaptiveActivityKcal ?? 0) === estimate.meanActivityKcal
   return (
     <div className="flex flex-col gap-3">
       {estimate.tdee === null ? (
@@ -57,8 +61,19 @@ export function AdaptiveSuggestion(props: { summary: AdaptiveSummary; onChange: 
       ) : (
         <div>
           <p className="text-2xl font-semibold">
-            {formatKcal(estimate.tdee)} kcal <span className="text-sm font-normal text-muted-foreground">estimated base</span>
+            {formatKcal(estimate.tdee)} kcal <span className="text-sm font-normal text-muted-foreground">estimated TDEE</span>
           </p>
+          {suggestedBase !== null && current && (
+            <p className="text-sm">
+              As your base: <span className="font-medium">{formatKcal(suggestedBase)} kcal</span>
+              {current.activityShare > 0 && estimate.meanActivityKcal! > 0 && (
+                <span className="text-muted-foreground">
+                  {' '}
+                  (− {Math.round(current.activityShare * 100)} % of Ø {formatKcal(estimate.meanActivityKcal!)} kcal activity)
+                </span>
+              )}
+            </p>
+          )}
           {!props.compact && (
             <p className="text-sm text-muted-foreground">
               Ø {formatKcal(estimate.meanIntake!)} kcal eaten, weight {signed(estimate.kgPerWeek!, 2)} kg / week ·{' '}

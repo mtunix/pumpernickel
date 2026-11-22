@@ -123,6 +123,8 @@ function Budget({ energy }: { energy: Extract<Energy, { ready: true }> }) {
         <p className="text-center text-xs text-muted-foreground">
           {energy.tdeeSource === 'adaptive' ? 'Adaptive base' : `BMR ${formatKcal(energy.bmr)} × ${energy.pal}`} ={' '}
           {formatKcal(energy.base)}
+          {energy.usualActivityKcal > 0 &&
+            ` (TDEE ${formatKcal(energy.base + energy.usualActivityKcal)} − ${formatKcal(energy.usualActivityKcal)} usual activity)`}
           {energy.deficit > 0 && ` − ${formatKcal(energy.deficit)} deficit`}
           {energy.deficit < 0 && ` + ${formatKcal(-energy.deficit)} surplus`}
         </p>

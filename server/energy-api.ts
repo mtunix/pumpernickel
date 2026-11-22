@@ -29,6 +29,7 @@ export function registerEnergyRoutes(app: Express, db: DatabaseSync) {
       tdeeSource: day.tdeeSource,
       pal: profile.pal,
       base: day.base,
+      usualActivityKcal: day.usualActivityKcal,
       deficit: day.deficit,
       activities: day.activities,
       training: day.training,

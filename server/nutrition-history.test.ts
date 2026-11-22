@@ -81,6 +81,42 @@ describe('adaptive TDEE', () => {
     expect(back.current.base).toBe(back.current.formulaBase)
   })
 
+  test('takes the usual activity in the estimate off the base, as the day adds its own activity on top', async () => {
+    const app = await setup() // activity share 50 %
+    await weighIns(app, '2026-10-05', '2026-11-17')
+    await logDays(app, '2026-10-20', '2026-11-16', 2600)
+    // 60 min of easy cycling (01015, 4.3 MET) every 4th day of the window at about 82 kg: about 270 kcal each.
+    for (let date = '2026-10-20'; date <= '2026-11-16'; date = addDays(date, 4))
+      await request(app).post(`/api/days/${date}/activities`).send({ code: '01015', minutes: 60 })
+    const { body } = await request(app).get('/api/adaptive-tdee/2026-11-17').expect(200)
+    const { tdee, meanActivityKcal } = body.estimate
+    expect(tdee).toBe(2985) // the activities change the base, not the estimate
+    expect(meanActivityKcal).toBeGreaterThan(60) // 7 × 270 / 28 ≈ 68
+    expect(meanActivityKcal).toBeLessThan(75)
+    expect(body.suggestedBase).toBe(Math.round(tdee - 0.5 * meanActivityKcal))
+
+    const accepted = (await request(app).post('/api/adaptive-tdee/2026-11-17/accept').expect(200)).body
+    expect(accepted.current).toMatchObject({ tdeeMode: 'adaptive', adaptiveBaseKcal: 2985, adaptiveActivityKcal: meanActivityKcal, base: body.suggestedBase })
+    expect(accepted.differs).toBe(false)
+    const day = (await request(app).get('/api/energy/2026-11-17')).body
+    expect(day).toMatchObject({ base: body.suggestedBase, usualActivityKcal: Math.round(0.5 * meanActivityKcal) })
+  })
+
+  test('suggests the estimate again when its base is far from the one in use', async () => {
+    const app = await setup()
+    await weighIns(app, '2026-10-05', '2026-11-17')
+    await logDays(app, '2026-10-20', '2026-11-16', 2600)
+    // Accepted without the usual activity (as before adaptive_activity_kcal), while 50 % of about 250 kcal of easy
+    // cycling a day are credited on top.
+    await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-01', tdeeMode: 'adaptive', adaptiveBaseKcal: 2985 })
+    for (let date = '2026-10-20'; date <= '2026-11-16'; date = addDays(date, 1))
+      await request(app).post(`/api/days/${date}/activities`).send({ code: '01015', minutes: 55 })
+    const { body } = await request(app).get('/api/adaptive-tdee/2026-11-17').expect(200)
+    expect(body.current.base).toBe(2985)
+    expect(body.suggestedBase).toBeLessThan(2985 - 100)
+    expect(body.differs).toBe(true)
+  })
+
   test('cannot accept without an estimate or a profile', async () => {
     const app = await setup()
     expect((await request(app).post('/api/adaptive-tdee/2026-11-17/accept').expect(400)).body.error).toBe('There is no estimate yet.')

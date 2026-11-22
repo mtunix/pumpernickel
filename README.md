@@ -98,10 +98,19 @@ Profile & targets with the meal names and reminders, Data). The app is installab
     up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
     and ≥ 14 days with a 7-day weight average (mean of the weigh-ins of that day and the 6 before, no fallback);
     TDEE = mean intake of the complete days − slope of the least-squares line through the averages (kg/day) × 7,700.
-    It is worked out again each time it is shown (nothing stored). Profile & targets shows it with the base in use, or
-    why there is none ("Needs 21 days of logging, have 9."). **Use this estimate** saves a copy of the settings in force
-    today as a new version from today with daily base "accepted estimate" = the estimate (computed again on the
-    server); **Back to formula** saves one with BMR × PAL. Nothing changes on its own.
+    That TDEE already holds the window's activities, so it also gives their daily mean (`meanActivityKcal`, all days of
+    the window, training and manual as the day energy counts them). It is worked out again each time it is shown
+    (nothing stored). Profile & targets shows it with the base it would give and the base in use, or why there is none
+    ("Needs 21 days of logging, have 9."). **Use this estimate** saves a copy of the settings in force today as a new
+    version from today with daily base "accepted estimate": `adaptive_base_kcal` = the TDEE and
+    `adaptive_activity_kcal` = its mean activity (both computed again on the server); **Back to formula** saves one
+    with BMR × PAL. Nothing changes on its own.
+  - **Adaptive base** (`adaptiveBase`) = accepted TDEE − activity share × its mean activity. The day's activities are
+    still credited on top (with the share), so the usual activity is not counted twice: over a window like the
+    estimate's the targets average TDEE − deficit, and a day with more activity than usual gets more. Today shows it as
+    "Adaptive base = 2,551 (TDEE 2,687 − 137 usual activity) − 441 deficit". Versions accepted before
+    `adaptive_activity_kcal` existed have NULL there (counts as 0, the old double counting) until accepted again; the
+    suggestion compares the base the estimate would give with the base in use.
 - **Activities**: types and MET values from the
   [2024 Adult Compendium of Physical Activities](https://pacompendium.com/) (Herrmann SD et al., 2024 Adult Compendium
   of Physical Activities: A third update of the energy costs of human activities. J Sport Health Sci 2024;13(1):6–12).
@@ -135,7 +144,7 @@ Profile & targets with the meal names and reminders, Data). The app is installab
 - **Weekly check-in** (Today, Mondays; × closes it for that Monday on this device, History → "Weekly check-in" opens it
   again): last week Mon–Sun — the 7-day weight on Sunday vs a week earlier (kg and %) against the goal pace (rate, or
   fixed kcal ÷ 7,700 × 7) and the goal weight forecast, mean intake vs mean target per logged day, protein days, logged and complete days, and the
-  adaptive estimate with "Use this estimate" when it is more than 100 kcal away from the base in use.
+  adaptive estimate with "Use this estimate" when the base it would give is more than 100 kcal away from the one in use.
 - API: `GET /api/nutrition-history?from&to` (days, weeks, phases; at most a year; 12 weeks take ~40 ms on a laptop),
   `GET /api/check-in/:date` (the week before the week of :date), `GET /api/adaptive-tdee/:date`,
   `POST /api/adaptive-tdee/:date/accept`, `POST /api/adaptive-tdee/:date/formula`.

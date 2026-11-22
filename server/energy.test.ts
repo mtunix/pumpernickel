@@ -1,5 +1,6 @@
 import {
   activityKcal,
+  adaptiveBase,
   adaptiveTdee,
   ageOn,
   bmr,
@@ -116,10 +117,10 @@ describe('least-squares slope', () => {
 })
 
 describe('adaptive TDEE', () => {
-  /** 28 days losing 0.05 kg a day while eating 2,200 kcal. */
+  /** 28 days losing 0.05 kg a day while eating 2,200 kcal, with 300 kcal of activity every other day. */
   function window(change: (day: AdaptiveDay, i: number) => Partial<AdaptiveDay> = () => ({})) {
     return Array.from({ length: 28 }, (_, i) => {
-      const day = { intakeKcal: 2200, complete: true, weightAvg: 80 - 0.05 * i }
+      const day = { intakeKcal: 2200, complete: true, weightAvg: 80 - 0.05 * i, activityKcal: i % 2 ? 0 : 300 }
       return { ...day, ...change(day, i) }
     })
   }
@@ -128,6 +129,11 @@ describe('adaptive TDEE', () => {
     const estimate = adaptiveTdee(window())
     expect(estimate.tdee).toBeCloseTo(2200 + 0.05 * 7700)
     expect(estimate).toMatchObject({ meanIntake: 2200, kgPerWeek: expect.closeTo(-0.35), completeDays: 28, days: 28 })
+  })
+
+  test('gives the mean activity of all days, complete or not', () => {
+    expect(adaptiveTdee(window())).toMatchObject({ meanActivityKcal: 150 })
+    expect(adaptiveTdee(window((_, i) => (i < 4 ? { complete: false, activityKcal: 1200 } : {})))).toMatchObject({ meanActivityKcal: 300 })
   })
 
   test('counts the intake of complete days only', () => {
@@ -149,5 +155,21 @@ describe('adaptive TDEE', () => {
   test('needs enough weight averages, and skips the days without one', () => {
     expect(adaptiveTdee(window((_, i) => ({ weightAvg: i < 15 ? null : 80 })))).toMatchObject({ reason: 'tooFewWeights' })
     expect(adaptiveTdee(window((day, i) => (i % 2 ? { weightAvg: null } : {}))).tdee).toBeCloseTo(2585)
+  })
+})
+
+describe('adaptive base', () => {
+  test('takes the credited share of the usual activity off the TDEE', () => {
+    expect(adaptiveBase({ tdee: 2700, meanActivityKcal: 400, activityShare: 0.25 })).toBe(2600)
+    expect(adaptiveBase({ tdee: 2700, meanActivityKcal: 400, activityShare: 0 })).toBe(2700)
+  })
+
+  test('makes the targets of a window like the estimate average TDEE − deficit', () => {
+    const activity = [0, 800, 0, 400, 1200, 0, 0] // mean 342.9
+    const meanActivityKcal = activity.reduce((sum, kcal) => sum + kcal, 0) / activity.length
+    const base = adaptiveBase({ tdee: 2700, meanActivityKcal, activityShare: 0.5 })
+    const targets = activity.map((activityKcal) => dayTarget({ base, deficit: 440, activityKcal, activityShare: 0.5 }))
+    expect(targets.reduce((sum, kcal) => sum + kcal, 0) / targets.length).toBeCloseTo(2700 - 440)
+    expect(targets[4]).toBeGreaterThan(targets[0]) // a day with more activity still gets more
   })
 })

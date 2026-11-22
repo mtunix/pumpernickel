@@ -3,11 +3,12 @@
 // GET /api/adaptive-tdee/:date, POST /api/adaptive-tdee/:date/accept, POST /api/adaptive-tdee/:date/formula.
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
+import { dayActivities } from './activities/activities.ts'
 import { profileOn, saveProfile } from './body.ts'
 import { addDays, isDate } from './dates.ts'
 import { energyDay } from './day-energy.ts'
 import { completeDates, diaryTotals } from './diary/diary.ts'
-import { adaptiveRules, adaptiveTdee } from './energy.ts'
+import { adaptiveBase, adaptiveRules, adaptiveTdee } from './energy.ts'
 import { weightLog } from './weight.ts'
 
 export const windowDays = 28
@@ -19,9 +20,10 @@ export type AdaptiveInput = {
   logged: boolean // has diary entries
   complete: boolean
   weightAvg: number | null // mean of the weigh-ins date−6..date, null without any
+  activityKcal: number // training and manual activities, as the day energy counts them
 }
 
-/** Per date from..to (oldest first, every date): intake, logged, complete, 7-day weight average. A few queries for any range. */
+/** Per date from..to (oldest first, every date): intake, logged, complete, 7-day weight average, activity kcal. */
 export function adaptiveInputs(db: DatabaseSync, from: string, to: string): AdaptiveInput[] {
   const eaten = diaryTotals(db, from, to)
   const complete = new Set(completeDates(db, from, to))
@@ -38,6 +40,7 @@ export function adaptiveInputs(db: DatabaseSync, from: string, to: string): Adap
     logged: logged.has(day.date),
     complete: complete.has(day.date),
     weightAvg: weights.average(day.date),
+    activityKcal: dayActivities(db, day.date, weights.current(day.date)?.kg).reduce((sum, a) => sum + (a.kcal ?? 0), 0),
   }))
 }
 
@@ -59,6 +62,7 @@ export type Estimate = {
   reason: 'tooFewDays' | 'tooFewCompleteDays' | 'tooFewWeights' | null
   meanIntake: number | null
   kgPerWeek: number | null
+  meanActivityKcal: number | null // daily mean of the window's activity kcal, which the TDEE already holds
   days: number
   completeDays: number
   weightDays: number // days with a 7-day weight average
@@ -82,6 +86,7 @@ export function estimateEnding(inputs: AdaptiveInput[], end: string, firstLogged
     reason: result.tdee === null ? result.reason : null,
     meanIntake: result.tdee === null ? null : Math.round(result.meanIntake),
     kgPerWeek: result.tdee === null ? null : round1(result.kgPerWeek),
+    meanActivityKcal: result.tdee === null ? null : Math.round(result.meanActivityKcal),
     days: result.days,
     completeDays: result.completeDays,
     weightDays: days.filter((day) => day.weightAvg !== null).length,
@@ -92,16 +97,30 @@ export function estimateEnding(inputs: AdaptiveInput[], end: string, firstLogged
 /** The suggestion differs from the base in use when they are more than this apart. */
 export const suggestAbove = 100
 
-/** The estimate for the 28 days before date (ending yesterday) next to the daily base in force on date. */
+/**
+ * The estimate for the 28 days before date (ending yesterday) next to the daily base in force on date. suggestedBase
+ * is the base accepting it would give (adaptiveBase with the activity share in force); differs compares that.
+ */
 export function adaptiveSummary(db: DatabaseSync, date: string) {
   const end = addDays(date, -1)
   const estimate = estimateEnding(adaptiveInputs(db, addDays(end, 1 - windowDays), end), end, firstLoggedDate(db))
   const day = energyDay(db, date)
   const current = day.ready
-    ? { tdeeMode: day.profile.tdeeMode, base: day.base, formulaBase: day.formulaBase, adaptiveBaseKcal: day.profile.adaptiveBaseKcal }
+    ? {
+        tdeeMode: day.profile.tdeeMode,
+        base: day.base,
+        formulaBase: day.formulaBase,
+        adaptiveBaseKcal: day.profile.adaptiveBaseKcal,
+        adaptiveActivityKcal: day.profile.adaptiveActivityKcal,
+        activityShare: day.profile.activityShare,
+      }
     : null
-  const differs = estimate.tdee !== null && current !== null && Math.abs(estimate.tdee - current.base) > suggestAbove
-  return { date, estimate, current, differs }
+  const suggestedBase =
+    estimate.tdee === null || current === null
+      ? null
+      : Math.round(adaptiveBase({ tdee: estimate.tdee, meanActivityKcal: estimate.meanActivityKcal!, activityShare: current.activityShare }))
+  const differs = suggestedBase !== null && Math.abs(suggestedBase - current!.base) > suggestAbove
+  return { date, estimate, suggestedBase, current, differs }
 }
 
 export function registerAdaptiveRoutes(app: Express, db: DatabaseSync) {
@@ -122,12 +141,13 @@ export function registerAdaptiveRoutes(app: Express, db: DatabaseSync) {
     return saveProfile(db, { ...profile, ...changes, validFrom: date })
   }
 
-  // "Use this estimate": from :date the base is the estimate (worked out again here, never taken from the client).
+  // "Use this estimate": from :date the base is adaptiveBase of the estimate (worked out again here, never taken from
+  // the client).
   app.post('/api/adaptive-tdee/:date/accept', (req, res) => {
     const { date } = req.params
     const { estimate } = adaptiveSummary(db, date)
     if (estimate.tdee === null) return res.status(400).json({ error: 'There is no estimate yet.' })
-    const saved = newVersion(date, { tdeeMode: 'adaptive', adaptiveBaseKcal: estimate.tdee })
+    const saved = newVersion(date, { tdeeMode: 'adaptive', adaptiveBaseKcal: estimate.tdee, adaptiveActivityKcal: estimate.meanActivityKcal })
     if ('error' in saved) return res.status(400).json(saved)
     res.json(adaptiveSummary(db, date))
   })

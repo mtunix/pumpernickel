@@ -22,7 +22,8 @@ export type ProfileSettings = {
   sugarMaxPct: number
   saturatedFatMaxPct: number
   tdeeMode: 'formula' | 'adaptive'
-  adaptiveBaseKcal: number | null
+  adaptiveBaseKcal: number | null // the accepted adaptive TDEE
+  adaptiveActivityKcal: number | null // daily mean activity kcal in that estimate's window (taken off the base)
   goalWeightKg: number | null // optional, for the forecast only
 }
 
@@ -91,6 +92,7 @@ export type Energy =
       tdeeSource: 'formula' | 'adaptive'
       pal: number
       base: number
+      usualActivityKcal: number // adaptive: taken off the accepted TDEE for the usual activity it holds
       deficit: number // negative when gaining
       activities: DayActivity[]
       activityKcal: number

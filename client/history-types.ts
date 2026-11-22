@@ -10,6 +10,7 @@ export type Estimate = {
   reason: 'tooFewDays' | 'tooFewCompleteDays' | 'tooFewWeights' | null
   meanIntake: number | null
   kgPerWeek: number | null
+  meanActivityKcal: number | null
   days: number
   completeDays: number
   weightDays: number
@@ -19,8 +20,16 @@ export type Estimate = {
 export type AdaptiveSummary = {
   date: string
   estimate: Estimate
-  current: { tdeeMode: 'formula' | 'adaptive'; base: number; formulaBase: number; adaptiveBaseKcal: number | null } | null
-  differs: boolean // estimate and base in use more than 100 kcal apart
+  suggestedBase: number | null // the base accepting the estimate gives: TDEE − credited share of its usual activity
+  current: {
+    tdeeMode: 'formula' | 'adaptive'
+    base: number
+    formulaBase: number
+    adaptiveBaseKcal: number | null
+    adaptiveActivityKcal: number | null
+    activityShare: number
+  } | null
+  differs: boolean // suggestedBase and the base in use more than 100 kcal apart
 }
 
 export type DayTargets = Nutrients // kcal and macros as targets, fibre a minimum, sugar/sat. fat/salt maxima

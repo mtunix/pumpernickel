@@ -127,7 +127,7 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
             Adaptive estimate:{' '}
             {adaptive.estimate.tdee === null
               ? estimateReason(adaptive.estimate)
-              : `${formatKcal(adaptive.estimate.tdee)} kcal, close to your base.`}
+              : `${formatKcal(adaptive.suggestedBase ?? adaptive.estimate.tdee)} kcal as your base, close to the one in use.`}
           </p>
         )}
       </CardContent>

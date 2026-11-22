@@ -110,18 +110,20 @@ export type AdaptiveDay = {
   intakeKcal: number
   complete: boolean // "I logged everything today"
   weightAvg: number | null // 7-day average weight on that day
+  activityKcal: number // the day's activities (training and manual)
 }
 
 export const adaptiveRules = { minDays: 21, minCompleteShare: 0.8, minWeightDays: 14 }
 
 export type AdaptiveEstimate =
-  | { tdee: number; meanIntake: number; kgPerWeek: number; completeDays: number; days: number }
+  | { tdee: number; meanIntake: number; kgPerWeek: number; meanActivityKcal: number; completeDays: number; days: number }
   | { tdee: null; reason: 'tooFewDays' | 'tooFewCompleteDays' | 'tooFewWeights'; completeDays: number; days: number }
 
 /**
  * Estimated TDEE from intake and weight trend over a window (usually the last 28 days, oldest first).
  * Weight change = slope of a line through the daily 7-day averages; TDEE = mean intake of the complete
  * days − slope (kg/day) × 7,700. Needs 21+ days, 80 % of them complete, and 14+ days with a weight average.
+ * The TDEE holds the activities of the window; meanActivityKcal (over all its days) is their daily mean, for adaptiveBase.
  */
 export function adaptiveTdee(days: AdaptiveDay[]): AdaptiveEstimate {
   const complete = days.filter((day) => day.complete)
@@ -133,7 +135,17 @@ export function adaptiveTdee(days: AdaptiveDay[]): AdaptiveEstimate {
   if (weights.length < adaptiveRules.minWeightDays) return { tdee: null, reason: 'tooFewWeights', ...counts }
   const kgPerDay = slope(weights)
   const meanIntake = complete.reduce((sum, day) => sum + day.intakeKcal, 0) / complete.length
-  return { tdee: meanIntake - kgPerDay * kcalPerKg, meanIntake, kgPerWeek: kgPerDay * 7, ...counts }
+  const meanActivityKcal = days.reduce((sum, day) => sum + day.activityKcal, 0) / days.length
+  return { tdee: meanIntake - kgPerDay * kcalPerKg, meanIntake, kgPerWeek: kgPerDay * 7, meanActivityKcal, ...counts }
+}
+
+/**
+ * The daily base from an accepted adaptive TDEE. That TDEE already holds the usual activity, and dayTarget credits
+ * the day's activity on top, so the share credited for the usual activity comes off here: over a window like the
+ * estimate's, the targets then average TDEE − deficit, and a day with more activity than usual still gets more.
+ */
+export function adaptiveBase(p: { tdee: number; meanActivityKcal: number; activityShare: number }) {
+  return p.tdee - p.activityShare * p.meanActivityKcal
 }
 
 /** What was eaten, rounded for display as everywhere in the app: kcal and grams whole, salt to 0.1 g. */

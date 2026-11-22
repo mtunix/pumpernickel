@@ -45,6 +45,7 @@ test("gives the day's target, macros, nutrient limits and week", async () => {
     tdeeSource: 'formula',
     pal: 1.4,
     base: 2450,
+    usualActivityKcal: 0,
     deficit: 440,
     activities: [expect.objectContaining({ source: 'training', code: '02054', minutes: 12, kcal: 40, note: 'Bench press' })],
     // What From training comes from, so the phone can work it out again offline (client/offline/writes.ts).
@@ -108,6 +109,11 @@ test('uses the accepted adaptive base in adaptive mode', async () => {
     base: 2600,
     target: 2160,
   })
+  // The credited share of the usual activity in the accepted TDEE comes off: 2,600 − 0.5 × 400.
+  const active = await seed({ tdeeMode: 'adaptive', adaptiveBaseKcal: 2600, adaptiveActivityKcal: 400 })
+  expect((await request(active).get('/api/energy/2026-11-10')).body).toMatchObject({ base: 2400, usualActivityKcal: 200, target: 1960 })
+  await request(active).put('/api/profile').send({ ...person, tdeeMode: 'adaptive', adaptiveBaseKcal: 2600, adaptiveActivityKcal: 400, activityShare: 0 })
+  expect((await request(active).get('/api/energy/2026-11-10')).body).toMatchObject({ base: 2600, usualActivityKcal: 0, target: 2160 })
   // Without an accepted value the formula stays.
   const formula = await seed({ tdeeMode: 'adaptive', adaptiveBaseKcal: null })
   expect((await request(formula).get('/api/energy/2026-11-10')).body).toMatchObject({ tdeeSource: 'formula', base: 2450 })

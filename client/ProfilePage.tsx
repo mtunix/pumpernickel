@@ -32,7 +32,7 @@ function fromForm(form: Form) {
   for (const [key, value] of Object.entries(form)) {
     if (key === 'validFrom') continue
     if ((textFields as readonly string[]).includes(key)) profile[key] = value
-    else if (key === 'adaptiveBaseKcal' || key === 'goalWeightKg') profile[key] = value.trim() === '' ? null : Number(value.replace(',', '.'))
+    else if (key === 'adaptiveBaseKcal' || key === 'adaptiveActivityKcal' || key === 'goalWeightKg') profile[key] = value.trim() === '' ? null : Number(value.replace(',', '.'))
     else profile[key] = Number(value.replace(',', '.'))
   }
   profile.activityShare = Number(profile.activityShare) / 100
@@ -247,7 +247,7 @@ export function ProfilePage({ today }: { today: string }) {
             </NativeSelect>
           </Field>
           {form.tdeeMode === 'adaptive' && (
-            <Field label="Accepted base (kcal)" hint="Empty: BMR × PAL is used">
+            <Field label="Accepted TDEE (kcal)" hint="Your share of its usual activity comes off. Empty: BMR × PAL">
               <NumberInput value={form.adaptiveBaseKcal} onChange={set('adaptiveBaseKcal')} required={false} />
             </Field>
           )}
