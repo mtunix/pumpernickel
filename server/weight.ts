@@ -2,7 +2,10 @@
 // Current weight: the mean of the weigh-ins of the 7 days up to a date, its change over a week and its trend.
 // Every question "what does the user weigh on this date" (Today, the targets, the adaptive TDEE, the goal forecast,
 // activity kcal, the weight chart) is answered here, so the window rule lives in one place.
+// With creatine logged (creatine.ts) it also knows the water that holds: the scale's 7-day average stays what the
+// targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that water.
 import type { DatabaseSync } from 'node:sqlite'
+import { waterLog, type WaterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import { slope } from './energy.ts'
 
@@ -32,6 +35,13 @@ export type WeightInfo = {
   weighIn: number | null // the weigh-in on the asked date itself
   changeKg: number | null // this 7-day average minus the one 7 days earlier
   changePct: number | null // the same in % of body weight (per week)
+  water: WaterInfo | null // null until a water-holding supplement (creatine) has been logged
+}
+
+export type WaterInfo = {
+  kg: number // estimated creatine water in the window (mean over its weigh-in dates)
+  withoutKg: number // the 7-day average without it
+  changeKg: number | null // withoutKg minus the same 7 days earlier: the change in weight that isn't creatine water
 }
 
 /** The trend is the slope of the daily 7-day averages over `days` days; it needs `minDays` of them. */
@@ -46,15 +56,22 @@ export type WeightLog = {
   average(date: string): number | null
   /** The 7-day average on each date from..to that has weigh-ins in its window, oldest first. */
   averages(from: string, to: string): { date: string; kg: number }[]
-  /** Slope of the daily averages over the 28 days up to date, in kg per week; null with fewer than 14 of them. */
+  /** The 7-day average on date without creatine water (as average otherwise). */
+  averageWithoutWater(date: string): number | null
+  /** averages, without creatine water. */
+  averagesWithoutWater(from: string, to: string): { date: string; kg: number }[]
+  /** Slope of the daily averages without creatine water over the 28 days up to date, in kg per week; null with fewer than 14 of them. */
   trendKgPerWeek(date: string): number | null
+  /** The creatine water behind the numbers. */
+  water: WaterLog
 }
 
 /** All weigh-ins, read once (one row per date, a few thousand at most); every answer after that is in memory. */
 export function weightLog(db: DatabaseSync): WeightLog {
   const rows = db.prepare('SELECT date, kg FROM weights ORDER BY date').all() as { date: string; kg: number }[]
   const kgOn = new Map(rows.map((row) => [row.date, row.kg]))
-  const means = new Map<string, { kg: number; count: number } | null>()
+  const water = waterLog(db)
+  const means = new Map<string, { kg: number; count: number; water: number } | null>()
 
   function windowMean(date: string) {
     if (!means.has(date)) {
@@ -63,15 +80,18 @@ export function weightLog(db: DatabaseSync): WeightLog {
       let sum = 0
       let compensation = 0
       let count = 0
+      let waterSum = 0
       for (let back = 6; back >= 0; back--) {
-        const kg = kgOn.get(addDays(date, -back))
+        const day = addDays(date, -back)
+        const kg = kgOn.get(day)
         if (kg === undefined) continue
+        if (water.tracked) waterSum += water.waterOn(day)
         const next = sum + kg
         compensation += Math.abs(sum) >= Math.abs(kg) ? sum - next + kg : kg - next + sum
         sum = next
         count++
       }
-      means.set(date, count ? { kg: (sum + compensation) / count, count } : null)
+      means.set(date, count ? { kg: (sum + compensation) / count, count, water: waterSum / count } : null)
     }
     return means.get(date) ?? undefined
   }
@@ -88,11 +108,11 @@ export function weightLog(db: DatabaseSync): WeightLog {
     return low > 0 ? rows[low - 1].date : undefined
   }
 
-  function averages(from: string, to: string) {
+  function averages(from: string, to: string, withoutWater = false) {
     const list = []
     for (let date = from; date <= to; date = addDays(date, 1)) {
       const mean = windowMean(date)
-      if (mean) list.push({ date, kg: mean.kg })
+      if (mean) list.push({ date, kg: withoutWater ? mean.kg - mean.water : mean.kg })
     }
     return list
   }
@@ -110,6 +130,7 @@ export function weightLog(db: DatabaseSync): WeightLog {
       }
       const before = windowMean(addDays(asOf, -7))
       const changeKg = before ? mean.kg - before.kg : null
+      const withoutKg = mean.kg - mean.water
       return {
         kg: mean.kg,
         asOf,
@@ -118,12 +139,21 @@ export function weightLog(db: DatabaseSync): WeightLog {
         weighIn: kgOn.get(date) ?? null,
         changeKg,
         changePct: before && changeKg !== null ? (changeKg / before.kg) * 100 : null,
+        water: water.tracked
+          ? { kg: mean.water, withoutKg, changeKg: before ? withoutKg - (before.kg - before.water) : null }
+          : null,
       }
     },
     average: (date) => windowMean(date)?.kg ?? null,
-    averages,
+    averages: (from, to) => averages(from, to),
+    averageWithoutWater(date) {
+      const mean = windowMean(date)
+      return mean ? mean.kg - mean.water : null
+    },
+    averagesWithoutWater: (from, to) => averages(from, to, true),
+    water,
     trendKgPerWeek(date) {
-      const list = averages(addDays(date, 1 - trendRules.days), date)
+      const list = averages(addDays(date, 1 - trendRules.days), date, true)
       if (list.length < trendRules.minDays) return null
       const first = Date.parse(list[0].date)
       return slope(list.map((a) => ({ x: (Date.parse(a.date) - first) / 86_400_000, y: a.kg }))) * 7

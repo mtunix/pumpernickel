@@ -10,6 +10,7 @@ import { round } from '../../server/foods/item.ts'
 import { detailsWithin, withSetDetail } from '../../server/training/rules.ts'
 import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
 import type { DayActivity, Energy, Weights } from '../nutrition-types.ts'
+import type { SupplementDay } from '../supplement-types.ts'
 import type { Day, DayEntry } from '../types.ts'
 
 export type Method = 'POST' | 'PUT' | 'DELETE'
@@ -40,6 +41,7 @@ type Effects = {
   weights?: (weights: Weights, write: Write, range: Range) => void // GET /api/weights?from&to
   waist?: (waist: Waist, write: Write, date: string) => void // GET /api/waist/:date
   waistList?: (rows: WaistRow[], write: Write, range: Range) => WaistRow[] // GET /api/waist?from&to
+  supplements?: (day: SupplementDay, write: Write, date: string) => void // GET /api/supplements/day/:date
 }
 
 type Definition = { label: string; methods: Method[]; path: RegExp; effects: Effects }
@@ -107,7 +109,21 @@ const definitions: Definition[] = [
         if (write.params.date !== date) return
         const kg = write.method === 'PUT' ? Number(write.body.kg) : null
         if (energy.weight) energy.weight = { ...energy.weight, weighIn: kg }
-        else if (kg !== null) energy.weight = { kg, asOf: date, count: 1, fewDataPoints: true, weighIn: kg, changeKg: null, changePct: null }
+        else if (kg !== null) energy.weight = { kg, asOf: date, count: 1, fewDataPoints: true, weighIn: kg, changeKg: null, changePct: null, water: null }
+      },
+    },
+  },
+  {
+    // The tick (or the amount) on the day; creatine's stores and water need the server.
+    label: 'Supplement',
+    methods: ['PUT', 'DELETE'],
+    path: at('supplements/:id/intake/:date'),
+    effects: {
+      supplements(day, write, date) {
+        if (write.params.date !== date) return
+        const item = day.items.find((i) => i.id === Number(write.params.id))
+        if (!item) return
+        item.amount = write.method === 'DELETE' ? null : typeof write.body.amount === 'number' ? write.body.amount : item.dose
       },
     },
   },
@@ -289,6 +305,10 @@ export function applyPending(url: string, data: unknown, writes: readonly Pendin
   if (path === '/api/weights') {
     const range = { from: params.get('from') ?? '', to: params.get('to') ?? '' }
     each(writes, 'weights', (effect, write) => effect(data as Weights, write, range))
+    return data
+  }
+  if ((match = path.match(/^\/api\/supplements\/day\/([\d-]+)$/))) {
+    each(writes, 'supplements', (effect, write) => effect(data as SupplementDay, write, match![1]))
     return data
   }
   if ((match = path.match(/^\/api\/waist\/([\d-]+)$/))) {

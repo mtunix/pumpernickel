@@ -31,7 +31,7 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good.
-- More → Data: `/api/export.json` (all tables, training and nutrition, waist, reminder settings and sent reminders,
+- More → Data: `/api/export.json` (all tables, training and nutrition, waist, supplements and their days, reminder settings and sent reminders,
   `imported_items`; not the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
   (heaviest set if any kg was noted, else most reps, else sets).
@@ -44,9 +44,9 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 ## Screens
 
 A bottom bar (one-handed, respects the phone's safe areas): **Today** (kcal left, macros, week, weight, meals,
-activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, as described above),
+activities, supplements, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, as described above),
 **History** (nutrition, weight and waist charts, training), **More** (Plan, Exercises, Foods with recipes and combos,
-Profile & targets with the meal names and reminders, Data). The app is installable (PWA, see Code) and works offline
+Profile & targets with the meal names and reminders, Supplements, Data). The app is installable (PWA, see Code) and works offline
 (see Offline).
 
 ## Body & energy
@@ -65,7 +65,8 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   earlier (kg and %). History charts the weigh-ins as dots and the 7-day average as a line (last 90 days).
 - **Goal weight** (optional, in the profile; it changes no target): Today shows it under the weight with the kg to go
   and two arrival dates, also in the weekly check-in (as of Sunday) and as a dashed line on the weight chart.
-  - Trend: the least-squares slope of the daily 7-day averages over the last 28 days (needs 14 of them), straight on.
+  - Trend: the least-squares slope of the daily 7-day averages (without creatine water) over the last 28 days (needs 14
+    of them), straight on. With creatine the dates start from the weight once its water has settled.
   - Plan: the pace in the profile. A rate in % shrinks with the weight like the day target does, so it compounds
     (weeks = ln(goal ÷ current) ÷ ln(1 − rate)); a fixed kcal deficit loses the same kg each week.
   - No date when the pace leads away from the goal or would take over 5 years; "reached" once a cut is at or below
@@ -98,6 +99,7 @@ Profile & targets with the meal names and reminders, Data). The app is installab
     up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
     and ≥ 14 days with a 7-day weight average (mean of the weigh-ins of that day and the 6 before, no fallback);
     TDEE = mean intake of the complete days − slope of the least-squares line through the averages (kg/day) × 7,700.
+    The averages are taken without creatine water (see Supplements & creatine).
     That TDEE already holds the window's activities, so it also gives their daily mean (`meanActivityKcal`, all days of
     the window, training and manual as the day energy counts them). It is worked out again each time it is shown
     (nothing stored). Profile & targets shows it with the base it would give and the base in use, or why there is none
@@ -126,6 +128,37 @@ Profile & targets with the meal names and reminders, Data). The app is installab
   02024 at 10 min, Max hangs 02022 (calisthenics, moderate) at 3.5 min. Per date the done sets give per activity type
   minutes = Σ sets × minutes per set, and kcal with the current weight, computed live. Not done and skipped exercises
   count nothing. The minutes can be overridden for a date (kept when sets change) and reset.
+
+## Supplements & creatine
+
+- **Supplements** (`supplements`: name, usual dose, unit — g, mg, µg, IU, ml, capsule, tablet, drop, scoop —, `water_kg`,
+  archived; `supplement_intake`: one row per supplement and date with the amount). Today has a card: one tap logs the
+  usual dose for the shown date (again takes it back), the pencil another amount ("Not taken" clears it); ticks go through
+  the offline queue. More → Supplements: add (presets Creatine 5 g, Vitamin D3, Omega-3, Magnesium, Zinc), edit, the last
+  8 weeks as dots, **Log a period** (every day from–to with an amount, or clear those days: for what was taken before the
+  app knew; a loading phase is a period of its own), archive (a supplement ever taken is archived instead of deleted; its
+  days stay and still count for the water) and delete for good from Archived. Protein powder belongs in the diary (kcal).
+- **Creatine** = a supplement with "Holds water" on (`water_kg`, default 1 kg, 0–3; counted in g). Full creatine stores
+  hold extra water, which the scale shows but which is neither fat nor muscle. `server/creatine.ts` estimates the stores s
+  (0–1) per day from the days ticked: a day with g grams fills 1 − e^(−g/40) of what is missing (20 g/day: 95 % in 6 days;
+  5 g/day: in 24 days; 3 g/day: ~88 % after 28, cf. Hultman et al. 1996), a day without lets them fall back by e^(−1/12)
+  (under 5 % ~5 weeks after the last dose). Water on a date = `water_kg` × s at the end of the day before (a morning
+  weigh-in carries yesterday's dose). Today shows "Stores ≈ 78 % full · ≈ 0.8 kg water · full in ~6 days at 5 g a day"
+  (as the day began until today's dose is ticked), or how they run down after stopping; Supplements charts the stores.
+- **Where the water counts** (`server/weight.ts`): the 7-day average stays the scale's, and so do the kcal targets, BMR,
+  macros and activity kcal (1 kg is ~10 kcal of BMR; the body does carry it). Each window also gets the mean water of its
+  weigh-in dates (`weight.water`: `kg`, `withoutKg`, `changeKg` = the week's change without water; null until a water-holding
+  supplement was logged). Without the water: the **trend** (so the goal forecast's trend date), the **adaptive TDEE**'s
+  weight slope (filling up is no surplus, stopping no deficit: 1 kg over 3 weeks would otherwise move the TDEE ~300 kcal),
+  and the dashed line on the History weight chart (`withoutWater` in `/api/weights`). The goal forecast's dates start from
+  the weight once the water has settled (`goalWeight.waterToComeKg`: still to come while taking it — taken in the last
+  3 days —, to go after stopping); "kg to go" and "reached" stay on the scale. Today's weight card shows
+  "Incl. ≈ 0.9 kg creatine water · without it 79.3 kg, −0.4 kg per week", the check-in the week's change without water.
+- It is an estimate: people hold 0.5–2 kg. If the scale jumped when you started, set that jump as `water_kg`.
+- API: `GET/POST /api/supplements` (`?archived=1`, `?date=` for `days28`/`lastTaken`), `PUT/DELETE /api/supplements/:id`,
+  `GET /api/supplements/day/:date` (`items` with `amount`, `creatine` states), `PUT/DELETE /api/supplements/:id/intake/:date`
+  (`{ amount? }`, default the dose), `POST /api/supplements/:id/period` (`{ from, to, amount | null }`, ≤ 400 days),
+  `GET /api/supplements/:id/intake?from&to` (days, and for creatine the stores and water per day).
 
 ## Nutrition history & weekly check-in
 

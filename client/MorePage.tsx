@@ -1,4 +1,4 @@
-import { Apple, CalendarDays, ChevronRight, HardDriveDownload, ListChecks, UserRound } from 'lucide-react'
+import { Apple, CalendarDays, ChevronRight, HardDriveDownload, ListChecks, Pill, UserRound } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 
 // The pages behind "More".
@@ -7,6 +7,7 @@ export const morePageTitles = {
   exercises: 'Exercises',
   foods: 'Foods',
   profile: 'Profile & targets',
+  supplements: 'Supplements',
   data: 'Data',
 }
 
@@ -17,6 +18,7 @@ const entries: { page: MorePageName; icon: typeof ListChecks; description: strin
   { page: 'exercises', icon: ListChecks, description: 'Exercises, muscle groups, activity per set' },
   { page: 'foods', icon: Apple, description: 'Your foods, corrected products, recipes and combos' },
   { page: 'profile', icon: UserRound, description: 'Body, goal, macros, nutrient targets and meals' },
+  { page: 'supplements', icon: Pill, description: 'What you take, creatine and its water, past periods' },
   { page: 'data', icon: HardDriveDownload, description: 'Download your data, import from OpenNutriTracker' },
 ]
 

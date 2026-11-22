@@ -1,0 +1,157 @@
+import request from 'supertest'
+import { createApp } from './app.ts'
+import { creatineRules, daysUntil, nextSaturation } from './creatine.ts'
+import { addDays } from './dates.ts'
+import { openDatabase } from './db.ts'
+
+const newApp = () => createApp(openDatabase(':memory:'))
+const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
+const today = '2026-11-17'
+const creatine = { name: 'Creatine', dose: 5, unit: 'g', waterKg: 1 }
+
+describe('creatine model', () => {
+  test('loading fills the stores in about a week, 5 g a day in about 3–4 weeks, 3 g to ~90 % in 4', () => {
+    let s = 0
+    for (let day = 0; day < 6; day++) s = nextSaturation(s, 20)
+    expect(s).toBeGreaterThan(0.94)
+    expect(daysUntil(0, 20, creatineRules.full)).toBe(6)
+    expect(daysUntil(0, 5, creatineRules.full)).toBe(24)
+    s = 0
+    for (let day = 0; day < 28; day++) s = nextSaturation(s, 3)
+    expect(s).toBeCloseTo(0.88, 2)
+  })
+
+  test('stopping brings them back to baseline in about 5 weeks', () => {
+    expect(daysUntil(1, 0, creatineRules.empty)).toBe(36)
+    expect(daysUntil(0.5, 0, 0.6)).toBe(0) // already below
+  })
+})
+
+describe('supplements', () => {
+  test('are added, changed and checked', async () => {
+    const app = newApp()
+    const created = await request(app).post('/api/supplements').send(creatine).expect(201)
+    expect(created.body).toEqual({ id: 1, ...creatine, archived: false, position: 1 })
+    await request(app).post('/api/supplements').send({ name: 'Vitamin D3', dose: 1000, unit: 'IU' }).expect(201)
+    const list = (await request(app).get(`/api/supplements?date=${today}`)).body
+    expect(list.map((s: { name: string }) => s.name)).toEqual(['Creatine', 'Vitamin D3'])
+    expect(list[1]).toMatchObject({ waterKg: null, days28: 0, lastTaken: null, logged: 0 })
+
+    const error = async (body: object, status = 400) => (await request(app).post('/api/supplements').send(body).expect(status)).body.error
+    expect(await error({ ...creatine })).toBe('There is already a supplement with this name.')
+    expect(await error({ name: ' ', dose: 1, unit: 'g' })).toBe('Enter a name.')
+    expect(await error({ name: 'X', dose: 0, unit: 'g' })).toMatch(/dose/)
+    expect(await error({ name: 'X', dose: 1, unit: 'pinch' })).toMatch(/unit must be one of/)
+    expect(await error({ name: 'X', dose: 5, unit: 'mg', waterKg: 1 })).toBe('Creatine is counted in grams: set the unit to g.')
+    expect(await error({ name: 'X', dose: 5, unit: 'g', waterKg: 4 })).toMatch(/between 0 and 3 kg/)
+
+    const changed = await request(app).put('/api/supplements/1').send({ dose: 3, waterKg: 1.5 }).expect(200)
+    expect(changed.body).toMatchObject({ name: 'Creatine', dose: 3, unit: 'g', waterKg: 1.5 })
+    await request(app).put('/api/supplements/1').send({ unit: 'mg' }).expect(400)
+    await request(app).put('/api/supplements/9').send({ dose: 3 }).expect(404)
+  })
+
+  test('a supplement that was taken is archived instead of deleted; archived ones go for good', async () => {
+    const app = newApp()
+    await request(app).post('/api/supplements').send(creatine)
+    await request(app).post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' })
+    await request(app).put(`/api/supplements/1/intake/${today}`).send({}).expect(200)
+    expect((await request(app).delete('/api/supplements/1').expect(200)).body).toEqual({ archived: true })
+    await request(app).delete('/api/supplements/2').expect(204)
+    expect((await request(app).get('/api/supplements')).body).toEqual([])
+    expect((await request(app).get('/api/supplements?archived=1')).body.map((s: { id: number }) => s.id)).toEqual([1])
+    await request(app).delete('/api/supplements/1').expect(204)
+    expect((await request(app).get('/api/supplements?archived=1')).body).toEqual([])
+  })
+
+  test('are ticked per date with the usual dose or another amount', async () => {
+    const app = newApp()
+    await request(app).post('/api/supplements').send(creatine)
+    await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule' })
+    expect((await request(app).put(`/api/supplements/1/intake/${today}`).send({}).expect(200)).body).toEqual({ supplementId: 1, date: today, amount: 5 })
+    await request(app).put(`/api/supplements/2/intake/${today}`).send({ amount: 1 }).expect(200)
+    await request(app).put(`/api/supplements/2/intake/${today}`).send({ amount: -1 }).expect(400)
+    let day = (await request(app).get(`/api/supplements/day/${today}`).expect(200)).body
+    expect(day.items.map((i: { name: string; amount: number | null }) => [i.name, i.amount])).toEqual([['Creatine', 5], ['Omega-3', 1]])
+    expect(day.creatine).toEqual([
+      // One 5 g day: 1 − e^(−5/40) = 12 % of full, 0.1 kg of the 1 kg.
+      { supplementId: 1, name: 'Creatine', saturationPct: 12, waterKg: 0.1, maxWaterKg: 1, taking: true, dose: 5, daysTo: { full: 23 } },
+    ])
+
+    await request(app).delete(`/api/supplements/2/intake/${today}`).expect(204)
+    await request(app).put('/api/supplements/1').send({ archived: true })
+    day = (await request(app).get(`/api/supplements/day/${today}`)).body
+    // Archived but taken that day: still listed there; not on other days.
+    expect(day.items.map((i: { name: string; amount: number | null }) => [i.name, i.amount])).toEqual([['Creatine', 5], ['Omega-3', null]])
+    expect((await request(app).get(`/api/supplements/day/${addDays(today, 1)}`)).body.items.map((i: { name: string }) => i.name)).toEqual(['Omega-3'])
+    // Stopped: the stores run down.
+    const later = (await request(app).get(`/api/supplements/day/${addDays(today, 5)}`)).body.creatine[0]
+    expect(later).toMatchObject({ taking: false, saturationPct: 8, daysTo: { baseline: 7 } }) // as the day began
+  })
+
+  test('a period is filled in (or cleared) at once', async () => {
+    const app = newApp()
+    await request(app).post('/api/supplements').send(creatine)
+    const filled = await request(app).post('/api/supplements/1/period').send({ from: '2026-10-01', to: '2026-10-31' }).expect(200)
+    expect(filled.body).toEqual({ supplementId: 1, from: '2026-10-01', to: '2026-10-31', amount: 5, days: 31 })
+    await request(app).post('/api/supplements/1/period').send({ from: '2026-10-01', to: '2026-10-05', amount: 20 }).expect(200)
+    await request(app).post('/api/supplements/1/period').send({ from: '2026-10-20', to: '2026-10-21', amount: null }).expect(200)
+    const intake = (await request(app).get('/api/supplements/1/intake?from=2026-10-01&to=2026-10-31')).body
+    expect(intake.days).toHaveLength(29)
+    expect(intake.days.slice(4, 6)).toEqual([{ date: '2026-10-05', amount: 20 }, { date: '2026-10-06', amount: 5 }])
+    // After 5 loading days the stores are 92 % full, 0.92 kg of water.
+    expect(intake.water[4]).toEqual({ date: '2026-10-05', saturationPct: 92, waterKg: 0.92 })
+    expect((await request(app).get(`/api/supplements?date=2026-10-31`)).body[0]).toMatchObject({ days28: 26, lastTaken: '2026-10-31' })
+
+    const error = async (body: object) => (await request(app).post('/api/supplements/1/period').send(body).expect(400)).body.error
+    expect(await error({ from: '2026-10-05', to: '2026-10-01' })).toMatch(/start date/)
+    expect(await error({ from: '2025-01-01', to: '2026-10-01' })).toBe('At most 400 days at a time.')
+  })
+})
+
+describe('creatine water in the weight numbers', () => {
+  /** The scale stays at 80 kg for 42 days while 5 g creatine a day fills the stores (from 28 days ago): fat is lost under the water. */
+  async function setUp() {
+    const app = newApp()
+    await request(app).put('/api/profile').send({ validFrom: '2026-10-01', ...person, goalWeightKg: 78 }).expect(200)
+    for (let i = 0; i < 42; i++) await request(app).put(`/api/weights/${addDays(today, -i)}`).send({ kg: 80 })
+    await request(app).post('/api/supplements').send(creatine)
+    await request(app).post('/api/supplements/1/period').send({ from: addDays(today, -28), to: today }).expect(200)
+    return app
+  }
+
+  test('the 7-day average stays the scale; without the water is shown next to it', async () => {
+    const app = await setUp()
+    const weight = (await request(app).get(`/api/weight/${today}`)).body
+    expect(weight).toMatchObject({ kg: 80, changeKg: 0 })
+    expect(weight.water.kg).toBeCloseTo(0.95, 2) // mean of the 7 mornings, 4 weeks in
+    expect(weight.water.withoutKg).toBeCloseTo(80 - weight.water.kg, 10)
+    expect(weight.water.changeKg).toBeLessThan(-0.05)
+    const weights = (await request(app).get(`/api/weights?from=${addDays(today, -41)}&to=${today}`)).body
+    expect(weights.averages.at(-1).kg).toBe(80)
+    expect(weights.withoutWater.at(-1).kg).toBeCloseTo(weight.water.withoutKg, 10)
+    expect(weights.withoutWater[0].kg).toBe(80) // before the first dose
+  })
+
+  test('the trend (and the goal forecast) is the weight without the water; the dates allow for water still to come', async () => {
+    const app = await setUp()
+    const energy = (await request(app).get(`/api/energy/${today}`)).body
+    expect(energy.weight.kg).toBe(80)
+    expect(energy.target).toBe((await request(app).get(`/api/energy/${today}`)).body.target) // targets unchanged (scale weight)
+    const goal = energy.goalWeight
+    expect(goal.toGoKg).toBe(-2)
+    expect(goal.trend.kgPerWeek).toBeLessThan(-0.15) // flat on the scale, falling without the water
+    expect(goal.trend.date).not.toBeNull()
+    expect(goal.waterToComeKg).toBeGreaterThan(0)
+    expect(goal.waterToComeKg).toBeLessThan(0.1)
+  })
+
+  test('without creatine nothing changes', async () => {
+    const app = newApp()
+    for (let i = 0; i < 10; i++) await request(app).put(`/api/weights/${addDays(today, -i)}`).send({ kg: 80 })
+    await request(app).post('/api/supplements').send({ name: 'Magnesium', dose: 300, unit: 'mg' })
+    await request(app).put(`/api/supplements/1/intake/${today}`).send({})
+    expect((await request(app).get(`/api/weight/${today}`)).body.water).toBeNull()
+    expect((await request(app).get(`/api/weights?from=${addDays(today, -9)}&to=${today}`)).body.withoutWater).toBeUndefined()
+  })
+})

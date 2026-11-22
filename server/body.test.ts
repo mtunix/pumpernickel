@@ -152,6 +152,7 @@ describe('current weight', () => {
       weighIn: 79,
       changeKg: -10, // against the window 28 Oct–3 Nov
       changePct: expect.closeTo(-11.11),
+      water: null, // no creatine logged
     })
   })
 

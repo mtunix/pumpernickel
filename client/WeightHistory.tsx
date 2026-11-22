@@ -36,7 +36,9 @@ export function WeightHistory({ today }: { today: string }) {
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">Weight</h2>
         <CardDescription>
-          Last {days} days. The line is the 7-day average the targets use{goalKg !== null && ', the dashed line your goal weight'}.
+          Last {days} days. The line is the 7-day average the targets use
+          {weights.withoutWater && ', the dashed one that average without the estimated creatine water (what the trend uses)'}
+          {goalKg !== null && ', the horizontal dashed line your goal weight'}.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
@@ -52,6 +54,12 @@ export function WeightHistory({ today }: { today: string }) {
               legend={['Weigh-in', '7-day average']}
               fromZero={false}
               reference={goalKg === null ? undefined : { value: goalKg, label: `Goal ${goalKg} kg` }}
+              extra={
+                weights.withoutWater && {
+                  points: weights.withoutWater.map((a) => ({ date: a.date, value: round(a.kg) })),
+                  label: 'Without creatine water',
+                }
+              }
             />
             <table aria-label="Weigh-ins" className="w-full text-sm">
               <thead className="text-left text-xs text-muted-foreground">

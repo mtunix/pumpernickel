@@ -78,7 +78,13 @@ export type NutritionHistory = {
 export type CheckIn = {
   date: string
   week: WeekSummary
-  weight: { kg: number; asOf: string; changeKg: number | null; changePct: number | null } | null
+  weight: {
+    kg: number
+    asOf: string
+    changeKg: number | null
+    changePct: number | null
+    water: { kg: number; changeKg: number | null } | null // creatine water; changeKg is the change without it
+  } | null
   goal: { goal: DietPhase['goal']; pctPerWeek: number; kgPerWeek: number } | null
   goalWeight: GoalForecast | null // as of last Sunday
   adaptive: AdaptiveSummary

@@ -81,6 +81,11 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
                   {signed(weight.changeKg, 2)} kg ({signed(weight.changePct!, 2)} %)
                 </span>{' '}
                 in 7 days
+                {weight.water && weight.water.changeKg !== null && Math.abs(weight.water.changeKg - weight.changeKg) >= 0.05 && (
+                  <span className="block text-muted-foreground">
+                    {signed(weight.water.changeKg, 2)} kg without creatine water (≈ {weight.water.kg.toFixed(1)} kg now)
+                  </span>
+                )}
               </>
             ) : (
               'Not enough weigh-ins to compare.'

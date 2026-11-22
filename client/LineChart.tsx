@@ -7,6 +7,7 @@ import { formatShortDay } from './dates.ts'
 // (e.g. their 7-day average), with a small legend. `fromZero={false}` fits the y axis to the values.
 // `reference` adds a dashed horizontal line with a label (e.g. the goal weight); the axis includes it.
 // `error` draws error bars of ± that much around each dot (e.g. a method's typical error), with a legend; the axis includes them.
+// `extra` adds a second, dashed line with its own legend entry (e.g. the 7-day average without creatine water).
 // A finger held on the chart reads the tooltip: a long press selects no axis text and opens no callout or context menu.
 
 const width = 340
@@ -47,15 +48,17 @@ export function LineChart(props: {
   legend?: [string, string]
   reference?: { value: number; label: string }
   error?: { value: number; label: string }
+  extra?: { points: Point[]; label: string }
 }) {
   const [hovered, setHovered] = useState<string>()
   const line = props.line ?? props.points
   const dots = props.points
-  const dates = [...new Set([...dots, ...line].map((point) => point.date))].sort()
+  const extra = props.extra?.points ?? []
+  const dates = [...new Set([...dots, ...line, ...extra].map((point) => point.date))].sort()
   const firstTime = Date.parse(dates[0])
   const span = Math.max(Date.parse(dates[dates.length - 1]) - firstTime, day)
   const error = props.error?.value ?? 0
-  const values = [...dots, ...line].flatMap((point) => [point.value - error, point.value + error])
+  const values = [...dots, ...line, ...extra].flatMap((point) => [point.value - error, point.value + error])
   const ticks = ticksFor(props.reference ? [...values, props.reference.value] : values, props.fromZero ?? true)
   const bottom = ticks[0]
   const top = ticks[ticks.length - 1]
@@ -77,18 +80,29 @@ export function LineChart(props: {
   const separate = props.line !== undefined
   const hoveredDot = dots.find((point) => point.date === hovered)
   const hoveredLine = separate ? line.find((point) => point.date === hovered) : undefined
+  const hoveredExtra = extra.find((point) => point.date === hovered)
   const format = (value: number) => `${Math.round(value * 10) / 10} ${props.unit}`
   return (
     <figure className="relative m-0 select-none [-webkit-touch-callout:none]">
       <figcaption className="mb-1 text-sm font-medium">{props.label}</figcaption>
       {separate && props.legend && (
-        <div className="mb-1 flex gap-4 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-primary/45" /> {props.legend[0]}
-          </span>
+        <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs whitespace-nowrap text-muted-foreground">
+          {props.legend[0] && (
+            <span className="flex items-center gap-1.5">
+              <span className="size-2 rounded-full bg-primary/45" /> {props.legend[0]}
+            </span>
+          )}
           <span className="flex items-center gap-1.5">
             <span className="h-0.5 w-4 rounded-full bg-primary" /> {props.legend[1]}
           </span>
+          {props.extra && (
+            <span className="flex items-center gap-1.5">
+              <svg viewBox="0 0 16 2" className="h-0.5 w-4 stroke-primary/70" aria-hidden>
+                <line x1="0" x2="16" y1="1" y2="1" strokeWidth={2} strokeDasharray="3 2" />
+              </svg>{' '}
+              {props.extra.label}
+            </span>
+          )}
         </div>
       )}
       {props.error && (
@@ -174,6 +188,16 @@ export function LineChart(props: {
               strokeWidth={1.5}
             />
           ))}
+        {extra.length > 0 && (
+          <polyline
+            points={extra.map((point) => `${x(point.date)},${y(point.value)}`).join(' ')}
+            fill="none"
+            className="stroke-primary/70"
+            strokeWidth={1.5}
+            strokeDasharray="4 3"
+            strokeLinejoin="round"
+          />
+        )}
         <polyline
           points={line.map((point) => `${x(point.date)},${y(point.value)}`).join(' ')}
           fill="none"
@@ -210,6 +234,11 @@ export function LineChart(props: {
           {hoveredLine && props.legend && (
             <div>
               {props.legend[1]}: {format(hoveredLine.value)}
+            </div>
+          )}
+          {hoveredExtra && props.extra && (
+            <div className="text-muted-foreground">
+              {props.extra.label}: {format(hoveredExtra.value)}
             </div>
           )}
           <div className="text-muted-foreground">{formatShortDay(hovered)}</div>

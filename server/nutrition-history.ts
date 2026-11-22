@@ -160,6 +160,10 @@ export function checkIn(db: DatabaseSync, date: string) {
           asOf: weight.asOf,
           changeKg: weight.changeKg === null ? null : round2(weight.changeKg),
           changePct: weight.changePct === null ? null : round2(weight.changePct),
+          water: weight.water && {
+            kg: round2(weight.water.kg),
+            changeKg: weight.water.changeKg === null ? null : round2(weight.water.changeKg), // without the water
+          },
         }
       : null,
     goal: day.ready ? { goal: day.profile.goal, ...day.pace } : null,

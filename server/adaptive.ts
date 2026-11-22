@@ -19,7 +19,7 @@ export type AdaptiveInput = {
   intakeKcal: number
   logged: boolean // has diary entries
   complete: boolean
-  weightAvg: number | null // mean of the weigh-ins date−6..date, null without any
+  weightAvg: number | null // mean of the weigh-ins date−6..date without creatine water (weight.ts), null without any
   activityKcal: number // training and manual activities, as the day energy counts them
 }
 
@@ -39,7 +39,7 @@ export function adaptiveInputs(db: DatabaseSync, from: string, to: string): Adap
     intakeKcal: day.kcal,
     logged: logged.has(day.date),
     complete: complete.has(day.date),
-    weightAvg: weights.average(day.date),
+    weightAvg: weights.averageWithoutWater(day.date), // creatine filling up is no surplus, stopping it no deficit
     activityKcal: dayActivities(db, day.date, weights.current(day.date)?.kg).reduce((sum, a) => sum + (a.kcal ?? 0), 0),
   }))
 }

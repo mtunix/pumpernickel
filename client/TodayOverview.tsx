@@ -11,14 +11,15 @@ import { MondayCheckIn } from './CheckInCard.tsx'
 import { addDays, formatDay } from './dates.ts'
 import { useDayData } from './day-data.ts'
 import { DiaryMeals } from './DiaryMeals.tsx'
+import { SupplementsCard } from './SupplementsCard.tsx'
 import type { Energy } from './nutrition-types.ts'
 import { WaistEntry } from './WaistEntry.tsx'
 import { WeightCard } from './WeightCard.tsx'
 
 export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-GB')
 
-/** The Today screen: kcal left, macros, week, weight, meals, activities and a link to the training. */
-export function TodayOverview(props: { today: string; onOpenProfile: () => void; onOpenTraining: () => void }) {
+/** The Today screen: kcal left, macros, week, weight, meals, activities, supplements and a link to the training. */
+export function TodayOverview(props: { today: string; onOpenProfile: () => void; onOpenSupplements?: () => void; onOpenTraining: () => void }) {
   const [date, setDate] = useState(props.today)
   // save: a refused change says why at the top; after any change the numbers load again.
   const { data: shown, error, save, reload } = useDayData<Energy>(`/api/energy/${date}`)
@@ -92,6 +93,8 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
       <DiaryMeals date={date} onChange={reload} />
 
       {shown && <ActivitiesCard date={date} activities={shown.activities} save={save} />}
+
+      <SupplementsCard date={date} save={save} onManage={() => props.onOpenSupplements?.()} />
 
       <Button variant="outline" className="self-start" onClick={props.onOpenTraining}>
         <Dumbbell /> {date === props.today ? "Today's training" : 'Training'}

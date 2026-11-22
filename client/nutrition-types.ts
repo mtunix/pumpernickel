@@ -37,6 +37,14 @@ export type WeightInfo = {
   weighIn: number | null // the weigh-in on the asked date
   changeKg: number | null // vs the 7-day average a week earlier
   changePct: number | null
+  water?: WaterInfo | null // null until creatine (a supplement holding water) has been logged; missing in answers saved before it existed
+}
+
+/** server/weight.ts: the creatine water in the 7-day average. */
+export type WaterInfo = {
+  kg: number // estimated water in the window
+  withoutKg: number // the 7-day average without it
+  changeKg: number | null // per week, without the water
 }
 
 /** server/goal.ts: the goal weight and when it is reached at the weight trend and at the profile's pace. */
@@ -47,9 +55,14 @@ export type GoalForecast = {
   reached: boolean
   trend: { kgPerWeek: number; date: string | null } | null // null with fewer than 14 days of 7-day averages in 28
   plan: { kgPerWeek: number; date: string | null } // date null: the pace doesn't lead there (or too far away)
+  waterToComeKg?: number // creatine water the scale will still gain (+) or lose (−); the dates allow for it
 }
 
-export type Weights = { weighIns: { date: string; kg: number }[]; averages: { date: string; kg: number }[] }
+export type Weights = {
+  weighIns: { date: string; kg: number }[]
+  averages: { date: string; kg: number }[]
+  withoutWater?: { date: string; kg: number }[] // the averages without creatine water, when it held some in the range
+}
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string; curated: boolean }
 

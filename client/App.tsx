@@ -11,6 +11,7 @@ import { MealNamesCard } from './MealNamesCard.tsx'
 import { MorePage, type MorePageName, morePageTitles } from './MorePage.tsx'
 import { PlanPage } from './PlanPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
+import { SupplementsPage } from './SupplementsPage.tsx'
 import { RemindersCard } from './RemindersCard.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
@@ -59,6 +60,7 @@ export function App() {
           <TodayOverview
             today={localToday()}
             onOpenProfile={() => open('more', 'profile')}
+            onOpenSupplements={() => open('more', 'supplements')}
             onOpenTraining={() => open('training')}
           />
         )}
@@ -75,6 +77,7 @@ export function App() {
             <RemindersCard />
           </div>
         )}
+        {tab === 'more' && morePage === 'supplements' && <SupplementsPage />}
         {tab === 'more' && morePage === 'data' && <DataPage />}
       </main>
       <nav

@@ -165,3 +165,39 @@ test('the goal lines give the year of a later arrival and say when a pace leads 
     'Goal 79.0 kg reached.',
   )
 })
+
+test('supplements are ticked with the usual dose or another amount; creatine shows its stores and the water', async () => {
+  const api = await seed()
+  await api.post('/api/supplements').send({ name: 'Creatine', dose: 5, unit: 'g', waterKg: 1 })
+  await api.post('/api/supplements').send({ name: 'Vitamin D3', dose: 1000, unit: 'IU' })
+  await api.post('/api/supplements/1/period').send({ from: '2026-10-13', to: '2026-11-09' }) // 4 weeks before
+  renderToday()
+
+  const creatine = await screen.findByRole('button', { name: /^Creatine/, pressed: false })
+  expect(screen.getByText('0 of 2 taken')).toBeInTheDocument()
+  // 28 days of 5 g: full (97 %), as the day began, until today's dose is ticked.
+  expect(screen.getByLabelText('Creatine stores')).toHaveTextContent('Stores full · ≈ 1.0 kg water (of up to 1 kg)')
+  await userEvent.click(creatine)
+  expect(await screen.findByText('1 of 2 taken')).toBeInTheDocument()
+  expect((await api.get('/api/supplements/day/2026-11-10')).body.items[0].amount).toBe(5)
+  await userEvent.click(screen.getByRole('button', { name: /^Creatine/, pressed: true }))
+  expect(await screen.findByText('0 of 2 taken')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /^Creatine/, pressed: false }))
+  expect(await screen.findByText('1 of 2 taken')).toBeInTheDocument()
+  // The weight card: 80 kg on the scale, of which the creatine water filled up during the week.
+  expect(screen.getByLabelText('Creatine water')).toHaveTextContent('Incl. ≈ 1.0 kg creatine water · without it 79.0 kg, ±0.0 kg per week')
+
+  await userEvent.click(screen.getByRole('button', { name: 'Other amount of Vitamin D3' }))
+  const field = screen.getByRole('textbox', { name: 'Amount of Vitamin D3 (IU)' })
+  await userEvent.clear(field)
+  await userEvent.type(field, '2000')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText('2,000 IU (usually 1,000 IU)')).toBeInTheDocument()
+  expect((await api.get('/api/supplements/day/2026-11-10')).body.items[1].amount).toBe(2000)
+
+  await userEvent.click(screen.getByRole('button', { name: /^Creatine/, pressed: true }))
+  expect(await screen.findByText('1 of 2 taken')).toBeInTheDocument()
+  expect((await api.get('/api/supplements/day/2026-11-10')).body.items[0].amount).toBeNull()
+  // A fortnight after the last dose the stores are running down.
+  expect((await api.get('/api/supplements/day/2026-11-23')).body.creatine[0]).toMatchObject({ taking: false, saturationPct: 33 })
+})

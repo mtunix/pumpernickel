@@ -11,6 +11,7 @@ export type GoalForecast = {
   reached: boolean // cut: at or below the goal; gain: at or above it
   trend: { kgPerWeek: number; date: string | null } | null // null with too few weigh-ins
   plan: { kgPerWeek: number; date: string | null } // the pace set in the profile
+  waterToComeKg: number // creatine water still to come (+, filling up) or to go (−, stopped); the dates allow for it
 }
 
 /** Forecasts further away than this are not given (null date). */
@@ -37,13 +38,19 @@ function planned(profile: Profile, kg: number, goalKg: number, date: string) {
   return { kgPerWeek: round2(kgPerWeek), date: ok ? addDays(date, Math.round(weeks * 7)) : null }
 }
 
-/** The forecast on date from the profile in force, the current weight and its trend; null without a goal weight. */
-export function goalForecast(profile: Profile, kg: number, trendKgPerWeek: number | null, date: string): GoalForecast | null {
+/**
+ * The forecast on date from the profile in force, the current weight and its trend; null without a goal weight.
+ * The trend is the one without creatine water (weight.ts). waterToComeKg is the creatine water the scale will still
+ * gain (stores filling up) or lose (stopped): the arrival dates start from the weight once that has settled, so a
+ * loading phase doesn't push the goal out of reach and stopping doesn't bring it closer than it is.
+ */
+export function goalForecast(profile: Profile, kg: number, trendKgPerWeek: number | null, date: string, waterToComeKg = 0): GoalForecast | null {
   if (profile.goalWeightKg === null) return null
   const goalKg = profile.goalWeightKg
   const toGoKg = goalKg - kg
   const reached = profile.goal === 'cut' ? toGoKg >= 0 : profile.goal === 'gain' ? toGoKg <= 0 : false
-  const plan = planned(profile, kg, goalKg, date)
+  const settledKg = kg + waterToComeKg
+  const plan = planned(profile, settledKg, goalKg, date)
   return {
     goalKg,
     currentKg: round2(kg),
@@ -52,7 +59,8 @@ export function goalForecast(profile: Profile, kg: number, trendKgPerWeek: numbe
     trend:
       trendKgPerWeek === null
         ? null
-        : { kgPerWeek: round2(trendKgPerWeek), date: reached ? null : arrival(date, toGoKg, trendKgPerWeek) },
+        : { kgPerWeek: round2(trendKgPerWeek), date: reached ? null : arrival(date, goalKg - settledKg, trendKgPerWeek) },
     plan: reached ? { ...plan, date: null } : plan,
+    waterToComeKg: round2(waterToComeKg),
   }
 }

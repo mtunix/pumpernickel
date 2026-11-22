@@ -191,6 +191,18 @@ test('weigh-ins and waist in their date range', () => {
   ])
 })
 
+test('supplement ticks on their day', () => {
+  const item = (id: number, amount: number | null) => ({ id, name: `S${id}`, dose: 5, unit: 'g', waterKg: null, archived: false, position: id, amount })
+  const supplements = { date: '2026-11-10', items: [item(1, null), item(2, 3), item(3, null)], creatine: [] }
+  const writes: PendingWrite[] = [
+    { method: 'PUT', url: '/api/supplements/1/intake/2026-11-10', body: {} }, // the usual dose
+    { method: 'DELETE', url: '/api/supplements/2/intake/2026-11-10' },
+    { method: 'PUT', url: '/api/supplements/3/intake/2026-11-10', body: { amount: 20 } },
+    { method: 'PUT', url: '/api/supplements/3/intake/2026-11-09', body: { amount: 1 } }, // another day
+  ]
+  expect((applyPending('/api/supplements/day/2026-11-10', supplements, writes, context()) as typeof supplements).items.map((i: { amount: number | null }) => i.amount)).toEqual([5, null, 20])
+})
+
 test('other answers and an empty queue pass through unchanged', () => {
   const data = { a: 1 }
   expect(applyPending('/api/plan', data, [{ method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 80 } }], context())).toBe(data)

@@ -167,13 +167,17 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
     res.json(saved)
   })
 
-  // Weigh-ins from..to and the 7-day average on each of those dates that has weigh-ins in its window.
+  // Weigh-ins from..to and the 7-day average on each of those dates that has weigh-ins in its window; with creatine
+  // logged and holding water somewhere in the range, also those averages without the water (withoutWater).
   app.get('/api/weights', (req, res) => {
     const { from, to } = req.query
     if (!isDate(from) || !isDate(to) || from > to || from < addDays(to, -3700))
       return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD, at most 10 years).' })
     const log = weightLog(db)
-    res.json({ weighIns: log.weighIns(from, to), averages: log.averages(from, to) })
+    const averages = log.averages(from, to)
+    const withoutWater = log.water.tracked ? log.averagesWithoutWater(from, to) : []
+    const holdsWater = withoutWater.some((row, i) => averages[i].kg - row.kg >= 0.05)
+    res.json({ weighIns: log.weighIns(from, to), averages, ...(holdsWater && { withoutWater }) })
   })
 
   app.put('/api/weights/:date', (req, res) => {

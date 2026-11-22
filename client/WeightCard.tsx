@@ -25,10 +25,27 @@ function forecast(pace: { kgPerWeek: number; date: string | null }, from: string
 /** The goal weight's distance and when it is reached at the trend and at the planned pace, as of date. */
 export function goalLines(goal: GoalForecast, date: string) {
   if (goal.reached) return [`Goal ${kg1(goal.goalKg)} kg reached.`, 'Switch the goal to maintain in your profile when you want to stay there.']
+  const water = goal.waterToComeKg ?? 0
   return [
     `Goal ${kg1(goal.goalKg)} kg: ${kg1(Math.abs(goal.toGoKg))} kg to go.`,
     `Trend: ${goal.trend ? forecast(goal.trend, date) : 'needs 14 days of weigh-ins'}. Plan: ${forecast(goal.plan, date)}.`,
+    ...(Math.abs(water) >= 0.1
+      ? [`The dates allow for ${kg1(Math.abs(water))} kg creatine water still ${water > 0 ? 'to come' : 'to go'}.`]
+      : []),
   ]
+}
+
+/** "Creatine water ≈ 0.9 kg · without it 79.3 kg, −0.4 kg per week", or nothing while there is none to speak of. */
+function WaterLine({ weight }: { weight: WeightInfo }) {
+  const water = weight.water
+  if (!water || (water.kg < 0.05 && (water.changeKg === null || Math.abs(water.changeKg - (weight.changeKg ?? 0)) < 0.05))) return null
+  return (
+    <span aria-label="Creatine water" className="w-full text-sm text-muted-foreground">
+      Incl. ≈ {kg1(water.kg)} kg creatine water · without it{' '}
+      <span className="font-medium text-foreground tabular-nums">{kg1(water.withoutKg)} kg</span>
+      {water.changeKg !== null && `, ${signed(Math.round(water.changeKg * 10) / 10, 1)} kg per week`}
+    </span>
+  )
 }
 
 /** Current (7-day) weight with the week's change, and the weigh-in of the shown date. */
@@ -60,6 +77,7 @@ export function WeightCard(props: {
                 {signed(weight.changeKg, 1)} kg ({signed(weight.changePct, 1)} %) per week
               </span>
             )}
+            <WaterLine weight={weight} />
             {props.goal && (
               <p aria-label="Goal weight" className="w-full text-sm">
                 {goalLines(props.goal, props.date).map((line, i) => (

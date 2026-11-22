@@ -113,7 +113,7 @@ export function energyDays(db: DatabaseSync, from: string, to: string): EnergyDa
         saturatedFatMaxG: round(limits.saturatedFatMaxG),
       },
       pace: { kgPerWeek: round2(kgPerWeek), pctPerWeek: round2((kgPerWeek * 100) / kg) },
-      goalWeight: goalForecast(profile, kg, weights.trendKgPerWeek(date), date),
+      goalWeight: goalForecast(profile, kg, weights.trendKgPerWeek(date), date, weight.water ? weights.water.settlesAt(date) - weight.water.kg : 0),
     }
   })
 }
