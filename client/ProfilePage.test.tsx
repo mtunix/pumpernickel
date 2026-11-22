@@ -76,7 +76,7 @@ test('says why a profile is refused', async () => {
   await userEvent.type(screen.getByRole('textbox', { name: 'Height (cm)' }), '18') // too short
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
-  expect(await screen.findByRole('alert')).toHaveTextContent(/CHECK constraint/)
+  expect(await screen.findByRole('alert')).toHaveTextContent('The height must be between 100 and 250 cm.')
 })
 
 test('an accepted adaptive base can be entered', async () => {

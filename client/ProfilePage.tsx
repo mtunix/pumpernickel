@@ -104,12 +104,6 @@ export function ProfilePage({ today }: { today: string }) {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
-      {error && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
 
       <Card>
         <CardHeader>
@@ -263,6 +257,13 @@ export function ProfilePage({ today }: { today: string }) {
           </Field>
           {saved && (
             <p className="text-sm text-muted-foreground">Current settings apply from {formatShortDay(saved.validFrom)}.</p>
+          )}
+          {/* Next to Save: on a phone the top of this long form is out of sight when saving. */}
+          {error && (
+            <Alert variant="destructive">
+              <CircleAlert />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           )}
           {message && (
             <p role="status" className="flex items-center gap-1.5 text-sm text-primary">

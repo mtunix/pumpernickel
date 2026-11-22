@@ -86,6 +86,15 @@ export type Profile = {
   goalWeightKg: number | null // optional; only for the forecast, the targets don't use it
 }
 
+/** The CHECKs of the profile table a form can break, in words (the table still checks them). */
+const ranges = [
+  { field: 'heightCm', min: 100, max: 250, error: 'The height must be between 100 and 250 cm.' },
+  { field: 'pal', min: 1, max: 2.5, error: 'The activity level (PAL) must be between 1 and 2.5.' },
+  { field: 'ratePct', min: 0, max: 2, error: 'The pace must be between 0 and 2 % body weight per week.' },
+  { field: 'fixedKcal', min: 0, max: 1500, error: 'The deficit or surplus must be between 0 and 1,500 kcal a day.' },
+  { field: 'activityShare', min: 0, max: 1, error: 'The activity kcal added must be between 0 and 100 %.' },
+] as const
+
 const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 const fields = Object.keys({ validFrom: 0, sex: 0, birthDate: 0, heightCm: 0, ...profileDefaults })
 const numberFields = fields.filter((field) => typeof profileDefaults[field as keyof typeof profileDefaults] === 'number')
@@ -119,6 +128,10 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
   if (invalid) return { error: `${invalid} must be a number.` }
   if (!isDate(profile.validFrom) || !isDate(profile.birthDate))
     return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
+  const outside = ranges.find(({ field, min, max }) => !((profile[field] as number) >= min && (profile[field] as number) <= max))
+  if (outside) return { error: outside.error }
+  if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01)
+    return { error: 'Protein, carbs and fat must add up to 100 %.' }
   if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
     return { error: 'adaptiveBaseKcal must be a number or null.' }
   const meanActivity = profile.adaptiveActivityKcal

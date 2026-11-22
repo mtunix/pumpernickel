@@ -47,6 +47,15 @@ describe('profile', () => {
     expect((await request(app).get('/api/profile/defaults')).body).toMatchObject({ pal: 1.4, proteinPerKg: 2 })
   })
 
+  test('says in words which setting is out of range', async () => {
+    const app = createApp(openDatabase(':memory:'))
+    const put = (settings: object) => request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ...settings }).expect(400)
+    expect((await put({ goalMode: 'kcal', fixedKcal: 1600 })).body.error).toBe('The deficit or surplus must be between 0 and 1,500 kcal a day.')
+    expect((await put({ ratePct: 2.5 })).body.error).toBe('The pace must be between 0 and 2 % body weight per week.')
+    expect((await put({ macroMode: 'ratio', proteinPct: 40, carbsPct: 40, fatPct: 30 })).body.error).toBe('Protein, carbs and fat must add up to 100 %.')
+    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, goalMode: 'kcal', fixedKcal: 1500 }).expect(200)
+  })
+
   test('keeps a version per start date, so a past day keeps its settings', async () => {
     const app = newApp()
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ratePct: 0.5 })
