@@ -3,6 +3,8 @@
 // that does to the weight numbers.
 // GET/POST /api/supplements, PUT/DELETE /api/supplements/:id, GET /api/supplements/day/:date,
 // PUT/DELETE /api/supplements/:id/intake/:date, POST /api/supplements/:id/period, GET /api/supplements/:id/intake.
+// A dose can be taken in steps (2 capsules, one at a time: step 1): a day is complete once the amount reaches the
+// dose, partial below it. A supplement can have a reminder time (sent by reminders.ts when the dose isn't complete).
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { waterLog } from './creatine.ts'
@@ -26,9 +28,17 @@ export const supplementSchema = `
     amount REAL NOT NULL CHECK (amount > 0),
     PRIMARY KEY (supplement_id, date)
   );
+  -- Supplement reminders sent, so each goes out at most once a day.
+  CREATE TABLE IF NOT EXISTS supplement_reminders_sent (
+    date TEXT NOT NULL, -- YYYY-MM-DD, local
+    supplement_id INTEGER NOT NULL REFERENCES supplements ON DELETE CASCADE,
+    sent_at TEXT NOT NULL,
+    PRIMARY KEY (date, supplement_id)
+  );
 `
+// Plus step and remind_at (addedColumns in db.ts).
 
-export const supplementTables = ['supplements', 'supplement_intake']
+export const supplementTables = ['supplements', 'supplement_intake', 'supplement_reminders_sent']
 
 export const supplementUnits = ['g', 'mg', 'µg', 'IU', 'ml', 'capsule', 'tablet', 'drop', 'scoop']
 
@@ -41,11 +51,14 @@ export type Supplement = {
   dose: number
   unit: string
   waterKg: number | null
+  step: number | null // amount one tap adds; null = the whole dose
+  remindAt: string | null // "HH:MM"
   archived: boolean
   position: number
 }
 
-const columns = 'id, name, dose, unit, water_kg AS waterKg, archived, position'
+const columns = 'id, name, dose, unit, water_kg AS waterKg, step, remind_at AS remindAt, archived, position'
+const isTime = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 const toSupplement = (row: Record<string, unknown>): Supplement => ({ ...(row as Supplement), archived: row.archived === 1 })
 
 class InputError extends Error {}
@@ -57,6 +70,8 @@ function checkSupplement(body: Record<string, unknown>, old?: Supplement) {
   const unit = body.unit === undefined ? old?.unit : body.unit
   const waterKg = body.waterKg === undefined ? (old?.waterKg ?? null) : body.waterKg
   const archived = body.archived === undefined ? (old?.archived ?? false) : body.archived
+  const step = body.step === undefined ? (old?.step ?? null) : body.step === '' ? null : body.step
+  const remindAt = body.remindAt === undefined ? (old?.remindAt ?? null) : body.remindAt === '' ? null : body.remindAt
   if (!name) throw new InputError('Enter a name.')
   if (name.length > 60) throw new InputError('Keep the name under 60 characters.')
   if (typeof dose !== 'number' || !(dose > 0 && dose <= 100_000)) throw new InputError('Enter the usual dose as a number above 0.')
@@ -65,7 +80,10 @@ function checkSupplement(body: Record<string, unknown>, old?: Supplement) {
     throw new InputError('The water held must be between 0 and 3 kg.')
   if (waterKg !== null && unit !== 'g') throw new InputError('Creatine is counted in grams: set the unit to g.')
   if (typeof archived !== 'boolean') throw new InputError('archived must be true or false.')
-  return { name, dose, unit, waterKg, archived }
+  if (step !== null && (typeof step !== 'number' || !(step > 0))) throw new InputError('Enter the amount per tap as a number above 0, or leave it empty.')
+  if (step !== null && step > dose) throw new InputError('The amount per tap can be at most the dose.')
+  if (remindAt !== null && !isTime(remindAt)) throw new InputError('The reminder time is HH:MM, e.g. 20:00.')
+  return { name, dose, unit, waterKg, archived, step: step === dose ? null : (step as number | null), remindAt: remindAt as string | null }
 }
 
 function checkAmount(amount: unknown) {
@@ -93,12 +111,13 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
       .prepare(
         `SELECT ${columns},
                 (SELECT count(*) FROM supplement_intake i WHERE i.supplement_id = s.id AND i.date BETWEEN ? AND ?) AS days28,
+                (SELECT count(*) FROM supplement_intake i WHERE i.supplement_id = s.id AND i.date BETWEEN ? AND ? AND i.amount >= s.dose) AS full28,
                 (SELECT max(date) FROM supplement_intake i WHERE i.supplement_id = s.id AND i.date <= ?) AS lastTaken,
                 (SELECT count(*) FROM supplement_intake i WHERE i.supplement_id = s.id) AS logged
            FROM supplements s WHERE archived = ? ORDER BY position, id`,
       )
-      .all(addDays(date, -27), date, date, req.query.archived === '1' ? 1 : 0)
-    res.json(rows.map((row) => ({ ...toSupplement(row), days28: row.days28, lastTaken: row.lastTaken, logged: row.logged })))
+      .all(addDays(date, -27), date, addDays(date, -27), date, date, req.query.archived === '1' ? 1 : 0)
+    res.json(rows.map((row) => ({ ...toSupplement(row), days28: row.days28, full28: row.full28, lastTaken: row.lastTaken, logged: row.logged })))
   })
 
   app.post('/api/supplements', (req, res) => {
@@ -106,8 +125,8 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
       const s = checkSupplement(req.body ?? {})
       const position = Number(db.prepare('SELECT coalesce(max(position), 0) + 1 AS next FROM supplements').get()!.next)
       const { lastInsertRowid } = db
-        .prepare('INSERT INTO supplements (name, dose, unit, water_kg, archived, position) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(s.name, s.dose, s.unit, s.waterKg, s.archived ? 1 : 0, position)
+        .prepare('INSERT INTO supplements (name, dose, unit, water_kg, step, remind_at, archived, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(s.name, s.dose, s.unit, s.waterKg, s.step, s.remindAt, s.archived ? 1 : 0, position)
       res.status(201).json(byId(lastInsertRowid))
     } catch (error) {
       fail(res, error)
@@ -120,11 +139,13 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
     if (!old) return res.status(404).json({ error: 'No such supplement.' })
     try {
       const s = checkSupplement(req.body ?? {}, old)
-      db.prepare('UPDATE supplements SET name = ?, dose = ?, unit = ?, water_kg = ?, archived = ? WHERE id = ?').run(
+      db.prepare('UPDATE supplements SET name = ?, dose = ?, unit = ?, water_kg = ?, step = ?, remind_at = ?, archived = ? WHERE id = ?').run(
         s.name,
         s.dose,
         s.unit,
         s.waterKg,
+        s.step,
+        s.remindAt,
         s.archived ? 1 : 0,
         old.id,
       )
@@ -238,4 +259,37 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
             }))
     res.json({ supplement, from, to, days, water })
   })
+}
+
+/** Per supplement taken in from..to (active ones, and archived ones taken then): days complete and days partial. */
+export function supplementAdherence(db: DatabaseSync, from: string, to: string) {
+  return db
+    .prepare(
+      `SELECT s.id, s.name, s.dose, s.unit,
+              count(i.date) FILTER (WHERE i.amount >= s.dose) AS full,
+              count(i.date) FILTER (WHERE i.amount < s.dose) AS partial
+         FROM supplements s LEFT JOIN supplement_intake i ON i.supplement_id = s.id AND i.date BETWEEN ? AND ?
+        GROUP BY s.id HAVING s.archived = 0 OR count(i.date) > 0 ORDER BY s.position, s.id`,
+    )
+    .all(from, to) as { id: number; name: string; dose: number; unit: string; full: number; partial: number }[]
+}
+
+export type DueSupplement = { id: number; name: string; dose: number; unit: string; amount: number }
+
+/** Active supplements whose reminder time has come on date (time "HH:MM") without a complete dose, not reminded yet. */
+export function dueSupplementReminders(db: DatabaseSync, date: string, time: string): DueSupplement[] {
+  return db
+    .prepare(
+      `SELECT s.id, s.name, s.dose, s.unit, coalesce(i.amount, 0) AS amount FROM supplements s
+         LEFT JOIN supplement_intake i ON i.supplement_id = s.id AND i.date = ?
+        WHERE s.archived = 0 AND s.remind_at IS NOT NULL AND s.remind_at <= ? AND coalesce(i.amount, 0) < s.dose
+          AND NOT EXISTS (SELECT 1 FROM supplement_reminders_sent r WHERE r.date = ? AND r.supplement_id = s.id)
+        ORDER BY s.position, s.id`,
+    )
+    .all(date, time, date) as DueSupplement[]
+}
+
+export function markSupplementRemindersSent(db: DatabaseSync, date: string, ids: number[], at: string) {
+  const insert = db.prepare('INSERT OR IGNORE INTO supplement_reminders_sent (date, supplement_id, sent_at) VALUES (?, ?, ?)')
+  inTransaction(db, () => ids.forEach((id) => insert.run(date, id, at)))
 }

@@ -10,16 +10,18 @@ import { detailsLabel, weeklyZone } from './sets.ts'
 import type { Exercise, History, Session } from './types.ts'
 import { WaistHistory } from './WaistHistory.tsx'
 import { WeightHistory } from './WeightHistory.tsx'
+import { NotLoaded } from './NotLoaded.tsx'
 
 const weekCount = 8
 
 export function HistoryPage({ today }: { today: string }) {
   const [history, setHistory] = useState<History>()
   const [exercises, setExercises] = useState<Exercise[]>([])
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    api.get<History>(`/api/history/${today}?weeks=${weekCount}`).then(setHistory)
-    api.get<Exercise[]>('/api/exercises').then(setExercises)
+    api.get<History>(`/api/history/${today}?weeks=${weekCount}`).then(setHistory, () => setFailed(true))
+    api.get<Exercise[]>('/api/exercises').then(setExercises, () => {})
   }, [today])
 
   return (
@@ -28,6 +30,7 @@ export function HistoryPage({ today }: { today: string }) {
       <WeightHistory today={today} />
       <WaistHistory today={today} />
       <h2 className="mt-2 font-heading text-lg font-semibold">Training</h2>
+      {failed && !history && <NotLoaded what="The training history" />}
       {history && <GroupWeeks history={history} />}
       {history && <TrainingDays history={history} today={today} />}
       <ExerciseProgress exercises={exercises} />

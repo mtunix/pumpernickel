@@ -121,6 +121,19 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
           <dd>
             {week.loggedDays} of {week.days} days logged, {week.completeDays} marked complete
           </dd>
+          {checkIn.supplements && checkIn.supplements.length > 0 && (
+            <>
+              <dt className="text-muted-foreground">Supplements</dt>
+              <dd aria-label="Supplements last week">
+                {checkIn.supplements.map((s) => (
+                  <span key={s.id} className="block">
+                    {s.name} <span className="font-medium tabular-nums">{s.full}/7</span>
+                    {s.partial > 0 && <span className="text-muted-foreground"> + {s.partial} partial</span>}
+                  </span>
+                ))}
+              </dd>
+            </>
+          )}
         </dl>
         {adaptive.differs ? (
           <div className="flex flex-col gap-2 border-t pt-3">

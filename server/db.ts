@@ -31,6 +31,8 @@ const addedColumns = [
   ['profile', 'adaptive_activity_kcal', 'REAL CHECK (adaptive_activity_kcal >= 0)'],
   ['diary_entries', 'combo_id', 'INTEGER REFERENCES combos ON DELETE SET NULL'], // logged as part of this combo
   ['waist', 'neck_cm', 'REAL CHECK (neck_cm BETWEEN 20 AND 80)'], // optional, for the Navy body fat estimate
+  ['supplements', 'step', 'REAL CHECK (step > 0)'], // amount one tap on Today adds; NULL = the whole dose
+  ['supplements', 'remind_at', 'TEXT'], // local "HH:MM": a reminder when the dose isn't complete by then; NULL = none
 ]
 
 /** Once, when exercises.track is added: exercises keep asking for what was already noted for their sets. */

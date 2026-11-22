@@ -387,10 +387,14 @@ function energyWithPending(energy: Energy, date: string, writes: readonly Pendin
   const eatenBefore = energy.eaten.kcal
   const raw = context.seen(`/api/days/${date}/diary`) as DiaryDay | undefined
   if (raw) {
+    // With waiting diary writes, eaten is the day's entries summed and rounded once, as the server does (adding the
+    // change of the rounded totals to the rounded eaten rounded twice and could be 1 kcal off).
     const after = diaryWithPending(structuredClone(raw), date, writes, context)
-    const eaten = { ...energy.eaten }
-    for (const key of Object.keys(eaten) as (keyof typeof eaten)[]) eaten[key] += (after.totals[key] ?? 0) - (raw.totals[key] ?? 0)
-    energy.eaten = roundEaten(eaten)
+    if (JSON.stringify(allEntries(after)) !== JSON.stringify(allEntries(raw))) {
+      const sums = { ...energy.eaten }
+      for (const key of Object.keys(sums) as (keyof typeof sums)[]) sums[key] = allEntries(after).reduce((sum, e) => sum + (e.nutrients[key] ?? 0), 0)
+      energy.eaten = roundEaten(sums)
+    }
   }
 
   const activityChange = kcalOf(energy.activities) - activitiesBefore

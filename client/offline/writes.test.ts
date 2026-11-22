@@ -127,6 +127,15 @@ describe('energy', () => {
     expect(result.week.days[0]).toEqual({ date: '2026-11-10', target: 2120, eaten: 300 })
   })
 
+  test('eaten is rounded once, as on the server: 100.4 + 0.4 kcal is 101, not 100 + 0.4', () => {
+    const raw = day([entry(1, 'breakfast', 100.4)])
+    raw.totals = { ...none, kcal: 100.4, protein: 10 }
+    const served = { ...energy(), eaten: { ...none, kcal: 100, protein: 10 } }
+    const writes: PendingWrite[] = [{ method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 0.4) }]
+    const result = applyPending('/api/energy/2026-11-10', served, writes, context({}, { [diaryUrl]: raw })) as Extract<Energy, { ready: true }>
+    expect(result.eaten.kcal).toBe(101)
+  })
+
   test('without the diary loaded, eaten stays as the server says', () => {
     const writes: PendingWrite[] = [{ method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 300) }]
     expect((applyPending('/api/energy/2026-11-10', energy(), writes, context()) as Extract<Energy, { ready: true }>).eaten.kcal).toBe(400)

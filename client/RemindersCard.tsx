@@ -53,7 +53,7 @@ export function RemindersCard() {
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">Reminders</h2>
         <CardDescription>
-          Push messages via ntfy (subscribe to the topic in the ntfy app): no weigh-in by a time, nothing logged by a time. At most one of each a day.
+          Push messages via ntfy (subscribe to the topic in the ntfy app): no weigh-in by a time, nothing logged by a time, and supplements not complete by their time (set per supplement under More → Supplements). At most one of each a day.
         </CardDescription>
       </CardHeader>
       <CardContent>

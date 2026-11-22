@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { addDays, formatDay, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { useDayData } from './day-data.ts'
+import { NotLoaded } from './NotLoaded.tsx'
+import { weekOf } from '../server/dates.ts'
 import { detailsWithin, isDone as setsAreDone, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
 import { detailsLabel, fieldText, parseAmount, parseKg, setsLabel, suggestedSet, weeklyZone } from './sets.ts'
 import type { Day, DayEntry, Exercise, SetDetail, Track, Week } from './types.ts'
@@ -43,7 +45,8 @@ export function TodayPage({ today }: { today: string }) {
       return queue.current
     },
   })
-  const week = useDayData<Week>(`/api/weeks/${date}?from=${today}`)
+  // Asked for by its Monday: another day of the same week keeps the week shown instead of loading it again.
+  const week = useDayData<Week>(`/api/weeks/${weekOf(date).start}?from=${today}`)
   const shownDay = day.data
 
   useEffect(() => {
@@ -162,6 +165,7 @@ export function TodayPage({ today }: { today: string }) {
         </Button>
       </div>
 
+      {day.failed && <NotLoaded what="This day's training" onRetry={day.reload} />}
       {shownDay?.entries.length === 0 && (
         <Card>
           <CardContent className="py-6 text-center text-muted-foreground">Nothing planned.</CardContent>

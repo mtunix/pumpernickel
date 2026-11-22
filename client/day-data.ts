@@ -6,6 +6,8 @@ import { useOnSynced } from './offline/status.ts'
 export type DayData<T> = {
   /** The answer for the url asked for now. Undefined while it loads: never another date's answer. */
   data: T | undefined
+  /** The read failed and there is nothing to show (offline, never loaded on this phone): show NotLoaded. */
+  failed: boolean
   /** Why the last change sent with save was refused; empty once one goes through. */
   error: string
   /** Sends a change, then loads again. Resolves to whether it went through; a refused one sets error. */
@@ -27,6 +29,7 @@ export type DayData<T> = {
 export function useDayData<T>(url: string, options: { after?: () => Promise<unknown> } = {}): DayData<T> {
   const [loaded, setLoaded] = useState<{ url: string; data: T }>()
   const [error, setError] = useState('')
+  const [failedUrl, setFailedUrl] = useState<string>()
   const current = useRef({ url, after: options.after, request: 0 })
   current.current.url = url
   current.current.after = options.after
@@ -37,8 +40,12 @@ export function useDayData<T>(url: string, options: { after?: () => Promise<unkn
     Promise.resolve(after?.())
       .then(() => api.get<T>(url))
       .then(
-        (data) => request === current.current.request && setLoaded({ url, data }),
-        () => {},
+        (data) => {
+          if (request !== current.current.request) return
+          setLoaded({ url, data })
+          setFailedUrl(undefined)
+        },
+        () => request === current.current.request && setFailedUrl(url),
       )
   }
 
@@ -62,5 +69,6 @@ export function useDayData<T>(url: string, options: { after?: () => Promise<unkn
     setLoaded((loaded) => (loaded?.url === current.current.url ? { url: loaded.url, data: change(loaded.data) } : loaded))
   }
 
-  return { data: loaded?.url === url ? loaded.data : undefined, error, save, reload, update }
+  const data = loaded?.url === url ? loaded.data : undefined
+  return { data, failed: data === undefined && failedUrl === url, error, save, reload, update }
 }

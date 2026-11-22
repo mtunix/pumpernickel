@@ -18,6 +18,7 @@ import {
   type WeekSummary,
 } from './history-types.ts'
 import { DailyKcalChart, dayState, TdeeChart } from './NutritionCharts.tsx'
+import { NotLoaded } from './NotLoaded.tsx'
 
 const mondayOf = (date: string) => addDays(date, 1 - (new Date(`${date}T00:00:00Z`).getUTCDay() || 7))
 
@@ -25,11 +26,13 @@ const mondayOf = (date: string) => addDays(date, 1 - (new Date(`${date}T00:00:00
 export function NutritionHistory({ today }: { today: string }) {
   const [weeks, setWeeks] = useState('4')
   const [history, setHistory] = useState<History>()
+  const [failed, setFailed] = useState(false)
   const from = addDays(mondayOf(today), -(Number(weeks) - 1) * 7)
   const loading = history?.from !== from
 
   useEffect(() => {
-    api.get<History>(`/api/nutrition-history?from=${from}&to=${today}`).then(setHistory)
+    setFailed(false)
+    api.get<History>(`/api/nutrition-history?from=${from}&to=${today}`).then(setHistory, () => setFailed(true))
   }, [from, today])
 
   return (
@@ -43,6 +46,7 @@ export function NutritionHistory({ today }: { today: string }) {
           </TabsList>
         </Tabs>
       </div>
+      {failed && !history && <NotLoaded what="The nutrition history" />}
       {history && (
         <div className={cn('flex flex-col gap-4 transition-opacity', loading && 'opacity-60')}>
           <Card>

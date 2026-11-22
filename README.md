@@ -71,6 +71,9 @@ Profile & targets with the meal names and reminders, Supplements, Data). The app
     (weeks = ln(goal ÷ current) ÷ ln(1 − rate)); a fixed kcal deficit loses the same kg each week.
   - No date when the pace leads away from the goal or would take over 5 years; "reached" once a cut is at or below
     the goal (a gain at or above it). `server/goal.ts`, part of the day energy, sent as `goalWeight` in `/api/energy/:date` and `/api/check-in/:date`.
+- **Weight card folds** once the date has a weigh-in and the waist was measured in the 7 days up to it: one line
+  "80.2 kg ✓ weighed in 80.5 kg · waist 81 cm" (tap or the chevron opens it; a new date starts folded again). While the
+  waist is still loading it counts as measured (the usual day), so a due waist opens the card once known.
 - **Waist and neck** (optional, about weekly): one measurement per date (`waist`: `cm` 30–250, optional `neck_cm`
   20–80), entered on Today under the weigh-in ("Measure waist", collapsed); the line shows the last waist and its date,
   below it the neck and the body fat by the US Navy method (men: 495 / (1.0324 − 0.19077·log10(waist − neck) +
@@ -138,6 +141,16 @@ Profile & targets with the meal names and reminders, Supplements, Data). The app
   8 weeks as dots, **Log a period** (every day from–to with an amount, or clear those days: for what was taken before the
   app knew; a loading phase is a period of its own), archive (a supplement ever taken is archived instead of deleted; its
   days stay and still count for the water) and delete for good from Archived. Protein powder belongs in the diary (kcal).
+- **Doses in steps** (`supplements.step`, "Per tap"; NULL = the whole dose): one tap on Today adds a step (e.g. 1 of 2
+  capsules) up to the dose, the minus takes one back, the pencil sets any amount. A day is **complete** at the dose (or
+  above), **partial** below it: a ring fills on Today ("1 of 2 capsules · tap for the next", header "2 of 3 complete ·
+  1 partial"), half dots in the 8-week grid, "full on 24, partly on 3 of the last 28 days" (`full28`). Each tap sends the
+  day's new total (PUT), so a queued tap sent twice can't count twice. With every supplement complete the card folds to
+  "✓ All 3 taken" (the chevron opens it).
+- **Reminders** (`supplements.remind_at`, "Remind at"): with Reminders on (Profile & targets → Reminders, ntfy), a push
+  when the dose isn't complete by then, once a day (`supplement_reminders_sent`); those due at the same check share one
+  message ("Omega-3: 1 of 2 capsules so far · Creatine: not taken yet").
+- **Weekly check-in**: per supplement last week's complete days and partial ones ("Omega-3 5/7 + 2 partial").
 - **Creatine** = a supplement with "Holds water" on (`water_kg`, default 1 kg, 0–3; counted in g). Full creatine stores
   hold extra water, which the scale shows but which is neither fat nor muscle. `server/creatine.ts` estimates the stores s
   (0–1) per day from the days ticked: a day with g grams fills 1 − e^(−g/28) of what is missing (20 g/day: 95 % in 5 days;
@@ -389,7 +402,10 @@ The app keeps working without a connection to the Pi (no network, Tailscale down
 - **Reading**: `GET /api/*` goes to the network first and the answer is saved; without a network (or no answer within
   6 s, or a 502/503/504 of the proxy while the app restarts) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
   then shows "Offline — showing saved data". Searches, exports and `/api/foods/*` are not saved. The page gives up on any
-  read after 10 s (e.g. the food search with the Pi down) and uses what it has.
+  read after 10 s (e.g. the food search with the Pi down) and uses what it has. A page or day never loaded on this
+  phone says so (`NotLoaded`, with Try again: Today, Training, the nutrition and training history, the plan) instead of
+  staying empty. The Training week is asked for by its Monday (`/api/weeks/<Monday>`), so moving between days of one
+  week keeps it on screen.
 - **Writing**: the common changes go through a queue (`client/offline/queue.ts`, kept in IndexedDB): logging food
   (food, reference food, quick add, combo), changing and deleting entries, day complete, weigh-ins, waist, sets/skips/
   details/note on Training, manual activities and training minutes. With nothing waiting and a connection they are

@@ -239,3 +239,14 @@ test('entries changed offline (amount, portions, the portion logged with, a quic
   await act(() => discard(getStatus().failed!.seq))
   expect(offline).toEqual((await server.get('/api/days/2026-11-10/diary')).body) // entries, meal and day totals
 })
+
+test('offline: a day never loaded on this phone says so instead of an empty page, and loads on Try again', async () => {
+  const { goOffline, goOnline } = await seed()
+  goOffline()
+  render(<TodayOverview today="2026-12-24" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  expect(await screen.findByText("This day hasn't been loaded on this phone yet")).toBeInTheDocument()
+  goOnline()
+  await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('kcal left today')).toBeInTheDocument()
+  expect(screen.queryByText(/hasn't been loaded/)).not.toBeInTheDocument()
+})

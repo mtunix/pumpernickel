@@ -166,38 +166,78 @@ test('the goal lines give the year of a later arrival and say when a pace leads 
   )
 })
 
-test('supplements are ticked with the usual dose or another amount; creatine shows its stores and the water', async () => {
+test('supplements: a tap adds a step, minus takes one back, the pencil any amount; all complete folds the card', async () => {
   const api = await seed()
   await api.post('/api/supplements').send({ name: 'Creatine', dose: 5, unit: 'g', waterKg: 1 })
   await api.post('/api/supplements').send({ name: 'Vitamin D3', dose: 1000, unit: 'IU' })
+  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1 })
   await api.post('/api/supplements/1/period').send({ from: '2026-10-13', to: '2026-11-09' }) // 4 weeks before
   renderToday()
+  const card = within((await screen.findByRole('heading', { name: 'Supplements' })).closest('[data-slot=card]') as HTMLElement)
+  const amountOf = async (i: number) => (await api.get('/api/supplements/day/2026-11-10')).body.items[i].amount
 
-  const creatine = await screen.findByRole('button', { name: /^Creatine/, pressed: false })
-  expect(screen.getByText('0 of 2 taken')).toBeInTheDocument()
-  // 28 days of 5 g: full (97 %), as the day began, until today's dose is ticked.
-  expect(screen.getByLabelText('Creatine stores')).toHaveTextContent('Stores full · ≈ 1.0 kg water (of up to 1 kg)')
-  await userEvent.click(creatine)
-  expect(await screen.findByText('1 of 2 taken')).toBeInTheDocument()
-  expect((await api.get('/api/supplements/day/2026-11-10')).body.items[0].amount).toBe(5)
-  await userEvent.click(screen.getByRole('button', { name: /^Creatine/, pressed: true }))
-  expect(await screen.findByText('0 of 2 taken')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: /^Creatine/, pressed: false }))
-  expect(await screen.findByText('1 of 2 taken')).toBeInTheDocument()
-  // The weight card: 80 kg on the scale, of which the creatine water filled up during the week.
+  expect(await card.findByText('0 of 3 complete')).toBeInTheDocument()
+  // 28 days of 5 g: full, as the day began, until today's dose is ticked.
+  expect(card.getByLabelText('Creatine stores')).toHaveTextContent('Stores full · ≈ 1.0 kg water (of up to 1 kg)')
+  expect(card.getByText('2 capsules, 1 capsule per tap')).toBeInTheDocument()
+  // The weight card: 80 kg on the scale, of which the creatine water.
   expect(screen.getByLabelText('Creatine water')).toHaveTextContent('Incl. ≈ 1.0 kg creatine water · without it 79.0 kg, ±0.0 kg per week')
 
-  await userEvent.click(screen.getByRole('button', { name: 'Other amount of Vitamin D3' }))
-  const field = screen.getByRole('textbox', { name: 'Amount of Vitamin D3 (IU)' })
+  await userEvent.click(card.getByRole('button', { name: 'Omega-3: not taken' }))
+  expect(await card.findByText('0 of 3 complete · 1 partial')).toBeInTheDocument()
+  expect(card.getByText('1 of 2 capsules · tap for the next')).toBeInTheDocument()
+  expect(card.getByRole('button', { name: 'Omega-3: partly taken' })).toHaveAttribute('aria-pressed', 'mixed')
+  expect(await amountOf(2)).toBe(1)
+  await userEvent.click(card.getByRole('button', { name: 'Omega-3: partly taken' }))
+  expect(await card.findByText('1 of 3 complete')).toBeInTheDocument()
+  await userEvent.click(card.getByRole('button', { name: 'Omega-3: taken' })) // complete: a tap adds nothing
+  expect(await amountOf(2)).toBe(2)
+
+  await userEvent.click(card.getByRole('button', { name: 'Creatine: not taken' }))
+  expect(await card.findByText('2 of 3 complete')).toBeInTheDocument()
+  await userEvent.click(card.getByRole('button', { name: 'Other amount of Vitamin D3' }))
+  const field = card.getByRole('textbox', { name: 'Amount of Vitamin D3 (IU)' })
   await userEvent.clear(field)
   await userEvent.type(field, '2000')
-  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-  expect(await screen.findByText('2,000 IU (usually 1,000 IU)')).toBeInTheDocument()
-  expect((await api.get('/api/supplements/day/2026-11-10')).body.items[1].amount).toBe(2000)
+  await userEvent.click(card.getByRole('button', { name: 'Save' }))
+  // All complete: folded to one line, opens on a tap.
+  expect(await card.findByText('All 3 taken')).toBeInTheDocument()
+  expect(card.queryByRole('button', { name: 'Creatine: taken' })).not.toBeInTheDocument()
+  await userEvent.click(card.getByRole('button', { name: 'Show supplements' }))
+  expect(card.getByText('2,000 IU (usually 1,000 IU)')).toBeInTheDocument()
+  expect(await amountOf(1)).toBe(2000)
 
-  await userEvent.click(screen.getByRole('button', { name: /^Creatine/, pressed: true }))
-  expect(await screen.findByText('1 of 2 taken')).toBeInTheDocument()
-  expect((await api.get('/api/supplements/day/2026-11-10')).body.items[0].amount).toBeNull()
+  await userEvent.click(card.getByRole('button', { name: 'Take back one step of Omega-3' }))
+  expect(await card.findByText('2 of 3 complete · 1 partial')).toBeInTheDocument()
+  expect(await amountOf(2)).toBe(1)
+  await userEvent.click(card.getByRole('button', { name: 'Take back Creatine' }))
+  expect(await card.findByText('1 of 3 complete · 1 partial')).toBeInTheDocument()
+  expect(await amountOf(0)).toBeNull()
   // A fortnight after the last dose the stores are running down.
   expect((await api.get('/api/supplements/day/2026-11-23')).body.creatine[0]).toMatchObject({ taking: false, saturationPct: 34 })
+})
+
+test('weight folds once weighed in and the waist measured in the last 7 days; it opens on a tap', async () => {
+  const api = await seed()
+  await api.put('/api/waist/2026-11-05').send({ cm: 85 })
+  renderToday()
+  // 10 Nov: not weighed in yet: open.
+  expect(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' })).toBeVisible()
+  await userEvent.type(screen.getByRole('textbox', { name: 'Weigh-in (kg)' }), '80')
+  await userEvent.click(screen.getByRole('button', { name: 'Weigh in' }))
+  const summary = await screen.findByRole('button', { name: 'Weight summary' })
+  expect(summary).toHaveTextContent('80.0 kg✓ weighed in 80.0 kg · waist 85 cm, 5 Nov')
+  expect(screen.getByRole('textbox', { name: 'Weigh-in (kg)', hidden: true })).not.toBeVisible()
+  await userEvent.click(summary)
+  expect(screen.getByRole('textbox', { name: 'Weigh-in (kg)' })).toBeVisible()
+  await userEvent.click(screen.getByRole('button', { name: 'Fold weight' }))
+  expect(screen.getByRole('button', { name: 'Weight summary' })).toBeInTheDocument()
+
+  // The waist last measured over a week ago: stays open (the waist is due).
+  await api.delete('/api/waist/2026-11-05')
+  await api.put('/api/waist/2026-11-02').send({ cm: 85 })
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+  expect(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Weight summary' })).not.toBeInTheDocument()
 })

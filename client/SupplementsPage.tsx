@@ -16,6 +16,7 @@ import {
   amountText,
   isCreatineName,
   parseNumber,
+  statusOf,
   supplementUnits,
   type Supplement,
   type SupplementIntake,
@@ -108,7 +109,11 @@ function SupplementCard(props: { item: SupplementListItem; today: string; open: 
             )}
           </span>
           <span className="text-sm text-muted-foreground">
-            {amountText(item.dose, item.unit)} · taken on {item.days28} of the last 28 days
+            {amountText(item.dose, item.unit)}
+            {item.remindAt && ` · reminder ${item.remindAt}`} ·{' '}
+            {item.full28 === undefined || item.full28 === item.days28
+              ? `taken on ${item.days28} of the last 28 days`
+              : `full on ${item.full28}, partly on ${item.days28 - item.full28} of the last 28 days`}
             {item.lastTaken && item.lastTaken !== props.today && `, last ${formatShortDay(item.lastTaken)}`}
           </span>
         </span>
@@ -147,7 +152,9 @@ function SupplementCard(props: { item: SupplementListItem; today: string; open: 
             )}
           </div>
           {!item.archived && item.logged > 0 && (
-            <p className="-mt-3 text-xs text-muted-foreground">Archived supplements leave Today; their days stay (and count for creatine water).</p>
+            <p className="-mt-3 text-xs text-muted-foreground">
+              Archived supplements leave Today; their days stay{item.waterKg !== null && ' (and still count for the creatine water)'}.
+            </p>
           )}
         </CardContent>
       )}
@@ -155,7 +162,7 @@ function SupplementCard(props: { item: SupplementListItem; today: string; open: 
   )
 }
 
-type Fields = { name: string; dose: number; unit: string; waterKg: number | null }
+type Fields = { name: string; dose: number; unit: string; waterKg: number | null; step: number | null; remindAt: string | null }
 
 /** Name, usual dose, unit and (creatine) the water held with full stores. */
 function SupplementForm(props: {
@@ -171,10 +178,15 @@ function SupplementForm(props: {
   const [unit, setUnit] = useState(initial.unit ?? 'g')
   const [holdsWater, setHoldsWater] = useState(initial.waterKg != null)
   const [water, setWater] = useState(String(initial.waterKg ?? 1))
+  const [step, setStep] = useState(initial.step == null ? '' : String(initial.step))
+  const [remindAt, setRemindAt] = useState(initial.remindAt ?? '')
+  const remindersOn = useRemindersOn()
   const [busy, run] = useBusy()
   const doseValue = parseNumber(dose)
   const waterValue = parseNumber(water)
-  const valid = name.trim() !== '' && doseValue > 0 && (!holdsWater || (waterValue >= 0 && waterValue <= 3))
+  const stepValue = step.trim() ? parseNumber(step) : null
+  const stepValid = stepValue === null || (stepValue > 0 && (!(doseValue > 0) || stepValue <= doseValue))
+  const valid = name.trim() !== '' && doseValue > 0 && stepValid && (!holdsWater || (waterValue >= 0 && waterValue <= 3))
 
   // A new supplement named creatine holds water unless switched off.
   function changeName(next: string) {
@@ -189,7 +201,14 @@ function SupplementForm(props: {
     event.preventDefault()
     if (!valid) return
     run(async () => {
-      const ok = await props.onSubmit({ name: name.trim(), dose: doseValue, unit, waterKg: holdsWater ? waterValue : null })
+      const ok = await props.onSubmit({
+        name: name.trim(),
+        dose: doseValue,
+        unit,
+        waterKg: holdsWater ? waterValue : null,
+        step: stepValue,
+        remindAt: remindAt || null,
+      })
       if (ok) props.onDone?.()
     })
   }
@@ -216,6 +235,27 @@ function SupplementForm(props: {
           </NativeSelect>
         </label>
       </div>
+      <div className="flex gap-2">
+        <label className="flex flex-1 flex-col gap-1 text-sm">
+          <span className="font-medium">Per tap</span>
+          <Input
+            inputMode="decimal"
+            value={step}
+            placeholder="Whole dose"
+            onChange={(e) => setStep(e.target.value)}
+            aria-invalid={!stepValid}
+          />
+        </label>
+        <label className="flex flex-1 flex-col gap-1 text-sm">
+          <span className="font-medium">Remind at</span>
+          <Input type="time" value={remindAt} onChange={(e) => setRemindAt(e.target.value)} />
+        </label>
+      </div>
+      <p className="-mt-1.5 text-xs text-muted-foreground">
+        Per tap: take a dose in steps (2 capsules, 1 per tap); the day is complete at the dose, partial below. Remind at:
+        a push when the dose isn't complete by then (empty: none)
+        {remindAt && remindersOn === false && '. Reminders are off: switch them on under Profile & targets → Reminders'}.
+      </p>
       <div className="flex flex-col gap-2 rounded-lg border p-3">
         <label className="flex items-center justify-between gap-3 text-sm">
           <span className="flex flex-col">
@@ -332,6 +372,17 @@ function History(props: { item: Supplement; today: string; run: Run }) {
           <Week key={monday} monday={monday} today={today} taken={taken} dose={item.dose} unit={item.unit} />
         ))}
       </div>
+      <p className="-mt-1 flex gap-3 text-[11px] text-muted-foreground">
+        <span className="flex items-center gap-1">
+          <span className="size-2.5 rounded-full bg-primary" /> complete
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="size-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-primary)_50%,var(--color-muted)_50%)]" /> partial
+        </span>
+        <span className="flex items-center gap-1">
+          <span className="size-2.5 rounded-full bg-muted" /> missed
+        </span>
+      </p>
       {shownWater && (
         <>
         <LineChart
@@ -366,6 +417,7 @@ function Week(props: { monday: string; today: string; taken: Map<string, number>
       {Array.from({ length: 7 }, (_, i) => {
         const date = addDays(props.monday, i)
         const amount = props.taken.get(date)
+        const status = statusOf(amount, props.dose)
         const future = date > props.today
         return (
           <span
@@ -373,8 +425,14 @@ function Week(props: { monday: string; today: string; taken: Map<string, number>
             title={`${formatShortDay(date)}: ${amount === undefined ? 'not taken' : amountText(amount, props.unit)}`}
             className={cn(
               'mx-auto flex size-5 items-center justify-center rounded-full',
-              amount !== undefined ? 'bg-primary' : future ? 'border border-dashed border-border' : 'bg-muted',
-              amount !== undefined && amount !== props.dose && 'ring-2 ring-primary/40 ring-offset-1 ring-offset-card',
+              status === 'complete'
+                ? 'bg-primary'
+                : status === 'partial'
+                  ? 'bg-[linear-gradient(90deg,var(--color-primary)_50%,var(--color-muted)_50%)]'
+                  : future
+                    ? 'border border-dashed border-border'
+                    : 'bg-muted',
+              amount !== undefined && amount > props.dose && 'ring-2 ring-primary/40 ring-offset-1 ring-offset-card',
             )}
           />
         )
@@ -460,4 +518,13 @@ function CreatineNote() {
       </div>
     </details>
   )
+}
+
+/** Whether the ntfy reminders are switched on (undefined while unknown, e.g. offline). */
+function useRemindersOn() {
+  const [on, setOn] = useState<boolean>()
+  useEffect(() => {
+    api.get<{ enabled: boolean }>('/api/reminders').then((r) => setOn(r.enabled), () => {})
+  }, [])
+  return on
 }

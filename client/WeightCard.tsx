@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { Scale, Trash2 } from 'lucide-react'
+import { ChevronDown, Scale, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardHeader } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { formatShortDay } from './dates.ts'
 import type { GoalForecast, WeightInfo } from './nutrition-types.ts'
@@ -48,23 +49,53 @@ function WaterLine({ weight }: { weight: WeightInfo }) {
   )
 }
 
-/** Current (7-day) weight with the week's change, and the weigh-in of the shown date. */
+/**
+ * Current (7-day) weight with the week's change, and the weigh-in of the shown date. With `done` (weighed in and the
+ * waist measured lately) it folds to one line, `summary`; a tap opens it again (until the date changes).
+ */
 export function WeightCard(props: {
   date: string
   weight: WeightInfo | null
   goal?: GoalForecast | null
+  done?: boolean
+  summary?: string // the folded line after the weight, e.g. "waist 81 cm, Sat 21 Nov"
   onSave: (kg: number) => Promise<boolean>
   onDelete: () => Promise<boolean>
   children?: React.ReactNode // below the weigh-in (the waist entry)
 }) {
   const { weight } = props
   const weighIn = weight?.weighIn ?? null
+  const [open, setOpen] = useState(false)
+  const [openOn, setOpenOn] = useState(props.date)
+  if (openOn !== props.date) {
+    setOpenOn(props.date) // a new date starts folded again
+    setOpen(false)
+  }
+  const folded = !!props.done && !open && weight !== null
   return (
     <Card>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">Weight</h2>
+        {props.done && weight && (
+          <CardAction>
+            <Button variant="ghost" size="icon-sm" aria-label={open ? 'Fold weight' : 'Show weight'} aria-expanded={open} onClick={() => setOpen(!open)}>
+              <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
+            </Button>
+          </CardAction>
+        )}
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      {folded && (
+        <CardContent>
+          <button type="button" className="flex w-full flex-wrap items-baseline gap-x-2 text-left" onClick={() => setOpen(true)} aria-label="Weight summary">
+            <span className="text-lg font-semibold tabular-nums">{kg1(weight!.kg)} kg</span>
+            <span className="text-sm text-muted-foreground">
+              ✓ weighed in {weighIn !== null && `${kg1(weighIn)} kg`}
+              {props.summary && ` · ${props.summary}`}
+            </span>
+          </button>
+        </CardContent>
+      )}
+      <CardContent className="flex flex-col gap-3" hidden={folded}>
         {weight ? (
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-2xl font-semibold tabular-nums">{kg1(weight.kg)} kg</span>

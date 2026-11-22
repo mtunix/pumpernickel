@@ -31,7 +31,7 @@ describe('supplements', () => {
   test('are added, changed and checked', async () => {
     const app = newApp()
     const created = await request(app).post('/api/supplements').send(creatine).expect(201)
-    expect(created.body).toEqual({ id: 1, ...creatine, archived: false, position: 1 })
+    expect(created.body).toEqual({ id: 1, ...creatine, step: null, remindAt: null, archived: false, position: 1 })
     await request(app).post('/api/supplements').send({ name: 'Vitamin D3', dose: 1000, unit: 'IU' }).expect(201)
     const list = (await request(app).get(`/api/supplements?date=${today}`)).body
     expect(list.map((s: { name: string }) => s.name)).toEqual(['Creatine', 'Vitamin D3'])
@@ -153,5 +153,35 @@ describe('creatine water in the weight numbers', () => {
     await request(app).put(`/api/supplements/1/intake/${today}`).send({})
     expect((await request(app).get(`/api/weight/${today}`)).body.water).toBeNull()
     expect((await request(app).get(`/api/weights?from=${addDays(today, -9)}&to=${today}`)).body.withoutWater).toBeUndefined()
+  })
+})
+
+describe('doses in steps', () => {
+  test('a step is checked, the same as the dose means none; complete days and partial ones are counted', async () => {
+    const app = newApp()
+    const omega = await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' }).expect(201)
+    expect(omega.body).toMatchObject({ step: 1, remindAt: '20:00' })
+    expect((await request(app).put('/api/supplements/1').send({ step: 2 })).body.step).toBeNull()
+    expect((await request(app).put('/api/supplements/1').send({ step: 3 }).expect(400)).body.error).toBe('The amount per tap can be at most the dose.')
+    expect((await request(app).put('/api/supplements/1').send({ remindAt: '8pm' }).expect(400)).body.error).toMatch(/HH:MM/)
+    expect((await request(app).put('/api/supplements/1').send({ step: 1, remindAt: '' })).body).toMatchObject({ step: 1, remindAt: null })
+    await request(app).put(`/api/supplements/1/intake/${today}`).send({ amount: 1 })
+    await request(app).put(`/api/supplements/1/intake/${addDays(today, -1)}`).send({ amount: 2 })
+    await request(app).put(`/api/supplements/1/intake/${addDays(today, -2)}`).send({ amount: 3 })
+    expect((await request(app).get(`/api/supplements?date=${today}`)).body[0]).toMatchObject({ days28: 3, full28: 2 })
+  })
+
+  test('the check-in counts last week per supplement', async () => {
+    const app = newApp()
+    await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1 })
+    await request(app).post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' })
+    await request(app).post('/api/supplements/1/period').send({ from: '2026-11-09', to: '2026-11-13' }) // Mon–Fri full
+    await request(app).put('/api/supplements/1/intake/2026-11-14').send({ amount: 1 }) // Sat half
+    await request(app).put('/api/supplements/1/intake/2026-11-16').send({}) // this week: not counted
+    const checkIn = (await request(app).get('/api/check-in/2026-11-17')).body
+    expect(checkIn.supplements).toEqual([
+      { id: 1, name: 'Omega-3', dose: 2, unit: 'capsule', full: 5, partial: 1 },
+      { id: 2, name: 'Zinc', dose: 10, unit: 'mg', full: 0, partial: 0 },
+    ])
   })
 })

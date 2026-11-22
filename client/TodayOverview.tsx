@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ChevronLeft, ChevronRight, CircleAlert, Dumbbell, UserRound } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -8,12 +8,13 @@ import { cn } from '@/lib/utils'
 import { ActivitiesCard } from './ActivitiesCard.tsx'
 import { api } from './api.ts'
 import { MondayCheckIn } from './CheckInCard.tsx'
-import { addDays, formatDay } from './dates.ts'
+import { NotLoaded } from './NotLoaded.tsx'
+import { addDays, formatDay, formatShortDay } from './dates.ts'
 import { useDayData } from './day-data.ts'
 import { DiaryMeals } from './DiaryMeals.tsx'
 import { SupplementsCard } from './SupplementsCard.tsx'
 import type { Energy } from './nutrition-types.ts'
-import { WaistEntry } from './WaistEntry.tsx'
+import { WaistEntry, type Waist } from './WaistEntry.tsx'
 import { WeightCard } from './WeightCard.tsx'
 
 export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-GB')
@@ -22,7 +23,14 @@ export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-
 export function TodayOverview(props: { today: string; onOpenProfile: () => void; onOpenSupplements?: () => void; onOpenTraining: () => void }) {
   const [date, setDate] = useState(props.today)
   // save: a refused change says why at the top; after any change the numbers load again.
-  const { data: shown, error, save, reload } = useDayData<Energy>(`/api/energy/${date}`)
+  const { data: shown, failed, error, save, reload } = useDayData<Energy>(`/api/energy/${date}`)
+  // The waist of the shown date, as the waist entry loaded it: the weight card folds once weighed in and measured lately.
+  const [waist, setWaist] = useState<Waist>()
+  const onWaist = useCallback((loaded: Waist) => setWaist(loaded), [])
+  const waistOfDate = waist?.date === date ? waist : undefined
+  const weighedIn = shown?.weight?.weighIn != null
+  // Waist about weekly: measured in the 7 days up to the date. Not known yet: folded (the usual day), opens if not.
+  const waistRecent = waistOfDate ? !!waistOfDate.last && waistOfDate.last.date >= addDays(date, -6) : true
 
   return (
     <div className="flex flex-col gap-4">
@@ -51,6 +59,8 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
           <ChevronRight />
         </Button>
       </div>
+
+      {failed && <NotLoaded what="This day" onRetry={reload} />}
 
       {shown && !shown.ready && shown.missing.includes('profile') && (
         <Card>
@@ -83,10 +93,12 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
           date={date}
           weight={shown.weight}
           goal={shown.ready ? shown.goalWeight : null}
+          done={weighedIn && waistRecent}
+          summary={waistOfDate?.last ? `waist ${Math.round(waistOfDate.last.cm * 10) / 10} cm${waistOfDate.last.date !== date ? `, ${formatShortDay(waistOfDate.last.date)}` : ''}` : undefined}
           onSave={(kg) => save(api.put(`/api/weights/${date}`, { kg }))}
           onDelete={() => save(api.delete(`/api/weights/${date}`))}
         >
-          <WaistEntry date={date} save={save} />
+          <WaistEntry date={date} save={save} onLoaded={onWaist} />
         </WeightCard>
       )}
 

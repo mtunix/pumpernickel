@@ -475,6 +475,7 @@ describe('export', () => {
       'reminders_sent',
       'supplements',
       'supplement_intake',
+      'supplement_reminders_sent',
       'imported_items',
     ])
     // Every table of yours: all but the idempotency cache.

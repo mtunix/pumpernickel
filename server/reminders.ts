@@ -1,8 +1,10 @@
-// Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00".
+// Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00", and per supplement
+// with a reminder time "Omega-3: 1 of 2 capsules so far" (supplements.ts; those due at once go in one message).
 // GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process.
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { localDate } from './dates.ts'
+import { dueSupplementReminders, markSupplementRemindersSent, type DueSupplement } from './supplements.ts'
 
 export const reminderSchema = `
   -- One row (id 1): the ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches that reminder off.
@@ -80,6 +82,17 @@ const messages = {
 
 type Kind = keyof typeof messages
 
+/** "Creatine: not taken yet · Omega-3: 1 of 2 capsules so far". */
+function supplementMessage(due: DueSupplement[]) {
+  const number = (value: number) => String(Math.round(value * 100) / 100)
+  const counted = ['capsule', 'tablet', 'drop', 'scoop']
+  const unit = (s: DueSupplement) => (counted.includes(s.unit) && s.dose !== 1 ? `${s.unit}s` : s.unit)
+  const parts = due.map((s) =>
+    s.amount > 0 ? `${s.name}: ${number(s.amount)} of ${number(s.dose)} ${unit(s)} so far` : `${s.name}: not taken yet`,
+  )
+  return { title: due.length === 1 ? due[0].name : 'Supplements', text: parts.join(' · '), tags: 'pill' }
+}
+
 /** Whether the reminder of kind is due on date: nothing weighed in / nothing logged (and the day not marked complete). */
 function due(db: DatabaseSync, kind: Kind, date: string) {
   if (kind === 'weighIn') return !db.prepare('SELECT 1 FROM weights WHERE date = ?').get(date)
@@ -122,6 +135,18 @@ export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {})
           if (failedLogged.has(`${date} ${kind}`)) continue
           failedLogged.add(`${date} ${kind}`)
           log(`reminders: could not send the ${kind} reminder to ${url}: ${(error as Error).message}`)
+        }
+      }
+      const supplements = dueSupplementReminders(db, date, time)
+      if (supplements.length) {
+        try {
+          await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(supplements))
+          markSupplementRemindersSent(db, date, supplements.map((s) => s.id), now.toISOString())
+        } catch (error) {
+          if (!failedLogged.has(`${date} supplements`)) {
+            failedLogged.add(`${date} supplements`)
+            log(`reminders: could not send the supplement reminder to ${url}: ${(error as Error).message}`)
+          }
         }
       }
     } catch (error) {

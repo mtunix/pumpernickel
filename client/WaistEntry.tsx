@@ -22,12 +22,20 @@ const cm1 = (cm: number) => String(Math.round(cm * 10) / 10)
  * The waist line in the weight card: the last measurement with the neck and the Navy body fat, and (opened) fields for
  * the shown date. About weekly.
  */
-export function WaistEntry(props: { date: string; save: (request: Promise<unknown>) => Promise<boolean> }) {
+export function WaistEntry(props: {
+  date: string
+  save: (request: Promise<unknown>) => Promise<boolean>
+  onLoaded?: (waist: Waist) => void // each answer, e.g. for the weight card to fold once the waist is measured
+}) {
   const waist = useDayData<Waist>(`/api/waist/${props.date}`)
   const shown = waist.data
   const [open, setOpen] = useState(false)
+  const { onLoaded } = props
 
   useEffect(() => setOpen(false), [props.date])
+  useEffect(() => {
+    if (shown) onLoaded?.(shown)
+  }, [shown, onLoaded])
 
   // props.save is the Today screen's: a refused change says why at the top, and the numbers there load again.
   async function run(request: Promise<unknown>) {

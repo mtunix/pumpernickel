@@ -155,3 +155,26 @@ test('POST /api/reminders/test sends a test message or says why not', async () =
   const answer = await request(down).post('/api/reminders/test').expect(502)
   expect(answer.body.error).toBe('Could not reach ntfy at http://ntfy.local: ntfy answered 500')
 })
+
+describe('supplement reminders', () => {
+  test('at its time, while the dose is not complete, once a day; those due at once share a message', async () => {
+    const { app, check, sent } = setup()
+    await request(app).put('/api/reminders').send({ enabled: true, weighInBy: null, loggedBy: null })
+    await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' }).expect(201)
+    await request(app).post('/api/supplements').send({ name: 'Creatine', dose: 3, unit: 'g', remindAt: '20:00' }).expect(201)
+    await request(app).post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' }).expect(201) // no reminder
+    await request(app).put('/api/supplements/1/intake/2026-11-10').send({ amount: 1 })
+    await check(at('19:59'))
+    expect(sent).toEqual([])
+    await check(at('20:00'))
+    expect(sent).toHaveLength(1)
+    expect(sent[0].init).toMatchObject({ body: 'Omega-3: 1 of 2 capsules so far · Creatine: not taken yet', headers: { Title: 'Supplements', Tags: 'pill' } })
+    await check(at('20:30'))
+    expect(sent).toHaveLength(1)
+
+    // Complete the next day: no reminder; one still missing: a message of its own.
+    await request(app).put('/api/supplements/1/intake/2026-11-11').send({})
+    await check(at('20:00', '2026-11-11'))
+    expect(sent[1].init).toMatchObject({ body: 'Creatine: not taken yet', headers: { Title: 'Creatine' } })
+  })
+})

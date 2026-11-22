@@ -8,16 +8,19 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
 import type { Exercise, PlanEntry } from './types.ts'
+import { NotLoaded } from './NotLoaded.tsx'
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 export function PlanPage() {
   const [plan, setPlan] = useState<PlanEntry[]>([])
   const [exercises, setExercises] = useState<Exercise[]>([])
+  const [failed, setFailed] = useState(false)
 
   function reload() {
-    api.get<PlanEntry[]>('/api/plan').then(setPlan)
-    api.get<Exercise[]>('/api/exercises').then(setExercises)
+    setFailed(false)
+    api.get<PlanEntry[]>('/api/plan').then(setPlan, () => setFailed(true))
+    api.get<Exercise[]>('/api/exercises').then(setExercises, () => {})
   }
 
   useEffect(reload, [])
@@ -39,6 +42,7 @@ export function PlanPage() {
 
   const exerciseName = (id: number) => exercises.find((exercise) => exercise.id === id)?.name ?? ''
 
+  if (failed) return <NotLoaded what="The plan" onRetry={reload} />
   return (
     <div className="flex flex-col gap-4">
       {weekdays.map((dayName, index) => {
