@@ -140,8 +140,8 @@ Profile & targets with the meal names and reminders, Supplements, Data). The app
   days stay and still count for the water) and delete for good from Archived. Protein powder belongs in the diary (kcal).
 - **Creatine** = a supplement with "Holds water" on (`water_kg`, default 1 kg, 0–3; counted in g). Full creatine stores
   hold extra water, which the scale shows but which is neither fat nor muscle. `server/creatine.ts` estimates the stores s
-  (0–1) per day from the days ticked: a day with g grams fills 1 − e^(−g/40) of what is missing (20 g/day: 95 % in 6 days;
-  5 g/day: in 24 days; 3 g/day: ~88 % after 28, cf. Hultman et al. 1996), a day without lets them fall back by e^(−1/12)
+  (0–1) per day from the days ticked: a day with g grams fills 1 − e^(−g/28) of what is missing (20 g/day: 95 % in 5 days;
+  5 g/day: in 17 days; 3 g/day: in 28 days, as Hultman et al. 1996 found 3 g/day for 28 days equal to 6 days of 20 g), a day without lets them fall back by e^(−1/12)
   (under 5 % ~5 weeks after the last dose). Water on a date = `water_kg` × s at the end of the day before (a morning
   weigh-in carries yesterday's dose). Today shows "Stores ≈ 78 % full · ≈ 0.8 kg water · full in ~6 days at 5 g a day"
   (as the day began until today's dose is ticked), or how they run down after stopping; Supplements charts the stores.

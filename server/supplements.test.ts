@@ -10,15 +10,15 @@ const today = '2026-11-17'
 const creatine = { name: 'Creatine', dose: 5, unit: 'g', waterKg: 1 }
 
 describe('creatine model', () => {
-  test('loading fills the stores in about a week, 5 g a day in about 3–4 weeks, 3 g to ~90 % in 4', () => {
+  test('loading fills the stores in 5 days, 5 g a day in 17 days, 3 g a day in 4 weeks (Hultman 1996)', () => {
     let s = 0
-    for (let day = 0; day < 6; day++) s = nextSaturation(s, 20)
-    expect(s).toBeGreaterThan(0.94)
-    expect(daysUntil(0, 20, creatineRules.full)).toBe(6)
-    expect(daysUntil(0, 5, creatineRules.full)).toBe(24)
+    for (let day = 0; day < 5; day++) s = nextSaturation(s, 20)
+    expect(s).toBeGreaterThan(0.95)
+    expect(daysUntil(0, 20, creatineRules.full)).toBe(5)
+    expect(daysUntil(0, 5, creatineRules.full)).toBe(17)
     s = 0
     for (let day = 0; day < 28; day++) s = nextSaturation(s, 3)
-    expect(s).toBeCloseTo(0.88, 2)
+    expect(s).toBeCloseTo(0.95, 2)
   })
 
   test('stopping brings them back to baseline in about 5 weeks', () => {
@@ -74,8 +74,8 @@ describe('supplements', () => {
     let day = (await request(app).get(`/api/supplements/day/${today}`).expect(200)).body
     expect(day.items.map((i: { name: string; amount: number | null }) => [i.name, i.amount])).toEqual([['Creatine', 5], ['Omega-3', 1]])
     expect(day.creatine).toEqual([
-      // One 5 g day: 1 − e^(−5/40) = 12 % of full, 0.1 kg of the 1 kg.
-      { supplementId: 1, name: 'Creatine', saturationPct: 12, waterKg: 0.1, maxWaterKg: 1, taking: true, dose: 5, daysTo: { full: 23 } },
+      // One 5 g day: 1 − e^(−5/28) = 16 % of full, 0.2 kg of the 1 kg.
+      { supplementId: 1, name: 'Creatine', saturationPct: 16, waterKg: 0.2, maxWaterKg: 1, taking: true, dose: 5, daysTo: { full: 16 } },
     ])
 
     await request(app).delete(`/api/supplements/2/intake/${today}`).expect(204)
@@ -86,7 +86,7 @@ describe('supplements', () => {
     expect((await request(app).get(`/api/supplements/day/${addDays(today, 1)}`)).body.items.map((i: { name: string }) => i.name)).toEqual(['Omega-3'])
     // Stopped: the stores run down.
     const later = (await request(app).get(`/api/supplements/day/${addDays(today, 5)}`)).body.creatine[0]
-    expect(later).toMatchObject({ taking: false, saturationPct: 8, daysTo: { baseline: 7 } }) // as the day began
+    expect(later).toMatchObject({ taking: false, saturationPct: 12, daysTo: { baseline: 11 } }) // as the day began
   })
 
   test('a period is filled in (or cleared) at once', async () => {
@@ -99,8 +99,8 @@ describe('supplements', () => {
     const intake = (await request(app).get('/api/supplements/1/intake?from=2026-10-01&to=2026-10-31')).body
     expect(intake.days).toHaveLength(29)
     expect(intake.days.slice(4, 6)).toEqual([{ date: '2026-10-05', amount: 20 }, { date: '2026-10-06', amount: 5 }])
-    // After 5 loading days the stores are 92 % full, 0.92 kg of water.
-    expect(intake.water[4]).toEqual({ date: '2026-10-05', saturationPct: 92, waterKg: 0.92 })
+    // After 5 loading days the stores are 97 % full, 0.97 kg of water.
+    expect(intake.water[4]).toEqual({ date: '2026-10-05', saturationPct: 97, waterKg: 0.97 })
     expect((await request(app).get(`/api/supplements?date=2026-10-31`)).body[0]).toMatchObject({ days28: 26, lastTaken: '2026-10-31' })
 
     const error = async (body: object) => (await request(app).post('/api/supplements/1/period').send(body).expect(400)).body.error
@@ -124,9 +124,9 @@ describe('creatine water in the weight numbers', () => {
     const app = await setUp()
     const weight = (await request(app).get(`/api/weight/${today}`)).body
     expect(weight).toMatchObject({ kg: 80, changeKg: 0 })
-    expect(weight.water.kg).toBeCloseTo(0.95, 2) // mean of the 7 mornings, 4 weeks in
+    expect(weight.water.kg).toBeCloseTo(0.99, 2) // mean of the 7 mornings, 4 weeks in
     expect(weight.water.withoutKg).toBeCloseTo(80 - weight.water.kg, 10)
-    expect(weight.water.changeKg).toBeLessThan(-0.05)
+    expect(weight.water.changeKg).toBeLessThan(-0.02) // the last of the filling up, 4 weeks in
     const weights = (await request(app).get(`/api/weights?from=${addDays(today, -41)}&to=${today}`)).body
     expect(weights.averages.at(-1).kg).toBe(80)
     expect(weights.withoutWater.at(-1).kg).toBeCloseTo(weight.water.withoutKg, 10)

@@ -5,8 +5,9 @@
 //
 // The model, per supplement marked as holding water (supplements.water_kg = the kg held with full stores):
 // - stores are a fraction s (0 = never taken, 1 = full) at the end of each day;
-// - a day with g grams fills the gap to full by 1 − e^(−g/40): 20 g a day (loading) fills 95 % in about a week,
-//   5 g a day in about 4 weeks, 3 g a day to ~90 % in 4 weeks (Hultman et al. 1996, J Appl Physiol 81:232–237);
+// - a day with g grams fills the gap to full by 1 − e^(−g/28): 20 g a day (loading) fills 95 % in 5 days, 5 g a day
+//   in 17 days, 3 g a day in 28 days — Hultman et al. 1996 (J Appl Physiol 81:232–237) found 3 g a day for 28 days
+//   raises muscle creatine as much as 6 days of 20 g;
 // - a day without any lets them fall back by e^(−1/12): back to baseline (under 5 %) about 5 weeks after the last dose,
 //   the 4–6 weeks reported after stopping;
 // - the water on a date is water_kg × s at the end of the day before: a morning weigh-in carries yesterday's dose.
@@ -15,7 +16,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { addDays } from './dates.ts'
 
 export const creatineRules = {
-  gramsScale: 40, // a day's grams fill 1 − e^(−g/gramsScale) of the gap to full stores
+  gramsScale: 28, // a day's grams fill 1 − e^(−g/gramsScale) of the gap to full stores
   washoutDays: 12, // a day without lets them fall back by e^(−1/washoutDays)
   full: 0.95, // "full" from here
   empty: 0.05, // "back to baseline" below this

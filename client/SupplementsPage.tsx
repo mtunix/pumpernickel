@@ -447,8 +447,8 @@ function CreatineNote() {
           shows it, but it is neither fat nor muscle.
         </p>
         <p>
-          The app estimates the stores from the days ticked: a day with g grams fills 1 − e^(−g/40) of what is missing (20 g a
-          day fill them in about a week, 5 g a day in 3–4 weeks), a day without lets them fall back by e^(−1/12) (back to
+          The app estimates the stores from the days ticked: a day with g grams fills 1 − e^(−g/28) of what is missing (20 g a
+          day fill them in 5 days, 5 g a day in 17 days, 3 g a day in 4 weeks), a day without lets them fall back by e^(−1/12) (back to
           baseline about 5 weeks after the last dose). The water on a morning is the water with full stores × the stores at
           the end of the day before.
         </p>

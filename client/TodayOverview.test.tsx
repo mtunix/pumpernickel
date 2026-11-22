@@ -199,5 +199,5 @@ test('supplements are ticked with the usual dose or another amount; creatine sho
   expect(await screen.findByText('1 of 2 taken')).toBeInTheDocument()
   expect((await api.get('/api/supplements/day/2026-11-10')).body.items[0].amount).toBeNull()
   // A fortnight after the last dose the stores are running down.
-  expect((await api.get('/api/supplements/day/2026-11-23')).body.creatine[0]).toMatchObject({ taking: false, saturationPct: 33 })
+  expect((await api.get('/api/supplements/day/2026-11-23')).body.creatine[0]).toMatchObject({ taking: false, saturationPct: 34 })
 })
