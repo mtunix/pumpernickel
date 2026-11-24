@@ -370,7 +370,7 @@ function EntryCard({
                   onChange={setTypedNext}
                   upcoming
                 >
-                  <Button variant="outline" size="sm" className="ml-auto" aria-label="Log next set" onClick={addSet}>
+                  <Button size="sm" className="ml-auto" aria-label="Log next set" onClick={addSet}>
                     <Check /> Log
                   </Button>
                 </SetFields>
@@ -460,10 +460,18 @@ function SetFields({
   upcoming?: boolean // the next set, not done yet
   children?: React.ReactNode
 }) {
-  const field = cn('h-9 w-16 text-center tabular-nums', upcoming && 'border-dashed')
+  const field = cn('h-9 w-16 text-center tabular-nums', upcoming && 'bg-background')
   return (
-    <div className="flex items-center gap-2 text-sm">
-      <span className={cn('w-12 shrink-0 text-muted-foreground', upcoming && 'italic')}>{label}</span>
+    // The next set sits in its own tinted box under the done ones, so it doesn't read as a logged line.
+    <div className={cn('flex items-center gap-2 text-sm', upcoming && '-mx-2 mt-1 rounded-lg bg-muted px-2 py-2')}>
+      {upcoming ? (
+        <span className="flex w-12 shrink-0 flex-col leading-tight">
+          <span className="text-xs font-semibold text-primary">Next</span>
+          <span className="text-muted-foreground">{label}</span>
+        </span>
+      ) : (
+        <span className="w-12 shrink-0 text-muted-foreground">{label}</span>
+      )}
       <Input
         inputMode="numeric"
         enterKeyHint="done"
