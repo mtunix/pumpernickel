@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Minus, Plus, Undo2, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Minus, Plus, Undo2, X } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -243,7 +243,9 @@ function EntryCard({
   onChangeDetail: (detail: SetDetail) => void
   onLeaveField: () => void
 }) {
-  const [showDetails, setShowDetails] = useState(false)
+  // Tracked sets are open while the exercise is under way and folded once it is done (on load; logging the last set
+  // leaves them open). Details opens or folds them either way.
+  const [showDetails, setShowDetails] = useState(track !== 'sets' && !isDone(entry))
   const [typedNext, setTypedNext] = useState<SetText>() // unset: the suggestion
   if (entry.skipped) {
     return (
@@ -268,6 +270,8 @@ function EntryCard({
   const weighted = track !== 'amount' // Details of untracked exercises offer both
   const suggestion = suggestedSet(entry)
   const next = typedNext ?? { reps: fieldText(suggestion.reps), kg: fieldText(suggestion.weightKg) }
+  const hasDetails = tracked || entry.setsDone > 0 // tracked: the next set even before the first
+  const canSkip = entry.setsDone === 0 && !entry.extra
   const lastTime = tracked && entry.previous ? detailsLabel(entry.previous.details, measure) : ''
 
   function addSet() {
@@ -331,23 +335,27 @@ function EntryCard({
               <Plus />
             </Button>
           </div>
-          {!tracked && entry.setsDone > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="self-center text-muted-foreground"
-              aria-expanded={showDetails}
-              onClick={() => setShowDetails(!showDetails)}
-            >
-              Details
-            </Button>
+          {(hasDetails || canSkip) && (
+            <div className="flex justify-center gap-2">
+              {hasDetails && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-muted-foreground"
+                  aria-expanded={showDetails}
+                  onClick={() => setShowDetails(!showDetails)}
+                >
+                  Details {showDetails ? <ChevronUp /> : <ChevronDown />}
+                </Button>
+              )}
+              {canSkip && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onSkip(true)}>
+                  Skip
+                </Button>
+              )}
+            </div>
           )}
-          {entry.setsDone === 0 && !entry.extra && (
-            <Button variant="ghost" size="sm" className="self-center text-muted-foreground" onClick={() => onSkip(true)}>
-              Skip
-            </Button>
-          )}
-          {(tracked || (showDetails && entry.setsDone > 0)) && (
+          {showDetails && hasDetails && (
             <div className="flex flex-col gap-2 border-t pt-3">
               {Array.from({ length: entry.setsDone }, (_, i) => i + 1).map((setNumber) => (
                 <DoneSetRow

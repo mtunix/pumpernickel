@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { TodayPage } from './TodayPage.tsx'
 import { startTestApi } from './test-api.ts'
@@ -329,7 +329,7 @@ describe('an exercise that tracks reps and kg', () => {
     const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
     expect(await pushUps.findByText('8 × 20, 6 × 22.5 kg')).toBeInTheDocument()
     expect(pushUps.getByText(/Last time, Mon 26 Oct/)).toBeInTheDocument()
-    expect(pushUps.queryByRole('button', { name: 'Details' })).not.toBeInTheDocument()
+    expect(pushUps.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'true') // under way: open
 
     expect(pushUps.getByRole('textbox', { name: 'Reps of next set' })).toHaveValue('8')
     expect(pushUps.getByRole('textbox', { name: 'kg of next set' })).toHaveValue('20')
@@ -377,6 +377,27 @@ describe('an exercise that tracks reps and kg', () => {
     // Back on the day later, set 2 comes back empty-handed: from set 1, not from what it was.
     await userEvent.click(pushUps.getByRole('button', { name: 'One set more' }))
     expect(pushUps.getByRole('textbox', { name: 'Reps of set 2' })).toHaveValue('9')
+  })
+
+  test('a done exercise comes folded and Details opens it; logging the last set leaves it open', async () => {
+    const api = await seedPullUps()
+    await api.put('/api/plan/1').send({ weekday: 1, exerciseId: 1, sets: '2', reps: '4–8', notes: '', optional: false })
+    await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 1 })
+    render(<TodayPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    await userEvent.click(await pushUps.findByRole('button', { name: 'Log next set' }))
+    expect(pushUps.getByText('2 / 2 sets')).toBeInTheDocument()
+    expect(pushUps.getByRole('textbox', { name: 'Reps of set 2' })).toBeInTheDocument()
+    cleanup()
+
+    render(<TodayPage today="2026-11-02" />)
+    const again = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const details = await again.findByRole('button', { name: 'Details' })
+    expect(details).toHaveAttribute('aria-expanded', 'false')
+    expect(again.queryByRole('textbox', { name: 'Reps of set 1' })).not.toBeInTheDocument()
+    await userEvent.click(details)
+    expect(again.getByRole('textbox', { name: 'Reps of set 2' })).toBeInTheDocument()
+    expect(again.getByRole('textbox', { name: 'Reps of next set' })).toBeInTheDocument()
   })
 
   test('without a history the planned reps are suggested, and reps-only exercises ask no kg', async () => {
