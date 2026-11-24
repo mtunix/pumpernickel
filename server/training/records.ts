@@ -1,0 +1,128 @@
+// Personal records and milestones. A milestone is something reached, entered by hand: a set (an exercise with reps or
+// seconds and/or kg, e.g. a max pull from before the app) or just a note ("First 7A boulder"). An exercise's personal
+// record is its best set (rules.ts: heaviest, then most reps), from logged sets and milestones together.
+import type { Express, Response } from 'express'
+import type { DatabaseSync } from 'node:sqlite'
+import { isDate } from '../dates.ts'
+import { beats, bestOf, isKg, isReps, type SetValues } from './rules.ts'
+
+export const recordSchema = `
+  CREATE TABLE IF NOT EXISTS milestones (
+    id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL, -- YYYY-MM-DD
+    exercise_id INTEGER REFERENCES exercises ON DELETE CASCADE, -- NULL: not about one exercise, the note says what
+    reps INTEGER, -- or seconds, see exercises.measure
+    weight_kg REAL,
+    note TEXT NOT NULL DEFAULT ''
+  );
+`
+
+export const recordTables = ['milestones']
+
+type Milestone = { id: number; date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }
+
+/** A set that counts for records: a logged set or a milestone (milestoneId). */
+type RecordSet = SetValues & { date: string; milestoneId: number | null }
+
+const milestoneColumns = 'id, date, exercise_id AS exerciseId, reps, weight_kg AS weightKg, note'
+
+/** The logged sets and milestones of an exercise with something noted, oldest first, before `before` if given. */
+function recordSets(db: DatabaseSync, exerciseId: number, before = '9999-12-31') {
+  return db
+    .prepare(
+      `SELECT date, reps, weight_kg AS weightKg, NULL AS milestoneId FROM set_details
+       WHERE exercise_id = ? AND date < ? AND (reps IS NOT NULL OR weight_kg IS NOT NULL)
+       UNION ALL
+       SELECT date, reps, weight_kg AS weightKg, id AS milestoneId FROM milestones
+       WHERE exercise_id = ? AND date < ? AND (reps IS NOT NULL OR weight_kg IS NOT NULL)
+       ORDER BY date, milestoneId DESC`,
+    )
+    .all(exerciseId, before, exerciseId, before) as RecordSet[]
+}
+
+/** The personal record of an exercise before date (logged sets and milestones), to beat on that date. */
+export function recordBefore(db: DatabaseSync, exerciseId: number, date: string) {
+  const best = bestOf(recordSets(db, exerciseId, date))
+  return best && { date: best.date, reps: best.reps, weightKg: best.weightKg }
+}
+
+/** Each day's best that beat everything before it, oldest first: how the record of an exercise went up. */
+export function recordSteps(sets: RecordSet[]) {
+  const steps: RecordSet[] = []
+  for (const date of new Set(sets.map((set) => set.date))) {
+    const dayBest = bestOf(sets.filter((set) => set.date === date))
+    if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!))) steps.push(dayBest)
+  }
+  return steps
+}
+
+function milestoneFrom(body: Record<string, unknown> | undefined) {
+  const { date, exerciseId = null, reps = null, weightKg = null, note = '' } = body ?? {}
+  if (!isDate(date)) return { error: 'The date is YYYY-MM-DD.' }
+  if (exerciseId !== null && !Number.isInteger(exerciseId)) return { error: 'exerciseId is a number or null.' }
+  if (!isReps(reps) || !isKg(weightKg)) return { error: 'Reps are whole numbers, kg a number.' }
+  if (typeof note !== 'string') return { error: 'The note is text.' }
+  if (exerciseId === null && !note.trim()) return { error: 'Choose an exercise or say what you reached.' }
+  return { milestone: { date, exerciseId: exerciseId as number | null, reps, weightKg, note: note.trim() } }
+}
+
+export function registerRecordRoutes(app: Express, db: DatabaseSync) {
+  const exerciseExists = db.prepare('SELECT 1 FROM exercises WHERE id = ?')
+
+  /** Sends 400 for a body that is no milestone; else the milestone to store. */
+  function parse(body: Record<string, unknown> | undefined, res: Response) {
+    const { milestone, error } = milestoneFrom(body)
+    if (milestone && milestone.exerciseId !== null && !exerciseExists.get(milestone.exerciseId)) {
+      res.status(400).json({ error: 'There is no such exercise.' })
+      return null
+    }
+    if (!milestone) res.status(400).json({ error })
+    return milestone ?? null
+  }
+
+  // Newest first.
+  app.get('/api/milestones', (_req, res) => {
+    res.json(db.prepare(`SELECT ${milestoneColumns} FROM milestones ORDER BY date DESC, id DESC`).all())
+  })
+
+  app.post('/api/milestones', (req, res) => {
+    const m = parse(req.body, res)
+    if (!m) return
+    const row = db
+      .prepare(`INSERT INTO milestones (date, exercise_id, reps, weight_kg, note) VALUES (?, ?, ?, ?, ?) RETURNING ${milestoneColumns}`)
+      .get(m.date, m.exerciseId, m.reps, m.weightKg, m.note) as Milestone
+    res.status(201).json(row)
+  })
+
+  app.put('/api/milestones/:id', (req, res) => {
+    const m = parse(req.body, res)
+    if (!m) return
+    const row = db
+      .prepare(
+        `UPDATE milestones SET date = ?, exercise_id = ?, reps = ?, weight_kg = ?, note = ? WHERE id = ? RETURNING ${milestoneColumns}`,
+      )
+      .get(m.date, m.exerciseId, m.reps, m.weightKg, m.note, Number(req.params.id))
+    if (!row) return res.status(404).json({ error: 'There is no such milestone.' })
+    res.json(row)
+  })
+
+  app.delete('/api/milestones/:id', (req, res) => {
+    db.prepare('DELETE FROM milestones WHERE id = ?').run(Number(req.params.id))
+    res.status(204).end()
+  })
+
+  // Per exercise with anything noted: how its record went up (steps, oldest first; the last is the record).
+  // Exercises with the newest record first.
+  app.get('/api/records', (_req, res) => {
+    const exercises = db
+      .prepare(
+        `SELECT id, name FROM exercises WHERE id IN (
+           SELECT exercise_id FROM set_details WHERE reps IS NOT NULL OR weight_kg IS NOT NULL
+           UNION SELECT exercise_id FROM milestones WHERE reps IS NOT NULL OR weight_kg IS NOT NULL)`,
+      )
+      .all() as { id: number; name: string }[]
+    const records = exercises.map(({ id, name }) => ({ exerciseId: id, name, steps: recordSteps(recordSets(db, id)) }))
+    records.sort((a, b) => b.steps.at(-1)!.date.localeCompare(a.steps.at(-1)!.date) || a.name.localeCompare(b.name))
+    res.json(records)
+  })
+}

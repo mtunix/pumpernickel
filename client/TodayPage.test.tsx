@@ -464,3 +464,27 @@ test('does not offer archived exercises as extras', async () => {
   const picker = screen.getByRole('combobox', { name: 'Extra exercise' })
   expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Add an extra…'])
 })
+
+test('a weighted exercise shows its best so far and marks a set that beats it as a new best', async () => {
+  const api = startTestApi()
+  await api.post('/api/exercises').send({ name: 'Weighted pull-ups', groupIds: [] })
+  await api.put('/api/exercises/1').send({ name: 'Weighted pull-ups', groupIds: [], measure: 'reps', track: 'weighted', archived: false })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '3', reps: '3', notes: '', optional: false })
+  await api.post('/api/milestones').send({ date: '2026-05-28', exerciseId: 1, reps: 1, weightKg: 36, note: 'Max pull' })
+  render(<TodayPage today="2026-11-02" />)
+
+  const pullUps = await screen.findByRole('listitem', { name: 'Weighted pull-ups' })
+  expect(pullUps).toHaveTextContent('Best, 28 May: 1 × 36 kg')
+  const kg = within(pullUps).getByRole('textbox', { name: 'kg of next set' })
+  await userEvent.type(kg, '30')
+  await userEvent.click(within(pullUps).getByRole('button', { name: 'Log next set' }))
+  expect(within(pullUps).queryByText('New best')).not.toBeInTheDocument()
+
+  await userEvent.clear(within(pullUps).getByRole('textbox', { name: 'Reps of next set' }))
+  await userEvent.type(within(pullUps).getByRole('textbox', { name: 'Reps of next set' }), '1')
+  await userEvent.clear(within(pullUps).getByRole('textbox', { name: 'kg of next set' }))
+  await userEvent.type(within(pullUps).getByRole('textbox', { name: 'kg of next set' }), '37,5')
+  await userEvent.click(within(pullUps).getByRole('button', { name: 'Log next set' }))
+  expect(within(pullUps).getByText('New best')).toBeInTheDocument()
+  expect(within(pullUps).getAllByRole('img', { name: 'New best' })).toHaveLength(1) // on set 2 only
+})

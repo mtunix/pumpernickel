@@ -65,3 +65,22 @@ export function suggestedSet(entry: Pick<DayEntry, 'setsDone' | 'details' | 'pre
   const planned = entry.reps.match(/^\s*(\d+)\s*$/)?.[1]
   return { reps: planned ? Number(planned) : null, weightKg: null }
 }
+
+/** One set in short: "1 × 45 kg", "10 s × 15 kg", "45 kg" (reps not noted), "15 reps", "30 s". */
+export function setLabel(set: { reps: number | null; weightKg: number | null }, measure: Exercise['measure']) {
+  const amount = set.reps === null ? '' : measure === 'seconds' ? `${set.reps} s` : String(set.reps)
+  if (set.weightKg === null) return measure === 'seconds' || set.reps === null ? amount : `${amount} reps`
+  return amount ? `${amount} × ${kgText(set.weightKg)} kg` : `${kgText(set.weightKg)} kg`
+}
+
+/** What a record gained on the one before: "+9 kg", "+3 reps", "+5 s" (more reps at the same kg). */
+export function recordGain(
+  record: { reps: number | null; weightKg: number | null },
+  before: { reps: number | null; weightKg: number | null },
+  measure: Exercise['measure'],
+) {
+  const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
+  if (kg) return `${kg > 0 ? '+' : '−'}${kgText(Math.abs(kg))} kg`
+  const reps = (record.reps ?? 0) - (before.reps ?? 0)
+  return `+${reps} ${measure === 'seconds' ? 's' : reps === 1 ? 'rep' : 'reps'}`
+}

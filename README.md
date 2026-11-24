@@ -35,6 +35,15 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   `imported_items`; not the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
   (heaviest set if any kg was noted, else most reps, else sets).
+- **Records & milestones** (History, `server/training/records.ts`, `client/RecordsCard.tsx`): an exercise's personal
+  record is its best set from logged sets and milestones together — heavier wins, then more reps (or seconds); no kg
+  counts as bodyweight (0 kg), so bodyweight exercises go by reps (`beats`/`bestOf`/`newRecord` in `rules.ts`).
+  `GET /api/records` lists per exercise the steps its record went up by (each day's best that beat everything before;
+  the card shows the last and "+9 kg since 28 May"). Milestones are entered by hand (`/api/milestones` CRUD): a date
+  and an exercise with reps/seconds and kg (e.g. a max from before the app), or just a note ("First 7A boulder");
+  they go with their exercise when it is deleted. Today: tracked cards show "Best, 28 May: 1 × 36 kg" (`best` in
+  `GET /api/days/:date` = the record before that date; hidden when it was set last time) and the day's set that
+  beats it gets a trophy and a "New best" badge. Milestone writes need a connection (not queued offline).
 - An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
 - Extras: on the Today page any exercise can be added to just that date ("Add extra"). It is stored only as that
   day's log entry, never in the plan, and its sets count like any other.

@@ -7,6 +7,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
 import { addDays, weekdayOf, weekOf } from '../dates.ts'
 import type { TrainingSource } from '../activities/from-training.ts'
+import { recordBefore } from './records.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail } from './rules.ts'
 
 export const logSchema = `
@@ -74,7 +75,7 @@ function previousSession(db: DatabaseSync, date: string, exerciseId: SQLInputVal
   return row?.date ? { date: row.date as string, details: setDetails(db, row.date as string, exerciseId) } : null
 }
 
-/** The Training day: planned entries of the weekday (with sets done, skipped), extras, details, last time, note. */
+/** The Training day: planned entries of the weekday (with sets done, skipped), extras, details, last time, record, note. */
 export function trainingDay(db: DatabaseSync, date: string) {
   const planned = db
     .prepare(
@@ -107,6 +108,7 @@ export function trainingDay(db: DatabaseSync, date: string) {
     skipped: row.skipped === 1,
     details: setDetails(db, date, row.exerciseId),
     previous: previousSession(db, date, row.exerciseId),
+    best: recordBefore(db, Number(row.exerciseId), date), // the personal record to beat
   }))
   return { date, entries, note }
 }

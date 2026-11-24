@@ -13,6 +13,7 @@ import { supplementSchema } from './supplements.ts'
 import { inTransaction } from './transaction.ts'
 import { logSchema } from './training/log.ts'
 import { planSchema } from './training/plan.ts'
+import { recordSchema } from './training/records.ts'
 import { waistSchema } from './waist.ts'
 import { weightSchema } from './weight.ts'
 
@@ -50,7 +51,7 @@ export function openDatabase(path: string) {
   try {
     inTransaction(db, () => {
       for (const moduleSchema of [planSchema, logSchema, bodySchema, weightSchema, activitySchema, foodSchema, mealSchema, diarySchema, recipeSchema, comboSchema, importSchema]) db.exec(moduleSchema)
-      for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema, supplementSchema]) db.exec(moduleSchema)
+      for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema, supplementSchema, recordSchema]) db.exec(moduleSchema)
       const added = []
       for (const [table, column, definition] of addedColumns) {
         const exists = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)

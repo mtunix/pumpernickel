@@ -1,0 +1,322 @@
+import { useEffect, useState } from 'react'
+import { Flag, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { api } from './api.ts'
+import { fieldText, parseAmount, parseKg, recordGain, setLabel } from './sets.ts'
+import type { Exercise, ExerciseRecord, Milestone } from './types.ts'
+
+/** Records shown before "Show all". */
+const shownRecords = 6
+
+/** "24 Nov", with the year when it isn't this year's: "28 May 2025". */
+function formatDate(date: string, today: string) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+/**
+ * Personal records (each exercise's best set, from logged sets and milestones) and the milestones themselves, which are
+ * added here: a set reached (e.g. a max from before the app) or just a note.
+ */
+export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today: string }) {
+  const [records, setRecords] = useState<ExerciseRecord[]>()
+  const [milestones, setMilestones] = useState<Milestone[]>()
+  const [editing, setEditing] = useState<Milestone | 'new'>()
+  const [showAll, setShowAll] = useState(false)
+  const [error, setError] = useState('')
+
+  function reload() {
+    api.get<ExerciseRecord[]>('/api/records').then(setRecords, () => {})
+    api.get<Milestone[]>('/api/milestones').then(setMilestones, () => {})
+  }
+
+  useEffect(reload, [])
+
+  const exercise = (id: number | null) => exercises.find((e) => e.id === id)
+  const measureOf = (id: number | null) => exercise(id)?.measure ?? 'reps'
+
+  async function save(milestone: Omit<Milestone, 'id'>) {
+    try {
+      if (editing === 'new') await api.post('/api/milestones', milestone)
+      else if (editing) await api.put(`/api/milestones/${editing.id}`, milestone)
+      setEditing(undefined)
+      setError('')
+      reload()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  async function remove(id: number) {
+    try {
+      await api.delete(`/api/milestones/${id}`)
+      setError('')
+      reload()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  const listed = showAll ? records : records?.slice(0, shownRecords)
+
+  return (
+    <Card>
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold">Records & milestones</h2>
+        <CardDescription>Best set per exercise: heaviest first, then most reps or seconds. Milestones count too.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-4">
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        {records?.length === 0 && <p className="text-muted-foreground">No reps or kg noted yet.</p>}
+        {listed && listed.length > 0 && (
+          <ul aria-label="Personal records" className="flex flex-col">
+            {listed.map((record) => {
+              const best = record.steps.at(-1)!
+              const before = record.steps.at(-2)
+              const measure = measureOf(record.exerciseId)
+              return (
+                <li key={record.exerciseId} aria-label={record.name} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
+                  <Trophy aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-medium">{record.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {formatDate(best.date, today)}
+                      {before && ` · ${recordGain(best, before, measure)} since ${formatDate(before.date, today)}`}
+                    </div>
+                  </div>
+                  <span className="shrink-0 font-semibold tabular-nums">{setLabel(best, measure)}</span>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {records && records.length > shownRecords && (
+          <Button variant="ghost" size="sm" className="self-center text-muted-foreground" onClick={() => setShowAll(!showAll)}>
+            {showAll ? 'Show fewer' : `Show all ${records.length}`}
+          </Button>
+        )}
+
+        <div className="flex items-center justify-between border-t pt-4">
+          <h3 className="font-heading text-sm font-semibold">Milestones</h3>
+          {editing !== 'new' && (
+            <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
+              <Plus /> Add milestone
+            </Button>
+          )}
+        </div>
+        {editing === 'new' && (
+          <MilestoneForm exercises={exercises} today={today} onSave={save} onCancel={() => setEditing(undefined)} />
+        )}
+        {milestones?.length === 0 && editing !== 'new' && (
+          <p className="text-sm text-muted-foreground">
+            A max you hit, a first muscle-up, a boulder grade: add it with its date. Sets from before the app count for the
+            records above.
+          </p>
+        )}
+        {milestones && milestones.length > 0 && (
+          <ul aria-label="Milestones" className="flex flex-col">
+            {milestones.map((milestone) =>
+              editing !== 'new' && editing?.id === milestone.id ? (
+                <li key={milestone.id} className="border-t py-2 first:border-t-0">
+                  <MilestoneForm
+                    exercises={exercises}
+                    today={today}
+                    milestone={milestone}
+                    onSave={save}
+                    onCancel={() => setEditing(undefined)}
+                  />
+                </li>
+              ) : (
+                <MilestoneRow
+                  key={milestone.id}
+                  milestone={milestone}
+                  exerciseName={exercise(milestone.exerciseId)?.name}
+                  measure={measureOf(milestone.exerciseId)}
+                  today={today}
+                  onEdit={() => setEditing(milestone)}
+                  onDelete={() => remove(milestone.id)}
+                />
+              ),
+            )}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function MilestoneRow({
+  milestone,
+  exerciseName,
+  measure,
+  today,
+  onEdit,
+  onDelete,
+}: {
+  milestone: Milestone
+  exerciseName: string | undefined
+  measure: Exercise['measure']
+  today: string
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const value = milestone.reps !== null || milestone.weightKg !== null ? setLabel(milestone, measure) : ''
+  const title = exerciseName ?? milestone.note
+  return (
+    <li aria-label={`${title}, ${formatDate(milestone.date, today)}`} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
+      <Flag aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <div className="font-medium">
+          {title}
+          {value && <span className="ml-2 tabular-nums">{value}</span>}
+        </div>
+        <div className="text-xs text-muted-foreground">
+          {formatDate(milestone.date, today)}
+          {exerciseName && milestone.note && ` · ${milestone.note}`}
+        </div>
+      </div>
+      <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={`Edit ${title}`} onClick={onEdit}>
+        <Pencil />
+      </Button>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={`Delete ${title}`}>
+            <Trash2 />
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this milestone?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {title}
+              {value && `, ${value}`} on {formatDate(milestone.date, today)}.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={onDelete}>
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </li>
+  )
+}
+
+function MilestoneForm({
+  exercises,
+  today,
+  milestone,
+  onSave,
+  onCancel,
+}: {
+  exercises: Exercise[]
+  today: string
+  milestone?: Milestone // unset: a new one
+  onSave: (milestone: Omit<Milestone, 'id'>) => void
+  onCancel: () => void
+}) {
+  const [date, setDate] = useState(milestone?.date ?? today)
+  const [exerciseId, setExerciseId] = useState(milestone?.exerciseId ? String(milestone.exerciseId) : '')
+  const [reps, setReps] = useState(fieldText(milestone?.reps ?? null))
+  const [kg, setKg] = useState(fieldText(milestone?.weightKg ?? null))
+  const [note, setNote] = useState(milestone?.note ?? '')
+  const chosen = exercises.find((exercise) => String(exercise.id) === exerciseId)
+  const seconds = chosen?.measure === 'seconds'
+  // Archived exercises only when the milestone already is about one.
+  const choices = exercises.filter((exercise) => !exercise.archived || exercise.id === milestone?.exerciseId)
+  const valid = parseAmount(reps) !== undefined && parseKg(kg) !== undefined && (chosen || note.trim()) && date
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (!valid) return
+    onSave({
+      date,
+      exerciseId: chosen?.id ?? null,
+      reps: chosen ? (parseAmount(reps) ?? null) : null,
+      weightKg: chosen ? (parseKg(kg) ?? null) : null,
+      note: note.trim(),
+    })
+  }
+
+  const field = 'h-9 bg-background tabular-nums'
+  return (
+    <form aria-label={milestone ? 'Edit milestone' : 'New milestone'} className="flex flex-col gap-2 rounded-lg bg-muted p-3" onSubmit={submit}>
+      <div className="flex gap-2">
+        <Input type="date" aria-label="Date" className={`${field} w-40`} value={date} max={today} onChange={(e) => setDate(e.target.value)} required />
+        <NativeSelect className="flex-1 rounded-lg bg-background" aria-label="Exercise" value={exerciseId} onChange={(e) => setExerciseId(e.target.value)}>
+          <NativeSelectOption value="">No exercise</NativeSelectOption>
+          {choices.map((exercise) => (
+            <NativeSelectOption key={exercise.id} value={exercise.id}>
+              {exercise.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      {chosen && (
+        <div className="flex items-center gap-2 text-sm">
+          <Input
+            inputMode="numeric"
+            autoComplete="off"
+            aria-label={seconds ? 'Seconds' : 'Reps'}
+            aria-invalid={parseAmount(reps) === undefined}
+            className={`${field} w-16 text-center`}
+            value={reps}
+            onChange={(e) => setReps(e.target.value)}
+          />
+          <span className="w-7 text-xs text-muted-foreground">{seconds ? 's' : 'reps'}</span>
+          <Input
+            inputMode="decimal"
+            autoComplete="off"
+            aria-label="kg"
+            aria-invalid={parseKg(kg) === undefined}
+            className={`${field} w-16 text-center`}
+            value={kg}
+            onChange={(e) => setKg(e.target.value)}
+          />
+          <span className="text-xs text-muted-foreground">kg</span>
+        </div>
+      )}
+      <Input
+        aria-label="Note"
+        autoComplete="off"
+        className={field}
+        placeholder={chosen ? 'Note, e.g. max pull' : 'What you reached, e.g. first 7A boulder'}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" disabled={!valid}>
+          Save
+        </Button>
+      </div>
+    </form>
+  )
+}

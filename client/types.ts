@@ -1,7 +1,7 @@
 // Shapes of the API's JSON (see server/training/).
-import type { SetDetail } from '../server/training/rules.ts'
+import type { SetDetail, SetValues } from '../server/training/rules.ts'
 
-export type { SetDetail }
+export type { SetDetail, SetValues }
 
 export type Group = { id: number; name: string }
 
@@ -35,6 +35,7 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday'> & {
   skipped: boolean // left out on purpose on this date
   details: SetDetail[] // only the done sets that have reps or weight noted
   previous: { date: string; details: SetDetail[] } | null // the last earlier session with details
+  best?: (SetValues & { date: string }) | null // the personal record before this date (missing on an extra added offline)
 }
 
 export type Day = { date: string; entries: DayEntry[]; note: string }
@@ -52,3 +53,13 @@ export type History = {
 }
 
 export type Session = { date: string; setsDone: number; details: SetDetail[] }
+
+/** Something reached, entered by hand: a set of an exercise (e.g. a max from before the app) or just a note. */
+export type Milestone = { id: number; date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }
+
+/** How the record of an exercise went up: each day's best that beat everything before (the last is the record). */
+export type ExerciseRecord = {
+  exerciseId: number
+  name: string
+  steps: (SetValues & { date: string; milestoneId: number | null })[]
+}

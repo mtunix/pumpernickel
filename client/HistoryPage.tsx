@@ -11,6 +11,7 @@ import type { Exercise, History, Session } from './types.ts'
 import { WaistHistory } from './WaistHistory.tsx'
 import { WeightHistory } from './WeightHistory.tsx'
 import { NotLoaded } from './NotLoaded.tsx'
+import { RecordsCard } from './RecordsCard.tsx'
 
 const weekCount = 8
 
@@ -33,6 +34,7 @@ export function HistoryPage({ today }: { today: string }) {
       {failed && !history && <NotLoaded what="The training history" />}
       {history && <GroupWeeks history={history} />}
       {history && <TrainingDays history={history} today={today} />}
+      <RecordsCard exercises={exercises} today={today} />
       <ExerciseProgress exercises={exercises} />
     </div>
   )

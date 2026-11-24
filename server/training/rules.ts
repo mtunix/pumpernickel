@@ -40,3 +40,30 @@ export function withSetDetail(details: SetDetail[], setsDone: number, detail: Se
   const kept = noted(detail) && detail.setNumber >= 1 && detail.setNumber <= setsDone
   return kept ? [...others, detail].sort((a, b) => a.setNumber - b.setNumber) : others
 }
+
+/**
+ * Whether set a is a better record than set b: heavier wins, then more reps (or seconds). No kg noted counts as
+ * bodyweight (0 kg), so bodyweight exercises go by reps alone.
+ */
+export function beats(a: SetValues, b: SetValues) {
+  const kgA = a.weightKg ?? 0
+  const kgB = b.weightKg ?? 0
+  if (kgA !== kgB) return kgA > kgB
+  return (a.reps ?? 0) > (b.reps ?? 0)
+}
+
+/** The best of the given sets with something noted (the first of equals); null when none has. */
+export function bestOf<T extends SetValues>(sets: T[]): T | null {
+  let best: T | null = null
+  for (const set of sets) if (noted(set) && (best === null || beats(set, best))) best = set
+  return best
+}
+
+/**
+ * The set of a day that is a new personal record: the day's best, when it beats the best before that day. Null on the
+ * first day with anything noted (there is nothing to beat yet).
+ */
+export function newRecord(details: SetDetail[], bestBefore: SetValues | null): SetDetail | null {
+  const dayBest = bestOf(details)
+  return dayBest && bestBefore && beats(dayBest, bestBefore) ? dayBest : null
+}

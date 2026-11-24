@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Minus, Plus, Undo2, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Minus, Plus, Trophy, Undo2, X } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,8 @@ import { addDays, formatDay, formatShortDay, formatWeekdayShort } from './dates.
 import { useDayData } from './day-data.ts'
 import { NotLoaded } from './NotLoaded.tsx'
 import { weekOf } from '../server/dates.ts'
-import { detailsWithin, isDone as setsAreDone, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
-import { detailsLabel, fieldText, parseAmount, parseKg, setsLabel, suggestedSet, weeklyZone } from './sets.ts'
+import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
+import { detailsLabel, fieldText, parseAmount, parseKg, setLabel, setsLabel, suggestedSet, weeklyZone } from './sets.ts'
 import type { Day, DayEntry, Exercise, SetDetail, Track, Week } from './types.ts'
 
 /** The entry with this set's reps/kg, kept as the server keeps them (server/training/rules.ts). */
@@ -273,6 +273,9 @@ function EntryCard({
   const hasDetails = tracked || entry.setsDone > 0 // tracked: the next set even before the first
   const canSkip = entry.setsDone === 0 && !entry.extra
   const lastTime = tracked && entry.previous ? detailsLabel(entry.previous.details, measure) : ''
+  // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
+  const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
+  const record = newRecord(entry.details, entry.best ?? null) // today's set that beat it
 
   function addSet() {
     if (!tracked) return onChange(entry.setsDone + 1)
@@ -293,6 +296,11 @@ function EntryCard({
                 {entry.name}
                 {entry.optional && <Badge variant="outline">optional</Badge>}
                 {entry.extra && <Badge variant="secondary">extra</Badge>}
+                {record && (
+                  <Badge>
+                    <Trophy /> New best
+                  </Badge>
+                )}
               </div>
               {target && <div className="text-muted-foreground">{target}</div>}
               {entry.notes && <div className="mt-1 text-xs text-muted-foreground">{entry.notes}</div>}
@@ -300,6 +308,12 @@ function EntryCard({
                 <div className="mt-1 text-xs text-muted-foreground">
                   Last time, {formatWeekdayShort(entry.previous!.date)}:{' '}
                   <span className="font-medium text-foreground tabular-nums">{lastTime}</span>
+                </div>
+              )}
+              {best && (
+                <div className="text-xs text-muted-foreground">
+                  Best, {formatShortDay(best.date)}:{' '}
+                  <span className="font-medium text-foreground tabular-nums">{setLabel(best, measure)}</span>
                 </div>
               )}
             </div>
@@ -364,6 +378,7 @@ function EntryCard({
                   measure={measure}
                   weighted={weighted}
                   detail={entry.details.find((detail) => detail.setNumber === setNumber)}
+                  record={record?.setNumber === setNumber}
                   onChange={(values) => onChangeDetail({ setNumber, ...values })}
                   onLeave={onLeaveField}
                 />
@@ -402,11 +417,13 @@ function DoneSetRow({
   detail,
   measure,
   weighted,
+  record,
   onChange,
   onLeave,
 }: {
   setNumber: number
   detail: SetDetail | undefined
+  record: boolean // the day's new personal record
   measure: Exercise['measure']
   weighted: boolean
   onChange: (values: SetValues) => void
@@ -442,7 +459,9 @@ function DoneSetRow({
       text={text}
       onChange={change}
       onLeave={onLeave}
-    />
+    >
+      {record && <Trophy role="img" aria-label="New best" className="ml-auto size-4 shrink-0 text-primary" />}
+    </SetFields>
   )
 }
 
