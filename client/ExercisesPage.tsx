@@ -87,8 +87,9 @@ export function ExercisesPage() {
     saveExercise({ ...exercise, groupIds })
   }
 
-  const active = exercises.filter((exercise) => !exercise.archived)
-  const archived = exercises.filter((exercise) => exercise.archived)
+  const byName = [...exercises].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })) // A–Z
+  const active = byName.filter((exercise) => !exercise.archived)
+  const archived = byName.filter((exercise) => exercise.archived)
 
   return (
     <div className="flex flex-col gap-4">

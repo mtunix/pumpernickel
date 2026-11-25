@@ -35,7 +35,8 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   rep"). The CSV has the variation and its reps as two extra columns; milestones have no easier reps.
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
-  stay (and count). It can be restored; only archived exercises can be deleted for good.
+  stay (and count). It can be restored; only archived exercises can be deleted for good. More → Exercises lists
+  both A–Z (case-insensitive), like the extras picker.
 - More → Data: `/api/export.json` (all tables, training and nutrition, waist, supplements and their days, reminder settings and sent reminders,
   `imported_items`; not the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart

@@ -23,6 +23,15 @@ test('shows each exercise with the muscle groups it belongs to', async () => {
   expect(within(pushUps).getByRole('checkbox', { name: 'Chest' })).toBeChecked()
 })
 
+test('lists the exercises A–Z, upper and lower case alike', async () => {
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'band pull-aparts', groupIds: [] })
+  render(<ExercisesPage />)
+  await screen.findByRole('group', { name: 'Dips' })
+  const names = screen.getAllByRole('textbox', { name: 'Exercise name' }).map((field) => (field as HTMLInputElement).value)
+  expect(names).toEqual(['band pull-aparts', 'Dips', 'Push-ups'])
+})
+
 test('ticking a muscle group adds the exercise to it, unticking removes it', async () => {
   const api = await seed()
   render(<ExercisesPage />)
