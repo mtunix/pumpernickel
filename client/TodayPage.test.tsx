@@ -124,6 +124,22 @@ test('offers a way back to today when another day is shown', async () => {
   expect(screen.getByRole('heading', { name: 'Tuesday 3 November' })).toBeInTheDocument()
 })
 
+test('offers the extras in alphabetical order', async () => {
+  const api = await seedMondayPlan()
+  await api.post('/api/exercises').send({ name: 'Ab wheel', groupIds: [1] })
+  await api.post('/api/exercises').send({ name: 'calf raises', groupIds: [2] })
+  render(<TodayPage today="2026-11-02" />)
+  await screen.findByRole('listitem', { name: 'Push-ups' })
+
+  const picker = screen.getByRole('combobox', { name: 'Extra exercise' })
+  expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Add an extra…',
+    'Ab wheel',
+    'calf raises',
+    'Dips',
+  ])
+})
+
 test('adds an extra exercise to just this day, without changing the plan', async () => {
   const api = await seedMondayPlan()
   render(<TodayPage today="2026-11-02" />)

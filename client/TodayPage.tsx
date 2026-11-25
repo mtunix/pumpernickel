@@ -193,9 +193,11 @@ export function TodayPage({ today }: { today: string }) {
       {shownDay && (
         <>
           <AddExtraForm
-            exercises={exercises.filter(
-              (exercise) => !exercise.archived && !shownDay.entries.some((entry) => entry.exerciseId === exercise.id),
-            )}
+            exercises={exercises
+              .filter(
+                (exercise) => !exercise.archived && !shownDay.entries.some((entry) => entry.exerciseId === exercise.id),
+              )
+              .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))}
             onAdd={addExtra}
           />
           <DayNote key={date} note={shownDay.note} onSave={saveNote} />
