@@ -46,7 +46,7 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   beats it gets a trophy and a "New best" badge. Milestone writes need a connection (not queued offline).
 - An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
 - Extras: on the Today page any exercise can be added to just that date ("Add extra"). It is stored only as that
-  day's log entry, never in the plan, and its sets count like any other.
+  day's log entry, never in the plan, and its sets count like any other. The picker lists the exercises A–Z.
 - The plan repeats every week. Changing it does not change what was logged: sets logged on a day
   still show on that day after the exercise was moved or removed from the plan.
 
