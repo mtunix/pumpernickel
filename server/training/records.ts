@@ -30,10 +30,10 @@ const milestoneColumns = 'id, date, exercise_id AS exerciseId, reps, weight_kg A
 function recordSets(db: DatabaseSync, exerciseId: number, before = '9999-12-31') {
   return db
     .prepare(
-      `SELECT date, reps, weight_kg AS weightKg, NULL AS milestoneId FROM set_details
-       WHERE exercise_id = ? AND date < ? AND (reps IS NOT NULL OR weight_kg IS NOT NULL)
+      `SELECT date, reps, weight_kg AS weightKg, easier_reps AS easierReps, NULL AS milestoneId FROM set_details
+       WHERE exercise_id = ? AND date < ? AND (reps IS NOT NULL OR weight_kg IS NOT NULL OR easier_reps IS NOT NULL)
        UNION ALL
-       SELECT date, reps, weight_kg AS weightKg, id AS milestoneId FROM milestones
+       SELECT date, reps, weight_kg AS weightKg, NULL AS easierReps, id AS milestoneId FROM milestones
        WHERE exercise_id = ? AND date < ? AND (reps IS NOT NULL OR weight_kg IS NOT NULL)
        ORDER BY date, milestoneId DESC`,
     )
@@ -43,7 +43,7 @@ function recordSets(db: DatabaseSync, exerciseId: number, before = '9999-12-31')
 /** The personal record of an exercise before date (logged sets and milestones), to beat on that date. */
 export function recordBefore(db: DatabaseSync, exerciseId: number, date: string) {
   const best = bestOf(recordSets(db, exerciseId, date))
-  return best && { date: best.date, reps: best.reps, weightKg: best.weightKg }
+  return best && { date: best.date, reps: best.reps, weightKg: best.weightKg, easierReps: best.easierReps }
 }
 
 /** Each day's best that beat everything before it, oldest first: how the record of an exercise went up. */
@@ -117,7 +117,7 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
     const exercises = db
       .prepare(
         `SELECT id, name FROM exercises WHERE id IN (
-           SELECT exercise_id FROM set_details WHERE reps IS NOT NULL OR weight_kg IS NOT NULL
+           SELECT exercise_id FROM set_details WHERE reps IS NOT NULL OR weight_kg IS NOT NULL OR easier_reps IS NOT NULL
            UNION SELECT exercise_id FROM milestones WHERE reps IS NOT NULL OR weight_kg IS NOT NULL)`,
       )
       .all() as { id: number; name: string }[]

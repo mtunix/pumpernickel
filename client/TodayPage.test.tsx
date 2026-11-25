@@ -294,8 +294,8 @@ test('notes reps and weight per done set under Details, kept when Details is clo
   await vi.waitFor(async () => {
     const saved = await api.get('/api/days/2026-11-02')
     expect(saved.body.entries[0].details).toEqual([
-      { setNumber: 1, reps: 8, weightKg: null },
-      { setNumber: 2, reps: 6, weightKg: 10.5 },
+      { setNumber: 1, reps: 8, weightKg: null, easierReps: null },
+      { setNumber: 2, reps: 6, weightKg: 10.5, easierReps: null },
     ])
   })
   await userEvent.click(pushUps.getByRole('button', { name: 'Details' }))
@@ -311,7 +311,7 @@ test('reps are saved while typing, without leaving the field', async () => {
   await userEvent.click(pushUps.getByRole('button', { name: 'Details' }))
   await userEvent.type(pushUps.getByRole('textbox', { name: 'Reps of set 1' }), '12')
 
-  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([{ setNumber: 1, reps: 12, weightKg: null }]))
+  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([{ setNumber: 1, reps: 12, weightKg: null, easierReps: null }]))
   expect(pushUps.getByRole('textbox', { name: 'Reps of set 1' })).toHaveFocus()
 })
 
@@ -325,7 +325,51 @@ test('marks what is no number and keeps the last number that was typed', async (
   await userEvent.tab()
 
   expect(pushUps.getByRole('textbox', { name: 'Reps of set 1' })).toHaveAttribute('aria-invalid', 'true')
-  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([{ setNumber: 1, reps: 8, weightKg: null }]))
+  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([{ setNumber: 1, reps: 8, weightKg: null, easierReps: null }]))
+})
+
+describe('an exercise with an easier variation (pistols, then box pistols)', () => {
+  async function seedPistols() {
+    const api = await seedMondayPlan()
+    await api
+      .put('/api/exercises/1')
+      .send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'amount', easier: 'Knee push-ups', archived: false })
+    // Last Monday: 4 + 4, 4 + 3
+    await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: 2 })
+    await api.put('/api/days/2026-10-26/exercises/1/sets/1').send({ reps: 4, easierReps: 4 })
+    await api.put('/api/days/2026-10-26/exercises/1/sets/2').send({ reps: 4, easierReps: 3 })
+    return api
+  }
+
+  test('each set notes both, suggested from last time; a set counts once', async () => {
+    const api = await seedPistols()
+    render(<TodayPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    expect(await pushUps.findByText('4 + 4, 4 + 3 reps')).toBeInTheDocument()
+    expect(pushUps.getByText('Each set: Push-ups + Knee push-ups')).toBeInTheDocument()
+
+    expect(pushUps.getByRole('textbox', { name: 'Reps of next set' })).toHaveValue('4')
+    expect(pushUps.getByRole('textbox', { name: 'Knee push-ups reps of next set' })).toHaveValue('4')
+    await userEvent.clear(pushUps.getByRole('textbox', { name: 'Reps of next set' }))
+    await userEvent.type(pushUps.getByRole('textbox', { name: 'Reps of next set' }), '5')
+    await userEvent.clear(pushUps.getByRole('textbox', { name: 'Knee push-ups reps of next set' }))
+    await userEvent.type(pushUps.getByRole('textbox', { name: 'Knee push-ups reps of next set' }), '2')
+    await userEvent.click(pushUps.getByRole('button', { name: 'Log next set' }))
+    expect(pushUps.getByText('1 / 4 sets')).toBeInTheDocument()
+    expect(pushUps.getByRole('textbox', { name: 'Knee push-ups reps of set 1' })).toHaveValue('2')
+    expect(pushUps.getByText('New best')).toBeInTheDocument() // 5 beats 4, whatever the knee push-ups
+
+    // A done set's easier reps can be corrected, saved while typing.
+    await userEvent.clear(pushUps.getByRole('textbox', { name: 'Knee push-ups reps of set 1' }))
+    await userEvent.type(pushUps.getByRole('textbox', { name: 'Knee push-ups reps of set 1' }), '3')
+    await vi.waitFor(async () => {
+      const entry = (await api.get('/api/days/2026-11-02')).body.entries[0]
+      expect(entry.setsDone).toBe(1)
+      expect(entry.details).toEqual([{ setNumber: 1, reps: 5, weightKg: null, easierReps: 3 }])
+    })
+    const week = (await api.get('/api/weeks/2026-11-02')).body
+    expect(week.groups.find((g: { name: string }) => g.name === 'Chest').setsDone).toBe(1)
+  })
 })
 
 describe('an exercise that tracks reps and kg', () => {
@@ -367,8 +411,8 @@ describe('an exercise that tracks reps and kg', () => {
       const entry = (await api.get('/api/days/2026-11-02')).body.entries[0]
       expect(entry.setsDone).toBe(2)
       expect(entry.details).toEqual([
-        { setNumber: 1, reps: 8, weightKg: 20 },
-        { setNumber: 2, reps: 7, weightKg: 22.5 },
+        { setNumber: 1, reps: 8, weightKg: 20, easierReps: null },
+        { setNumber: 2, reps: 7, weightKg: 22.5, easierReps: null },
       ])
     })
   })
@@ -388,7 +432,7 @@ describe('an exercise that tracks reps and kg', () => {
     await vi.waitFor(async () => {
       const entry = (await api.get('/api/days/2026-11-02')).body.entries[0]
       expect(entry.setsDone).toBe(1)
-      expect(entry.details).toEqual([{ setNumber: 1, reps: 9, weightKg: 20 }])
+      expect(entry.details).toEqual([{ setNumber: 1, reps: 9, weightKg: 20, easierReps: null }])
     })
     // Back on the day later, set 2 comes back empty-handed: from set 1, not from what it was.
     await userEvent.click(pushUps.getByRole('button', { name: 'One set more' }))

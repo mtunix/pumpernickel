@@ -28,6 +28,11 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   those too. Taking a set back drops its details. These rules are `server/training/rules.ts`, used by the server, the
   Today page and the offline writes (`client/offline/writes.ts`) alike. Seconds (holds)
   are stored in the reps field. When `track` was added, exercises with reps or kg noted before got `amount`/`weighted`.
+- Easier variation: a tracked exercise can name one each set ends with (More → Exercises → "then easier", e.g. pistol
+  squats then "Box pistols"; `exercises.easier`, NULL = none). Today then asks per set for both, "4 + 4"
+  (`set_details.easier_reps`, sent as `easierReps`), suggests both, and shows "4 + 4, 4 + 3 reps". It is still one set
+  for the muscle groups. In records more reps of the exercise itself win; the easier reps only break a tie ("+1 easier
+  rep"). The CSV has the variation and its reps as two extra columns; milestones have no easier reps.
 - Each day can have a note.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good.

@@ -4,8 +4,8 @@ import { RecordsCard } from './RecordsCard.tsx'
 import { startTestApi } from './test-api.ts'
 import type { Exercise } from './types.ts'
 
-const pullUps: Exercise = { id: 1, name: 'Weighted pull-ups', groupIds: [], measure: 'reps', track: 'weighted', archived: false }
-const lSit: Exercise = { id: 2, name: 'L-sit', groupIds: [], measure: 'seconds', track: 'amount', archived: false }
+const pullUps: Exercise = { id: 1, name: 'Weighted pull-ups', groupIds: [], measure: 'reps', track: 'weighted', easier: null, archived: false }
+const lSit: Exercise = { id: 2, name: 'L-sit', groupIds: [], measure: 'seconds', track: 'amount', easier: null, archived: false }
 
 async function seed() {
   const api = startTestApi()

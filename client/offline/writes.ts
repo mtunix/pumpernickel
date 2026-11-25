@@ -248,7 +248,9 @@ const definitions: Definition[] = [
         if (!entry || write.method !== 'PUT') return
         const reps = (write.body.reps as number | null | undefined) ?? null
         const weightKg = (write.body.weightKg as number | null | undefined) ?? null
-        entry.details = withSetDetail(entry.details, entry.setsDone, { setNumber: Number(write.params.setNumber), reps, weightKg })
+        const easierReps = (write.body.easierReps as number | null | undefined) ?? null
+        const detail = { setNumber: Number(write.params.setNumber), reps, weightKg, easierReps }
+        entry.details = withSetDetail(entry.details, entry.setsDone, detail)
       },
     },
   },

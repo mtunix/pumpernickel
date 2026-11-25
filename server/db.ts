@@ -25,6 +25,9 @@ const addedColumns = [
   ['exercises', 'minutes_per_set', 'REAL NOT NULL DEFAULT 3 CHECK (minutes_per_set >= 0)'], // incl. rest
   // What Today asks for per done set: just the count, its reps (or seconds, see measure), or those and the kg.
   ['exercises', 'track', "TEXT NOT NULL DEFAULT 'sets' CHECK (track IN ('sets', 'amount', 'weighted'))"],
+  // An easier variation each set ends with (pistols, then box pistols): its reps are noted per set too. NULL = none.
+  ['exercises', 'easier', "TEXT CHECK (easier <> '')"],
+  ['set_details', 'easier_reps', 'INTEGER'], // reps (or seconds) of the exercise's easier variation in that set
   ['foods', 'recipe_weight', 'REAL CHECK (recipe_weight > 0)'], // recipes: cooked weight in g; NULL = sum of the ingredients
   ['foods', 'recipe_portions', 'REAL CHECK (recipe_portions > 0)'], // recipes: number of portions; NULL = none
   ['profile', 'goal_weight_kg', 'REAL CHECK (goal_weight_kg BETWEEN 20 AND 400)'], // optional, for the forecast only

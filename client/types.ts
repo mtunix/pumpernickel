@@ -11,6 +11,7 @@ export type Exercise = {
   groupIds: number[]
   measure: 'reps' | 'seconds' // what the reps field of set details counts
   track: Track
+  easier: string | null // the easier variation each set ends with ("Box pistols"), its reps noted too; null = none
   archived: boolean // hidden from plan and pickers, history kept
 }
 

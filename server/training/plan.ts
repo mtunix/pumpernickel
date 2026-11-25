@@ -13,7 +13,7 @@ export const planSchema = `
     name TEXT NOT NULL UNIQUE CHECK (name <> ''),
     measure TEXT NOT NULL DEFAULT 'reps' CHECK (measure IN ('reps', 'seconds')), -- what set_details.reps counts
     archived INTEGER NOT NULL DEFAULT 0 -- hidden from plan and pickers, history kept
-  ); -- plus track, activity_code, minutes_per_set (see addedColumns in db.ts)
+  ); -- plus track, easier, activity_code, minutes_per_set (see addedColumns in db.ts)
   CREATE TABLE IF NOT EXISTS exercise_groups (
     exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
     group_id INTEGER NOT NULL REFERENCES muscle_groups ON DELETE CASCADE,
@@ -65,7 +65,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
   const tracks = ['sets', 'amount', 'weighted']
 
   app.get('/api/exercises', (_req, res) => {
-    const exercises = db.prepare('SELECT id, name, measure, track, archived FROM exercises ORDER BY id').all()
+    const exercises = db.prepare('SELECT id, name, measure, track, easier, archived FROM exercises ORDER BY id').all()
     const links = db.prepare('SELECT exercise_id, group_id FROM exercise_groups ORDER BY group_id').all()
     res.json(
       exercises.map((exercise) => ({
@@ -74,6 +74,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
         groupIds: links.filter((link) => link.exercise_id === exercise.id).map((link) => link.group_id),
         measure: exercise.measure,
         track: exercise.track,
+        easier: exercise.easier,
         archived: exercise.archived === 1,
       })),
     )
@@ -83,7 +84,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
     const { name, groupIds } = req.body
     const id = Number(db.prepare('INSERT INTO exercises (name) VALUES (?)').run(name).lastInsertRowid)
     setExerciseGroups(id, groupIds)
-    res.status(201).json({ id, name, groupIds, measure: 'reps', track: 'sets', archived: false })
+    res.status(201).json({ id, name, groupIds, measure: 'reps', track: 'sets', easier: null, archived: false })
   })
 
   app.put('/api/exercises/:id', (req, res) => {
@@ -91,14 +92,23 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
     const { name, groupIds, measure, archived } = req.body
     if (req.body.track !== undefined && !tracks.includes(req.body.track))
       return res.status(400).json({ error: `track must be one of ${tracks.join(', ')}.` })
-    // Left out: stays as it is.
-    const { track } = db
-      .prepare('UPDATE exercises SET name = ?, measure = ?, track = coalesce(?, track), archived = ? WHERE id = ? RETURNING track')
-      .get(name, measure, req.body.track ?? null, archived ? 1 : 0, id) ?? { track: undefined }
+    if (req.body.easier !== undefined && req.body.easier !== null && typeof req.body.easier !== 'string')
+      return res.status(400).json({ error: 'easier must be a name or null.' })
+    // Left out: stays as it is. A blank easier variation is none.
+    const easierGiven = req.body.easier !== undefined
+    const { track, easier } = db
+      .prepare(
+        `UPDATE exercises SET name = ?, measure = ?, track = coalesce(?, track), easier = CASE WHEN ? THEN ? ELSE easier END,
+                archived = ? WHERE id = ? RETURNING track, easier`,
+      )
+      .get(name, measure, req.body.track ?? null, easierGiven ? 1 : 0, req.body.easier?.trim() || null, archived ? 1 : 0, id) ?? {
+      track: undefined,
+      easier: undefined,
+    }
     setExerciseGroups(id, groupIds)
     // An archived exercise leaves the plan; its logged sets stay.
     if (archived) db.prepare('DELETE FROM plan_entries WHERE exercise_id = ?').run(id)
-    res.json({ id, name, groupIds, measure, track, archived })
+    res.json({ id, name, groupIds, measure, track, easier, archived })
   })
 
   // Its groups, plan entries and logged sets go with it (ON DELETE CASCADE).

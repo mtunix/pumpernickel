@@ -135,6 +135,22 @@ test('what Today asks for per set: just the set, reps or seconds, with or withou
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'seconds', track: 'sets' }))
 })
 
+test('an exercise that logs reps can end each set with an easier variation; empty is none', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const dips = await screen.findByRole('group', { name: 'Dips' })
+  expect(within(dips).queryByRole('textbox', { name: 'Easier variation' })).not.toBeInTheDocument() // just the set
+
+  await userEvent.selectOptions(within(dips).getByRole('combobox', { name: 'Per set, log' }), 'reps')
+  await userEvent.type(within(dips).getByRole('textbox', { name: 'Easier variation' }), ' Bench dips ')
+  await userEvent.tab()
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ track: 'amount', easier: 'Bench dips' }))
+
+  await userEvent.clear(within(dips).getByRole('textbox', { name: 'Easier variation' }))
+  await userEvent.tab()
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1].easier).toBeNull())
+})
+
 test('adds a muscle group, which every exercise can then be ticked for', async () => {
   await seed()
   render(<ExercisesPage />)

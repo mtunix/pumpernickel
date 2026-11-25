@@ -104,8 +104,9 @@ export function ExercisesPage() {
           <h2 className="font-heading text-base font-semibold">Exercises</h2>
           <CardDescription>
             Tick the muscle groups each exercise trains. A set counts for all of them. Below: what Today asks for per set
-            (reps, seconds, kg: it suggests the next set from the one before or last time), the activity a done set
-            counts as, and its minutes incl. rest.
+            (reps, seconds, kg: it suggests the next set from the one before or last time; with an easier variation
+            each set is noted as reps + easier reps, like 4 pistols + 4 box pistols), the activity a done set counts
+            as, and its minutes incl. rest.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -151,6 +152,9 @@ export function ExercisesPage() {
                   ))}
                 </NativeSelect>
               </label>
+              {exercise.track !== 'sets' && (
+                <EasierInput easier={exercise.easier} onSave={(easier) => saveExercise({ ...exercise, easier })} />
+              )}
               <ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />
             </fieldset>
           ))}
@@ -292,6 +296,34 @@ function NameInput(props: { label: string; name: string; onSave: (name: string) 
       onChange={(e) => setValue(e.target.value)}
       onBlur={save}
     />
+  )
+}
+
+/**
+ * The easier variation each set ends with (pistols, then box pistols): Today then asks for its reps too, as "4 + 4".
+ * Saved when the field is left; empty is none.
+ */
+function EasierInput(props: { easier: string | null; onSave: (easier: string | null) => Promise<boolean> }) {
+  const [value, setValue] = useState(props.easier ?? '')
+
+  async function save() {
+    const easier = value.trim() || null
+    if (easier === props.easier) return setValue(easier ?? '')
+    if (!(await props.onSave(easier))) setValue(props.easier ?? '')
+  }
+
+  return (
+    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span className="shrink-0">then easier</span>
+      <Input
+        aria-label="Easier variation"
+        placeholder="optional, e.g. Box pistols"
+        className="h-8 flex-1 text-sm"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+      />
+    </label>
   )
 }
 

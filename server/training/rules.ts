@@ -1,8 +1,11 @@
 // The rules of the training log as pure functions, used by the server (training/log.ts) and the client (the Today
 // page and the offline overlay), so a set means the same thing on both sides.
 
-/** Reps (or seconds) and kg of one done set; null = not noted. */
-export type SetDetail = { setNumber: number; reps: number | null; weightKg: number | null }
+/**
+ * Reps (or seconds) and kg of one done set, and the reps of the easier variation it ended with (exercises with one,
+ * like pistols then box pistols); null = not noted.
+ */
+export type SetDetail = { setNumber: number; reps: number | null; weightKg: number | null; easierReps: number | null }
 export type SetValues = Omit<SetDetail, 'setNumber'>
 
 /**
@@ -26,7 +29,7 @@ export const isReps = (value: unknown): value is number | null =>
 export const isKg = (value: unknown): value is number | null =>
   value === null || (typeof value === 'number' && value >= setLimits.minKg && value <= setLimits.maxKg)
 
-const noted = (values: SetValues) => values.reps !== null || values.weightKg !== null
+const noted = (values: SetValues) => values.reps !== null || values.weightKg !== null || values.easierReps !== null
 
 /** The details left when the sets done change: those of sets taken back go and don't reappear when done again. */
 export const detailsWithin = (details: SetDetail[], setsDone: number) => details.filter((detail) => detail.setNumber <= setsDone)
@@ -42,14 +45,15 @@ export function withSetDetail(details: SetDetail[], setsDone: number, detail: Se
 }
 
 /**
- * Whether set a is a better record than set b: heavier wins, then more reps (or seconds). No kg noted counts as
- * bodyweight (0 kg), so bodyweight exercises go by reps alone.
+ * Whether set a is a better record than set b: heavier wins, then more reps (or seconds), then more reps of the easier
+ * variation. No kg noted counts as bodyweight (0 kg), so bodyweight exercises go by reps alone.
  */
 export function beats(a: SetValues, b: SetValues) {
   const kgA = a.weightKg ?? 0
   const kgB = b.weightKg ?? 0
   if (kgA !== kgB) return kgA > kgB
-  return (a.reps ?? 0) > (b.reps ?? 0)
+  if ((a.reps ?? 0) !== (b.reps ?? 0)) return (a.reps ?? 0) > (b.reps ?? 0)
+  return (a.easierReps ?? 0) > (b.easierReps ?? 0)
 }
 
 /** The best of the given sets with something noted (the first of equals); null when none has. */
