@@ -84,3 +84,32 @@ test('does not offer archived exercises for the plan', async () => {
 
   expect(within(monday).queryByRole('option', { name: 'Old exercise' })).not.toBeInTheDocument()
 })
+
+test('weekly volume: groups below the zone get exercises to add, groups above show where their sets come from', async () => {
+  const api = startTestApi()
+  await api.post('/api/groups').send({ name: 'Back' })
+  await api.post('/api/groups').send({ name: 'Triceps' })
+  await api.post('/api/exercises').send({ name: 'Pull-ups', groupIds: [1] })
+  await api.post('/api/exercises').send({ name: 'Dips', groupIds: [2] })
+  await api.post('/api/exercises').send({ name: 'Lock-offs', groupIds: [1] })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: '', optional: false })
+  for (const weekday of [1, 3, 5, 6]) await api.post('/api/plan').send({ weekday, exerciseId: 2, sets: '4', reps: '', notes: '', optional: false })
+  render(<PlanPage />)
+
+  const volume = within(await screen.findByRole('region', { name: 'Weekly volume' }))
+  expect(await volume.findByText(/0 of 2 in the 8–12 zone/)).toBeInTheDocument()
+  expect(volume.getByRole('group', { name: 'Triceps' })).toHaveTextContent('From Dips 16.')
+  const back = within(volume.getByRole('group', { name: 'Back' }))
+  expect(back.getByText('Add 4 sets, e.g.:')).toBeInTheDocument()
+  const [first, second] = back.getAllByRole('listitem')
+  expect(first).toHaveTextContent('Lock-offsnew in the plan')
+  expect(second).toHaveTextContent('Pull-upsalready planned')
+
+  await userEvent.selectOptions(back.getByRole('combobox', { name: 'Day for Pull-ups' }), '4')
+  await userEvent.click(back.getByRole('button', { name: 'Add Pull-ups' }))
+  const thursday = within(await screen.findByRole('region', { name: 'Thursday' }))
+  const added = within(await thursday.findByRole('group', { name: 'Pull-ups' }))
+  expect(added.getByRole('textbox', { name: 'Sets' })).toHaveValue('4')
+  expect(added.getByRole('textbox', { name: 'Reps' })).toHaveValue('4–8') // as planned on Monday
+  expect(await volume.findByText(/1 of 2 in the 8–12 zone/)).toBeInTheDocument()
+})

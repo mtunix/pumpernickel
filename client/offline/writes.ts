@@ -260,6 +260,19 @@ const definitions: Definition[] = [
     path: at('days/:date/note'),
     effects: { training: (day, write, date) => write.params.date === date && (day.note = String(write.body.note ?? '')) },
   },
+  {
+    label: 'Effort',
+    methods: ['PUT', 'DELETE'],
+    path: at('days/:date/efforts/:exerciseId'),
+    effects: {
+      training(day, write, date) {
+        if (write.params.date !== date) return
+        const exerciseId = Number(write.params.exerciseId)
+        const others = (day.efforts ?? []).filter((effort) => effort.exerciseId !== exerciseId)
+        day.efforts = write.method === 'PUT' ? [...others, { exerciseId, rpe: Number(write.body.rpe) }].sort((a, b) => a.exerciseId - b.exerciseId) : others
+      },
+    },
+  },
 ]
 
 function parse(write: PendingWrite): (Write & { definition: Definition }) | undefined {

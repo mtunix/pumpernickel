@@ -1,0 +1,71 @@
+import { percentOfBody, progressionHint, repRange } from './progression.ts'
+import type { SetDetail } from './types.ts'
+
+const sets = (...list: [number | null, number | null][]): SetDetail[] =>
+  list.map(([reps, weightKg], i) => ({ setNumber: i + 1, reps, weightKg, easierReps: null }))
+const entry = (reps: string, details: SetDetail[], rpe: number | null = null) => ({
+  reps,
+  previous: { date: '2026-11-20', details, rpe },
+})
+
+test('reads the planned range from the start of the reps text', () => {
+  expect(repRange('4–8')).toEqual({ min: 4, max: 8 })
+  expect(repRange('8-12 per leg')).toEqual({ min: 8, max: 12 })
+  expect(repRange('10 s, 3 min rest')).toEqual({ min: 10, max: 10 })
+  expect(repRange('hold')).toBeNull()
+  expect(repRange('~10 min, 10 s on / 20 s off')).toBeNull()
+  expect(repRange('8–4')).toBeNull()
+})
+
+test('every set at the top of the range: more weight, 2.5 kg (1 kg on light loads)', () => {
+  expect(progressionHint(entry('5–8', sets([12, 38], [12, 38], [9, 38])), 'reps', 'weighted')).toEqual({
+    kind: 'heavier',
+    kg: 40.5,
+    text: 'Every set reached 5–8 reps last time: go up to 40.5 kg.',
+  })
+  expect(progressionHint(entry('8–12', sets([12, 4])), 'reps', 'weighted')).toMatchObject({ kind: 'heavier', kg: 5 })
+  expect(progressionHint(entry('10 s', sets([10, 25], [11, 25])), 'seconds', 'weighted')).toMatchObject({ kind: 'heavier', kg: 27.5, text: expect.stringContaining('10 s') })
+})
+
+test('a set below the range: stay', () => {
+  expect(progressionHint(entry('4–8', sets([3, 27], [3, 27])), 'reps', 'weighted')).toEqual({
+    kind: 'stay',
+    text: 'Below 4–8 reps last time (3 reps): stay at 27 kg until every set gets 4.',
+  })
+  expect(progressionHint(entry('10 s', sets([9, 25], [7, 25])), 'seconds', 'weighted')?.text).toBe(
+    'Below 10 s last time (7 s): stay at 25 kg until every set gets 10.',
+  )
+})
+
+test('in the range: one more rep', () => {
+  expect(progressionHint(entry('4–8', sets([6, 20], [8, 20])), 'reps', 'weighted')).toEqual({
+    kind: 'more',
+    text: 'In 4–8 reps: aim for one more rep per set than last time.',
+  })
+})
+
+test('without kg: a harder variation, and a nudge when far above the plan', () => {
+  expect(progressionHint(entry('4–8', sets([8, null], [9, null])), 'reps', 'amount')?.text).toBe(
+    'Every set reached 4–8 reps last time: add weight or a harder variation.',
+  )
+  expect(progressionHint(entry('4–8', sets([15, null], [13, null])), 'reps', 'amount')?.text).toContain('well above the plan')
+})
+
+test('a hard last time (RPE 9+) repeats before going up', () => {
+  expect(progressionHint(entry('5–8', sets([8, 38]), 9), 'reps', 'weighted')).toMatchObject({ kind: 'repeat' })
+  expect(progressionHint(entry('5–8', sets([8, 38]), 8), 'reps', 'weighted')).toMatchObject({ kind: 'heavier' })
+})
+
+test('no hint without a range, a last time with reps, or for exercises that only count sets', () => {
+  expect(progressionHint(entry('hold', sets([30, null])), 'seconds', 'amount')).toBeNull()
+  expect(progressionHint(entry('4–8', sets([null, 20])), 'reps', 'weighted')).toBeNull()
+  expect(progressionHint({ reps: '4–8', previous: null }, 'reps', 'weighted')).toBeNull()
+  expect(progressionHint(entry('4–8', sets([8, null])), 'reps', 'sets')).toBeNull()
+})
+
+test('% of body weight: body plus kg over body', () => {
+  expect(percentOfBody(25, 80)).toBe(131)
+  expect(percentOfBody(-20, 80)).toBe(75) // assisted
+  expect(percentOfBody(null, 80)).toBeNull()
+  expect(percentOfBody(25, null)).toBeNull()
+})

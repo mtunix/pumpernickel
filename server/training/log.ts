@@ -1,11 +1,13 @@
 // The training log: per date the sets done of each exercise, the reps/kg of single done sets (set details), planned
 // exercises skipped on purpose and the day's note; read back as the Training day, the week's sets per muscle group,
 // the history, an exercise's sessions, the CSV, and what "From training" is worked out from (trainingSources).
+// Also the effort of a day (session RPE 1–10): one for the exercises with their own (bouldering), one for the rest.
 // The rules of a set are in rules.ts, shared with the client.
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
-import { addDays, weekdayOf, weekOf } from '../dates.ts'
+import { addDays, isDate, weekdayOf, weekOf } from '../dates.ts'
+import { weightLog, type WeightLog } from '../weight.ts'
 import type { TrainingSource } from '../activities/from-training.ts'
 import { recordBefore } from './records.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail } from './rules.ts'
@@ -37,9 +39,37 @@ export const logSchema = `
     date TEXT PRIMARY KEY, -- YYYY-MM-DD
     note TEXT NOT NULL
   );
+  -- How hard a day's training felt (session RPE, 1–10): per exercise with its own effort (exercises.own_effort, e.g.
+  -- bouldering), and exercise_id 0 for all the others together. Removed with their exercise (plan.ts).
+  CREATE TABLE IF NOT EXISTS day_efforts (
+    date TEXT NOT NULL, -- YYYY-MM-DD
+    exercise_id INTEGER NOT NULL, -- 0 = the exercises without an effort of their own
+    rpe INTEGER NOT NULL CHECK (rpe BETWEEN 1 AND 10),
+    PRIMARY KEY (date, exercise_id)
+  );
 `
 
-export const logTables = ['set_logs', 'set_details', 'skipped_exercises', 'day_notes']
+export const logTables = ['set_logs', 'set_details', 'skipped_exercises', 'day_notes', 'day_efforts']
+
+export type Effort = { exerciseId: number; rpe: number }
+
+function effortsOn(db: DatabaseSync, date: string) {
+  return db.prepare('SELECT exercise_id AS exerciseId, rpe FROM day_efforts WHERE date = ? ORDER BY exercise_id').all(date) as Effort[]
+}
+
+/** The effort that applies to an exercise on a date: its own, or the one of the rest. Null when none was given. */
+function effortOf(db: DatabaseSync, date: string, exerciseId: SQLInputValue) {
+  const row = db
+    .prepare(
+      `SELECT d.rpe FROM day_efforts d JOIN exercises e ON e.id = ?
+       WHERE d.date = ? AND d.exercise_id = CASE WHEN e.own_effort = 1 THEN e.id ELSE 0 END`,
+    )
+    .get(exerciseId, date)
+  return row ? Number(row.rpe) : null
+}
+
+/** Body weight on a date (the 7-day average, else the last one before), for % of body weight; null before any. */
+export const bodyKgOn = (weights: WeightLog, date: string) => weights.current(date)?.kg ?? null
 
 const detailColumns = 'set_number AS setNumber, reps, weight_kg AS weightKg, easier_reps AS easierReps'
 
@@ -70,10 +100,17 @@ function storeDetails(db: DatabaseSync, date: string, exerciseId: number, before
   }
 }
 
-/** The last session before date with reps or weight noted, to repeat or beat. */
-function previousSession(db: DatabaseSync, date: string, exerciseId: SQLInputValue) {
+/** The last session before date with reps or weight noted, to repeat or beat: also its effort and body weight. */
+function previousSession(db: DatabaseSync, weights: WeightLog, date: string, exerciseId: SQLInputValue) {
   const row = db.prepare('SELECT max(date) AS date FROM set_details WHERE date < ? AND exercise_id = ?').get(date, exerciseId)
-  return row?.date ? { date: row.date as string, details: setDetails(db, row.date as string, exerciseId) } : null
+  if (!row?.date) return null
+  const previous = row.date as string
+  return {
+    date: previous,
+    details: setDetails(db, previous, exerciseId),
+    rpe: effortOf(db, previous, exerciseId),
+    bodyKg: bodyKgOn(weights, previous),
+  }
 }
 
 /** The Training day: planned entries of the weekday (with sets done, skipped), extras, details, last time, record, note. */
@@ -102,16 +139,20 @@ export function trainingDay(db: DatabaseSync, date: string) {
     )
     .all(date, weekdayOf(date))
   const note = db.prepare('SELECT note FROM day_notes WHERE date = ?').get(date)?.note ?? ''
-  const entries = [...planned, ...extras].map((row) => ({
-    ...row,
-    optional: row.optional === 1,
-    extra: row.extra === 1,
-    skipped: row.skipped === 1,
-    details: setDetails(db, date, row.exerciseId),
-    previous: previousSession(db, date, row.exerciseId),
-    best: recordBefore(db, Number(row.exerciseId), date), // the personal record to beat
-  }))
-  return { date, entries, note }
+  const weights = weightLog(db)
+  const entries = [...planned, ...extras].map((row) => {
+    const best = recordBefore(db, Number(row.exerciseId), date) // the personal record to beat
+    return {
+      ...row,
+      optional: row.optional === 1,
+      extra: row.extra === 1,
+      skipped: row.skipped === 1,
+      details: setDetails(db, date, row.exerciseId),
+      previous: previousSession(db, weights, date, row.exerciseId),
+      best: best && { ...best, bodyKg: bodyKgOn(weights, best.date) },
+    }
+  })
+  return { date, entries, note, efforts: effortsOn(db, date), bodyKg: bodyKgOn(weights, date) }
 }
 
 /** Sets done of an exercise on a date (an extra when it isn't planned then); details of sets taken back go. */
@@ -194,6 +235,7 @@ export function trainingHistory(db: DatabaseSync, date: string, weekCount: numbe
        ORDER BY date`,
     )
     .all(weeks[0].start, weeks[weeks.length - 1].end)
+    .map((day) => ({ ...day, efforts: effortsOn(db, String(day.date)) }))
   return { weeks, trainingDays }
 }
 
@@ -269,6 +311,26 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
     res.status(204).end()
   })
 
+  // The day's effort: 0 for the exercises without one of their own, else that exercise's id.
+  app.put('/api/days/:date/efforts/:exerciseId', (req, res) => {
+    const { date } = req.params
+    const exerciseId = Number(req.params.exerciseId)
+    const rpe = req.body?.rpe
+    if (!isDate(date)) return res.status(400).json({ error: 'The date is YYYY-MM-DD.' })
+    if (!Number.isInteger(rpe) || rpe < 1 || rpe > 10) return res.status(400).json({ error: 'RPE is a whole number from 1 to 10.' })
+    if (exerciseId !== 0 && !db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(exerciseId))
+      return res.status(400).json({ error: 'There is no such exercise.' })
+    db.prepare(
+      'INSERT INTO day_efforts (date, exercise_id, rpe) VALUES (?, ?, ?) ON CONFLICT (date, exercise_id) DO UPDATE SET rpe = excluded.rpe',
+    ).run(date, exerciseId, rpe)
+    res.status(204).end()
+  })
+
+  app.delete('/api/days/:date/efforts/:exerciseId', (req, res) => {
+    db.prepare('DELETE FROM day_efforts WHERE date = ? AND exercise_id = ?').run(req.params.date, Number(req.params.exerciseId))
+    res.status(204).end()
+  })
+
   app.put('/api/days/:date/note', (req, res) => {
     db.prepare(`INSERT INTO day_notes (date, note) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET note = excluded.note`).run(
       req.params.date,
@@ -301,7 +363,15 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
          ORDER BY date DESC LIMIT 30`,
       )
       .all(id)
-    res.json(sessions.map((session) => ({ ...session, details: setDetails(db, session.date, id) })))
+    const weights = weightLog(db)
+    res.json(
+      sessions.map((session) => ({
+        ...session,
+        details: setDetails(db, session.date, id),
+        rpe: effortOf(db, String(session.date), id),
+        bodyKg: bodyKgOn(weights, String(session.date)),
+      })),
+    )
   })
 
   app.get('/api/export.csv', (_req, res) => {

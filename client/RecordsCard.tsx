@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from './api.ts'
+import { percentOfBody } from './progression.ts'
 import { fieldText, parseAmount, parseKg, recordGain, setLabel } from './sets.ts'
 import type { Exercise, ExerciseRecord, Milestone } from './types.ts'
 
@@ -97,6 +98,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
               const best = record.steps.at(-1)!
               const before = record.steps.at(-2)
               const measure = measureOf(record.exerciseId)
+              const percent = exercise(record.exerciseId)?.bodyweight ? percentOfBody(best.weightKg, best.bodyKg) : null
               return (
                 <li key={record.exerciseId} aria-label={record.name} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
                   <Trophy aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
@@ -107,7 +109,10 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                       {before && ` · ${recordGain(best, before, measure)} since ${formatDate(before.date, today)}`}
                     </div>
                   </div>
-                  <span className="shrink-0 font-semibold tabular-nums">{setLabel(best, measure)}</span>
+                  <span className="flex shrink-0 flex-col items-end">
+                    <span className="font-semibold tabular-nums">{setLabel(best, measure)}</span>
+                    {percent !== null && <span className="text-xs text-muted-foreground tabular-nums">{percent} % BW</span>}
+                  </span>
                 </li>
               )
             })}

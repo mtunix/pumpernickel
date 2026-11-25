@@ -71,3 +71,17 @@ export function newRecord(details: SetDetail[], bestBefore: SetValues | null): S
   const dayBest = bestOf(details)
   return dayBest && bestBefore && beats(dayBest, bestBefore) ? dayBest : null
 }
+
+/**
+ * The hang timer of an exercise: hang `work` seconds (null: count up until stopped, for max holds), `reps` hangs per
+ * set with `restRep` seconds between them (repeaters: 7 s on / 3 s off × 6), then `restSet` seconds before the next set.
+ */
+export type Timer = { work: number | null; reps: number; restRep: number; restSet: number }
+
+const seconds = (value: unknown, min: number) => Number.isInteger(value) && Number(value) >= min && Number(value) <= 3600
+
+export function isTimer(value: unknown): value is Timer {
+  if (typeof value !== 'object' || value === null) return false
+  const { work, reps, restRep, restSet } = value as Record<string, unknown>
+  return (work === null || seconds(work, 1)) && Number.isInteger(reps) && Number(reps) >= 1 && Number(reps) <= 100 && seconds(restRep, 0) && seconds(restSet, 0)
+}

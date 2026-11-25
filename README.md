@@ -34,6 +34,34 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   for the muscle groups. In records more reps of the exercise itself win; the easier reps only break a tie ("+1 easier
   rep"). The CSV has the variation and its reps as two extra columns; milestones have no easier reps.
 - Each day can have a note.
+- **Effort (RPE)**: once sets are done, Training asks how hard the day felt, session RPE 1–10 (tapping the chosen
+  number again clears it). Exercises with "Own effort" (More → Exercises; bouldering is marked when the column is
+  added) get a row of their own, all others share one (`day_efforts`, `exercise_id` 0 = the rest; PUT/DELETE
+  `/api/days/:date/efforts/:exerciseId`, queued offline). "Last time" shows the effort that applied to the exercise,
+  the History's training days show the day's highest effort in their square, an exercise's sessions list theirs.
+- **Next step** (`client/progression.ts`, double progression): for tracked exercises the planned reps' range ("4–8",
+  "10 s") is held against last time's sets. Every set at the top → "go up to 40.5 kg" (+2.5 kg, +1 kg under 10 kg;
+  "Use 40.5 kg" fills the next set), or a harder variation without kg (with a nudge when 4+ above the plan); a set
+  below the bottom → stay at that weight; in the range → one more rep. Top reached at RPE 9+ → repeat once more.
+  No hint for reps text without a leading number ("hold", "~10 min").
+- **% of body weight**: exercises with "kg added to body weight" (weighted ones; pull-ups, hangs, lock-offs, dips are
+  marked when the column is added, `exercises.bodyweight`) show sets as (body + kg) / body, with the 7-day average
+  weight of the set's date (`bodyKg` in the day, last time, the record, sessions and records): on Today's "Last time"
+  and "Best" lines and the next-step hint, in Records, and as a "% body weight" switch of the History chart.
+- **Hang timer** (Timer on cards of holds, of exercises with a saved timer, or with "10 s on / 20 s off" in the plan;
+  `client/HangTimer.tsx`, `client/timer.ts`): get ready 5 s, hang (counting down, or up until "Done" when the hang is
+  empty), off between the hangs of a set, rest between sets; beeps for the last 3 s before a hang and at its start and
+  end, vibrates, keeps the screen on (Wake Lock). "Let go" ends a hang early. Each finished set is logged (with the
+  seconds held when a set is one hang, and the next set's kg); it stops after the planned sets. Its settings start from
+  the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
+  (`exercises.timer`, JSON) once changed under Settings.
+- **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
+  easier variation, activity and minutes, body weight, own effort and timer; not its plan entries, sets or milestones
+  (`POST /api/exercises/:id/copy`).
+- **Weekly volume** (top of More → Plan, `client/plan-volume.ts`): the plan's sets per muscle group (required entries
+  at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
+  them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
+  sets (at most 4) and the reps it is planned with elsewhere; groups above list where their sets come from.
 - Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good. More → Exercises lists
   both A–Z (case-insensitive), like the extras picker.
@@ -511,7 +539,8 @@ to the topic (default `training`) in the ntfy app.
     amount or portion (also the portion an entry was logged with), a quick add's name and nutrients, meal and day
     totals, and how your foods and combos are matched and ordered in a search.
     `csv.ts`: CSV quoting for both exports.
-- `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
+- `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `progression.ts` (next-step hint, % of body weight),
+  `timer.ts` + `HangTimer.tsx` (hang timer), `plan-volume.ts` (Plan's weekly volume); `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
   `ActivitiesCard`), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
   Training screen (log sets, details, note, week totals),
   `PlanPage`, `ExercisesPage` (exercises, muscle groups and which belongs to which), `HistoryPage` (+ `LineChart`).

@@ -4,6 +4,7 @@
 import type { Express, Response } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
+import { weightLog } from '../weight.ts'
 import { beats, bestOf, isKg, isReps, type SetValues } from './rules.ts'
 
 export const recordSchema = `
@@ -121,7 +122,13 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
            UNION SELECT exercise_id FROM milestones WHERE reps IS NOT NULL OR weight_kg IS NOT NULL)`,
       )
       .all() as { id: number; name: string }[]
-    const records = exercises.map(({ id, name }) => ({ exerciseId: id, name, steps: recordSteps(recordSets(db, id)) }))
+    const weights = weightLog(db)
+    const bodyKg = (date: string) => weights.current(date)?.kg ?? null // for % of body weight
+    const records = exercises.map(({ id, name }) => ({
+      exerciseId: id,
+      name,
+      steps: recordSteps(recordSets(db, id)).map((step) => ({ ...step, bodyKg: bodyKg(step.date) })),
+    }))
     records.sort((a, b) => b.steps.at(-1)!.date.localeCompare(a.steps.at(-1)!.date) || a.name.localeCompare(b.name))
     res.json(records)
   })

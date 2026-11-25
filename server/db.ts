@@ -28,6 +28,11 @@ const addedColumns = [
   // An easier variation each set ends with (pistols, then box pistols): its reps are noted per set too. NULL = none.
   ['exercises', 'easier', "TEXT CHECK (easier <> '')"],
   ['set_details', 'easier_reps', 'INTEGER'], // reps (or seconds) of the exercise's easier variation in that set
+  // Its kg are added to body weight (weighted pull-ups, hangs, dips): sets also show as % of body weight.
+  ['exercises', 'bodyweight', 'INTEGER NOT NULL DEFAULT 0'],
+  // Its own effort (RPE) per day, apart from the rest of the day's training (bouldering).
+  ['exercises', 'own_effort', 'INTEGER NOT NULL DEFAULT 0'],
+  ['exercises', 'timer', 'TEXT'], // the hang timer's settings as JSON (rules.ts Timer); NULL = from the plan's reps
   ['foods', 'recipe_weight', 'REAL CHECK (recipe_weight > 0)'], // recipes: cooked weight in g; NULL = sum of the ingredients
   ['foods', 'recipe_portions', 'REAL CHECK (recipe_portions > 0)'], // recipes: number of portions; NULL = none
   ['profile', 'goal_weight_kg', 'REAL CHECK (goal_weight_kg BETWEEN 20 AND 400)'], // optional, for the forecast only
@@ -44,6 +49,16 @@ function trackWhatWasLogged(db: DatabaseSync) {
   db.exec(`
     UPDATE exercises SET track = 'amount' WHERE id IN (SELECT exercise_id FROM set_details WHERE reps IS NOT NULL);
     UPDATE exercises SET track = 'weighted' WHERE id IN (SELECT exercise_id FROM set_details WHERE weight_kg IS NOT NULL);
+  `)
+}
+
+/** Once, when exercises.bodyweight is added: the usual exercises that hang or push the body plus kg. */
+function markBodyweightExercises(db: DatabaseSync) {
+  db.exec(`
+    UPDATE exercises SET bodyweight = 1
+    WHERE lower(name) LIKE '%pull-up%' OR lower(name) LIKE '%pull up%' OR lower(name) LIKE '%pullup%'
+       OR lower(name) LIKE '%chin-up%' OR lower(name) LIKE '%hang%' OR lower(name) LIKE '%lock-off%'
+       OR lower(name) LIKE '%dip%' OR lower(name) LIKE '%muscle-up%';
   `)
 }
 
@@ -64,6 +79,8 @@ export function openDatabase(path: string) {
       }
       if (added.includes('exercises.activity_code')) setExerciseActivityDefaults(db) // once, for the existing exercises
       if (added.includes('exercises.track')) trackWhatWasLogged(db)
+      if (added.includes('exercises.bodyweight')) markBodyweightExercises(db)
+      if (added.includes('exercises.own_effort')) db.exec("UPDATE exercises SET own_effort = 1 WHERE lower(name) LIKE '%boulder%'")
       db.exec('CREATE INDEX IF NOT EXISTS diary_entries_combo ON diary_entries (combo_id)') // after combo_id was added
     })
   } catch (error) {

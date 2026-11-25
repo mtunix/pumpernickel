@@ -146,6 +146,8 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
   const day: Day = {
     date: '2026-11-10',
     note: '',
+    efforts: [{ exerciseId: 7, rpe: 8 }],
+    bodyKg: null,
     entries: [
       { exerciseId: 1, name: 'Push-ups', sets: '3', reps: '10', notes: '', optional: false, setsDone: 2, extra: false, skipped: false, details: [{ setNumber: 2, reps: 9, weightKg: null, easierReps: null }], previous: null },
       { exerciseId: 2, name: 'Rows', sets: '3', reps: '8', notes: '', optional: false, setsDone: 0, extra: false, skipped: false, details: [], previous: null },
@@ -160,6 +162,10 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
     { method: 'DELETE', url: `${base}/exercises/3` },
     { method: 'PUT', url: `${base}/exercises/4`, body: { setsDone: 0 }, optimistic: { name: 'Plank' } },
     { method: 'PUT', url: `${base}/note`, body: { note: 'Tired' } },
+    { method: 'PUT', url: `${base}/efforts/0`, body: { rpe: 6 } },
+    { method: 'PUT', url: `${base}/efforts/0`, body: { rpe: 7 } },
+    { method: 'DELETE', url: `${base}/efforts/7` },
+    { method: 'PUT', url: '/api/days/2026-11-11/efforts/0', body: { rpe: 3 } }, // another day
   ]
   const result = applyPending(base, day, writes, context()) as Day
   expect(result.entries.map((e) => [e.name, e.setsDone, e.skipped, e.details.length])).toEqual([
@@ -170,6 +176,7 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
   expect(result.entries[0].details).toEqual([{ setNumber: 1, reps: 12, weightKg: 5, easierReps: null }])
   expect(result.entries[2].extra).toBe(true)
   expect(result.note).toBe('Tired')
+  expect(result.efforts).toEqual([{ exerciseId: 0, rpe: 7 }])
 })
 
 test('weigh-ins and waist in their date range', () => {

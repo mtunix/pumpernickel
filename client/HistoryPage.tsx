@@ -6,6 +6,7 @@ import { api } from './api.ts'
 import { addDays, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { LineChart } from './LineChart.tsx'
 import { NutritionHistory } from './NutritionHistory.tsx'
+import { percentOfBody } from './progression.ts'
 import { detailsLabel, weeklyZone } from './sets.ts'
 import type { Exercise, History, Session } from './types.ts'
 import { WaistHistory } from './WaistHistory.tsx'
@@ -138,12 +139,17 @@ const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 function TrainingDays({ history, today }: { history: History; today: string }) {
   const setsOn = new Map(history.trainingDays.map((day) => [day.date, day.setsDone]))
+  // The day's highest effort, shown in its square.
+  const effortOn = new Map(history.trainingDays.map((day) => [day.date, Math.max(0, ...(day.efforts ?? []).map((e) => e.rpe)) || null]))
   return (
     <Card>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">Training days</h2>
         <CardDescription>
-          {history.trainingDays.length} training days in {weekCount} weeks
+          <span>
+            {history.trainingDays.length} training days in {weekCount} weeks
+          </span>
+          . The number is the day's highest effort (RPE).
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -167,7 +173,8 @@ function TrainingDays({ history, today }: { history: History; today: string }) {
                 {history.weeks.map((week) => {
                   const date = addDays(week.start, weekday)
                   const sets = setsOn.get(date)
-                  const state = date > today ? 'upcoming' : sets ? `${sets} sets` : 'rest'
+                  const rpe = effortOn.get(date)
+                  const state = date > today ? 'upcoming' : sets ? `${sets} sets${rpe ? `, RPE ${rpe}` : ''}` : 'rest'
                   return (
                     <td
                       key={date}
@@ -176,13 +183,16 @@ function TrainingDays({ history, today }: { history: History; today: string }) {
                       className="h-5 p-0"
                     >
                       <div
+                        aria-hidden="true"
                         className={cn(
-                          'mx-auto size-4 rounded-sm',
+                          'mx-auto flex size-4 items-center justify-center rounded-sm text-[10px] leading-none font-semibold text-(--zone-in-ink) tabular-nums',
                           sets ? 'bg-(--zone-in)' : 'bg-muted',
                           date > today && 'opacity-40',
                           date === today && 'ring-2 ring-ring',
                         )}
-                      />
+                      >
+                        {sets ? rpe : null}
+                      </div>
                     </td>
                   )
                 })}
@@ -198,7 +208,8 @@ function TrainingDays({ history, today }: { history: History; today: string }) {
 function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
   const [exerciseId, setExerciseId] = useState('')
   const [sessions, setSessions] = useState<Session[]>()
-  const measure = exercises.find((exercise) => String(exercise.id) === exerciseId)?.measure ?? 'reps'
+  const chosen = exercises.find((exercise) => String(exercise.id) === exerciseId)
+  const measure = chosen?.measure ?? 'reps'
 
   function choose(id: string) {
     setExerciseId(id)
@@ -226,7 +237,7 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
           ))}
         </NativeSelect>
         {sessions?.length === 0 && <p className="text-muted-foreground">No sets logged yet.</p>}
-        {sessions && sessions.length > 0 && <SessionChart sessions={sessions} measure={measure} />}
+        {sessions && sessions.length > 0 && <SessionChart sessions={sessions} measure={measure} bodyweight={chosen?.bodyweight ?? false} />}
         {sessions && sessions.length > 0 && <SessionTable sessions={sessions} measure={measure} />}
       </CardContent>
     </Card>
@@ -238,9 +249,39 @@ const maxOf = (values: (number | null)[]) => {
   return numbers.length ? Math.max(...numbers) : null
 }
 
-/** Charts the most telling measure that was logged: weight if any, else reps (or seconds), else sets. */
-function SessionChart({ sessions, measure }: { sessions: Session[]; measure: Exercise['measure'] }) {
+/**
+ * Charts the most telling measure that was logged: weight if any, else reps (or seconds), else sets. Exercises whose
+ * kg are added to body weight can show the heaviest set as % of body weight instead.
+ */
+function SessionChart({ sessions, measure, bodyweight }: { sessions: Session[]; measure: Exercise['measure']; bodyweight: boolean }) {
+  const [ofBody, setOfBody] = useState(false)
   const oldestFirst = [...sessions].reverse()
+  const percents = oldestFirst
+    .map((s) => ({ date: s.date, value: percentOfBody(maxOf(s.details.map((d) => d.weightKg)), s.bodyKg) }))
+    .filter((point): point is { date: string; value: number } => point.value !== null)
+  if (bodyweight && percents.length)
+    return (
+      <div className="flex flex-col gap-2">
+        <div role="group" aria-label="Chart in" className="flex self-end rounded-md border p-0.5 text-xs">
+          {[false, true].map((value) => (
+            <button
+              key={String(value)}
+              type="button"
+              aria-pressed={ofBody === value}
+              className={cn('rounded px-2 py-1', ofBody === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}
+              onClick={() => setOfBody(value)}
+            >
+              {value ? '% body weight' : 'kg'}
+            </button>
+          ))}
+        </div>
+        {ofBody ? (
+          <LineChart label="Heaviest set, body + kg as % of body weight" unit="%" points={percents} fromZero={false} />
+        ) : (
+          <SessionChart sessions={sessions} measure={measure} bodyweight={false} />
+        )}
+      </div>
+    )
   const heaviest = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.weightKg)) }))
   const mostReps = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.reps)) }))
   const logged = (points: { date: string; value: number | null }[]) =>
@@ -272,7 +313,9 @@ function SessionTable({ sessions, measure }: { sessions: Session[]; measure: Exe
             <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">
               {session.setsDone} {session.setsDone === 1 ? 'set' : 'sets'}
             </td>
-            <td className="py-1.5 text-muted-foreground">{detailsLabel(session.details, measure)}</td>
+            <td className="py-1.5 text-muted-foreground">
+              {[detailsLabel(session.details, measure), session.rpe ? `RPE ${session.rpe}` : ''].filter(Boolean).join(' · ')}
+            </td>
           </tr>
         ))}
       </tbody>

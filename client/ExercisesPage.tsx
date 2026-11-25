@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Archive, ArchiveRestore, CircleAlert, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
+import { Archive, ArchiveRestore, CircleAlert, Copy, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import type { Exercise, Group } from './types.ts'
@@ -107,7 +108,9 @@ export function ExercisesPage() {
             Tick the muscle groups each exercise trains. A set counts for all of them. Below: what Today asks for per set
             (reps, seconds, kg: it suggests the next set from the one before or last time; with an easier variation
             each set is noted as reps + easier reps, like 4 pistols + 4 box pistols), the activity a done set counts
-            as, and its minutes incl. rest.
+            as, and its minutes incl. rest. "kg added to body weight" also shows sets as % of body weight (pull-ups,
+            hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest (bouldering). Copy makes a
+            new exercise with the same settings.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -118,6 +121,10 @@ export function ExercisesPage() {
                   label="Exercise name"
                   name={exercise.name}
                   onSave={(name) => saveExercise({ ...exercise, name })}
+                />
+                <CopyButton
+                  name={exercise.name}
+                  onCopy={(name) => saveAndReload(api.post(`/api/exercises/${exercise.id}/copy`, { name }))}
                 />
                 <ConfirmButton
                   icon={<Archive />}
@@ -157,6 +164,20 @@ export function ExercisesPage() {
                 <EasierInput easier={exercise.easier} onSave={(easier) => saveExercise({ ...exercise, easier })} />
               )}
               <ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />
+              <div className="flex flex-wrap gap-x-4 gap-y-2">
+                {exercise.track === 'weighted' && (
+                  <Toggle
+                    label="kg added to body weight"
+                    checked={exercise.bodyweight}
+                    onChange={(bodyweight) => saveExercise({ ...exercise, bodyweight })}
+                  />
+                )}
+                <Toggle
+                  label="Own effort (RPE)"
+                  checked={exercise.ownEffort}
+                  onChange={(ownEffort) => saveExercise({ ...exercise, ownEffort })}
+                />
+              </div>
             </fieldset>
           ))}
         </CardContent>
@@ -245,6 +266,69 @@ function GroupChip(props: { name: string; checked: boolean; onChange: () => void
       <input type="checkbox" className="sr-only" checked={props.checked} onChange={props.onChange} />
       {props.name}
     </label>
+  )
+}
+
+/** A small switch with its label, saved right away. */
+function Toggle(props: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const id = useId()
+  return (
+    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+      <Switch id={id} size="sm" checked={props.checked} onCheckedChange={props.onChange} />
+      <label htmlFor={id}>{props.label}</label>
+    </div>
+  )
+}
+
+/** Copies an exercise under a new name (asked for first): same groups and settings, no plan entries or logged sets. */
+function CopyButton(props: { name: string; onCopy: (name: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault()
+    if (await props.onCopy(name.trim())) setOpen(false)
+  }
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(open) => {
+        setOpen(open)
+        if (open) setName(`${props.name} (copy)`)
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={`Copy ${props.name}`}>
+          <Copy />
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <form onSubmit={submit} className="contents">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Copy "{props.name}"</AlertDialogTitle>
+            <AlertDialogDescription>
+              A new exercise with the same muscle groups and settings. Its plan entries and logged sets stay with the
+              original.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <Input
+            aria-label="Name of the copy"
+            value={name}
+            autoFocus
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+            <Button type="submit" disabled={!name.trim()}>
+              <Copy /> Copy
+            </Button>
+          </AlertDialogFooter>
+        </form>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 

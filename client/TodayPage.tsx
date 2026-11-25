@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Minus, Plus, Trophy, Undo2, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Minus, Plus, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,10 +13,13 @@ import { api } from './api.ts'
 import { addDays, formatDay, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { useDayData } from './day-data.ts'
 import { NotLoaded } from './NotLoaded.tsx'
+import { HangTimer } from './HangTimer.tsx'
+import { percentOfBody, progressionHint } from './progression.ts'
+import { offersTimer, timerFor } from './timer.ts'
 import { weekOf } from '../server/dates.ts'
 import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
 import { detailsLabel, fieldText, parseAmount, parseKg, setLabel, setsLabel, suggestedSet, weeklyZone } from './sets.ts'
-import type { Day, DayEntry, Exercise, SetDetail, Track, Week } from './types.ts'
+import type { Day, DayEntry, Effort, Exercise, SetDetail, Timer, Track, Week } from './types.ts'
 
 /** The entry with this set's reps/kg, kept as the server keeps them (server/training/rules.ts). */
 const withDetail = (entry: DayEntry, detail: SetDetail): DayEntry => ({
@@ -137,6 +140,23 @@ export function TodayPage({ today }: { today: string }) {
     send(() => api.put(`/api/days/${date}/note`, { note }))
   }
 
+  /** The day's effort for an exercise with its own (or 0: the rest); null clears it. */
+  function saveEffort(exerciseId: number, rpe: number | null) {
+    day.update((shown) => ({
+      ...shown,
+      efforts: [...(shown.efforts ?? []).filter((e) => e.exerciseId !== exerciseId), ...(rpe === null ? [] : [{ exerciseId, rpe }])],
+    }))
+    const url = `/api/days/${date}/efforts/${exerciseId}`
+    send(() => (rpe === null ? api.delete(url) : api.put(url, { rpe })))
+  }
+
+  /** The hang timer's settings of an exercise (needs a connection; kept on this screen either way). */
+  function saveTimer(exerciseId: number, timer: Timer) {
+    setExercises((list) => list.map((exercise) => (exercise.id === exerciseId ? { ...exercise, timer } : exercise)))
+    const exercise = exerciseOf(exerciseId)
+    if (exercise) api.put(`/api/exercises/${exerciseId}`, { ...exercise, timer }).catch((e: Error) => setError(e.message))
+  }
+
   return (
     <div className="flex flex-col gap-4">
       {error && (
@@ -183,6 +203,9 @@ export function TodayPage({ today }: { today: string }) {
             measure={exerciseOf(entry.exerciseId)?.measure ?? 'reps'}
             track={exerciseOf(entry.exerciseId)?.track ?? 'sets'}
             easier={exerciseOf(entry.exerciseId)?.easier ?? null}
+            exercise={exerciseOf(entry.exerciseId)}
+            bodyKg={shownDay.bodyKg ?? null}
+            onSaveTimer={(timer) => saveTimer(entry.exerciseId, timer)}
             onRemove={() => removeExtra(entry.exerciseId)}
             onSkip={(skipped) => setSkipped(entry.exerciseId, skipped)}
             onChangeDetail={(detail) => changeDetail(entry.exerciseId, detail)}
@@ -201,6 +224,7 @@ export function TodayPage({ today }: { today: string }) {
               .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))}
             onAdd={addExtra}
           />
+          <EffortCard day={shownDay} exercises={exercises} onSave={saveEffort} />
           <DayNote key={date} note={shownDay.note} onSave={saveNote} />
         </>
       )}
@@ -232,6 +256,9 @@ function EntryCard({
   measure,
   track,
   easier,
+  exercise,
+  bodyKg,
+  onSaveTimer,
   onChange,
   onRemove,
   onSkip,
@@ -242,6 +269,9 @@ function EntryCard({
   measure: Exercise['measure']
   track: Track
   easier: Exercise['easier']
+  exercise?: Exercise
+  bodyKg: number | null // on this date, for % of body weight
+  onSaveTimer: (timer: Timer) => void
   onChange: (setsDone: number, values?: SetValues) => void
   onRemove: () => void
   onSkip: (skipped: boolean) => void
@@ -252,6 +282,7 @@ function EntryCard({
   // leaves them open). Details opens or folds them either way.
   const [showDetails, setShowDetails] = useState(track !== 'sets' && !isDone(entry))
   const [typedNext, setTypedNext] = useState<SetText>() // unset: the suggestion
+  const [timerOpen, setTimerOpen] = useState(false)
   if (entry.skipped) {
     return (
       <li aria-label={entry.name}>
@@ -285,6 +316,15 @@ function EntryCard({
   // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
   const record = newRecord(entry.details, entry.best ?? null) // today's set that beat it
+  const hint = done ? null : progressionHint(entry, measure, track)
+  // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
+  const ofBody = (kg: number | null, body: number | null | undefined) => {
+    const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
+    return percent === null ? '' : ` · ${percent} % BW`
+  }
+  const lastKg = entry.previous?.details.reduce<number | null>((max, d) => (d.weightKg !== null && (max === null || d.weightKg > max) ? d.weightKg : max), null) ?? null
+  const timer = timerFor(exercise, entry.reps)
+  const hasTimer = offersTimer(exercise, entry.reps)
 
   function addSet() {
     if (!tracked) return onChange(entry.setsDone + 1)
@@ -318,12 +358,37 @@ function EntryCard({
                 <div className="mt-1 text-xs text-muted-foreground">
                   Last time, {formatWeekdayShort(entry.previous!.date)}:{' '}
                   <span className="font-medium text-foreground tabular-nums">{lastTime}</span>
+                  {ofBody(lastKg, entry.previous!.bodyKg)}
+                  {entry.previous!.rpe != null && ` · RPE ${entry.previous!.rpe}`}
                 </div>
               )}
               {best && (
                 <div className="text-xs text-muted-foreground">
                   Best, {formatShortDay(best.date)}:{' '}
                   <span className="font-medium text-foreground tabular-nums">{setLabel(best, measure)}</span>
+                  {ofBody(best.weightKg, best.bodyKg)}
+                </div>
+              )}
+              {hint && (
+                <div className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground" aria-label="Next step">
+                  <TrendingUp className="mt-px size-3.5 shrink-0 text-primary" />
+                  <span>
+                    {hint.text}
+                    {hint.kind === 'heavier' && exercise?.bodyweight && bodyKg ? ` (${percentOfBody(hint.kg, bodyKg)} % BW)` : ''}
+                    {hint.kind === 'heavier' && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="ml-1 h-auto p-0 text-xs"
+                        onClick={() => {
+                          setTypedNext({ ...next, kg: fieldText(hint.kg) })
+                          setShowDetails(true)
+                        }}
+                      >
+                        Use {fieldText(hint.kg)} kg
+                      </Button>
+                    )}
+                  </span>
                 </div>
               )}
             </div>
@@ -359,8 +424,13 @@ function EntryCard({
               <Plus />
             </Button>
           </div>
-          {(hasDetails || canSkip) && (
+          {(hasDetails || canSkip || hasTimer) && (
             <div className="flex justify-center gap-2">
+              {hasTimer && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setTimerOpen(true)}>
+                  <TimerIcon /> Timer
+                </Button>
+              )}
               {hasDetails && (
                 <Button
                   variant="ghost"
@@ -419,7 +489,92 @@ function EntryCard({
           )}
         </CardContent>
       </Card>
+      {hasTimer && (
+        <HangTimer
+          open={timerOpen}
+          onOpenChange={setTimerOpen}
+          name={entry.name}
+          timer={timer}
+          onSaveTimer={onSaveTimer}
+          setsDone={entry.setsDone}
+          setsPlanned={entry.sets ? max : null}
+          load={weighted && tracked && parseKg(next.kg) ? `with ${next.kg.trim()} kg` : ''}
+          onSetDone={(seconds) => {
+            if (!tracked) return onChange(entry.setsDone + 1)
+            onChange(entry.setsDone + 1, {
+              reps: seconds ?? parseAmount(next.reps) ?? null,
+              weightKg: weighted ? (parseKg(next.kg) ?? null) : null,
+              easierReps: null,
+            })
+          }}
+        />
+      )}
     </li>
+  )
+}
+
+/** CR10 words for the session RPE. */
+const effortWords = ['', 'Very easy', 'Easy', 'Moderate', 'Somewhat hard', 'Hard', 'Hard', 'Very hard', 'Very hard', 'Almost max', 'Max']
+
+/**
+ * How hard the day felt (session RPE 1–10), asked once sets are done: one row per exercise with its own effort
+ * (bouldering), one for all the others. Tapping the chosen number again clears it.
+ */
+function EffortCard({ day, exercises, onSave }: { day: Day; exercises: Exercise[]; onSave: (exerciseId: number, rpe: number | null) => void }) {
+  const efforts = day.efforts ?? []
+  const own = (exerciseId: number) => exercises.find((e) => e.id === exerciseId)?.ownEffort ?? false
+  const given = (exerciseId: number) => efforts.some((e) => e.exerciseId === exerciseId)
+  const rows: { exerciseId: number; label: string }[] = day.entries
+    .filter((entry) => own(entry.exerciseId) && (entry.setsDone > 0 || given(entry.exerciseId)))
+    .map((entry) => ({ exerciseId: entry.exerciseId, label: entry.name }))
+  if (day.entries.some((entry) => !own(entry.exerciseId) && entry.setsDone > 0) || given(0))
+    rows.push({ exerciseId: 0, label: rows.length ? 'Rest of the training' : 'Training' })
+  if (!rows.length) return null
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <h3 className="font-heading text-base font-medium">Effort</h3>
+        <CardDescription>How hard did it feel? RPE 1 (very easy) to 10 (max).</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {rows.map((row) => (
+          <EffortRow
+            key={row.exerciseId}
+            label={row.label}
+            effort={efforts.find((e) => e.exerciseId === row.exerciseId)}
+            onSave={(rpe) => onSave(row.exerciseId, rpe)}
+          />
+        ))}
+      </CardContent>
+    </Card>
+  )
+}
+
+function EffortRow({ label, effort, onSave }: { label: string; effort: Effort | undefined; onSave: (rpe: number | null) => void }) {
+  return (
+    <div role="group" aria-label={`Effort: ${label}`} className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="font-medium">{label}</span>
+        <span className="text-xs text-muted-foreground">{effort ? `RPE ${effort.rpe}, ${effortWords[effort.rpe].toLowerCase()}` : 'not rated'}</span>
+      </div>
+      <div className="grid grid-cols-10 gap-1">
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((rpe) => (
+          <button
+            key={rpe}
+            type="button"
+            aria-pressed={effort?.rpe === rpe}
+            aria-label={`RPE ${rpe}`}
+            onClick={() => onSave(effort?.rpe === rpe ? null : rpe)}
+            className={cn(
+              'h-9 rounded-md border text-sm font-medium tabular-nums transition-colors',
+              effort?.rpe === rpe ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted',
+            )}
+          >
+            {rpe}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 

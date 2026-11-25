@@ -251,3 +251,31 @@ test('sets the activity a done set counts as and its minutes', async () => {
   expect(within(dips).queryByRole('textbox', { name: 'Minutes per set' })).not.toBeInTheDocument()
   await vi.waitFor(async () => expect((await api.get('/api/training-activities')).body[1].activityCode).toBeNull())
 })
+
+test('Copy makes a new exercise with the same groups and settings under the name given', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  await userEvent.click(dips.getByRole('button', { name: 'Copy Dips' }))
+  const name = await screen.findByRole('textbox', { name: 'Name of the copy' })
+  expect(name).toHaveValue('Dips (copy)')
+  await userEvent.clear(name)
+  await userEvent.type(name, 'Ring dips')
+  await userEvent.click(screen.getByRole('button', { name: 'Copy' }))
+
+  const ringDips = within(await screen.findByRole('group', { name: 'Ring dips' }))
+  expect(ringDips.getByRole('checkbox', { name: 'Triceps' })).toBeChecked()
+  expect(ringDips.getByRole('checkbox', { name: 'Chest' })).not.toBeChecked()
+  expect((await api.get('/api/exercises')).body.map((e: { name: string }) => e.name)).toEqual(['Push-ups', 'Dips', 'Ring dips'])
+})
+
+test('"kg added to body weight" (weighted only) and "Own effort" are switched per exercise', async () => {
+  const api = await seed()
+  await api.put('/api/exercises/2').send({ name: 'Dips', groupIds: [2], measure: 'reps', track: 'weighted', archived: false })
+  render(<ExercisesPage />)
+  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  expect(within(screen.getByRole('group', { name: 'Push-ups' })).queryByRole('switch', { name: 'kg added to body weight' })).not.toBeInTheDocument()
+  await userEvent.click(dips.getByRole('switch', { name: 'kg added to body weight' }))
+  await userEvent.click(dips.getByRole('switch', { name: 'Own effort (RPE)' }))
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ bodyweight: true, ownEffort: true }))
+})
