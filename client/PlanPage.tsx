@@ -50,7 +50,9 @@ export function planRange(plan: Plan, today: string) {
 export function PlanPage() {
   const [plans, setPlans] = useState<Plan[]>([])
   const [planId, setPlanId] = useState<number | null>(null) // the plan shown; null: the one of today
-  const [plan, setPlan] = useState<PlanEntry[] | null>(null) // the entries of the plan shown, once loaded
+  // The entries last loaded, with the plan they are of: shown only for that plan, so while another plan loads none
+  // of the old one's entries can be changed under the new one's name.
+  const [loaded, setLoaded] = useState<{ planId: number; entries: PlanEntry[] } | null>(null)
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [failed, setFailed] = useState(false)
@@ -60,6 +62,7 @@ export function PlanPage() {
   const shown = plans.find((p) => p.id === planId) ?? (plans.length ? planOn(plans, today) : undefined)
   // A plan that has ended is kept as it was: it is what those days were planned with.
   const readOnly = !!shown?.endsOn && shown.endsOn < today
+  const plan = shown && loaded?.planId === shown.id ? loaded.entries : null
 
   function reload(show = planId) {
     setFailed(false)
@@ -68,7 +71,10 @@ export function PlanPage() {
         setPlans(list)
         const chosen = list.find((p) => p.id === show) ?? planOn(list, today)
         setPlanId(chosen.id)
-        api.get<PlanEntry[]>(`/api/plan?plan=${chosen.id}`).then(setPlan, () => setFailed(true))
+        api.get<PlanEntry[]>(`/api/plan?plan=${chosen.id}`).then(
+          (entries) => setLoaded({ planId: chosen.id, entries }),
+          () => setFailed(true),
+        )
       },
       () => setFailed(true),
     )
@@ -94,7 +100,7 @@ export function PlanPage() {
   }
 
   function saveEntry(changed: PlanEntry) {
-    setPlan((list) => list && list.map((entry) => (entry.id === changed.id ? changed : entry)))
+    setLoaded((last) => last && { ...last, entries: last.entries.map((entry) => (entry.id === changed.id ? changed : entry)) })
     api.put(`/api/plan/${changed.id}`, changed)
   }
 
@@ -122,7 +128,8 @@ export function PlanPage() {
     if (from < 0 || to < 0 || to >= day.length) return
     const order = [...day]
     ;[order[from], order[to]] = [order[to], order[from]]
-    setPlan(plan.filter((e) => e.weekday < entry.weekday).concat(order, plan.filter((e) => e.weekday > entry.weekday)))
+    const entries = plan.filter((e) => e.weekday < entry.weekday).concat(order, plan.filter((e) => e.weekday > entry.weekday))
+    setLoaded({ planId: shown.id, entries })
     try {
       await api.put(`/api/plans/${shown.id}/days/${entry.weekday}/order`, { entryIds: order.map((e) => e.id) })
     } catch (e) {
