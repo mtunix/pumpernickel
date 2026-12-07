@@ -492,6 +492,7 @@ describe('export', () => {
       'muscle_groups',
       'exercises',
       'exercise_groups',
+      'plans',
       'plan_entries',
       'set_logs',
       'set_details',

@@ -1,7 +1,9 @@
-// The training plan: muscle groups, exercises (which groups they train, what Today asks per set, archived) and the
-// weekly plan entries (sets and reps as free text like "5–6"). What was done is in log.ts.
+// The training plan: muscle groups, exercises (which groups they train, what Today asks per set, archived), the plans
+// (each from a start date until the next one starts, with an optional note) and their weekly entries (sets and reps as
+// free text like "5–6"). What was done is in log.ts.
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
+import { addDays, isDate, localDate } from '../dates.ts'
 import { inTransaction } from '../transaction.ts'
 import { isTimer, type Timer } from './rules.ts'
 
@@ -21,9 +23,16 @@ export const planSchema = `
     group_id INTEGER NOT NULL REFERENCES muscle_groups ON DELETE CASCADE,
     PRIMARY KEY (exercise_id, group_id)
   );
-  -- The plan repeats every week. sets and reps are free text such as "5–6" or "~10 min".
+  -- A plan applies from starts_on until the day before the next plan starts; the first one also to the days before it.
+  CREATE TABLE IF NOT EXISTS plans (
+    id INTEGER PRIMARY KEY,
+    starts_on TEXT NOT NULL UNIQUE, -- YYYY-MM-DD
+    note TEXT NOT NULL DEFAULT '' -- why it changed, optional
+  );
+  -- A plan repeats every week. sets and reps are free text such as "5–6" or "~10 min".
   CREATE TABLE IF NOT EXISTS plan_entries (
     id INTEGER PRIMARY KEY,
+    plan_id INTEGER REFERENCES plans ON DELETE CASCADE, -- set for every entry (see ensurePlan)
     weekday INTEGER NOT NULL CHECK (weekday BETWEEN 1 AND 7), -- 1 = Monday
     exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
     sets TEXT NOT NULL,
@@ -33,7 +42,44 @@ export const planSchema = `
   );
 `
 
-export const planTables = ['muscle_groups', 'exercises', 'exercise_groups', 'plan_entries']
+export const planTables = ['muscle_groups', 'exercises', 'exercise_groups', 'plans', 'plan_entries']
+
+/**
+ * On every start: there is always a plan, and every entry belongs to one. The first plan of an existing log starts
+ * on its first logged day (it applies to the days before it anyway); of a new one today.
+ */
+export function ensurePlan(db: DatabaseSync) {
+  if (!db.prepare('SELECT 1 FROM plans').get()) {
+    const first = db.prepare('SELECT min(date) AS date FROM set_logs').get()?.date
+    db.prepare("INSERT INTO plans (starts_on, note) VALUES (?, '')").run(
+      typeof first === 'string' ? first : localDate(),
+    )
+  }
+  db.prepare(
+    'UPDATE plan_entries SET plan_id = (SELECT id FROM plans ORDER BY starts_on LIMIT 1) WHERE plan_id IS NULL',
+  ).run()
+}
+
+/** The plan that applies on date: the last one started by then, else the first one. */
+export function planIdOn(db: DatabaseSync, date: string): number {
+  const row =
+    db.prepare('SELECT id FROM plans WHERE starts_on <= ? ORDER BY starts_on DESC LIMIT 1').get(date) ??
+    db.prepare('SELECT id FROM plans ORDER BY starts_on LIMIT 1').get()
+  return Number(row?.id)
+}
+
+type PlanRow = { id: number; starts_on: string; note: string }
+
+/** The plans oldest first, each with the day it ends (the day before the next one starts; null: still going). */
+export function plansOf(db: DatabaseSync) {
+  const rows = db.prepare('SELECT id, starts_on, note FROM plans ORDER BY starts_on').all() as PlanRow[]
+  return rows.map((row, index) => ({
+    id: row.id,
+    startsOn: row.starts_on,
+    endsOn: index + 1 < rows.length ? addDays(rows[index + 1].starts_on, -1) : null,
+    note: row.note,
+  }))
+}
 
 /** Only the timer's own fields are stored. */
 const pickTimer = ({ work, reps, restRep, restSet }: Timer): Timer => ({ work, reps, restRep, restSet })
@@ -173,8 +219,13 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
       )
     if (!row) return res.status(404).json({ error: 'There is no such exercise.' })
     setExerciseGroups(id, groupIds)
-    // An archived exercise leaves the plan; its logged sets stay.
-    if (archived) db.prepare('DELETE FROM plan_entries WHERE exercise_id = ?').run(id)
+    // An archived exercise leaves the plan of today and later ones; earlier plans and its logged sets keep it.
+    if (archived) {
+      const today = localDate()
+      db.prepare(
+        'DELETE FROM plan_entries WHERE exercise_id = ? AND (plan_id = ? OR plan_id IN (SELECT id FROM plans WHERE starts_on > ?))',
+      ).run(id, planIdOn(db, today), today)
+    }
     res.json(exerciseOf(row, groupIds))
   })
 
@@ -195,17 +246,101 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
     return { ...row, optional: row.optional === 1 }
   }
 
-  app.get('/api/plan', (_req, res) => {
-    const rows = db.prepare(`SELECT ${planColumns} FROM plan_entries ORDER BY weekday, id`).all()
+  const planExists = (id: unknown) => !!db.prepare('SELECT 1 FROM plans WHERE id = ?').get(Number(id))
+
+  app.get('/api/plans', (_req, res) => {
+    res.json(plansOf(db))
+  })
+
+  // A new plan starts after the last one, as a copy of its entries, so only what changes needs editing.
+  app.post('/api/plans', (req, res) => {
+    const { startsOn } = req.body ?? {}
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : ''
+    if (!isDate(startsOn)) return res.status(400).json({ error: 'A plan needs the date it starts on.' })
+    const plans = plansOf(db)
+    const last = plans[plans.length - 1]
+    if (startsOn <= last.startsOn)
+      return res.status(409).json({
+        error: `A new plan starts after the last one (${last.startsOn}).`,
+      })
+    const id = inTransaction(db, () => {
+      const id = Number(
+        db.prepare('INSERT INTO plans (starts_on, note) VALUES (?, ?)').run(startsOn, note).lastInsertRowid,
+      )
+      db.prepare(
+        `INSERT INTO plan_entries (plan_id, weekday, exercise_id, sets, reps, notes, optional)
+         SELECT ?, weekday, exercise_id, sets, reps, notes, optional FROM plan_entries WHERE plan_id = ? ORDER BY id`,
+      ).run(id, last.id)
+      return id
+    })
+    res.status(201).json(plansOf(db).find((plan) => plan.id === id))
+  })
+
+  // Its start date (between the plans before and after it) and note.
+  app.put('/api/plans/:id', (req, res) => {
+    const plans = plansOf(db)
+    const index = plans.findIndex((plan) => plan.id === Number(req.params.id))
+    if (index < 0) return res.status(404).json({ error: 'There is no such plan.' })
+    const plan = plans[index]
+    const startsOn = req.body?.startsOn ?? plan.startsOn
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : plan.note
+    if (!isDate(startsOn)) return res.status(400).json({ error: 'A plan needs the date it starts on.' })
+    const before = plans[index - 1]
+    const after = plans[index + 1]
+    if ((before && startsOn <= before.startsOn) || (after && startsOn >= after.startsOn))
+      return res.status(409).json({
+        error: 'A plan starts after the one before it and before the one after it.',
+      })
+    db.prepare('UPDATE plans SET starts_on = ?, note = ? WHERE id = ?').run(startsOn, note, plan.id)
+    res.json(plansOf(db)[index])
+  })
+
+  // Only the last plan, and never the only one: the one before it then goes on again.
+  app.delete('/api/plans/:id', (req, res) => {
+    const plans = plansOf(db)
+    const last = plans[plans.length - 1]
+    if (!plans.some((plan) => plan.id === Number(req.params.id)))
+      return res.status(404).json({ error: 'There is no such plan.' })
+    if (plans.length === 1 || last.id !== Number(req.params.id))
+      return res.status(409).json({
+        error: 'Only the last plan can be deleted, and not the only one.',
+      })
+    inTransaction(db, () => {
+      db.prepare('DELETE FROM plan_entries WHERE plan_id = ?').run(last.id)
+      db.prepare('DELETE FROM plans WHERE id = ?').run(last.id)
+    })
+    res.status(204).end()
+  })
+
+  // The entries of ?plan, else of the plan that applies today.
+  app.get('/api/plan', (req, res) => {
+    if (req.query.plan !== undefined && !planExists(req.query.plan))
+      return res.status(404).json({ error: 'There is no such plan.' })
+    const planId = req.query.plan !== undefined ? Number(req.query.plan) : planIdOn(db, localDate())
+    const rows = db
+      .prepare(`SELECT ${planColumns} FROM plan_entries WHERE plan_id = ? ORDER BY weekday, id`)
+      .all(planId)
     res.json(rows.map(withBooleanOptional))
   })
 
+  // Into planId, else the plan that applies today.
   app.post('/api/plan', (req, res) => {
-    const { weekday, exerciseId, sets, reps, notes, optional } = req.body
+    const { weekday, exerciseId, sets, reps, notes, optional, planId } = req.body
+    if (planId !== undefined && !planExists(planId)) return res.status(404).json({ error: 'There is no such plan.' })
     const { lastInsertRowid } = db
-      .prepare('INSERT INTO plan_entries (weekday, exercise_id, sets, reps, notes, optional) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(weekday, exerciseId, sets, reps, notes, optional ? 1 : 0)
-    res.status(201).json({ id: Number(lastInsertRowid), weekday, exerciseId, sets, reps, notes, optional })
+      .prepare(
+        'INSERT INTO plan_entries (plan_id, weekday, exercise_id, sets, reps, notes, optional) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(planId ?? planIdOn(db, localDate()), weekday, exerciseId, sets, reps, notes, optional ? 1 : 0)
+    res.status(201).json({
+      id: Number(lastInsertRowid),
+      weekday,
+      exerciseId,
+      sets,
+      reps,
+      notes,
+      optional,
+    })
   })
 
   app.put('/api/plan/:id', (req, res) => {

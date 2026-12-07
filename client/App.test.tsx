@@ -27,7 +27,7 @@ test("opens on today's date in local time and switches pages with the bottom bar
   await userEvent.click(nav().getByRole('button', { name: 'More' }))
   await userEvent.click(screen.getByRole('button', { name: /^Plan/ }))
   expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument()
-  expect(screen.getByRole('region', { name: 'Monday' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Monday' })).toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Back' }))
   await userEvent.click(screen.getByRole('button', { name: /^Exercises/ }))

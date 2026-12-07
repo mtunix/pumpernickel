@@ -21,6 +21,14 @@ export type Exercise = {
 /** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg. */
 export type Track = 'sets' | 'amount' | 'weighted'
 
+/** A plan applies from startsOn until endsOn (the day before the next one starts; null: still going). */
+export type Plan = {
+  id: number
+  startsOn: string
+  endsOn: string | null
+  note: string
+}
+
 export type PlanEntry = {
   id: number
   weekday: number // 1 = Monday ... 7 = Sunday

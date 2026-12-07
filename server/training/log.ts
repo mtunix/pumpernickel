@@ -9,6 +9,7 @@ import { csvField } from '../csv.ts'
 import { addDays, isDate, weekdayOf, weekOf } from '../dates.ts'
 import { weightLog, type WeightLog } from '../weight.ts'
 import type { TrainingSource } from '../activities/from-training.ts'
+import { planIdOn } from './plan.ts'
 import { recordBefore } from './records.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail } from './rules.ts'
 
@@ -113,8 +114,12 @@ function previousSession(db: DatabaseSync, weights: WeightLog, date: string, exe
   }
 }
 
-/** The Training day: planned entries of the weekday (with sets done, skipped), extras, details, last time, record, note. */
+/**
+ * The Training day: entries of the weekday in the plan that applies on date (with sets done, skipped), extras,
+ * details, last time, record, note.
+ */
 export function trainingDay(db: DatabaseSync, date: string) {
+  const planId = planIdOn(db, date)
   const planned = db
     .prepare(
       `SELECT p.exercise_id AS exerciseId, e.name, p.sets, p.reps, p.notes, p.optional,
@@ -123,10 +128,10 @@ export function trainingDay(db: DatabaseSync, date: string) {
        JOIN exercises e ON e.id = p.exercise_id
        LEFT JOIN set_logs l ON l.exercise_id = p.exercise_id AND l.date = ?
        LEFT JOIN skipped_exercises s ON s.exercise_id = p.exercise_id AND s.date = ?
-       WHERE p.weekday = ?
+       WHERE p.plan_id = ? AND p.weekday = ?
        ORDER BY p.id`,
     )
-    .all(date, date, weekdayOf(date))
+    .all(date, date, planId, weekdayOf(date))
   // Extras: exercises added to just this date, and logged sets of exercises no longer planned on this weekday.
   const extras = db
     .prepare(
@@ -134,10 +139,10 @@ export function trainingDay(db: DatabaseSync, date: string) {
               l.sets_done AS setsDone, 1 AS extra, 0 AS skipped
        FROM set_logs l JOIN exercises e ON e.id = l.exercise_id
        WHERE l.date = ?
-         AND l.exercise_id NOT IN (SELECT exercise_id FROM plan_entries WHERE weekday = ?)
+         AND l.exercise_id NOT IN (SELECT exercise_id FROM plan_entries WHERE plan_id = ? AND weekday = ?)
        ORDER BY e.name`,
     )
-    .all(date, weekdayOf(date))
+    .all(date, planId, weekdayOf(date))
   const note = db.prepare('SELECT note FROM day_notes WHERE date = ?').get(date)?.note ?? ''
   const weights = weightLog(db)
   const entries = [...planned, ...extras].map((row) => {
@@ -180,19 +185,19 @@ export function noteSet(
   return true
 }
 
-/** Per muscle group: sets of required, not skipped plan entries from..end that are not done yet. */
+/** Per muscle group: sets of required, not skipped plan entries from..end that are not done yet (each day's plan). */
 function setsStillPlanned(db: DatabaseSync, from: string, end: string) {
   const groupsOf = db.prepare('SELECT group_id FROM exercise_groups WHERE exercise_id = ?')
   const entriesOn = db.prepare(
     `SELECT p.exercise_id AS exerciseId, p.sets, coalesce(l.sets_done, 0) AS setsDone
      FROM plan_entries p
      LEFT JOIN set_logs l ON l.exercise_id = p.exercise_id AND l.date = ?
-     WHERE p.weekday = ? AND p.optional = 0
+     WHERE p.plan_id = ? AND p.weekday = ? AND p.optional = 0
        AND p.exercise_id NOT IN (SELECT exercise_id FROM skipped_exercises WHERE date = ?)`,
   )
   const planned = new Map<unknown, number>()
   for (let date = from; date <= end; date = addDays(date, 1)) {
-    for (const entry of entriesOn.all(date, weekdayOf(date), date)) {
+    for (const entry of entriesOn.all(date, planIdOn(db, date), weekdayOf(date), date)) {
       const left = Math.max(0, setRange(String(entry.sets)).min - Number(entry.setsDone))
       for (const { group_id } of groupsOf.all(entry.exerciseId)) planned.set(group_id, (planned.get(group_id) ?? 0) + left)
     }

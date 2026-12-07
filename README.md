@@ -62,7 +62,17 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
   them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
   sets (at most 4) and the reps it is planned with elsewhere; groups above list where their sets come from.
-- Exercises are archived instead of deleted: an archived exercise leaves the plan and the pickers, its logged sets
+- **Plans over time** (top of More → Plan, `plans` table, `server/training/plan.ts`): a plan applies from its start
+  date until the day before the next one starts (no end date stored, so no gaps or overlaps); the first plan also
+  covers the days before it. "New plan" starts one after the last, as a copy of it, with an optional note (why it
+  changed); edit only what differs. Each day (Today, past days, the week's "+N planned", next-step hints, the timer)
+  uses the plan of its date, so earlier days keep what they were planned with. Ended plans are shown read-only;
+  the current and later ones can be edited (start date between its neighbours, note). Only the last plan can be
+  deleted (the one before then goes on). `GET /api/plans`, `POST/PUT/DELETE /api/plans/:id`; `GET /api/plan?plan=`
+  and `POST /api/plan` with `planId` (both default to the plan of today). On first start the existing plan became
+  plan 1, starting on the first logged day.
+- Exercises are archived instead of deleted: an archived exercise leaves the plan of today and later ones (earlier
+  plans keep it) and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good. More → Exercises lists
   both A–Z (case-insensitive), like the extras picker.
 - More → Data: `/api/export.json` (all tables, training and nutrition, waist, supplements and their days, reminder settings and sent reminders,

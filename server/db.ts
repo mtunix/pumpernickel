@@ -12,7 +12,7 @@ import { reminderSchema } from './reminders.ts'
 import { supplementSchema } from './supplements.ts'
 import { inTransaction } from './transaction.ts'
 import { logSchema } from './training/log.ts'
-import { planSchema } from './training/plan.ts'
+import { ensurePlan, planSchema } from './training/plan.ts'
 import { recordSchema } from './training/records.ts'
 import { waistSchema } from './waist.ts'
 import { weightSchema } from './weight.ts'
@@ -32,6 +32,7 @@ const addedColumns = [
   ['exercises', 'bodyweight', 'INTEGER NOT NULL DEFAULT 0'],
   // Its own effort (RPE) per day, apart from the rest of the day's training (bouldering).
   ['exercises', 'own_effort', 'INTEGER NOT NULL DEFAULT 0'],
+  ['plan_entries', 'plan_id', 'INTEGER REFERENCES plans ON DELETE CASCADE'], // the plan it belongs to (ensurePlan)
   ['exercises', 'timer', 'TEXT'], // the hang timer's settings as JSON (rules.ts Timer); NULL = from the plan's reps
   ['foods', 'recipe_weight', 'REAL CHECK (recipe_weight > 0)'], // recipes: cooked weight in g; NULL = sum of the ingredients
   ['foods', 'recipe_portions', 'REAL CHECK (recipe_portions > 0)'], // recipes: number of portions; NULL = none
@@ -82,6 +83,8 @@ export function openDatabase(path: string) {
       if (added.includes('exercises.bodyweight')) markBodyweightExercises(db)
       if (added.includes('exercises.own_effort')) db.exec("UPDATE exercises SET own_effort = 1 WHERE lower(name) LIKE '%boulder%'")
       db.exec('CREATE INDEX IF NOT EXISTS diary_entries_combo ON diary_entries (combo_id)') // after combo_id was added
+      db.exec('CREATE INDEX IF NOT EXISTS plan_entries_plan ON plan_entries (plan_id, weekday)') // after plan_id was added
+      ensurePlan(db)
     })
   } catch (error) {
     db.close()

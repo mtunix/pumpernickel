@@ -113,3 +113,88 @@ test('weekly volume: groups below the zone get exercises to add, groups above sh
   expect(added.getByRole('textbox', { name: 'Reps' })).toHaveValue('4–8') // as planned on Monday
   expect(await volume.findByText(/1 of 2 in the 8–12 zone/)).toBeInTheDocument()
 })
+
+describe('plans over time', () => {
+  test('starts a new plan as a copy of the last one, with a note; the old one keeps its entries', async () => {
+    const api = await seed()
+    await api.put('/api/plans/1').send({ startsOn: '2020-01-06' })
+    render(<PlanPage />)
+    const plans = await screen.findByRole('region', { name: 'Plans' })
+    expect(within(plans).getByText('Since 6 Jan 2020')).toBeInTheDocument()
+
+    await userEvent.click(within(plans).getByRole('button', { name: 'New plan' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'New plan note' }), 'Narrow push-ups for progression')
+    await userEvent.click(screen.getByRole('button', { name: 'Start plan' }))
+
+    // The card shows the new plan (a new card: looked up again each time).
+    await vi.waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'Plan note' })).toHaveValue('Narrow push-ups for progression'),
+    )
+    const newPlan = within(screen.getByRole('region', { name: 'Plans' }))
+    expect(newPlan.getByRole('combobox', { name: 'Plan to show' })).toBeInTheDocument()
+    expect(newPlan.getByText('Current')).toBeInTheDocument()
+    const saved = (await api.get('/api/plans')).body
+    expect(saved).toHaveLength(2)
+    expect(saved[0].endsOn < saved[1].startsOn).toBe(true)
+
+    const pushUps = await screen.findByRole('group', { name: 'Push-ups' })
+    await userEvent.click(within(pushUps).getByRole('button', { name: 'Remove' }))
+    await vi.waitFor(async () => expect((await api.get(`/api/plan?plan=${saved[1].id}`)).body).toHaveLength(1))
+    expect((await api.get('/api/plan?plan=1')).body).toHaveLength(2)
+  })
+
+  test('shows an ended plan as it was, without changing it', async () => {
+    const api = await seed()
+    await api.put('/api/plans/1').send({ startsOn: '2020-01-06', note: 'Base plan' })
+    await api.post('/api/plans').send({ startsOn: '2020-02-03' })
+    render(<PlanPage />)
+    const plans = await screen.findByRole('region', { name: 'Plans' })
+    const select = await within(plans).findByRole('combobox', {
+      name: 'Plan to show',
+    })
+
+    await userEvent.selectOptions(select, '6 Jan 2020 – 2 Feb 2020 · Base plan')
+
+    await vi.waitFor(() =>
+      expect(within(screen.getByRole('region', { name: 'Plans' })).getByText('Ended')).toBeInTheDocument(),
+    )
+    const ended = within(screen.getByRole('region', { name: 'Plans' }))
+    expect(ended.getByText('Base plan')).toBeInTheDocument()
+    expect(ended.queryByRole('button', { name: 'Delete plan' })).not.toBeInTheDocument()
+    const pushUps = await screen.findByRole('group', { name: 'Push-ups' })
+    expect(within(pushUps).getByRole('textbox', { name: 'Sets' })).toBeDisabled()
+    expect(within(pushUps).queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Exercise to add' })).not.toBeInTheDocument()
+  })
+
+  test('deletes the last plan: the one before applies again', async () => {
+    const api = await seed()
+    await api.put('/api/plans/1').send({ startsOn: '2020-01-06' })
+    await api.post('/api/plans').send({ startsOn: '2020-02-03' })
+    render(<PlanPage />)
+    const plans = await screen.findByRole('region', { name: 'Plans' })
+
+    await userEvent.click(await within(plans).findByRole('button', { name: 'Delete plan' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+
+    await vi.waitFor(() => expect(screen.queryByRole('combobox', { name: 'Plan to show' })).not.toBeInTheDocument())
+    expect((await api.get('/api/plans')).body).toEqual([{ id: 1, startsOn: '2020-01-06', endsOn: null, note: '' }])
+  })
+
+  test('shows why a start date is refused and puts it back', async () => {
+    const api = await seed()
+    await api.put('/api/plans/1').send({ startsOn: '2020-01-06' })
+    await api.post('/api/plans').send({ startsOn: '2020-02-03' })
+    render(<PlanPage />)
+    const start = await screen.findByLabelText('Starts on')
+    await vi.waitFor(() => expect(start).toHaveValue('2020-02-03'))
+
+    await userEvent.clear(start)
+    await userEvent.type(start, '2020-01-01')
+
+    expect(
+      await screen.findByText('A plan starts after the one before it and before the one after it.'),
+    ).toBeInTheDocument()
+    await vi.waitFor(() => expect(start).toHaveValue('2020-02-03'))
+  })
+})

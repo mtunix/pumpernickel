@@ -1,5 +1,17 @@
 import { useEffect, useId, useState } from 'react'
-import { ArrowUp, CircleCheck, Plus, Trash2 } from 'lucide-react'
+import { ArrowUp, CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
@@ -7,37 +19,97 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
-import type { Exercise, Group, PlanEntry } from './types.ts'
+import type { Exercise, Group, Plan, PlanEntry } from './types.ts'
+import { addDays, localToday } from './dates.ts'
 import { NotLoaded } from './NotLoaded.tsx'
 import { candidatesFor, planVolume, setsToAdd, type GroupVolume } from './plan-volume.ts'
 import { weeklyZone } from './sets.ts'
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
+/** The plan that applies on date: the last one started by then, else the first one (as on the server). */
+export function planOn(plans: Plan[], date: string) {
+  return [...plans].reverse().find((plan) => plan.startsOn <= date) ?? plans[0]
+}
+
+/** "7 Dec 2026" */
+const formatDate = (date: string) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+
+/** "Since 7 Dec 2026", "From 14 Dec 2026" (not started yet), "2 Nov 2026 – 6 Dec 2026" */
+export function planRange(plan: Plan, today: string) {
+  if (plan.endsOn) return `${formatDate(plan.startsOn)} – ${formatDate(plan.endsOn)}`
+  return `${plan.startsOn > today ? 'From' : 'Since'} ${formatDate(plan.startsOn)}`
+}
+
 export function PlanPage() {
-  const [plan, setPlan] = useState<PlanEntry[]>([])
+  const [plans, setPlans] = useState<Plan[]>([])
+  const [planId, setPlanId] = useState<number | null>(null) // the plan shown; null: the one of today
+  const [plan, setPlan] = useState<PlanEntry[] | null>(null) // the entries of the plan shown, once loaded
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [groups, setGroups] = useState<Group[]>([])
   const [failed, setFailed] = useState(false)
+  const [error, setError] = useState('')
+  const today = localToday()
 
-  function reload() {
+  const shown = plans.find((p) => p.id === planId) ?? (plans.length ? planOn(plans, today) : undefined)
+  // A plan that has ended is kept as it was: it is what those days were planned with.
+  const readOnly = !!shown?.endsOn && shown.endsOn < today
+
+  function reload(show = planId) {
     setFailed(false)
-    api.get<PlanEntry[]>('/api/plan').then(setPlan, () => setFailed(true))
+    api.get<Plan[]>('/api/plans').then(
+      (list) => {
+        setPlans(list)
+        const chosen = list.find((p) => p.id === show) ?? planOn(list, today)
+        setPlanId(chosen.id)
+        api.get<PlanEntry[]>(`/api/plan?plan=${chosen.id}`).then(setPlan, () => setFailed(true))
+      },
+      () => setFailed(true),
+    )
     api.get<Exercise[]>('/api/exercises').then(setExercises, () => {})
     api.get<Group[]>('/api/groups').then(setGroups, () => {})
   }
 
-  useEffect(reload, [])
+  useEffect(() => reload(), [])
+
+  /** Runs a change of the plans, then shows the plan it gives (else the one shown); a refusal is shown. */
+  async function changePlans(change: () => Promise<unknown>, show = planId) {
+    setError('')
+    let ok = true
+    try {
+      const result = await change()
+      if (typeof result === 'number') show = result
+    } catch (e) {
+      setError((e as Error).message)
+      ok = false
+    }
+    reload(show)
+    return ok
+  }
 
   function saveEntry(changed: PlanEntry) {
-    setPlan((list) => list.map((entry) => (entry.id === changed.id ? changed : entry)))
+    setPlan((list) => list && list.map((entry) => (entry.id === changed.id ? changed : entry)))
     api.put(`/api/plan/${changed.id}`, changed)
   }
 
   async function addEntry(weekday: number, exerciseId: number, sets = '') {
     // Reps as the exercise is planned elsewhere, if it is.
-    const reps = sets ? (plan.find((entry) => entry.exerciseId === exerciseId)?.reps ?? '') : ''
-    await api.post('/api/plan', { weekday, exerciseId, sets, reps, notes: '', optional: false })
+    const reps = sets ? (plan?.find((entry) => entry.exerciseId === exerciseId)?.reps ?? '') : ''
+    await api.post('/api/plan', {
+      weekday,
+      exerciseId,
+      sets,
+      reps,
+      notes: '',
+      optional: false,
+      planId: shown?.id,
+    })
     reload()
   }
 
@@ -48,51 +120,257 @@ export function PlanPage() {
 
   const exerciseName = (id: number) => exercises.find((exercise) => exercise.id === id)?.name ?? ''
 
-  if (failed) return <NotLoaded what="The plan" onRetry={reload} />
+  if (failed) return <NotLoaded what="The plan" onRetry={() => reload()} />
   return (
     <div className="flex flex-col gap-4">
-      {groups.length > 0 && exercises.length > 0 && (
-        <VolumeCard plan={plan} exercises={exercises} groups={groups} onAdd={addEntry} />
+      {error && (
+        <Alert variant="destructive" className="sticky top-16 z-10">
+          <CircleAlert />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
       )}
-      {weekdays.map((dayName, index) => {
-        const entries = plan.filter((entry) => entry.weekday === index + 1)
-        return (
-          <Card key={dayName} role="region" aria-label={dayName}>
-            <CardHeader>
-              <h2 className="font-heading text-base font-semibold">{dayName}</h2>
-              <CardAction>
-                {entries.length > 0 ? (
-                  <Badge variant="secondary">
-                    {entries.length} {entries.length === 1 ? 'exercise' : 'exercises'}
-                  </Badge>
-                ) : (
-                  <Badge variant="outline">Rest day</Badge>
-                )}
-              </CardAction>
-            </CardHeader>
-            {entries.length > 0 && (
-              <CardContent className="flex flex-col gap-3">
-                {entries.map((entry) => (
-                  <PlanEntryFields
-                    key={entry.id}
-                    entry={entry}
-                    name={exerciseName(entry.exerciseId)}
-                    onSave={saveEntry}
-                    onRemove={() => removeEntry(entry)}
+      {shown && (
+        <PlansCard
+          key={shown.id}
+          plans={plans}
+          shown={shown}
+          today={today}
+          readOnly={readOnly}
+          onShow={(id) => reload(id)}
+          onSave={(changed) => changePlans(() => api.put(`/api/plans/${shown.id}`, changed))}
+          onStart={(startsOn, note) =>
+            changePlans(async () => (await api.post<Plan>('/api/plans', { startsOn, note })).id)
+          }
+          onDelete={() => changePlans(() => api.delete(`/api/plans/${shown.id}`), null)}
+        />
+      )}
+      {plan && groups.length > 0 && exercises.length > 0 && (
+        <VolumeCard plan={plan} exercises={exercises} groups={groups} onAdd={readOnly ? undefined : addEntry} />
+      )}
+      {plan &&
+        weekdays.map((dayName, index) => {
+          const entries = plan.filter((entry) => entry.weekday === index + 1)
+          return (
+            <Card key={dayName} role="region" aria-label={dayName}>
+              <CardHeader>
+                <h2 className="font-heading text-base font-semibold">{dayName}</h2>
+                <CardAction>
+                  {entries.length > 0 ? (
+                    <Badge variant="secondary">
+                      {entries.length} {entries.length === 1 ? 'exercise' : 'exercises'}
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline">Rest day</Badge>
+                  )}
+                </CardAction>
+              </CardHeader>
+              {entries.length > 0 && (
+                <CardContent className="flex flex-col gap-3">
+                  {entries.map((entry) => (
+                    <PlanEntryFields
+                      key={entry.id}
+                      entry={entry}
+                      name={exerciseName(entry.exerciseId)}
+                      readOnly={readOnly}
+                      onSave={saveEntry}
+                      onRemove={() => removeEntry(entry)}
+                    />
+                  ))}
+                </CardContent>
+              )}
+              {!readOnly && (
+                <CardFooter className="border-t bg-muted/50 py-3">
+                  <AddEntryForm
+                    exercises={exercises.filter((exercise) => !exercise.archived)}
+                    onAdd={(exerciseId) => addEntry(index + 1, exerciseId)}
                   />
-                ))}
-              </CardContent>
-            )}
-            <CardFooter className="border-t bg-muted/50 py-3">
-              <AddEntryForm
-                exercises={exercises.filter((exercise) => !exercise.archived)}
-                onAdd={(exerciseId) => addEntry(index + 1, exerciseId)}
-              />
-            </CardFooter>
-          </Card>
-        )
-      })}
+                </CardFooter>
+              )}
+            </Card>
+          )
+        })}
     </div>
+  )
+}
+
+/**
+ * Which plan is shown (each applies from its start until the next one starts), its start date and note, and starting
+ * a new plan: a copy of the last one, so only what changes needs editing. Only the last plan can be deleted.
+ */
+function PlansCard(props: {
+  plans: Plan[]
+  shown: Plan
+  today: string
+  readOnly: boolean
+  onShow: (id: number) => void
+  onSave: (changed: { startsOn: string; note: string }) => Promise<boolean> // false: refused
+  onStart: (startsOn: string, note: string) => void
+  onDelete: () => void
+}) {
+  const { plans, shown, today } = props
+  const [startsOn, setStartsOn] = useState(shown.startsOn)
+  const [note, setNote] = useState(shown.note)
+  const current = planOn(plans, today)
+  const last = plans[plans.length - 1]
+  const state = shown.id === current.id ? 'Current' : props.readOnly ? 'Ended' : 'Upcoming'
+
+  async function saveStart(value: string) {
+    setStartsOn(value)
+    if (value && value !== shown.startsOn && !(await props.onSave({ startsOn: value, note: shown.note })))
+      setStartsOn(shown.startsOn)
+  }
+
+  return (
+    <Card role="region" aria-label="Plans">
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold">{planRange(shown, today)}</h2>
+        <CardDescription>
+          {plans.length === 1
+            ? 'Your plan. Start a new one when it changes: the days before keep this one.'
+            : props.readOnly
+              ? 'An earlier plan, kept as it was for the days it applied to.'
+              : 'Days before it keep the plan they had.'}
+        </CardDescription>
+        <CardAction>
+          <Badge variant={state === 'Current' ? 'default' : 'outline'}>{state}</Badge>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {plans.length > 1 && (
+          <NativeSelect
+            className="w-full"
+            aria-label="Plan to show"
+            value={shown.id}
+            onChange={(e) => props.onShow(Number(e.target.value))}
+          >
+            {[...plans].reverse().map((plan) => (
+              <NativeSelectOption key={plan.id} value={plan.id}>
+                {planRange(plan, today)}
+                {plan.note && ` · ${plan.note}`}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+        {props.readOnly ? (
+          shown.note && <p className="text-sm">{shown.note}</p>
+        ) : (
+          <>
+            <label className="flex items-center gap-2 text-sm text-muted-foreground">
+              <span className="w-12">Starts</span>
+              <Input
+                type="date"
+                aria-label="Starts on"
+                className="w-44"
+                value={startsOn}
+                onChange={(e) => saveStart(e.target.value)}
+              />
+            </label>
+            <Input
+              aria-label="Plan note"
+              placeholder="Note (optional), e.g. why it changed"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              onBlur={() => note.trim() !== shown.note && props.onSave({ startsOn: shown.startsOn, note })}
+            />
+          </>
+        )}
+      </CardContent>
+      <CardFooter className="gap-2 border-t bg-muted/50 py-3">
+        <NewPlanButton last={last} today={today} onStart={props.onStart} />
+        {plans.length > 1 && shown.id === last.id && (
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button variant="ghost" className="ml-auto text-muted-foreground">
+                <Trash2 /> Delete plan
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete this plan?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Its entries go with it, and the plan before it applies again from{' '}
+                  {formatDate(plans[plans.length - 2].startsOn)} on. Logged sets stay.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={props.onDelete}>
+                  Delete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
+      </CardFooter>
+    </Card>
+  )
+}
+
+function NewPlanButton(props: { last: Plan; today: string; onStart: (startsOn: string, note: string) => void }) {
+  const earliest = addDays(props.last.startsOn, 1)
+  const suggested = props.today >= earliest ? props.today : earliest
+  const [open, setOpen] = useState(false)
+  const [startsOn, setStartsOn] = useState(suggested)
+  const [note, setNote] = useState('')
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault()
+    setOpen(false)
+    props.onStart(startsOn, note.trim())
+  }
+
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(open) => {
+        setOpen(open)
+        if (open) {
+          setStartsOn(suggested)
+          setNote('')
+        }
+      }}
+    >
+      <AlertDialogTrigger asChild>
+        <Button variant="outline">
+          <Plus /> New plan
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <form onSubmit={submit} className="contents">
+          <AlertDialogHeader>
+            <AlertDialogTitle>New plan</AlertDialogTitle>
+            <AlertDialogDescription>
+              A copy of the plan {planRange(props.last, props.today).replace(/^\w/, (c) => c.toLowerCase())}, to change what is different. That
+              plan ends the day before; the days before keep it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <label className="flex items-center gap-2 text-sm">
+            <span className="w-12 text-muted-foreground">Starts</span>
+            <Input
+              type="date"
+              aria-label="New plan starts on"
+              className="w-44"
+              min={earliest}
+              value={startsOn}
+              onChange={(e) => setStartsOn(e.target.value)}
+              required
+            />
+          </label>
+          <Input
+            aria-label="New plan note"
+            placeholder="Note (optional), e.g. why it changes"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+            <Button type="submit" disabled={!startsOn || startsOn < earliest}>
+              <Plus /> Start plan
+            </Button>
+          </AlertDialogFooter>
+        </form>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
 
@@ -100,6 +378,7 @@ export function PlanPage() {
 function PlanEntryFields(props: {
   entry: PlanEntry
   name: string
+  readOnly?: boolean
   onSave: (entry: PlanEntry) => void
   onRemove: () => void
 }) {
@@ -130,12 +409,14 @@ function PlanEntryFields(props: {
   }
 
   return (
-    <fieldset aria-label={props.name} className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3">
-      <div className="flex items-center justify-between gap-2">
+    <fieldset aria-label={props.name} disabled={props.readOnly} className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3">
+      <div className="flex min-h-7 items-center justify-between gap-2">
         <span className="font-semibold">{props.name}</span>
-        <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Remove" onClick={props.onRemove}>
-          <Trash2 />
-        </Button>
+        {!props.readOnly && (
+          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Remove" onClick={props.onRemove}>
+            <Trash2 />
+          </Button>
+        )}
       </div>
       <div className="flex gap-2">
         {textField('sets', 'Sets', 'w-20 bg-background')}
@@ -194,7 +475,7 @@ function VolumeCard(props: {
   plan: PlanEntry[]
   exercises: Exercise[]
   groups: Group[]
-  onAdd: (weekday: number, exerciseId: number, sets: string) => void
+  onAdd?: (weekday: number, exerciseId: number, sets: string) => void // none: an ended plan, nothing to add
 }) {
   const volume = planVolume(props.plan, props.exercises, props.groups)
   const below = volume.filter((g) => g.planned < weeklyZone.min)
@@ -242,9 +523,10 @@ function GapRow(props: {
   volume: GroupVolume[]
   plan: PlanEntry[]
   exercises: Exercise[]
-  onAdd: (weekday: number, exerciseId: number, sets: string) => void
+  onAdd?: (weekday: number, exerciseId: number, sets: string) => void
 }) {
   const { group } = props
+  const { onAdd } = props
   const candidates = candidatesFor(group, props.volume, props.exercises, props.plan).slice(0, 3)
   const sets = setsToAdd(group)
   return (
@@ -256,7 +538,7 @@ function GapRow(props: {
           {group.optional > 0 && <span className="text-xs text-muted-foreground"> (+{group.optional} optional)</span>}
         </span>
       </div>
-      {candidates.length === 0 ? (
+      {!onAdd ? null : candidates.length === 0 ? (
         <p className="text-xs text-muted-foreground">No exercise trains it yet (More → Exercises).</p>
       ) : (
         <>
@@ -269,7 +551,7 @@ function GapRow(props: {
                 key={candidate.exercise.id}
                 name={candidate.exercise.name}
                 note={[candidate.planned ? 'already planned' : 'new in the plan', ...candidate.over.map((g) => `${g} already above`)].join(' · ')}
-                onAdd={(weekday) => props.onAdd(weekday, candidate.exercise.id, String(sets))}
+                onAdd={(weekday) => onAdd(weekday, candidate.exercise.id, String(sets))}
               />
             ))}
           </ul>
