@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { ArrowUp, CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronUp, CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -113,6 +113,24 @@ export function PlanPage() {
     reload()
   }
 
+  /** One place up (-1) or down (+1) within its day: shown at once, then saved as the day's new order. */
+  async function moveEntry(entry: PlanEntry, step: -1 | 1) {
+    if (!plan || !shown) return
+    const day = plan.filter((e) => e.weekday === entry.weekday)
+    const from = day.indexOf(entry)
+    const to = from + step
+    if (from < 0 || to < 0 || to >= day.length) return
+    const order = [...day]
+    ;[order[from], order[to]] = [order[to], order[from]]
+    setPlan(plan.filter((e) => e.weekday < entry.weekday).concat(order, plan.filter((e) => e.weekday > entry.weekday)))
+    try {
+      await api.put(`/api/plans/${shown.id}/days/${entry.weekday}/order`, { entryIds: order.map((e) => e.id) })
+    } catch (e) {
+      setError((e as Error).message)
+      reload()
+    }
+  }
+
   async function removeEntry(entry: PlanEntry) {
     await api.delete(`/api/plan/${entry.id}`)
     reload()
@@ -166,12 +184,15 @@ export function PlanPage() {
               </CardHeader>
               {entries.length > 0 && (
                 <CardContent className="flex flex-col gap-3">
-                  {entries.map((entry) => (
+                  {entries.map((entry, place) => (
                     <PlanEntryFields
                       key={entry.id}
                       entry={entry}
                       name={exerciseName(entry.exerciseId)}
                       readOnly={readOnly}
+                      first={place === 0}
+                      last={place === entries.length - 1}
+                      onMove={(step) => moveEntry(entry, step)}
                       onSave={saveEntry}
                       onRemove={() => removeEntry(entry)}
                     />
@@ -380,6 +401,9 @@ function PlanEntryFields(props: {
   name: string
   readOnly?: boolean
   onSave: (entry: PlanEntry) => void
+  first?: boolean // first of its day: can't move up
+  last?: boolean // last of its day: can't move down
+  onMove?: (step: -1 | 1) => void
   onRemove: () => void
 }) {
   const [draft, setDraft] = useState(props.entry)
@@ -413,9 +437,35 @@ function PlanEntryFields(props: {
       <div className="flex min-h-7 items-center justify-between gap-2">
         <span className="font-semibold">{props.name}</span>
         {!props.readOnly && (
-          <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Remove" onClick={props.onRemove}>
-            <Trash2 />
-          </Button>
+          <div className="flex items-center gap-1">
+            {!(props.first && props.last) && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label={`Move ${props.name} up`}
+                  disabled={props.first}
+                  onClick={() => props.onMove?.(-1)}
+                >
+                  <ChevronUp />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
+                  aria-label={`Move ${props.name} down`}
+                  disabled={props.last}
+                  onClick={() => props.onMove?.(1)}
+                >
+                  <ChevronDown />
+                </Button>
+              </>
+            )}
+            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Remove" onClick={props.onRemove}>
+              <Trash2 />
+            </Button>
+          </div>
         )}
       </div>
       <div className="flex gap-2">

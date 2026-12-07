@@ -71,6 +71,10 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   deleted (the one before then goes on). `GET /api/plans`, `POST/PUT/DELETE /api/plans/:id`; `GET /api/plan?plan=`
   and `POST /api/plan` with `planId` (both default to the plan of today). On first start the existing plan became
   plan 1, starting on the first logged day.
+- **Order within a day** (Plan page, up/down arrows on each entry of a day with more than one): Today lists a day's
+  exercises in that order. `plan_entries.position` (existing entries got their old order, by id); new entries and
+  entries moved to another weekday go to the end of the day; a new plan copies the order.
+  `PUT /api/plans/:id/days/:weekday/order` with `entryIds` (each of the day's entries once, first to last).
 - Exercises are archived instead of deleted: an archived exercise leaves the plan of today and later ones (earlier
   plans keep it) and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good. More → Exercises lists

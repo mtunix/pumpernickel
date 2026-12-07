@@ -34,6 +34,7 @@ export const planSchema = `
     id INTEGER PRIMARY KEY,
     plan_id INTEGER REFERENCES plans ON DELETE CASCADE, -- set for every entry (see ensurePlan)
     weekday INTEGER NOT NULL CHECK (weekday BETWEEN 1 AND 7), -- 1 = Monday
+    position INTEGER, -- its place within the day (lowest first); see addedColumns in db.ts
     exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
     sets TEXT NOT NULL,
     reps TEXT NOT NULL,
@@ -268,8 +269,8 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
         db.prepare('INSERT INTO plans (starts_on, note) VALUES (?, ?)').run(startsOn, note).lastInsertRowid,
       )
       db.prepare(
-        `INSERT INTO plan_entries (plan_id, weekday, exercise_id, sets, reps, notes, optional)
-         SELECT ?, weekday, exercise_id, sets, reps, notes, optional FROM plan_entries WHERE plan_id = ? ORDER BY id`,
+        `INSERT INTO plan_entries (plan_id, weekday, position, exercise_id, sets, reps, notes, optional)
+         SELECT ?, weekday, position, exercise_id, sets, reps, notes, optional FROM plan_entries WHERE plan_id = ? ORDER BY id`,
       ).run(id, last.id)
       return id
     })
@@ -318,20 +319,30 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
       return res.status(404).json({ error: 'There is no such plan.' })
     const planId = req.query.plan !== undefined ? Number(req.query.plan) : planIdOn(db, localDate())
     const rows = db
-      .prepare(`SELECT ${planColumns} FROM plan_entries WHERE plan_id = ? ORDER BY weekday, id`)
+      .prepare(`SELECT ${planColumns} FROM plan_entries WHERE plan_id = ? ORDER BY weekday, position, id`)
       .all(planId)
     res.json(rows.map(withBooleanOptional))
   })
 
-  // Into planId, else the plan that applies today.
+  /** The place after the last entry of a day. */
+  const endOfDay = (planId: unknown, weekday: unknown) =>
+    Number(
+      db
+        .prepare('SELECT coalesce(max(position), 0) + 1 AS position FROM plan_entries WHERE plan_id = ? AND weekday = ?')
+        .get(Number(planId), Number(weekday))!.position,
+    )
+
+  // Into planId (else the plan that applies today), at the end of its day.
   app.post('/api/plan', (req, res) => {
-    const { weekday, exerciseId, sets, reps, notes, optional, planId } = req.body
-    if (planId !== undefined && !planExists(planId)) return res.status(404).json({ error: 'There is no such plan.' })
+    const { weekday, exerciseId, sets, reps, notes, optional } = req.body
+    if (req.body.planId !== undefined && !planExists(req.body.planId))
+      return res.status(404).json({ error: 'There is no such plan.' })
+    const planId = req.body.planId ?? planIdOn(db, localDate())
     const { lastInsertRowid } = db
       .prepare(
-        'INSERT INTO plan_entries (plan_id, weekday, exercise_id, sets, reps, notes, optional) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO plan_entries (plan_id, weekday, position, exercise_id, sets, reps, notes, optional) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       )
-      .run(planId ?? planIdOn(db, localDate()), weekday, exerciseId, sets, reps, notes, optional ? 1 : 0)
+      .run(planId, weekday, endOfDay(planId, weekday), exerciseId, sets, reps, notes, optional ? 1 : 0)
     res.status(201).json({
       id: Number(lastInsertRowid),
       weekday,
@@ -343,13 +354,42 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
     })
   })
 
+  // Moved to another weekday, it goes to the end of that day.
   app.put('/api/plan/:id', (req, res) => {
     const id = Number(req.params.id)
     const { weekday, exerciseId, sets, reps, notes, optional } = req.body
+    const before = db.prepare('SELECT plan_id, weekday FROM plan_entries WHERE id = ?').get(id)
+    const moved = before && Number(before.weekday) !== Number(weekday)
     db.prepare(
-      'UPDATE plan_entries SET weekday = ?, exercise_id = ?, sets = ?, reps = ?, notes = ?, optional = ? WHERE id = ?',
-    ).run(weekday, exerciseId, sets, reps, notes, optional ? 1 : 0, id)
+      `UPDATE plan_entries SET weekday = ?, exercise_id = ?, sets = ?, reps = ?, notes = ?, optional = ?,
+              position = CASE WHEN ? THEN ? ELSE position END
+       WHERE id = ?`,
+    ).run(weekday, exerciseId, sets, reps, notes, optional ? 1 : 0, moved ? 1 : 0, moved ? endOfDay(before.plan_id, weekday) : null, id)
     res.json({ id, weekday, exerciseId, sets, reps, notes, optional })
+  })
+
+  // The order of a day's entries: entryIds are all of them, first to last.
+  app.put('/api/plans/:id/days/:weekday/order', (req, res) => {
+    const planId = Number(req.params.id)
+    const weekday = Number(req.params.weekday)
+    if (!planExists(planId)) return res.status(404).json({ error: 'There is no such plan.' })
+    const ids: unknown = req.body?.entryIds
+    const day = db
+      .prepare('SELECT id FROM plan_entries WHERE plan_id = ? AND weekday = ?')
+      .all(planId, weekday)
+      .map((row) => Number(row.id))
+    if (
+      !Array.isArray(ids) ||
+      ids.length !== day.length ||
+      new Set(ids).size !== ids.length ||
+      !ids.every((id) => day.includes(id))
+    )
+      return res.status(400).json({ error: "The order needs each of the day's entries once." })
+    inTransaction(db, () => {
+      const update = db.prepare('UPDATE plan_entries SET position = ? WHERE id = ?')
+      ids.forEach((id, index) => update.run(index + 1, id))
+    })
+    res.status(204).end()
   })
 
   app.delete('/api/plan/:id', (req, res) => {

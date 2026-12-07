@@ -177,3 +177,69 @@ test('an existing plan becomes the first plan, starting on the first logged day'
   db.close()
   rmSync(path)
 })
+
+describe('the order within a day', () => {
+  const namesOn = async (app: ReturnType<typeof createApp>, date: string) =>
+    (await request(app).get(`/api/days/${date}`)).body.entries.map((e: { name: string }) => e.name)
+
+  test('is set per day, shown on the day, and copied into a new plan', async () => {
+    const app = await withTwoPlans()
+    await request(app).post('/api/plan').send({ ...entry, weekday: 1, exerciseId: 3, planId: 1 })
+    const ids = (await request(app).get('/api/plan?plan=1')).body
+      .filter((e: { weekday: number }) => e.weekday === 1)
+      .map((e: { id: number }) => e.id)
+    expect(await namesOn(app, '2026-11-30')).toEqual(['Push-ups', 'Dips'])
+
+    await request(app).put('/api/plans/1/days/1/order').send({ entryIds: [...ids].reverse() }).expect(204)
+
+    expect(await namesOn(app, '2026-11-30')).toEqual(['Dips', 'Push-ups'])
+    const plan1 = (await request(app).get('/api/plan?plan=1')).body.map((e: { exerciseId: number }) => e.exerciseId)
+    expect(plan1).toEqual([3, 1, 3]) // Monday dips, push-ups; Wednesday dips
+    expect(await namesOn(app, '2026-12-07')).toEqual(['Narrow push-ups']) // plan 2 keeps its own order
+    await request(app).delete('/api/plans/2').expect(204)
+    await request(app).post('/api/plans').send({ startsOn: '2026-12-07' }).expect(201)
+    expect(await namesOn(app, '2026-12-07')).toEqual(['Dips', 'Push-ups'])
+  })
+
+  test('new entries and entries moved to another day go to its end', async () => {
+    const app = await withTwoPlans()
+    await request(app).post('/api/plan').send({ ...entry, weekday: 3, exerciseId: 1 }) // plan 2, after dips
+    expect(await namesOn(app, '2026-12-09')).toEqual(['Dips', 'Push-ups'])
+    const plan2 = (await request(app).get('/api/plan?plan=2')).body
+    const narrow = plan2.find((e: { exerciseId: number }) => e.exerciseId === 2)
+    await request(app).put('/api/plans/2/days/3/order').send({ entryIds: plan2.filter((e: { weekday: number }) => e.weekday === 3).map((e: { id: number }) => e.id).reverse() })
+    await request(app).put(`/api/plan/${narrow.id}`).send({ ...narrow, weekday: 3 }).expect(200)
+    expect(await namesOn(app, '2026-12-09')).toEqual(['Push-ups', 'Dips', 'Narrow push-ups'])
+  })
+
+  test("needs each of the day's entries once", async () => {
+    const app = await withTwoPlans()
+    const [monday] = (await request(app).get('/api/plan?plan=1')).body
+    await request(app).put('/api/plans/1/days/1/order').send({ entryIds: [] }).expect(400)
+    await request(app).put('/api/plans/1/days/1/order').send({ entryIds: [monday.id, monday.id] }).expect(400)
+    await request(app).put('/api/plans/1/days/3/order').send({ entryIds: [monday.id] }).expect(400)
+    await request(app).put('/api/plans/9/days/1/order').send({ entryIds: [monday.id] }).expect(404)
+    await request(app).put('/api/plans/1/days/1/order').send({ entryIds: [monday.id] }).expect(204)
+  })
+})
+
+test('existing entries keep the order they were added in when the column comes', () => {
+  const path = join(tmpdir(), `training-order-${process.pid}.db`)
+  rmSync(path, { force: true })
+  const old = new DatabaseSync(path)
+  old.exec(`
+    CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+    INSERT INTO exercises (name) VALUES ('Push-ups'), ('Dips');
+    CREATE TABLE plan_entries (id INTEGER PRIMARY KEY, weekday INTEGER NOT NULL, exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
+      sets TEXT NOT NULL, reps TEXT NOT NULL, notes TEXT NOT NULL, optional INTEGER NOT NULL);
+    INSERT INTO plan_entries (weekday, exercise_id, sets, reps, notes, optional) VALUES (1, 2, '4', '', '', 0), (1, 1, '4', '', '', 0);
+  `)
+  old.close()
+  const db = openDatabase(path)
+  expect(db.prepare('SELECT id, position FROM plan_entries ORDER BY id').all()).toEqual([
+    { id: 1, position: 1 },
+    { id: 2, position: 2 },
+  ])
+  db.close()
+  rmSync(path)
+})

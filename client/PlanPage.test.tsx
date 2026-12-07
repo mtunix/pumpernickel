@@ -198,3 +198,32 @@ describe('plans over time', () => {
     await vi.waitFor(() => expect(start).toHaveValue('2020-02-03'))
   })
 })
+
+test('moves an exercise up and down within its day', async () => {
+  const api = await seed()
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 2, sets: '3', reps: '8', notes: '', optional: false })
+  render(<PlanPage />)
+  const monday = await screen.findByRole('region', { name: 'Monday' })
+  const names = () => within(monday).getAllByRole('group').map((group) => group.getAttribute('aria-label'))
+  await within(monday).findByRole('group', { name: 'Dips' })
+  expect(names()).toEqual(['Push-ups', 'Dips'])
+  expect(within(monday).getByRole('button', { name: 'Move Push-ups up' })).toBeDisabled()
+  expect(within(monday).getByRole('button', { name: 'Move Dips down' })).toBeDisabled()
+  // Alone on its day: nothing to move.
+  expect(within(screen.getByRole('region', { name: 'Wednesday' })).queryByRole('button', { name: /^Move/ })).not.toBeInTheDocument()
+
+  await userEvent.click(within(monday).getByRole('button', { name: 'Move Dips up' }))
+
+  expect(names()).toEqual(['Dips', 'Push-ups'])
+  await vi.waitFor(async () => {
+    const saved = (await api.get('/api/plan')).body.filter((e: { weekday: number }) => e.weekday === 1)
+    expect(saved.map((e: { exerciseId: number }) => e.exerciseId)).toEqual([2, 1])
+  })
+
+  await userEvent.click(within(monday).getByRole('button', { name: 'Move Dips down' }))
+  expect(names()).toEqual(['Push-ups', 'Dips'])
+  await vi.waitFor(async () => {
+    const saved = (await api.get('/api/plan')).body.filter((e: { weekday: number }) => e.weekday === 1)
+    expect(saved.map((e: { exerciseId: number }) => e.exerciseId)).toEqual([1, 2])
+  })
+})

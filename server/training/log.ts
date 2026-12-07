@@ -129,7 +129,7 @@ export function trainingDay(db: DatabaseSync, date: string) {
        LEFT JOIN set_logs l ON l.exercise_id = p.exercise_id AND l.date = ?
        LEFT JOIN skipped_exercises s ON s.exercise_id = p.exercise_id AND s.date = ?
        WHERE p.plan_id = ? AND p.weekday = ?
-       ORDER BY p.id`,
+       ORDER BY p.position, p.id`,
     )
     .all(date, date, planId, weekdayOf(date))
   // Extras: exercises added to just this date, and logged sets of exercises no longer planned on this weekday.
