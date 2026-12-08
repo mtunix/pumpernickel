@@ -37,6 +37,7 @@ const addedColumns = [
   ['plan_entries', 'position', 'INTEGER'], // its place within the day; existing entries keep the order they were added in
   ['exercises', 'timer', 'TEXT'], // the hang timer's settings as JSON (rules.ts Timer); NULL = from the plan's reps
   ['exercises', 'setting', 'TEXT'], // what makes it harder without kg, as JSON (rules.ts Setting); NULL = none
+  ['milestones', 'level_up', 'INTEGER NOT NULL DEFAULT 0'], // 1: made from a harder setting (training/setting.ts)
   ['foods', 'recipe_weight', 'REAL CHECK (recipe_weight > 0)'], // recipes: cooked weight in g; NULL = sum of the ingredients
   ['foods', 'recipe_portions', 'REAL CHECK (recipe_portions > 0)'], // recipes: number of portions; NULL = none
   ['profile', 'goal_weight_kg', 'REAL CHECK (goal_weight_kg BETWEEN 20 AND 400)'], // optional, for the forecast only

@@ -14,12 +14,13 @@ import { addDays, formatDay, formatShortDay, formatWeekdayShort } from './dates.
 import { useDayData } from './day-data.ts'
 import { NotLoaded } from './NotLoaded.tsx'
 import { HangTimer } from './HangTimer.tsx'
+import { SettingInputs } from './SettingInputs.tsx'
 import { percentOfBody, progressionHint } from './progression.ts'
 import { offersTimer, timerFor } from './timer.ts'
 import { weekOf } from '../server/dates.ts'
 import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
 import { detailsLabel, fieldText, parseAmount, parseKg, parseSetting, setLabel, setsLabel, settingText, suggestedSet, weeklyZone } from './sets.ts'
-import type { Day, DayEntry, Effort, Exercise, SetDetail, Timer, Track, Week } from './types.ts'
+import type { Day, DayEntry, Effort, Exercise, SetDetail, Setting, Timer, Track, Week } from './types.ts'
 
 /** The entry with this set's reps/kg, kept as the server keeps them (server/training/rules.ts). */
 const withDetail = (entry: DayEntry, detail: SetDetail): DayEntry => ({
@@ -150,10 +151,29 @@ export function TodayPage({ today }: { today: string }) {
     send(() => (rpe === null ? api.delete(url) : api.put(url, { rpe })))
   }
 
-  /** The setting of an exercise from this date on (feet closer); null takes this date's change back. */
-  function saveSetting(exerciseId: number, value: number | null) {
+  /**
+   * The setting of an exercise from this date on (feet closer); null takes this date's change back. With before: what
+   * it was until now, for the days logged before the first value.
+   */
+  function saveSetting(exerciseId: number, value: number | null, before?: number) {
     if (value !== null) changeEntry(exerciseId, (entry) => ({ ...entry, setting: { value, since: date } }))
-    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}/setting`, { value }), day.reload)
+    const body = before === undefined ? { value } : { value, before }
+    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}/setting`, body), day.reload)
+  }
+
+  /** What makes an exercise harder without kg, added from its card (needs a connection, like on More → Exercises). */
+  async function saveExerciseSetting(exerciseId: number, setting: Setting | null) {
+    const exercise = exerciseOf(exerciseId)
+    if (!exercise) return false
+    try {
+      const saved = await api.put<Exercise>(`/api/exercises/${exerciseId}`, { ...exercise, setting })
+      setExercises((list) => list.map((e) => (e.id === exerciseId ? saved : e)))
+      setError('')
+      return true
+    } catch (e) {
+      setError((e as Error).message)
+      return false
+    }
   }
 
   /** The hang timer's settings of an exercise (needs a connection; kept on this screen either way). */
@@ -213,7 +233,8 @@ export function TodayPage({ today }: { today: string }) {
             bodyKg={shownDay.bodyKg ?? null}
             onSaveTimer={(timer) => saveTimer(entry.exerciseId, timer)}
             date={date}
-            onSaveSetting={(value) => saveSetting(entry.exerciseId, value)}
+            onSaveSetting={(value, before) => saveSetting(entry.exerciseId, value, before)}
+            onAddSetting={(setting) => saveExerciseSetting(entry.exerciseId, setting)}
             onRemove={() => removeExtra(entry.exerciseId)}
             onSkip={(skipped) => setSkipped(entry.exerciseId, skipped)}
             onChangeDetail={(detail) => changeDetail(entry.exerciseId, detail)}
@@ -269,6 +290,7 @@ function EntryCard({
   onSaveTimer,
   date,
   onSaveSetting,
+  onAddSetting,
   onChange,
   onRemove,
   onSkip,
@@ -283,7 +305,8 @@ function EntryCard({
   bodyKg: number | null // on this date, for % of body weight
   onSaveTimer: (timer: Timer) => void
   date: string
-  onSaveSetting: (value: number | null) => void
+  onSaveSetting: (value: number | null, before?: number) => void
+  onAddSetting: (setting: Setting | null) => Promise<boolean>
   onChange: (setsDone: number, values?: SetValues) => void
   onRemove: () => void
   onSkip: (skipped: boolean) => void
@@ -295,6 +318,7 @@ function EntryCard({
   const [showDetails, setShowDetails] = useState(track !== 'sets' && !isDone(entry))
   const [typedNext, setTypedNext] = useState<SetText>() // unset: the suggestion
   const [timerOpen, setTimerOpen] = useState(false)
+  const [addingSetting, setAddingSetting] = useState(false)
   if (entry.skipped) {
     return (
       <li aria-label={entry.name}>
@@ -378,6 +402,8 @@ function EntryCard({
                   name={entry.name}
                   date={date}
                   current={entry.setting ?? null}
+                  // the days logged before get no value of their own until asked once, on the day of the first one
+                  askBefore={!!entry.previous && entry.previous.setting == null}
                   onSave={onSaveSetting}
                 />
               )}
@@ -402,6 +428,11 @@ function EntryCard({
                   <span>
                     {hint.text}
                     {hint.kind === 'heavier' && exercise?.bodyweight && bodyKg ? ` (${percentOfBody(hint.kg, bodyKg)} % BW)` : ''}
+                    {hint.kind === 'setting' && (
+                      <Button variant="link" size="sm" className="ml-1 h-auto p-0 text-xs" onClick={() => onSaveSetting(hint.value)}>
+                        Use {settingText(hint.value, setting)}
+                      </Button>
+                    )}
                     {hint.kind === 'heavier' && (
                       <Button
                         variant="link"
@@ -496,6 +527,21 @@ function EntryCard({
                   onLeave={onLeaveField}
                 />
               ))}
+              {tracked && exercise && (addingSetting || !setting) && (
+                // stays open while it is filled in: the name alone already saves it
+                addingSetting ? (
+                  <div className="flex flex-col gap-1.5">
+                    <SettingInputs setting={setting} onSave={onAddSetting} autoFocus />
+                    <Button variant="ghost" size="sm" className="self-end text-muted-foreground" onClick={() => setAddingSetting(false)}>
+                      Done
+                    </Button>
+                  </div>
+                ) : (
+                  <Button variant="link" size="sm" className="h-auto self-start p-0 text-xs text-muted-foreground" onClick={() => setAddingSetting(true)}>
+                    Harder without kg (feet closer, a higher box)? Add a setting
+                  </Button>
+                )
+              )}
               {tracked && (
                 <SetFields
                   label={`Set ${entry.setsDone + 1}`}
@@ -550,15 +596,19 @@ function SettingField({
   name,
   date,
   current,
+  askBefore,
   onSave,
 }: {
   setting: NonNullable<Exercise['setting']>
   name: string
   date: string
   current: { value: number; since: string } | null
-  onSave: (value: number | null) => void
+  askBefore: boolean // nothing noted before this day although it was logged before
+  onSave: (value: number | null, before?: number) => void
 }) {
   const [text, setText] = useState(fieldText(current?.value ?? null))
+  const [beforeText, setBeforeText] = useState('')
+  const before = parseSetting(beforeText)
   const parsed = parseSetting(text)
   const changedToday = current?.since === date
 
@@ -570,6 +620,7 @@ function SettingField({
   }
 
   return (
+    <>
     <label className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <span className="shrink-0">{setting.name}</span>
       <Input
@@ -591,6 +642,32 @@ function SettingField({
         {setting.harder === 'less' ? 'less' : 'more'} is harder
       </span>
     </label>
+    {changedToday && askBefore && current && (
+      <form
+        className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (typeof before === 'number') onSave(current.value, before)
+        }}
+      >
+        <span className="shrink-0">Before today it was</span>
+        <Input
+          aria-label={`${setting.name} of ${name} before today`}
+          inputMode="decimal"
+          className="h-8 w-16 bg-background text-center text-sm text-foreground tabular-nums"
+          placeholder="–"
+          value={beforeText}
+          aria-invalid={before === undefined}
+          onChange={(e) => setBeforeText(e.target.value)}
+        />
+        {setting.unit && <span>{setting.unit}</span>}
+        <Button type="submit" variant="outline" size="sm" className="h-8" disabled={typeof before !== 'number'}>
+          Save
+        </Button>
+        <span className="basis-full">optional: your sets logged before count at it, for last time and records</span>
+      </form>
+    )}
+    </>
   )
 }
 

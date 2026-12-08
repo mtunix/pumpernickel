@@ -6,7 +6,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { addDays, isDate, localDate } from '../dates.ts'
 import { inTransaction } from '../transaction.ts'
 import { isSetting, isTimer, type Setting, type Timer } from './rules.ts'
-import { pickSetting } from './setting.ts'
+import { pickSetting, syncLevelUps } from './setting.ts'
 
 export const planSchema = `
   CREATE TABLE IF NOT EXISTS muscle_groups (
@@ -227,6 +227,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
       )
     if (!row) return res.status(404).json({ error: 'There is no such exercise.' })
     setExerciseGroups(id, groupIds)
+    if (req.body.setting !== undefined) syncLevelUps(db, id) // renamed, turned around or removed: its level-ups follow
     // An archived exercise leaves the plan of today and later ones; earlier plans and its logged sets keep it.
     if (archived) {
       const today = localDate()

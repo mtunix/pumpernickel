@@ -95,4 +95,63 @@ describe('the setting of an exercise', () => {
     await request(app).delete('/api/exercises/1').expect(204)
     expect((await request(app).get('/api/export.json')).text).toContain('"setting_changes": []')
   })
+
+  test('a step is kept with the setting; it must be more than 0', async () => {
+    const app = await withPike()
+    const saved = (await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, step: 5 } }).expect(200)).body
+    expect(saved.setting).toEqual({ ...feet, step: 5 })
+    expect((await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, step: null } }).expect(200)).body.setting).toEqual(feet)
+    await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, step: 0 } }).expect(400)
+  })
+
+  test('what it was before the first value applies from the first logged day on, once', async () => {
+    const app = await withPike()
+    await logSets(app, '2026-11-17', [14])
+    await logSets(app, '2026-11-24', [13, 12])
+    await setValue(app, '2026-12-08', 55).expect(204)
+    await request(app).put('/api/days/2026-12-08/exercises/1/setting').send({ value: 55, before: 60 }).expect(204)
+    const values = async (date: string) => (await request(app).get(`/api/exercises/1/sessions`)).body.find((s: { date: string }) => s.date === date)?.setting
+    expect(await values('2026-11-17')).toBe(60)
+    expect(await values('2026-11-24')).toBe(60)
+    // Once there is a value before, another "before" changes nothing.
+    await request(app).put('/api/days/2026-12-08/exercises/1/setting').send({ value: 55, before: 70 }).expect(204)
+    expect(await values('2026-11-17')).toBe(60)
+    // The same as today: today is no change any more.
+    const other = await withPike()
+    await logSets(other, '2026-11-24', [13])
+    await request(other).put('/api/days/2026-12-08/exercises/1/setting').send({ value: 55, before: 55 }).expect(204)
+    await request(other).put('/api/days/2026-12-08/exercises/1').send({ setsDone: 1 })
+    expect((await request(other).get('/api/days/2026-12-08')).body.entries[0].setting).toEqual({ value: 55, since: '2026-11-24' })
+    // Nothing logged before: nothing to put it on.
+    const fresh = await withPike()
+    await request(fresh).put('/api/days/2026-12-08/exercises/1/setting').send({ value: 55, before: 60 }).expect(204)
+    await request(fresh).put('/api/days/2026-12-08/exercises/1').send({ setsDone: 1 })
+    expect((await request(fresh).get('/api/days/2026-12-08')).body.entries[0].setting).toEqual({ value: 55, since: '2026-12-08' })
+  })
+
+  test('a harder value than the one before is a level-up milestone, kept in step with the changes', async () => {
+    const app = await withPike()
+    const levelUps = async () =>
+      (await request(app).get('/api/milestones')).body.map((m: { date: string; exerciseId: number; reps: null; note: string }) => [m.date, m.note])
+    await setValue(app, '2026-11-24', 60) // the first: nothing to compare
+    expect(await levelUps()).toEqual([])
+    await setValue(app, '2026-12-08', 55)
+    expect(await levelUps()).toEqual([['2026-12-08', 'Harder: feet to hands 55 cm (was 60 cm)']])
+    await setValue(app, '2026-12-08', 50)
+    expect(await levelUps()).toEqual([['2026-12-08', 'Harder: feet to hands 50 cm (was 60 cm)']])
+    await setValue(app, '2026-12-15', 65) // easier: no milestone
+    expect(await levelUps()).toEqual([['2026-12-08', 'Harder: feet to hands 50 cm (was 60 cm)']])
+    // A change in between changes what the next one is compared with.
+    await setValue(app, '2026-12-01', 45)
+    expect(await levelUps()).toEqual([['2026-12-01', 'Harder: feet to hands 45 cm (was 60 cm)']])
+    await setValue(app, '2026-12-01', null)
+    expect(await levelUps()).toEqual([['2026-12-08', 'Harder: feet to hands 50 cm (was 60 cm)']])
+    // Turned around, the easier changes are the level-ups; without a setting there are none.
+    await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, harder: 'more' } })
+    expect(await levelUps()).toEqual([['2026-12-15', 'Harder: feet to hands 65 cm (was 50 cm)']])
+    await request(app).put('/api/exercises/1').send({ ...pike, setting: null })
+    expect(await levelUps()).toEqual([])
+    // Level-ups are notes: no record of their own.
+    expect((await request(app).get('/api/records')).body).toEqual([])
+  })
 })

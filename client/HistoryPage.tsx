@@ -237,7 +237,9 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
           ))}
         </NativeSelect>
         {sessions?.length === 0 && <p className="text-muted-foreground">No sets logged yet.</p>}
-        {sessions && sessions.length > 0 && <SessionChart sessions={sessions} measure={measure} bodyweight={chosen?.bodyweight ?? false} />}
+        {sessions && sessions.length > 0 && (
+          <SessionChart sessions={sessions} measure={measure} bodyweight={chosen?.bodyweight ?? false} setting={chosen?.setting ?? null} />
+        )}
         {sessions && sessions.length > 0 && <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} />}
       </CardContent>
     </Card>
@@ -250,12 +252,39 @@ const maxOf = (values: (number | null)[]) => {
 }
 
 /**
- * Charts the most telling measure that was logged: weight if any, else reps (or seconds), else sets. Exercises whose
- * kg are added to body weight can show the heaviest set as % of body weight instead.
+ * Where the setting changed between sessions, oldest first ("55 cm" from the first session at it), and each session's
+ * setting for the tooltip: a level-up makes the reps drop, which the chart should not show as a step back.
  */
-function SessionChart({ sessions, measure, bodyweight }: { sessions: Session[]; measure: Exercise['measure']; bodyweight: boolean }) {
+export function settingMarks(oldestFirst: Session[], setting: Exercise['setting']) {
+  const markers: { date: string; label: string }[] = []
+  const notes: Record<string, string> = {}
+  if (!setting) return { markers, notes }
+  oldestFirst.forEach((session, i) => {
+    const label = settingText(session.setting, setting)
+    if (label) notes[session.date] = label
+    if (i > 0 && label && session.setting !== oldestFirst[i - 1].setting) markers.push({ date: session.date, label })
+  })
+  return { markers, notes }
+}
+
+/**
+ * Charts the most telling measure that was logged: weight if any, else reps (or seconds), else sets. Exercises whose
+ * kg are added to body weight can show the heaviest set as % of body weight instead. Changes of the setting are marked.
+ */
+function SessionChart({
+  sessions,
+  measure,
+  bodyweight,
+  setting,
+}: {
+  sessions: Session[]
+  measure: Exercise['measure']
+  bodyweight: boolean
+  setting: Exercise['setting']
+}) {
   const [ofBody, setOfBody] = useState(false)
   const oldestFirst = [...sessions].reverse()
+  const marks = settingMarks(oldestFirst, setting)
   const percents = oldestFirst
     .map((s) => ({ date: s.date, value: percentOfBody(maxOf(s.details.map((d) => d.weightKg)), s.bodyKg) }))
     .filter((point): point is { date: string; value: number } => point.value !== null)
@@ -276,9 +305,9 @@ function SessionChart({ sessions, measure, bodyweight }: { sessions: Session[]; 
           ))}
         </div>
         {ofBody ? (
-          <LineChart label="Heaviest set, body + kg as % of body weight" unit="%" points={percents} fromZero={false} />
+          <LineChart label="Heaviest set, body + kg as % of body weight" unit="%" points={percents} fromZero={false} {...marks} />
         ) : (
-          <SessionChart sessions={sessions} measure={measure} bodyweight={false} />
+          <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} />
         )}
       </div>
     )
@@ -287,12 +316,12 @@ function SessionChart({ sessions, measure, bodyweight }: { sessions: Session[]; 
   const logged = (points: { date: string; value: number | null }[]) =>
     points.filter((point): point is { date: string; value: number } => point.value !== null)
 
-  if (logged(heaviest).length) return <LineChart label="Heaviest set per session (kg)" unit="kg" points={logged(heaviest)} />
+  if (logged(heaviest).length) return <LineChart label="Heaviest set per session (kg)" unit="kg" points={logged(heaviest)} {...marks} />
   if (logged(mostReps).length && measure === 'seconds')
-    return <LineChart label="Longest hold (s)" unit="s" points={logged(mostReps)} />
-  if (logged(mostReps).length) return <LineChart label="Most reps in a set" unit="reps" points={logged(mostReps)} />
+    return <LineChart label="Longest hold (s)" unit="s" points={logged(mostReps)} {...marks} />
+  if (logged(mostReps).length) return <LineChart label="Most reps in a set" unit="reps" points={logged(mostReps)} {...marks} />
   return (
-    <LineChart label="Sets per session" unit="sets" points={oldestFirst.map((s) => ({ date: s.date, value: s.setsDone }))} />
+    <LineChart label="Sets per session" unit="sets" points={oldestFirst.map((s) => ({ date: s.date, value: s.setsDone }))} {...marks} />
   )
 }
 

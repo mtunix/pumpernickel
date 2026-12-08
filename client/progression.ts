@@ -2,7 +2,7 @@
 // set at the top of the range → more weight (or a harder variation or setting); a set below its bottom → stay; else
 // more reps. A harder setting than last time starts the range again.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
-import { isHarder } from '../server/training/rules.ts'
+import { isHarder, nextHarder } from '../server/training/rules.ts'
 import { settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
 
@@ -23,6 +23,7 @@ export const hardEffort = 9
 
 export type Hint =
   | { kind: 'heavier'; text: string; kg: number } // kg: the suggested weight for the next sets
+  | { kind: 'setting'; text: string; value: number } // value: the suggested setting from today on (one step harder)
   | { kind: 'harder' | 'more' | 'stay' | 'repeat'; text: string }
 
 const kgText = (kg: number) => String(Math.round(kg * 100) / 100)
@@ -67,9 +68,14 @@ export function progressionHint(
     }
     const far = lowest >= range.max + 4 ? ` (${lowest}+ ${unit}, well above the plan: or update the plan)` : ''
     if (setting) {
-      const way = setting.harder === 'less' ? 'less' : 'more'
-      const than = settingThen === null ? '' : ` than ${settingText(settingThen, setting)}`
-      return { kind: 'harder', text: `Every set reached ${planned} last time: make it harder, ${setting.name.toLowerCase()} ${way}${than}${far}.` }
+      const base = settingThen ?? settingNow
+      const next = base === null ? null : nextHarder(base, setting)
+      const reached = `Every set reached ${planned} last time: make it harder`
+      if (next !== null) return { kind: 'setting', value: next, text: `${reached}, try ${settingText(next, setting)}${far}.` }
+      const name = setting.name.toLowerCase()
+      const way = setting.harder === 'less' ? 'below' : 'above'
+      const text = base === null ? `${reached} (${name}: ${setting.harder} is harder)${far}.` : `${reached}: ${name} ${way} ${settingText(base, setting)}${far}.`
+      return { kind: 'harder', text }
     }
     return { kind: 'harder', text: `Every set reached ${planned} last time: add weight or a harder variation${far}.` }
   }

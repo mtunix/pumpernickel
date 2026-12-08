@@ -8,6 +8,8 @@ import { formatShortDay } from './dates.ts'
 // `reference` adds a dashed horizontal line with a label (e.g. the goal weight); the axis includes it.
 // `error` draws error bars of ± that much around each dot (e.g. a method's typical error), with a legend; the axis includes them.
 // `extra` adds a second, dashed line with its own legend entry (e.g. the 7-day average without creatine water).
+// `markers` draw a dotted vertical line with a label at a date (e.g. a harder setting from then on); `notes` add a line
+// to the tooltip per date (e.g. the setting of that session).
 // A finger held on the chart reads the tooltip: a long press selects no axis text and opens no callout or context menu.
 
 const width = 340
@@ -49,6 +51,8 @@ export function LineChart(props: {
   reference?: { value: number; label: string }
   error?: { value: number; label: string }
   extra?: { points: Point[]; label: string }
+  markers?: { date: string; label: string }[]
+  notes?: Record<string, string>
 }) {
   const [hovered, setHovered] = useState<string>()
   const line = props.line ?? props.points
@@ -164,6 +168,27 @@ export function LineChart(props: {
             </text>
           </g>
         )}
+        {props.markers?.map((marker) => (
+          <g key={marker.date} aria-label={`${marker.label} from ${formatShortDay(marker.date)}`}>
+            <line
+              x1={x(marker.date)}
+              x2={x(marker.date)}
+              y1={margin.top}
+              y2={margin.top + plotHeight}
+              className="stroke-muted-foreground/70"
+              strokeWidth={1}
+              strokeDasharray="2 3"
+            />
+            <text
+              x={x(marker.date) + (x(marker.date) > width / 2 ? -3 : 3)}
+              y={margin.top + plotHeight - 4}
+              textAnchor={x(marker.date) > width / 2 ? 'end' : 'start'}
+              className="fill-muted-foreground text-[10px]"
+            >
+              {marker.label}
+            </text>
+          </g>
+        ))}
         {hovered !== undefined && (
           <line x1={x(hovered)} x2={x(hovered)} y1={margin.top} y2={margin.top + plotHeight} className="stroke-muted-foreground/50" strokeWidth={1} />
         )}
@@ -241,6 +266,7 @@ export function LineChart(props: {
               {props.extra.label}: {format(hoveredExtra.value)}
             </div>
           )}
+          {props.notes?.[hovered] && <div className="text-muted-foreground">{props.notes[hovered]}</div>}
           <div className="text-muted-foreground">{formatShortDay(hovered)}</div>
         </div>
       )}

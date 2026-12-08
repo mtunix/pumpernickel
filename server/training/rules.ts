@@ -47,17 +47,19 @@ export function withSetDetail(details: SetDetail[], setsDone: number, detail: Se
 /**
  * A setting that makes an exercise harder without kg, kept per day rather than per set: the distance of the feet on
  * pike push-ups, a box height. `harder` says which way is harder: 'less' (feet closer) or 'more' (a higher box).
- * Its value applies from the day it was set until it is changed (training/setting.ts).
+ * Its value applies from the day it was set until it is changed (training/setting.ts). `step`, if given, is how far one
+ * level-up goes (5 cm): the next-step hint then suggests the value.
  */
-export type Setting = { name: string; unit: string; harder: 'less' | 'more' }
+export type Setting = { name: string; unit: string; harder: 'less' | 'more'; step?: number | null }
 
 export function isSetting(value: unknown): value is Setting {
   if (typeof value !== 'object' || value === null) return false
-  const { name, unit, harder } = value as Record<string, unknown>
+  const { name, unit, harder, step } = value as Record<string, unknown>
   return (
     typeof name === 'string' && name.trim().length >= 1 && name.trim().length <= 40 &&
     typeof unit === 'string' && unit.trim().length <= 12 &&
-    (harder === 'less' || harder === 'more')
+    (harder === 'less' || harder === 'more') &&
+    (step === undefined || step === null || (typeof step === 'number' && step > 0 && step <= 10_000))
   )
 }
 
@@ -72,6 +74,18 @@ export type Leveled = { setting?: number | null }
 function hardness(value: number | null | undefined, harder: Setting['harder']) {
   if (value === null || value === undefined) return -Infinity
   return harder === 'less' ? -value : value
+}
+
+/** The next harder value after `value`: one step less or more; null without a step. */
+export function nextHarder(value: number, setting: Setting) {
+  if (!setting.step) return null
+  return Math.round((setting.harder === 'less' ? value - setting.step : value + setting.step) * 100) / 100
+}
+
+/** A setting value in short: "55 cm" with a unit, else "Level 3" (its name and the value). */
+export function settingValueText(value: number, setting: Setting) {
+  const number = String(Math.round(value * 100) / 100)
+  return setting.unit ? `${number} ${setting.unit}` : `${setting.name} ${number}`
 }
 
 /** Whether value a is a harder setting than b. */

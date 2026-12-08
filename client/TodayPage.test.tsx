@@ -672,7 +672,7 @@ describe('an exercise with a setting (pike push-ups: feet to hands, less is hard
     expect(field).toHaveValue('60')
     expect(pushUps.getByText(/since 26 Oct/)).toBeInTheDocument()
     expect(pushUps.getByText('8, 8 reps · 60 cm')).toBeInTheDocument()
-    expect(pushUps.getByLabelText('Next step')).toHaveTextContent('make it harder, feet to hands less than 60 cm')
+    expect(pushUps.getByLabelText('Next step')).toHaveTextContent('make it harder: feet to hands below 60 cm')
 
     await userEvent.clear(field)
     await userEvent.type(field, '55{Enter}')
@@ -704,4 +704,49 @@ describe('an exercise with a setting (pike push-ups: feet to hands, less is hard
     await vi.waitFor(() => expect(pushUps.getByRole('textbox', { name: 'Feet to hands of Push-ups' })).toHaveValue('60'))
     expect((await api.get('/api/days/2026-11-02')).body.entries[0].setting).toEqual({ value: 60, since: '2026-10-26' })
   })
+
+  test('with a step, the hint suggests the next value and Use sets it from today on', async () => {
+    const api = await seedPike()
+    await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'amount', archived: false, setting: { name: 'Feet to hands', unit: 'cm', harder: 'less', step: 5 } })
+    render(<TodayPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    expect(await pushUps.findByLabelText('Next step')).toHaveTextContent('make it harder, try 55 cm')
+    await userEvent.click(pushUps.getByRole('button', { name: 'Use 55 cm' }))
+    expect(await pushUps.findByText(/changed today/)).toBeInTheDocument()
+    expect(pushUps.getByRole('textbox', { name: 'Feet to hands of Push-ups' })).toHaveValue('55')
+    await vi.waitFor(async () => expect((await api.get('/api/milestones')).body).toMatchObject([{ date: '2026-11-02', note: 'Harder: feet to hands 55 cm (was 60 cm)' }]))
+  })
+
+  test('the first value asks once what it was before, for the sets logged before', async () => {
+    const api = await seedPike()
+    await api.put('/api/days/2026-10-26/exercises/1/setting').send({ value: null }) // nothing noted yet
+    render(<TodayPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    expect(await pushUps.findByText(/not set yet/)).toBeInTheDocument()
+    expect(pushUps.queryByText(/Before today it was/)).not.toBeInTheDocument()
+
+    await userEvent.type(pushUps.getByRole('textbox', { name: 'Feet to hands of Push-ups' }), '55{Enter}')
+    const before = await pushUps.findByRole('textbox', { name: 'Feet to hands of Push-ups before today' })
+    await userEvent.type(before, '60')
+    await userEvent.click(pushUps.getByRole('button', { name: 'Save' }))
+    expect(await pushUps.findByText('8, 8 reps · 60 cm')).toBeInTheDocument() // last time, at what it was
+    expect(pushUps.queryByText(/Before today it was/)).not.toBeInTheDocument()
+    expect((await api.get('/api/exercises/1/sessions')).body.map((s: { setting: number }) => s.setting)).toEqual([60])
+  })
+})
+
+test('a tracked exercise without a setting can get one from its card', async () => {
+  const api = await seedMondayPlan()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'amount', archived: false })
+  render(<TodayPage today="2026-11-02" />)
+  const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+  await userEvent.click(await pushUps.findByRole('button', { name: /Add a setting/ }))
+  await userEvent.type(pushUps.getByRole('textbox', { name: 'Setting' }), 'Feet to hands')
+  await userEvent.type(pushUps.getByRole('textbox', { name: 'Setting unit' }), 'cm')
+  await userEvent.type(pushUps.getByRole('textbox', { name: 'Setting step' }), '5')
+  await userEvent.tab()
+  await userEvent.click(pushUps.getByRole('button', { name: 'Done' }))
+  expect(await pushUps.findByRole('textbox', { name: 'Feet to hands of Push-ups' })).toHaveValue('')
+  expect(pushUps.queryByRole('button', { name: /Add a setting/ })).not.toBeInTheDocument()
+  expect((await api.get('/api/exercises')).body[0].setting).toEqual({ name: 'Feet to hands', unit: 'cm', harder: 'less', step: 5 })
 })

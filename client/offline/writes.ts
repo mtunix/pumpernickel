@@ -267,6 +267,10 @@ const definitions: Definition[] = [
         if (write.params.date === date) entry.setting = { value, since: date }
         else if (write.params.date < date && (!entry.setting || entry.setting.since <= write.params.date))
           entry.setting = { value, since: write.params.date }
+        // what it was before: the sessions logged before the first value count at it
+        const before = write.body.before
+        if (typeof before === 'number' && entry.previous && entry.previous.setting == null && entry.previous.date < write.params.date)
+          entry.previous.setting = before
       },
     },
   },

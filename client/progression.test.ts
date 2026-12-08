@@ -80,11 +80,18 @@ describe('an exercise with a setting (pike push-ups: feet to hands, less is hard
 
   test('the top of the range asks for a harder setting than last time', () => {
     expect(progressionHint(withSetting(60, 60, [8, 8]), 'reps', 'amount', feet)?.text).toBe(
-      'Every set reached 4–8 reps last time: make it harder, feet to hands less than 60 cm.',
+      'Every set reached 4–8 reps last time: make it harder: feet to hands below 60 cm.',
     )
     expect(progressionHint(withSetting(null, null, [13, 12]), 'reps', 'amount', feet)?.text).toBe(
-      'Every set reached 4–8 reps last time: make it harder, feet to hands less (12+ reps, well above the plan: or update the plan).',
+      'Every set reached 4–8 reps last time: make it harder (feet to hands: less is harder) (12+ reps, well above the plan: or update the plan).',
     )
+    // With a step: the value to try, one step harder
+    expect(progressionHint(withSetting(60, 60, [8, 8]), 'reps', 'amount', { ...feet, step: 5 })).toEqual({
+      kind: 'setting',
+      value: 55,
+      text: 'Every set reached 4–8 reps last time: make it harder, try 55 cm.',
+    })
+    expect(progressionHint(withSetting(2, 2, [8, 8]), 'reps', 'amount', { name: 'Box', unit: '', harder: 'more', step: 0.5 })).toMatchObject({ value: 2.5 })
   })
 
   test('a harder setting than last time starts the range again', () => {
