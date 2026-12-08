@@ -221,11 +221,22 @@ test('quick add with only macros: the kcal are counted from them', async () => {
   await userEvent.type(form.getByRole('textbox', { name: 'Protein (g)' }), '40')
   await userEvent.type(form.getByRole('textbox', { name: 'Carbs (g)' }), '120')
   await userEvent.type(form.getByRole('textbox', { name: 'Fat (g)' }), '30')
+  await userEvent.type(form.getByRole('textbox', { name: 'of which sugar (g)' }), '12')
+  await userEvent.type(form.getByRole('textbox', { name: 'of which saturated (g)' }), '11,5')
+  await userEvent.type(form.getByRole('textbox', { name: 'Fibre (g)' }), '9')
+  await userEvent.type(form.getByRole('textbox', { name: 'Salt (g)' }), '4')
   expect(form.getByText('≈ 910 kcal from macros')).toBeInTheDocument()
   await userEvent.click(form.getByRole('button', { name: 'Add' }))
 
   expect(await (await inMeal('Snacks')).findByText('Pizza auswärts')).toBeInTheDocument()
   expect(await screen.findByText('1,100', { selector: 'p' })).toBeInTheDocument()
+
+  await userEvent.click(meal('Snacks').getByRole('button', { name: /Pizza auswärts/ }))
+  const edit = within(await screen.findByRole('form', { name: 'Quick add' }))
+  expect(edit.getByRole('textbox', { name: 'kcal' })).toHaveValue('910')
+  expect(edit.getByRole('textbox', { name: 'of which saturated (g)' })).toHaveValue('11.5')
+  expect(edit.getByRole('textbox', { name: 'Fibre (g)' })).toHaveValue('9')
+  expect(edit.getByRole('textbox', { name: 'Salt (g)' })).toHaveValue('4')
 })
 
 test('create a food from its label with a portion and a barcode, then log it', async () => {

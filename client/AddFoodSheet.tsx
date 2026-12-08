@@ -184,11 +184,16 @@ export function AddFoodSheet(props: {
   )
 }
 
-/** A one-off entry straight into the diary, no food saved: name + kcal, or only macros and the kcal counted from them. */
+const quickKeys = ['kcal', 'protein', 'carbs', 'sugar', 'fat', 'saturatedFat', 'fibre', 'salt'] as const
+
+/**
+ * A one-off entry straight into the diary, no food saved: name + kcal, or only macros and the kcal counted from them;
+ * sugar, saturated fat, fibre and salt optional.
+ */
 export function QuickAddForm(props: {
   meals: Meal[]
   meal: MealKey
-  initial?: { name: string; kcal: number | null; protein: number | null; carbs: number | null; fat: number | null }
+  initial?: { name: string } & Partial<Record<(typeof quickKeys)[number], number | null>>
   submitLabel?: string
   onSubmit: (body: { meal: MealKey; quick: { name: string; nutrients: Record<string, number | null> } }) => unknown
   children?: React.ReactNode
@@ -197,13 +202,20 @@ export function QuickAddForm(props: {
   const shown = (value: number | null | undefined) => (value === null || value === undefined ? '' : String(value))
   const [meal, setMeal] = useState(props.meal)
   const [name, setName] = useState(props.initial?.name ?? '')
-  const [values, setValues] = useState({
-    kcal: shown(props.initial?.kcal),
-    protein: shown(props.initial?.protein),
-    carbs: shown(props.initial?.carbs),
-    fat: shown(props.initial?.fat),
-  })
-  const labels = { kcal: 'kcal', protein: 'Protein (g)', carbs: 'Carbs (g)', fat: 'Fat (g)' }
+  const [values, setValues] = useState(
+    Object.fromEntries(quickKeys.map((key) => [key, shown(props.initial?.[key])])) as Record<(typeof quickKeys)[number], string>,
+  )
+  // two columns: each "of which" next to what it is part of
+  const labels = {
+    kcal: 'kcal',
+    protein: 'Protein (g)',
+    carbs: 'Carbs (g)',
+    sugar: 'of which sugar (g)',
+    fat: 'Fat (g)',
+    saturatedFat: 'of which saturated (g)',
+    fibre: 'Fibre (g)',
+    salt: 'Salt (g)',
+  }
   const typed = (text: string) => (text.trim() === '' ? null : parseNumber(text))
   const counted = kcalFromMacros({ protein: typed(values.protein), carbs: typed(values.carbs), fat: typed(values.fat) })
   const fromMacros = values.kcal.trim() === '' && counted !== null && Number.isFinite(counted)
