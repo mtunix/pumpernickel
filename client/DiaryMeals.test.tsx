@@ -209,6 +209,25 @@ test('quick add: name and kcal, macros optional; it can be changed later', async
   expect(await screen.findByText('1,610', { selector: 'p' })).toBeInTheDocument()
 })
 
+test('quick add with only macros: the kcal are counted from them', async () => {
+  await seed()
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Snacks')).findByRole('button', { name: 'Add to Snacks' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Quick add' }))
+  const form = within(await screen.findByRole('form', { name: 'Quick add' }))
+  expect(form.getByText(/nothing is saved to your foods/)).toBeInTheDocument()
+  await userEvent.type(form.getByRole('textbox', { name: 'Name' }), 'Pizza auswärts')
+  await userEvent.type(form.getByRole('textbox', { name: 'Protein (g)' }), '40')
+  await userEvent.type(form.getByRole('textbox', { name: 'Carbs (g)' }), '120')
+  await userEvent.type(form.getByRole('textbox', { name: 'Fat (g)' }), '30')
+  expect(form.getByText('≈ 910 kcal from macros')).toBeInTheDocument()
+  await userEvent.click(form.getByRole('button', { name: 'Add' }))
+
+  expect(await (await inMeal('Snacks')).findByText('Pizza auswärts')).toBeInTheDocument()
+  expect(await screen.findByText('1,100', { selector: 'p' })).toBeInTheDocument()
+})
+
 test('create a food from its label with a portion and a barcode, then log it', async () => {
   const api = await seed()
   renderToday()

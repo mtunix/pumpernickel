@@ -187,7 +187,7 @@ describe('diary entries', () => {
     expect((await post({ meal: 'lunch', foodId: 1, portionName: 'Glas' }).expect(400)).body.error).toBe('The food has no portion "Glas".')
     await post({ meal: 'lunch', foodId: 7, amount: 100 }).expect(404)
     await post({ meal: 'lunch', refId: 'bls:NOPE', amount: 100 }).expect(404)
-    expect((await post({ meal: 'lunch', quick: { name: 'Kuchen' } }).expect(400)).body.error).toBe('Enter the kcal.')
+    expect((await post({ meal: 'lunch', quick: { name: 'Kuchen' } }).expect(400)).body.error).toBe('Enter the kcal or the macros.')
     await request(app).post('/api/days/10.11.2026/diary').send({ meal: 'lunch', foodId: 1, amount: 1 }).expect(400)
   })
 

@@ -56,7 +56,17 @@ export function amountFrom(body: Record<string, unknown>, portions: Portion[], l
   return { amount: body.amount, portionName: null, portionCount: null }
 }
 
-/** A quick add's name (trimmed, "Quick add" when empty) and nutrients: kcal needed, the others optional. */
+/** kcal from protein, carbs and fat (4/4/9 per g); null when none of them is given. */
+export function kcalFromMacros(macros: { protein?: number | null; carbs?: number | null; fat?: number | null }) {
+  const { protein = null, carbs = null, fat = null } = macros
+  if (protein === null && carbs === null && fat === null) return null
+  return Math.round(4 * (protein ?? 0) + 4 * (carbs ?? 0) + 9 * (fat ?? 0))
+}
+
+/**
+ * A quick add's name (trimmed, "Quick add" when empty) and nutrients: kcal, or protein/carbs/fat to count the kcal
+ * from (4/4/9) when it is left empty; the others optional.
+ */
 export function quickFrom(body: Record<string, unknown>) {
   const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'Quick add'
   const given = (body.nutrients ?? {}) as Partial<Nutrients>
@@ -67,7 +77,8 @@ export function quickFrom(body: Record<string, unknown>) {
       throw new InputError(`${key} must be a number of 0 or more.`)
     nutrients[key] = value
   }
-  if (nutrients.kcal === null) throw new InputError('Enter the kcal.')
+  if (nutrients.kcal === null) nutrients.kcal = kcalFromMacros(nutrients)
+  if (nutrients.kcal === null) throw new InputError('Enter the kcal or the macros.')
   return { name, nutrients }
 }
 

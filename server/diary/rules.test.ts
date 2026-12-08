@@ -34,10 +34,17 @@ test('an amount, or a number of portions of the food (one by default)', () => {
   expect(() => amountFrom({ portionName: 'Glas' }, food().portions)).toThrow(InputError)
 })
 
+test('a quick add without kcal counts them from the macros (4/4/9); given kcal win', () => {
+  expect(quickFrom({ nutrients: { protein: 30, carbs: 80, fat: 25.3 } }).nutrients.kcal).toBe(668)
+  expect(quickFrom({ nutrients: { fat: 10 } }).nutrients).toMatchObject({ kcal: 90, protein: null, carbs: null })
+  expect(quickFrom({ nutrients: { kcal: 700, protein: 30 } }).nutrients.kcal).toBe(700)
+  expect(quickFrom({ nutrients: { kcal: null, protein: 0 } }).nutrients.kcal).toBe(0)
+})
+
 test('a quick add: the name trimmed or "Quick add", kcal needed, no negative values', () => {
   expect(quickFrom({ name: '  Riegel ', nutrients: { kcal: 250 } })).toEqual({ name: 'Riegel', nutrients: { kcal: 250, protein: null, carbs: null, sugar: null, fat: null, saturatedFat: null, fibre: null, salt: null } })
   expect(quickFrom({ name: '  ', nutrients: { kcal: 1 } }).name).toBe('Quick add')
-  expect(() => quickFrom({ nutrients: { protein: 3 } })).toThrow('Enter the kcal.')
+  expect(() => quickFrom({ nutrients: { sugar: 3 } })).toThrow('Enter the kcal or the macros.')
   expect(() => quickFrom({ nutrients: { kcal: 1, fat: -1 } })).toThrow('fat must be a number of 0 or more.')
 })
 
@@ -58,7 +65,8 @@ describe('changing an entry', () => {
     expect(changedEntry(quick, { name: ' Riegel ', nutrients: { kcal: 250 } })).toMatchObject({ name: 'Riegel', amount: null, nutrients: { kcal: 250, protein: 20 } })
     expect(changedEntry(quick, { name: '' }).name).toBe('Quick add')
     expect(changedEntry(quick, { amount: 50 })).toMatchObject({ name: 'Bar', amount: null, nutrients: { kcal: 200 } })
-    expect(() => changedEntry(quick, { nutrients: { kcal: null } })).toThrow('Enter the kcal.')
+    expect(changedEntry(quick, { nutrients: { kcal: null } }).nutrients.kcal).toBe(80) // counted from its 20 g protein
+    expect(() => changedEntry(quick, { nutrients: { kcal: null, protein: null, carbs: null, fat: null } })).toThrow('Enter the kcal or the macros.')
   })
 
   test('only the meal, or input the server refuses', () => {

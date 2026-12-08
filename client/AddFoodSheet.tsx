@@ -13,6 +13,7 @@ import { FoodSearch, Hint } from './FoodSearch.tsx'
 import { refreshOfflineData } from './offline/local-data.ts'
 import { useBusy } from './use-busy.ts'
 import { optimisticCombo, optimisticEntry, optimisticQuick } from './offline/optimistic.ts'
+import { kcalFromMacros } from '../server/diary/rules.ts'
 
 /** What a toolbar (e.g. the barcode scanner) can do in the sheet. */
 export type AddSheetActions = {
@@ -183,7 +184,7 @@ export function AddFoodSheet(props: {
   )
 }
 
-/** Name + kcal, macros optional, straight into the diary. */
+/** A one-off entry straight into the diary, no food saved: name + kcal, or only macros and the kcal counted from them. */
 export function QuickAddForm(props: {
   meals: Meal[]
   meal: MealKey
@@ -203,6 +204,9 @@ export function QuickAddForm(props: {
     fat: shown(props.initial?.fat),
   })
   const labels = { kcal: 'kcal', protein: 'Protein (g)', carbs: 'Carbs (g)', fat: 'Fat (g)' }
+  const typed = (text: string) => (text.trim() === '' ? null : parseNumber(text))
+  const counted = kcalFromMacros({ protein: typed(values.protein), carbs: typed(values.carbs), fat: typed(values.fat) })
+  const fromMacros = values.kcal.trim() === '' && counted !== null && Number.isFinite(counted)
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -212,6 +216,11 @@ export function QuickAddForm(props: {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Quick add">
+      {!props.initial && (
+        <p className="text-sm text-muted-foreground">
+          A one-off entry, e.g. eating out: nothing is saved to your foods. Leave kcal empty to count it from the macros.
+        </p>
+      )}
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">Name</span>
         <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Quick add" />
@@ -225,9 +234,9 @@ export function QuickAddForm(props: {
               pattern="\d+([.,]\d+)?"
               value={values[key]}
               onChange={(e) => setValues({ ...values, [key]: e.target.value })}
-              required={key === 'kcal'}
-              placeholder={key === 'kcal' ? undefined : 'optional'}
+              placeholder={key === 'kcal' ? 'from macros' : 'optional'}
             />
+            {key === 'kcal' && fromMacros && <span className="text-xs text-muted-foreground">≈ {counted} kcal from macros</span>}
           </label>
         ))}
       </div>
