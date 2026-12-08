@@ -1,11 +1,13 @@
 // Personal records and milestones. A milestone is something reached, entered by hand: a set (an exercise with reps or
 // seconds and/or kg, e.g. a max pull from before the app) or just a note ("First 7A boulder"). An exercise's personal
-// record is its best set (rules.ts: heaviest, then most reps), from logged sets and milestones together.
+// record is its best set (rules.ts: the harder setting for exercises with one, then heaviest, then most reps), from
+// logged sets and milestones together. A set or milestone counts at the setting in effect on its date.
 import type { Express, Response } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
 import { weightLog } from '../weight.ts'
-import { beats, bestOf, isKg, isReps, type SetValues } from './rules.ts'
+import { beats, bestOf, isKg, isReps, type Setting, type SetValues } from './rules.ts'
+import { settingAt, settingOf } from './setting.ts'
 
 export const recordSchema = `
   CREATE TABLE IF NOT EXISTS milestones (
@@ -23,7 +25,7 @@ export const recordTables = ['milestones']
 type Milestone = { id: number; date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }
 
 /** A set that counts for records: a logged set or a milestone (milestoneId). */
-type RecordSet = SetValues & { date: string; milestoneId: number | null }
+type RecordSet = SetValues & { date: string; milestoneId: number | null; setting: number | null }
 
 const milestoneColumns = 'id, date, exercise_id AS exerciseId, reps, weight_kg AS weightKg, note'
 
@@ -31,10 +33,14 @@ const milestoneColumns = 'id, date, exercise_id AS exerciseId, reps, weight_kg A
 function recordSets(db: DatabaseSync, exerciseId: number, before = '9999-12-31') {
   return db
     .prepare(
-      `SELECT date, reps, weight_kg AS weightKg, easier_reps AS easierReps, NULL AS milestoneId FROM set_details
+      `SELECT date, reps, weight_kg AS weightKg, easier_reps AS easierReps, NULL AS milestoneId,
+              ${settingAt('d.exercise_id', 'd.date')} AS setting
+       FROM set_details d
        WHERE exercise_id = ? AND date < ? AND (reps IS NOT NULL OR weight_kg IS NOT NULL OR easier_reps IS NOT NULL)
        UNION ALL
-       SELECT date, reps, weight_kg AS weightKg, NULL AS easierReps, id AS milestoneId FROM milestones
+       SELECT date, reps, weight_kg AS weightKg, NULL AS easierReps, id AS milestoneId,
+              ${settingAt('m.exercise_id', 'm.date')} AS setting
+       FROM milestones m
        WHERE exercise_id = ? AND date < ? AND (reps IS NOT NULL OR weight_kg IS NOT NULL)
        ORDER BY date, milestoneId DESC`,
     )
@@ -43,16 +49,16 @@ function recordSets(db: DatabaseSync, exerciseId: number, before = '9999-12-31')
 
 /** The personal record of an exercise before date (logged sets and milestones), to beat on that date. */
 export function recordBefore(db: DatabaseSync, exerciseId: number, date: string) {
-  const best = bestOf(recordSets(db, exerciseId, date))
-  return best && { date: best.date, reps: best.reps, weightKg: best.weightKg, easierReps: best.easierReps }
+  const best = bestOf(recordSets(db, exerciseId, date), settingOf(db, exerciseId)?.harder ?? null)
+  return best && { date: best.date, reps: best.reps, weightKg: best.weightKg, easierReps: best.easierReps, setting: best.setting }
 }
 
 /** Each day's best that beat everything before it, oldest first: how the record of an exercise went up. */
-export function recordSteps(sets: RecordSet[]) {
+export function recordSteps(sets: RecordSet[], harder: Setting['harder'] | null = null) {
   const steps: RecordSet[] = []
   for (const date of new Set(sets.map((set) => set.date))) {
-    const dayBest = bestOf(sets.filter((set) => set.date === date))
-    if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!))) steps.push(dayBest)
+    const dayBest = bestOf(sets.filter((set) => set.date === date), harder)
+    if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!, harder))) steps.push(dayBest)
   }
   return steps
 }
@@ -127,7 +133,7 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
     const records = exercises.map(({ id, name }) => ({
       exerciseId: id,
       name,
-      steps: recordSteps(recordSets(db, id)).map((step) => ({ ...step, bodyKg: bodyKg(step.date) })),
+      steps: recordSteps(recordSets(db, id), settingOf(db, id)?.harder ?? null).map((step) => ({ ...step, bodyKg: bodyKg(step.date) })),
     }))
     records.sort((a, b) => b.steps.at(-1)!.date.localeCompare(a.steps.at(-1)!.date) || a.name.localeCompare(b.name))
     res.json(records)

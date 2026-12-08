@@ -179,6 +179,22 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
   expect(result.efforts).toEqual([{ exerciseId: 0, rpe: 7 }])
 })
 
+test('training: a setting applies from its date on, on that day and later ones', () => {
+  const pike = (setting: Day['entries'][number]['setting']): Day => ({
+    date: '2026-12-08', note: '', efforts: [], bodyKg: null,
+    entries: [{ exerciseId: 4, name: 'Pike push-ups', sets: '4', reps: '4–8', notes: '', optional: false, setsDone: 0, extra: false, skipped: false, details: [], previous: null, setting }],
+  })
+  const write = (date: string, value: number | null): PendingWrite => ({ method: 'PUT', url: `/api/days/${date}/exercises/4/setting`, body: { value } })
+  const settingOf = (date: string, setting: Day['entries'][number]['setting'], writes: PendingWrite[]) =>
+    (applyPending(`/api/days/${date}`, { ...pike(setting), date }, writes, context()) as Day).entries[0].setting
+
+  expect(settingOf('2026-12-08', { value: 60, since: '2026-11-24' }, [write('2026-12-08', 55)])).toEqual({ value: 55, since: '2026-12-08' })
+  expect(settingOf('2026-12-15', { value: 60, since: '2026-11-24' }, [write('2026-12-08', 55)])).toEqual({ value: 55, since: '2026-12-08' })
+  expect(settingOf('2026-12-15', { value: 50, since: '2026-12-10' }, [write('2026-12-08', 55)])).toEqual({ value: 50, since: '2026-12-10' }) // a later change stays
+  expect(settingOf('2026-12-01', { value: 60, since: '2026-11-24' }, [write('2026-12-08', 55)])).toEqual({ value: 60, since: '2026-11-24' }) // before it
+  expect(settingOf('2026-12-08', null, [write('2026-12-08', null)])).toBeNull() // taken back: the server says what applies
+})
+
 test('weigh-ins and waist in their date range', () => {
   const writes: PendingWrite[] = [
     { method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 80 } },

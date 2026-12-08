@@ -650,3 +650,58 @@ describe('hang timer', () => {
     )
   })
 })
+
+describe('an exercise with a setting (pike push-ups: feet to hands, less is harder)', () => {
+  async function seedPike() {
+    const api = await seedMondayPlan()
+    const setting = { name: 'Feet to hands', unit: 'cm', harder: 'less' }
+    await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'amount', archived: false, setting })
+    // Last Monday: 8, 8 at 60 cm
+    await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: 2 })
+    await api.put('/api/days/2026-10-26/exercises/1/sets/1').send({ reps: 8 })
+    await api.put('/api/days/2026-10-26/exercises/1/sets/2').send({ reps: 8 })
+    await api.put('/api/days/2026-10-26/exercises/1/setting').send({ value: 60 })
+    return api
+  }
+
+  test('shows the value kept from last time; a harder one is saved from today on and counts for records', async () => {
+    const api = await seedPike()
+    render(<TodayPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const field = await pushUps.findByRole('textbox', { name: 'Feet to hands of Push-ups' })
+    expect(field).toHaveValue('60')
+    expect(pushUps.getByText(/since 26 Oct/)).toBeInTheDocument()
+    expect(pushUps.getByText('8, 8 reps · 60 cm')).toBeInTheDocument()
+    expect(pushUps.getByLabelText('Next step')).toHaveTextContent('make it harder, feet to hands less than 60 cm')
+
+    await userEvent.clear(field)
+    await userEvent.type(field, '55{Enter}')
+    await vi.waitFor(async () =>
+      expect((await api.get('/api/days/2026-11-02')).body.entries[0].setting).toEqual({ value: 55, since: '2026-11-02' }),
+    )
+    expect(await pushUps.findByText(/changed today/)).toBeInTheDocument()
+    expect(pushUps.getByLabelText('Next step')).toHaveTextContent('Harder setting than last time (60 cm → 55 cm)')
+
+    // Fewer reps at the harder setting are still a new best.
+    await userEvent.clear(pushUps.getByRole('textbox', { name: 'Reps of next set' }))
+    await userEvent.type(pushUps.getByRole('textbox', { name: 'Reps of next set' }), '6')
+    await userEvent.click(pushUps.getByRole('button', { name: 'Log next set' }))
+    expect(await pushUps.findByText('New best')).toBeInTheDocument()
+
+    // A week later it is still 55 cm.
+    expect((await api.get('/api/days/2026-11-09')).body.entries[0].setting).toEqual({ value: 55, since: '2026-11-02' })
+  })
+
+  test('emptied on the day it changed, the change is taken back', async () => {
+    const api = await seedPike()
+    await api.put('/api/days/2026-11-02/exercises/1/setting').send({ value: 55 })
+    render(<TodayPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const field = await pushUps.findByRole('textbox', { name: 'Feet to hands of Push-ups' })
+    expect(field).toHaveValue('55')
+    await userEvent.clear(field)
+    await userEvent.tab()
+    await vi.waitFor(() => expect(pushUps.getByRole('textbox', { name: 'Feet to hands of Push-ups' })).toHaveValue('60'))
+    expect((await api.get('/api/days/2026-11-02')).body.entries[0].setting).toEqual({ value: 60, since: '2026-10-26' })
+  })
+})

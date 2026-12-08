@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from './api.ts'
 import { percentOfBody } from './progression.ts'
-import { fieldText, parseAmount, parseKg, recordGain, setLabel } from './sets.ts'
+import { fieldText, parseAmount, parseKg, recordGain, setLabel, settingText } from './sets.ts'
 import type { Exercise, ExerciseRecord, Milestone } from './types.ts'
 
 /** Records shown before "Show all". */
@@ -83,7 +83,10 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
     <Card>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">Records & milestones</h2>
-        <CardDescription>Best set per exercise: heaviest first, then most reps or seconds. Milestones count too.</CardDescription>
+        <CardDescription>
+          Best set per exercise: the harder setting first (feet closer), then heaviest, then most reps or seconds.
+          Milestones count too.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {error && (
@@ -99,6 +102,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
               const before = record.steps.at(-2)
               const measure = measureOf(record.exerciseId)
               const percent = exercise(record.exerciseId)?.bodyweight ? percentOfBody(best.weightKg, best.bodyKg) : null
+              const setting = exercise(record.exerciseId)?.setting ?? null
               return (
                 <li key={record.exerciseId} aria-label={record.name} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
                   <Trophy aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
@@ -106,12 +110,15 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                     <div className="font-medium">{record.name}</div>
                     <div className="text-xs text-muted-foreground">
                       {formatDate(best.date, today)}
-                      {before && ` · ${recordGain(best, before, measure)} since ${formatDate(before.date, today)}`}
+                      {before && ` · ${recordGain(best, before, measure, setting)} since ${formatDate(before.date, today)}`}
                     </div>
                   </div>
                   <span className="flex shrink-0 flex-col items-end">
                     <span className="font-semibold tabular-nums">{setLabel(best, measure)}</span>
                     {percent !== null && <span className="text-xs text-muted-foreground tabular-nums">{percent} % BW</span>}
+                    {settingText(best.setting, setting) && (
+                      <span className="text-xs text-muted-foreground tabular-nums">{settingText(best.setting, setting)}</span>
+                    )}
                   </span>
                 </li>
               )

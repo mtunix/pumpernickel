@@ -1,7 +1,7 @@
 // Shapes of the API's JSON (see server/training/).
-import type { SetDetail, SetValues, Timer } from '../server/training/rules.ts'
+import type { SetDetail, Setting, SetValues, Timer } from '../server/training/rules.ts'
 
-export type { SetDetail, SetValues, Timer }
+export type { SetDetail, Setting, SetValues, Timer }
 
 export type Group = { id: number; name: string }
 
@@ -16,6 +16,7 @@ export type Exercise = {
   bodyweight: boolean // its kg are added to body weight (pull-ups, hangs): sets also show as % of body weight
   ownEffort: boolean // its own effort (RPE) per day, apart from the rest of the day (bouldering)
   timer: Timer | null // the hang timer's settings; null = from the plan's reps
+  setting: Setting | null // what makes it harder without kg (feet closer), noted per day; null = none
 }
 
 /** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg. */
@@ -46,10 +47,12 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday'> & {
   extra: boolean
   skipped: boolean // left out on purpose on this date
   details: SetDetail[] // only the done sets that have reps or weight noted
-  // the last earlier session with details, its effort (null: none given) and body weight then (missing offline)
-  previous: { date: string; details: SetDetail[]; rpe?: number | null; bodyKg?: number | null } | null
-  // the personal record before this date (missing on an extra added offline), with the body weight then
-  best?: (SetValues & { date: string; bodyKg?: number | null }) | null
+  // the setting's value on this date and the day it was set (null: none yet; missing on an extra added offline)
+  setting?: { value: number; since: string } | null
+  // the last earlier session with details, its effort (null: none given), body weight and setting then (missing offline)
+  previous: { date: string; details: SetDetail[]; rpe?: number | null; bodyKg?: number | null; setting?: number | null } | null
+  // the personal record before this date (missing on an extra added offline), with the body weight and setting then
+  best?: (SetValues & { date: string; bodyKg?: number | null; setting?: number | null }) | null
 }
 
 /** How hard a day felt, session RPE 1–10: exerciseId 0 is all exercises without an effort of their own. */
@@ -69,7 +72,7 @@ export type History = {
   trainingDays: { date: string; setsDone: number; efforts: Effort[] }[]
 }
 
-export type Session = { date: string; setsDone: number; details: SetDetail[]; rpe: number | null; bodyKg: number | null }
+export type Session = { date: string; setsDone: number; details: SetDetail[]; rpe: number | null; bodyKg: number | null; setting: number | null }
 
 /** Something reached, entered by hand: a set of an exercise (e.g. a max from before the app) or just a note. */
 export type Milestone = { id: number; date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }
@@ -78,5 +81,5 @@ export type Milestone = { id: number; date: string; exerciseId: number | null; r
 export type ExerciseRecord = {
   exerciseId: number
   name: string
-  steps: (SetValues & { date: string; milestoneId: number | null; bodyKg: number | null })[]
+  steps: (SetValues & { date: string; milestoneId: number | null; setting: number | null; bodyKg: number | null })[]
 }

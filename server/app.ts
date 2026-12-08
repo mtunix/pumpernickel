@@ -18,6 +18,7 @@ import { registerSupplementRoutes, supplementTables } from './supplements.ts'
 import { logTables, registerLogRoutes } from './training/log.ts'
 import { planTables, registerPlanRoutes } from './training/plan.ts'
 import { recordTables, registerRecordRoutes } from './training/records.ts'
+import { registerSettingRoutes, settingTables } from './training/setting.ts'
 import { registerWaistRoutes, waistTables } from './waist.ts'
 
 export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
@@ -34,6 +35,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
       ...planTables,
       ...logTables,
       ...recordTables,
+      ...settingTables,
       'profile',
       'weights',
       'activities',
@@ -53,6 +55,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerPlanRoutes(app, db)
   registerLogRoutes(app, db)
   registerRecordRoutes(app, db)
+  registerSettingRoutes(app, db)
   registerBodyRoutes(app, db)
   registerActivityRoutes(app, db)
   registerEnergyRoutes(app, db)

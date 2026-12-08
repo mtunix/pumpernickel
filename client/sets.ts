@@ -1,7 +1,7 @@
 // How the Training screen shows and reads sets. What a set means (done, which details are kept, what a set may
 // hold) is in server/training/rules.ts, shared with the server.
 import { isKg, isReps, setRange } from '../server/training/rules.ts'
-import type { DayEntry, Exercise, SetDetail } from './types.ts'
+import type { DayEntry, Exercise, SetDetail, Setting } from './types.ts'
 
 /** Sets per muscle group and week that count as enough: the 8–12 "goldilocks" zone. */
 export const weeklyZone = { min: 8, max: 12 }
@@ -13,6 +13,19 @@ export function setsLabel(setsDone: number, sets: string) {
 }
 
 const kgText = (kg: number) => String(Math.round(kg * 100) / 100)
+
+/** A setting's value in short: "55 cm" with a unit, else "Level 3" (its name and the value); "" for none. */
+export function settingText(value: number | null | undefined, setting: Setting | null | undefined) {
+  if (value === null || value === undefined || !setting) return ''
+  return setting.unit ? `${kgText(value)} ${setting.unit}` : `${setting.name} ${kgText(value)}`
+}
+
+/** A setting's value as typed, with a decimal point or comma: null when empty, undefined when it is no number. */
+export function parseSetting(text: string) {
+  const trimmed = text.trim().replace(',', '.')
+  if (!trimmed) return null
+  return /^-?\d{1,5}(\.\d{1,2})?$/.test(trimmed) ? Number(trimmed) : undefined
+}
 
 /** What a set detail field shows: "" for nothing noted. */
 export const fieldText = (value: number | null) => (value === null ? '' : kgText(value))
@@ -84,10 +97,18 @@ export function setLabel(set: SetShown, measure: Exercise['measure']) {
 }
 
 /**
- * What a record gained on the one before: "+9 kg", "+3 reps", "+5 s" (more reps at the same kg), "+1 easier rep" (same
- * reps, more of the easier variation).
+ * What a record gained on the one before: "60 → 55 cm" (a harder setting), "+9 kg", "+3 reps", "+5 s" (more reps at the
+ * same kg), "+1 easier rep" (same reps, more of the easier variation).
  */
-export function recordGain(record: SetShown, before: SetShown, measure: Exercise['measure']) {
+export function recordGain(
+  record: SetShown & { setting?: number | null },
+  before: SetShown & { setting?: number | null },
+  measure: Exercise['measure'],
+  setting: Setting | null = null,
+) {
+  const [now, then] = [record.setting ?? null, before.setting ?? null]
+  if (setting && now !== null && now !== then)
+    return then === null ? settingText(now, setting) : `${kgText(then)} → ${settingText(now, setting)}`
   const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
   if (kg) return `${kg > 0 ? '+' : '−'}${kgText(Math.abs(kg))} kg`
   const unit = (n: number) => (measure === 'seconds' ? 's' : n === 1 ? 'rep' : 'reps')

@@ -45,10 +45,50 @@ export function withSetDetail(details: SetDetail[], setsDone: number, detail: Se
 }
 
 /**
- * Whether set a is a better record than set b: heavier wins, then more reps (or seconds), then more reps of the easier
- * variation. No kg noted counts as bodyweight (0 kg), so bodyweight exercises go by reps alone.
+ * A setting that makes an exercise harder without kg, kept per day rather than per set: the distance of the feet on
+ * pike push-ups, a box height. `harder` says which way is harder: 'less' (feet closer) or 'more' (a higher box).
+ * Its value applies from the day it was set until it is changed (training/setting.ts).
  */
-export function beats(a: SetValues, b: SetValues) {
+export type Setting = { name: string; unit: string; harder: 'less' | 'more' }
+
+export function isSetting(value: unknown): value is Setting {
+  if (typeof value !== 'object' || value === null) return false
+  const { name, unit, harder } = value as Record<string, unknown>
+  return (
+    typeof name === 'string' && name.trim().length >= 1 && name.trim().length <= 40 &&
+    typeof unit === 'string' && unit.trim().length <= 12 &&
+    (harder === 'less' || harder === 'more')
+  )
+}
+
+/** A setting's value on a day: a number up to ±100,000 (cm, a level, a band's kg). */
+export const isSettingValue = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 100_000
+
+/** A set with the setting it was done at (null: none noted, counts as the easiest). */
+export type Leveled = { setting?: number | null }
+
+/** How hard a setting value is, higher = harder: none noted is the easiest. */
+function hardness(value: number | null | undefined, harder: Setting['harder']) {
+  if (value === null || value === undefined) return -Infinity
+  return harder === 'less' ? -value : value
+}
+
+/** Whether value a is a harder setting than b. */
+export const isHarder = (a: number | null | undefined, b: number | null | undefined, harder: Setting['harder']) =>
+  hardness(a, harder) > hardness(b, harder)
+
+/**
+ * Whether set a is a better record than set b: for exercises with a setting (harder: which way is harder) the harder
+ * setting wins, then heavier, then more reps (or seconds), then more reps of the easier variation. No kg noted counts
+ * as bodyweight (0 kg), so bodyweight exercises go by reps alone.
+ */
+export function beats(a: SetValues & Leveled, b: SetValues & Leveled, harder: Setting['harder'] | null = null) {
+  if (harder) {
+    const settingA = hardness(a.setting, harder)
+    const settingB = hardness(b.setting, harder)
+    if (settingA !== settingB) return settingA > settingB
+  }
   const kgA = a.weightKg ?? 0
   const kgB = b.weightKg ?? 0
   if (kgA !== kgB) return kgA > kgB
@@ -57,19 +97,23 @@ export function beats(a: SetValues, b: SetValues) {
 }
 
 /** The best of the given sets with something noted (the first of equals); null when none has. */
-export function bestOf<T extends SetValues>(sets: T[]): T | null {
+export function bestOf<T extends SetValues & Leveled>(sets: T[], harder: Setting['harder'] | null = null): T | null {
   let best: T | null = null
-  for (const set of sets) if (noted(set) && (best === null || beats(set, best))) best = set
+  for (const set of sets) if (noted(set) && (best === null || beats(set, best, harder))) best = set
   return best
 }
 
 /**
  * The set of a day that is a new personal record: the day's best, when it beats the best before that day. Null on the
- * first day with anything noted (there is nothing to beat yet).
+ * first day with anything noted (there is nothing to beat yet). Sets carry the day's setting for exercises with one.
  */
-export function newRecord(details: SetDetail[], bestBefore: SetValues | null): SetDetail | null {
-  const dayBest = bestOf(details)
-  return dayBest && bestBefore && beats(dayBest, bestBefore) ? dayBest : null
+export function newRecord<T extends SetDetail & Leveled>(
+  details: T[],
+  bestBefore: (SetValues & Leveled) | null,
+  harder: Setting['harder'] | null = null,
+): T | null {
+  const dayBest = bestOf(details, harder)
+  return dayBest && bestBefore && beats(dayBest, bestBefore, harder) ? dayBest : null
 }
 
 /**

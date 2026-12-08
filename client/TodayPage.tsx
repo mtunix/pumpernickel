@@ -18,7 +18,7 @@ import { percentOfBody, progressionHint } from './progression.ts'
 import { offersTimer, timerFor } from './timer.ts'
 import { weekOf } from '../server/dates.ts'
 import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
-import { detailsLabel, fieldText, parseAmount, parseKg, setLabel, setsLabel, suggestedSet, weeklyZone } from './sets.ts'
+import { detailsLabel, fieldText, parseAmount, parseKg, parseSetting, setLabel, setsLabel, settingText, suggestedSet, weeklyZone } from './sets.ts'
 import type { Day, DayEntry, Effort, Exercise, SetDetail, Timer, Track, Week } from './types.ts'
 
 /** The entry with this set's reps/kg, kept as the server keeps them (server/training/rules.ts). */
@@ -150,6 +150,12 @@ export function TodayPage({ today }: { today: string }) {
     send(() => (rpe === null ? api.delete(url) : api.put(url, { rpe })))
   }
 
+  /** The setting of an exercise from this date on (feet closer); null takes this date's change back. */
+  function saveSetting(exerciseId: number, value: number | null) {
+    if (value !== null) changeEntry(exerciseId, (entry) => ({ ...entry, setting: { value, since: date } }))
+    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}/setting`, { value }), day.reload)
+  }
+
   /** The hang timer's settings of an exercise (needs a connection; kept on this screen either way). */
   function saveTimer(exerciseId: number, timer: Timer) {
     setExercises((list) => list.map((exercise) => (exercise.id === exerciseId ? { ...exercise, timer } : exercise)))
@@ -206,6 +212,8 @@ export function TodayPage({ today }: { today: string }) {
             exercise={exerciseOf(entry.exerciseId)}
             bodyKg={shownDay.bodyKg ?? null}
             onSaveTimer={(timer) => saveTimer(entry.exerciseId, timer)}
+            date={date}
+            onSaveSetting={(value) => saveSetting(entry.exerciseId, value)}
             onRemove={() => removeExtra(entry.exerciseId)}
             onSkip={(skipped) => setSkipped(entry.exerciseId, skipped)}
             onChangeDetail={(detail) => changeDetail(entry.exerciseId, detail)}
@@ -259,6 +267,8 @@ function EntryCard({
   exercise,
   bodyKg,
   onSaveTimer,
+  date,
+  onSaveSetting,
   onChange,
   onRemove,
   onSkip,
@@ -272,6 +282,8 @@ function EntryCard({
   exercise?: Exercise
   bodyKg: number | null // on this date, for % of body weight
   onSaveTimer: (timer: Timer) => void
+  date: string
+  onSaveSetting: (value: number | null) => void
   onChange: (setsDone: number, values?: SetValues) => void
   onRemove: () => void
   onSkip: (skipped: boolean) => void
@@ -312,11 +324,16 @@ function EntryCard({
   }
   const hasDetails = tracked || entry.setsDone > 0 // tracked: the next set even before the first
   const canSkip = entry.setsDone === 0 && !entry.extra
-  const lastTime = tracked && entry.previous ? detailsLabel(entry.previous.details, measure) : ''
+  const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
+  const withSetting = (text: string, value: number | null | undefined) =>
+    [text, settingText(value, setting)].filter(Boolean).join(' · ')
+  const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure), entry.previous.setting) : ''
   // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
-  const record = newRecord(entry.details, entry.best ?? null) // today's set that beat it
-  const hint = done ? null : progressionHint(entry, measure, track)
+  // Today's set that beat it, at today's setting.
+  const todaysSets = entry.details.map((detail) => ({ ...detail, setting: entry.setting?.value ?? null }))
+  const record = newRecord(todaysSets, entry.best ?? null, setting?.harder ?? null)
+  const hint = done ? null : progressionHint(entry, measure, track, setting)
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
@@ -354,6 +371,16 @@ function EntryCard({
               </div>
               {target && <div className="text-muted-foreground">{target}</div>}
               {entry.notes && <div className="mt-1 text-xs text-muted-foreground">{entry.notes}</div>}
+              {setting && (
+                <SettingField
+                  key={`${date} ${entry.setting?.value} ${entry.setting?.since}`}
+                  setting={setting}
+                  name={entry.name}
+                  date={date}
+                  current={entry.setting ?? null}
+                  onSave={onSaveSetting}
+                />
+              )}
               {lastTime && (
                 <div className="mt-1 text-xs text-muted-foreground">
                   Last time, {formatWeekdayShort(entry.previous!.date)}:{' '}
@@ -365,7 +392,7 @@ function EntryCard({
               {best && (
                 <div className="text-xs text-muted-foreground">
                   Best, {formatShortDay(best.date)}:{' '}
-                  <span className="font-medium text-foreground tabular-nums">{setLabel(best, measure)}</span>
+                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure), best.setting)}</span>
                   {ofBody(best.weightKg, best.bodyKg)}
                 </div>
               )}
@@ -510,6 +537,60 @@ function EntryCard({
         />
       )}
     </li>
+  )
+}
+
+/**
+ * The setting of an exercise on this day (feet to hands: 55 cm): it stays from the day it was set, so it is changed
+ * only on the day of a level-up. Saved when the field is left or Enter is pressed; emptied, it takes back the change
+ * made on this day (the one before applies again).
+ */
+function SettingField({
+  setting,
+  name,
+  date,
+  current,
+  onSave,
+}: {
+  setting: NonNullable<Exercise['setting']>
+  name: string
+  date: string
+  current: { value: number; since: string } | null
+  onSave: (value: number | null) => void
+}) {
+  const [text, setText] = useState(fieldText(current?.value ?? null))
+  const parsed = parseSetting(text)
+  const changedToday = current?.since === date
+
+  function save() {
+    if (parsed === undefined) return
+    if (parsed === (current?.value ?? null)) return setText(fieldText(current?.value ?? null))
+    if (parsed === null && !changedToday) return setText(fieldText(current?.value ?? null)) // nothing of this day to take back
+    onSave(parsed)
+  }
+
+  return (
+    <label className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      <span className="shrink-0">{setting.name}</span>
+      <Input
+        aria-label={`${setting.name} of ${name}`}
+        inputMode="decimal"
+        enterKeyHint="done"
+        className="h-8 w-16 bg-background text-center text-sm text-foreground tabular-nums"
+        placeholder="–"
+        value={text}
+        aria-invalid={parsed === undefined}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+      {setting.unit && <span>{setting.unit}</span>}
+      <span>
+        {current === null ? 'not set yet' : changedToday ? 'changed today' : `since ${formatShortDay(current.since)}`}
+        {' · '}
+        {setting.harder === 'less' ? 'less' : 'more'} is harder
+      </span>
+    </label>
   )
 }
 

@@ -14,6 +14,7 @@ import { inTransaction } from './transaction.ts'
 import { logSchema } from './training/log.ts'
 import { ensurePlan, planSchema } from './training/plan.ts'
 import { recordSchema } from './training/records.ts'
+import { settingSchema } from './training/setting.ts'
 import { waistSchema } from './waist.ts'
 import { weightSchema } from './weight.ts'
 
@@ -35,6 +36,7 @@ const addedColumns = [
   ['plan_entries', 'plan_id', 'INTEGER REFERENCES plans ON DELETE CASCADE'], // the plan it belongs to (ensurePlan)
   ['plan_entries', 'position', 'INTEGER'], // its place within the day; existing entries keep the order they were added in
   ['exercises', 'timer', 'TEXT'], // the hang timer's settings as JSON (rules.ts Timer); NULL = from the plan's reps
+  ['exercises', 'setting', 'TEXT'], // what makes it harder without kg, as JSON (rules.ts Setting); NULL = none
   ['foods', 'recipe_weight', 'REAL CHECK (recipe_weight > 0)'], // recipes: cooked weight in g; NULL = sum of the ingredients
   ['foods', 'recipe_portions', 'REAL CHECK (recipe_portions > 0)'], // recipes: number of portions; NULL = none
   ['profile', 'goal_weight_kg', 'REAL CHECK (goal_weight_kg BETWEEN 20 AND 400)'], // optional, for the forecast only
@@ -71,7 +73,7 @@ export function openDatabase(path: string) {
   try {
     inTransaction(db, () => {
       for (const moduleSchema of [planSchema, logSchema, bodySchema, weightSchema, activitySchema, foodSchema, mealSchema, diarySchema, recipeSchema, comboSchema, importSchema]) db.exec(moduleSchema)
-      for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema, supplementSchema, recordSchema]) db.exec(moduleSchema)
+      for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema, supplementSchema, recordSchema, settingSchema]) db.exec(moduleSchema)
       const added = []
       for (const [table, column, definition] of addedColumns) {
         const exists = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)

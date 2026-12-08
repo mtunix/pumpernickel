@@ -7,7 +7,7 @@ import { addDays, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { LineChart } from './LineChart.tsx'
 import { NutritionHistory } from './NutritionHistory.tsx'
 import { percentOfBody } from './progression.ts'
-import { detailsLabel, weeklyZone } from './sets.ts'
+import { detailsLabel, settingText, weeklyZone } from './sets.ts'
 import type { Exercise, History, Session } from './types.ts'
 import { WaistHistory } from './WaistHistory.tsx'
 import { WeightHistory } from './WeightHistory.tsx'
@@ -238,7 +238,7 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
         </NativeSelect>
         {sessions?.length === 0 && <p className="text-muted-foreground">No sets logged yet.</p>}
         {sessions && sessions.length > 0 && <SessionChart sessions={sessions} measure={measure} bodyweight={chosen?.bodyweight ?? false} />}
-        {sessions && sessions.length > 0 && <SessionTable sessions={sessions} measure={measure} />}
+        {sessions && sessions.length > 0 && <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} />}
       </CardContent>
     </Card>
   )
@@ -296,7 +296,7 @@ function SessionChart({ sessions, measure, bodyweight }: { sessions: Session[]; 
   )
 }
 
-function SessionTable({ sessions, measure }: { sessions: Session[]; measure: Exercise['measure'] }) {
+function SessionTable({ sessions, measure, setting }: { sessions: Session[]; measure: Exercise['measure']; setting: Exercise['setting'] }) {
   return (
     <table aria-label="Sessions" className="w-full text-sm">
       <thead className="text-left text-xs text-muted-foreground">
@@ -314,7 +314,9 @@ function SessionTable({ sessions, measure }: { sessions: Session[]; measure: Exe
               {session.setsDone} {session.setsDone === 1 ? 'set' : 'sets'}
             </td>
             <td className="py-1.5 text-muted-foreground">
-              {[detailsLabel(session.details, measure), session.rpe ? `RPE ${session.rpe}` : ''].filter(Boolean).join(' · ')}
+              {[detailsLabel(session.details, measure), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
+                .filter(Boolean)
+                .join(' · ')}
             </td>
           </tr>
         ))}

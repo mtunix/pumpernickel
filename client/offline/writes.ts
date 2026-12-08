@@ -255,6 +255,22 @@ const definitions: Definition[] = [
     },
   },
   {
+    label: 'Setting',
+    methods: ['PUT'],
+    path: at('days/:date/exercises/:exerciseId/setting'),
+    effects: {
+      // A new value applies from date on; taking a change back shows the one before once the server has it.
+      training(day, write, date) {
+        const entry = day.entries.find((e) => e.exerciseId === Number(write.params.exerciseId))
+        const value = write.body.value
+        if (!entry || typeof value !== 'number') return
+        if (write.params.date === date) entry.setting = { value, since: date }
+        else if (write.params.date < date && (!entry.setting || entry.setting.since <= write.params.date))
+          entry.setting = { value, since: write.params.date }
+      },
+    },
+  },
+  {
     label: 'Day note',
     methods: ['PUT'],
     path: at('days/:date/note'),

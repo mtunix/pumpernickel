@@ -5,7 +5,8 @@ import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { addDays, isDate, localDate } from '../dates.ts'
 import { inTransaction } from '../transaction.ts'
-import { isTimer, type Timer } from './rules.ts'
+import { isSetting, isTimer, type Setting, type Timer } from './rules.ts'
+import { pickSetting } from './setting.ts'
 
 export const planSchema = `
   CREATE TABLE IF NOT EXISTS muscle_groups (
@@ -17,7 +18,7 @@ export const planSchema = `
     name TEXT NOT NULL UNIQUE CHECK (name <> ''),
     measure TEXT NOT NULL DEFAULT 'reps' CHECK (measure IN ('reps', 'seconds')), -- what set_details.reps counts
     archived INTEGER NOT NULL DEFAULT 0 -- hidden from plan and pickers, history kept
-  ); -- plus track, easier, activity_code, minutes_per_set, bodyweight, own_effort, timer (see addedColumns in db.ts)
+  ); -- plus track, easier, activity_code, minutes_per_set, bodyweight, own_effort, timer, setting (see addedColumns in db.ts)
   CREATE TABLE IF NOT EXISTS exercise_groups (
     exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
     group_id INTEGER NOT NULL REFERENCES muscle_groups ON DELETE CASCADE,
@@ -116,7 +117,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
 
   const tracks = ['sets', 'amount', 'weighted']
 
-  const exerciseColumns = 'id, name, measure, track, easier, archived, bodyweight, own_effort, timer'
+  const exerciseColumns = 'id, name, measure, track, easier, archived, bodyweight, own_effort, timer, setting'
 
   /** An exercise as the API sends it. */
   function exerciseOf(row: Record<string, unknown>, groupIds: number[]) {
@@ -131,6 +132,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
       bodyweight: row.bodyweight === 1,
       ownEffort: row.own_effort === 1,
       timer: row.timer === null ? null : (JSON.parse(String(row.timer)) as Timer),
+      setting: row.setting === null ? null : (JSON.parse(String(row.setting)) as Setting),
     }
   }
 
@@ -161,8 +163,8 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
   })
 
   // A new exercise like an existing one under another name: its groups, what Today asks per set, the easier
-  // variation, the activity it counts as and its minutes, % of body weight, own effort and timer. Not its plan
-  // entries, logged sets or milestones.
+  // variation, the activity it counts as and its minutes, % of body weight, own effort, timer and what its setting is
+  // called. Not its plan entries, logged sets, setting values or milestones.
   app.post('/api/exercises/:id/copy', (req, res) => {
     const from = Number(req.params.id)
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
@@ -172,8 +174,8 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
       const id = Number(
         db
           .prepare(
-            `INSERT INTO exercises (name, measure, track, easier, activity_code, minutes_per_set, bodyweight, own_effort, timer)
-             SELECT ?, measure, track, easier, activity_code, minutes_per_set, bodyweight, own_effort, timer FROM exercises WHERE id = ?`,
+            `INSERT INTO exercises (name, measure, track, easier, activity_code, minutes_per_set, bodyweight, own_effort, timer, setting)
+             SELECT ?, measure, track, easier, activity_code, minutes_per_set, bodyweight, own_effort, timer, setting FROM exercises WHERE id = ?`,
           )
           .run(name, from).lastInsertRowid,
       )
@@ -194,15 +196,18 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
       if (req.body[flag] !== undefined && typeof req.body[flag] !== 'boolean') return res.status(400).json({ error: `${flag} is true or false.` })
     if (req.body.timer !== undefined && req.body.timer !== null && !isTimer(req.body.timer))
       return res.status(400).json({ error: 'The timer has hang seconds (or none: count up), reps, and rests in seconds.' })
+    if (req.body.setting !== undefined && req.body.setting !== null && !isSetting(req.body.setting))
+      return res.status(400).json({ error: 'The setting has a name (up to 40 characters), a unit (up to 12) and harder: less or more.' })
     // Left out: stays as it is. A blank easier variation is none.
     const given = (field: string) => (req.body[field] !== undefined ? 1 : 0)
     const flag = (field: string) => (req.body[field] === undefined ? null : req.body[field] ? 1 : 0)
     const timer = req.body.timer ? JSON.stringify(pickTimer(req.body.timer)) : null
+    const setting = req.body.setting ? JSON.stringify(pickSetting(req.body.setting)) : null
     const row = db
       .prepare(
         `UPDATE exercises SET name = ?, measure = ?, track = coalesce(?, track), easier = CASE WHEN ? THEN ? ELSE easier END,
                 archived = ?, bodyweight = coalesce(?, bodyweight), own_effort = coalesce(?, own_effort),
-                timer = CASE WHEN ? THEN ? ELSE timer END
+                timer = CASE WHEN ? THEN ? ELSE timer END, setting = CASE WHEN ? THEN ? ELSE setting END
          WHERE id = ? RETURNING ${exerciseColumns}`,
       )
       .get(
@@ -216,6 +221,8 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
         flag('ownEffort'),
         given('timer'),
         timer,
+        given('setting'),
+        setting,
         id,
       )
     if (!row) return res.status(404).json({ error: 'There is no such exercise.' })

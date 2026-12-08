@@ -7,7 +7,7 @@ const groups = [
   { id: 3, name: 'Calves' },
 ]
 const exercise = (id: number, name: string, groupIds: number[], archived = false): Exercise => ({
-  id, name, groupIds, measure: 'reps', track: 'sets', easier: null, archived, bodyweight: false, ownEffort: false, timer: null,
+  id, name, groupIds, measure: 'reps', track: 'sets', easier: null, archived, bodyweight: false, ownEffort: false, timer: null, setting: null,
 })
 const exercises = [
   exercise(1, 'Pull-ups', [1]),

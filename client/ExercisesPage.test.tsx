@@ -279,3 +279,24 @@ test('"kg added to body weight" (weighted only) and "Own effort" are switched pe
   await userEvent.click(dips.getByRole('switch', { name: 'Own effort (RPE)' }))
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ bodyweight: true, ownEffort: true }))
 })
+
+test('a setting names what makes an exercise harder without kg, its unit and which way is harder', async () => {
+  const api = await seed()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1, 2], measure: 'reps', track: 'amount', archived: false })
+  render(<ExercisesPage />)
+  const pushUps = within(await screen.findByRole('group', { name: 'Push-ups' }))
+  expect(within(screen.getByRole('group', { name: 'Dips' })).queryByRole('textbox', { name: 'Setting' })).not.toBeInTheDocument() // just the set
+
+  await userEvent.type(pushUps.getByRole('textbox', { name: 'Setting' }), 'Feet to hands')
+  await userEvent.type(pushUps.getByRole('textbox', { name: 'Setting unit' }), 'cm')
+  await userEvent.tab()
+  await vi.waitFor(async () =>
+    expect((await api.get('/api/exercises')).body[0].setting).toEqual({ name: 'Feet to hands', unit: 'cm', harder: 'less' }),
+  )
+  await userEvent.selectOptions(pushUps.getByRole('combobox', { name: 'Which way is harder' }), 'more')
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[0].setting.harder).toBe('more'))
+
+  await userEvent.clear(pushUps.getByRole('textbox', { name: 'Setting' }))
+  await userEvent.tab()
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[0].setting).toBeNull())
+})

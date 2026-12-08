@@ -1,6 +1,9 @@
 // What to aim for next time (double progression): the planned rep range ("4–8") against the sets of last time. Every
-// set at the top of the range → more weight (or a harder variation); a set below its bottom → stay; else more reps.
+// set at the top of the range → more weight (or a harder variation or setting); a set below its bottom → stay; else
+// more reps. A harder setting than last time starts the range again.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
+import { isHarder } from '../server/training/rules.ts'
+import { settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
 
 /** The planned reps (or seconds) as a range: "4–8", "8-12 per leg", "10 s, 3 min rest" (10–10). Null for "hold", "~10 min". */
@@ -26,12 +29,14 @@ const kgText = (kg: number) => String(Math.round(kg * 100) / 100)
 
 /**
  * The hint for an exercise that notes reps (or seconds), from last time's sets and the planned range; null without
- * either. Weighted exercises go up in kg; ones without kg ask for a harder variation (or more weight).
+ * either. Weighted exercises go up in kg; ones with a setting ask for a harder setting; others for a harder variation
+ * (or more weight).
  */
 export function progressionHint(
-  entry: Pick<DayEntry, 'reps' | 'previous'>,
+  entry: Pick<DayEntry, 'reps' | 'previous' | 'setting'>,
   measure: Exercise['measure'],
   track: Exercise['track'],
+  setting: Exercise['setting'] = null,
 ): Hint | null {
   const range = repRange(entry.reps)
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
@@ -42,7 +47,13 @@ export function progressionHint(
   const weights = last.map((detail) => detail.weightKg).filter((kg) => kg !== null)
   const kg = weights.length ? Math.max(...weights) : null
   const rpe = entry.previous?.rpe ?? null
+  const settingThen = entry.previous?.setting ?? null
+  const settingNow = entry.setting?.value ?? null
 
+  if (setting && settingThen !== null && isHarder(settingNow, settingThen, setting.harder)) {
+    const change = `${settingText(settingThen, setting)} → ${settingText(settingNow, setting)}`
+    return { kind: 'stay', text: `Harder setting than last time (${change}): fewer reps are fine, aim for ${planned}.` }
+  }
   if (lowest < range.min) {
     const at = kg === null ? '' : ` at ${kgText(kg)} kg`
     return { kind: 'stay', text: `Below ${planned} last time (${lowest} ${unit}): stay${at} until every set gets ${range.min}.` }
@@ -55,6 +66,11 @@ export function progressionHint(
       return { kind: 'heavier', kg: next, text: `Every set reached ${planned} last time: go up to ${kgText(next)} kg.` }
     }
     const far = lowest >= range.max + 4 ? ` (${lowest}+ ${unit}, well above the plan: or update the plan)` : ''
+    if (setting) {
+      const way = setting.harder === 'less' ? 'less' : 'more'
+      const than = settingThen === null ? '' : ` than ${settingText(settingThen, setting)}`
+      return { kind: 'harder', text: `Every set reached ${planned} last time: make it harder, ${setting.name.toLowerCase()} ${way}${than}${far}.` }
+    }
     return { kind: 'harder', text: `Every set reached ${planned} last time: add weight or a harder variation${far}.` }
   }
   return { kind: 'more', text: `In ${planned}: aim for one more ${measure === 'seconds' ? 'second' : 'rep'} per set than last time.` }

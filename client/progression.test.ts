@@ -69,3 +69,31 @@ test('% of body weight: body plus kg over body', () => {
   expect(percentOfBody(null, 80)).toBeNull()
   expect(percentOfBody(25, null)).toBeNull()
 })
+
+describe('an exercise with a setting (pike push-ups: feet to hands, less is harder)', () => {
+  const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' as const }
+  const withSetting = (then: number | null, now: number | null, reps: number[]) => ({
+    reps: '4–8',
+    previous: { date: '2026-11-24', details: sets(...reps.map((n): [number, null] => [n, null])), rpe: null, setting: then },
+    setting: now === null ? null : { value: now, since: now === then ? '2026-11-24' : '2026-12-08' },
+  })
+
+  test('the top of the range asks for a harder setting than last time', () => {
+    expect(progressionHint(withSetting(60, 60, [8, 8]), 'reps', 'amount', feet)?.text).toBe(
+      'Every set reached 4–8 reps last time: make it harder, feet to hands less than 60 cm.',
+    )
+    expect(progressionHint(withSetting(null, null, [13, 12]), 'reps', 'amount', feet)?.text).toBe(
+      'Every set reached 4–8 reps last time: make it harder, feet to hands less (12+ reps, well above the plan: or update the plan).',
+    )
+  })
+
+  test('a harder setting than last time starts the range again', () => {
+    expect(progressionHint(withSetting(60, 55, [13, 12]), 'reps', 'amount', feet)).toEqual({
+      kind: 'stay',
+      text: 'Harder setting than last time (60 cm → 55 cm): fewer reps are fine, aim for 4–8 reps.',
+    })
+    // easier than last time, or no setting on the exercise: the usual hints
+    expect(progressionHint(withSetting(55, 60, [6, 5]), 'reps', 'amount', feet)?.kind).toBe('more')
+    expect(progressionHint(withSetting(60, 55, [6, 5]), 'reps', 'amount')?.kind).toBe('more')
+  })
+})

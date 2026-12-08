@@ -19,7 +19,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
-import type { Exercise, Group } from './types.ts'
+import type { Exercise, Group, Setting } from './types.ts'
 
 // What Today asks for per set, as one choice: track, and for the tracked ones what the number counts.
 const perSetChoices = [
@@ -109,8 +109,10 @@ export function ExercisesPage() {
             (reps, seconds, kg: it suggests the next set from the one before or last time; with an easier variation
             each set is noted as reps + easier reps, like 4 pistols + 4 box pistols), the activity a done set counts
             as, and its minutes incl. rest. "kg added to body weight" also shows sets as % of body weight (pull-ups,
-            hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest (bouldering). Copy makes a
-            new exercise with the same settings.
+            hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest (bouldering). "Harder by"
+            names what makes it harder without kg, like feet to hands in cm on pike push-ups: Today keeps its value
+            from the day you change it, and records count the harder setting first. Copy makes a new exercise with the
+            same settings.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
@@ -162,6 +164,9 @@ export function ExercisesPage() {
               </label>
               {exercise.track !== 'sets' && (
                 <EasierInput easier={exercise.easier} onSave={(easier) => saveExercise({ ...exercise, easier })} />
+              )}
+              {exercise.track !== 'sets' && (
+                <SettingInputs setting={exercise.setting} onSave={(setting) => saveExercise({ ...exercise, setting })} />
               )}
               <ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />
               <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -409,6 +414,71 @@ function EasierInput(props: { easier: string | null; onSave: (easier: string | n
         onBlur={save}
       />
     </label>
+  )
+}
+
+/**
+ * What makes the exercise harder without kg (feet to hands, cm, less is harder): Today asks for its value per day.
+ * Saved when a field is left or the direction changes; an empty name is none.
+ */
+function SettingInputs(props: { setting: Setting | null; onSave: (setting: Setting | null) => Promise<boolean> }) {
+  const [name, setName] = useState(props.setting?.name ?? '')
+  const [unit, setUnit] = useState(props.setting?.unit ?? '')
+  const [harder, setHarder] = useState<Setting['harder']>(props.setting?.harder ?? 'less')
+
+  function reset() {
+    setName(props.setting?.name ?? '')
+    setUnit(props.setting?.unit ?? '')
+    setHarder(props.setting?.harder ?? 'less')
+  }
+
+  async function save(changed: Partial<Setting> = {}) {
+    const next = { name: name.trim(), unit: unit.trim(), harder, ...changed }
+    const setting = next.name ? next : null
+    const same = setting?.name === props.setting?.name && setting?.unit === props.setting?.unit && setting?.harder === props.setting?.harder
+    if (same || (!setting && !props.setting)) return
+    if (!(await props.onSave(setting))) reset()
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+      <span className="shrink-0">Harder by</span>
+      <Input
+        aria-label="Setting"
+        placeholder="optional, e.g. Feet to hands"
+        className="h-8 min-w-32 flex-1 text-sm"
+        maxLength={40}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => save()}
+      />
+      {name.trim() && (
+        <>
+          <Input
+            aria-label="Setting unit"
+            placeholder="unit, e.g. cm"
+            className="h-8 w-24 text-sm"
+            maxLength={12}
+            value={unit}
+            onChange={(e) => setUnit(e.target.value)}
+            onBlur={() => save()}
+          />
+          <NativeSelect
+            size="sm"
+            aria-label="Which way is harder"
+            value={harder}
+            onChange={(e) => {
+              const value = e.target.value as Setting['harder']
+              setHarder(value)
+              save({ harder: value })
+            }}
+          >
+            <NativeSelectOption value="less">less is harder</NativeSelectOption>
+            <NativeSelectOption value="more">more is harder</NativeSelectOption>
+          </NativeSelect>
+        </>
+      )}
+    </div>
   )
 }
 

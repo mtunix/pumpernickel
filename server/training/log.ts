@@ -11,7 +11,8 @@ import { weightLog, type WeightLog } from '../weight.ts'
 import type { TrainingSource } from '../activities/from-training.ts'
 import { planIdOn } from './plan.ts'
 import { recordBefore } from './records.ts'
-import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail } from './rules.ts'
+import { settingOn } from './setting.ts'
+import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail, type Setting } from './rules.ts'
 
 export const logSchema = `
   CREATE TABLE IF NOT EXISTS set_logs (
@@ -101,7 +102,7 @@ function storeDetails(db: DatabaseSync, date: string, exerciseId: number, before
   }
 }
 
-/** The last session before date with reps or weight noted, to repeat or beat: also its effort and body weight. */
+/** The last session before date with reps or weight noted, to repeat or beat: also its effort, body weight and setting. */
 function previousSession(db: DatabaseSync, weights: WeightLog, date: string, exerciseId: SQLInputValue) {
   const row = db.prepare('SELECT max(date) AS date FROM set_details WHERE date < ? AND exercise_id = ?').get(date, exerciseId)
   if (!row?.date) return null
@@ -111,12 +112,13 @@ function previousSession(db: DatabaseSync, weights: WeightLog, date: string, exe
     details: setDetails(db, previous, exerciseId),
     rpe: effortOf(db, previous, exerciseId),
     bodyKg: bodyKgOn(weights, previous),
+    setting: settingOn(db, exerciseId, previous)?.value ?? null,
   }
 }
 
 /**
  * The Training day: entries of the weekday in the plan that applies on date (with sets done, skipped), extras,
- * details, last time, record, note.
+ * details, the setting that day (and since when), last time, record, note.
  */
 export function trainingDay(db: DatabaseSync, date: string) {
   const planId = planIdOn(db, date)
@@ -153,6 +155,7 @@ export function trainingDay(db: DatabaseSync, date: string) {
       extra: row.extra === 1,
       skipped: row.skipped === 1,
       details: setDetails(db, date, row.exerciseId),
+      setting: settingOn(db, row.exerciseId, date),
       previous: previousSession(db, weights, date, row.exerciseId),
       best: best && { ...best, bodyKg: bodyKgOn(weights, best.date) },
     }
@@ -266,7 +269,7 @@ export function trainingSources(db: DatabaseSync, date: string) {
 function setsCsv(db: DatabaseSync) {
   const logs = db
     .prepare(
-      `SELECT l.date, l.exercise_id AS exerciseId, e.name, e.easier, l.sets_done AS setsDone,
+      `SELECT l.date, l.exercise_id AS exerciseId, e.name, e.easier, e.setting AS settingOf, l.sets_done AS setsDone,
               (SELECT group_concat(g.name, '; ' ORDER BY g.id) FROM exercise_groups eg
                JOIN muscle_groups g ON g.id = eg.group_id WHERE eg.exercise_id = l.exercise_id) AS groups
        FROM set_logs l JOIN exercises e ON e.id = l.exercise_id
@@ -274,13 +277,16 @@ function setsCsv(db: DatabaseSync) {
        ORDER BY l.date, e.name`,
     )
     .all()
-  const lines = [['date', 'exercise', 'muscle groups', 'set', 'reps or seconds', 'kg', 'easier variation', 'its reps']]
+  const lines = [['date', 'exercise', 'muscle groups', 'set', 'reps or seconds', 'kg', 'easier variation', 'its reps', 'setting', 'its value']]
   for (const log of logs) {
     const details = setDetails(db, log.date, log.exerciseId)
+    const value = log.settingOf === null ? undefined : settingOn(db, log.exerciseId, String(log.date))?.value
+    const named = value === undefined ? '' : (JSON.parse(String(log.settingOf)) as Setting)
+    const setting = named ? [named.unit ? `${named.name} (${named.unit})` : named.name, value] : ['', '']
     for (let set = 1; set <= Number(log.setsDone); set++) {
       const detail = details.find((d) => d.setNumber === set)
       const easier = detail?.easierReps == null ? ['', ''] : [log.easier ?? '', detail.easierReps]
-      lines.push([log.date, log.name, log.groups ?? '', set, detail?.reps ?? '', detail?.weightKg ?? '', ...easier].map(String))
+      lines.push([log.date, log.name, log.groups ?? '', set, detail?.reps ?? '', detail?.weightKg ?? '', ...easier, ...setting].map(String))
     }
   }
   return lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n'
@@ -375,6 +381,7 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
         details: setDetails(db, session.date, id),
         rpe: effortOf(db, String(session.date), id),
         bodyKg: bodyKgOn(weights, String(session.date)),
+        setting: settingOn(db, id, String(session.date))?.value ?? null,
       })),
     )
   })
