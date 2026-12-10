@@ -1,13 +1,26 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, CircleAlert, PackagePlus, Zap } from 'lucide-react'
+import { Check, ChevronLeft, CircleAlert, PackagePlus, Zap } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { api } from './api.ts'
-import { AmountStep, defaultAmount, MealPicker, parseNumber } from './AmountStep.tsx'
+import { AmountStep, amountText, defaultAmount, MealPicker, parseNumber } from './AmountStep.tsx'
 import { ComboStep, type ComboLog } from './ComboStep.tsx'
-import { isYourFood, type AmountChoice, type Combo, type DiaryEntry, type FoodInput, type FoodItem, type Meal, type MealKey, type Suggestions, type YourFood } from './diary-types.ts'
+import {
+  isYourFood,
+  type AmountChoice,
+  type Combo,
+  type DiaryEntry,
+  type FoodInput,
+  type FoodItem,
+  type Meal,
+  type MealKey,
+  type SuggestedFood,
+  type Suggestions,
+  type UsualFood,
+  type YourFood,
+} from './diary-types.ts'
 import { FoodForm, type FoodDraft } from './FoodForm.tsx'
 import { FoodSearch, Hint } from './FoodSearch.tsx'
 import { refreshOfflineData } from './offline/local-data.ts'
@@ -37,7 +50,8 @@ export function logBody(food: FoodItem, choice: AmountChoice & { meal: MealKey }
 
 /**
  * Full-screen sheet to log food into a date's meal: search (with suggestions before typing) → amount → added.
- * A combo → its foods with amounts → one entry each. Also "Quick add" (name + kcal) and "Create food". `toolbar` renders next to the search field and gets the
+ * A combo → its foods with amounts → one entry each. The meal's usual foods → logged together. A suggested food with a
+ * steady amount → "+" logs it at once and the sheet stays open for the next one (the suggestions are asked again). Also "Quick add" (name + kcal) and "Create food". `toolbar` renders next to the search field and gets the
  * sheet's actions, so a scanner can plug in without changing this file.
  */
 export function AddFoodSheet(props: {
@@ -54,6 +68,7 @@ export function AddFoodSheet(props: {
   const [suggestions, setSuggestions] = useState<Suggestions>()
   const [combos, setCombos] = useState<Combo[]>()
   const [error, setError] = useState('')
+  const [added, setAdded] = useState<{ foodIds: Set<number>; text: string }>({ foodIds: new Set(), text: '' }) // by "+", while open
   const mealName = props.meals.find((m) => m.key === props.meal)?.name ?? props.meal
 
   // Every time it opens: back to an empty search with fresh suggestions for that meal.
@@ -64,10 +79,22 @@ export function AddFoodSheet(props: {
     setError('')
     setSuggestions(undefined)
     setCombos(undefined)
-    api.get<Suggestions>(`/api/diary/suggestions?meal=${props.meal}&date=${props.date}`).then(setSuggestions, () => {})
+    setAdded({ foodIds: new Set(), text: '' })
+    loadSuggestions()
     api.get<Combo[]>(`/api/combos/suggestions?meal=${props.meal}&date=${props.date}`).then(setCombos, () => {})
     void refreshOfflineData(api.get, { force: false }) // your foods and combos for searching offline
   }, [props.open, props.meal, props.date])
+
+  function loadSuggestions() {
+    api.get<Suggestions>(`/api/diary/suggestions?meal=${props.meal}&date=${props.date}`).then(setSuggestions, () => {})
+  }
+
+  // Offline the suggestions are the last ones saved, so the foods just added by "+" are left out here as well.
+  const shownSuggestions = suggestions && {
+    ...suggestions,
+    recent: suggestions.recent.filter((food) => !added.foodIds.has(food.foodId)),
+    usual: atLeastTwo((suggestions.usual ?? []).filter((item) => !added.foodIds.has(item.food.foodId))),
+  }
 
   const actions: AddSheetActions = {
     pick: (food) => go({ name: 'amount', food }),
@@ -88,6 +115,36 @@ export function AddFoodSheet(props: {
       props.onAdded([entry])
       props.onOpenChange(false)
     } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  /** "+" on a suggested food: logged with its steady amount; the sheet stays open. */
+  async function addSteady(food: SuggestedFood) {
+    const choice = { ...food.last!, meal: props.meal }
+    try {
+      setError('')
+      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, logBody(food, choice), { optimistic: optimisticEntry(props.date, food, choice) })
+      props.onAdded([entry])
+      setAdded((was) => ({ foodIds: new Set([...was.foodIds, food.foodId]), text: `Added ${food.name}, ${amountText({ ...choice, unit: food.unit })}.` }))
+      loadSuggestions() // what goes with it moves up
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  /** The meal's usual foods that are ticked, one entry each, in order. */
+  async function addUsual(items: UsualFood[]) {
+    const entries: DiaryEntry[] = []
+    try {
+      for (const { food, amount } of items) {
+        const choice = { ...amount, meal: props.meal }
+        entries.push(await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, logBody(food, choice), { optimistic: optimisticEntry(props.date, food, choice) }))
+      }
+      props.onAdded(entries)
+      props.onOpenChange(false)
+    } catch (e) {
+      if (entries.length) props.onAdded(entries)
       setError((e as Error).message)
     }
   }
@@ -140,6 +197,12 @@ export function AddFoodSheet(props: {
           )}
           {step.name === 'search' && (
             <div className="flex flex-col gap-4">
+              {added.text && (
+                <p role="status" className="flex items-start gap-2 rounded-lg bg-muted p-2.5 text-sm">
+                  <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                  {added.text}
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="outline" size="lg" onClick={actions.quickAdd}>
                   <Zap /> Quick add
@@ -152,8 +215,11 @@ export function AddFoodSheet(props: {
                 query={query}
                 onQueryChange={setQuery}
                 onPick={actions.pick}
-                suggestions={suggestions}
+                suggestions={shownSuggestions}
                 comboSuggestions={combos}
+                forMeal={{ meal: props.meal, name: mealName, date: props.date }}
+                onQuickAdd={addSteady}
+                onLogUsual={addUsual}
                 onPickCombo={(combo) => go({ name: 'combo', combo })}
                 toolbar={props.toolbar?.(actions)}
                 autoFocus
@@ -183,6 +249,9 @@ export function AddFoodSheet(props: {
     </Sheet>
   )
 }
+
+/** The usual foods are offered together only while at least two of them are left. */
+const atLeastTwo = <T,>(items: T[]) => (items.length >= 2 ? items : [])
 
 const quickKeys = ['kcal', 'protein', 'carbs', 'sugar', 'fat', 'saturatedFat', 'fibre', 'salt'] as const
 

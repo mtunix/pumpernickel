@@ -81,9 +81,70 @@ test('grams instead of a portion, another meal, and the amount of the last time'
 
   // Next time it is a suggestion, before typing, with the same amount
   await userEvent.click(meal('Lunch').getByRole('button', { name: 'Add to Lunch' }))
-  const recent = within(await screen.findByRole('region', { name: 'Recent' }))
+  const recent = within(await screen.findByRole('region', { name: 'Suggested' }))
   await userEvent.click(recent.getByRole('button', { name: /Apfel roh/ }))
   expect(await screen.findByRole('textbox', { name: 'Amount (g)' })).toHaveValue('150')
+})
+
+/** Kaffee 200 ml every morning and Hafer 450 g on most, the 4 days before 10 Nov. */
+async function seedBreakfasts() {
+  const api = await seed({})
+  await api.post('/api/your-foods').send({ name: 'Kaffee', unit: 'ml', nutrients: { kcal: 20, protein: 1, carbs: 2, fat: 0.4 } })
+  await api.post('/api/your-foods').send({ name: 'Hafer', unit: 'g', nutrients: { kcal: 120, protein: 5, carbs: 20, fat: 2 } })
+  for (let day = 6; day <= 9; day++) {
+    await api.post(`/api/days/2026-11-0${day}/diary`).send({ meal: 'breakfast', foodId: 1, amount: 200 })
+    await api.post(`/api/days/2026-11-0${day}/diary`).send({ meal: 'breakfast', foodId: 2, amount: day === 7 ? 300 : 450 })
+  }
+  return api
+}
+
+test('the usual breakfast: logged together, the ones unticked left out', async () => {
+  await seedBreakfasts()
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Add to Breakfast' }))
+  const usual = within(await screen.findByRole('region', { name: 'Your usual Breakfast' }))
+  expect(usual.getByText('200 ml')).toBeInTheDocument()
+  expect(usual.getByText('450 g')).toBeInTheDocument()
+  expect(usual.getByRole('button', { name: 'Log 2 foods · 580 kcal' })).toBeInTheDocument()
+  await userEvent.click(usual.getByRole('checkbox', { name: 'Log Hafer' }))
+  await userEvent.click(usual.getByRole('button', { name: 'Log 1 food · 40 kcal' }))
+
+  expect(await (await inMeal('Breakfast')).findByText('Kaffee')).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(meal('Breakfast').getByText('200 ml')).toBeInTheDocument()
+  expect(meal('Breakfast').queryByText('Hafer')).not.toBeInTheDocument()
+})
+
+test('no usual card when a combo of just those foods is suggested', async () => {
+  const api = await seedBreakfasts()
+  await api.post('/api/combos').send({ name: 'Frühstück', favourite: true, items: [{ foodId: 1, amount: 200 }, { foodId: 2, amount: 450 }] }).expect(201)
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Add to Breakfast' }))
+  expect(await screen.findByRole('region', { name: 'Combos' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Suggested' })).toBeInTheDocument() // the suggestions are in
+  expect(screen.queryByRole('region', { name: 'Your usual Breakfast' })).not.toBeInTheDocument()
+})
+
+test('+ on a food with a steady amount logs it at once; the sheet stays open for the next one', async () => {
+  await seedBreakfasts()
+  renderToday()
+
+  await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Add to Breakfast' }))
+  const suggested = within(await screen.findByRole('region', { name: 'Suggested' }))
+  // Hafer's last three were 300, 450, 450: no one-tap button; Kaffee was always 200 ml
+  expect(suggested.queryByRole('button', { name: /^Add .* Hafer$/ })).not.toBeInTheDocument()
+  await userEvent.click(suggested.getByRole('button', { name: 'Add 200 ml Kaffee' }))
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Added Kaffee, 200 ml.')
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  // Kaffee is in the meal now: not suggested again, and with one usual food left there is no usual card
+  expect(within(screen.getByRole('region', { name: 'Suggested' })).queryByRole('button', { name: /Kaffee/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: 'Your usual Breakfast' })).not.toBeInTheDocument()
+  // tapping the food itself still asks how much, with the amount of the last time in this meal
+  await userEvent.click(within(screen.getByRole('region', { name: 'Suggested' })).getByRole('button', { name: /^Hafer/ }))
+  expect(await screen.findByRole('textbox', { name: 'Amount (g)' })).toHaveValue('450')
 })
 
 test('your foods come first; without the food database a calm hint says so', async () => {

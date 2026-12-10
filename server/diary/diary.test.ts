@@ -349,14 +349,66 @@ describe('copying, day complete, suggestions', () => {
     await log('2026-11-08', 'breakfast', 1)
     await log('2026-11-09', 'breakfast', 1)
     await log('2026-11-09', 'dinner', 2)
-    await log('2026-11-10', 'breakfast', 3)
+    await log('2026-11-10', 'breakfast', 3) // already in breakfast that day
     await log('2026-09-01', 'breakfast', 4) // too long ago
     await request(app).put('/api/your-foods/4').send({ favourite: true })
 
     const { body } = await request(app).get('/api/diary/suggestions?meal=breakfast&date=2026-11-10').expect(200)
-    expect(body.recent.map((food: { name: string }) => food.name)).toEqual(['Skyr', 'Apfel', 'Brot'])
+    expect(body.recent.map((food: { name: string }) => food.name)).toEqual(['Skyr', 'Brot'])
     expect(body.favourites.map((food: { name: string }) => food.name)).toEqual(['Alt'])
+    expect(body.usual).toEqual([])
+    const nextDay = await request(app).get('/api/diary/suggestions?meal=breakfast&date=2026-11-11').expect(200)
+    expect(nextDay.body.recent.map((food: { name: string }) => food.name)).toEqual(['Skyr', 'Apfel', 'Brot'])
     await request(app).get('/api/diary/suggestions?meal=elevenses&date=2026-11-10').expect(400)
+  })
+
+  test("the meal's usual foods with their usual amounts, the amount last taken in that meal, steady ones", async () => {
+    const { app } = newApp()
+    for (const name of ['Kaffee', 'Hafer', 'Brot']) await request(app).post('/api/your-foods').send({ ...skyr, name, barcodes: [] })
+    const log = (date: string, meal: string, foodId: number, more: object) => request(app).post(`/api/days/${date}/diary`).send({ meal, foodId, ...more })
+    for (let day = 1; day <= 6; day++) {
+      const date = `2026-11-0${day}`
+      await log(date, 'breakfast', 1, { amount: 200 })
+      if (day % 3) await log(date, 'breakfast', 2, { amount: day === 4 ? 300 : 450 }) // 4 of 6 days: 450, 450, 300, 450
+    }
+    await log('2026-11-06', 'snacks', 3, { amount: 80 })
+    await log('2026-11-07', 'snacks', 1, { amount: 30 })
+
+    const { body } = await request(app).get('/api/diary/suggestions?meal=breakfast&date=2026-11-07').expect(200)
+    expect(body.usual.map((item: { food: { name: string }; amount: object }) => [item.food.name, item.amount])).toEqual([
+      ['Kaffee', { amount: 200, portionName: null, portionCount: null }],
+      ['Hafer', { amount: 450, portionName: null, portionCount: null }],
+    ])
+    // last: as in breakfast, not the 30 g snack; Hafer's last three were 450, 300, 450
+    expect(body.recent.map((food: { name: string; last: { amount: number }; steady: boolean }) => [food.name, food.last.amount, food.steady])).toEqual([
+      ['Kaffee', 200, true],
+      ['Hafer', 450, false],
+      ['Brot', 80, false],
+    ])
+
+    // with Kaffee logged, only Hafer is left: no usual foods
+    await log('2026-11-07', 'breakfast', 1, { amount: 200 })
+    const later = await request(app).get('/api/diary/suggestions?meal=breakfast&date=2026-11-07').expect(200)
+    expect(later.body.usual).toEqual([])
+    expect(later.body.recent.map((food: { name: string }) => food.name)).toEqual(['Hafer', 'Brot'])
+  })
+
+  test('with ?meal=&date= the search ranks your foods for that meal, with the amount last taken there', async () => {
+    const { app } = newApp()
+    for (const name of ['Sojamilch', 'Sojajoghurt', 'Sojawurst']) await request(app).post('/api/your-foods').send({ ...skyr, name, barcodes: [] })
+    const log = (date: string, meal: string, foodId: number, amount: number) => request(app).post(`/api/days/${date}/diary`).send({ meal, foodId, amount })
+    for (let day = 1; day <= 5; day++) await log(`2026-11-0${day}`, 'breakfast', 1, 200) // most used
+    await log('2026-11-04', 'dinner', 2, 150)
+    await log('2026-08-01', 'dinner', 3, 100) // before the 60 days: ranked by use only
+
+    const names = (body: { yours: { name: string }[] }) => body.yours.map((food) => food.name)
+    const plain = await request(app).get('/api/foods/search?q=soja').expect(200)
+    expect(names(plain.body)).toEqual(['Sojamilch', 'Sojajoghurt', 'Sojawurst'])
+    const dinner = await request(app).get('/api/foods/search?q=soja&meal=dinner&date=2026-11-06').expect(200)
+    expect(names(dinner.body)).toEqual(['Sojajoghurt', 'Sojamilch', 'Sojawurst'])
+    expect(dinner.body.yours[0].last.amount).toBe(150)
+    const bad = await request(app).get('/api/foods/search?q=soja&meal=dinner&date=yesterday').expect(200)
+    expect(names(bad.body)).toEqual(names(plain.body))
   })
 
   test('meal names can be changed and reset', async () => {

@@ -385,9 +385,24 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
   and a snapshot of the nutrients of that amount. Changing the food later never changes a logged day; changing an
   entry's amount scales its own snapshot. Unknown nutrients count as 0 in the totals.
 - Search group **Yours**: your foods whose name or brand contain all query words (folded like the food search), most
-  logged first, then most recently logged. The barcode lookup asks your foods before `foods.db`.
-- **Suggestions** before typing: favourites, and the foods logged in the last 30 days, those of that meal first (most
-  often, then most recent), then the others. A food you logged before starts with the amount of its last entry; a
+  logged first, then most recently logged. From the add sheet (`?meal=&date=`) they are ranked for that meal first,
+  like the suggestions (foods not logged in the last 60 days after the others, by use). The barcode lookup asks your
+  foods before `foods.db`.
+- **Suggestions** before typing (`server/diary/suggest.ts`, pure functions over the last 60 days of entries):
+  - **Suggested**: foods ranked by how likely they are next in that meal. Each entry in the meal counts, halved every
+    14 days back; a food's latest entry in another meal adds 0.15 of that (once, so a daily coffee doesn't flood lunch);
+    foods that were in this meal on days with a food already logged in it today get 0.5 of that day's weight on top
+    ("rice → stew"). Foods already in the meal that day are left out. Replayed over the diary 8 Nov–10 Dec, the food
+    logged next was in the top 5 for 66/118 breakfast entries (before: 57), lunch 27/88 (21), dinner 24/113 (22),
+    snacks 25/87 (16); almost half of dinner entries are foods never logged before.
+  - **One tap**: a suggested food logged with the same amount the last 3 times in that meal ("steady") gets a
+    "+ 200 ml" button: logged at once, the sheet stays open, the suggestions are asked again.
+  - **Your usual breakfast**: foods logged in the meal on at least half of the days it was logged in the 4 weeks before
+    (and at least 4 days), each with the amount taken most often, all ticked; one button logs the ticked ones. Shown
+    only with at least two left that aren't logged that day, and not when a suggested combo has exactly those foods.
+  - Favourites and combos as before.
+  
+  A food you logged before starts with the amount of its last entry in that meal (else of its last entry anywhere); a
   product with its serving; else 100 g/ml.
 - Copy a meal (into the same or another meal) or a whole day from another date; the copies keep the snapshots.
 - **Day complete** (`day_status`) marks a day as fully logged (for the adaptive TDEE; `completeDates` in
@@ -498,7 +513,7 @@ The app keeps working without a connection to the Pi (no network, Tailscale down
   starts, after syncing and when the add sheet opens (at most once a minute). Offline the add sheet searches them on
   the phone with the server's folding (`server/foods/normalize.ts` is shared: "musli" finds "Müsli") and order (most
   used first), and says the generic foods and products need a connection. Suggestions are the last ones loaded for
-  that meal (else favourites and foods logged in the last 30 days). A barcode scan offline finds your foods' barcodes only.
+  that meal (else favourites and foods logged in the last 30 days); the search ranks by use only, not per meal. A barcode scan offline finds your foods' barcodes only.
 - **Updates after a deploy**: the browser checks `/sw.js` on every start (and the app every hour and whenever it comes
   back to the front). A new build has a new version, so a new worker installs in the background. If the app is open,
   "A new version of the app is ready — Reload" appears; otherwise the waiting version takes over on the next launch
@@ -549,6 +564,7 @@ to the topic (default `training`) in the ntfy app.
     your foods, `weight.ts` and `activities.ts`, as the app's own routes write them), `routes.ts`, `fixture-zip.ts` and
     `fixtures/` (a made-up export in ONT's format).
   - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`;
+    `suggest.ts` scores foods per meal, steady amounts and the usual foods;
     `createFood` makes a food with its portions and barcodes, also for recipes, copies and the import),
     `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV; `insertEntry`,
     `deleteEntry`, `setDayComplete`), `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo)

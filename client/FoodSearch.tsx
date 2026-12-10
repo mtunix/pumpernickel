@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Info, Layers, Search, Star } from 'lucide-react'
+import { ChevronDown, Info, Layers, Plus, Search, Star } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
-import { formatNumber } from './AmountStep.tsx'
-import type { Combo, FoodItem, FoodSearch as SearchResult, OtherSearch, Suggestions } from './diary-types.ts'
+import { amountText, formatNumber } from './AmountStep.tsx'
+import type { Combo, FoodItem, FoodSearch as SearchResult, MealKey, OtherSearch, SuggestedFood, Suggestions, UsualFood } from './diary-types.ts'
+import { UsualCard } from './UsualCard.tsx'
 
 /** Waits until typing pauses before searching. */
 export function useDebounced<T>(value: T, ms = 250) {
@@ -28,7 +30,9 @@ const liveErrors = {
  * The food search of the add sheet: groups Yours, Generic (BLS) and Products in Germany, a collapsed
  * "Other countries" list (live, only asked when opened) and, before anything is typed, the suggestions.
  * With onPickCombo, matching combos come right after Yours (and comboSuggestions before typing).
- * `toolbar` sits next to the search field (for a scan button).
+ * `toolbar` sits next to the search field (for a scan button). With forMeal (the add sheet), your foods are ranked
+ * for that meal; onQuickAdd puts a one-tap button on suggested foods with a steady amount, onLogUsual shows the
+ * meal's usual foods on top.
  */
 export function FoodSearch(props: {
   query: string
@@ -39,6 +43,9 @@ export function FoodSearch(props: {
   onPickCombo?: (combo: Combo) => void
   toolbar?: React.ReactNode
   autoFocus?: boolean
+  forMeal?: { meal: MealKey; name: string; date: string }
+  onQuickAdd?: (food: SuggestedFood) => void
+  onLogUsual?: (items: UsualFood[]) => unknown
 }) {
   const query = useDebounced(props.query)
   const [result, setResult] = useState<SearchResult & { query: string }>()
@@ -47,18 +54,19 @@ export function FoodSearch(props: {
   const [failed, setFailed] = useState(false)
   const [combos, setCombos] = useState<{ query: string; items: Combo[] }>()
   const withCombos = !!props.onPickCombo
+  const mealParams = props.forMeal ? `&meal=${props.forMeal.meal}&date=${props.forMeal.date}` : ''
 
   useEffect(() => {
     if (!searchable(query)) return
     let current = true // an older, slower answer must not replace a newer one
     api
-      .get<SearchResult>(`/api/foods/search?q=${encodeURIComponent(query)}`)
+      .get<SearchResult>(`/api/foods/search?q=${encodeURIComponent(query)}${mealParams}`)
       .then((found) => current && (setResult({ ...found, query }), setFailed(false)))
       .catch(() => current && setFailed(true))
     return () => {
       current = false
     }
-  }, [query])
+  }, [query, mealParams])
 
   useEffect(() => {
     if (!withCombos || !searchable(query)) return
@@ -108,7 +116,15 @@ export function FoodSearch(props: {
       </div>
 
       {!searchable(props.query) && props.suggestions && (
-        <SuggestionList suggestions={props.suggestions} onPick={props.onPick} combos={props.comboSuggestions ?? []} onPickCombo={props.onPickCombo} />
+        <SuggestionList
+          suggestions={props.suggestions}
+          onPick={props.onPick}
+          combos={props.comboSuggestions ?? []}
+          onPickCombo={props.onPickCombo}
+          mealName={props.forMeal?.name}
+          onQuickAdd={props.onQuickAdd}
+          onLogUsual={props.onLogUsual}
+        />
       )}
 
       {failed && searchable(props.query) && <Hint>The search didn't answer. Check the connection and try again.</Hint>}
@@ -150,17 +166,33 @@ export function FoodSearch(props: {
   )
 }
 
-function SuggestionList(props: { suggestions: Suggestions; onPick: (food: FoodItem) => void; combos: Combo[]; onPickCombo?: (combo: Combo) => void }) {
+function SuggestionList(props: {
+  suggestions: Suggestions
+  onPick: (food: FoodItem) => void
+  combos: Combo[]
+  onPickCombo?: (combo: Combo) => void
+  mealName?: string
+  onQuickAdd?: (food: SuggestedFood) => void
+  onLogUsual?: (items: UsualFood[]) => unknown
+}) {
   const { suggestions, onPick } = props
   const favouriteIds = new Set(suggestions.favourites.map((food) => food.id))
   const recent = suggestions.recent.filter((food) => !favouriteIds.has(food.id))
-  if (!suggestions.favourites.length && !recent.length && !props.combos.length)
+  // a suggested combo with just these foods already is the usual meal: no card that repeats it
+  const usualIds = (suggestions.usual ?? []).map((item) => item.food.foodId).sort().join()
+  const comboHasIt = props.combos.some((combo) => [...new Set(combo.items.map((item) => item.foodId))].sort().join() === usualIds)
+  const usual = props.onLogUsual && props.mealName && !comboHasIt ? (suggestions.usual ?? []) : []
+  if (!suggestions.favourites.length && !recent.length && !props.combos.length && !usual.length)
     return <p className="text-sm text-muted-foreground">Type at least 2 letters. Foods you log show up here next time.</p>
   return (
     <>
+      {usual.length > 0 && (
+        // a new card (and ticks) when the usual foods change
+        <UsualCard key={usual.map((item) => item.food.foodId).join()} mealName={props.mealName!} items={usual} onLog={props.onLogUsual!} />
+      )}
       <Group title="Favourites" foods={suggestions.favourites} onPick={onPick} />
       {props.onPickCombo && <ComboGroup combos={props.combos} onPick={props.onPickCombo} />}
-      <Group title="Recent" foods={recent} onPick={onPick} />
+      <Group title="Suggested" foods={recent} onPick={onPick} onQuickAdd={props.onQuickAdd} />
     </>
   )
 }
@@ -199,25 +231,36 @@ function ComboGroup(props: { combos: Combo[]; onPick: (combo: Combo) => void }) 
   )
 }
 
-function Group(props: { title: string; foods: FoodItem[]; onPick: (food: FoodItem) => void }) {
+function Group(props: { title: string; foods: FoodItem[]; onPick: (food: FoodItem) => void; onQuickAdd?: (food: SuggestedFood) => void }) {
   if (!props.foods.length) return null
   return (
     <section aria-label={props.title} className="flex flex-col gap-1.5">
       <h3 className="text-xs font-medium text-muted-foreground uppercase">{props.title}</h3>
-      <FoodList foods={props.foods} onPick={props.onPick} />
+      <FoodList foods={props.foods} onPick={props.onPick} onQuickAdd={props.onQuickAdd} />
     </section>
   )
 }
 
-function FoodList(props: { foods: FoodItem[]; onPick: (food: FoodItem) => void; label?: string; showCountries?: boolean }) {
+/** A suggested food logged with one tap: the same amount the last 3 times in the meal. */
+const steadyAmount = (food: FoodItem) => ('steady' in food && food.steady === true ? (food as SuggestedFood).last : null)
+
+function FoodList(props: {
+  foods: FoodItem[]
+  onPick: (food: FoodItem) => void
+  onQuickAdd?: (food: SuggestedFood) => void
+  label?: string
+  showCountries?: boolean
+}) {
   if (!props.foods.length) return null
   return (
     <ul aria-label={props.label} className="flex flex-col overflow-hidden rounded-lg border bg-background">
-      {props.foods.map((food) => (
-        <li key={food.id} className="border-b last:border-b-0">
+      {props.foods.map((food) => {
+        const steady = props.onQuickAdd ? steadyAmount(food) : null
+        return (
+        <li key={food.id} className="flex items-center border-b last:border-b-0">
           <button
             type="button"
-            className="flex min-h-12 w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+            className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
             onClick={() => props.onPick(food)}
           >
             <span className="flex min-w-0 flex-1 flex-col">
@@ -237,8 +280,21 @@ function FoodList(props: { foods: FoodItem[]; onPick: (food: FoodItem) => void; 
               </span>
             </span>
           </button>
+          {steady && (
+            <Button
+              variant="secondary"
+              size="sm"
+              className="mr-2 shrink-0 tabular-nums"
+              aria-label={`Add ${amountText({ ...steady, unit: food.unit })} ${food.name}`}
+              onClick={() => props.onQuickAdd!(food as SuggestedFood)}
+            >
+              <Plus aria-hidden />
+              {formatNumber(steady.amount)} {food.unit}
+            </Button>
+          )}
         </li>
-      ))}
+        )
+      })}
     </ul>
   )
 }

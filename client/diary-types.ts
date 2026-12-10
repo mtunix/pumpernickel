@@ -53,7 +53,11 @@ export const isYourFood = (food: FoodItem): food is YourFood => food.id.startsWi
 // offline: answered on the phone from your saved foods (client/offline/local-data.ts); generic and germany are empty
 export type FoodSearch = { yours: YourFood[]; generic: FoodItem[]; germany: FoodItem[]; databaseMissing: boolean; offline?: boolean }
 export type OtherSearch = { items: FoodItem[]; error: null | 'rateLimited' | 'timeout' | 'unavailable' }
-export type Suggestions = { favourites: YourFood[]; recent: YourFood[] }
+/** A suggested food (server/diary/foods.ts): last is how it was logged in that meal; steady = the same amount the last 3 times there. */
+export type SuggestedFood = YourFood & { steady?: boolean } // answers saved offline before steady existed have none
+/** One of the meal's usual foods with its usual amount. */
+export type UsualFood = { food: YourFood; amount: AmountChoice }
+export type Suggestions = { favourites: YourFood[]; recent: SuggestedFood[]; usual?: UsualFood[] } // usual: as steady
 
 /** The body of POST/PUT /api/your-foods. */
 export type FoodInput = {

@@ -12,7 +12,8 @@ import { openFoodsStore, type FoodsStore } from './store.ts'
  * reference food is then left out of the generic/germany groups so it isn't listed twice.
  */
 export type YourFoods = {
-  search(query: string, limit: number): FoodItem[]
+  // context: the add sheet's meal and date (?meal=&date=), to rank your foods for that meal
+  search(query: string, limit: number, context?: { meal: string; date: string }): FoodItem[]
   byBarcode?(code: string): FoodItem | null
 }
 
@@ -34,6 +35,7 @@ export function registerFoodRoutes(app: Express, options: FoodOptions = {}) {
   const off = options.off ?? createOffClient({ fetch: options.fetch })
 
   // { yours, generic (BLS), germany (OFF products sold in Germany), databaseMissing }, each group best first.
+  // With ?meal=&date= (the add sheet), yours are ranked for that meal.
   app.get('/api/foods/search', (req, res) => {
     const query = String(req.query.q ?? '')
     const limit = limitParam(req.query.limit, 20)
@@ -43,7 +45,8 @@ export function registerFoodRoutes(app: Express, options: FoodOptions = {}) {
       res.json({ yours: [], generic: [], germany: [], databaseMissing: !db })
       return
     }
-    const yours = options.yours?.search(query, limit) ?? []
+    const context = req.query.meal && req.query.date ? { meal: String(req.query.meal), date: String(req.query.date) } : undefined
+    const yours = options.yours?.search(query, limit, context) ?? []
     const copied = new Set(yours.map((item) => item.refId))
     const search = (source: 'bls' | 'off') =>
       db ? searchFoods(db, words, source, limit + copied.size).filter((item) => !copied.has(item.id)).slice(0, limit) : []

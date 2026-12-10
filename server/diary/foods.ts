@@ -2,12 +2,14 @@
 // /api/your-foods (list, create, change, archive, delete) and the "yours" hook of the food search.
 import type { Express, Response } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import { isDate } from '../dates.ts'
 import { barcodeKey } from '../foods/database.ts'
 import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../foods/item.ts'
 import type { YourFoods } from '../foods/routes.ts'
 import { inTransaction } from '../transaction.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
 import { findFoods, InputError } from './rules.ts'
+import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Logged } from './suggest.ts'
 
 export const foodSchema = `
   -- Your foods: own ones (from a label), copies of reference foods (made the first time one is logged; editing
@@ -138,18 +140,32 @@ export function foodById(db: DatabaseSync, id: number) {
 const usesOf = (rows: FoodRow[]) =>
   rows.map((row) => ({ row, name: String(row.name), brand: (row.brand as string | null) ?? null, uses: Number(row.uses), lastUsed: (row.last_used as string | null) ?? null }))
 
-/** Your foods matching query (all when it is empty), ranked by use. Archived ones only with archived. */
-export function searchYourFoods(db: DatabaseSync, query: string, options: { limit?: number; archived?: boolean } = {}) {
+/** For a meal on a date: the search ranks your foods as the suggestions do, and takes the amount last logged in that meal. */
+export type MealContext = { meal: string; date: string }
+
+/**
+ * Your foods matching query (all when it is empty), ranked by use; with forMeal by how likely they are in that meal
+ * (suggest.ts mealScores; foods not logged lately keep the order by use, after the others). Archived ones only with archived.
+ */
+export function searchYourFoods(db: DatabaseSync, query: string, options: { limit?: number; archived?: boolean; forMeal?: MealContext } = {}) {
   const rows = db.prepare(`${foodQuery} WHERE f.archived = ?`).all(options.archived ? 1 : 0)
-  return findFoods(usesOf(rows), query)
+  const found = findFoods(usesOf(rows), query)
+  if (!options.forMeal) return found.slice(0, options.limit ?? rows.length).map(({ row }) => toItem(db, row))
+  const { meal, date } = options.forMeal
+  const entries = loggedBefore(db, date)
+  const scores = mealScores(entries, meal, date)
+  const amounts = mealAmounts(entries, meal, date)
+  const score = (row: FoodRow) => scores.get(Number(row.id)) ?? 0
+  return found
+    .sort((a, b) => score(b.row) - score(a.row)) // stable: equal scores keep the order by use
     .slice(0, options.limit ?? rows.length)
-    .map(({ row }) => toItem(db, row))
+    .map(({ row }) => inMeal(toItem(db, row), amounts))
 }
 
 /** The hook for the food search (server/foods/routes.ts): your foods first, by use; barcodes of your foods first. */
 export function yourFoodsHook(db: DatabaseSync): YourFoods {
   return {
-    search: (query, limit) => searchYourFoods(db, query, { limit }),
+    search: (query, limit, context) => searchYourFoods(db, query, { limit, forMeal: context && isDate(context.date) ? context : undefined }),
     byBarcode(code) {
       const row = db
         .prepare(`${foodQuery} JOIN food_barcodes b ON b.food_id = f.id WHERE ltrim(b.barcode, '0') = ? AND f.archived = 0`)
@@ -159,21 +175,49 @@ export function yourFoodsHook(db: DatabaseSync): YourFoods {
   }
 }
 
-/** Foods logged in meal in the 30 days before date, most often first; then other recently logged foods. Favourites apart. */
-export function suggestions(db: DatabaseSync, meal: string, date: string, limit = 10) {
-  const recent = db
+/** A suggested food: last is how it was logged in the meal (else anywhere); steady = the same amount the last 3 times there. */
+export type SuggestedFood = YourFood & { steady: boolean }
+
+/** The diary entries of the window before date (suggest.ts); a food that is archived counts like a quick add. */
+function loggedBefore(db: DatabaseSync, date: string): Logged[] {
+  return db
     .prepare(
-      `SELECT e.food_id AS id, sum(e.meal = ?) AS in_meal, max(e.date) AS last
-       FROM diary_entries e JOIN foods f ON f.id = e.food_id
-       WHERE f.archived = 0 AND e.date BETWEEN date(?, '-30 days') AND ?
-       GROUP BY e.food_id
-       ORDER BY in_meal DESC, last DESC, max(e.id) DESC
-       LIMIT ?`,
+      `SELECT e.id, e.date, e.meal, CASE WHEN f.archived = 0 THEN e.food_id END AS food_id, e.amount, e.portion_name, e.portion_count
+       FROM diary_entries e LEFT JOIN foods f ON f.id = e.food_id
+       WHERE e.date BETWEEN date(?1, '-${windowDays} days') AND ?1
+       ORDER BY e.date, e.id`,
     )
-    .all(meal, date, date, limit)
-    .map((row) => foodById(db, Number(row.id))!)
+    .all(date)
+    .map((row) => ({
+      id: Number(row.id),
+      date: String(row.date),
+      meal: String(row.meal),
+      foodId: row.food_id === null ? null : Number(row.food_id),
+      amount: row.amount === null ? null : Number(row.amount),
+      portionName: (row.portion_name as string | null) ?? null,
+      portionCount: row.portion_count === null ? null : Number(row.portion_count),
+    }))
+}
+
+function inMeal(food: YourFood, amounts: ReturnType<typeof mealAmounts>): SuggestedFood {
+  const there = amounts.get(food.foodId)
+  return { ...food, last: there?.last ?? food.last, steady: there?.steady ?? false }
+}
+
+/**
+ * Before anything is typed, for a meal on a date: favourites; the foods most likely next (suggest.ts mealScores, the
+ * ones already in the meal that day left out), each with the amount last logged in that meal; and the meal's usual
+ * foods with their usual amounts.
+ */
+export function suggestions(db: DatabaseSync, meal: string, date: string, limit = 10) {
+  const entries = loggedBefore(db, date)
+  const amounts = mealAmounts(entries, meal, date)
+  const recent = ranked(mealScores(entries, meal, date), entries)
+    .slice(0, limit)
+    .map((id) => inMeal(foodById(db, id)!, amounts))
+  const usual = usualFoods(entries, meal, date).map(({ foodId, amount }) => ({ food: foodById(db, foodId)!, amount }))
   const favourites = findFoods(usesOf(db.prepare(`${foodQuery} WHERE f.favourite = 1 AND f.archived = 0`).all()), '').map(({ row }) => toItem(db, row))
-  return { favourites, recent }
+  return { favourites, recent, usual }
 }
 
 /** The food body of POST/PUT /api/your-foods, checked. */
