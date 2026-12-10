@@ -45,11 +45,11 @@ describe('exercises', () => {
     await request(app)
       .post('/api/exercises')
       .send({ name: 'Push-ups', groupIds: [1, 2] })
-      .expect(201, { id: 1, name: 'Push-ups', groupIds: [1, 2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null })
+      .expect(201, { id: 1, name: 'Push-ups', groupIds: [1, 2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false })
 
     await request(app)
       .get('/api/exercises')
-      .expect(200, [{ id: 1, name: 'Push-ups', groupIds: [1, 2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null }])
+      .expect(200, [{ id: 1, name: 'Push-ups', groupIds: [1, 2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }])
   })
 
   test('can be measured in seconds instead of reps', async () => {
@@ -89,11 +89,11 @@ describe('exercises', () => {
     await request(app)
       .put('/api/exercises/1')
       .send({ name: 'Push-ups', groupIds: [2], measure: 'reps', archived: false })
-      .expect(200, { id: 1, name: 'Push-ups', groupIds: [2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null })
+      .expect(200, { id: 1, name: 'Push-ups', groupIds: [2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false })
 
     await request(app)
       .get('/api/exercises')
-      .expect(200, [{ id: 1, name: 'Push-ups', groupIds: [2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null }])
+      .expect(200, [{ id: 1, name: 'Push-ups', groupIds: [2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }])
   })
 })
 
@@ -293,8 +293,8 @@ describe('set details', () => {
 
     const day = await request(app).get('/api/days/2026-11-06')
     expect(day.body.entries[0].details).toEqual([
-      { setNumber: 1, reps: 6, weightKg: 20, easierReps: null },
-      { setNumber: 3, reps: 4, weightKg: null, easierReps: null },
+      { setNumber: 1, reps: 6, weightKg: 20, easierReps: null, timedReps: null },
+      { setNumber: 3, reps: 4, weightKg: null, easierReps: null, timedReps: null },
     ])
   })
 
@@ -316,7 +316,7 @@ describe('set details', () => {
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/2').send({ reps: 4.5, weightKg: 20 }).expect(400)
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/2').send({ reps: 4, weightKg: '20' }).expect(400)
 
-    expect((await request(app).get('/api/days/2026-11-06')).body.entries[0].details).toEqual([{ setNumber: 2, reps: 5, weightKg: 22.5, easierReps: null }])
+    expect((await request(app).get('/api/days/2026-11-06')).body.entries[0].details).toEqual([{ setNumber: 2, reps: 5, weightKg: 22.5, easierReps: null, timedReps: null }])
   })
 
   test('each entry carries the last earlier session with details, to repeat or beat', async () => {
@@ -328,7 +328,7 @@ describe('set details', () => {
     const later = await request(app).get('/api/days/2026-11-13')
     expect(later.body.entries[0].previous).toEqual({
       date: '2026-11-06',
-      details: [{ setNumber: 1, reps: 6, weightKg: 20, easierReps: null }],
+      details: [{ setNumber: 1, reps: 6, weightKg: 20, easierReps: null, timedReps: null }],
       rpe: null,
       bodyKg: null,
       setting: null,
@@ -339,17 +339,54 @@ describe('set details', () => {
   test('what to ask for per set is set per exercise, and stays when left out', async () => {
     const app = await appWithLoggedPullUps()
     const exercise = { name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: false }
-    const saved = { id: 1, ...exercise, track: 'weighted', easier: null, bodyweight: false, ownEffort: false, timer: null, setting: null }
+    const saved = { id: 1, ...exercise, track: 'weighted', easier: null, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }
     await request(app).put('/api/exercises/1').send({ ...exercise, track: 'weighted' }).expect(200, saved)
     await request(app).put('/api/exercises/1').send(exercise).expect(200, saved)
     await request(app).put('/api/exercises/1').send({ ...exercise, track: 'kg' }).expect(400)
     expect((await request(app).get('/api/exercises')).body[0].track).toBe('weighted')
   })
 
+  test('a held exercise can count reps in the time (side plank hip dips): each set notes both, records count reps first', async () => {
+    const app = newApp()
+    const plank = { name: 'Side plank hip dips', groupIds: [], measure: 'seconds', track: 'amount', archived: false }
+    await request(app).post('/api/exercises').send({ name: plank.name, groupIds: [] })
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...plank, countsReps: true })
+      .expect(200, { id: 1, ...plank, easier: null, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: true })
+    await request(app).put('/api/exercises/1').send(plank).expect(200) // left out: stays
+    expect((await request(app).get('/api/exercises')).body[0].countsReps).toBe(true)
+    await request(app).put('/api/exercises/1').send({ ...plank, countsReps: 'yes' }).expect(400)
+
+    await request(app).put('/api/days/2026-12-03/exercises/1').send({ setsDone: 2 })
+    await request(app).put('/api/days/2026-12-03/exercises/1/sets/1').send({ reps: 45, timedReps: 10 }).expect(204)
+    await request(app).put('/api/days/2026-12-03/exercises/1/sets/2').send({ reps: 60, timedReps: 9 }).expect(204)
+    await request(app).put('/api/days/2026-12-03/exercises/1/sets/2').send({ reps: 60, timedReps: 9.5 }).expect(400)
+    expect((await request(app).get('/api/days/2026-12-03')).body.entries[0].details).toEqual([
+      { setNumber: 1, reps: 45, weightKg: null, easierReps: null, timedReps: 10 },
+      { setNumber: 2, reps: 60, weightKg: null, easierReps: null, timedReps: 9 },
+    ])
+    const csv = (await request(app).get('/api/export.csv')).text.split('\n')
+    expect(csv[1]).toBe('2026-12-03,Side plank hip dips,,1,45,,,,,,10')
+
+    // More reps in the time beat a longer hold; the record is that set, to beat on the next day.
+    await request(app).put('/api/days/2026-12-10/exercises/1').send({ setsDone: 1 })
+    await request(app).put('/api/days/2026-12-10/exercises/1/sets/1').send({ reps: 40, timedReps: 11 }).expect(204)
+    const day = (await request(app).get('/api/days/2026-12-10')).body.entries[0]
+    expect(day.best).toMatchObject({ date: '2026-12-03', reps: 45, timedReps: 10 })
+    expect(day.previous.details[0]).toMatchObject({ reps: 45, timedReps: 10 })
+    const steps = (await request(app).get('/api/records')).body[0].steps
+    expect(steps.map((s: { reps: number; timedReps: number }) => [s.reps, s.timedReps])).toEqual([[45, 10], [40, 11]])
+
+    // A copy counts them too.
+    const { body: copy } = await request(app).post('/api/exercises/1/copy').send({ name: 'Side plank hip raises' }).expect(201)
+    expect(copy.countsReps).toBe(true)
+  })
+
   test('an easier variation per exercise; each set notes its reps too, in the CSV as well', async () => {
     const app = await appWithLoggedPullUps()
     const exercise = { name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: false }
-    const flags = { bodyweight: false, ownEffort: false, timer: null, setting: null }
+    const flags = { bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }
     await request(app)
       .put('/api/exercises/1')
       .send({ ...exercise, track: 'amount', easier: ' Band pull-ups ' })
@@ -361,14 +398,14 @@ describe('set details', () => {
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/2').send({ reps: null, easierReps: 6 }).expect(204)
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/3').send({ reps: 3, easierReps: 1.5 }).expect(400)
     expect((await request(app).get('/api/days/2026-11-06')).body.entries[0].details).toEqual([
-      { setNumber: 1, reps: 4, weightKg: null, easierReps: 4 },
-      { setNumber: 2, reps: null, weightKg: null, easierReps: 6 },
+      { setNumber: 1, reps: 4, weightKg: null, easierReps: 4, timedReps: null },
+      { setNumber: 2, reps: null, weightKg: null, easierReps: 6, timedReps: null },
     ])
     const csv = (await request(app).get('/api/export.csv')).text.split('\n')
     expect(csv.slice(1, 4)).toEqual([
-      '2026-11-06,Weighted pull-ups,,1,4,,Band pull-ups,4,,',
-      '2026-11-06,Weighted pull-ups,,2,,,Band pull-ups,6,,',
-      '2026-11-06,Weighted pull-ups,,3,,,,,,',
+      '2026-11-06,Weighted pull-ups,,1,4,,Band pull-ups,4,,,',
+      '2026-11-06,Weighted pull-ups,,2,,,Band pull-ups,6,,,',
+      '2026-11-06,Weighted pull-ups,,3,,,,,,,',
     ])
 
     await request(app).put('/api/exercises/1').send({ ...exercise, easier: '  ' }).expect(200, { id: 1, ...exercise, track: 'amount', easier: null, ...flags })
@@ -411,7 +448,7 @@ describe('history', () => {
       .get('/api/exercises/1/sessions')
       .expect(200, [
         { date: '2026-11-06', setsDone: 6, details: [], rpe: null, bodyKg: null, setting: null },
-        { date: '2026-10-30', setsDone: 5, details: [{ setNumber: 1, reps: null, weightKg: 18, easierReps: null }], rpe: null, bodyKg: null, setting: null },
+        { date: '2026-10-30', setsDone: 5, details: [{ setNumber: 1, reps: null, weightKg: 18, easierReps: null, timedReps: null }], rpe: null, bodyKg: null, setting: null },
       ])
   })
 })
@@ -529,7 +566,7 @@ describe('export', () => {
     const db = openDatabase(':memory:')
     const all = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'idempotency_keys'").all().map((row) => row.name)
     expect(Object.keys(data).sort()).toEqual(all.sort())
-    expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20, easier_reps: null }])
+    expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20, easier_reps: null, timed_reps: null }])
   })
 
   test('downloads the logged sets as CSV, one row per set', async () => {
@@ -539,9 +576,9 @@ describe('export', () => {
     expect(response.headers['content-type']).toMatch(/text\/csv/)
     expect(response.text).toBe(
       [
-        'date,exercise,muscle groups,set,reps or seconds,kg,easier variation,its reps,setting,its value',
-        '2026-11-06,Weighted pull-ups,Back & lats; Biceps,1,6,20,,,,',
-        '2026-11-06,Weighted pull-ups,Back & lats; Biceps,2,,,,,,',
+        'date,exercise,muscle groups,set,reps or seconds,kg,easier variation,its reps,setting,its value,reps in the time',
+        '2026-11-06,Weighted pull-ups,Back & lats; Biceps,1,6,20,,,,,',
+        '2026-11-06,Weighted pull-ups,Back & lats; Biceps,2,,,,,,,',
         '',
       ].join('\n'),
     )
@@ -616,7 +653,7 @@ describe('database', () => {
     const app = createApp(openDatabase(path))
 
     // Dips push the body plus kg: marked once, when the column is added.
-    await request(app).get('/api/exercises').expect(200, [{ id: 1, name: 'Dips', groupIds: [], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: true, ownEffort: false, timer: null, setting: null }])
+    await request(app).get('/api/exercises').expect(200, [{ id: 1, name: 'Dips', groupIds: [], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: true, ownEffort: false, timer: null, setting: null, countsReps: false }])
     rmSync(path)
   })
 

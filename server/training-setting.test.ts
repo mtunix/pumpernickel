@@ -52,8 +52,8 @@ describe('the setting of an exercise', () => {
     const sessions = (await request(app).get('/api/exercises/1/sessions')).body
     expect(sessions.map((s: { setting: number }) => s.setting)).toEqual([55, 60])
     const csv = (await request(app).get('/api/export.csv')).text.split('\n')
-    expect(csv[1]).toBe('2026-11-24,Pike push-ups,,1,13,,,,Feet to hands (cm),60')
-    expect(csv[3]).toBe('2026-12-08,Pike push-ups,,1,15,,,,Feet to hands (cm),55')
+    expect(csv[1]).toBe('2026-11-24,Pike push-ups,,1,13,,,,Feet to hands (cm),60,')
+    expect(csv[3]).toBe('2026-12-08,Pike push-ups,,1,15,,,,Feet to hands (cm),55,')
 
     await setValue(app, '2026-12-08', null).expect(204)
     expect((await day('2026-12-08')).setting).toEqual({ value: 60, since: '2026-11-24' })
@@ -77,7 +77,7 @@ describe('the setting of an exercise', () => {
       ['2026-12-08', 11, 55],
     ])
     const tuesday = (await request(app).get('/api/days/2026-12-08')).body.entries[0]
-    expect(tuesday.best).toEqual({ date: '2026-11-24', reps: 13, weightKg: null, easierReps: null, setting: 60, bodyKg: null })
+    expect(tuesday.best).toEqual({ date: '2026-11-24', reps: 13, weightKg: null, easierReps: null, timedReps: null, setting: 60, bodyKg: null })
 
     // Which way is harder belongs to the exercise: "more" turns the order around.
     await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, harder: 'more' } })

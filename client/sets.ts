@@ -51,18 +51,31 @@ export function parseKg(text: string) {
 const repsText = (detail: Pick<SetDetail, 'reps' | 'easierReps'>) =>
   detail.easierReps === null ? String(detail.reps ?? '–') : `${detail.reps ?? '–'} + ${detail.easierReps}`
 
+/** A held set with the reps done in its time: "12 in 45 s"; "45 s" without reps, "12 reps" without seconds. */
+function timedText(detail: Pick<SetDetail, 'reps' | 'easierReps' | 'timedReps'>) {
+  const time = detail.reps === null && detail.easierReps === null ? null : `${repsText(detail)} s`
+  if (detail.timedReps == null) return time ?? '–' // missing in days cached before reps in the time
+  return time ? `${detail.timedReps} in ${time}` : `${detail.timedReps} reps`
+}
+
 /**
  * The noted sets in short: "12, 12, 10 × 25 kg", "8 × 20, 6 × 22.5 kg", "12, 10 reps", "30, 25 s", "4 + 4, 4 + 3 reps"
- * (then the easier variation). Sets with nothing noted are left out; "–" stands for reps not noted.
+ * (then the easier variation), "12 in 45 s, 10 in 40 s" (reps within held sets). Sets with nothing noted are left
+ * out; "–" stands for reps not noted.
  */
 export function detailsLabel(details: SetDetail[], measure: Exercise['measure']) {
-  const noted = details.filter((detail) => detail.reps !== null || detail.weightKg !== null || detail.easierReps !== null)
+  const noted = details.filter(
+    (detail) => detail.reps !== null || detail.weightKg !== null || detail.easierReps !== null || detail.timedReps != null,
+  )
   if (!noted.length) return ''
   const seconds = measure === 'seconds'
-  const amount = (detail: SetDetail) => (detail.reps === null && detail.easierReps === null ? '–' : seconds ? `${repsText(detail)} s` : repsText(detail))
+  const timed = noted.some((detail) => detail.timedReps != null)
+  const amount = (detail: SetDetail) =>
+    timed ? timedText(detail) : detail.reps === null && detail.easierReps === null ? '–' : seconds ? `${repsText(detail)} s` : repsText(detail)
   const weights = new Set(noted.map((detail) => detail.weightKg))
   if (weights.size === 1) {
     const [kg] = weights
+    if (kg === null && timed) return noted.map(amount).join(', ')
     if (kg === null) return `${noted.map(repsText).join(', ')} ${seconds ? 's' : 'reps'}`
     return `${noted.map(amount).join(', ')} × ${kgText(kg)} kg`
   }
@@ -74,21 +87,31 @@ export function detailsLabel(details: SetDetail[], measure: Exercise['measure'])
  * else the planned reps when they are a single number.
  */
 export function suggestedSet(entry: Pick<DayEntry, 'setsDone' | 'details' | 'previous' | 'reps'>) {
-  const values = ({ reps, weightKg, easierReps }: SetDetail) => ({ reps, weightKg, easierReps })
+  const values = ({ reps, weightKg, easierReps, timedReps }: SetDetail) => ({ reps, weightKg, easierReps, timedReps })
   const before = entry.details.find((detail) => detail.setNumber === entry.setsDone)
   if (before) return values(before)
   const last = entry.previous?.details ?? []
   const same = last.find((detail) => detail.setNumber === entry.setsDone + 1) ?? last.at(-1)
   if (same) return values(same)
   const planned = entry.reps.match(/^\s*(\d+)\s*$/)?.[1]
-  return { reps: planned ? Number(planned) : null, weightKg: null, easierReps: null }
+  return { reps: planned ? Number(planned) : null, weightKg: null, easierReps: null, timedReps: null }
 }
 
-type SetShown = { reps: number | null; weightKg: number | null; easierReps?: number | null } // milestones have no easier reps
+// milestones have no easier reps or reps in the time
+type SetShown = { reps: number | null; weightKg: number | null; easierReps?: number | null; timedReps?: number | null }
 
-/** One set in short: "1 × 45 kg", "10 s × 15 kg", "45 kg" (reps not noted), "15 reps", "30 s", "4 + 4 reps". */
+/**
+ * One set in short: "1 × 45 kg", "10 s × 15 kg", "45 kg" (reps not noted), "15 reps", "30 s", "4 + 4 reps",
+ * "12 reps in 45 s".
+ */
 export function setLabel(set: SetShown, measure: Exercise['measure']) {
   const easierReps = set.easierReps ?? null
+  const timedReps = set.timedReps ?? null
+  if (timedReps !== null) {
+    const time = set.reps === null && easierReps === null ? '' : ` in ${repsText({ reps: set.reps, easierReps })} s`
+    const amount = `${timedReps} ${timedReps === 1 ? 'rep' : 'reps'}${time}`
+    return set.weightKg === null ? amount : `${amount} × ${kgText(set.weightKg)} kg`
+  }
   const noReps = set.reps === null && easierReps === null
   const reps = repsText({ reps: set.reps, easierReps })
   const amount = noReps ? '' : measure === 'seconds' ? `${reps} s` : reps
@@ -97,8 +120,8 @@ export function setLabel(set: SetShown, measure: Exercise['measure']) {
 }
 
 /**
- * What a record gained on the one before: "60 → 55 cm" (a harder setting), "+9 kg", "+3 reps", "+5 s" (more reps at the
- * same kg), "+1 easier rep" (same reps, more of the easier variation).
+ * What a record gained on the one before: "60 → 55 cm" (a harder setting), "+9 kg", "+2 reps" (more reps within a held
+ * set), "+3 reps", "+5 s" (more reps at the same kg), "+1 easier rep" (same reps, more of the easier variation).
  */
 export function recordGain(
   record: SetShown & { setting?: number | null },
@@ -111,6 +134,8 @@ export function recordGain(
     return then === null ? settingText(now, setting) : `${kgText(then)} → ${settingText(now, setting)}`
   const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
   if (kg) return `${kg > 0 ? '+' : '−'}${kgText(Math.abs(kg))} kg`
+  const timed = (record.timedReps ?? 0) - (before.timedReps ?? 0)
+  if (timed) return `+${timed} ${timed === 1 ? 'rep' : 'reps'}`
   const unit = (n: number) => (measure === 'seconds' ? 's' : n === 1 ? 'rep' : 'reps')
   const reps = (record.reps ?? 0) - (before.reps ?? 0)
   if (reps) return `+${reps} ${unit(reps)}`

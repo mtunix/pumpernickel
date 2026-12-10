@@ -33,12 +33,13 @@ const milestoneColumns = 'id, date, exercise_id AS exerciseId, reps, weight_kg A
 function recordSets(db: DatabaseSync, exerciseId: number, before = '9999-12-31') {
   return db
     .prepare(
-      `SELECT date, reps, weight_kg AS weightKg, easier_reps AS easierReps, NULL AS milestoneId,
+      `SELECT date, reps, weight_kg AS weightKg, easier_reps AS easierReps, timed_reps AS timedReps, NULL AS milestoneId,
               ${settingAt('d.exercise_id', 'd.date')} AS setting
        FROM set_details d
-       WHERE exercise_id = ? AND date < ? AND (reps IS NOT NULL OR weight_kg IS NOT NULL OR easier_reps IS NOT NULL)
+       WHERE exercise_id = ? AND date < ?
+         AND (reps IS NOT NULL OR weight_kg IS NOT NULL OR easier_reps IS NOT NULL OR timed_reps IS NOT NULL)
        UNION ALL
-       SELECT date, reps, weight_kg AS weightKg, NULL AS easierReps, id AS milestoneId,
+       SELECT date, reps, weight_kg AS weightKg, NULL AS easierReps, NULL AS timedReps, id AS milestoneId,
               ${settingAt('m.exercise_id', 'm.date')} AS setting
        FROM milestones m
        WHERE exercise_id = ? AND date < ? AND (reps IS NOT NULL OR weight_kg IS NOT NULL)
@@ -50,7 +51,16 @@ function recordSets(db: DatabaseSync, exerciseId: number, before = '9999-12-31')
 /** The personal record of an exercise before date (logged sets and milestones), to beat on that date. */
 export function recordBefore(db: DatabaseSync, exerciseId: number, date: string) {
   const best = bestOf(recordSets(db, exerciseId, date), settingOf(db, exerciseId)?.harder ?? null)
-  return best && { date: best.date, reps: best.reps, weightKg: best.weightKg, easierReps: best.easierReps, setting: best.setting }
+  return (
+    best && {
+      date: best.date,
+      reps: best.reps,
+      weightKg: best.weightKg,
+      easierReps: best.easierReps,
+      timedReps: best.timedReps,
+      setting: best.setting,
+    }
+  )
 }
 
 /** Each day's best that beat everything before it, oldest first: how the record of an exercise went up. */
@@ -124,7 +134,8 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
     const exercises = db
       .prepare(
         `SELECT id, name FROM exercises WHERE id IN (
-           SELECT exercise_id FROM set_details WHERE reps IS NOT NULL OR weight_kg IS NOT NULL OR easier_reps IS NOT NULL
+           SELECT exercise_id FROM set_details
+           WHERE reps IS NOT NULL OR weight_kg IS NOT NULL OR easier_reps IS NOT NULL OR timed_reps IS NOT NULL
            UNION SELECT exercise_id FROM milestones WHERE reps IS NOT NULL OR weight_kg IS NOT NULL)`,
       )
       .all() as { id: number; name: string }[]

@@ -268,7 +268,8 @@ export function settingMarks(oldestFirst: Session[], setting: Exercise['setting'
 }
 
 /**
- * Charts the most telling measure that was logged: weight if any, else reps (or seconds), else sets. Exercises whose
+ * Charts the most telling measure that was logged: weight if any, else reps within held sets (hip dips), else reps (or
+ * seconds), else sets. Exercises whose
  * kg are added to body weight can show the heaviest set as % of body weight instead. Changes of the setting are marked.
  */
 function SessionChart({
@@ -313,10 +314,13 @@ function SessionChart({
     )
   const heaviest = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.weightKg)) }))
   const mostReps = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.reps)) }))
+  const mostTimedReps = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.timedReps ?? null)) }))
   const logged = (points: { date: string; value: number | null }[]) =>
     points.filter((point): point is { date: string; value: number } => point.value !== null)
 
   if (logged(heaviest).length) return <LineChart label="Heaviest set per session (kg)" unit="kg" points={logged(heaviest)} {...marks} />
+  if (logged(mostTimedReps).length)
+    return <LineChart label="Most reps within a held set" unit="reps" points={logged(mostTimedReps)} {...marks} />
   if (logged(mostReps).length && measure === 'seconds')
     return <LineChart label="Longest hold (s)" unit="s" points={logged(mostReps)} {...marks} />
   if (logged(mostReps).length) return <LineChart label="Most reps in a set" unit="reps" points={logged(mostReps)} {...marks} />

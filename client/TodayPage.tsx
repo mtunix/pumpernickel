@@ -83,7 +83,7 @@ export function TodayPage({ today }: { today: string }) {
       return values ? withDetail(changed, { setNumber: setsDone, ...values }) : changed
     })
     send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone }), week.reload)
-    if (values && (values.reps !== null || values.weightKg !== null || values.easierReps !== null))
+    if (values && (values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps !== null))
       send(() => api.put(`/api/days/${date}/exercises/${exerciseId}/sets/${setsDone}`, values))
   }
 
@@ -104,7 +104,7 @@ export function TodayPage({ today }: { today: string }) {
     changeEntry(exerciseId, (entry) => withDetail(entry, detail))
     const key = `${exerciseId}/${detail.setNumber}`
     const url = `/api/days/${date}/exercises/${exerciseId}/sets/${detail.setNumber}`
-    const values = { reps: detail.reps, weightKg: detail.weightKg, easierReps: detail.easierReps }
+    const values = { reps: detail.reps, weightKg: detail.weightKg, easierReps: detail.easierReps, timedReps: detail.timedReps }
     clearTimeout(pendingDetails.current.get(key)?.timer)
     const run = () => {
       pendingDetails.current.delete(key)
@@ -340,11 +340,13 @@ function EntryCard({
   const done = isDone(entry)
   const tracked = track !== 'sets'
   const weighted = track !== 'amount' // Details of untracked exercises offer both
+  const countsReps = measure === 'seconds' && !!exercise?.countsReps // reps within each held set too (hip dips)
   const suggestion = suggestedSet(entry)
   const next = typedNext ?? {
     reps: fieldText(suggestion.reps),
     kg: fieldText(suggestion.weightKg),
     easier: fieldText(suggestion.easierReps),
+    timed: fieldText(suggestion.timedReps ?? null),
   }
   const hasDetails = tracked || entry.setsDone > 0 // tracked: the next set even before the first
   const canSkip = entry.setsDone === 0 && !entry.extra
@@ -373,6 +375,7 @@ function EntryCard({
       reps: parseAmount(next.reps) ?? null,
       weightKg: weighted ? (parseKg(next.kg) ?? null) : null,
       easierReps: easier ? (parseAmount(next.easier) ?? null) : null,
+      timedReps: countsReps ? (parseAmount(next.timed) ?? null) : null,
     })
     setTypedNext(undefined)
   }
@@ -514,6 +517,7 @@ function EntryCard({
                   Each set: {entry.name} + {easier}
                 </div>
               )}
+              {countsReps && <div className="text-xs text-muted-foreground">Each set: seconds held, reps in that time</div>}
               {Array.from({ length: entry.setsDone }, (_, i) => i + 1).map((setNumber) => (
                 <DoneSetRow
                   key={setNumber}
@@ -521,6 +525,7 @@ function EntryCard({
                   measure={measure}
                   weighted={weighted}
                   easier={easier}
+                  countsReps={countsReps}
                   detail={entry.details.find((detail) => detail.setNumber === setNumber)}
                   record={record?.setNumber === setNumber}
                   onChange={(values) => onChangeDetail({ setNumber, ...values })}
@@ -549,6 +554,7 @@ function EntryCard({
                   measure={measure}
                   weighted={weighted}
                   easier={easier}
+                  countsReps={countsReps}
                   text={next}
                   onChange={setTypedNext}
                   upcoming
@@ -578,6 +584,7 @@ function EntryCard({
               reps: seconds ?? parseAmount(next.reps) ?? null,
               weightKg: weighted ? (parseKg(next.kg) ?? null) : null,
               easierReps: null,
+              timedReps: countsReps ? (parseAmount(next.timed) ?? null) : null,
             })
           }}
         />
@@ -736,7 +743,7 @@ function EffortRow({ label, effort, onSave }: { label: string; effort: Effort | 
   )
 }
 
-type SetText = { reps: string; kg: string; easier: string } // as typed
+type SetText = { reps: string; kg: string; easier: string; timed: string } // as typed
 
 /**
  * The reps (or seconds) and kg of one done set, both optional. Shows what is typed; passes numbers on once both fields
@@ -748,6 +755,7 @@ function DoneSetRow({
   measure,
   weighted,
   easier,
+  countsReps,
   record,
   onChange,
   onLeave,
@@ -758,14 +766,21 @@ function DoneSetRow({
   measure: Exercise['measure']
   weighted: boolean
   easier: Exercise['easier']
+  countsReps: boolean
   onChange: (values: SetValues) => void
   onLeave: () => void
 }) {
   const reps = detail?.reps ?? null
   const weightKg = detail?.weightKg ?? null
   const easierReps = detail?.easierReps ?? null
-  const [text, setText] = useState<SetText>({ reps: fieldText(reps), kg: fieldText(weightKg), easier: fieldText(easierReps) })
-  const typed = useRef({ reps, weightKg, easierReps }) // the numbers the fields hold
+  const timedReps = detail?.timedReps ?? null
+  const [text, setText] = useState<SetText>({
+    reps: fieldText(reps),
+    kg: fieldText(weightKg),
+    easier: fieldText(easierReps),
+    timed: fieldText(timedReps),
+  })
+  const typed = useRef({ reps, weightKg, easierReps, timedReps }) // the numbers the fields hold
 
   // Values that come from elsewhere (a reload, another phone) replace the fields; the user's own typing comes back
   // here as the same numbers and is left alone.
@@ -773,15 +788,22 @@ function DoneSetRow({
     if (reps !== typed.current.reps) setText((text) => ({ ...text, reps: fieldText(reps) }))
     if (weightKg !== typed.current.weightKg) setText((text) => ({ ...text, kg: fieldText(weightKg) }))
     if (easierReps !== typed.current.easierReps) setText((text) => ({ ...text, easier: fieldText(easierReps) }))
-    typed.current = { reps, weightKg, easierReps }
-  }, [reps, weightKg, easierReps])
+    if (timedReps !== typed.current.timedReps) setText((text) => ({ ...text, timed: fieldText(timedReps) }))
+    typed.current = { reps, weightKg, easierReps, timedReps }
+  }, [reps, weightKg, easierReps, timedReps])
 
   function change(changed: SetText) {
     setText(changed)
-    const values = { reps: parseAmount(changed.reps), weightKg: parseKg(changed.kg), easierReps: parseAmount(changed.easier) }
-    if (values.reps === undefined || values.weightKg === undefined || values.easierReps === undefined) return
+    const values = {
+      reps: parseAmount(changed.reps),
+      weightKg: parseKg(changed.kg),
+      easierReps: parseAmount(changed.easier),
+      timedReps: parseAmount(changed.timed),
+    }
+    if (Object.values(values).includes(undefined)) return
     typed.current = values as SetValues
-    if (values.reps !== reps || values.weightKg !== weightKg || values.easierReps !== easierReps) onChange(values as SetValues)
+    if (values.reps !== reps || values.weightKg !== weightKg || values.easierReps !== easierReps || values.timedReps !== timedReps)
+      onChange(values as SetValues)
   }
 
   return (
@@ -791,6 +813,7 @@ function DoneSetRow({
       measure={measure}
       weighted={weighted}
       easier={easier}
+      countsReps={countsReps}
       text={text}
       onChange={change}
       onLeave={onLeave}
@@ -801,8 +824,8 @@ function DoneSetRow({
 }
 
 /**
- * The fields of one set: reps (or seconds), "+" the easier variation's reps for exercises with one, and, for weighted
- * exercises, kg. Comma or point both work.
+ * The fields of one set: reps (or seconds), "+" the easier variation's reps for exercises with one, the reps within
+ * the seconds for held exercises that count them, and, for weighted exercises, kg. Comma or point both work.
  */
 function SetFields({
   label,
@@ -810,6 +833,7 @@ function SetFields({
   measure,
   weighted,
   easier,
+  countsReps,
   text,
   onChange,
   onLeave,
@@ -821,6 +845,7 @@ function SetFields({
   measure: Exercise['measure']
   weighted: boolean
   easier: Exercise['easier']
+  countsReps: boolean
   text: SetText
   onChange: (text: SetText) => void
   onLeave?: () => void
@@ -828,7 +853,7 @@ function SetFields({
   children?: React.ReactNode
 }) {
   // Opaque, so they show on a done card's green too; narrower when a set has two amounts, so a row still fits a phone.
-  const field = cn('h-9 bg-background text-center tabular-nums', easier ? 'w-12' : 'w-16')
+  const field = cn('h-9 bg-background text-center tabular-nums', easier || countsReps ? 'w-12' : 'w-16')
   const unit = measure === 'seconds' ? 's' : 'reps'
   return (
     // The next set sits in its own tinted box under the done ones, so it doesn't read as a logged line.
@@ -869,6 +894,22 @@ function SetFields({
         </>
       )}
       <span className="w-7 shrink-0 text-xs text-muted-foreground">{unit}</span>
+      {countsReps && (
+        <>
+          <Input
+            inputMode="numeric"
+            enterKeyHint="done"
+            autoComplete="off"
+            className={field}
+            aria-label={`Reps in the time of ${name}`}
+            aria-invalid={parseAmount(text.timed) === undefined}
+            value={text.timed}
+            onChange={(e) => onChange({ ...text, timed: e.target.value })}
+            onBlur={onLeave}
+          />
+          <span className="w-7 shrink-0 text-xs text-muted-foreground">reps</span>
+        </>
+      )}
       {weighted && (
         <>
           <Input

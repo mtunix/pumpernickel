@@ -29,6 +29,9 @@ const addedColumns = [
   // An easier variation each set ends with (pistols, then box pistols): its reps are noted per set too. NULL = none.
   ['exercises', 'easier', "TEXT CHECK (easier <> '')"],
   ['set_details', 'easier_reps', 'INTEGER'], // reps (or seconds) of the exercise's easier variation in that set
+  // A held exercise that also counts reps in that time (side plank with hip dips): its sets note seconds and reps.
+  ['exercises', 'counts_reps', 'INTEGER NOT NULL DEFAULT 0'],
+  ['set_details', 'timed_reps', 'INTEGER'], // reps done within the set's seconds (exercises that count them)
   // Its kg are added to body weight (weighted pull-ups, hangs, dips): sets also show as % of body weight.
   ['exercises', 'bodyweight', 'INTEGER NOT NULL DEFAULT 0'],
   // Its own effort (RPE) per day, apart from the rest of the day's training (bouldering).

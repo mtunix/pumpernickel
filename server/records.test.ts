@@ -48,12 +48,12 @@ test('records: heaviest first, then most reps; milestones count; one step per da
   const records = (await request(app).get('/api/records')).body
   expect(records).toEqual([
     { exerciseId: 2, name: 'L-sit', steps: [
-      { date: '2026-11-10', reps: 10, weightKg: null, easierReps: null, milestoneId: null, setting: null, bodyKg: null },
-      { date: '2026-11-24', reps: 15, weightKg: null, easierReps: null, milestoneId: null, setting: null, bodyKg: null },
+      { date: '2026-11-10', reps: 10, weightKg: null, easierReps: null, timedReps: null, milestoneId: null, setting: null, bodyKg: null },
+      { date: '2026-11-24', reps: 15, weightKg: null, easierReps: null, timedReps: null, milestoneId: null, setting: null, bodyKg: null },
     ] },
     { exerciseId: 1, name: 'Weighted pull-ups', steps: [
-      { date: '2026-05-28', reps: 1, weightKg: 36, easierReps: null, milestoneId: 1, setting: null, bodyKg: null },
-      { date: '2026-11-24', reps: 1, weightKg: 45, easierReps: null, milestoneId: 2, setting: null, bodyKg: null },
+      { date: '2026-05-28', reps: 1, weightKg: 36, easierReps: null, timedReps: null, milestoneId: 1, setting: null, bodyKg: null },
+      { date: '2026-11-24', reps: 1, weightKg: 45, easierReps: null, timedReps: null, milestoneId: 2, setting: null, bodyKg: null },
     ] },
   ])
 })
@@ -66,7 +66,7 @@ test('the Training day carries the record before that day, to show a new best', 
   await logSets(app, '2026-11-20', 2, [[10, null]])
 
   const day = (await request(app).get('/api/days/2026-11-27')).body
-  expect(day.entries[0].best).toEqual({ date: '2026-05-28', reps: 1, weightKg: 36, easierReps: null, setting: null, bodyKg: null }) // not the day's own 37 kg
+  expect(day.entries[0].best).toEqual({ date: '2026-05-28', reps: 1, weightKg: 36, easierReps: null, timedReps: null, setting: null, bodyKg: null }) // not the day's own 37 kg
   const before = (await request(app).get('/api/days/2026-05-28')).body
   expect(before.entries).toEqual([]) // nothing logged, nothing planned
   const lsit = (await request(app).get('/api/days/2026-11-20')).body.entries.find((e: { name: string }) => e.name === 'L-sit')

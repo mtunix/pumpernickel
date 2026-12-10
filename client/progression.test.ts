@@ -2,7 +2,7 @@ import { percentOfBody, progressionHint, repRange } from './progression.ts'
 import type { SetDetail } from './types.ts'
 
 const sets = (...list: [number | null, number | null][]): SetDetail[] =>
-  list.map(([reps, weightKg], i) => ({ setNumber: i + 1, reps, weightKg, easierReps: null }))
+  list.map(([reps, weightKg], i) => ({ setNumber: i + 1, reps, weightKg, easierReps: null, timedReps: null }))
 const entry = (reps: string, details: SetDetail[], rpe: number | null = null) => ({
   reps,
   previous: { date: '2026-11-20', details, rpe },

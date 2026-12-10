@@ -22,19 +22,25 @@ import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivit
 import { SettingInputs } from './SettingInputs.tsx'
 import type { Exercise, Group } from './types.ts'
 
-// What Today asks for per set, as one choice: track, and for the tracked ones what the number counts.
+// What Today asks for per set, as one choice: track, for the tracked ones what the number counts, and for held ones
+// whether the reps done in that time are counted too (side plank hip dips).
 const perSetChoices = [
   { value: 'sets', label: 'just the set' },
   { value: 'amount reps', label: 'reps' },
   { value: 'amount seconds', label: 'seconds' },
+  { value: 'amount seconds reps', label: 'seconds + reps in that time' },
   { value: 'weighted reps', label: 'reps + kg' },
   { value: 'weighted seconds', label: 'seconds + kg' },
+  { value: 'weighted seconds reps', label: 'seconds + reps in that time + kg' },
 ]
-const perSetOf = (exercise: Exercise) => (exercise.track === 'sets' ? 'sets' : `${exercise.track} ${exercise.measure}`)
+const perSetOf = (exercise: Exercise) =>
+  exercise.track === 'sets'
+    ? 'sets'
+    : `${exercise.track} ${exercise.measure}${exercise.measure === 'seconds' && exercise.countsReps ? ' reps' : ''}`
 
 function withPerSet(exercise: Exercise, choice: string): Exercise {
-  const [track, measure = exercise.measure] = choice.split(' ') as [Exercise['track'], Exercise['measure']?]
-  return { ...exercise, track, measure }
+  const [track, measure = exercise.measure, reps] = choice.split(' ') as [Exercise['track'], Exercise['measure']?, string?]
+  return { ...exercise, track, measure, countsReps: track === 'sets' ? exercise.countsReps : reps === 'reps' }
 }
 
 export function ExercisesPage() {
@@ -108,7 +114,8 @@ export function ExercisesPage() {
           <CardDescription>
             Tick the muscle groups each exercise trains. A set counts for all of them. Below: what Today asks for per set
             (reps, seconds, kg: it suggests the next set from the one before or last time; with an easier variation
-            each set is noted as reps + easier reps, like 4 pistols + 4 box pistols), the activity a done set counts
+            each set is noted as reps + easier reps, like 4 pistols + 4 box pistols; "seconds + reps in that time" notes
+            both, like 12 hip dips in a 45 s side plank), the activity a done set counts
             as, and its minutes incl. rest. "kg added to body weight" also shows sets as % of body weight (pull-ups,
             hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest (bouldering). "Harder by"
             names what makes it harder without kg, like feet to hands in cm on pike push-ups, and the step of one

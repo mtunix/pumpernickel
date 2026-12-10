@@ -20,7 +20,7 @@ describe('copying an exercise', () => {
     const app = await withExercises()
     const timer = { work: 10, reps: 1, restRep: 0, restSet: 180 }
     const setting = { name: 'Edge', unit: 'mm', harder: 'less' }
-    await request(app).put('/api/exercises/1').send({ ...hangs, easier: 'Box hangs', bodyweight: true, timer, setting }).expect(200)
+    await request(app).put('/api/exercises/1').send({ ...hangs, easier: 'Box hangs', bodyweight: true, timer, setting, countsReps: true }).expect(200)
     await request(app).put('/api/training-activities/1').send({ activityCode: '02022', minutesPerSet: 3.5 }).expect(200)
     await request(app).post('/api/plan').send({ weekday: 5, exerciseId: 1, sets: '5', reps: '10 s', notes: '', optional: false })
     await request(app).put('/api/days/2026-11-20/exercises/1').send({ setsDone: 2 })
@@ -38,6 +38,7 @@ describe('copying an exercise', () => {
       ownEffort: false,
       timer,
       setting,
+      countsReps: true,
     })
     const activities = (await request(app).get('/api/training-activities')).body
     expect(activities.find((a: { exerciseId: number }) => a.exerciseId === 4)).toEqual({ exerciseId: 4, activityCode: '02022', minutesPerSet: 3.5 })

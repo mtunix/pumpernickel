@@ -142,6 +142,15 @@ test('what Today asks for per set: just the set, reps or seconds, with or withou
 
   await userEvent.selectOptions(perSet, 'just the set') // keeps what the numbers counted, for the sets noted so far
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'seconds', track: 'sets' }))
+
+  // Held with reps in that time (side plank hip dips), and back to plain seconds.
+  await userEvent.selectOptions(perSet, 'seconds + reps in that time')
+  await vi.waitFor(async () =>
+    expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'seconds', track: 'amount', countsReps: true }),
+  )
+  expect(perSet).toHaveDisplayValue('seconds + reps in that time')
+  await userEvent.selectOptions(perSet, 'seconds')
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ track: 'amount', countsReps: false }))
 })
 
 test('an exercise that logs reps can end each set with an easier variation; empty is none', async () => {

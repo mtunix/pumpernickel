@@ -17,6 +17,7 @@ export type Exercise = {
   ownEffort: boolean // its own effort (RPE) per day, apart from the rest of the day (bouldering)
   timer: Timer | null // the hang timer's settings; null = from the plan's reps
   setting: Setting | null // what makes it harder without kg (feet closer), noted per day; null = none
+  countsReps: boolean // held exercises (measure seconds): each set also notes the reps done in that time (hip dips)
 }
 
 /** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg. */

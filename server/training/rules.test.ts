@@ -1,10 +1,17 @@
 import { beats, bestOf, detailsWithin, isDone, isKg, isReps, newRecord, withSetDetail } from './rules.ts'
 
-const set = (setNumber: number, reps: number | null, weightKg: number | null = null, easierReps: number | null = null) => ({
+const set = (
+  setNumber: number,
+  reps: number | null,
+  weightKg: number | null = null,
+  easierReps: number | null = null,
+  timedReps: number | null = null,
+) => ({
   setNumber,
   reps,
   weightKg,
   easierReps,
+  timedReps,
 })
 
 test('noting a set replaces it, nothing noted removes it, sorted by set', () => {
@@ -12,6 +19,7 @@ test('noting a set replaces it, nothing noted removes it, sorted by set', () => 
   expect(withSetDetail([set(1, 12), set(2, 10)], 3, set(2, 8, 20))).toEqual([set(1, 12), set(2, 8, 20)])
   expect(withSetDetail([set(1, 12), set(2, 10)], 3, set(1, null))).toEqual([set(2, 10)])
   expect(withSetDetail([], 3, set(1, null, null, 4))).toEqual([set(1, null, null, 4)]) // only the easier reps noted
+  expect(withSetDetail([], 3, set(1, null, null, null, 12))).toEqual([set(1, null, null, null, 12)]) // only the reps in the time
 })
 
 test('a set that is not done keeps no details (a late write after taking it back)', () => {
@@ -32,27 +40,31 @@ test('done at the lower end of the planned sets; what a set may hold', () => {
 })
 
 test('records: heavier beats more reps, no kg is bodyweight, the first of equals stays best', () => {
-  expect(beats({ reps: 1, weightKg: 45, easierReps: null }, { reps: 5, weightKg: 36, easierReps: null })).toBe(true)
-  expect(beats({ reps: 3, weightKg: 45, easierReps: null }, { reps: 1, weightKg: 45, easierReps: null })).toBe(true)
-  expect(beats({ reps: 1, weightKg: 45, easierReps: null }, { reps: 1, weightKg: 45, easierReps: null })).toBe(false)
-  expect(beats({ reps: 15, weightKg: null, easierReps: null }, { reps: 12, weightKg: 0, easierReps: null })).toBe(true)
-  expect(beats({ reps: 20, weightKg: -10, easierReps: null }, { reps: 3, weightKg: null, easierReps: null })).toBe(false) // assisted
+  expect(beats({ reps: 1, weightKg: 45, easierReps: null, timedReps: null }, { reps: 5, weightKg: 36, easierReps: null, timedReps: null })).toBe(true)
+  expect(beats({ reps: 3, weightKg: 45, easierReps: null, timedReps: null }, { reps: 1, weightKg: 45, easierReps: null, timedReps: null })).toBe(true)
+  expect(beats({ reps: 1, weightKg: 45, easierReps: null, timedReps: null }, { reps: 1, weightKg: 45, easierReps: null, timedReps: null })).toBe(false)
+  expect(beats({ reps: 15, weightKg: null, easierReps: null, timedReps: null }, { reps: 12, weightKg: 0, easierReps: null, timedReps: null })).toBe(true)
+  expect(beats({ reps: 20, weightKg: -10, easierReps: null, timedReps: null }, { reps: 3, weightKg: null, easierReps: null, timedReps: null })).toBe(false) // assisted
   // Pistols then box pistols: more pistols win, the box pistols only break a tie.
-  expect(beats({ reps: 5, weightKg: null, easierReps: 2 }, { reps: 4, weightKg: null, easierReps: 4 })).toBe(true)
-  expect(beats({ reps: 4, weightKg: null, easierReps: 5 }, { reps: 4, weightKg: null, easierReps: 4 })).toBe(true)
-  expect(beats({ reps: 4, weightKg: null, easierReps: 4 }, { reps: 4, weightKg: null, easierReps: null })).toBe(true)
-  const a = { setNumber: 1, reps: 3, weightKg: 27, easierReps: null }
-  const b = { setNumber: 2, reps: 3, weightKg: 27, easierReps: null }
-  expect(bestOf([{ setNumber: 3, reps: null, weightKg: null, easierReps: null }, a, b])).toBe(a)
+  expect(beats({ reps: 5, weightKg: null, easierReps: 2, timedReps: null }, { reps: 4, weightKg: null, easierReps: 4, timedReps: null })).toBe(true)
+  expect(beats({ reps: 4, weightKg: null, easierReps: 5, timedReps: null }, { reps: 4, weightKg: null, easierReps: 4, timedReps: null })).toBe(true)
+  expect(beats({ reps: 4, weightKg: null, easierReps: 4, timedReps: null }, { reps: 4, weightKg: null, easierReps: null, timedReps: null })).toBe(true)
+  // Side plank hip dips: more dips in the time win, the seconds only break a tie.
+  expect(beats({ reps: 30, weightKg: null, easierReps: null, timedReps: 12 }, { reps: 45, weightKg: null, easierReps: null, timedReps: 10 })).toBe(true)
+  expect(beats({ reps: 50, weightKg: null, easierReps: null, timedReps: 10 }, { reps: 45, weightKg: null, easierReps: null, timedReps: 10 })).toBe(true)
+  expect(beats({ reps: 60, weightKg: null, easierReps: null, timedReps: null }, { reps: 45, weightKg: null, easierReps: null, timedReps: 1 })).toBe(false)
+  const a = { setNumber: 1, reps: 3, weightKg: 27, easierReps: null, timedReps: null }
+  const b = { setNumber: 2, reps: 3, weightKg: 27, easierReps: null, timedReps: null }
+  expect(bestOf([{ setNumber: 3, reps: null, weightKg: null, easierReps: null, timedReps: null }, a, b])).toBe(a)
   expect(bestOf([])).toBeNull()
 })
 
 test('a new record is the best set of the day when it beats the best before; not on the first day', () => {
   const day = [
-    { setNumber: 1, reps: 3, weightKg: 30, easierReps: null },
-    { setNumber: 2, reps: 1, weightKg: 40, easierReps: null },
+    { setNumber: 1, reps: 3, weightKg: 30, easierReps: null, timedReps: null },
+    { setNumber: 2, reps: 1, weightKg: 40, easierReps: null, timedReps: null },
   ]
-  expect(newRecord(day, { reps: 1, weightKg: 36, easierReps: null })).toBe(day[1])
-  expect(newRecord(day, { reps: 1, weightKg: 45, easierReps: null })).toBeNull()
+  expect(newRecord(day, { reps: 1, weightKg: 36, easierReps: null, timedReps: null })).toBe(day[1])
+  expect(newRecord(day, { reps: 1, weightKg: 45, easierReps: null, timedReps: null })).toBeNull()
   expect(newRecord(day, null)).toBeNull()
 })

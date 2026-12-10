@@ -3,7 +3,7 @@ import { parseSetting, recordGain, settingText } from './sets.ts'
 
 const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' as const }
 const level = { name: 'Level', unit: '', harder: 'more' as const }
-const set = (reps: number, setting: number | null, setNumber = 1) => ({ setNumber, reps, weightKg: null, easierReps: null, setting })
+const set = (reps: number, setting: number | null, setNumber = 1) => ({ setNumber, reps, weightKg: null, easierReps: null, timedReps: null, setting })
 
 test('a setting value in short: with its unit, else with its name', () => {
   expect(settingText(55, feet)).toBe('55 cm')

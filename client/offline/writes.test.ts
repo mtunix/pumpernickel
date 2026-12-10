@@ -149,7 +149,7 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
     efforts: [{ exerciseId: 7, rpe: 8 }],
     bodyKg: null,
     entries: [
-      { exerciseId: 1, name: 'Push-ups', sets: '3', reps: '10', notes: '', optional: false, setsDone: 2, extra: false, skipped: false, details: [{ setNumber: 2, reps: 9, weightKg: null, easierReps: null }], previous: null },
+      { exerciseId: 1, name: 'Push-ups', sets: '3', reps: '10', notes: '', optional: false, setsDone: 2, extra: false, skipped: false, details: [{ setNumber: 2, reps: 9, weightKg: null, easierReps: null, timedReps: null }], previous: null },
       { exerciseId: 2, name: 'Rows', sets: '3', reps: '8', notes: '', optional: false, setsDone: 0, extra: false, skipped: false, details: [], previous: null },
       { exerciseId: 3, name: 'Dips', sets: '', reps: '', notes: '', optional: false, setsDone: 1, extra: true, skipped: false, details: [], previous: null },
     ],
@@ -173,7 +173,7 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
     ['Rows', 0, true, 0],
     ['Plank', 0, false, 0],
   ])
-  expect(result.entries[0].details).toEqual([{ setNumber: 1, reps: 12, weightKg: 5, easierReps: null }])
+  expect(result.entries[0].details).toEqual([{ setNumber: 1, reps: 12, weightKg: 5, easierReps: null, timedReps: null }])
   expect(result.entries[2].extra).toBe(true)
   expect(result.note).toBe('Tired')
   expect(result.efforts).toEqual([{ exerciseId: 0, rpe: 7 }])

@@ -28,7 +28,7 @@ export const logSchema = `
     set_number INTEGER NOT NULL, -- 1 = first set of that exercise on that date
     reps INTEGER, -- or seconds, see exercises.measure
     weight_kg REAL,
-    PRIMARY KEY (date, exercise_id, set_number),  -- plus easier_reps (see addedColumns in db.ts)
+    PRIMARY KEY (date, exercise_id, set_number),  -- plus easier_reps, timed_reps (see addedColumns in db.ts)
     FOREIGN KEY (date, exercise_id) REFERENCES set_logs (date, exercise_id) ON DELETE CASCADE
   );
   -- Planned exercises left out on purpose on one date.
@@ -73,7 +73,7 @@ function effortOf(db: DatabaseSync, date: string, exerciseId: SQLInputValue) {
 /** Body weight on a date (the 7-day average, else the last one before), for % of body weight; null before any. */
 export const bodyKgOn = (weights: WeightLog, date: string) => weights.current(date)?.kg ?? null
 
-const detailColumns = 'set_number AS setNumber, reps, weight_kg AS weightKg, easier_reps AS easierReps'
+const detailColumns = 'set_number AS setNumber, reps, weight_kg AS weightKg, easier_reps AS easierReps, timed_reps AS timedReps'
 
 /** Reps/weight of the done sets of one exercise on one date. */
 function setDetails(db: DatabaseSync, date: SQLInputValue, exerciseId: SQLInputValue) {
@@ -90,15 +90,16 @@ function setsDoneOn(db: DatabaseSync, date: string, exerciseId: number) {
 function storeDetails(db: DatabaseSync, date: string, exerciseId: number, before: SetDetail[], after: SetDetail[]) {
   const remove = db.prepare('DELETE FROM set_details WHERE date = ? AND exercise_id = ? AND set_number = ?')
   const upsert = db.prepare(
-    `INSERT INTO set_details (date, exercise_id, set_number, reps, weight_kg, easier_reps) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO set_details (date, exercise_id, set_number, reps, weight_kg, easier_reps, timed_reps) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (date, exercise_id, set_number)
-     DO UPDATE SET reps = excluded.reps, weight_kg = excluded.weight_kg, easier_reps = excluded.easier_reps`,
+     DO UPDATE SET reps = excluded.reps, weight_kg = excluded.weight_kg, easier_reps = excluded.easier_reps,
+                   timed_reps = excluded.timed_reps`,
   )
   for (const old of before) if (!after.some((d) => d.setNumber === old.setNumber)) remove.run(date, exerciseId, old.setNumber)
   for (const detail of after) {
     const old = before.find((d) => d.setNumber === detail.setNumber)
-    if (old?.reps !== detail.reps || old?.weightKg !== detail.weightKg || old?.easierReps !== detail.easierReps)
-      upsert.run(date, exerciseId, detail.setNumber, detail.reps, detail.weightKg, detail.easierReps)
+    const changed = (['reps', 'weightKg', 'easierReps', 'timedReps'] as const).some((value) => old?.[value] !== detail[value])
+    if (changed) upsert.run(date, exerciseId, detail.setNumber, detail.reps, detail.weightKg, detail.easierReps, detail.timedReps)
   }
 }
 
@@ -173,17 +174,17 @@ export function setSetsDone(db: DatabaseSync, date: string, exerciseId: number, 
   storeDetails(db, date, exerciseId, before, detailsWithin(before, setsDone))
 }
 
-/** Notes reps/kg (and easier reps) of one set (all null removes them); false for values a set can't hold. */
+/** Notes reps/kg (and easier reps, reps in the time) of one set (all null removes them); false for values a set can't hold. */
 export function noteSet(
   db: DatabaseSync,
   date: string,
   exerciseId: number,
   setNumber: number,
-  { reps = null, weightKg = null, easierReps = null }: Record<string, unknown>,
+  { reps = null, weightKg = null, easierReps = null, timedReps = null }: Record<string, unknown>,
 ) {
-  if (!isReps(reps) || !isKg(weightKg) || !isReps(easierReps)) return false
+  if (!isReps(reps) || !isKg(weightKg) || !isReps(easierReps) || !isReps(timedReps)) return false
   const before = setDetails(db, date, exerciseId)
-  const detail = { setNumber, reps, weightKg, easierReps }
+  const detail = { setNumber, reps, weightKg, easierReps, timedReps }
   storeDetails(db, date, exerciseId, before, withSetDetail(before, setsDoneOn(db, date, exerciseId), detail))
   return true
 }
@@ -277,7 +278,9 @@ function setsCsv(db: DatabaseSync) {
        ORDER BY l.date, e.name`,
     )
     .all()
-  const lines = [['date', 'exercise', 'muscle groups', 'set', 'reps or seconds', 'kg', 'easier variation', 'its reps', 'setting', 'its value']]
+  const lines = [
+    ['date', 'exercise', 'muscle groups', 'set', 'reps or seconds', 'kg', 'easier variation', 'its reps', 'setting', 'its value', 'reps in the time'],
+  ]
   for (const log of logs) {
     const details = setDetails(db, log.date, log.exerciseId)
     const value = log.settingOf === null ? undefined : settingOn(db, log.exerciseId, String(log.date))?.value
@@ -286,7 +289,8 @@ function setsCsv(db: DatabaseSync) {
     for (let set = 1; set <= Number(log.setsDone); set++) {
       const detail = details.find((d) => d.setNumber === set)
       const easier = detail?.easierReps == null ? ['', ''] : [log.easier ?? '', detail.easierReps]
-      lines.push([log.date, log.name, log.groups ?? '', set, detail?.reps ?? '', detail?.weightKg ?? '', ...easier, ...setting].map(String))
+      const timed = detail?.timedReps ?? ''
+      lines.push([log.date, log.name, log.groups ?? '', set, detail?.reps ?? '', detail?.weightKg ?? '', ...easier, ...setting, timed].map(String))
     }
   }
   return lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n'

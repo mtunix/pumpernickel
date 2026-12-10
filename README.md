@@ -33,6 +33,10 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   (`set_details.easier_reps`, sent as `easierReps`), suggests both, and shows "4 + 4, 4 + 3 reps". It is still one set
   for the muscle groups. In records more reps of the exercise itself win; the easier reps only break a tie ("+1 easier
   rep"). The CSV has the variation and its reps as two extra columns; milestones have no easier reps.
+- Reps in the time: a held exercise can count the reps done within each set's seconds (side plank hip dips; More →
+  Exercises → "seconds + reps in that time", `exercises.counts_reps`). Today asks per set for seconds and reps
+  (`set_details.timed_reps`, sent as `timedReps`), suggests both and shows "12 in 45 s, 10 in 40 s". In records more
+  reps win, the seconds break a tie; History charts the most reps within a set. CSV: last column "reps in the time".
 - Each day can have a note.
 - **Effort (RPE)**: once sets are done, Training asks how hard the day felt, session RPE 1–10 (tapping the chosen
   number again clears it). Exercises with "Own effort" (More → Exercises; bouldering is marked when the column is

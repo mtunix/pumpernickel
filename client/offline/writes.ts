@@ -249,7 +249,8 @@ const definitions: Definition[] = [
         const reps = (write.body.reps as number | null | undefined) ?? null
         const weightKg = (write.body.weightKg as number | null | undefined) ?? null
         const easierReps = (write.body.easierReps as number | null | undefined) ?? null
-        const detail = { setNumber: Number(write.params.setNumber), reps, weightKg, easierReps }
+        const timedReps = (write.body.timedReps as number | null | undefined) ?? null
+        const detail = { setNumber: Number(write.params.setNumber), reps, weightKg, easierReps, timedReps }
         entry.details = withSetDetail(entry.details, entry.setsDone, detail)
       },
     },
