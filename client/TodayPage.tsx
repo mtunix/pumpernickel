@@ -3,14 +3,13 @@ import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Circ
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { Progress } from '@/components/ui/progress'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
-import { addDays, formatDay, formatShortDay, formatWeekdayShort } from './dates.ts'
+import { addDays, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { useDayData } from './day-data.ts'
 import { NotLoaded } from './NotLoaded.tsx'
 import { HangTimer } from './HangTimer.tsx'
@@ -233,8 +232,11 @@ export function TodayPage({ today }: { today: string }) {
     )
   }
 
+  const counted = entries.filter(counts)
+  const listed = later.length + finished.length
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {error && (
         <Alert variant="destructive" className="sticky top-16 z-10">
           <CircleAlert />
@@ -242,23 +244,31 @@ export function TodayPage({ today }: { today: string }) {
         </Alert>
       )}
 
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon-lg" aria-label="Previous day" onClick={() => goTo(addDays(date, -1))}>
-          <ChevronLeft />
-        </Button>
-        <div className="flex flex-1 flex-col items-center">
-          <h2 className="text-lg font-semibold">{formatDay(date)}</h2>
-          {date === today ? (
-            <p className="text-sm text-muted-foreground">Today</p>
-          ) : (
-            <Button variant="link" size="sm" className="h-5 px-0" onClick={() => goTo(today)}>
-              Today
-            </Button>
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon-lg" aria-label="Previous day" onClick={() => goTo(addDays(date, -1))}>
+            <ChevronLeft />
+          </Button>
+          <div className="flex flex-1 items-baseline justify-center gap-1.5">
+            <h2 className="text-base font-semibold">{formatWeekdayShort(date)}</h2>
+            {date === today ? (
+              <span className="text-sm text-muted-foreground">· Today</span>
+            ) : (
+              <Button variant="link" size="sm" className="h-auto px-0" onClick={() => goTo(today)}>
+                Today
+              </Button>
+            )}
+          </div>
+          {counted.length > 0 && (
+            <span className="text-sm font-semibold tabular-nums" aria-hidden="true">
+              {counted.filter(isDone).length} / {counted.length}
+            </span>
           )}
+          <Button variant="ghost" size="icon-lg" aria-label="Next day" onClick={() => goTo(addDays(date, 1))}>
+            <ChevronRight />
+          </Button>
         </div>
-        <Button variant="ghost" size="icon-lg" aria-label="Next day" onClick={() => goTo(addDays(date, 1))}>
-          <ChevronRight />
-        </Button>
+        {counted.length > 0 && <DaySegments entries={counted} />}
       </div>
 
       {day.failed && <NotLoaded what="This day's training" onRetry={day.reload} />}
@@ -268,85 +278,84 @@ export function TodayPage({ today }: { today: string }) {
         </Card>
       )}
 
-      {shownDay && shownDay.entries.some(counts) && <DayProgress entries={shownDay.entries.filter(counts)} />}
-
-      {focus && (
-        <section className="flex flex-col gap-2">
-          <SectionTitle>{isDone(focus) ? 'Just done' : 'Up next'}</SectionTitle>
-          <ul>{card(focus, 'focus')}</ul>
-        </section>
-      )}
-
-      {later.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <SectionTitle>{date === today ? 'Later today' : 'Still to do'}</SectionTitle>
-          <ul className="divide-y overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-            {later.map((entry) => (
-              <LaterRow
-                key={entry.exerciseId}
-                entry={entry}
-                exercise={exerciseOf(entry.exerciseId)}
-                onOpen={() => open(entry.exerciseId)}
-                onLogSet={() => changeSetsDone(entry.exerciseId, entry.setsDone + 1)}
-              />
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {finished.length > 0 && (
-        <section className="flex flex-col gap-2">
-          <SectionTitle>Done</SectionTitle>
-          <ul className="divide-y overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-            {finished.map((entry) =>
-              entry.skipped ? (
-                <SkippedRow key={entry.exerciseId} entry={entry} onUndo={() => setSkipped(entry.exerciseId, false)} />
-              ) : expanded.includes(entry.exerciseId) ? (
-                card(entry, 'inline')
-              ) : (
-                <DoneRow
-                  key={entry.exerciseId}
-                  entry={entry}
-                  exercise={exerciseOf(entry.exerciseId)}
-                  onOpen={() => setExpanded((ids) => [...ids, entry.exerciseId])}
-                />
-              ),
-            )}
-          </ul>
-        </section>
-      )}
+      {focus && <ul>{card(focus, 'focus')}</ul>}
 
       {shownDay && (
-        <>
+        <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
+          {later.length > 0 && (
+            <section>
+              <SectionTitle>{date === today ? 'Later today' : 'Still to do'}</SectionTitle>
+              <ul className="divide-y">
+                {later.map((entry) => (
+                  <LaterRow
+                    key={entry.exerciseId}
+                    entry={entry}
+                    exercise={exerciseOf(entry.exerciseId)}
+                    onOpen={() => open(entry.exerciseId)}
+                    onLogSet={() => changeSetsDone(entry.exerciseId, entry.setsDone + 1)}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+          {finished.length > 0 && (
+            <section className={cn(later.length > 0 && 'border-t')}>
+              <SectionTitle>Done · {finished.length}</SectionTitle>
+              <ul className="divide-y">
+                {finished.map((entry) =>
+                  entry.skipped ? (
+                    <SkippedRow key={entry.exerciseId} entry={entry} onUndo={() => setSkipped(entry.exerciseId, false)} />
+                  ) : expanded.includes(entry.exerciseId) ? (
+                    card(entry, 'inline')
+                  ) : (
+                    <DoneRow
+                      key={entry.exerciseId}
+                      entry={entry}
+                      exercise={exerciseOf(entry.exerciseId)}
+                      onOpen={() => setExpanded((ids) => [...ids, entry.exerciseId])}
+                    />
+                  ),
+                )}
+              </ul>
+            </section>
+          )}
           <AddExtraForm
+            className={cn(listed > 0 && 'border-t')}
             exercises={exercises
-              .filter(
-                (exercise) => !exercise.archived && !shownDay.entries.some((entry) => entry.exerciseId === exercise.id),
-              )
+              .filter((exercise) => !exercise.archived && !shownDay.entries.some((entry) => entry.exerciseId === exercise.id))
               .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))}
             onAdd={addExtra}
           />
-          <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={saveEffort} onSaveNote={saveNote} />
-        </>
+        </div>
       )}
+
+      {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={saveEffort} onSaveNote={saveNote} />}
 
       {week.data && <WeekTotals week={week.data} />}
     </div>
   )
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{children}</h3>
+/** A small heading inside a card: "UP NEXT", "DONE · 4". */
+function SectionTitle({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <h3 className={cn('px-3.5 pt-2.5 pb-0.5 text-[11px] font-bold tracking-wider text-muted-foreground uppercase', className)}>{children}</h3>
 }
 
-function DayProgress({ entries }: { entries: DayEntry[] }) {
+/** The day's progress: a segment per exercise that counts, filled once it is done. */
+function DaySegments({ entries }: { entries: DayEntry[] }) {
   const done = entries.filter(isDone).length
   return (
-    <div className="flex items-center gap-3 px-1">
-      <Progress value={Math.round((done / entries.length) * 100)} className="h-2 bg-primary/15" />
-      <span className="shrink-0 text-sm font-medium tabular-nums">
-        {done} of {entries.length} done
-      </span>
+    <div
+      role="progressbar"
+      aria-label={`${done} of ${entries.length} done`}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round((done / entries.length) * 100)}
+      className="flex gap-0.5 px-3"
+    >
+      {entries.map((entry, i) => (
+        <span key={entry.exerciseId} className={cn('h-1 flex-1 rounded-full', i < done ? 'bg-primary' : 'bg-primary/20')} />
+      ))}
     </div>
   )
 }
@@ -363,15 +372,15 @@ function recordOf(entry: DayEntry, exercise: Exercise | undefined) {
 
 /** How far an exercise is: a check when done, an arc for the sets done so far, a dashed ring before the first. */
 function StatusRing({ entry }: { entry: DayEntry }) {
-  if (isDone(entry)) return <CircleCheck role="img" aria-label="Done" className="size-7 shrink-0 fill-primary text-primary-foreground" />
+  if (isDone(entry)) return <CircleCheck role="img" aria-label="Done" className="size-5 shrink-0 fill-primary text-primary-foreground" />
   const { min } = setRange(entry.sets)
   const share = Math.min(entry.setsDone / Math.max(min, 1), 1)
-  const length = 2 * Math.PI * 11
+  const length = 2 * Math.PI * 8
   return (
-    <svg viewBox="0 0 28 28" className="size-7 shrink-0" aria-hidden="true">
-      <circle cx="14" cy="14" r="11" fill="none" strokeWidth="3" className={cn(share ? 'stroke-primary/20' : 'stroke-border')} strokeDasharray={share ? undefined : '4 3'} />
+    <svg viewBox="0 0 20 20" className="size-5 shrink-0" aria-hidden="true">
+      <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2.5" className={cn(share ? 'stroke-primary/20' : 'stroke-border')} strokeDasharray={share ? undefined : '3 2.5'} />
       {share > 0 && (
-        <circle cx="14" cy="14" r="11" fill="none" strokeWidth="3" className="stroke-primary" strokeDasharray={`${share * length} ${length}`} transform="rotate(-90 14 14)" strokeLinecap="round" />
+        <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2.5" className="stroke-primary" strokeDasharray={`${share * length} ${length}`} transform="rotate(-90 10 10)" strokeLinecap="round" />
       )}
     </svg>
   )
@@ -391,57 +400,54 @@ function NameBadges({ entry, record = false }: { entry: DayEntry; record?: boole
   )
 }
 
-/** An exercise still to do, in short: tapping it brings it up; one without reps to note logs a set from here. */
+const rowButton = 'flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:underline'
+
+/** An exercise still to do in one line: tapping it brings it up; one without reps to note logs a set from here. */
 function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntry; exercise?: Exercise; onOpen: () => void; onLogSet: () => void }) {
   const quick = (exercise?.track ?? 'sets') === 'sets'
   const setting = settingText(entry.setting?.value, exercise?.setting)
-  const summary = [entry.setsDone ? setsLabel(entry.setsDone, entry.sets) : targetOf(entry), setting, entry.notes].filter(Boolean).join(' · ')
+  const summary = [entry.setsDone ? setsLabel(entry.setsDone, entry.sets) : targetOf(entry), setting].filter(Boolean).join(' · ')
   return (
-    <li aria-label={entry.name} className="flex items-center gap-3 py-2 pr-3 pl-4">
+    <li aria-label={entry.name} className="flex items-center gap-2.5 pr-2 pl-3.5">
       <StatusRing entry={entry} />
-      <button type="button" className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left outline-none focus-visible:underline" onClick={onOpen}>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
-          {entry.name}
-          <NameBadges entry={entry} />
-        </span>
-        {summary && <span className="text-sm text-muted-foreground">{summary}</span>}
+      <button type="button" className={rowButton} onClick={onOpen}>
+        <span className="truncate font-semibold">{entry.name}</span>
+        <NameBadges entry={entry} />
+        {summary && <span className="truncate text-muted-foreground before:mr-1 before:content-['·']">{summary}</span>}
       </button>
       {quick ? (
-        <Button variant="outline" size="icon-lg" className="size-11 rounded-full text-primary" aria-label={`Log set ${entry.setsDone + 1} of ${entry.name}`} onClick={onLogSet}>
+        <Button variant="outline" size="icon-lg" className="rounded-full text-primary" aria-label={`Log set ${entry.setsDone + 1} of ${entry.name}`} onClick={onLogSet}>
           <Plus />
         </Button>
       ) : (
-        <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
       )}
     </li>
   )
 }
 
-/** A done exercise in one line: what was done; tapping it opens it here, to correct or add a set. */
+/** A done exercise in one line, what was done on the right; tapping it opens it here, to correct or add a set. */
 function DoneRow({ entry, exercise, onOpen }: { entry: DayEntry; exercise?: Exercise; onOpen: () => void }) {
   const measure = exercise?.measure ?? 'reps'
   const sets = detailsLabel(entry.details, measure) || setsLabel(entry.setsDone, entry.sets)
   const summary = [sets, settingText(entry.setting?.value, exercise?.setting)].filter(Boolean).join(' · ')
   return (
-    <li aria-label={entry.name} className="flex items-center gap-3 py-2 pr-3 pl-4">
+    <li aria-label={entry.name} className="flex items-center gap-2.5 pr-3 pl-3.5">
       <StatusRing entry={entry} />
-      <button type="button" aria-expanded={false} className="flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center text-left outline-none focus-visible:underline" onClick={onOpen}>
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold">
-          {entry.name}
-          <NameBadges entry={entry} record={!!recordOf(entry, exercise)} />
-        </span>
-        <span className="text-sm text-muted-foreground tabular-nums">{summary}</span>
+      <button type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
+        <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
+        <NameBadges entry={entry} record={!!recordOf(entry, exercise)} />
+        <span className="min-w-0 flex-1 truncate text-right text-muted-foreground tabular-nums">{summary}</span>
       </button>
-      <ChevronDown className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
     </li>
   )
 }
 
 function SkippedRow({ entry, onUndo }: { entry: DayEntry; onUndo: () => void }) {
   return (
-    <li aria-label={entry.name} className="flex items-center gap-3 py-2 pr-3 pl-4 text-muted-foreground">
-      <X className="size-7 shrink-0 rounded-full border-2 border-dashed p-1" aria-hidden="true" />
-      <span className="flex-1 font-semibold">{entry.name}</span>
+    <li aria-label={entry.name} className="flex min-h-11 items-center gap-2.5 pr-2 pl-3.5 text-muted-foreground">
+      <X className="size-5 shrink-0 rounded-full border-2 border-dashed p-0.5" aria-hidden="true" />
+      <span className="flex-1 truncate font-semibold">{entry.name}</span>
       <Badge variant="outline">skipped</Badge>
       <Button variant="ghost" size="sm" onClick={onUndo}>
         <Undo2 /> Undo skip
@@ -502,6 +508,7 @@ function EntryCard({
   const [typedNext, setTypedNext] = useState<SetText>() // unset: the suggestion
   const [timerOpen, setTimerOpen] = useState(false)
   const [addingSetting, setAddingSetting] = useState(false)
+  const [hintOpen, setHintOpen] = useState(false) // the hint in full, not cut to one line
 
   const measure = exercise?.measure ?? 'reps'
   const track: Track = exercise?.track ?? 'sets'
@@ -557,24 +564,103 @@ function EntryCard({
     setTypedNext(undefined)
   }
 
+  const steppers = tracked
+    ? [
+        <Stepper
+          key="reps"
+          label={seconds ? 'Seconds' : 'Reps'}
+          field={`${seconds ? 'Seconds' : 'Reps'} of next set`}
+          text={nextText.reps}
+          step={seconds ? 5 : 1}
+          min={0}
+          parse={parseAmount}
+          onChange={(reps) => setTypedNext({ ...nextText, reps })}
+        />,
+        easier && (
+          <Stepper
+            key="easier"
+            label={easier}
+            field={`${easier} ${seconds ? 'seconds' : 'reps'} of next set`}
+            text={nextText.easier}
+            step={seconds ? 5 : 1}
+            min={0}
+            parse={parseAmount}
+            onChange={(text) => setTypedNext({ ...nextText, easier: text })}
+          />
+        ),
+        countsReps && (
+          <Stepper
+            key="timed"
+            label="Reps in the time"
+            field="Reps in the time of next set"
+            text={nextText.timed}
+            step={1}
+            min={0}
+            parse={parseAmount}
+            onChange={(timed) => setTypedNext({ ...nextText, timed })}
+          />
+        ),
+        weighted && (
+          <Stepper
+            key="kg"
+            label="kg"
+            field="kg of next set"
+            text={nextText.kg}
+            step={kgStep(parseKg(nextText.kg) ?? 0)}
+            parse={parseKg}
+            decimal
+            onChange={(kg) => setTypedNext({ ...nextText, kg })}
+          />
+        ),
+      ].filter(Boolean)
+    : []
+  // One amount (reps) sits beside Log without its label (Log names it); more get their own row, labelled.
+  const beside = steppers.length === 1
+  const meta = [target, entry.notes].filter(Boolean).join(' · ')
+
   return (
-    <li aria-label={entry.name} className={cn(!focus && 'px-4 py-3')}>
+    <li aria-label={entry.name} className={cn(!focus && 'px-3.5 py-2.5')}>
       <Card
+        size="sm"
         className={cn(
           'transition-colors',
-          !focus && 'gap-0 overflow-visible bg-transparent py-0 ring-0 [--card-spacing:0]',
+          !focus && 'overflow-visible bg-transparent py-0 ring-0 [--card-spacing:0]',
           focus && (done ? 'bg-primary/10 ring-primary/40' : 'shadow-sm ring-primary/45'),
         )}
       >
-        <CardContent className="flex flex-col gap-3">
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <div className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold', focus ? 'text-lg' : 'text-base')}>
-                {entry.name}
-                <NameBadges entry={entry} record={!!record} />
-              </div>
-              {target && <div className="text-muted-foreground">{target}</div>}
-              {entry.notes && <div className="mt-1 text-xs text-muted-foreground">{entry.notes}</div>}
+        <CardContent className="flex flex-col gap-2.5">
+          <div className="flex items-start gap-1">
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
+              {focus && <h3 className="text-[11px] font-bold tracking-wider text-primary uppercase">{done ? 'Just done' : 'Up next'}</h3>}
+              <span className="text-base leading-snug font-semibold">{entry.name}</span>
+              <NameBadges entry={entry} record={!!record} />
+            </div>
+            {hasTimer && (
+              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setTimerOpen(true)}>
+                <TimerIcon /> Timer
+              </Button>
+            )}
+            {canSkip && (
+              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onSkip(true)}>
+                Skip
+              </Button>
+            )}
+            {done && <CircleCheck role="img" aria-label="Done" className="mt-1 size-5 shrink-0 text-primary" />}
+            {entry.extra && (
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Remove extra" onClick={onRemove}>
+                <X />
+              </Button>
+            )}
+            {onFold && (
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Fold" onClick={onFold}>
+                <ChevronUp />
+              </Button>
+            )}
+          </div>
+
+          {(meta || setting) && (
+            <div className="-mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+              {meta && <span>{meta}</span>}
               {setting && (
                 <SettingField
                   key={`${date} ${entry.setting?.value} ${entry.setting?.since}`}
@@ -588,26 +674,27 @@ function EntryCard({
                 />
               )}
             </div>
-            {hasTimer && (
-              <Button variant="outline" size="lg" onClick={() => setTimerOpen(true)}>
-                <TimerIcon /> Timer
-              </Button>
-            )}
-            {done && <CircleCheck role="img" aria-label="Done" className="mt-0.5 size-6 shrink-0 text-primary" />}
-            {entry.extra && (
-              <Button variant="ghost" size="icon-sm" className="-mr-1 text-muted-foreground" aria-label="Remove extra" onClick={onRemove}>
-                <X />
-              </Button>
-            )}
-            {onFold && (
-              <Button variant="ghost" size="icon-sm" className="-mr-1 text-muted-foreground" aria-label="Fold" onClick={onFold}>
-                <ChevronUp />
-              </Button>
-            )}
-          </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium tabular-nums">{setsLabel(entry.setsDone, entry.sets)}</span>
+            <div className="text-xs text-muted-foreground">
+              <span className="font-medium text-foreground tabular-nums">{setsLabel(entry.setsDone, entry.sets)}</span>
+              {lastTime && (
+                <span>
+                  {' · '}Last time, {formatWeekdayShort(entry.previous!.date)}:{' '}
+                  <span className="font-medium text-foreground tabular-nums">{lastTime}</span>
+                  {ofBody(lastKg, entry.previous!.bodyKg)}
+                  {entry.previous!.rpe != null && ` · RPE ${entry.previous!.rpe}`}
+                </span>
+              )}
+              {best && (
+                <span>
+                  {' · '}Best, {formatShortDay(best.date)}:{' '}
+                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure), best.setting)}</span>
+                  {ofBody(best.weightKg, best.bodyKg)}
+                </span>
+              )}
+            </div>
             <div className="grid grid-cols-4 gap-1.5">
               {tiles.map((n) => {
                 const doneSet = n <= entry.setsDone
@@ -617,15 +704,14 @@ function EntryCard({
                   <div
                     key={n}
                     className={cn(
-                      'flex min-w-0 flex-col items-center rounded-lg border px-1 py-1.5 text-center',
+                      'flex h-10 min-w-0 flex-col items-center justify-center rounded-lg border px-1 text-center leading-tight',
                       doneSet ? 'border-primary/30 bg-primary/10' : n === nextSet ? 'border-primary bg-background' : 'bg-background',
                       !doneSet && n > min && 'border-dashed',
                     )}
                   >
-                    <span className="text-[11px] font-medium text-muted-foreground">Set {n}</span>
-                    <span className={cn('flex items-center gap-1 text-sm font-semibold tabular-nums', !doneSet && 'font-medium text-muted-foreground')}>
+                    <span className={cn('flex items-center gap-1 text-[13px] font-semibold tabular-nums', !doneSet && 'font-medium text-muted-foreground')}>
                       {today}
-                      {doneSet && record?.setNumber === n && <Trophy role="img" aria-label="New best" className="size-3.5 text-primary" />}
+                      {doneSet && record?.setNumber === n && <Trophy role="img" aria-label="New best" className="size-3 text-primary" />}
                     </span>
                     {was && <span className="max-w-full truncate text-[11px] text-muted-foreground tabular-nums">was {was}</span>}
                   </div>
@@ -634,104 +720,44 @@ function EntryCard({
             </div>
           </div>
 
-          {(lastTime || best) && (
-            <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-              {lastTime && (
-                <div>
-                  Last time, {formatWeekdayShort(entry.previous!.date)}:{' '}
-                  <span className="font-medium text-foreground tabular-nums">{lastTime}</span>
-                  {ofBody(lastKg, entry.previous!.bodyKg)}
-                  {entry.previous!.rpe != null && ` · RPE ${entry.previous!.rpe}`}
-                </div>
-              )}
-              {best && (
-                <div>
-                  Best, {formatShortDay(best.date)}:{' '}
-                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure), best.setting)}</span>
-                  {ofBody(best.weightKg, best.bodyKg)}
-                </div>
-              )}
-            </div>
-          )}
-
           {hint && (
-            <div className="flex items-start gap-2 rounded-lg bg-primary/10 px-3 py-2 text-sm" aria-label="Next step">
-              <TrendingUp className="mt-0.5 size-4 shrink-0 text-primary" />
-              <span>
+            <div className="flex items-center gap-2 rounded-lg bg-primary/10 py-1.5 pr-2.5 pl-2 text-[13px]" aria-label="Next step">
+              <TrendingUp className="size-3.5 shrink-0 text-primary" />
+              <button
+                type="button"
+                className={cn('min-w-0 flex-1 text-left outline-none', !hintOpen && 'truncate')}
+                aria-expanded={hintOpen}
+                onClick={() => setHintOpen(!hintOpen)}
+              >
                 {hint.text}
                 {hint.kind === 'heavier' && exercise?.bodyweight && bodyKg ? ` (${percentOfBody(hint.kg, bodyKg)} % BW)` : ''}
-                {hint.kind === 'setting' && (
-                  <Button variant="link" size="sm" className="ml-1 h-auto p-0 font-semibold" onClick={() => onSaveSetting(hint.value)}>
-                    Use {settingText(hint.value, setting)}
-                  </Button>
-                )}
-                {hint.kind === 'heavier' && (
-                  <Button variant="link" size="sm" className="ml-1 h-auto p-0 font-semibold" onClick={() => setTypedNext({ ...nextText, kg: fieldText(hint.kg) })}>
-                    Use {fieldText(hint.kg)} kg
-                  </Button>
-                )}
-              </span>
+              </button>
+              {hint.kind === 'setting' && (
+                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => onSaveSetting(hint.value)}>
+                  Use {settingText(hint.value, setting)}
+                </Button>
+              )}
+              {hint.kind === 'heavier' && (
+                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => setTypedNext({ ...nextText, kg: fieldText(hint.kg) })}>
+                  Use {fieldText(hint.kg)} kg
+                </Button>
+              )}
             </div>
           )}
 
-          {tracked && (
-            <div className="flex flex-col gap-2">
-              {easier && <div className="text-center text-xs text-muted-foreground">Each set: {entry.name} + {easier}</div>}
-              {countsReps && <div className="text-center text-xs text-muted-foreground">Each set: seconds held, reps in that time</div>}
-              <div className={cn('grid gap-3', [easier, countsReps, weighted].some(Boolean) ? 'grid-cols-2' : 'grid-cols-1')}>
-                <Stepper
-                  label={seconds ? 'Seconds' : 'Reps'}
-                  field={`${seconds ? 'Seconds' : 'Reps'} of next set`}
-                  text={nextText.reps}
-                  step={seconds ? 5 : 1}
-                  min={0}
-                  parse={parseAmount}
-                  onChange={(reps) => setTypedNext({ ...nextText, reps })}
-                />
-                {easier && (
-                  <Stepper
-                    label={easier}
-                    field={`${easier} ${seconds ? 'seconds' : 'reps'} of next set`}
-                    text={nextText.easier}
-                    step={seconds ? 5 : 1}
-                    min={0}
-                    parse={parseAmount}
-                    onChange={(text) => setTypedNext({ ...nextText, easier: text })}
-                  />
-                )}
-                {countsReps && (
-                  <Stepper
-                    label="Reps in the time"
-                    field="Reps in the time of next set"
-                    text={nextText.timed}
-                    step={1}
-                    min={0}
-                    parse={parseAmount}
-                    onChange={(timed) => setTypedNext({ ...nextText, timed })}
-                  />
-                )}
-                {weighted && (
-                  <Stepper
-                    label="kg"
-                    field="kg of next set"
-                    text={nextText.kg}
-                    step={kgStep(parseKg(nextText.kg) ?? 0)}
-                    parse={parseKg}
-                    decimal
-                    onChange={(kg) => setTypedNext({ ...nextText, kg })}
-                  />
-                )}
-              </div>
-            </div>
-          )}
+          {easier && <div className="-mb-1 text-center text-xs text-muted-foreground">Each set: {entry.name} + {easier}</div>}
+          {countsReps && <div className="-mb-1 text-center text-xs text-muted-foreground">Each set: seconds held, reps in that time</div>}
+          {!beside && steppers.length > 0 && <div className="grid grid-cols-2 gap-2">{steppers}</div>}
+          <div className="flex items-center gap-2">
+            {beside && <div className="[&_.stepper-label]:sr-only">{steppers}</div>}
+            <Button size="lg" variant={done ? 'outline' : 'default'} className="h-11 min-w-0 flex-1 text-[15px]" onClick={addSet}>
+              <Check />
+              <span className="truncate">{nextLabel ? `Log set ${nextSet} · ${nextLabel}` : `Log set ${nextSet}`}</span>
+            </Button>
+          </div>
 
-          <Button size="lg" variant={done ? 'outline' : 'default'} className="h-12 text-base" onClick={addSet}>
-            <Check />
-            {nextLabel ? `Log set ${nextSet} · ${nextLabel}` : `Log set ${nextSet}`}
-          </Button>
-
-          {(entry.setsDone > 0 || hasDetails || canSkip) && (
-            <div className="flex flex-wrap justify-center gap-1">
+          {(entry.setsDone > 0 || hasDetails) && (
+            <div className="-my-1 flex justify-center gap-1">
               {entry.setsDone > 0 && (
                 <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onChange(entry.setsDone - 1)}>
                   <Undo2 /> Undo set {entry.setsDone}
@@ -748,16 +774,11 @@ function EntryCard({
                   Details {showDetails ? <ChevronUp /> : <ChevronDown />}
                 </Button>
               )}
-              {canSkip && (
-                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onSkip(true)}>
-                  Skip
-                </Button>
-              )}
             </div>
           )}
 
           {showDetails && hasDetails && (
-            <div className="flex flex-col gap-2 border-t pt-3">
+            <div className="flex flex-col gap-2 border-t pt-2.5">
               {Array.from({ length: entry.setsDone }, (_, i) => i + 1).map((setNumber) => (
                 <DoneSetRow
                   key={setNumber}
@@ -845,14 +866,14 @@ function Stepper({
   const by = (delta: number) => onChange(fieldText(Math.round(((typeof value === 'number' ? value : 0) + delta) * 100) / 100))
   const word = label === 'kg' ? 'kg' : label.toLowerCase()
   return (
-    <div className="flex min-w-0 flex-col items-center gap-1">
-      <span className="max-w-full truncate text-xs font-medium text-muted-foreground">{label}</span>
+    <div className="flex min-w-0 flex-col items-center gap-0.5">
+      <span className="stepper-label max-w-full truncate text-[11px] font-medium text-muted-foreground">{label}</span>
       <div className="flex items-center gap-1">
         <Button
           type="button"
           variant="outline"
           size="icon-lg"
-          className="size-11 rounded-full"
+          className="size-10 rounded-full"
           aria-label={`Less ${word}`}
           disabled={typeof value !== 'number' || (min !== undefined && value - step < min)}
           onClick={() => by(-step)}
@@ -863,14 +884,14 @@ function Stepper({
           inputMode={decimal ? 'decimal' : 'numeric'}
           enterKeyHint="done"
           autoComplete="off"
-          className="h-11 w-14 bg-background px-1 text-center text-lg font-semibold tabular-nums"
+          className="h-10 w-12 bg-background px-1 text-center text-base font-semibold tabular-nums"
           aria-label={field}
           aria-invalid={value === undefined}
           placeholder="–"
           value={text}
           onChange={(e) => onChange(e.target.value)}
         />
-        <Button type="button" variant="outline" size="icon-lg" className="size-11 rounded-full" aria-label={`More ${word}`} onClick={() => by(step)}>
+        <Button type="button" variant="outline" size="icon-lg" className="size-10 rounded-full" aria-label={`More ${word}`} onClick={() => by(step)}>
           <Plus />
         </Button>
       </div>
@@ -913,13 +934,13 @@ function SettingField({
 
   return (
     <>
-    <label className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+    <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <span className="shrink-0">{setting.name}</span>
       <Input
         aria-label={`${setting.name} of ${name}`}
         inputMode="decimal"
         enterKeyHint="done"
-        className="h-8 w-16 bg-background text-center text-sm text-foreground tabular-nums"
+        className="h-7 w-14 bg-background text-center text-sm text-foreground tabular-nums"
         placeholder="–"
         value={text}
         aria-invalid={parsed === undefined}
@@ -936,7 +957,7 @@ function SettingField({
     </label>
     {changedToday && askBefore && current && (
       <form
-        className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+        className="flex basis-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
         onSubmit={(e) => {
           e.preventDefault()
           if (typeof before === 'number') onSave(current.value, before)
@@ -991,15 +1012,13 @@ function FinishCard({
     rows.push({ exerciseId: 0, label: rows.length ? 'Rest of the training' : 'Training' })
   return (
     <Card size="sm">
-      <CardHeader>
-        <h3 className="font-heading text-base font-medium">Finish the day</h3>
-        {rows.length > 0 && <CardDescription>How hard did it feel? RPE 1 (very easy) to 10 (max).</CardDescription>}
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      <CardContent className="flex flex-col gap-2.5">
         {rows.map((row) => (
           <EffortRow
             key={row.exerciseId}
+            // one row for all: just "Effort"
             label={row.label}
+            shown={rows.length === 1 && row.exerciseId === 0 ? 'Effort' : row.label}
             effort={efforts.find((e) => e.exerciseId === row.exerciseId)}
             onSave={(rpe) => onSaveEffort(row.exerciseId, rpe)}
           />
@@ -1010,14 +1029,16 @@ function FinishCard({
   )
 }
 
-function EffortRow({ label, effort, onSave }: { label: string; effort: Effort | undefined; onSave: (rpe: number | null) => void }) {
+function EffortRow({ label, shown, effort, onSave }: { label: string; shown: string; effort: Effort | undefined; onSave: (rpe: number | null) => void }) {
   return (
     <div role="group" aria-label={`Effort: ${label}`} className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-sm">
-        <span className="font-medium">{label}</span>
-        <span className="text-xs text-muted-foreground">{effort ? `RPE ${effort.rpe}, ${effortWords[effort.rpe].toLowerCase()}` : 'not rated'}</span>
+        <span className="font-semibold">{shown}</span>
+        <span className="text-xs text-muted-foreground">
+          {effort ? `RPE ${effort.rpe}, ${effortWords[effort.rpe].toLowerCase()}` : 'how hard? RPE 1 very easy – 10 max'}
+        </span>
       </div>
-      <div className="grid grid-cols-10 gap-1">
+      <div className="grid grid-cols-10 gap-0.5">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((rpe) => (
           <button
             key={rpe}
@@ -1026,7 +1047,7 @@ function EffortRow({ label, effort, onSave }: { label: string; effort: Effort | 
             aria-label={`RPE ${rpe}`}
             onClick={() => onSave(effort?.rpe === rpe ? null : rpe)}
             className={cn(
-              'h-9 rounded-md border text-sm font-medium tabular-nums transition-colors',
+              'h-8 rounded-md border text-sm font-medium tabular-nums transition-colors',
               effort?.rpe === rpe ? 'border-primary bg-primary text-primary-foreground' : 'bg-background hover:bg-muted',
             )}
           >
@@ -1209,7 +1230,8 @@ function SetFields({
   )
 }
 
-function AddExtraForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number) => void }) {
+/** The last line of the day's list: pick an exercise and add it for this day only. */
+function AddExtraForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number) => void; className?: string }) {
   const [exerciseId, setExerciseId] = useState('')
 
   function submit(event: React.FormEvent) {
@@ -1219,9 +1241,9 @@ function AddExtraForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number
   }
 
   return (
-    <form className="flex gap-2" onSubmit={submit}>
+    <form className={cn('flex items-center gap-2 py-1.5 pr-2 pl-2', props.className)} onSubmit={submit}>
       <NativeSelect
-        className="flex-1 bg-background"
+        className="flex-1 [&_select]:border-transparent [&_select]:text-muted-foreground"
         aria-label="Extra exercise"
         value={exerciseId}
         onChange={(e) => setExerciseId(e.target.value)}
@@ -1234,7 +1256,7 @@ function AddExtraForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number
           </NativeSelectOption>
         ))}
       </NativeSelect>
-      <Button type="submit" variant="outline">
+      <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">
         <Plus /> Add extra
       </Button>
     </form>
@@ -1247,7 +1269,8 @@ function DayNote(props: { note: string; onSave: (note: string) => void }) {
     <Textarea
       aria-label="Note for the day"
       placeholder="Note for the day: how it felt, skin, fingers…"
-      className="min-h-16 bg-background"
+      rows={1}
+      className="min-h-9 bg-background py-1.5"
       value={note}
       onChange={(e) => setNote(e.target.value)}
       onBlur={() => note !== props.note && props.onSave(note)}
@@ -1266,56 +1289,70 @@ function WeekTotals({ week }: { week: Week }) {
     .sort((a, b) => a.setsDone - b.setsDone)
     .slice(0, behindShown)
   const shown = all ? week.groups : behind
+  const count = week.groups.length
   return (
-    <Card>
-      <CardHeader>
-        <h3 className="font-heading text-base font-medium">This week</h3>
-        <CardDescription>
-          {formatShortDay(week.start)} – {formatShortDay(week.end)} · aim for {weeklyZone.min}–{weeklyZone.max} sets per
-          muscle group
-        </CardDescription>
-      </CardHeader>
+    <Card size="sm">
       <CardContent className="flex flex-col gap-2">
-        {week.groups.length > 0 && (
-          <p className="text-sm">
-            {reached} of {week.groups.length} {week.groups.length === 1 ? 'group' : 'groups'} at {weeklyZone.min}+ sets
-            {!all && behind.length > 0 && <span className="text-muted-foreground"> · furthest behind:</span>}
+        <div>
+          <div className="flex items-baseline gap-1.5">
+            <h3 className="text-sm font-semibold">This week</h3>
+            <span className="flex-1 text-sm text-muted-foreground">
+              {count > 0 && `· ${reached} of ${count} ${count === 1 ? 'group' : 'groups'} at ${weeklyZone.min}+`}
+            </span>
+            {count > behind.length && (
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto p-0"
+                aria-expanded={all}
+                aria-label={all ? 'Only the ones furthest behind' : `All ${count} muscle groups`}
+                onClick={() => setAll(!all)}
+              >
+                {all ? 'Fewer' : `All ${count}`}
+              </Button>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {formatShortDay(week.start)} – {formatShortDay(week.end)} · aim for {weeklyZone.min}–{weeklyZone.max} sets per
+            muscle group
           </p>
-        )}
+        </div>
         {shown.length > 0 && (
-          <table className="w-full">
-            <thead aria-hidden="true">
-              <tr>
-                <td colSpan={4} className="pb-1">
-                  <ZoneScale />
-                </td>
-              </tr>
-            </thead>
-            {shown.map((group) => (
-              <tbody key={group.id} className={cn(group.setsDone === 0 && 'text-muted-foreground')}>
+          <table className="w-full text-[13px]">
+            {all && (
+              <thead aria-hidden="true">
                 <tr>
-                  <td className="w-full pt-2.5 pr-3">{group.name}</td>
-                  <td className="pt-2.5 text-right whitespace-nowrap tabular-nums">
+                  <td />
+                  <td>
+                    <ZoneScale />
+                  </td>
+                  <td colSpan={3} />
+                </tr>
+              </thead>
+            )}
+            <tbody>
+              {shown.map((group) => (
+                <tr key={group.id} className={cn(group.setsDone === 0 && 'text-muted-foreground')}>
+                  <td className="w-26 py-1 pr-2 leading-tight">{group.name}</td>
+                  <td className="w-full py-1" aria-hidden="true">
+                    <ZoneMeter setsDone={group.setsDone} setsPlanned={group.setsPlanned} />
+                  </td>
+                  <td className="py-1 pl-2 text-right whitespace-nowrap tabular-nums">
                     <span className="font-semibold">{group.setsDone}</span> / {weeklyZone.min}
                   </td>
-                  <td className="pt-2.5 pl-2 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+                  <td className="py-1 pl-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {group.setsPlanned > 0 && `+${group.setsPlanned} planned`}
                   </td>
-                  <td className="w-5 pt-2.5 pl-1.5">
+                  <td className="w-4 py-1 pl-1">
                     <ZoneIcon setsDone={group.setsDone} />
                   </td>
                 </tr>
-                <tr aria-hidden="true">
-                  <td colSpan={4} className="pt-1.5 pb-1">
-                    <ZoneMeter setsDone={group.setsDone} setsPlanned={group.setsPlanned} />
-                  </td>
-                </tr>
-              </tbody>
-            ))}
+              ))}
+            </tbody>
           </table>
         )}
         {all && (
-          <div aria-hidden="true" className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <div aria-hidden="true" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-4 rounded-sm bg-primary" />
               done
@@ -1333,11 +1370,6 @@ function WeekTotals({ week }: { week: Week }) {
               goal {weeklyZone.min}
             </span>
           </div>
-        )}
-        {week.groups.length > behind.length && (
-          <Button variant="link" size="sm" className="h-auto self-start p-0" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? 'Only the ones furthest behind' : `All ${week.groups.length} muscle groups`}
-          </Button>
         )}
       </CardContent>
     </Card>

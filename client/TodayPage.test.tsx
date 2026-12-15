@@ -34,7 +34,7 @@ test("shows the day's planned exercises with their targets", async () => {
   render(<TodayPage today="2026-11-02" />)
 
   const pushUps = await screen.findByRole('listitem', { name: 'Push-ups' })
-  expect(screen.getByRole('heading', { name: 'Monday 2 November' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Mon 2 Nov' })).toBeInTheDocument()
   expect(pushUps).toHaveTextContent('4 × 4–8')
   expect(pushUps).toHaveTextContent('Alternate with split squats')
   expect(pushUps).toHaveTextContent('0 / 4 sets')
@@ -90,11 +90,11 @@ test('can move to other days, e.g. to log a forgotten set', async () => {
 
   await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
   expect(await screen.findByRole('listitem', { name: 'Push-ups' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Monday 2 November' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Mon 2 Nov' })).toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
   expect(await screen.findByText('Nothing planned.')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Tuesday 3 November' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Tue 3 Nov' })).toBeInTheDocument()
 })
 
 test("shows the week's done sets per muscle group and updates them", async () => {
@@ -123,7 +123,7 @@ test('the week shows the groups furthest behind, all of them on demand', async (
   await api.put('/api/days/2026-11-02/exercises/3').send({ setsDone: 1 })
   render(<TodayPage today="2026-11-02" />)
 
-  expect(await screen.findByText(/1 of 5 groups at 8\+ sets/)).toBeInTheDocument()
+  expect(await screen.findByText(/1 of 5 groups at 8\+/)).toBeInTheDocument()
   // The three furthest behind, fewest first
   await vi.waitFor(() =>
     expect(screen.getAllByRole('row').map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual(['Calves', 'Core', 'Quads']),
@@ -139,8 +139,7 @@ test('sums up how many of the day\'s exercises are done', async () => {
   render(<TodayPage today="2026-11-02" />)
 
   // The optional split squats only count once they are done.
-  expect(await screen.findByText('1 of 1 done')).toBeInTheDocument()
-  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
+  expect(await screen.findByRole('progressbar', { name: '1 of 1 done' })).toHaveAttribute('aria-valuenow', '100')
 })
 
 test('offers a way back to today when another day is shown', async () => {
@@ -153,7 +152,7 @@ test('offers a way back to today when another day is shown', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Today' }))
 
-  expect(screen.getByRole('heading', { name: 'Tuesday 3 November' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Tue 3 Nov' })).toBeInTheDocument()
 })
 
 test('offers the extras in alphabetical order', async () => {
@@ -233,7 +232,7 @@ async function quickTapsBackToSunday() {
   })
   await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
   await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
-  expect(screen.getByRole('heading', { name: 'Sunday 8 November' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Sun 8 Nov' })).toBeInTheDocument()
   await new Promise((resolve) => setTimeout(resolve, 500)) // the answers for Monday have arrived
 }
 
@@ -291,7 +290,7 @@ test('marks muscle groups within 8 to 12 sets a week as in the zone', async () =
   await api.put('/api/days/2026-11-03/exercises/2').send({ setsDone: 13 }) // Quads
   render(<TodayPage today="2026-11-02" />)
 
-  expect(await screen.findByText(/2 of 2 groups at 8\+ sets/)).toBeInTheDocument()
+  expect(await screen.findByText(/2 of 2 groups at 8\+/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'All 2 muscle groups' }))
   expect(await screen.findByRole('row', { name: 'Chest 8 / 8 In zone' })).toBeInTheDocument()
   expect(screen.getByRole('row', { name: 'Quads 13 / 8 Above 12' })).toBeInTheDocument()
@@ -528,7 +527,7 @@ describe('an exercise that tracks reps and kg', () => {
     cleanup()
 
     render(<TodayPage today="2026-11-02" />)
-    await screen.findByRole('heading', { name: 'Done' })
+    await screen.findByRole('heading', { name: 'Done · 1' })
     const row = within(screen.getByRole('listitem', { name: 'Push-ups' }))
     expect(row.getByText('6 × 22.5 kg')).toBeInTheDocument()
     expect(row.queryByRole('textbox')).not.toBeInTheDocument()
@@ -543,7 +542,7 @@ describe('an exercise that tracks reps and kg', () => {
     // Opened again and a set taken back, it is not done any more: it comes up on top.
     await userEvent.click(within(screen.getByRole('listitem', { name: 'Push-ups' })).getByRole('button', { name: /^Push-ups/ }))
     await userEvent.click(within(screen.getByRole('listitem', { name: 'Push-ups' })).getByRole('button', { name: 'Undo set 2' }))
-    expect(screen.queryByRole('heading', { name: 'Done' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /^Done/ })).not.toBeInTheDocument()
     expect(within(screen.getByRole('listitem', { name: 'Push-ups' })).getByText('1 / 2 sets')).toBeInTheDocument()
     expect(within(screen.getAllByRole('list')[0]).getByRole('listitem', { name: 'Push-ups' })).toBeInTheDocument() // Up next
   })
@@ -577,14 +576,14 @@ test('a planned exercise can be skipped on purpose, which takes it out of the da
   const api = await seedMondayPlan()
   render(<TodayPage today="2026-11-02" />)
   const pushUps = await screen.findByRole('listitem', { name: 'Push-ups' })
-  expect(screen.getByText('0 of 1 done')).toBeInTheDocument()
+  expect(screen.getByRole('progressbar', { name: '0 of 1 done' })).toBeInTheDocument()
 
   await userEvent.click(within(pushUps).getByRole('button', { name: 'Skip' }))
 
   const skipped = within(screen.getByRole('listitem', { name: 'Push-ups' }))
   expect(skipped.getByText('skipped')).toBeInTheDocument()
   expect(skipped.queryByRole('button', { name: logSet })).not.toBeInTheDocument()
-  expect(screen.queryByText(/of . done/)).not.toBeInTheDocument()
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].skipped).toBe(true))
   expect(await screen.findByRole('row', { name: 'Chest 0 / 8' })).toBeInTheDocument()
 

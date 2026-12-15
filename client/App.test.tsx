@@ -18,7 +18,7 @@ test("opens on today's date in local time and switches pages with the bottom bar
   expect(await screen.findByRole('heading', { name: 'Set up your profile' })).toBeInTheDocument()
 
   await userEvent.click(nav().getByRole('button', { name: 'Training' }))
-  expect(screen.getByRole('heading', { name: 'Wednesday 4 November' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Wed 4 Nov' })).toBeInTheDocument()
   expect(await screen.findByText('Nothing planned.')).toBeInTheDocument()
 
   await userEvent.click(nav().getByRole('button', { name: 'History' }))

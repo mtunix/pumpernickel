@@ -8,14 +8,18 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 - An exercise can belong to several muscle groups. Every done set counts fully for each of its groups
   (5 sets of push-ups = 5 for Chest and 5 for Triceps).
 - Sessions such as bouldering or light hangs are planned as `1` set, so one session counts as 1.
-- The Training screen (since 2026-12-15) puts one exercise on top under "Up next": the first one still to do (optional
-  ones last), or the one tapped in "Later today". Its card shows a tile per planned set (today's values over "was"
-  last time's; sets over the lower end of "5–6" dashed), the hint, the next set with − and + (reps by 1, seconds by 5,
-  kg by 1 below 10 kg and 2.5 from there, `kgStep`) and one "Log set 3 · 12 × 20 kg" button; under it Undo set, Details
-  (the done sets' fields, adding a setting) and Skip. An exercise logged there stays on top once done ("Just done"),
-  with "Next: …" to go on. The others are one line each: "Later today" (tap to bring up; exercises without reps to
-  note log a set from the line) and "Done" (what was done; tap to open it in place, Fold closes it; skipped ones with
-  Undo skip). Then adding an extra, "Finish the day" (effort and the day's note) and the week card.
+- The Training screen (since 2026-12-15, packed tighter the same day to about 1,150 px instead of 1,900) starts with
+  one line for the date, "Today" and "4 / 6", over a segment per exercise. Then one exercise on top ("Up next" in
+  the card): the first one still to do (optional ones last), or the one tapped in "Later today". Its card shows the
+  target and notes in one line, the setting, "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
+  "was" last time's; sets over the lower end of "5–6" dashed), the hint in one line (tap for all of it), the next set
+  with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, `kgStep`; one amount sits beside the
+  button, more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; Skip at the top, Undo set and Details (the
+  done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
+  "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
+  to note log a set with +), "Done · 4" (sets on the right; tap to open it in place, Fold closes it; skipped ones with
+  Undo skip) and adding an extra. Then effort (rows without a header, a one-line note) and "This week" (one row per
+  group with its bar, the 3 furthest behind; "All 12" shows all with scale and legend).
 - A week runs Monday to Sunday. The weekly aim per muscle group is 8–12 sets (the "goldilocks" zone,
   `weeklyZone` in `client/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
   It lists the three groups furthest behind ("1 of 12 groups at 8+ sets"); "All 12 muscle groups" shows the rest.
