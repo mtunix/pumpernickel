@@ -104,8 +104,9 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 
 ## Screens
 
-A bottom bar (one-handed, respects the phone's safe areas): **Today** (kcal left, macros, week, weight, meals,
-activities, supplements, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, as described above),
+A bottom bar (one-handed, respects the phone's safe areas): **Today** (one card with kcal left, macros and the week,
+its chevron opens the base and the nutrient limits, an exceeded limit is named while folded; then supplements, weight,
+meals, activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, as described above),
 **History** (nutrition, weight and waist charts, training), **More** (Plan, Exercises, Foods with recipes and combos,
 Profile & targets with the meal names and reminders, Supplements, Data). The app is installable (PWA, see Code) and works offline
 (see Offline).
@@ -173,8 +174,8 @@ Profile & targets with the meal names and reminders, Supplements, Data). The app
     with BMR × PAL. Nothing changes on its own.
   - **Adaptive base** (`adaptiveBase`) = accepted TDEE − activity share × its mean activity. The day's activities are
     still credited on top (with the share), so the usual activity is not counted twice: over a window like the
-    estimate's the targets average TDEE − deficit, and a day with more activity than usual gets more. Today shows it as
-    "Adaptive base = 2,551 (TDEE 2,687 − 137 usual activity) − 441 deficit". Versions accepted before
+    estimate's the targets average TDEE − deficit, and a day with more activity than usual gets more. Today shows it (under the
+    numbers' chevron) as "Adaptive base = 2,551 (TDEE 2,687 − 137 usual activity) − 441 deficit". Versions accepted before
     `adaptive_activity_kcal` existed have NULL there (counts as 0, the old double counting) until accepted again; the
     suggestion compares the base the estimate would give with the base in use.
 - **Activities**: types and MET values from the
@@ -196,7 +197,7 @@ Profile & targets with the meal names and reminders, Supplements, Data). The app
 ## Supplements & creatine
 
 - **Supplements** (`supplements`: name, usual dose, unit — g, mg, µg, IU, ml, capsule, tablet, drop, scoop —, `water_kg`,
-  archived; `supplement_intake`: one row per supplement and date with the amount). Today has a card: one tap logs the
+  archived; `supplement_intake`: one row per supplement and date with the amount). Today has a card right below the numbers: one tap logs the
   usual dose for the shown date (again takes it back), the pencil another amount ("Not taken" clears it); ticks go through
   the offline queue. More → Supplements: add (presets Creatine 5 g, Vitamin D3, Omega-3, Magnesium, Zinc), edit, the last
   8 weeks as dots, **Log a period** (every day from–to with an amount, or clear those days: for what was taken before the

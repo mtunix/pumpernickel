@@ -33,10 +33,13 @@ test("shows kcal left, target, macros, nutrient limits, the week and the current
 
   expect(await screen.findByText('kcal left today')).toBeInTheDocument()
   expect(screen.getByText('2,010', { selector: 'p' })).toBeInTheDocument()
-  expect(screen.getByText('BMR 1,750 × 1.4 = 2,450 − 440 deficit')).toBeInTheDocument()
   expect(screen.getByLabelText('This week')).toHaveTextContent('14,070 kcal left this week · 0 of 14,070')
   expect(screen.getByText('0 / 160 g')).toBeInTheDocument() // protein 2 g/kg
   expect(screen.getByText('0 / 64 g')).toBeInTheDocument() // fat 0.8 g/kg
+  // The base and the nutrient limits are folded away until asked for.
+  expect(screen.queryByLabelText('Nutrients')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Show details' }))
+  expect(screen.getByText('BMR 1,750 × 1.4 = 2,450 − 440 deficit')).toBeInTheDocument()
   const nutrients = screen.getByLabelText('Nutrients')
   expect(nutrients).toHaveTextContent('Fibre0 / ≥ 30 g')
   expect(nutrients).toHaveTextContent('Salt0 / ≤ 6 g')
@@ -44,6 +47,28 @@ test("shows kcal left, target, macros, nutrient limits, the week and the current
   expect(screen.getByText('80.0 kg')).toBeInTheDocument()
   expect(screen.getByText('7-day average')).toBeInTheDocument()
   expect(screen.getByRole('region', { name: 'Meals' })).toBeInTheDocument()
+})
+
+test('folded details still say which nutrient limit is exceeded', async () => {
+  const api = await seed()
+  await api.post('/api/days/2026-11-10/diary').send({ meal: 'snacks', quick: { name: 'Gummy bears', nutrients: { kcal: 340, sugar: 60, salt: 7 } } })
+  renderToday()
+
+  expect(await screen.findByText('Over the limit: sugar, salt')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Show details' }))
+  expect(screen.queryByText('Over the limit: sugar, salt')).not.toBeInTheDocument()
+  expect(screen.getByLabelText('Nutrients')).toHaveTextContent('Sugar60 / ≤ 50 g')
+})
+
+test('supplements come right after the numbers, above the weight and the meals', async () => {
+  const api = await seed()
+  await api.post('/api/supplements').send({ name: 'Vitamin D3', dose: 1000, unit: 'IU' })
+  renderToday()
+
+  const supplements = await screen.findByRole('heading', { name: 'Supplements' })
+  const weight = screen.getByRole('heading', { name: 'Weight' })
+  expect(screen.getByText('kcal left today').compareDocumentPosition(supplements)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(supplements.compareDocumentPosition(weight)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 })
 
 test('a quick weigh-in is saved, can be changed and deleted', async () => {

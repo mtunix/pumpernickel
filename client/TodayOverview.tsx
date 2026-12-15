@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { ChevronLeft, ChevronRight, CircleAlert, Dumbbell, UserRound } from 'lucide-react'
+import { ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Dumbbell, UserRound } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
@@ -19,7 +19,7 @@ import { WeightCard } from './WeightCard.tsx'
 
 export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-GB')
 
-/** The Today screen: kcal left, macros, week, weight, meals, activities, supplements and a link to the training. */
+/** The Today screen: kcal left with macros and week, supplements, weight, meals, activities and a link to the training. */
 export function TodayOverview(props: { today: string; onOpenProfile: () => void; onOpenSupplements?: () => void; onOpenTraining: () => void }) {
   const [date, setDate] = useState(props.today)
   // save: a refused change says why at the top; after any change the numbers load again.
@@ -85,8 +85,10 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
 
       {date === props.today && <MondayCheckIn today={props.today} />}
 
-      {shown?.ready && <Budget energy={shown} />}
-      {shown?.ready && <Macros energy={shown} />}
+      {shown?.ready && <Numbers energy={shown} />}
+
+      {/* After the numbers have loaded, so the card doesn't jump down when they arrive. */}
+      {(shown || failed) && <SupplementsCard date={date} save={save} onManage={() => props.onOpenSupplements?.()} />}
 
       {shown && (
         <WeightCard
@@ -106,8 +108,6 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
 
       {shown && <ActivitiesCard date={date} activities={shown.activities} save={save} />}
 
-      <SupplementsCard date={date} save={save} onManage={() => props.onOpenSupplements?.()} />
-
       <Button variant="outline" className="self-start" onClick={props.onOpenTraining}>
         <Dumbbell /> {date === props.today ? "Today's training" : 'Training'}
       </Button>
@@ -115,98 +115,105 @@ export function TodayOverview(props: { today: string; onOpenProfile: () => void;
   )
 }
 
-function Budget({ energy }: { energy: Extract<Energy, { ready: true }> }) {
+/** kcal left with the target, eaten and activities, the macros and the week; the base and nutrient limits fold away. */
+function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
+  const [open, setOpen] = useState(false)
+  const { eaten, macros, nutrients } = energy
   const over = energy.left < 0
+  const exceeded = [
+    eaten.sugar > nutrients.sugarMaxG && 'sugar',
+    eaten.saturatedFat > nutrients.saturatedFatMaxG && 'sat. fat',
+    eaten.salt > nutrients.saltMaxG && 'salt',
+  ].filter((name) => name !== false)
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">
-        <div className="text-center">
-          <p className={cn('text-5xl font-semibold tracking-tight tabular-nums', over && 'text-destructive')}>
-            {formatKcal(Math.abs(energy.left))}
-          </p>
-          <p className="text-sm text-muted-foreground">{over ? 'kcal over today' : 'kcal left today'}</p>
+        <div className="flex items-center gap-4">
+          <div className="flex-1">
+            <p className={cn('text-4xl font-semibold tracking-tight tabular-nums', over && 'text-destructive')}>
+              {formatKcal(Math.abs(energy.left))}
+            </p>
+            <p className="text-sm text-muted-foreground">{over ? 'kcal over today' : 'kcal left today'}</p>
+          </div>
+          <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-right text-sm">
+            <Figure label="Target" value={formatKcal(energy.target)} />
+            <Figure label="Eaten" value={formatKcal(energy.eaten.kcal)} />
+            <Figure label="Activities" value={`+${formatKcal(energy.creditedActivityKcal)}`} />
+          </dl>
         </div>
-        <dl className="grid grid-cols-3 gap-2 text-center">
-          <Figure label="Target" value={formatKcal(energy.target)} />
-          <Figure label="Eaten" value={formatKcal(energy.eaten.kcal)} />
-          <Figure
-            label="Activities"
-            value={`+${formatKcal(energy.creditedActivityKcal)}`}
-            hint={energy.activityKcal ? `${Math.round(energy.activityShare * 100)} % of ${formatKcal(energy.activityKcal)}` : undefined}
-          />
-        </dl>
-        <p className="text-center text-xs text-muted-foreground">
-          {energy.tdeeSource === 'adaptive' ? 'Adaptive base' : `BMR ${formatKcal(energy.bmr)} × ${energy.pal}`} ={' '}
-          {formatKcal(energy.base)}
-          {energy.usualActivityKcal > 0 &&
-            ` (TDEE ${formatKcal(energy.base + energy.usualActivityKcal)} − ${formatKcal(energy.usualActivityKcal)} usual activity)`}
-          {energy.deficit > 0 && ` − ${formatKcal(energy.deficit)} deficit`}
-          {energy.deficit < 0 && ` + ${formatKcal(-energy.deficit)} surplus`}
-        </p>
-        <p className="border-t pt-3 text-center text-sm" aria-label="This week">
-          <span className="font-medium tabular-nums">
-            {formatKcal(Math.abs(energy.week.left))} kcal {energy.week.left < 0 ? 'over' : 'left'} this week
-          </span>
-          <span className="text-muted-foreground">
-            {' '}
-            · {formatKcal(energy.week.eaten)} of {formatKcal(energy.week.target)}
-          </span>
-        </p>
+        <div className="grid grid-cols-3 gap-3">
+          <MacroBar label="Protein" eaten={eaten.protein} target={macros.proteinG} />
+          <MacroBar label="Carbs" eaten={eaten.carbs} target={macros.carbsG} />
+          <MacroBar label="Fat" eaten={eaten.fat} target={macros.fatG} />
+        </div>
+        <div className="flex items-center gap-2 border-t pt-2">
+          <p className="flex-1 text-sm" aria-label="This week">
+            <span className="font-medium tabular-nums">
+              {formatKcal(Math.abs(energy.week.left))} kcal {energy.week.left < 0 ? 'over' : 'left'} this week
+            </span>
+            <span className="text-muted-foreground">
+              {' '}
+              · {formatKcal(energy.week.eaten)} of {formatKcal(energy.week.target)}
+            </span>
+            {!open && exceeded.length > 0 && <span className="block font-medium text-destructive">Over the limit: {exceeded.join(', ')}</span>}
+          </p>
+          <Button variant="ghost" size="icon-sm" aria-label={open ? 'Hide details' : 'Show details'} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
+          </Button>
+        </div>
+        {open && (
+          <div className="-mt-2 flex flex-col gap-2 text-sm">
+            <p className="text-muted-foreground">
+              {macros.ratio.protein} % protein · {macros.ratio.carbs} % carbs · {macros.ratio.fat} % fat
+            </p>
+            <dl aria-label="Nutrients" className="grid grid-cols-2 gap-x-4 gap-y-1">
+              <Nutrient label="Fibre" value={`${eaten.fibre} / ≥ ${nutrients.fibreMinG} g`} />
+              <Nutrient label="Sugar" value={`${eaten.sugar} / ≤ ${nutrients.sugarMaxG} g`} warn={eaten.sugar > nutrients.sugarMaxG} />
+              <Nutrient
+                label="Sat. fat"
+                value={`${eaten.saturatedFat} / ≤ ${nutrients.saturatedFatMaxG} g`}
+                warn={eaten.saturatedFat > nutrients.saturatedFatMaxG}
+              />
+              <Nutrient label="Salt" value={`${eaten.salt} / ≤ ${nutrients.saltMaxG} g`} warn={eaten.salt > nutrients.saltMaxG} />
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              {energy.tdeeSource === 'adaptive' ? 'Adaptive base' : `BMR ${formatKcal(energy.bmr)} × ${energy.pal}`} ={' '}
+              {formatKcal(energy.base)}
+              {energy.usualActivityKcal > 0 &&
+                ` (TDEE ${formatKcal(energy.base + energy.usualActivityKcal)} − ${formatKcal(energy.usualActivityKcal)} usual activity)`}
+              {energy.deficit > 0 && ` − ${formatKcal(energy.deficit)} deficit`}
+              {energy.deficit < 0 && ` + ${formatKcal(-energy.deficit)} surplus`}
+            </p>
+            {energy.activityKcal > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Activities: {Math.round(energy.activityShare * 100)} % of {formatKcal(energy.activityKcal)} kcal counted
+              </p>
+            )}
+          </div>
+        )}
       </CardContent>
     </Card>
   )
 }
 
-function Figure(props: { label: string; value: string; hint?: string }) {
+function Figure(props: { label: string; value: string }) {
   return (
-    <div className="flex flex-col">
-      <dt className="text-xs text-muted-foreground">{props.label}</dt>
-      <dd className="text-lg font-semibold tabular-nums">{props.value}</dd>
-      {props.hint && <dd className="text-[11px] text-muted-foreground">{props.hint}</dd>}
-    </div>
-  )
-}
-
-function Macros({ energy }: { energy: Extract<Energy, { ready: true }> }) {
-  const { eaten, macros, nutrients } = energy
-  return (
-    <Card>
-      <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Macros</h2>
-        <CardDescription>
-          {macros.ratio.protein} % protein · {macros.ratio.carbs} % carbs · {macros.ratio.fat} % fat
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <MacroBar label="Protein" eaten={eaten.protein} target={macros.proteinG} />
-        <MacroBar label="Carbs" eaten={eaten.carbs} target={macros.carbsG} />
-        <MacroBar label="Fat" eaten={eaten.fat} target={macros.fatG} />
-        <dl aria-label="Nutrients" className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 border-t pt-3 text-sm">
-          <Nutrient label="Fibre" value={`${eaten.fibre} / ≥ ${nutrients.fibreMinG} g`} />
-          <Nutrient label="Sugar" value={`${eaten.sugar} / ≤ ${nutrients.sugarMaxG} g`} warn={eaten.sugar > nutrients.sugarMaxG} />
-          <Nutrient
-            label="Sat. fat"
-            value={`${eaten.saturatedFat} / ≤ ${nutrients.saturatedFatMaxG} g`}
-            warn={eaten.saturatedFat > nutrients.saturatedFatMaxG}
-          />
-          <Nutrient label="Salt" value={`${eaten.salt} / ≤ ${nutrients.saltMaxG} g`} warn={eaten.salt > nutrients.saltMaxG} />
-        </dl>
-      </CardContent>
-    </Card>
+    <>
+      <dt className="text-muted-foreground">{props.label}</dt>
+      <dd className="font-semibold tabular-nums">{props.value}</dd>
+    </>
   )
 }
 
 function MacroBar(props: { label: string; eaten: number; target: number }) {
   const percent = props.target ? Math.min(100, Math.round((props.eaten / props.target) * 100)) : 0
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex justify-between text-sm">
-        <span className="font-medium">{props.label}</span>
-        <span className="text-muted-foreground tabular-nums">
-          {props.eaten} / {props.target} g
-        </span>
-      </div>
-      <Progress value={percent} aria-label={props.label} className="h-2 bg-primary/15" />
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-xs font-medium">{props.label}</span>
+      <Progress value={percent} aria-label={props.label} className="h-1.5 bg-primary/15" />
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {props.eaten} / {props.target} g
+      </span>
     </div>
   )
 }
