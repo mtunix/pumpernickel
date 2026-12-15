@@ -191,7 +191,7 @@ test('the goal lines give the year of a later arrival and say when a pace leads 
   )
 })
 
-test('supplements: a tap adds a step, minus takes one back, the pencil any amount; all complete folds the card', async () => {
+test('supplements: a tap adds a step, minus takes one back, the pencil any amount; taken ones shrink to chips; all complete folds the card', async () => {
   const api = await seed()
   await api.post('/api/supplements').send({ name: 'Creatine', dose: 5, unit: 'g', waterKg: 1 })
   await api.post('/api/supplements').send({ name: 'Vitamin D3', dose: 1000, unit: 'IU' })
@@ -215,11 +215,20 @@ test('supplements: a tap adds a step, minus takes one back, the pencil any amoun
   expect(await amountOf(2)).toBe(1)
   await userEvent.click(card.getByRole('button', { name: 'Omega-3: partly taken' }))
   expect(await card.findByText('1 of 3 complete')).toBeInTheDocument()
-  await userEvent.click(card.getByRole('button', { name: 'Omega-3: taken' })) // complete: a tap adds nothing
+  // Complete: a chip under the rest; its row (with the minus) only on a tap of the chip, which adds nothing.
+  const taken = within(card.getByRole('region', { name: 'Taken' }))
+  expect(taken.getByRole('button', { name: 'Omega-3: taken' })).toHaveTextContent('Omega-32 capsules')
+  expect(card.queryByRole('button', { name: 'Take back one step of Omega-3' })).not.toBeInTheDocument()
+  await userEvent.click(taken.getByRole('button', { name: 'Omega-3: taken' }))
+  expect(card.getByRole('button', { name: 'Take back one step of Omega-3' })).toBeInTheDocument()
+  await userEvent.click(taken.getByRole('button', { name: 'Omega-3: taken' }))
+  expect(card.queryByRole('button', { name: 'Take back one step of Omega-3' })).not.toBeInTheDocument()
   expect(await amountOf(2)).toBe(2)
 
   await userEvent.click(card.getByRole('button', { name: 'Creatine: not taken' }))
   expect(await card.findByText('2 of 3 complete')).toBeInTheDocument()
+  // Folded into a chip, the stores line says whose it is.
+  expect(card.getByLabelText('Creatine stores')).toHaveTextContent(/^Creatine: Stores/)
   await userEvent.click(card.getByRole('button', { name: 'Other amount of Vitamin D3' }))
   const field = card.getByRole('textbox', { name: 'Amount of Vitamin D3 (IU)' })
   await userEvent.clear(field)
@@ -229,17 +238,35 @@ test('supplements: a tap adds a step, minus takes one back, the pencil any amoun
   expect(await card.findByText('All 3 taken')).toBeInTheDocument()
   expect(card.queryByRole('button', { name: 'Creatine: taken' })).not.toBeInTheDocument()
   await userEvent.click(card.getByRole('button', { name: 'Show supplements' }))
+  await userEvent.click(card.getByRole('button', { name: 'Vitamin D3: taken' }))
   expect(card.getByText('2,000 IU (usually 1,000 IU)')).toBeInTheDocument()
   expect(await amountOf(1)).toBe(2000)
 
+  await userEvent.click(card.getByRole('button', { name: 'Omega-3: taken' }))
   await userEvent.click(card.getByRole('button', { name: 'Take back one step of Omega-3' }))
   expect(await card.findByText('2 of 3 complete · 1 partial')).toBeInTheDocument()
   expect(await amountOf(2)).toBe(1)
+  await userEvent.click(card.getByRole('button', { name: 'Creatine: taken' }))
   await userEvent.click(card.getByRole('button', { name: 'Take back Creatine' }))
   expect(await card.findByText('1 of 3 complete · 1 partial')).toBeInTheDocument()
   expect(await amountOf(0)).toBeNull()
   // A fortnight after the last dose the stores are running down.
   expect((await api.get('/api/supplements/day/2026-11-23')).body.creatine[0]).toMatchObject({ taking: false, saturationPct: 34 })
+})
+
+test('a supplement opened from its chip, taken back and taken again, is a chip again', async () => {
+  const api = await seed()
+  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1 })
+  await api.post('/api/supplements').send({ name: 'Vitamin D3', dose: 1000, unit: 'IU' }) // not taken: the card stays open
+  await api.put('/api/supplements/1/intake/2026-11-10').send({ amount: 2 })
+  renderToday()
+  const card = within((await screen.findByRole('heading', { name: 'Supplements' })).closest('[data-slot=card]') as HTMLElement)
+
+  await userEvent.click(await card.findByRole('button', { name: 'Omega-3: taken' }))
+  await userEvent.click(card.getByRole('button', { name: 'Take back one step of Omega-3' }))
+  await userEvent.click(await card.findByRole('button', { name: 'Omega-3: partly taken' }))
+  expect(await card.findByText('1 of 2 complete')).toBeInTheDocument()
+  expect(card.queryByRole('button', { name: 'Take back one step of Omega-3' })).not.toBeInTheDocument()
 })
 
 test('weight folds once weighed in and the waist measured in the last 7 days; it opens on a tap', async () => {

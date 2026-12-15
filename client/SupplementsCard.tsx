@@ -12,8 +12,9 @@ type Item = SupplementDay['items'][number]
 
 /**
  * Today's supplements. A tap adds a step (the whole dose, or e.g. 1 of 2 capsules), the minus takes one back, the pencil
- * sets any amount; a day is complete once the dose is reached, partial below it. With everything complete the card
- * folds to one line (it opens again on a tap). Creatine shows how full its stores are and the water that holds.
+ * sets any amount; a day is complete once the dose is reached, partial below it. Complete ones shrink to chips under the
+ * rest; a chip opens its row to take it back. With everything complete the card folds to one line (it opens again on a
+ * tap). Creatine shows how full its stores are and the water that holds.
  * save is the Today screen's: it loads the numbers above again afterwards (the weight card shows the creatine water).
  */
 export function SupplementsCard(props: {
@@ -24,11 +25,13 @@ export function SupplementsCard(props: {
   const day = useDayData<SupplementDay>(`/api/supplements/day/${props.date}`)
   const [editing, setEditing] = useState<number>()
   const [open, setOpen] = useState(false)
+  const [opened, setOpened] = useState<number>() // the taken one shown as a full row
   const shown = day.data
 
   useEffect(() => {
     setEditing(undefined)
     setOpen(false)
+    setOpened(undefined)
   }, [props.date])
 
   // Shown at once, sent through the queue (works offline) with the day's new total, so a resent tap can't count twice.
@@ -44,6 +47,25 @@ export function SupplementsCard(props: {
   const partial = shown.items.filter((item) => statusOf(item.amount, item.dose) === 'partial').length
   const allDone = shown.items.length > 0 && complete === shown.items.length
   const folded = allDone && !open
+  const pending = shown.items.filter((item) => statusOf(item.amount, item.dose) !== 'complete')
+  const taken = shown.items.filter((item) => statusOf(item.amount, item.dose) === 'complete')
+  const openedItem = taken.find((item) => item.id === opened)
+  const creatineOf = (item: Item) => shown.creatine.find((state) => state.supplementId === item.id)
+  const row = (item: Item, onFold?: () => void) => (
+    <SupplementRow
+      key={item.id}
+      item={item}
+      creatine={creatineOf(item)}
+      editing={editing === item.id}
+      onEdit={() => setEditing(editing === item.id ? undefined : item.id)}
+      onAmount={(amount) => {
+        setEditing(undefined)
+        setOpened(undefined)
+        setAmount(item, amount)
+      }}
+      onFold={onFold}
+    />
+  )
   return (
     <Card>
       <CardHeader>
@@ -84,21 +106,37 @@ export function SupplementsCard(props: {
               </Button>
             </div>
           ) : (
-            <ul className="flex flex-col gap-2">
-              {shown.items.map((item) => (
-                <SupplementRow
-                  key={item.id}
-                  item={item}
-                  creatine={shown.creatine.find((state) => state.supplementId === item.id)}
-                  editing={editing === item.id}
-                  onEdit={() => setEditing(editing === item.id ? undefined : item.id)}
-                  onAmount={(amount) => {
-                    setEditing(undefined)
-                    setAmount(item, amount)
-                  }}
-                />
-              ))}
-            </ul>
+            <>
+              {pending.length > 0 && <ul className="flex flex-col gap-2">{pending.map((item) => row(item))}</ul>}
+              {taken.length > 0 && (
+                <section aria-label="Taken" className="flex flex-col gap-2">
+                  {openedItem && <ul>{row(openedItem, () => setOpened(undefined))}</ul>}
+                  <ul className="flex flex-wrap gap-2">
+                    {taken
+                      .filter((item) => item !== openedItem)
+                      .map((item) => (
+                        <li key={item.id}>
+                          <button
+                            type="button"
+                            aria-label={`${item.name}: taken`}
+                            onClick={() => setOpened(item.id)}
+                            className="flex min-h-11 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 py-1 pr-3 pl-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                          >
+                            <Check className="size-4 text-primary" strokeWidth={3} aria-hidden />
+                            <span className="font-medium">{item.name}</span>
+                            <span className="text-muted-foreground tabular-nums">{amountText(item.amount!, item.unit)}</span>
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                  {taken
+                    .filter((item) => item !== openedItem && creatineOf(item))
+                    .map((item) => (
+                      <CreatineLine key={item.id} name={item.name} state={creatineOf(item)!} named />
+                    ))}
+                </section>
+              )}
+            </>
           )}
         </CardContent>
       )}
@@ -112,6 +150,7 @@ function SupplementRow(props: {
   editing: boolean
   onEdit: () => void
   onAmount: (amount: number | null) => void
+  onFold?: () => void // a taken one opened from its chip: a tap on it folds it back
 }) {
   const { item } = props
   const status = statusOf(item.amount, item.dose)
@@ -123,7 +162,8 @@ function SupplementRow(props: {
           type="button"
           aria-label={`${item.name}: ${status === 'complete' ? 'taken' : status === 'partial' ? 'partly taken' : 'not taken'}`}
           aria-pressed={status === 'complete' ? true : status === 'partial' ? 'mixed' : false}
-          onClick={() => status !== 'complete' && props.onAmount(tapped(item.amount, item))}
+          aria-expanded={props.onFold ? true : undefined}
+          onClick={() => (status !== 'complete' ? props.onAmount(tapped(item.amount, item)) : props.onFold?.())}
           className={cn(
             'flex min-h-11 flex-1 items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
             status === 'complete' && 'border-primary/40 bg-primary/10',
@@ -152,13 +192,19 @@ function SupplementRow(props: {
         </Button>
       </div>
       {props.editing && <AmountForm item={item} onSave={props.onAmount} onCancel={props.onEdit} />}
-      {props.creatine && (
-        <p aria-label={`${item.name} stores`} className="flex items-start gap-1.5 pl-1 text-xs text-muted-foreground">
-          <Droplets className="mt-px size-3.5 shrink-0" aria-hidden />
-          {creatineText(props.creatine)}
-        </p>
-      )}
+      {props.creatine && <CreatineLine name={item.name} state={props.creatine} />}
     </li>
+  )
+}
+
+/** named: under the chips, where no row says whose stores these are. */
+function CreatineLine(props: { name: string; state: SupplementDay['creatine'][number]; named?: boolean }) {
+  return (
+    <p aria-label={`${props.name} stores`} className="flex items-start gap-1.5 pl-1 text-xs text-muted-foreground">
+      <Droplets className="mt-px size-3.5 shrink-0" aria-hidden />
+      {props.named && `${props.name}: `}
+      {creatineText(props.state)}
+    </p>
   )
 }
 

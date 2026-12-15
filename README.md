@@ -207,8 +207,10 @@ Profile & targets with the meal names and reminders, Supplements, Data). The app
   capsules) up to the dose, the minus takes one back, the pencil sets any amount. A day is **complete** at the dose (or
   above), **partial** below it: a ring fills on Today ("1 of 2 capsules · tap for the next", header "2 of 3 complete ·
   1 partial"), half dots in the 8-week grid, "full on 24, partly on 3 of the last 28 days" (`full28`). Each tap sends the
-  day's new total (PUT), so a queued tap sent twice can't count twice. With every supplement complete the card folds to
-  "✓ All 3 taken" (the chevron opens it).
+  day's new total (PUT), so a queued tap sent twice can't count twice. Complete ones shrink to chips under the rest
+  ("✓ Creatine 3 g", the creatine stores named below them); a chip opens its row (minus, pencil) to correct a wrong
+  tick, a tap on the row folds it back. With every supplement complete the card folds to "✓ All 3 taken" (the chevron
+  opens it).
 - **Reminders** (`supplements.remind_at`, "Remind at"): with Reminders on (Profile & targets → Reminders, ntfy), a push
   when the dose isn't complete by then, once a day (`supplement_reminders_sent`); those due at the same check share one
   message ("Omega-3: 1 of 2 capsules so far · Creatine: not taken yet").
