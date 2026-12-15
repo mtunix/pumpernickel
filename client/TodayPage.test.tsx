@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { TodayPage } from './TodayPage.tsx'
 import { startTestApi } from './test-api.ts'
@@ -155,6 +155,16 @@ test('offers a way back to today when another day is shown', async () => {
   expect(screen.getByRole('heading', { name: 'Tue 3 Nov' })).toBeInTheDocument()
 })
 
+async function openExtras() {
+  await userEvent.click(screen.getByRole('button', { name: 'Add an extra' }))
+  return screen.findByRole('dialog', { name: 'Add an extra' })
+}
+
+const extraNames = (sheet: HTMLElement) =>
+  within(within(sheet).queryByRole('list') ?? document.createElement('ul'))
+    .queryAllByRole('button')
+    .map((button) => button.textContent)
+
 test('offers the extras in alphabetical order', async () => {
   const api = await seedMondayPlan()
   await api.post('/api/exercises').send({ name: 'Ab wheel', groupIds: [1] })
@@ -162,13 +172,14 @@ test('offers the extras in alphabetical order', async () => {
   render(<TodayPage today="2026-11-02" />)
   await screen.findByRole('listitem', { name: 'Push-ups' })
 
-  const picker = screen.getByRole('combobox', { name: 'Extra exercise' })
-  expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
-    'Add an extra…',
-    'Ab wheel',
-    'calf raises',
-    'Dips',
-  ])
+  const sheet = await openExtras()
+  expect(extraNames(sheet)).toEqual(['Ab wheel', 'calf raises', 'Dips'])
+
+  // the filter narrows the list, case and spaces aside
+  await userEvent.type(within(sheet).getByRole('searchbox', { name: 'Find an exercise' }), ' CALF')
+  expect(extraNames(sheet)).toEqual(['calf raises'])
+  await userEvent.type(within(sheet).getByRole('searchbox', { name: 'Find an exercise' }), 'x')
+  expect(within(sheet).getByText('No exercise matches “ CALFx”.')).toBeInTheDocument()
 })
 
 test('adds an extra exercise to just this day, without changing the plan', async () => {
@@ -176,11 +187,11 @@ test('adds an extra exercise to just this day, without changing the plan', async
   render(<TodayPage today="2026-11-02" />)
   await screen.findByRole('listitem', { name: 'Push-ups' })
 
-  const picker = screen.getByRole('combobox', { name: 'Extra exercise' })
+  const sheet = await openExtras()
   // Exercises already on the day are not offered again.
-  expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Add an extra…', 'Dips'])
-  await userEvent.selectOptions(picker, 'Dips')
-  await userEvent.click(screen.getByRole('button', { name: 'Add extra' }))
+  expect(extraNames(sheet)).toEqual(['Dips'])
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Dips' })) // one tap adds it and closes
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add an extra' })).not.toBeInTheDocument())
 
   // Waiting under Later today; without reps to note, its row logs a set.
   const dips = await screen.findByRole('listitem', { name: 'Dips' })
@@ -621,8 +632,9 @@ test('does not offer archived exercises as extras', async () => {
   render(<TodayPage today="2026-11-02" />)
   await screen.findByRole('listitem', { name: 'Push-ups' })
 
-  const picker = screen.getByRole('combobox', { name: 'Extra exercise' })
-  expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual(['Add an extra…'])
+  const sheet = await openExtras()
+  expect(extraNames(sheet)).toEqual([])
+  expect(within(sheet).getByText('Every exercise is on this day already.')).toBeInTheDocument()
 })
 
 test('a weighted exercise shows its best so far and marks a set that beats it as a new best', async () => {

@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
@@ -436,7 +437,8 @@ function DoneRow({ entry, exercise, onOpen }: { entry: DayEntry; exercise?: Exer
       <StatusRing entry={entry} />
       <button type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
         <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
-        <NameBadges entry={entry} record={!!recordOf(entry, exercise)} />
+        <NameBadges entry={entry} />
+        {recordOf(entry, exercise) && <Trophy role="img" aria-label="New best" className="size-4 shrink-0 text-primary" />}
         <span className="min-w-0 flex-1 truncate text-right text-muted-foreground tabular-nums">{summary}</span>
       </button>
     </li>
@@ -1230,36 +1232,77 @@ function SetFields({
   )
 }
 
-/** The last line of the day's list: pick an exercise and add it for this day only. */
+/**
+ * The last line of the day's list. It opens a sheet from the bottom with the exercises not on the day yet; one tap
+ * adds one for this day only. (A sheet, not a select: a select's list opens unreliably low on the page.)
+ */
 function AddExtraForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number) => void; className?: string }) {
-  const [exerciseId, setExerciseId] = useState('')
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const wanted = query.trim().toLocaleLowerCase()
+  const shown = props.exercises.filter((exercise) => exercise.name.toLocaleLowerCase().includes(wanted))
 
-  function submit(event: React.FormEvent) {
-    event.preventDefault()
-    props.onAdd(Number(exerciseId))
-    setExerciseId('')
+  function show(next: boolean) {
+    setOpen(next)
+    if (!next) setQuery('')
   }
 
   return (
-    <form className={cn('flex items-center gap-2 py-1.5 pr-2 pl-2', props.className)} onSubmit={submit}>
-      <NativeSelect
-        className="flex-1 [&_select]:border-transparent [&_select]:text-muted-foreground"
-        aria-label="Extra exercise"
-        value={exerciseId}
-        onChange={(e) => setExerciseId(e.target.value)}
-        required
+    <div className={props.className}>
+      <button
+        type="button"
+        className="flex min-h-11 w-full items-center gap-2.5 px-3.5 text-left text-muted-foreground outline-none focus-visible:underline"
+        onClick={() => show(true)}
       >
-        <NativeSelectOption value="">Add an extra…</NativeSelectOption>
-        {props.exercises.map((exercise) => (
-          <NativeSelectOption key={exercise.id} value={exercise.id}>
-            {exercise.name}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-      <Button type="submit" variant="ghost" size="sm" className="text-muted-foreground">
-        <Plus /> Add extra
-      </Button>
-    </form>
+        <Plus className="size-5 shrink-0 rounded-full border border-dashed p-0.5" aria-hidden="true" />
+        Add an extra
+      </button>
+      <Sheet open={open} onOpenChange={show}>
+        <SheetContent
+          side="bottom"
+          className="mx-auto max-h-[80dvh] max-w-xl gap-0 pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl"
+          onOpenAutoFocus={focusSheet}
+        >
+          <div className="flex flex-col gap-2 border-b px-4 pt-4 pb-3 pr-12">
+            <SheetTitle>Add an extra</SheetTitle>
+            <SheetDescription className="sr-only">An exercise for this day only; the plan stays as it is.</SheetDescription>
+            {props.exercises.length > 0 && (
+              <Input
+                type="search"
+                aria-label="Find an exercise"
+                placeholder="Find an exercise"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            )}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {shown.length > 0 ? (
+              <ul className="divide-y">
+                {shown.map((exercise) => (
+                  <li key={exercise.id}>
+                    <button
+                      type="button"
+                      className="flex min-h-12 w-full items-center gap-2 px-4 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+                      onClick={() => {
+                        props.onAdd(exercise.id)
+                        show(false)
+                      }}
+                    >
+                      {exercise.name}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-6 text-center text-muted-foreground">
+                {props.exercises.length ? `No exercise matches “${query}”.` : 'Every exercise is on this day already.'}
+              </p>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </div>
   )
 }
 

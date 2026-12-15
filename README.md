@@ -18,7 +18,7 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
   "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
   to note log a set with +), "Done · 4" (sets on the right; tap to open it in place, Fold closes it; skipped ones with
-  Undo skip) and adding an extra. Then effort (rows without a header, a one-line note) and "This week" (one row per
+  Undo skip) and "Add an extra" (a sheet from the bottom: filter, one tap adds it). Then effort (rows without a header, a one-line note) and "This week" (one row per
   group with its bar, the 3 furthest behind; "All 12" shows all with scale and legend).
 - A week runs Monday to Sunday. The weekly aim per muscle group is 8–12 sets (the "goldilocks" zone,
   `weeklyZone` in `client/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
