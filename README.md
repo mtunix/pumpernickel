@@ -8,8 +8,17 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 - An exercise can belong to several muscle groups. Every done set counts fully for each of its groups
   (5 sets of push-ups = 5 for Chest and 5 for Triceps).
 - Sessions such as bouldering or light hangs are planned as `1` set, so one session counts as 1.
+- The Training screen (since 2026-12-15) puts one exercise on top under "Up next": the first one still to do (optional
+  ones last), or the one tapped in "Later today". Its card shows a tile per planned set (today's values over "was"
+  last time's; sets over the lower end of "5–6" dashed), the hint, the next set with − and + (reps by 1, seconds by 5,
+  kg by 1 below 10 kg and 2.5 from there, `kgStep`) and one "Log set 3 · 12 × 20 kg" button; under it Undo set, Details
+  (the done sets' fields, adding a setting) and Skip. An exercise logged there stays on top once done ("Just done"),
+  with "Next: …" to go on. The others are one line each: "Later today" (tap to bring up; exercises without reps to
+  note log a set from the line) and "Done" (what was done; tap to open it in place, Fold closes it; skipped ones with
+  Undo skip). Then adding an extra, "Finish the day" (effort and the day's note) and the week card.
 - A week runs Monday to Sunday. The weekly aim per muscle group is 8–12 sets (the "goldilocks" zone,
   `weeklyZone` in `client/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
+  It lists the three groups furthest behind ("1 of 12 groups at 8+ sets"); "All 12 muscle groups" shows the rest.
   Its bars run 0–14 with a scale on top: done sets solid, planned ones striped, the 8–12 zone shaded and a line at 8.
 - The day's "x of y done" leaves out optional exercises until they are done, and skipped ones. A planned exercise
   without done sets can be skipped on purpose for that date (and the skip undone).
@@ -19,8 +28,9 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
   set, reps, seconds, reps + kg, seconds + kg; `exercises.track` = `sets`/`amount`/`weighted` plus `measure`). Tracked
   exercises list their done sets with fields and a next set filled in from the set before it today, else the same set
   last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/sets.ts`); +
-  or "Log" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
-  details, `previous` in `GET /api/days/:date`). Untracked exercises can still note them under "Details".
+  "Log set" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
+  details, `previous` in `GET /api/days/:date`). Done sets are corrected under "Details"; untracked exercises can still
+  note them there.
   Fields are text with a numeric keyboard and take a decimal comma; they save while typing (0.8 s after the last key,
   at once when a field is left, the day changes or the page closes) and what is no number is marked, not saved.
   The server keeps details only for done sets (later writes for a set taken back are dropped), removes a set's
@@ -579,7 +589,7 @@ to the topic (default `training`) in the ntfy app.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `progression.ts` (next-step hint, % of body weight),
   `timer.ts` + `HangTimer.tsx` (hang timer), `plan-volume.ts` (Plan's weekly volume); `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
   `ActivitiesCard`), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
-  Training screen (log sets, details, note, week totals),
+  Training screen (Up next card, Later today and Done lines, finish the day, week totals),
   `PlanPage`, `ExercisesPage` (exercises, muscle groups and which belongs to which), `HistoryPage` (+ `LineChart`).
   `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet; its `toolbar` holds
   the Scan button), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
