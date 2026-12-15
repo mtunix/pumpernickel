@@ -15,7 +15,7 @@ import { useDayData } from './day-data.ts'
 import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
 
 /**
- * The date's meals on the Today screen: entries with amount, kcal and protein, "+" to add, tap to change,
+ * The date's meals on the Today screen: each meal's kcal and macros, entries with amount, kcal and macros, "+" to add, tap to change,
  * "Copy from yesterday" for an empty meal, "Save as combo" for a meal with foods, and the "Day complete" switch. onChange runs after every change
  * (the energy numbers above depend on it).
  */
@@ -68,7 +68,10 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
           {shown?.meals.map((meal) => (
             <section key={meal.key} aria-label={meal.name} className="flex flex-col px-4 py-3 first:pt-0">
               <div className="flex items-center gap-2">
-                <h2 className="font-heading flex-1 text-base font-semibold">{meal.name}</h2>
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <h2 className="font-heading text-base font-semibold">{meal.name}</h2>
+                  {meal.entries.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{macroText(meal.totals)}</span>}
+                </div>
                 <span className="text-sm text-muted-foreground tabular-nums">{Math.round(meal.totals.kcal)} kcal</span>
                 <Button size="icon-lg" className="rounded-full" aria-label={`Add to ${meal.name}`} onClick={() => setAdding(meal.key)}>
                   <Plus />
@@ -92,7 +95,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                         </span>
                         <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">
                           <span className="text-sm text-foreground">{Math.round(entry.nutrients.kcal ?? 0)} kcal</span>
-                          {entry.nutrients.protein !== null && <span>{formatNumber(entry.nutrients.protein)} g protein</span>}
+                          {macroText(entry.nutrients) && <span>{macroText(entry.nutrients)}</span>}
                         </span>
                       </button>
                     </li>
@@ -172,6 +175,14 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
       />
     </section>
   )
+}
+
+/** Protein, carbs and fat in short: "P 29.8 · C 40.1 · F 9.2 g" ("–" for one not known), nothing when none is known. */
+export function macroText(nutrients: Pick<FoodNutrients, 'protein' | 'carbs' | 'fat'>) {
+  const { protein, carbs, fat } = nutrients
+  if (protein === null && carbs === null && fat === null) return ''
+  const value = (grams: number | null) => (grams === null ? '–' : formatNumber(grams))
+  return `P ${value(protein)} · C ${value(carbs)} · F ${value(fat)} g`
 }
 
 /** The entry's values per 100 g/ml, from its own snapshot. */

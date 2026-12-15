@@ -53,7 +53,7 @@ test('the common path: + on a meal, type, tap a product, confirm its serving; th
 
   expect(await (await inMeal('Breakfast')).findByText('Kernige Haferflocken')).toBeInTheDocument()
   expect(meal('Breakfast').getByText('1 portion (40 g)')).toBeInTheDocument()
-  expect(meal('Breakfast').getByText('5.4 g protein')).toBeInTheDocument()
+  expect(meal('Breakfast').getAllByText('P 5.4 · C 23.5 · F 2.8 g')).toHaveLength(2) // meal total and entry
   expect(meal('Breakfast').getAllByText('149 kcal')).toHaveLength(2) // meal total and entry
   expect(await screen.findByText('1,861', { selector: 'p' })).toBeInTheDocument()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -259,7 +259,8 @@ test('quick add: name and kcal, macros optional; it can be changed later', async
 
   expect(await (await inMeal('Snacks')).findByText('Kuchen bei Oma')).toBeInTheDocument()
   expect(meal('Snacks').getByText('Quick add')).toBeInTheDocument()
-  expect(meal('Snacks').getByText('5.5 g protein')).toBeInTheDocument()
+  expect(meal('Snacks').getAllByText('P 5.5 · C – · F – g')).toHaveLength(1) // the entry; the meal counts unknown as 0
+  expect(meal('Snacks').getByText('P 5.5 · C 0 · F 0 g')).toBeInTheDocument()
   expect(await screen.findByText('1,660', { selector: 'p' })).toBeInTheDocument()
 
   await userEvent.click(meal('Snacks').getByRole('button', { name: /Kuchen bei Oma/ }))

@@ -413,7 +413,7 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
   checks at start and once a minute, local time, `completePastDays`), unless it already has a mark either way:
   switching it off after the day ended keeps it incomplete; switching it off today only takes the mark back, so it is
   still completed after midnight. Days with nothing logged stay "nothing logged".
-- Today: each meal with its entries (amount, kcal, protein), meal kcal and "+" (opens the add sheet), tap an entry to
+- Today: each meal with its entries (amount, kcal, "P · C · F g"), meal kcal and macros and "+" (opens the add sheet), tap an entry to
   change amount/portion/meal or delete it, "Copy from yesterday" on an empty meal, "Copy whole day from yesterday" on an
   empty day, the "Day complete" switch. The numbers above reload after every change.
 - The add sheet (full screen): search (250 ms debounce) with Yours, Generic (BLS), Products in Germany, and a collapsed
