@@ -1,0 +1,29 @@
+# Weekly version updates, opened against dev.
+# Note: target-branch applies to version updates only. Dependabot security updates
+# always target the default branch (master) and ignore the options below.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      # All minor and patch updates in one pull request; major updates stay separate.
+      npm-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # The Node base image. Both FROM lines use the same image and tag, so Dependabot
+  # updates them together in one pull request.
+  - package-ecosystem: docker
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
