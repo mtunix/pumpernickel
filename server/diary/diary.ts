@@ -19,6 +19,7 @@ import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { DayType, FlagType, groupBy, plainRows, RealType, rowId, sqliteSum } from '../orm-types.ts'
 import { Combo } from './combos.ts'
+import { owner } from '../owner.ts'
 
 /**
  * What was eaten. Each entry keeps a snapshot of the nutrients of the eaten amount, so changing or archiving the food
@@ -49,9 +50,10 @@ export const DiaryEntry = defineEntity({
     createdAt: p.text(), // ISO timestamp
     sort: p.integer(), // order within the date's meal
     comboId: () => p.manyToOne(Combo).mapToPk().fieldName('combo_id').nullable().deleteRule('set null').updateRule('no action'), // logged as part of this combo
+    userId: owner, // the person's (owner.ts)
   },
   indexes: [
-    { name: 'diary_entries_date', properties: ['date', 'meal', 'sort'] },
+    { name: 'diary_entries_date', properties: ['userId', 'date', 'meal', 'sort'] },
     { name: 'diary_entries_food', properties: ['foodId'] },
     { name: 'diary_entries_food_date', properties: ['foodId', 'date'] },
     { name: 'diary_entries_combo', properties: ['comboId'] },
@@ -69,6 +71,7 @@ export const DayStatus = defineEntity({
   name: 'DayStatus',
   tableName: 'day_status',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(),
     complete: p.type(FlagType).default(0),
   },
@@ -245,7 +248,7 @@ export async function completePastDays(em: EntityManager, today = localDate()) {
     await (em as unknown as import('@mikro-orm/sql').SqlEntityManager)
       .createQueryBuilder(DayStatus)
       .insert(dates.map((date) => ({ date, complete: 1 })))
-      .onConflict('date')
+      .onConflict(['userId', 'date'])
       .ignore()
       .execute()
   return dates

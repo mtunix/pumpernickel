@@ -9,12 +9,14 @@ import { waterLog, type WaterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import { slope } from './energy.ts'
 import { DayType, RealType } from './orm-types.ts'
+import { owner } from './owner.ts'
 
 /** One weigh-in per date; entering again replaces it. */
 export const Weight = defineEntity({
   name: 'Weight',
   tableName: 'weights',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(), // YYYY-MM-DD
     kg: p.type(RealType),
   },

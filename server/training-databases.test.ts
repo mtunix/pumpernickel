@@ -2,7 +2,7 @@
 // SQLite in memory, ids after inserts, the order of entries without a position, and which of equal sets is a record.
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { testDatabases, type TestDatabase } from './test-databases.ts'
+import { firstUserEm, type TestDatabase, testDatabases } from './test-databases.ts'
 import { PlanEntry } from './training/plan.ts'
 
 beforeEach(() => {
@@ -161,7 +161,7 @@ describe.each(testDatabases)('on $name', (database) => {
   test('entries from before positions (NULL) come first, by id; a new one goes after the highest position', async () => {
     const { app, orm } = await newApp(database)
     for (const name of ['A', 'B', 'C']) await request(app).post('/api/exercises').send({ name, groupIds: [] }).expect(201)
-    const em = orm.em.fork()
+    const em = await firstUserEm(orm)
     const entry = { planId: 1, weekday: 1, sets: '3', reps: '5', notes: '', optional: 0 }
     await em.insert(PlanEntry, { ...entry, exerciseId: 3, position: 1 })
     await em.insert(PlanEntry, { ...entry, exerciseId: 2, position: null })

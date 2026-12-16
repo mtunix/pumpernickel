@@ -14,12 +14,14 @@ import { compareText, DayType, RealType, rowId } from '../orm-types.ts'
 import { SetLog } from './log.ts'
 import { Exercise } from './plan.ts'
 import { Milestone } from './records.ts'
+import { owner } from '../owner.ts'
 
 /** A change of an exercise's setting value (what makes it harder without kg): it applies from date until the next one. */
 export const SettingChange = defineEntity({
   name: 'SettingChange',
   tableName: 'setting_changes',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
     date: p.type(DayType).primary(), // YYYY-MM-DD: the value applies from here until the next change
     value: p.type(RealType),

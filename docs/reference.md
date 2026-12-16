@@ -773,7 +773,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
 Optional, off by default (More → Profile & targets → Reminders). Push messages via [ntfy](https://ntfy.sh): subscribe
 to the topic (default `training`) in the ntfy app.
 
-- Settings (`reminder_settings`, one row): on/off, ntfy server (empty = `NTFY_URL` of the server), topic, "No weigh-in
+- Settings (`reminder_settings`, one row per person): on/off, ntfy server (empty = `NTFY_URL` of the server), topic, "No weigh-in
   by" (default 10:00) and "Nothing logged by" (default 20:00); an empty time switches that reminder off. "Send test
   message" posts one right away.
 - The messages are in the stored language (More → Settings; `auto` → English). A title that isn't plain ASCII
@@ -861,8 +861,22 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   ids are not reused on PostgreSQL (a deleted or failed insert's id stays gone), and `/api/export.json` lists rows of
   tables without an `id` in key order on PostgreSQL (a food's barcodes by food and position), in the order they
   were written on SQLite (`server/export.ts`).
-- **Requests**: each request has an EntityManager of its own (`requestEm()`, `server/request-em.ts`); data
-  functions take it as a parameter. Ids and dates from a request are checked before they reach a query.
+- **People in the data**: a `users` table (`server/users.ts`; ids are UUIDs, `uuid` on PostgreSQL, text on SQLite),
+  and `user_id` on every table of someone's data, child tables included (not on `users`, `instance_settings` and the
+  migrations' list): NOT NULL, a foreign key to `users` with ON DELETE CASCADE, the first column of the table's keys
+  (a date is unique per person, a name of an exercise, group or supplement per person, a barcode per person, …).
+  Integer ids stay unique across everyone. The migrations make the first person, an admin `admin` without a
+  password, also in a new database, and give them every row there was. Until there is a login every request is the
+  first person's (the oldest admin, `firstUserId`).
+- **Whose rows** (`server/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
+  `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
+  row written gets their `user_id`; an EntityManager without a person refuses both. Writing a row as another person's,
+  an upsert whose conflict target lacks `user_id` and switching the filter off are refused. Settings are a person's
+  (`user_settings`: language, theme, units, uses, setup) or the instance's (`instance_settings`: the food country,
+  `setup_checked`). Background work (reminders, completing past days, start-up) runs for each person who is not
+  disabled, on an EntityManager of theirs; a failed food import is sent to every admin, in their language.
+- **Requests**: each request has an EntityManager of its own (`requestEm()`, `server/request-em.ts`), the person's it
+  is for; data functions take it as a parameter. Ids and dates from a request are checked before they reach a query.
 - **Tests**: `server/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
   (SQLite in memory, a SQLite file, PGlite).
@@ -872,7 +886,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
   SQLite or PostgreSQL, migrations, then the start-up fix-ups), `orm.ts` the ORM (entities, options, migrations,
   conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
-  `orm-sqlite.ts` its SQLite driver, `legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
+  `orm-sqlite.ts` its SQLite driver, `users.ts` the people, `owner.ts` whose rows (see Database),
+  `legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
   `export.ts` `/api/export.json`, `version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),

@@ -8,7 +8,7 @@ import { openDatabase } from '../db.ts'
 import { compendium, searchCompendium } from './activities.ts'
 import { curatedCodes } from './curated.ts'
 import { Exercise } from '../training/plan.ts'
-import { testApp, testDatabases } from '../test-databases.ts'
+import { firstUserEm, testApp, testDatabases } from '../test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -290,7 +290,7 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test("the exercises' activities, by id; an :exerciseId no row can have changes nothing", async () => {
     const { app, orm } = await newApp()
-    const em = orm.em.fork()
+    const em = await firstUserEm(orm)
     for (const name of ['Bench press', 'Plank']) await em.insert(Exercise, { name })
     const ids = (await em.find(Exercise, {}, { orderBy: { id: 'asc' } })).map((e) => e.id)
     await request(app).put(`/api/training-activities/${ids[1]}`).send({ activityCode: null, minutesPerSet: 1.5 }).expect(200, {

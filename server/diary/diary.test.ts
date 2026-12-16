@@ -9,7 +9,7 @@ import { createApp } from '../app.ts'
 import { comboById } from './combos.ts'
 import { foodById } from './foods.ts'
 import { sqliteConnection } from '../orm.ts'
-import { captureQueries, testApp, testDatabases } from '../test-databases.ts'
+import { captureQueries, firstUserEm, testApp, testDatabases } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
 let dir: string
@@ -35,7 +35,7 @@ const offline = (async () => {
 
 async function newApp(options: FoodOptions = {}) {
   const { app, orm } = await testApp({ dbPath: foodsDb, fetch: offline, ...options })
-  return { app, em: orm.em.fork() }
+  return { app, em: await firstUserEm(orm) }
 }
 
 const skyr = {
@@ -452,8 +452,8 @@ test('one food or combo is read from its own entries, not by a pass over the who
   await request(app).post('/api/your-foods').send(skyr).expect(201)
   await request(app).post('/api/combos').send({ name: 'Skyr', items: [{ foodId: 1, amount: 150 }] }).expect(201)
   const queries = captureQueries(orm)
-  await foodById(orm.em.fork(), 1)
-  await comboById(orm.em.fork(), 1)
+  await foodById((await firstUserEm(orm)), 1)
+  await comboById((await firstUserEm(orm)), 1)
   const read = queries.map((query) => query.replace(/\x1b\[\d+m/g, '').replace(/^\[query\] /, '').replace(/ \[took .*$/, ''))
   expect(read.filter((sql) => /diary_entries/.test(sql))).toHaveLength(3) // the food's, the combo's, its item's food's
   const db = await sqliteConnection(orm)
@@ -472,5 +472,5 @@ test('moving an entry to another meal keeps its amount exactly', async () => {
     .send({ name: 'Brot', unit: 'g', nutrients: { kcal: 250 }, portions: [{ name: 'Drittel', amount: 100 / 3 }] })
   const { body: entry } = await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: food.foodId, portionName: 'Drittel' })
   await request(app).put(`/api/diary/${entry.id}`).send({ meal: 'dinner' }).expect(200)
-  expect((await orm.em.fork().findOneOrFail(DiaryEntry, entry.id)).amount).toBe(100 / 3)
+  expect((await (await firstUserEm(orm)).findOneOrFail(DiaryEntry, entry.id)).amount).toBe(100 / 3)
 })

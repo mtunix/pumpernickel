@@ -2,7 +2,7 @@
 // the instance's (the food country, setup_checked) are the same for everyone. On every database.
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { userEm } from './owner.ts'
+import { NoUser, userEm } from './owner.ts'
 import { getInstanceSetting, getSetting, InstanceSetting, setSetting, UserSetting } from './settings.ts'
 import { testDatabases } from './test-databases.ts'
 import { createUser, firstUserId } from './users.ts'
@@ -60,7 +60,7 @@ describe.each(testDatabases)('on $name', (database) => {
     await setSetting(userEm(orm, first), 'units', 'imperial')
     expect(await getSetting(userEm(orm, first), 'units')).toBe('imperial')
     expect(await getSetting(userEm(orm, second), 'units')).toBeUndefined()
-    await expect(getSetting(orm.em.fork(), 'units')).rejects.toThrow(/No person is set|No arguments provided for filter 'owner'/)
-    await expect(setSetting(orm.em.fork(), 'units', 'metric')).rejects.toThrow(/No person is set/)
+    await expect(getSetting(orm.em.fork(), 'units')).rejects.toThrow(NoUser)
+    await expect(setSetting(orm.em.fork(), 'units', 'metric')).rejects.toThrow(NoUser)
   })
 })

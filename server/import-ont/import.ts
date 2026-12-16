@@ -10,12 +10,14 @@ import type { Nutrients } from '../foods/item.ts'
 import { plainRows } from '../orm-types.ts'
 import { putWeighIn, Weight } from '../weight.ts'
 import type { OntActivity, OntExport, OntIntake, OntRecipe } from './ont.ts'
+import { owner } from '../owner.ts'
 
 /** Rows created by an import, by the key they had in the source, so importing the same file again skips them. */
 export const ImportedItem = defineEntity({
   name: 'ImportedItem',
   tableName: 'imported_items',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     source: p.text().primary(), // 'ont' (OpenNutriTracker)
     kind: p.text().primary(), // 'intake', 'activity', 'food' or 'weight'
     // The source's id (intake/activity id; custom:<code or name>, recipe:<id> for foods; the date for weights).

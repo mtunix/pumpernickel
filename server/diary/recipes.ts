@@ -14,6 +14,7 @@ import { InputError } from './rules.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { plainRows, RealType } from '../orm-types.ts'
+import { owner } from '../owner.ts'
 
 /**
  * The ingredients of a recipe (foods.kind = 'recipe'). An ingredient is never a recipe itself. A food that is an
@@ -30,10 +31,12 @@ export const RecipeIngredient = defineEntity({
     portionName: p.text().nullable(), // entered as portions: amount = portionCount × that portion (just a label)
     portionCount: p.type(RealType).nullable(),
     position: p.integer(),
+    userId: owner, // the person's (owner.ts)
   },
   indexes: [
     { name: 'recipe_ingredients_recipe', properties: ['recipeId', 'position'] },
     { name: 'recipe_ingredients_food', properties: ['foodId'] },
+    { name: 'recipe_ingredients_user', properties: ['userId'] },
   ],
   checks: [{ name: 'recipe_ingredients_amount_check', expression: 'amount > 0' }],
 })

@@ -18,10 +18,12 @@ import { userEm } from './owner.ts'
 import { activeUsers } from './users.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { DayType, FlagType } from './orm-types.ts'
+import { owner } from './owner.ts'
 
 /**
- * One row (id 1): the ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches that reminder off.
- * id is autoincrement only because SQLite's INTEGER PRIMARY KEY always is; the row is always written as id 1.
+ * One row per person (user_id unique): their ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches
+ * that reminder off. id is the row's number, nothing refers to it (the first user's row, from before there were
+ * people, is id 1).
  */
 export const ReminderSettings = defineEntity({
   name: 'ReminderSettings',
@@ -33,8 +35,9 @@ export const ReminderSettings = defineEntity({
     topic: p.text().default('training'),
     weighInBy: p.text().nullable().default('10:00'),
     loggedBy: p.text().nullable().default('20:00'),
+    userId: owner, // the person's (owner.ts)
   },
-  checks: [{ name: 'reminder_settings_id_check', expression: 'id = 1' }],
+  uniques: [{ name: 'reminder_settings_user_unique', properties: ['userId'] }],
 })
 
 /** Reminders sent, so each goes out at most once a day. */
@@ -42,6 +45,7 @@ export const ReminderSent = defineEntity({
   name: 'ReminderSent',
   tableName: 'reminders_sent',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(), // YYYY-MM-DD, local
     kind: p.text().primary(), // 'weighIn' or 'logged'
     sentAt: p.text(), // ISO timestamp
@@ -72,7 +76,7 @@ export function localDateTime(now: Date) {
 }
 
 export async function reminderSettings(em: EntityManager): Promise<ReminderSettings> {
-  const row = await em.findOne(ReminderSettings, { id: 1 })
+  const row = await em.findOne(ReminderSettings, {}) // the person's one (the owner filter)
   if (!row) return { ...defaults }
   return {
     enabled: row.enabled === 1,
@@ -183,7 +187,7 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
         const insert = (em as SqlEntityManager)
           .createQueryBuilder(ReminderSent)
           .insert({ date, kind, sentAt: now.toISOString() })
-          .onConflict(['date', 'kind'])
+          .onConflict(['userId', 'date', 'kind'])
           .ignore()
         await insert.applyFilters()
         await insert.execute('run')
@@ -273,14 +277,17 @@ export function registerReminderRoutes(app: Express, options: ReminderOptions = 
       if (settings[field] === '') settings[field] = null
       if (settings[field] !== null && !isTime(settings[field])) return res.status(400).json({ error: 'Times are HH:MM, e.g. 10:00.' })
     }
-    await em.upsert(ReminderSettings, {
-      id: 1,
-      enabled: settings.enabled ? 1 : 0,
-      serverUrl: settings.serverUrl,
-      topic: settings.topic,
-      weighInBy: settings.weighInBy,
-      loggedBy: settings.loggedBy,
-    })
+    await em.upsert(
+      ReminderSettings,
+      {
+        enabled: settings.enabled ? 1 : 0,
+        serverUrl: settings.serverUrl,
+        topic: settings.topic,
+        weighInBy: settings.weighInBy,
+        loggedBy: settings.loggedBy,
+      },
+      { onConflictFields: ['userId'] }, // the person's row, by user_id
+    )
     res.json({ ...(await reminderSettings(em)), defaultServerUrl: env().NTFY_URL ?? null })
   })
 

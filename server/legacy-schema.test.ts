@@ -19,14 +19,15 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-/** Every row of every table with its rowid, as node:sqlite reads them (food_barcodes without the new barcode_key). */
+/** Every row of every table with its rowid, as node:sqlite reads them (food_barcodes without the new barcode_key and position). */
 function rowsOf(db: DatabaseSync) {
   return Object.fromEntries(
     [...tablesIn(db)]
       .filter((table) => table !== 'mikro_orm_migrations')
       .sort()
       .map((table) => {
-        const columns = table === 'food_barcodes' ? 'barcode, food_id' : '*'
+        const owned = db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = 'user_id'").get(table)
+        const columns = table === 'food_barcodes' ? `barcode, food_id${owned ? ', user_id' : ''}` : '*'
         return [table, db.prepare(`SELECT rowid AS row_id_, ${columns} FROM ${table} ORDER BY rowid`).all()]
       }),
   )
@@ -62,7 +63,7 @@ async function freshSchema() {
 const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
 
 /** The migrations after the baseline, by the end of their names, in their order. */
-const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings']
+const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners']
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
   afterBaseline.map((name) => expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_${name}$`)))
@@ -138,8 +139,14 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   const importedWeight = { ...before.imported_items[0], row_id: null }
   const { users, user_settings, instance_settings, ...after } = rowsOf(db)
   const { app_settings, ...kept } = before
-  expect(after).toEqual({ ...kept, imported_items: [importedWeight] })
   expect(users).toEqual([expect.objectContaining({ username: 'admin', role: 'admin' })]) // the first user, new
+  // Every row of every table, with its rowid and its columns as they were, and now the first user's.
+  const first = users[0].id
+  expect(Object.keys(after)).toEqual(Object.keys(kept))
+  const owners = Object.entries(after).flatMap(([table, rows]) => rows.map((row) => [table, row.user_id]))
+  expect(owners.filter(([, owner]) => owner !== first)).toEqual([])
+  const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
+  expect(withoutOwner).toEqual({ ...kept, imported_items: [importedWeight] })
   // The settings split: the instance's, and the rest the first user's, each in the order they were stored.
   expect(app_settings.map((row) => row.key)).toEqual(['setup_checked', 'units', 'food_country', 'language'])
   expect(instance_settings).toEqual([
@@ -288,7 +295,7 @@ test('a file made by an older version (tables of an older shape, built by hand):
     { id: 1, name: 'Dips', bodyweight: 1, track: 'sets' },
     { id: 2, name: 'Squat', bodyweight: 0, track: 'sets' },
   ])
-  expect(db.prepare('SELECT * FROM set_logs').all()).toEqual([{ date: '2026-01-05', exercise_id: 2, sets_done: 3 }])
+  expect(db.prepare('SELECT date, exercise_id, sets_done FROM set_logs').all()).toEqual([{ date: '2026-01-05', exercise_id: 2, sets_done: 3 }])
   expect(db.prepare('SELECT id, plan_id, position FROM plan_entries').all()).toEqual([
     { id: 1, plan_id: 1, position: 1 },
     { id: 2, plan_id: 1, position: 2 },

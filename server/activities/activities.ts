@@ -13,6 +13,7 @@ import { fromTraining, type TrainingInputs } from './from-training.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { DayType, groupBy, RealType, rowId } from '../orm-types.ts'
+import { owner } from '../owner.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
 
@@ -49,7 +50,9 @@ export const Activity = defineEntity({
     minutes: p.type(RealType),
     kcal: p.type(RealType),
     note: p.text().default(''),
+    userId: owner, // the person's (owner.ts)
   },
+  indexes: [{ name: 'activities_user', properties: ['userId'] }],
   checks: [{ name: 'activities_minutes_check', expression: 'minutes > 0' }],
 })
 
@@ -58,6 +61,7 @@ export const TrainingMinutes = defineEntity({
   name: 'TrainingMinutes',
   tableName: 'training_minutes',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(),
     activityCode: p.text().primary(),
     minutes: p.type(RealType),

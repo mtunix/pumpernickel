@@ -4,7 +4,7 @@ import { creatineRules, daysUntil, nextSaturation, waterLog } from './creatine.t
 import { addDays } from './dates.ts'
 import type { Orm } from './orm.ts'
 import { dueSupplementReminders, supplementAdherence } from './supplements.ts'
-import { testApp, testDatabases } from './test-databases.ts'
+import { firstUserEm, testApp, testDatabases } from './test-databases.ts'
 
 const newApp = async () => (await testApp()).app
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
@@ -226,7 +226,7 @@ async function supplementAnswers(opened: { orm: Orm }) {
     const answer = await request(app)[method](path).send(body)
     texts.push(`${method} ${path} ${answer.status} ${answer.text}`)
   }
-  const em = opened.orm.em.fork()
+  const em = (await firstUserEm(opened.orm))
   texts.push(JSON.stringify(await supplementAdherence(em, '2026-11-09', '2026-11-15')))
   texts.push(JSON.stringify(await dueSupplementReminders(em, '2026-11-17', '21:00')))
   texts.push(JSON.stringify((await waterLog(em)).states('2026-11-17')))

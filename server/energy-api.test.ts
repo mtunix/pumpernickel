@@ -1,6 +1,6 @@
 import request from 'supertest'
 import { diaryTotals } from './diary/diary.ts'
-import { testApp, testDatabase } from './test-databases.ts'
+import { firstUserEm, testApp, testDatabase } from './test-databases.ts'
 
 const person = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 
@@ -128,7 +128,7 @@ test('macros as a ratio of the target, and a fixed deficit', async () => {
 })
 
 test('diaryTotals lists every date with zeros until the diary fills it', async () => {
-  const days = await diaryTotals((await testDatabase()).orm.em.fork(), '2026-11-09', '2026-11-11')
+  const days = await diaryTotals((await firstUserEm((await testDatabase()).orm)), '2026-11-09', '2026-11-11')
   expect(days.map((day) => day.date)).toEqual(['2026-11-09', '2026-11-10', '2026-11-11'])
   expect(days[0]).toEqual({ date: '2026-11-09', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 })
 })

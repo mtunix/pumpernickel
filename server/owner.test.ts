@@ -4,9 +4,15 @@
 import { MikroORM, defineEntity, p, type Options } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import type { SqlEntityManager } from '@mikro-orm/sql'
-import { baseOptions, sqliteOptions, type Orm } from './orm.ts'
+import { completePastDays, DayStatus, DiaryEntry } from './diary/diary.ts'
+import { baseOptions, entities, ownedEntities, sqliteOptions, type Orm } from './orm.ts'
 import { asUser, NoUser, NotYours, owner, ownerFilter, userEm } from './owner.ts'
-import { createUser, User } from './users.ts'
+import { addStarter } from './starter/starter.ts'
+import { testDatabases } from './test-databases.ts'
+import { SetDetail, SetLog, SkippedExercise } from './training/log.ts'
+import { Exercise, MuscleGroup } from './training/plan.ts'
+import { createUser, firstUserId, User } from './users.ts'
+import { Weight } from './weight.ts'
 
 /** A row with an id of its own and a name unique per person. */
 const Note = defineEntity({
@@ -32,8 +38,8 @@ const Day = defineEntity({
   primaryKeys: ['userId', 'date'],
 })
 
-const entities = [User, Note, Day]
-const config = (options: Partial<Options>) => ({ ...options, entities, filters: { owner: ownerFilter([Note, Day]) } })
+const toyEntities = [User, Note, Day]
+const config = (options: Partial<Options>) => ({ ...options, entities: toyEntities, filters: { owner: ownerFilter([Note, Day]) } })
 
 describe.each([
   ['SQLite', async () => config(sqliteOptions(':memory:'))],
@@ -81,7 +87,7 @@ describe.each([
       () => em.createQueryBuilder(Note).getCount(),
       async () => em.createQueryBuilder(Note).insert({ name: 'x' }),
     ]
-    for (const run of refused) await expect(run()).rejects.toThrow(/No person is set|No arguments provided for filter 'owner'/)
+    for (const run of refused) await expect(run()).rejects.toThrow(NoUser)
     expect(await all('notes')).toHaveLength(2) // nothing changed
     expect(await em.count(User, {})).toBe(2) // the users table is nobody's: it needs no person
   })
@@ -221,5 +227,58 @@ describe.each([
       expect((await asUser(tx.fork({ keepTransactionContext: true }), b).find(Day, {})).map((day) => day.text)).toEqual(['b'])
       expect((await tx.find(Day, {})).map((day) => day.text)).toEqual(['a'])
     })
+  })
+})
+
+// The app's own tables: every table of someone's data is owned, and the app's ways of writing them (the routes' data
+// functions) give each person their own rows, also under the same keys. Two people at the ORM level; what every route
+// answers to whom is the isolation suite's.
+describe.each(testDatabases)("the app's tables on $name", (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+
+  test('every table but the users and the instance settings is someone’s, with the filter on', async () => {
+    const owned = ownedEntities.map((entity) => entity.meta.tableName).sort()
+    const all = entities.map((entity) => entity.meta.tableName).filter((table) => !['users', 'instance_settings'].includes(table))
+    expect(owned).toEqual(all.sort())
+    const { orm } = await database.open()
+    for (const entity of ownedEntities) await expect(orm.em.fork().count(entity as never, {}), entity.meta.tableName).rejects.toThrow(NoUser)
+  })
+
+  test('two people under the same keys: each their own rows, by every way the app writes', async () => {
+    const { orm } = await database.open()
+    const a = await firstUserId(orm.em.fork())
+    const b = await createUser(orm.em.fork(), { username: 'b', displayName: 'B', role: 'member' })
+    for (const user of [a, b]) {
+      const em = userEm(orm, user) as SqlEntityManager
+      await em.upsert(Weight, { date: '2026-12-16', kg: user === a ? 80 : 60 }) // upsert by the key (user_id, date)
+      await addStarter(em, { groups: true }) // query builder inserts, ON CONFLICT (user_id, name)
+      const exercise = Number(await em.insert(Exercise, { name: 'Squat' })) // the same name: unique per person
+      await em.insert(SetLog, { date: '2026-12-16', exerciseId: exercise, setsDone: 1 })
+      await em.insert(SetDetail, { setLog: [user, '2026-12-16', exercise], setNumber: 1, reps: user === a ? 5 : 3 })
+      await em.createQueryBuilder(SkippedExercise).insert({ date: '2026-12-17', exerciseId: exercise }).onConflict().ignore().execute()
+      await em.insert(DiaryEntry, { date: '2026-12-16', meal: 'lunch', name: 'Soup', kcal: 100, createdAt: 't', sort: 1 })
+      expect(await completePastDays(em, '2026-12-18')).toEqual(['2026-12-16']) // ON CONFLICT (user_id, date)
+    }
+    const as = (user: string) => userEm(orm, user)
+    expect((await as(a).find(Weight, {})).map((row) => row.kg)).toEqual([80])
+    expect((await as(b).find(Weight, {})).map((row) => row.kg)).toEqual([60])
+    for (const user of [a, b]) {
+      expect(await as(user).count(MuscleGroup, {})).toBe(12)
+      expect((await as(user).find(SetDetail, {})).map((row) => [row.setLog[0], row.reps])).toEqual([[user, user === a ? 5 : 3]])
+      expect(await as(user).count(SkippedExercise, {})).toBe(1)
+      expect(await as(user).count(DayStatus, { complete: 1 })).toBe(1)
+    }
+    // A's set changed and deleted as B: nothing happens; B can't hang a set on A's log, by the key or by the database.
+    const [aLog] = await as(a).find(SetLog, {})
+    expect(await as(b).nativeUpdate(SetDetail, { setLog: [a, '2026-12-16', aLog.exerciseId] } as never, { reps: 99 })).toBe(0)
+    expect(await as(b).nativeDelete(SetLog, { exerciseId: aLog.exerciseId })).toBe(0)
+    await expect(as(b).insert(SetDetail, { setLog: [a, '2026-12-16', aLog.exerciseId], setNumber: 2 })).rejects.toThrow(NotYours)
+    await expect(as(b).insert(SetDetail, { setLog: [b, '2026-12-16', aLog.exerciseId], setNumber: 2 })).rejects.toThrow(/foreign key/i)
+    expect((await as(a).find(SetDetail, {})).map((row) => row.reps)).toEqual([5])
+    // Deleting a person takes their rows with them, and nobody else's.
+    await orm.em.fork().nativeDelete(User, { id: b })
+    const rows = async (table: string) => (await orm.em.fork().getConnection().execute(`select user_id from ${table}`)).map((row) => row.user_id)
+    for (const table of ['weights', 'muscle_groups', 'exercises', 'set_logs', 'set_details', 'skipped_exercises', 'day_status'])
+      expect(new Set(await rows(table)), table).toEqual(new Set([a]))
   })
 })

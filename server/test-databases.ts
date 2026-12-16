@@ -185,10 +185,11 @@ const checkedBytes = await (async () => {
 /**
  * A new SQLite database in memory at the final schema, as openDatabase(':memory:') makes it; made synchronously (for
  * the client's tests, client/test-api.ts), it opens at its first query. The rest of startDatabase is the first plan:
- * in an empty database ensurePlan (training/plan.ts) only adds one starting today, which this adds as it opens.
+ * in an empty database ensurePlan (training/plan.ts) only adds one starting today (the first user's, the only one),
+ * which this adds as it opens.
  */
 export function newSqliteDatabase() {
-  return sqliteCopy(checkedBytes, (db) => db.prepare("INSERT INTO plans (starts_on, note) VALUES (?, '')").run(localDate()))
+  return sqliteCopy(checkedBytes, (db) => db.prepare("INSERT INTO plans (starts_on, note, user_id) VALUES (?, '', (SELECT id FROM users))").run(localDate()))
 }
 
 const sqliteInMemory: TestDatabase = {

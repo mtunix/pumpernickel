@@ -2,7 +2,7 @@ import request from 'supertest'
 import { createApp } from './app.ts'
 import { IdempotencyKey } from './idempotency.ts'
 import { sqliteConnection } from './orm.ts'
-import { testApp, testDatabases } from './test-databases.ts'
+import { firstUserEm, testApp, testDatabases } from './test-databases.ts'
 
 async function newApp() {
   const { app } = await testApp()
@@ -72,9 +72,9 @@ test('the same key on another route is refused; GETs ignore the header', async (
 
 test('keys older than 7 days are forgotten', async () => {
   const { app, orm } = await testApp()
-  await orm.em.fork().insert(IdempotencyKey, { key: 'old', method: 'PUT', path: '/x', status: 200, body: null, createdAt: '2020-01-01T00:00:00Z' })
+  await (await firstUserEm(orm)).insert(IdempotencyKey, { key: 'old', method: 'PUT', path: '/x', status: 200, body: null, createdAt: '2020-01-01T00:00:00Z' })
   await request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'new').send({ kg: 80 }).expect(200)
-  expect((await orm.em.fork().find(IdempotencyKey, {})).map((row) => row.key)).toEqual(['new'])
+  expect((await (await firstUserEm(orm)).find(IdempotencyKey, {})).map((row) => row.key)).toEqual(['new'])
 })
 
 // On SQLite in memory whatever TEST_DATABASE_URL says: the trigger's error is SQLite's (a 400 with its message).

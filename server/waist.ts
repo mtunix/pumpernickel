@@ -10,6 +10,7 @@ import { requestEm } from './request-em.ts'
 import { unitsOf } from './settings.ts'
 import { lengthLimits, lengthUnit } from './units.ts'
 import { t } from './i18n/index.ts'
+import { owner } from './owner.ts'
 
 export const waistTables = ['waist']
 
@@ -18,6 +19,7 @@ export const Waist = defineEntity({
   name: 'Waist',
   tableName: 'waist',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(), // YYYY-MM-DD
     cm: p.type(RealType),
     neckCm: p.type(RealType).nullable(), // for the Navy body fat estimate

@@ -46,6 +46,7 @@ export function ownerFilter(entities: EntityName[]): FilterDef {
   return {
     name: 'owner',
     default: true,
+    args: false, // (so that cond says it when there is no person, not MikroORM's own error)
     entity: entities,
     cond: (args: Owner) => {
       if (typeof args?.userId !== 'string' || !args.userId) throw new NoUser()

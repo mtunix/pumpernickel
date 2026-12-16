@@ -9,9 +9,8 @@ import { sqliteConnection } from './orm.ts'
 import { getSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { userEm, userOf } from './owner.ts'
-import { firstUserId } from './users.ts'
 import { addStarter, PlanNotEmpty } from './starter/starter.ts'
-import { legacyDatabase, testApp, testDatabases } from './test-databases.ts'
+import { firstUserEm, legacyDatabase, testApp, testDatabases } from './test-databases.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './training/plan.ts'
 import { Weight } from './weight.ts'
 
@@ -94,7 +93,7 @@ describe('setup', () => {
     const path = join(tmpdir(), `training-setup-later-test-${process.pid}.db`)
     rmSync(path, { force: true })
     const first = await openDatabase(path)
-    ;(await sqliteConnection(first)).exec("INSERT INTO exercises (name) VALUES ('Squat')")
+    ;(await sqliteConnection(first)).exec("INSERT INTO exercises (name, user_id) VALUES ('Squat', (SELECT id FROM users))")
     await first.close()
     expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
     rmSync(path)
@@ -218,12 +217,12 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test('starter content: new rows counted, their ids linked, a same-named row left as it is', async () => {
     const { orm } = await database.open()
-    const em = orm.em.fork()
+    const em = await firstUserEm(orm)
     await em.insert(MuscleGroup, { name: 'Arms' })
     await em.insert(Exercise, { name: 'Back squat', archived: 1 })
 
     expect(await addStarter(em, { template: 'full-body' })).toEqual({ groups: 12, exercises: 15, entries: 15 })
-    const read = orm.em.fork()
+    const read = await firstUserEm(orm)
     const groups = await read.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })
     expect(groups.map((g) => `${g.id} ${g.name}`).slice(0, 4)).toEqual(['1 Arms', '2 Chest', '3 Shoulders', '4 Triceps'])
     // (Postgres's ids may skip one where ON CONFLICT DO NOTHING inserted nothing: the sequence moves on anyway.)
@@ -251,7 +250,7 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test('a database in use skips the setup', async () => {
     const { orm } = await database.open()
-    const em = userEm(orm, await firstUserId(orm.em.fork()))
+    const em = await firstUserEm(orm)
     await markSetupDoneIfUsed(em)
     expect(await getSetting(em, 'setup_done')).toBeUndefined()
     await em.insert(Weight, { date: '2026-12-16', kg: 80 })

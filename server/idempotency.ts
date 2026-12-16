@@ -6,12 +6,14 @@ import type { SqlEntityManager } from '@mikro-orm/sql'
 import { t } from './i18n/index.ts'
 import { requestEm } from './request-em.ts'
 import { defineEntity, p } from '@mikro-orm/core'
+import { owner } from './owner.ts'
 
 /** Successful answers to writes sent with an Idempotency-Key, kept 7 days. A cache: not part of the export. */
 export const IdempotencyKey = defineEntity({
   name: 'IdempotencyKey',
   tableName: 'idempotency_keys',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     key: p.text().primary(),
     method: p.text(),
     path: p.text(),
@@ -77,7 +79,7 @@ export function idempotency() {
         const insert = (em as SqlEntityManager)
           .createQueryBuilder(IdempotencyKey)
           .insert({ key, method: req.method, path: req.path, status: res.statusCode, body, createdAt: new Date().toISOString() })
-          .onConflict('key')
+          .onConflict(['userId', 'key'])
           .ignore()
         await insert.applyFilters()
         await insert.execute('run')

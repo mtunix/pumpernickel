@@ -109,6 +109,23 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
@@ -121,6 +138,16 @@
           "keyName": "activities_pkey",
           "primary": true,
           "unique": true
+        },
+        {
+          "columnNames": [
+            "user_id"
+          ],
+          "composite": false,
+          "constraint": false,
+          "keyName": "activities_user",
+          "primary": false,
+          "unique": false
         }
       ],
       "checks": [
@@ -131,7 +158,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "activities_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "activities_user_id_foreign",
+          "localTableName": "public.activities",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -256,6 +296,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
@@ -289,6 +346,16 @@
           "keyName": "combo_items_pkey",
           "primary": true,
           "unique": true
+        },
+        {
+          "columnNames": [
+            "user_id"
+          ],
+          "composite": false,
+          "constraint": false,
+          "keyName": "combo_items_user",
+          "primary": false,
+          "unique": false
         }
       ],
       "checks": [
@@ -322,6 +389,18 @@
             "id"
           ],
           "referencedTableName": "public.foods"
+        },
+        "combo_items_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "combo_items_user_id_foreign",
+          "localTableName": "public.combo_items",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
         }
       },
       "comment": null
@@ -431,6 +510,23 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
@@ -443,6 +539,16 @@
           "keyName": "combos_pkey",
           "primary": true,
           "unique": true
+        },
+        {
+          "columnNames": [
+            "user_id"
+          ],
+          "composite": false,
+          "constraint": false,
+          "keyName": "combos_user",
+          "primary": false,
+          "unique": false
         }
       ],
       "checks": [
@@ -453,7 +559,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "combos_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "combos_user_id_foreign",
+          "localTableName": "public.combos",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -510,11 +629,29 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date",
             "exercise_id"
           ],
@@ -533,7 +670,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "day_efforts_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "day_efforts_user_id_foreign",
+          "localTableName": "public.day_efforts",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -573,14 +723,32 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "day_notes_pkey",
           "primary": true,
@@ -589,7 +757,20 @@
       ],
       "checks": [],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "day_notes_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "day_notes_user_id_foreign",
+          "localTableName": "public.day_notes",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -629,14 +810,32 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "date"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "day_status_pkey",
           "primary": true,
@@ -645,7 +844,20 @@
       ],
       "checks": [],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "day_status_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "day_status_user_id_foreign",
+          "localTableName": "public.day_status",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -1008,6 +1220,23 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
@@ -1023,6 +1252,7 @@
         },
         {
           "columnNames": [
+            "user_id",
             "date",
             "meal",
             "sort"
@@ -1112,6 +1342,18 @@
           ],
           "referencedTableName": "public.foods",
           "deleteRule": "set null"
+        },
+        "diary_entries_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "diary_entries_user_id_foreign",
+          "localTableName": "public.diary_entries",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
         }
       },
       "comment": null
@@ -1153,11 +1395,29 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "exercise_id",
             "group_id"
           ],
@@ -1193,6 +1453,18 @@
             "id"
           ],
           "referencedTableName": "public.muscle_groups",
+          "deleteRule": "cascade"
+        },
+        "exercise_groups_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "exercise_groups_user_id_foreign",
+          "localTableName": "public.exercise_groups",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -1345,7 +1617,7 @@
           "autoincrement": false,
           "primary": false,
           "nullable": false,
-          "unique": true,
+          "unique": false,
           "length": null,
           "precision": null,
           "scale": null,
@@ -1422,14 +1694,32 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": true,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "name"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "exercises_name_unique",
           "primary": false,
@@ -1474,7 +1764,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "exercises_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "exercises_user_id_foreign",
+          "localTableName": "public.exercises",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -1505,7 +1808,7 @@
           "autoincrement": false,
           "primary": false,
           "nullable": true,
-          "unique": true,
+          "unique": false,
           "length": null,
           "precision": null,
           "scale": null,
@@ -1548,14 +1851,32 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": true,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "barcode_key"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "food_barcodes_barcode_key_unique",
           "primary": false,
@@ -1573,9 +1894,10 @@
         },
         {
           "columnNames": [
+            "user_id",
             "barcode"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "food_barcodes_pkey",
           "primary": true,
@@ -1595,6 +1917,18 @@
             "id"
           ],
           "referencedTableName": "public.foods",
+          "deleteRule": "cascade"
+        },
+        "food_barcodes_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "food_barcodes_user_id_foreign",
+          "localTableName": "public.food_barcodes",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -1688,6 +2022,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
@@ -1711,6 +2062,16 @@
           "keyName": "food_portions_pkey",
           "primary": true,
           "unique": true
+        },
+        {
+          "columnNames": [
+            "user_id"
+          ],
+          "composite": false,
+          "constraint": false,
+          "keyName": "food_portions_user",
+          "primary": false,
+          "unique": false
         }
       ],
       "checks": [
@@ -1737,6 +2098,18 @@
             "id"
           ],
           "referencedTableName": "public.foods",
+          "deleteRule": "cascade"
+        },
+        "food_portions_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "food_portions_user_id_foreign",
+          "localTableName": "public.food_portions",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -1991,7 +2364,7 @@
           "autoincrement": false,
           "primary": false,
           "nullable": true,
-          "unique": true,
+          "unique": false,
           "length": null,
           "precision": null,
           "scale": null,
@@ -2085,6 +2458,23 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": true,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
@@ -2100,9 +2490,10 @@
         },
         {
           "columnNames": [
+            "user_id",
             "ref_id"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "foods_ref_id_unique",
           "primary": false,
@@ -2142,7 +2533,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "foods_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "foods_user_id_foreign",
+          "localTableName": "public.foods",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -2250,14 +2654,32 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "key"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "idempotency_keys_pkey",
           "primary": true,
@@ -2266,7 +2688,20 @@
       ],
       "checks": [],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "idempotency_keys_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "idempotency_keys_user_id_foreign",
+          "localTableName": "public.idempotency_keys",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -2357,11 +2792,29 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "source",
             "kind",
             "key"
@@ -2381,7 +2834,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "imported_items_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "imported_items_user_id_foreign",
+          "localTableName": "public.imported_items",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -2477,14 +2943,32 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "meal"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "meal_names_pkey",
           "primary": true,
@@ -2499,7 +2983,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "meal_names_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "meal_names_user_id_foreign",
+          "localTableName": "public.meal_names",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -2608,6 +3105,23 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        },
         "weight_kg": {
           "name": "weight_kg",
           "type": "double precision",
@@ -2636,6 +3150,16 @@
           "keyName": "milestones_pkey",
           "primary": true,
           "unique": true
+        },
+        {
+          "columnNames": [
+            "user_id"
+          ],
+          "composite": false,
+          "constraint": false,
+          "keyName": "milestones_user",
+          "primary": false,
+          "unique": false
         }
       ],
       "checks": [],
@@ -2651,6 +3175,18 @@
             "id"
           ],
           "referencedTableName": "public.exercises",
+          "deleteRule": "cascade"
+        },
+        "milestones_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "milestones_user_id_foreign",
+          "localTableName": "public.milestones",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -2684,7 +3220,7 @@
           "autoincrement": false,
           "primary": false,
           "nullable": false,
-          "unique": true,
+          "unique": false,
           "length": null,
           "precision": null,
           "scale": null,
@@ -2693,14 +3229,32 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": true,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "name"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "muscle_groups_name_unique",
           "primary": false,
@@ -2725,7 +3279,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "muscle_groups_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "muscle_groups_user_id_foreign",
+          "localTableName": "public.muscle_groups",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -2868,6 +3435,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        },
         "weekday": {
           "name": "weekday",
           "type": "int",
@@ -2907,6 +3491,16 @@
           "keyName": "plan_entries_plan",
           "primary": false,
           "unique": false
+        },
+        {
+          "columnNames": [
+            "user_id"
+          ],
+          "composite": false,
+          "constraint": false,
+          "keyName": "plan_entries_user",
+          "primary": false,
+          "unique": false
         }
       ],
       "checks": [
@@ -2940,6 +3534,18 @@
             "id"
           ],
           "referencedTableName": "public.plans",
+          "deleteRule": "cascade"
+        },
+        "plan_entries_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "plan_entries_user_id_foreign",
+          "localTableName": "public.plan_entries",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -2990,7 +3596,7 @@
           "autoincrement": false,
           "primary": false,
           "nullable": false,
-          "unique": true,
+          "unique": false,
           "length": null,
           "precision": null,
           "scale": null,
@@ -2999,6 +3605,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "date"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": true,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
@@ -3014,9 +3637,10 @@
         },
         {
           "columnNames": [
+            "user_id",
             "starts_on"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "plans_starts_on_unique",
           "primary": false,
@@ -3025,7 +3649,20 @@
       ],
       "checks": [],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "plans_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "plans_user_id_foreign",
+          "localTableName": "public.plans",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -3423,6 +4060,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        },
         "valid_from": {
           "name": "valid_from",
           "type": "date",
@@ -3444,9 +4098,10 @@
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "valid_from"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "profile_pkey",
           "primary": true,
@@ -3531,7 +4186,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "profile_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "profile_user_id_foreign",
+          "localTableName": "public.profile",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -3656,6 +4324,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
@@ -3687,6 +4372,16 @@
           "composite": true,
           "constraint": false,
           "keyName": "recipe_ingredients_recipe",
+          "primary": false,
+          "unique": false
+        },
+        {
+          "columnNames": [
+            "user_id"
+          ],
+          "composite": false,
+          "constraint": false,
+          "keyName": "recipe_ingredients_user",
           "primary": false,
           "unique": false
         }
@@ -3721,6 +4416,18 @@
             "id"
           ],
           "referencedTableName": "public.foods",
+          "deleteRule": "cascade"
+        },
+        "recipe_ingredients_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "recipe_ingredients_user_id_foreign",
+          "localTableName": "public.recipe_ingredients",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -3815,6 +4522,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": true,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        },
         "weigh_in_by": {
           "name": "weigh_in_by",
           "type": "text",
@@ -3843,17 +4567,34 @@
           "keyName": "reminder_settings_pkey",
           "primary": true,
           "unique": true
-        }
-      ],
-      "checks": [
+        },
         {
-          "name": "reminder_settings_id_check",
-          "expression": "id = 1",
-          "definition": "check (id = 1)"
+          "columnNames": [
+            "user_id"
+          ],
+          "composite": false,
+          "constraint": true,
+          "keyName": "reminder_settings_user_unique",
+          "primary": false,
+          "unique": true
         }
       ],
+      "checks": [],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "reminder_settings_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "reminder_settings_user_id_foreign",
+          "localTableName": "public.reminder_settings",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -3910,11 +4651,29 @@
           "collation": "C",
           "enumItems": [],
           "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date",
             "kind"
           ],
@@ -3933,7 +4692,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "reminders_sent_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "reminders_sent_user_id_foreign",
+          "localTableName": "public.reminders_sent",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -4042,6 +4814,23 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        },
         "weight_kg": {
           "name": "weight_kg",
           "type": "double precision",
@@ -4063,6 +4852,7 @@
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date",
             "exercise_id",
             "set_number"
@@ -4077,18 +4867,32 @@
       "checks": [],
       "triggers": [],
       "foreignKeys": {
-        "set_details_date_exercise_id_foreign": {
+        "set_details_user_id_date_exercise_id_foreign": {
           "columnNames": [
+            "user_id",
             "date",
             "exercise_id"
           ],
-          "constraintName": "set_details_date_exercise_id_foreign",
+          "constraintName": "set_details_user_id_date_exercise_id_foreign",
           "localTableName": "public.set_details",
           "referencedColumnNames": [
+            "user_id",
             "date",
             "exercise_id"
           ],
           "referencedTableName": "public.set_logs",
+          "deleteRule": "cascade"
+        },
+        "set_details_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "set_details_user_id_foreign",
+          "localTableName": "public.set_details",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -4148,11 +4952,29 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date",
             "exercise_id"
           ],
@@ -4176,6 +4998,18 @@
             "id"
           ],
           "referencedTableName": "public.exercises",
+          "deleteRule": "cascade"
+        },
+        "set_logs_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "set_logs_user_id_foreign",
+          "localTableName": "public.set_logs",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -4219,6 +5053,23 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        },
         "value": {
           "name": "value",
           "type": "double precision",
@@ -4240,6 +5091,7 @@
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "exercise_id",
             "date"
           ],
@@ -4263,6 +5115,18 @@
             "id"
           ],
           "referencedTableName": "public.exercises",
+          "deleteRule": "cascade"
+        },
+        "setting_changes_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "setting_changes_user_id_foreign",
+          "localTableName": "public.setting_changes",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -4305,11 +5169,29 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date",
             "exercise_id"
           ],
@@ -4333,6 +5215,18 @@
             "id"
           ],
           "referencedTableName": "public.exercises",
+          "deleteRule": "cascade"
+        },
+        "skipped_exercises_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "skipped_exercises_user_id_foreign",
+          "localTableName": "public.skipped_exercises",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -4392,11 +5286,29 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "supplement_id",
             "date"
           ],
@@ -4426,6 +5338,18 @@
             "id"
           ],
           "referencedTableName": "public.supplements",
+          "deleteRule": "cascade"
+        },
+        "supplement_intake_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "supplement_intake_user_id_foreign",
+          "localTableName": "public.supplement_intake",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -4485,11 +5409,29 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date",
             "supplement_id"
           ],
@@ -4513,6 +5455,18 @@
             "id"
           ],
           "referencedTableName": "public.supplements",
+          "deleteRule": "cascade"
+        },
+        "supplement_reminders_sent_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "supplement_reminders_sent_user_id_foreign",
+          "localTableName": "public.supplement_reminders_sent",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
           "deleteRule": "cascade"
         }
       },
@@ -4580,7 +5534,7 @@
           "autoincrement": false,
           "primary": false,
           "nullable": false,
-          "unique": true,
+          "unique": false,
           "length": null,
           "precision": null,
           "scale": null,
@@ -4658,6 +5612,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": true,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        },
         "water_kg": {
           "name": "water_kg",
           "type": "double precision",
@@ -4679,9 +5650,10 @@
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "name"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "supplements_name_unique",
           "primary": false,
@@ -4721,7 +5693,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "supplements_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "supplements_user_id_foreign",
+          "localTableName": "public.supplements",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -4778,11 +5763,29 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "double"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date",
             "activity_code"
           ],
@@ -4801,7 +5804,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "training_minutes_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "training_minutes_user_id_foreign",
+          "localTableName": "public.training_minutes",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -5146,14 +6162,32 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "double"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "waist_pkey",
           "primary": true,
@@ -5173,7 +6207,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "waist_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "waist_user_id_foreign",
+          "localTableName": "public.waist",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     },
     {
@@ -5213,14 +6260,32 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "double"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
         }
       },
       "indexes": [
         {
           "columnNames": [
+            "user_id",
             "date"
           ],
-          "composite": false,
+          "composite": true,
           "constraint": true,
           "keyName": "weights_pkey",
           "primary": true,
@@ -5235,7 +6300,20 @@
         }
       ],
       "triggers": [],
-      "foreignKeys": {},
+      "foreignKeys": {
+        "weights_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "weights_user_id_foreign",
+          "localTableName": "public.weights",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
       "comment": null
     }
   ],

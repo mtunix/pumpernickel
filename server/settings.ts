@@ -21,7 +21,6 @@ export const UserSetting = defineEntity({
     key: p.text().primary(),
     value: p.text(), // JSON
   },
-  primaryKeys: ['userId', 'key'],
 })
 
 /** A setting of the instance, everyone's: its value as JSON text, parsed by getInstanceSetting. */
