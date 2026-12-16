@@ -1,6 +1,7 @@
-// MikroORM on node:sqlite, on the connection the rest of the app uses (db.ts), and with the tables exactly as node:sqlite
-// made them before the ORM: so a file from then and one made by the baseline migration are the same to both.
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+// MikroORM on node:sqlite: the ORM's own connection to the SQLite file (opened when the ORM connects, closed when it is
+// closed), with the tables exactly as node:sqlite made them before the ORM: so a file from then and one made by the
+// baseline migration are the same to it.
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 import {
   AbstractSqlDriver,
   BaseSqliteConnection,
@@ -17,26 +18,44 @@ import {
 } from '@mikro-orm/sql'
 import { SqliteDialect } from 'kysely'
 
+/** How the ORM opens its SQLite connection: the file's path (':memory:' for a database in memory), or a function. */
+export type SqliteOpen = string | (() => DatabaseSync)
+
 /**
- * A Kysely dialect over an open node:sqlite connection (MikroORM's own NodeSqliteDialect only takes a path, so it
- * would open a second one). Closing the ORM leaves db open: whoever opened it closes it.
+ * A Kysely dialect over node:sqlite (MikroORM's own NodeSqliteDialect takes only a path, and gives no way to the
+ * connection, which adopting a file from before the ORM needs: legacy-schema.ts). The connection is made when the ORM
+ * connects (open: the file's path; tests start from a copy in memory); foreign keys are switched on for it, as they
+ * must be outside a transaction. Closing the ORM closes it.
  */
-export function nodeSqliteDialect(db: DatabaseSync) {
-  return new SqliteDialect({
-    database: async () => ({
-      prepare(sql: string) {
-        const statement = db.prepare(sql)
-        const values = (parameters: readonly unknown[]) => parameters as SQLInputValue[]
+export class NodeSqliteDialect extends SqliteDialect {
+  /** The open connection, while there is one. */
+  connection: DatabaseSync | undefined
+
+  constructor(open: SqliteOpen) {
+    super({
+      database: async () => {
+        const db = typeof open === 'string' ? new DatabaseSync(open) : open()
+        db.exec('PRAGMA foreign_keys = ON')
+        this.connection = db
         return {
-          reader: statement.columns().length > 0, // rows come back (a SELECT, or RETURNING)
-          all: (parameters: readonly unknown[]) => statement.all(...values(parameters)),
-          run: (parameters: readonly unknown[]) => statement.run(...values(parameters)),
-          iterate: (parameters: readonly unknown[]) => statement.iterate(...values(parameters)),
+          prepare(sql: string) {
+            const statement = db.prepare(sql)
+            const values = (parameters: readonly unknown[]) => parameters as SQLInputValue[]
+            return {
+              reader: statement.columns().length > 0, // rows come back (a SELECT, or RETURNING)
+              all: (parameters: readonly unknown[]) => statement.all(...values(parameters)),
+              run: (parameters: readonly unknown[]) => statement.run(...values(parameters)),
+              iterate: (parameters: readonly unknown[]) => statement.iterate(...values(parameters)),
+            }
+          },
+          close: () => {
+            db.close()
+            this.connection = undefined
+          },
         }
       },
-      close: () => {},
-    }),
-  })
+    })
+  }
 }
 
 type ForeignKeyRow = { id: number; seq: number; table: string; from: string; to: string | null; on_update: string; on_delete: string }
@@ -103,7 +122,7 @@ class Platform extends SqlitePlatform {
   }
 }
 
-/** MikroORM's SqliteDriver with the platform above; its connection comes from driverOptions (nodeSqliteDialect). */
+/** MikroORM's SqliteDriver with the platform above; its connection comes from driverOptions (NodeSqliteDialect). */
 export class NodeSqliteDriver extends AbstractSqlDriver<BaseSqliteConnection, SqlitePlatform> {
   constructor(config: Configuration) {
     super(config, new Platform(), BaseSqliteConnection, ['kysely'])

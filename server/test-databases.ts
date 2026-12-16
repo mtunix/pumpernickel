@@ -1,5 +1,5 @@
-// For tests: new, empty databases at the final schema (made by the migrations, as in production), each with what
-// createApp needs: the SQLite connection (db, for the modules still on node:sqlite) and the ORM.
+// For tests: new, empty databases at the final schema (made by the migrations, as in production), each an ORM, which
+// is what createApp needs.
 //
 // testDatabase() is the one every test can use: SQLite in memory, or Postgres when TEST_DATABASE_URL says so:
 // - TEST_DATABASE_URL=postgres://user:password@host:port/database: a schema of its own in that database per test
@@ -8,9 +8,7 @@
 // - TEST_DATABASE_URL=pglite: Postgres compiled to WebAssembly, in this process, one per test file (it takes seconds
 //   to start, more on a Raspberry Pi).
 // The suite on Postgres: TEST_DATABASE_URL=… npx vitest run --project server (the client's tests always use SQLite,
-// startTestApi). Until every module has moved to the ORM, the others still use a SQLite database in memory (db) next
-// to it, so tests that write through one and read through the other fail there; the whole suite passes on Postgres
-// only once the last module has moved.
+// startTestApi).
 //
 // testDatabases lists every kind, for the tests that prove the ORM on each of them (describe.each).
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -24,14 +22,14 @@ import { localDate } from './dates.ts'
 import { openDatabase, startDatabase } from './db.ts'
 import type { FoodOptions } from './foods/routes.ts'
 import { upgradeLegacySchema } from './legacy-schema.ts'
-import { baseOptions, entities, migrate, ormOn, postgresOptions, type Orm } from './orm.ts'
+import { baseOptions, entities, migrate, postgresOptions, sqliteConnection, sqliteOrm, type Orm } from './orm.ts'
 import { setSetting } from './settings.ts'
 
 export type TestDatabase = {
   name: string
   kind: 'sqlite' | 'postgres'
   /** A new, empty database; closed when the test is over. */
-  open(): Promise<{ db: DatabaseSync; orm: Orm }>
+  open(): Promise<{ orm: Orm }>
   /** What is slow to start (PGlite takes seconds, more on a Raspberry Pi), for a beforeAll with time for it. */
   prepare(): Promise<void>
 }
@@ -64,9 +62,8 @@ const tableNames = () => entities.map((entity) => entity.meta.tableName)
 
 /**
  * Postgres: one ORM per test file (made by create, its tables made by the migrations); each test then finds them
- * empty, the ids starting at 1 again. The tables of the modules not yet moved are in a SQLite database in memory.
- * After the file, done(orm) cleans up and the ORM is closed. (Made while the file is collected, so that its afterAll
- * belongs to the file.)
+ * empty, the ids starting at 1 again. After the file, done(orm) cleans up and the ORM is closed. (Made while the file
+ * is collected, so that its afterAll belongs to the file.)
  */
 function postgres(name: string, create: () => Promise<Orm>, done?: (orm: Orm) => Promise<void>): TestDatabase {
   let shared: Promise<Orm> | undefined
@@ -93,10 +90,8 @@ function postgres(name: string, create: () => Promise<Orm>, done?: (orm: Orm) =>
         .fork()
         .getConnection()
         .execute(`truncate ${tableNames().map((table) => `"${table}"`).join(', ')} restart identity cascade`)
-      const db = sqliteCopy()
-      closeAfterTest(() => db.close())
       await startDatabase(orm)
-      return { db, orm }
+      return { orm }
     },
   }
 }
@@ -130,26 +125,33 @@ function postgresAt(url: string) {
   )
 }
 
+/** The bytes of an ORM's SQLite database in memory, and the ORM closed. */
+async function bytesOf(orm: Orm) {
+  try {
+    return (await sqliteConnection(orm)).serialize()
+  } finally {
+    await orm.close()
+  }
+}
+
 /**
  * A SQLite database in memory, made by the migrations once per test file and copied for each test (migrating takes
  * tens of milliseconds, a copy well under one): what openDatabase(':memory:') gives, without waiting.
  */
 const migratedBytes = await (async () => {
-  const db = new DatabaseSync(':memory:')
-  try {
-    await migrate(ormOn(db), db)
-    return db.serialize()
-  } finally {
-    db.close()
-  }
+  const orm = sqliteOrm(':memory:')
+  await migrate(orm)
+  return bytesOf(orm)
 })()
 
-/** A copy of migratedBytes: migrated, not started (startDatabase). */
-function sqliteCopy(bytes = migratedBytes) {
-  const db = new DatabaseSync(':memory:')
-  db.deserialize(bytes)
-  db.exec('PRAGMA foreign_keys = ON')
-  return db
+/** An ORM on a copy of bytes in memory (default migratedBytes: migrated, not started). first: what to add to it first. */
+function sqliteCopy(bytes = migratedBytes, first?: (db: DatabaseSync) => void) {
+  return sqliteOrm(':memory:', () => {
+    const db = new DatabaseSync(':memory:')
+    db.deserialize(bytes)
+    first?.(db)
+    return db
+  })
 }
 
 /**
@@ -157,24 +159,18 @@ function sqliteCopy(bytes = migratedBytes) {
  * in use yet, so no setup_done): for newSqliteDatabase, which can't wait for startDatabase.
  */
 const checkedBytes = await (async () => {
-  const db = sqliteCopy()
-  try {
-    await setSetting(ormOn(db).em.fork(), 'setup_checked', true)
-    return db.serialize()
-  } finally {
-    db.close()
-  }
+  const orm = sqliteCopy()
+  await setSetting(orm.em.fork(), 'setup_checked', true)
+  return bytesOf(orm)
 })()
 
 /**
- * A new SQLite database in memory at the final schema, as openDatabase(':memory:') makes it; synchronous (for the
- * client's tests, client/test-api.ts). The rest of startDatabase is the first plan: in an empty database ensurePlan
- * (training/plan.ts) only adds one starting today, which this does synchronously.
+ * A new SQLite database in memory at the final schema, as openDatabase(':memory:') makes it; made synchronously (for
+ * the client's tests, client/test-api.ts), it opens at its first query. The rest of startDatabase is the first plan:
+ * in an empty database ensurePlan (training/plan.ts) only adds one starting today, which this adds as it opens.
  */
 export function newSqliteDatabase() {
-  const db = sqliteCopy(checkedBytes)
-  db.prepare("INSERT INTO plans (starts_on, note) VALUES (?, '')").run(localDate())
-  return db
+  return sqliteCopy(checkedBytes, (db) => db.prepare("INSERT INTO plans (starts_on, note) VALUES (?, '')").run(localDate()))
 }
 
 const sqliteInMemory: TestDatabase = {
@@ -182,26 +178,26 @@ const sqliteInMemory: TestDatabase = {
   kind: 'sqlite',
   async prepare() {},
   async open() {
-    const db = sqliteCopy()
-    closeAfterTest(() => db.close())
-    await startDatabase(ormOn(db))
-    return { db, orm: ormOn(db) }
+    const orm = sqliteCopy()
+    closeAfterTest(() => orm.close())
+    await startDatabase(orm)
+    return { orm }
   },
 }
 
-/** A SQLite file, opened as main.ts does (one connection for node:sqlite and the ORM). */
+/** A SQLite file, opened as main.ts does. */
 const sqliteFile: TestDatabase = {
   name: 'SQLite file',
   kind: 'sqlite',
   async prepare() {},
   async open() {
     const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-orm-'))
-    const db = await openDatabase(join(dir, 'training.db'))
-    closeAfterTest(() => {
-      db.close()
+    const orm = await openDatabase(join(dir, 'training.db'))
+    closeAfterTest(async () => {
+      await orm.close()
       rmSync(dir, { recursive: true, force: true })
     })
-    return { db, orm: ormOn(db) }
+    return { orm }
   },
 }
 
@@ -231,10 +227,10 @@ export function testDatabase() {
   return (fromEnvironment ?? sqliteInMemory).open()
 }
 
-/** createApp on a new testDatabase(); also its db and ORM, for tests that look into the tables. */
+/** createApp on a new testDatabase(); also its ORM, for tests that look into the tables. */
 export async function testApp(foods: FoodOptions = {}, options: AppOptions = {}) {
-  const { db, orm } = await testDatabase()
-  return { app: createApp(db, foods, { ...options, orm }), db, orm }
+  const { orm } = await testDatabase()
+  return { app: createApp(orm, foods, options), orm }
 }
 
 /**

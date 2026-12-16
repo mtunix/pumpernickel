@@ -1,11 +1,10 @@
 // /api/export.json on every database (test-databases.ts): the same rows and columns. Their order: SQLite lists a
 // table without an id in the order its rows were written (rowid), as the export always did; Postgres has no such
 // order and lists them by key.
-import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { exportColumns, exportTables } from './export.ts'
-import { migrate, ormOn } from './orm.ts'
+import { migrate, sqliteConnection, sqliteOrm } from './orm.ts'
 import { testDatabases, type TestDatabase } from './test-databases.ts'
 
 beforeEach(() => {
@@ -15,8 +14,8 @@ afterEach(() => vi.useRealTimers())
 
 /** The export after rows were written out of the order of their keys, in tables with and without an id. */
 async function exported(database: TestDatabase) {
-  const { db, orm } = await database.open()
-  const app = createApp(db, {}, { orm })
+  const { orm } = await database.open()
+  const app = createApp(orm)
   const put = (path: string, body: object) => request(app).put(path).send(body).expect(200)
   const post = (path: string, body: object) => request(app).post(path).send(body).expect(201)
   for (const date of ['2026-11-09', '2026-11-03', '2026-11-07']) await put(`/api/weights/${date}`, { kg: 80 })
@@ -87,13 +86,13 @@ describe.each(testDatabases)('on $name', (database) => {
 })
 
 test("the columns are the tables' own, in their order, but the ones added since the export got its shape", async () => {
-  const db = new DatabaseSync(':memory:')
-  const orm = ormOn(db)
-  await migrate(orm, db)
+  const orm = sqliteOrm(':memory:')
+  await migrate(orm)
+  const db = await sqliteConnection(orm)
   for (const table of exportTables) {
     const meta = [...orm.getMetadata().getAll().values()].find((candidate) => candidate.tableName === table)!
     const columns = db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map((row) => String(row.name))
     expect(exportColumns(meta), table).toEqual(table === 'food_barcodes' ? ['barcode', 'food_id'] : columns)
   }
-  db.close()
+  await orm.close()
 })

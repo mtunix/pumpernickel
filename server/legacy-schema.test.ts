@@ -10,7 +10,7 @@ import { openDatabase } from './db.ts'
 import { ontFixtureZip } from './import-ont/fixture-zip.ts'
 import { tablesIn } from './legacy-schema.ts'
 import type { Migrator } from '@mikro-orm/migrations'
-import { entities, ormOn } from './orm.ts'
+import { entities, sqliteConnection, sqliteOrm } from './orm.ts'
 import { legacyDatabase } from './test-databases.ts'
 
 let dir: string
@@ -43,13 +43,19 @@ function schemaOf(db: DatabaseSync) {
     .map((row) => ({ ...row, sql: row.sql === null ? null : String(row.sql).replace(/[`"]/g, '').replace(/\s+/g, ' ') }))
 }
 
+/** openDatabase(path) as main.ts opens it, and the ORM's own connection, to look into the file with node:sqlite. */
+async function opened(path: string, log?: (message: string) => void) {
+  const orm = await openDatabase(path, log)
+  return { orm, db: await sqliteConnection(orm) }
+}
+
 /** The schema of a file made by the migrations, to compare adopted ones with. */
 async function freshSchema() {
-  const fresh = await openDatabase(join(dir, 'fresh.db'))
+  const fresh = await opened(join(dir, 'fresh.db'))
   try {
-    return schemaOf(fresh)
+    return schemaOf(fresh.db)
   } finally {
-    fresh.close()
+    await fresh.orm.close()
   }
 }
 
@@ -116,7 +122,7 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
   const log: string[] = []
-  const db = await openDatabase(path, (message) => log.push(message))
+  const { orm, db } = await opened(path, (message) => log.push(message))
   expect(log).toEqual([
     `${path}: adopted the tables made before the migrations: made again as the baseline makes them, rows kept`,
     expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)), // the ones after the baseline
@@ -143,30 +149,32 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
     { name: 'food_barcodes_barcode_key_unique' },
     { name: 'food_barcodes_food' },
   ])
-  const app = createApp(db)
+  const app = createApp(orm)
   await request(app).get('/api/foods/barcode/4000417025005').expect(200).expect((res) => expect(res.body.name).toBe('Oats'))
   const food = { name: 'Other', unit: 'g', nutrients: { kcal: 100 }, barcodes: ['4000417025005'] }
   await request(app).post('/api/your-foods').send(food).expect(400, { error: 'Barcode 4000417025005 already belongs to Oats.' })
   await request(app).post('/api/your-foods').send({ ...food, barcodes: ['0020283361'] }).expect(201)
   expect(db.prepare("SELECT barcode_key FROM food_barcodes WHERE barcode = '0020283361'").get()).toEqual({ barcode_key: '20283361' })
   const written = rowsOf(db)
-  db.close()
+  await orm.close()
 
   // Opened again: nothing left to do.
-  const again = await openDatabase(path, (message) => log.push(message))
+  const again = await opened(path, (message) => log.push(message))
   expect(log).toHaveLength(3)
-  expect(migrationsOf(again)).toHaveLength(3)
-  expect(rowsOf(again)).toEqual(written)
-  again.close()
+  expect(migrationsOf(again.db)).toHaveLength(3)
+  expect(rowsOf(again.db)).toEqual(written)
+  await again.orm.close()
 })
 
 test("a food's barcodes keep the order they were entered in (their rowids' before the column for it), in an old file and in one at the baseline", async () => {
   const oldPath = join(dir, 'old.db')
   const old = legacyDatabase(oldPath)
   const baselinePath = join(dir, 'baseline.db')
-  const baseline = new DatabaseSync(baselinePath)
-  const migrator = ormOn(baseline).migrator as Migrator
+  const baselineOrm = sqliteOrm(baselinePath)
+  const migrator = baselineOrm.migrator as Migrator
   await migrator.up({ to: (await migrator.getPending())[0].name }) // a file the ORM made before the barcodes' positions
+  await baselineOrm.close()
+  const baseline = new DatabaseSync(baselinePath)
   for (const db of [old, baseline]) {
     const keyed = db === baseline
     db.exec(`INSERT INTO foods (kind, name, unit, kcal, created_at, updated_at) VALUES ('own', 'Oats', 'g', 370, 't', 't'), ('own', 'Milk', 'ml', 47, 't', 't')`)
@@ -176,7 +184,7 @@ test("a food's barcodes keep the order they were entered in (their rowids' befor
     db.close()
   }
   for (const path of [oldPath, baselinePath]) {
-    const db = await openDatabase(path)
+    const { orm, db } = await opened(path)
     expect(db.prepare('SELECT food_id, barcode, position FROM food_barcodes ORDER BY rowid').all(), path).toEqual([
       { food_id: 1, barcode: '5000', position: 0 },
       { food_id: 2, barcode: '7000', position: 0 },
@@ -184,10 +192,10 @@ test("a food's barcodes keep the order they were entered in (their rowids' befor
       { food_id: 1, barcode: '3000', position: 2 },
       { food_id: 2, barcode: '6000', position: 1 },
     ])
-    const app = createApp(db)
+    const app = createApp(orm)
     expect((await request(app).get('/api/your-foods/1').expect(200)).body.barcodes, path).toEqual(['5000', '0012345678905', '3000'])
     expect((await request(app).get('/api/your-foods/2').expect(200)).body.barcodes, path).toEqual(['7000', '6000'])
-    db.close()
+    await orm.close()
   }
 })
 
@@ -195,9 +203,11 @@ test("an ONT import's weigh-ins, remembered by their rowid before: by their date
   const oldPath = join(dir, 'old.db')
   const old = legacyDatabase(oldPath)
   const ormPath = join(dir, 'orm.db')
-  const made = new DatabaseSync(ormPath)
-  const migrator = ormOn(made).migrator as Migrator
+  const madeOrm = sqliteOrm(ormPath)
+  const migrator = madeOrm.migrator as Migrator
   await migrator.up({ to: (await migrator.getPending())[1].name }) // the baseline and the barcodes' positions
+  await madeOrm.close()
+  const made = new DatabaseSync(ormPath)
   for (const db of [old, made]) {
     // As the import wrote them: the weigh-ins (not in the order of their dates; one corrected by hand since), and per
     // weigh-in its rowid; an entry with its id.
@@ -210,7 +220,7 @@ test("an ONT import's weigh-ins, remembered by their rowid before: by their date
     db.close()
   }
   for (const path of [oldPath, ormPath]) {
-    const db = await openDatabase(path)
+    const { orm, db } = await opened(path)
     expect(db.prepare('SELECT rowid, kind, key, row_id FROM imported_items ORDER BY rowid').all(), path).toEqual([
       { rowid: 2, kind: 'intake', key: 'some-intake', row_id: 7 },
       { rowid: 3, kind: 'weight', key: '2026-10-05', row_id: null },
@@ -218,7 +228,7 @@ test("an ONT import's weigh-ins, remembered by their rowid before: by their date
       { rowid: 5, kind: 'weight', key: '2026-10-07', row_id: null },
     ])
     // Importing the export again: the weigh-ins count as imported, so the one corrected by hand stays, also with replace.
-    const app = createApp(db)
+    const app = createApp(orm)
     const upload = (query: string) => request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').send(ontFixtureZip())
     expect((await upload('?dryRun=1').expect(200)).body.weights, path).toMatchObject({ new: 0, alreadyImported: 3, conflictDates: [] })
     expect((await upload('?weights=replace').expect(200)).body.weights, path).toBe(0)
@@ -227,7 +237,7 @@ test("an ONT import's weigh-ins, remembered by their rowid before: by their date
       { date: '2026-10-06', kg: 81 },
       { date: '2026-10-07', kg: 82.6 },
     ])
-    db.close()
+    await orm.close()
   }
 })
 
@@ -247,7 +257,7 @@ test('a file made by an older version (tables of an older shape, built by hand):
   old.close()
 
   const log: string[] = []
-  const db = await openDatabase(path, (message) => log.push(message))
+  const { orm, db } = await opened(path, (message) => log.push(message))
   expect(log[0]).toBe(`${path}: adopted the tables made before the migrations: made again as the baseline makes them, rows kept`)
   expect(log[1]).toBe(
     `${path}: added what tables of an older version lacked: ` +
@@ -275,7 +285,7 @@ test('a file made by an older version (tables of an older shape, built by hand):
   expect(() => db.exec("UPDATE exercises SET name = '' WHERE id = 1")).toThrow('CHECK constraint failed: exercises_name_check')
   db.exec('DELETE FROM exercises WHERE id = 2')
   expect(db.prepare('SELECT count(*) AS n FROM set_logs').get()).toEqual({ n: 0 })
-  db.close()
+  await orm.close()
 })
 
 test('a file whose rows break what an older version lacked: refused, naming table, constraint and rows, and left as it was', async () => {
@@ -304,14 +314,14 @@ test('a file whose rows break what an older version lacked: refused, naming tabl
 test('a fresh file: the baseline makes the tables, nothing is adopted', async () => {
   const log: string[] = []
   const path = join(dir, 'training.db')
-  const db = await openDatabase(path, (message) => log.push(message))
+  const { orm, db } = await opened(path, (message) => log.push(message))
   expect(log).toEqual([
     expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_baseline$`)),
     expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)),
     expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_imported_weight_key$`)),
   ])
   expect(tablesIn(db)).toEqual(new Set([...entities.map((entity) => entity.meta.tableName), 'mikro_orm_migrations']))
-  db.close()
+  await orm.close()
 })
 
 test("a file that isn't the app's: refused, and left exactly as it was", async () => {

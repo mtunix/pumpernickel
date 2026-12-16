@@ -1,10 +1,12 @@
 import request from 'supertest'
+import { createApp } from './app.ts'
 import { IdempotencyKey } from './idempotency.ts'
-import { testApp } from './test-databases.ts'
+import { sqliteConnection } from './orm.ts'
+import { testApp, testDatabases } from './test-databases.ts'
 
 async function newApp() {
-  const { app, db } = await testApp()
-  return { app, db }
+  const { app } = await testApp()
+  return { app }
 }
 
 const quick = { meal: 'breakfast', quick: { name: 'Riegel', nutrients: { kcal: 200 } } }
@@ -75,10 +77,11 @@ test('keys older than 7 days are forgotten', async () => {
   expect((await orm.em.fork().find(IdempotencyKey, {})).map((row) => row.key)).toEqual(['new'])
 })
 
-// The trigger is SQLite's: with TEST_DATABASE_URL the keys are in Postgres.
-test.skipIf(!!process.env.TEST_DATABASE_URL)('a write whose answer cannot be stored answers with that error; the write stays', async () => {
-  const { app, db } = await newApp()
-  db.exec("CREATE TRIGGER refuse BEFORE INSERT ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'no room'); END")
+// On SQLite in memory whatever TEST_DATABASE_URL says: the trigger's error is SQLite's (a 400 with its message).
+test('a write whose answer cannot be stored answers with that error; the write stays', async () => {
+  const { orm } = await testDatabases[0].open()
+  const app = createApp(orm)
+  ;(await sqliteConnection(orm)).exec("CREATE TRIGGER refuse BEFORE INSERT ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'no room'); END")
   await request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'f1').send({ kg: 80 }).expect(400, { error: 'no room' })
   expect((await request(app).get('/api/weight/2026-11-10')).body.weighIn).toBe(80)
   await request(app).post('/api/days/2026-11-10/diary').set('Idempotency-Key', 'f2').send(quick).expect(400, { error: 'no room' })

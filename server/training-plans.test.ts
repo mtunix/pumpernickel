@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
+import { sqliteConnection } from './orm.ts'
 import { testApp } from './test-databases.ts'
 
 beforeEach(() => {
@@ -170,12 +171,13 @@ test('an existing plan becomes the first plan, starting on the first logged day'
     INSERT INTO set_logs VALUES ('2026-11-09', 1, 4), ('2026-11-02', 1, 3);
   `)
   old.close()
-  const db = await openDatabase(path)
+  const orm = await openDatabase(path)
+  const db = await sqliteConnection(orm)
   expect(db.prepare('SELECT id, starts_on, note FROM plans').all()).toEqual([
     { id: 1, starts_on: '2026-11-02', note: '' },
   ])
   expect(db.prepare('SELECT plan_id FROM plan_entries').all()).toEqual([{ plan_id: 1 }])
-  db.close()
+  await orm.close()
   rmSync(path)
 })
 
@@ -236,11 +238,11 @@ test('existing entries keep the order they were added in when the column comes',
     INSERT INTO plan_entries (weekday, exercise_id, sets, reps, notes, optional) VALUES (1, 2, '4', '', '', 0), (1, 1, '4', '', '', 0);
   `)
   old.close()
-  const db = await openDatabase(path)
-  expect(db.prepare('SELECT id, position FROM plan_entries ORDER BY id').all()).toEqual([
+  const orm = await openDatabase(path)
+  expect((await sqliteConnection(orm)).prepare('SELECT id, position FROM plan_entries ORDER BY id').all()).toEqual([
     { id: 1, position: 1 },
     { id: 2, position: 2 },
   ])
-  db.close()
+  await orm.close()
   rmSync(path)
 })

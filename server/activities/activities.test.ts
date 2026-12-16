@@ -239,14 +239,14 @@ describe('from training', () => {
   })
 })
 
-// The ORM's tables of this module on every database (test-databases.ts). "From training"'s done sets are still
-// node:sqlite's (training/log.ts), so only the minutes set by hand show here.
+// The ORM's tables of this module on every database (test-databases.ts): manual activities and the minutes set by
+// hand ("From training"'s done sets: training-databases.test.ts).
 describe.each(testDatabases)('on $name', (database) => {
   beforeAll(() => database.prepare(), 120_000)
 
   async function newApp() {
-    const { db, orm } = await database.open()
-    return { app: createApp(db, {}, { orm }), orm }
+    const { orm } = await database.open()
+    return { app: createApp(orm), orm }
   }
 
   test('manual activities: the kcal snapshot, oldest first, deleted by id (not by an :id no row can have)', async () => {

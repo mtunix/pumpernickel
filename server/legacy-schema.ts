@@ -5,13 +5,15 @@
 // barcodes their barcode_key, checks every table against the baseline migration's (differences), makes every table
 // again exactly as the baseline migration makes it, with the file's rows (rebuildTables), and marks the baseline as
 // run, all in one transaction. After that the file is the same as one the baseline made, and the migrations after it
-// run on it as on any other database.
+// run on it as on any other database. It reads and changes the file's tables with node:sqlite, on the ORM's own
+// connection (orm.ts, sqliteConnection), before any migration runs: the one place outside tests that goes around
+// the ORM in training.db.
 // Nothing else uses this module (and tests, to make such files).
-import { DatabaseSync } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import type { Migration, Migrator } from '@mikro-orm/migrations'
 import { DatabaseSchema, type AbstractSqlConnection, type AbstractSqlPlatform, type DatabaseTable } from '@mikro-orm/sql'
-import { ormOn, type Orm } from './orm.ts'
+import { sqliteConnection, sqliteOrm, type Orm } from './orm.ts'
 import { checksIn } from './orm-sqlite.ts'
 
 // The tables as each module created them, in the order db.ts ran them.
@@ -504,7 +506,7 @@ export function tablesIn(db: DatabaseSync) {
 }
 
 /**
- * Adopts the SQLite file of db (see the top of this file); orm is the ORM on the same connection. All or nothing: a
+ * Adopts the SQLite file of db (see the top of this file); orm is the ORM whose connection db is (sqliteConnection). All or nothing: a
  * file whose tables don't match the baseline's, or whose rows break what the rebuilt tables require, is refused with
  * what is wrong, and left as it was. Returns what the rebuild added to the file's tables (differences' notes), to be
  * logged.
@@ -559,14 +561,14 @@ async function baselineSql(orm: Orm, baseline: { name: string; path: string }) {
  * after the baseline run on the adopted file like on any other.
  */
 async function schemaMadeBy(statements: string[]) {
-  const scratch = new DatabaseSync(':memory:')
+  const orm = sqliteOrm(':memory:')
   try {
+    const scratch = await sqliteConnection(orm)
     for (const statement of statements) scratch.exec(statement)
-    const orm = ormOn(scratch)
     const em = orm.em.fork()
     return await DatabaseSchema.create(em.getConnection() as AbstractSqlConnection, em.getPlatform() as AbstractSqlPlatform, orm.config)
   } finally {
-    scratch.close()
+    await orm.close()
   }
 }
 

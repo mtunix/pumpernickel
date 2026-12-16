@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
+import { sqliteConnection } from './orm.ts'
 import { getSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { addStarter, PlanNotEmpty } from './starter/starter.ts'
@@ -71,8 +72,8 @@ describe('setup', () => {
     rmSync(path, { force: true })
     const old = await openDatabase(path)
     // As on an install that got the food country setting before the wizard existed: the table is there, the check not.
-    old.exec(`DELETE FROM app_settings; INSERT INTO app_settings VALUES ('food_country', '"DE"'); INSERT INTO exercises (name) VALUES ('Squat')`)
-    old.close()
+    ;(await sqliteConnection(old)).exec(`DELETE FROM app_settings; INSERT INTO app_settings VALUES ('food_country', '"DE"'); INSERT INTO exercises (name) VALUES ('Squat')`)
+    await old.close()
     expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(false)
     rmSync(path)
   })
@@ -91,8 +92,8 @@ describe('setup', () => {
     const path = join(tmpdir(), `training-setup-later-test-${process.pid}.db`)
     rmSync(path, { force: true })
     const first = await openDatabase(path)
-    first.exec("INSERT INTO exercises (name) VALUES ('Squat')")
-    first.close()
+    ;(await sqliteConnection(first)).exec("INSERT INTO exercises (name) VALUES ('Squat')")
+    await first.close()
     expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
     rmSync(path)
   })

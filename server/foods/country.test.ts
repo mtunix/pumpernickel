@@ -5,7 +5,6 @@ import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
-import { ormOn } from '../orm.ts'
 import { setSetting } from '../settings.ts'
 import { foodCountries, foodCountry } from './countries.ts'
 import { importFoodCountry } from './country-setting.ts'
@@ -40,8 +39,8 @@ const offline = (async () => {
 }) as typeof fetch
 
 async function newApp(options: FoodOptions = {}) {
-  const { db, orm } = await testDatabase()
-  return createApp(db, { dbPath: germanDb, fetch: offline, ...options }, { orm })
+  const { orm } = await testDatabase()
+  return createApp(orm, { dbPath: germanDb, fetch: offline, ...options })
 }
 
 /** A fake fetch answering with `body` (JSON) and recording the URLs. */
@@ -207,10 +206,10 @@ describe('food country setting', () => {
     const trainingDbPath = join(dir, 'training.db')
     expect(importFoodCountry({ trainingDbPath })).toMatchObject({ country: { code: 'DE' }, from: 'default' })
     expect(importFoodCountry({ trainingDbPath, env: 'at' })).toMatchObject({ country: { code: 'AT' }, from: 'env' })
-    const db = await openDatabase(trainingDbPath)
+    const orm = await openDatabase(trainingDbPath)
     expect(importFoodCountry({ trainingDbPath, env: 'AT' })).toMatchObject({ from: 'env' }) // no setting yet
-    await setSetting(ormOn(db).em.fork(), 'food_country', 'NL')
-    db.close()
+    await setSetting(orm.em.fork(), 'food_country', 'NL')
+    await orm.close()
     expect(importFoodCountry({ trainingDbPath, env: 'AT' })).toMatchObject({ country: { code: 'NL' }, from: 'stored' })
     expect(importFoodCountry({ flag: 'be', trainingDbPath, env: 'AT' })).toMatchObject({ country: { code: 'BE' }, from: 'flag' })
     expect(() => importFoodCountry({ flag: 'XX', trainingDbPath })).toThrow(/Unknown food country "XX"/)

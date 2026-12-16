@@ -8,6 +8,7 @@ import type { FoodOptions } from '../foods/routes.ts'
 import { createApp } from '../app.ts'
 import { comboById } from './combos.ts'
 import { foodById } from './foods.ts'
+import { sqliteConnection } from '../orm.ts'
 import { captureQueries, testApp, testDatabases } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
@@ -446,8 +447,8 @@ describe('copying, day complete, suggestions', () => {
 
 test('one food or combo is read from its own entries, not by a pass over the whole diary', async () => {
   // The SQL the ORM sends to read one food and one combo (on SQLite, whose query plans these are), the values in it.
-  const { db, orm } = await testDatabases[0].open()
-  const app = createApp(db, {}, { orm })
+  const { orm } = await testDatabases[0].open()
+  const app = createApp(orm)
   await request(app).post('/api/your-foods').send(skyr).expect(201)
   await request(app).post('/api/combos').send({ name: 'Skyr', items: [{ foodId: 1, amount: 150 }] }).expect(201)
   const queries = captureQueries(orm)
@@ -455,6 +456,7 @@ test('one food or combo is read from its own entries, not by a pass over the who
   await comboById(orm.em.fork(), 1)
   const read = queries.map((query) => query.replace(/\x1b\[\d+m/g, '').replace(/^\[query\] /, '').replace(/ \[took .*$/, ''))
   expect(read.filter((sql) => /diary_entries/.test(sql))).toHaveLength(3) // the food's, the combo's, its item's food's
+  const db = await sqliteConnection(orm)
   const plan = (sql: string) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((row) => String(row.detail))
   for (const sql of read) {
     const steps = plan(sql)

@@ -1,29 +1,25 @@
-// training.db when it is SQLite: opening the file, bringing its tables up to date (the ORM's migrations, orm.ts) and
-// what every start checks. node:sqlite and the ORM share this one connection until all modules have moved to the ORM.
-import { DatabaseSync } from 'node:sqlite'
-import { migrate, ormOn, type Orm } from './orm.ts'
+// Opening training.db for the app (main.ts): the database DATABASE_URL (or DB_PATH) names, its tables brought up to
+// date (orm.ts: the migrations, an old SQLite file adopted first), and what every start checks.
+import { openPostgres, openSqlite, type DatabaseConfig, type Orm } from './orm.ts'
 import { getSetting, setSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { ensurePlan } from './training/plan.ts'
 
 /**
- * Opens the SQLite file at path (':memory:' for a database that lives as long as the connection), brings its tables up
- * to date and returns the connection; ormOn(db) is the ORM on it. A file from before the ORM is adopted first
- * (legacy-schema.ts); one that is not this app's is refused, and closed. log hears what the migrations did. orm: the
- * ORM of the tables that have moved to it, when that is not the file's own (Postgres, main.ts): what every start
- * checks then looks there.
+ * Opens the database (a SQLite file's path, or databaseConfig()'s answer), brings its tables up to date and runs what
+ * every start checks; returns the ORM on it. A SQLite file from before the ORM is adopted first; one that is not this
+ * app's is refused, and closed. log hears what the migrations did.
  */
-export async function openDatabase(path: string, log: (message: string) => void = () => {}, orm?: Orm) {
-  const db = new DatabaseSync(path)
+export async function openDatabase(database: string | DatabaseConfig, log: (message: string) => void = () => {}) {
+  const config: DatabaseConfig = typeof database === 'string' ? { kind: 'sqlite', path: database } : database
+  const orm = config.kind === 'sqlite' ? await openSqlite(config.path, log) : await openPostgres(config.url, log)
   try {
-    db.exec('PRAGMA foreign_keys = ON') // outside a transaction: inside one it does nothing
-    for (const done of await migrate(ormOn(db), db)) log(`${path}: ${done}`)
-    await startDatabase(orm ?? ormOn(db))
+    await startDatabase(orm)
   } catch (error) {
-    db.close()
+    await orm.close()
     throw error
   }
-  return db
+  return orm
 }
 
 /**

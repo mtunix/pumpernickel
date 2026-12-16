@@ -6,7 +6,7 @@ import { currentFoodCountry, envFoodCountry } from './foods/country-setting.ts'
 import { createFoodImportRunner } from './foods/import-runner.ts'
 import { foodImportMode, startFoodImportSchedule } from './foods/import-schedule.ts'
 import { defaultFoodsDbPath } from './foods/store.ts'
-import { databaseConfig, openPostgres, ormOn, type Orm } from './orm.ts'
+import { databaseConfig, type Orm } from './orm.ts'
 import { rateLimitScale, trustProxySetting } from './rate-limit.ts'
 import { notify, startReminders } from './reminders.ts'
 import { localeWithoutRequest, storedLocale } from './request-locale.ts'
@@ -37,25 +37,16 @@ if (trustProxy === true)
 if (limitScale === 0) console.warn('RATE_LIMIT=off: no rate limits.')
 
 const port = Number(process.env.PORT ?? 3000)
-// The SQLite file: its tables brought up to date (an old file adopted) on the one connection that node:sqlite and the
-// ORM share (db.ts). With Postgres, the modules not yet moved to the ORM still keep their tables in the SQLite file at
-// DB_PATH (orm.ts); only the moved ones use Postgres, which is opened first: what every start checks (db.ts
-// startDatabase) looks there.
-const sqlitePath = database.kind === 'sqlite' ? database.path : (process.env.DB_PATH ?? 'data/training.db')
-let db: Awaited<ReturnType<typeof openDatabase>>
+// training.db: its tables brought up to date (an old SQLite file adopted first) and what every start checks (db.ts).
 let orm: Orm
 try {
-  if (database.kind === 'postgres') {
-    orm = await openPostgres(database.url, console.log)
-    db = await openDatabase(sqlitePath, console.log, orm)
-  } else {
-    db = await openDatabase(sqlitePath, console.log)
-    orm = ormOn(db)
-  }
+  orm = await openDatabase(database, console.log)
 } catch (error) {
   console.error(`The database could not be opened: ${(error as Error).message}`)
   process.exit(1)
 }
+// foods.db lives next to the SQLite file; with Postgres, in DB_PATH's folder (data/ by default).
+const sqlitePath = database.kind === 'sqlite' ? database.path : (process.env.DB_PATH ?? 'data/training.db')
 const foodsDbPath = defaultFoodsDbPath(sqlitePath)
 // The food import runs in a child process (import-child.ts); a failed automatic one is sent to ntfy with the reminders.
 // Its failure texts are in the language set in the app. They are made in the child's events, which can't wait for the
@@ -69,9 +60,9 @@ const importRunner = createFoodImportRunner({
   locale: () => importLocale,
 })
 const app = createApp(
-  db,
+  orm,
   { dbPath: foodsDbPath, envCountry: process.env.FOOD_COUNTRY, importRunner },
-  { rateLimit: { scale: limitScale }, trustProxy, orm, languageChanged: (setting) => (importLocale = localeWithoutRequest(setting)) },
+  { rateLimit: { scale: limitScale }, trustProxy, languageChanged: (setting) => (importLocale = localeWithoutRequest(setting)) },
 )
 // The built React app (npm run build), index.html for its pages' addresses; behind createApp's general rate limit.
 serveClient(app, 'dist')

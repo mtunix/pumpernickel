@@ -53,8 +53,8 @@ const fetch = (async (url: string) =>
 
 /** Every answer of the scenario: method, path, body, status, content type and disposition, text. */
 async function diaryAnswers(database: TestDatabase) {
-  const { db, orm } = await database.open()
-  const app = createApp(db, { dbPath: foodsDb, fetch }, { orm })
+  const { orm } = await database.open()
+  const app = createApp(orm, { dbPath: foodsDb, fetch })
   const texts: string[] = []
   async function call(method: 'get' | 'put' | 'post' | 'delete', path: string, body?: unknown) {
     const r = request(app)[method](path)

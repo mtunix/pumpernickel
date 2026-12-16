@@ -52,8 +52,8 @@ async function everything(em: EntityManager, except: string[]) {
 }
 
 async function seeded(database: TestDatabase) {
-  const { db, orm } = await database.open()
-  const app = createApp(db, {}, { orm })
+  const { orm } = await database.open()
+  const app = createApp(orm)
   // Rows in other tables, which must stay as they are.
   await request(app).put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }).expect(200)
   await request(app).put('/api/weights/2026-11-02').send({ kg: 80.5 }).expect(200)

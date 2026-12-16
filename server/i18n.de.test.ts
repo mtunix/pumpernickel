@@ -20,8 +20,8 @@ import { testApp, testDatabase } from './test-databases.ts'
 const german = { 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8' }
 
 async function setup() {
-  const { app, db } = await testApp()
-  return { db, app }
+  const { app } = await testApp()
+  return { app }
 }
 
 describe('messages', () => {
@@ -63,13 +63,13 @@ describe('messages', () => {
 
 describe('reminders (ntfy) in the stored language', () => {
   async function withNtfy() {
-    const { db, orm } = await testDatabase()
+    const { orm } = await testDatabase()
     const sent: { url: string; init: RequestInit }[] = []
     const fakeFetch = (async (url: string, init: RequestInit) => {
       sent.push({ url, init })
       return new Response('{}', { status: 200 })
     }) as unknown as typeof fetch
-    const app = createApp(db, { fetch: fakeFetch }, { orm })
+    const app = createApp(orm, { fetch: fakeFetch })
     const check = reminderChecker(orm, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' }, log: () => {} })
     return { app, sent, check }
   }
@@ -162,11 +162,11 @@ test("as main.ts wires it: the language read at start, then each one stored in t
   }
   const dir = mkdtempSync(join(tmpdir(), 'i18n-de-import-'))
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
-  const { db, orm } = await testDatabase()
+  const { orm } = await testDatabase()
   await setSetting(orm.em.fork(), 'language', 'de-DE')
   let locale = await storedLocale(orm.em.fork())
   const runner = createFoodImportRunner({ out: join(dir, 'foods.db'), launch: () => child, database: () => null, log: () => {}, locale: () => locale })
-  const app = createApp(db, {}, { orm, languageChanged: (setting) => (locale = localeWithoutRequest(setting)) })
+  const app = createApp(orm, {}, { languageChanged: (setting) => (locale = localeWithoutRequest(setting)) })
   const fail = () => {
     runner.start('manual', { code: 'DE', name: 'Germany', tag: 'en:germany', languages: ['de'], generic: 'bls' })
     exits.at(-1)!(1, null)

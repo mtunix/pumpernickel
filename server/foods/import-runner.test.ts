@@ -238,8 +238,8 @@ test('the real child builds foods.db from the fixtures in its own process', asyn
 describe('GET/POST /api/foods/import', () => {
   async function appWith(options: Partial<RunnerOptions> = {}) {
     const imports = setup(options)
-    const { app, db, orm } = await testApp({ dbPath: imports.out, importRunner: imports.runner, fetch: async () => Response.error() })
-    return { ...imports, db, orm, app }
+    const { app, orm } = await testApp({ dbPath: imports.out, importRunner: imports.runner, fetch: async () => Response.error() })
+    return { ...imports, orm, app }
   }
 
   test('starts one (202), 409 while it runs; the state as it goes', async () => {

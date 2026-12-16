@@ -7,7 +7,7 @@ import { testApp, testDatabase } from './test-databases.ts'
 const at = (localTime: string, date = '2026-11-10') => new Date(`${date}T${localTime}:00+01:00`)
 
 async function setup(env: Record<string, string> = { NTFY_URL: 'http://ntfy.local' }) {
-  const { app, db, orm } = await testApp()
+  const { app, orm } = await testApp()
   const sent: { url: string; init: RequestInit }[] = []
   const fakeFetch = (async (url: string, init: RequestInit) => {
     sent.push({ url, init })
@@ -15,7 +15,7 @@ async function setup(env: Record<string, string> = { NTFY_URL: 'http://ntfy.loca
   }) as unknown as typeof fetch
   const logs: string[] = []
   const check = reminderChecker(orm, { fetch: fakeFetch, env, log: (message) => logs.push(message) })
-  return { db, orm, app, sent, logs, check }
+  return { orm, app, sent, logs, check }
 }
 
 describe('settings', () => {
@@ -126,8 +126,8 @@ describe('the minute check', () => {
   test('the timer runs the check every minute', async () => {
     vi.useFakeTimers({ now: at('10:00') })
     try {
-      const { db, orm } = await testDatabase()
-      await request(createApp(db, {}, { orm })).put('/api/reminders').send({ enabled: true })
+      const { orm } = await testDatabase()
+      await request(createApp(orm)).put('/api/reminders').send({ enabled: true })
       const urls: string[] = []
       const fakeFetch = (async (url: string) => (urls.push(url), new Response('{}'))) as unknown as typeof fetch
       const stop = startReminders(orm, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' } })
@@ -142,15 +142,15 @@ describe('the minute check', () => {
 })
 
 test('POST /api/reminders/test sends a test message or says why not', async () => {
-  const { db, orm } = await testDatabase()
+  const { orm } = await testDatabase()
   const fakeFetch = vi.fn(async () => new Response('{}')) as unknown as typeof fetch
-  const app = createApp(db, { fetch: fakeFetch }, { orm })
+  const app = createApp(orm, { fetch: fakeFetch })
   await request(app).post('/api/reminders/test').expect(400, { error: 'Enter the ntfy server first.' })
   await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy.local' })
   await request(app).post('/api/reminders/test').expect(200, { ok: true })
   expect(fakeFetch).toHaveBeenCalledWith('http://ntfy.local/training', expect.objectContaining({ method: 'POST' }))
 
-  const down = createApp(db, { fetch: (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch }, { orm })
+  const down = createApp(orm, { fetch: (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch })
   const answer = await request(down).post('/api/reminders/test').expect(502)
   expect(answer.body.error).toBe('Could not reach ntfy at http://ntfy.local: ntfy answered 500')
 })

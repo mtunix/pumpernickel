@@ -6,7 +6,6 @@ import {
 } from '@mikro-orm/core'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import type { DatabaseSync } from 'node:sqlite'
 import { registerActivityRoutes } from './activities/activities.ts'
 import { registerAdaptiveRoutes } from './adaptive.ts'
 import { registerBodyRoutes } from './body.ts'
@@ -21,7 +20,7 @@ import { registerFoodImportRoutes } from './foods/import-runner.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
-import { ormOn, type Orm } from './orm.ts'
+import type { Orm } from './orm.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes } from './reminders.ts'
 import { ormContext, requestEm } from './request-em.ts'
@@ -43,16 +42,14 @@ export type AppOptions = {
   rateLimit?: RateLimitSettings
   /** Express's 'trust proxy' (TRUST_PROXY, see trustProxySetting): which X-Forwarded-For to believe. Default none. */
   trustProxy?: TrustProxy
-  /** The ORM for the tables that have moved to it (orm.ts): main.ts opens it. Default one on db's own connection. */
-  orm?: Orm
   /** Told the language setting whenever it is stored (PUT /api/settings). */
   languageChanged?: SettingsOptions['languageChanged']
 }
 
-export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: AppOptions = {}) {
+/** The app on training.db (orm: main.ts opens it, db.ts) and foods.db (foods). */
+export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions = {}) {
   const app = express()
   app.set('trust proxy', options.trustProxy ?? false)
-  const orm = options.orm ?? ormOn(db)
 
   // Rate limits first, before anything reads a body or the database (docs/reference.md, "Rate limits"). The general
   // one covers every request, also the built app that main.ts adds after the API (client.ts); the stricter ones

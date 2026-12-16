@@ -12,8 +12,8 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 async function newApp(database: TestDatabase) {
-  const { db, orm } = await database.open()
-  return { app: createApp(db, {}, { orm }), orm }
+  const { orm } = await database.open()
+  return { app: createApp(orm), orm }
 }
 
 /**

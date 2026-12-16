@@ -8,8 +8,8 @@ describe.each(testDatabases)('$name', (database) => {
   beforeAll(() => database.prepare(), 120_000)
 
   async function newApp() {
-    const { db, orm } = await database.open()
-    return createApp(db, {}, { orm })
+    const { orm } = await database.open()
+    return createApp(orm)
   }
 
   test('one waist measurement per date: add, replace, read with the last one, delete', async () => {

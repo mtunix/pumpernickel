@@ -1,25 +1,18 @@
 // The ORM (MikroORM 7): which database (DATABASE_URL, else DB_PATH as before), the entities of all tables of training.db,
-// opening it, its migrations, and the EntityManager of each request (request-em.ts). foods.db (reference foods, FTS5)
-// is not the ORM's: it stays node:sqlite (foods/).
+// opening it, its migrations, and the EntityManager of each request (request-em.ts). Every table of training.db is the
+// ORM's, on SQLite (the default) and on Postgres alike. On SQLite the ORM has one connection to the file of its own
+// (orm-sqlite.ts), which it opens when it connects and closes when it is closed. foods.db (reference foods, FTS5) is
+// not the ORM's: it stays node:sqlite (foods/).
 //
-// The move from node:sqlite is done in steps: first all entities and the baseline migration (this), then module by
-// module the queries. Until the last step, node:sqlite and the ORM share the SQLite file on ONE connection (db.ts
-// opens it; ormOn(db) runs the ORM on it), so neither locks the other out ("database is locked"), and both see each
-// other's writes at once. With DATABASE_URL=postgres://… only the tables whose module has moved are used in Postgres;
-// every other module still reads and writes its tables in the SQLite file at DB_PATH. That is not a setup to run on
-// yet, only to test the moved modules on.
-//
-// How the modules use it (the rules for moving a module's queries):
+// How the modules use it:
 // - The EntityManager: in a route, requestEm() (request-em.ts: a fork per request, which throws outside one). Data
 //   functions take it as a parameter (putWeighIn(em, …)) so they work without a request too. Work outside requests
 //   (reminders, completing past days, the food import) takes orm.em.fork() of its own, never orm.em itself.
 // - Transactions: em.transactional(async (em) => …), and use the em it hands in (or requestEm(), which inside it is
 //   that em), never a new orm.em.fork(): on SQLite that fork waits for the one connection the transaction holds, so
-//   it would wait forever. Nested ones are savepoints, as inTransaction (transaction.ts) was: a caught inner failure
-//   keeps the outer work. The ORM's writes elsewhere (other requests) wait until the transaction is over on SQLite
-//   and are not part of it. node:sqlite's do not wait: until node:sqlite is gone it shares the connection, so what it
-//   writes meanwhile becomes part of the transaction, and is rolled back with it. So await only the database inside
-//   one, never a fetch or a timer (orm.test.ts shows all of this).
+//   it would wait forever. Nested ones are savepoints: a caught inner failure keeps the outer work. Writes elsewhere
+//   (other requests) are not part of it; on SQLite they wait until it is over. So await only the database inside one,
+//   never a fetch or a timer: on SQLite every other request waits meanwhile (orm.test.ts shows all of this).
 // - Ids of new rows: em.insert() returns it (an INTEGER PRIMARY KEY in SQLite, a serial in Postgres); a created
 //   entity has it after flush. Never rowid or lastInsertRowid: Postgres has none. (imported_items.row_id held a
 //   weigh-in's rowid: NULL now, the weigh-in's key is its date. food_barcodes were listed ORDER BY rowid: the order
@@ -28,8 +21,8 @@
 //   data keep their value (INSERT OR REPLACE deleted the row first: other columns went back to their defaults).
 //   INSERT OR IGNORE: em.insert in a try, or the query builder's .onConflict().ignore().
 // - Foreign keys: a relation property holds the other row's id (mapToPk: exerciseId is a number). Both databases
-//   enforce them, with the same ON DELETE (CASCADE, SET NULL or refusing): db.ts switches SQLite's foreign_keys on
-//   for its one connection. (A file adopted from before the ORM may lack some of them, see legacy-schema.ts.)
+//   enforce them, with the same ON DELETE (CASCADE, SET NULL or refusing): SQLite's foreign_keys is switched on for
+//   the ORM's connection (orm-sqlite.ts). (A file adopted from before the ORM got them, see legacy-schema.ts.)
 // - Flags (favourite, archived, …) are the numbers 0 and 1 on both databases (FlagType in orm-types.ts): compare and
 //   write 0/1, as before. Dates are YYYY-MM-DD strings (DayType), timestamps ISO strings in text columns, kg and kcal
 //   numbers (RealType). JSON (exercises.timer, .setting, app_settings.value, idempotency_keys.body) is text on both,
@@ -52,7 +45,6 @@
 // - Raw SQL (em.execute, em.getKysely) only where the ORM can't say it, with a comment why, and the same on both
 //   databases. The query builder (em.createQueryBuilder) only with `await qb.applyFilters()` before running it: it
 //   doesn't apply filters by itself, and the later owner filter (one user's rows) must apply to every query.
-import type { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platform } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
@@ -67,7 +59,7 @@ import { RecipeIngredient } from './diary/recipes.ts'
 import { IdempotencyKey } from './idempotency.ts'
 import { ImportedItem } from './import-ont/import.ts'
 import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
-import { NodeSqliteDriver, nodeSqliteDialect } from './orm-sqlite.ts'
+import { NodeSqliteDialect, NodeSqliteDriver, type SqliteOpen } from './orm-sqlite.ts'
 import { ReminderSent, ReminderSettings } from './reminders.ts'
 import { AppSetting } from './settings.ts'
 import { Supplement, SupplementIntake, SupplementReminderSent } from './supplements.ts'
@@ -176,14 +168,31 @@ export function baseOptions(kind: DatabaseConfig['kind']) {
   } satisfies Partial<Options>
 }
 
-/** The options of an ORM on db's own connection. */
-export function sqliteOptions(db: DatabaseSync) {
+/**
+ * The options of an ORM on the SQLite file at path (':memory:': a database as long as the ORM is open), on a connection
+ * of its own; open makes it (tests: a copy of a database in memory).
+ */
+export function sqliteOptions(path: string, open: SqliteOpen = path) {
   return {
     ...baseOptions('sqlite'),
     driver: NodeSqliteDriver,
-    dbName: db.location() ?? ':memory:',
-    driverOptions: nodeSqliteDialect(db),
+    dbName: path,
+    driverOptions: new NodeSqliteDialect(open),
   } satisfies Partial<Options>
+}
+
+/** An ORM on the SQLite file at path (see sqliteOptions); it connects, and so opens the file, at its first query. */
+export const sqliteOrm = (path: string, open?: SqliteOpen) => new MikroORM(sqliteOptions(path, open)) as Orm
+
+/**
+ * The node:sqlite connection of a SQLite ORM, connected first if it isn't yet: for adopting a file from before the ORM
+ * (legacy-schema.ts), which works on the file's tables before the migrations know them, and for tests. Nothing else
+ * goes around the ORM.
+ */
+export async function sqliteConnection(orm: Orm) {
+  await orm.em.getConnection().execute('select 1')
+  const dialect = orm.config.get('driverOptions') as NodeSqliteDialect
+  return dialect.connection!
 }
 
 /** The options of an ORM on the Postgres database at url; its driver (and pg) is loaded only when it is used. */
@@ -192,17 +201,17 @@ export async function postgresOptions(url: string): Promise<Partial<Options>> {
   return { ...baseOptions('postgres'), driver: PostgreSqlDriver, clientUrl: url }
 }
 
-const ormsOn = new WeakMap<DatabaseSync, Orm>()
-
 /**
- * The ORM on db's own connection: one per connection, made (synchronously) the first time it is asked for. db.ts opens
- * the file with it (migrate), and createApp without an ORM of its own uses the same one. Closing it leaves db open.
+ * Opens the SQLite file at path (made when it isn't there) and brings its tables up to date (migrate): a file from
+ * before the ORM is adopted first, one that isn't this app's is refused, and closed. log hears what was done.
  */
-export function ormOn(db: DatabaseSync): Orm {
-  let orm = ormsOn.get(db)
-  if (!orm) {
-    orm = new MikroORM(sqliteOptions(db)) as Orm
-    ormsOn.set(db, orm)
+export async function openSqlite(path: string, log: (message: string) => void = () => {}) {
+  const orm = sqliteOrm(path)
+  try {
+    for (const done of await migrate(orm)) log(`${path}: ${done}`)
+  } catch (error) {
+    await orm.close()
+    throw error
   }
   return orm
 }
@@ -223,14 +232,14 @@ const isSqlite = (orm: Orm) => orm.em.getPlatform() instanceof SqlitePlatform
 
 /**
  * Runs the migrations that haven't run, and says what it did. An empty database gets them all, starting with the
- * baseline (all tables). A SQLite file from before the ORM (db is its connection) has tables but no migrations table:
- * it is adopted first (legacy-schema.ts), so the baseline counts as run on it.
+ * baseline (all tables). A SQLite file from before the ORM has tables but no migrations table: it is adopted first
+ * (legacy-schema.ts), so the baseline counts as run on it.
  */
-export async function migrate(orm: Orm, db?: DatabaseSync) {
+export async function migrate(orm: Orm) {
   const migrator = orm.migrator as Migrator
   const done = []
   if (isSqlite(orm)) {
-    if (!db) throw new Error('migrate needs the SQLite connection of the ORM (ormOn(db)).')
+    const db = await sqliteConnection(orm)
     const tables = tablesIn(db)
     // Asked only when the table is there: asking makes it, and a file that is refused must stay as it was.
     const migrated = tables.delete('mikro_orm_migrations') && (await migrator.getExecuted()).length > 0

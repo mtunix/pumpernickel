@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
+import { entities } from './orm.ts'
 import { legacyDatabase, testApp, testDatabase } from './test-databases.ts'
 
 async function newApp() {
@@ -565,12 +566,8 @@ describe('export', () => {
       'app_settings',
       'imported_items',
     ])
-    // Every table of yours: all but the idempotency cache and the migrations' list.
-    const db = (await testDatabase()).db
-    const all = db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('idempotency_keys', 'mikro_orm_migrations')")
-      .all()
-      .map((row) => row.name)
+    // Every table of yours: all but the idempotency cache (and the migrations' list, which is no entity's).
+    const all = entities.map((entity) => entity.meta.tableName).filter((table) => table !== 'idempotency_keys')
     expect(Object.keys(data).sort()).toEqual(all.sort())
     expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20, easier_reps: null, timed_reps: null }])
   })
