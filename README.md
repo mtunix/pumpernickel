@@ -124,7 +124,7 @@ as it is.
 
 ## Develop
 
-Requires Node.js 24 (it runs the TypeScript server directly).
+Requires Node.js 24.2 or newer; the image uses Node 26 (it runs the TypeScript server directly).
 
 ```sh
 npm install
