@@ -6,7 +6,7 @@ import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
 import { entities } from './orm.ts'
-import { legacyDatabase, testApp, testDatabase } from './test-databases.ts'
+import { legacyDatabase, testApp } from './test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app

@@ -126,10 +126,8 @@ const ranges = [
 /** What a weigh-in (and a goal weight) may be, as the weights table checks it. */
 const weightRange = { min: 20, max: 400 }
 
-const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 const fields = Object.keys({ validFrom: 0, sex: 0, birthDate: 0, heightCm: 0, ...profileDefaults })
 const numberFields = fields.filter((field) => typeof profileDefaults[field as keyof typeof profileDefaults] === 'number')
-const profileColumns = fields.map((field) => `${snake(field)} AS ${field}`).join(', ')
 
 /** All versions, oldest first: each with its settings in the order of fields (as the API has always sent them). */
 export async function profileVersions(em: EntityManager): Promise<Profile[]> {

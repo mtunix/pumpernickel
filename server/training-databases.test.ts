@@ -3,7 +3,6 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { testDatabases, type TestDatabase } from './test-databases.ts'
-import { trainingSources } from './training/log.ts'
 import { PlanEntry } from './training/plan.ts'
 
 beforeEach(() => {
