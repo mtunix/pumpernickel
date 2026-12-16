@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { useT } from './i18n/index.ts'
 import { fieldText, parseSetting } from './sets.ts'
 import type { Setting } from './types.ts'
 
@@ -14,6 +15,7 @@ export function SettingInputs(props: {
   onSave: (setting: Setting | null) => Promise<boolean>
   autoFocus?: boolean
 }) {
+  const t = useT().exercises.setting
   const [name, setName] = useState(props.setting?.name ?? '')
   const [unit, setUnit] = useState(props.setting?.unit ?? '')
   const [harder, setHarder] = useState<Setting['harder']>(props.setting?.harder ?? 'less')
@@ -41,10 +43,10 @@ export function SettingInputs(props: {
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <span className="shrink-0">Harder by</span>
+      <span className="shrink-0">{t.harderBy}</span>
       <Input
-        aria-label="Setting"
-        placeholder="optional, e.g. Feet to hands"
+        aria-label={t.name}
+        placeholder={t.namePlaceholder}
         className="h-8 min-w-32 flex-1 bg-background text-sm text-foreground"
         maxLength={40}
         autoFocus={props.autoFocus}
@@ -55,8 +57,8 @@ export function SettingInputs(props: {
       {name.trim() && (
         <>
           <Input
-            aria-label="Setting unit"
-            placeholder="unit, e.g. cm"
+            aria-label={t.unit}
+            placeholder={t.unitPlaceholder}
             className="h-8 w-24 bg-background text-sm text-foreground"
             maxLength={12}
             value={unit}
@@ -65,7 +67,7 @@ export function SettingInputs(props: {
           />
           <NativeSelect
             size="sm"
-            aria-label="Which way is harder"
+            aria-label={t.direction}
             value={harder}
             onChange={(e) => {
               const value = e.target.value as Setting['harder']
@@ -73,15 +75,15 @@ export function SettingInputs(props: {
               save({ harder: value })
             }}
           >
-            <NativeSelectOption value="less">less is harder</NativeSelectOption>
-            <NativeSelectOption value="more">more is harder</NativeSelectOption>
+            <NativeSelectOption value="less">{t.less}</NativeSelectOption>
+            <NativeSelectOption value="more">{t.more}</NativeSelectOption>
           </NativeSelect>
           <label className="flex items-center gap-1.5">
-            step
+            {t.step}
             <Input
-              aria-label="Setting step"
+              aria-label={t.stepLabel}
               inputMode="decimal"
-              placeholder="e.g. 5"
+              placeholder={t.stepPlaceholder}
               className="h-8 w-16 bg-background text-center text-sm text-foreground"
               aria-invalid={!stepOk}
               value={step}

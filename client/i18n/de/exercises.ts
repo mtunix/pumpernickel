@@ -66,4 +66,17 @@ export const exercises: Messages['exercises'] = {
     minutes: 'Minuten pro Satz',
     perSet: 'min/Satz',
   },
+  setting: {
+    harderBy: 'Schwerer durch',
+    name: 'Einstellung',
+    namePlaceholder: 'optional, z. B. Füße zu Händen',
+    unit: 'Einheit der Einstellung',
+    unitPlaceholder: 'Einheit, z. B. cm',
+    direction: 'Was ist schwerer',
+    less: 'weniger ist schwerer',
+    more: 'mehr ist schwerer',
+    step: 'Schritt',
+    stepLabel: 'Schritt der Einstellung',
+    stepPlaceholder: 'z. B. 5',
+  },
 }
