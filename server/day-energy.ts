@@ -4,14 +4,14 @@
 // composition and the rounding live in one place. The numbers come rounded for display (weight stays as measured).
 // A range reads the profile versions, the weigh-ins and the diary once; only the activities are read per date.
 import type { DatabaseSync } from 'node:sqlite'
-import { dayActivities, trainingInputs, type DayActivity } from './activities/activities.ts'
+import { dayActivitiesSync, trainingInputsSync, type DayActivity } from './activities/activities.ts'
 import type { TrainingInputs } from './activities/from-training.ts'
 import { profileVersionsSync, versionOn, type Profile } from './body.ts'
 import { diaryTotals } from './diary/diary.ts'
 import type { Eaten } from './diary/rules.ts'
 import { adaptiveBase, ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek, roundEaten } from './energy.ts'
 import { goalForecast, type GoalForecast } from './goal.ts'
-import { weightLog, type WeightInfo } from './weight.ts'
+import { weightLogSync, type WeightInfo } from './weight.ts'
 
 type DayBasics = {
   date: string
@@ -55,12 +55,12 @@ const round2 = (value: number) => Math.round(value * 100) / 100
 /** The day energy of every date from..to (both included, oldest first). */
 export function energyDays(db: DatabaseSync, from: string, to: string): EnergyDay[] {
   const versions = profileVersionsSync(db)
-  const weights = weightLog(db)
+  const weights = weightLogSync(db)
   return diaryTotals(db, from, to).map(({ date, ...eatenRaw }): EnergyDay => {
     const profile = versionOn(versions, date)
     const weight = weights.current(date)
-    const training = trainingInputs(db, date)
-    const activitiesRaw = dayActivities(db, date, weight?.kg, training)
+    const training = trainingInputsSync(db, date)
+    const activitiesRaw = dayActivitiesSync(db, date, weight?.kg, training)
     const activities = activitiesRaw.map((a) => ({ ...a, kcal: a.kcal === null ? null : round(a.kcal) }))
     const eaten = roundEaten(eatenRaw)
     if (!profile || !weight) {

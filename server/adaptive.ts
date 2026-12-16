@@ -3,14 +3,14 @@
 // GET /api/adaptive-tdee/:date, POST /api/adaptive-tdee/:date/accept, POST /api/adaptive-tdee/:date/formula.
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
-import { dayActivities } from './activities/activities.ts'
+import { dayActivitiesSync } from './activities/activities.ts'
 import { profileOn, saveProfile } from './body.ts'
 import { addDays, isDate } from './dates.ts'
 import { energyDay } from './day-energy.ts'
 import { requestEm } from './request-em.ts'
 import { completeDates, diaryTotals } from './diary/diary.ts'
 import { adaptiveBase, adaptiveRules, adaptiveTdee } from './energy.ts'
-import { weightLog } from './weight.ts'
+import { weightLogSync } from './weight.ts'
 import { t } from './i18n/index.ts'
 
 export const windowDays = 28
@@ -35,14 +35,14 @@ export function adaptiveInputs(db: DatabaseSync, from: string, to: string): Adap
       .all(from, to)
       .map((row) => String(row.date)),
   )
-  const weights = weightLog(db)
+  const weights = weightLogSync(db)
   return eaten.map((day) => ({
     date: day.date,
     intakeKcal: day.kcal,
     logged: logged.has(day.date),
     complete: complete.has(day.date),
     weightAvg: weights.averageWithoutWater(day.date), // creatine filling up is no surplus, stopping it no deficit
-    activityKcal: dayActivities(db, day.date, weights.current(day.date)?.kg).reduce((sum, a) => sum + (a.kcal ?? 0), 0),
+    activityKcal: dayActivitiesSync(db, day.date, weights.current(day.date)?.kg).reduce((sum, a) => sum + (a.kcal ?? 0), 0),
   }))
 }
 

@@ -10,7 +10,7 @@ import { requestEm } from '../request-em.ts'
 import { unitsOf } from '../settings.ts'
 import { weightUnit } from '../units.ts'
 import { addDays, isDate, weekdayOf, weekOf } from '../dates.ts'
-import { weightLog, type WeightLog } from '../weight.ts'
+import { weightLogSync, type WeightLog } from '../weight.ts'
 import type { TrainingSource } from '../activities/from-training.ts'
 import { planIdOn } from './plan.ts'
 import { recordBefore } from './records.ts'
@@ -178,7 +178,7 @@ export function trainingDay(db: DatabaseSync, date: string) {
     )
     .all(date, planId, weekdayOf(date))
   const note = db.prepare('SELECT note FROM day_notes WHERE date = ?').get(date)?.note ?? ''
-  const weights = weightLog(db)
+  const weights = weightLogSync(db)
   const entries = [...planned, ...extras].map((row) => {
     const best = recordBefore(db, Number(row.exerciseId), date) // the personal record to beat
     return {
@@ -409,7 +409,7 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
          ORDER BY date DESC LIMIT 30`,
       )
       .all(id)
-    const weights = weightLog(db)
+    const weights = weightLogSync(db)
     res.json(
       sessions.map((session) => ({
         ...session,

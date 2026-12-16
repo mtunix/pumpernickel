@@ -8,7 +8,7 @@ import { isDate } from '../dates.ts'
 import { requestEm } from '../request-em.ts'
 import { unitsOf } from '../settings.ts'
 import { weightUnit, type UnitSystem } from '../units.ts'
-import { weightLog } from '../weight.ts'
+import { weightLogSync } from '../weight.ts'
 import { beats, bestOf, isKg, isReps, type Setting, type SetValues } from './rules.ts'
 import { settingAt, settingOf } from './setting.ts'
 import { t } from '../i18n/index.ts'
@@ -151,7 +151,7 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
            UNION SELECT exercise_id FROM milestones WHERE reps IS NOT NULL OR weight_kg IS NOT NULL)`,
       )
       .all() as { id: number; name: string }[]
-    const weights = weightLog(db)
+    const weights = weightLogSync(db)
     const bodyKg = (date: string) => weights.current(date)?.kg ?? null // for % of body weight
     const records = exercises.map(({ id, name }) => ({
       exerciseId: id,

@@ -3,12 +3,12 @@
 // with its ONT key, so importing the same file again adds nothing. The rows themselves are written by the modules
 // that own them (the diary, your foods, the weigh-ins, the activities), as the app's own routes write them.
 import type { DatabaseSync } from 'node:sqlite'
-import { compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/activities.ts'
+import { compendium, compendiumActivity, deleteActivitySync, insertActivitySync } from '../activities/activities.ts'
 import { deleteEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
 import { createFood, type FoodInput } from '../diary/foods.ts'
 import type { Nutrients } from '../foods/item.ts'
 import { inTransaction } from '../transaction.ts'
-import { saveWeighIn } from '../weight.ts'
+import { saveWeighInSync } from '../weight.ts'
 import type { OntActivity, OntExport, OntIntake, OntRecipe } from './ont.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 
@@ -278,7 +278,7 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       if (weightKeys.has(weight.date)) continue
       const exists = db.prepare('SELECT kg FROM weights WHERE date = ?').get(weight.date)
       if (exists && (!changed.has(weight.date) || options.weights === 'skip')) continue
-      remember(db, 'weight', weight.date, saveWeighIn(db, weight.date, weight.kg))
+      remember(db, 'weight', weight.date, saveWeighInSync(db, weight.date, weight.kg))
       result.weights++
     }
 
@@ -289,7 +289,7 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
     if (options.activities === 'replace')
       for (const date of activityConflicts)
         for (const row of db.prepare('SELECT id FROM activities WHERE date = ?').all(date))
-          if (!ourActivities.has(Number(row.id))) deleteActivity(db, Number(row.id))
+          if (!ourActivities.has(Number(row.id))) deleteActivitySync(db, Number(row.id))
     for (const activity of data.activities) {
       if (activityRows.has(activity.key)) continue
       if (options.activities === 'skip' && activityConflicts.has(activity.date)) continue
@@ -297,7 +297,7 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       const note = `ONT: ${activity.name}${activity.description ? ` (${activity.description})` : ''}`
       // ONT's custom activity is a kcal figure without minutes; ours need some.
       const minutes = activity.minutes > 0 ? activity.minutes : 1
-      remember(db, 'activity', activity.key, insertActivity(db, { date: activity.date, code, minutes, kcal: activity.kcal, note }))
+      remember(db, 'activity', activity.key, insertActivitySync(db, { date: activity.date, code, minutes, kcal: activity.kcal, note }))
       result.activities++
     }
 

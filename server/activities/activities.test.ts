@@ -7,7 +7,8 @@ import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
 import { compendium, searchCompendium } from './activities.ts'
 import { curatedCodes } from './curated.ts'
-import { testApp } from '../test-databases.ts'
+import { Exercise } from '../training/plan.ts'
+import { testApp, testDatabases } from '../test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -235,5 +236,76 @@ describe('from training', () => {
     const app = createApp(await openDatabase(path))
     await request(app).get('/api/training-activities').expect(200, [{ exerciseId: 1, activityCode: '02024', minutesPerSet: 2 }])
     rmSync(path)
+  })
+})
+
+// The ORM's tables of this module on every database (test-databases.ts). "From training"'s done sets are still
+// node:sqlite's (training/log.ts), so only the minutes set by hand show here.
+describe.each(testDatabases)('on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+
+  async function newApp() {
+    const { db, orm } = await database.open()
+    return { app: createApp(db, {}, { orm }), orm }
+  }
+
+  test('manual activities: the kcal snapshot, oldest first, deleted by id (not by an :id no row can have)', async () => {
+    const { app } = await newApp()
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80.5 })
+    const first = (await request(app).post('/api/days/2026-11-10/activities').send({ code: '17200', minutes: 45, note: 'to work' }).expect(201)).body
+    const second = (await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 }).expect(201)).body
+    expect(first).toEqual({ id: first.id, date: '2026-11-10', code: '17200', minutes: 45, kcal: 3.8 * 80.5 * 0.75, note: 'to work' })
+    expect(second.id).toBeGreaterThan(first.id)
+    const day = async () => (await request(app).get('/api/days/2026-11-10/activities').expect(200)).body
+    expect((await day()).map((a: { id: number; kcal: number }) => [a.id, a.kcal])).toEqual([
+      [first.id, first.kcal],
+      [second.id, second.kcal],
+    ])
+    for (const id of ['abc', '1.5', '99999999999']) await request(app).delete(`/api/activities/${id}`).expect(204)
+    expect(await day()).toHaveLength(2)
+    await request(app).delete(`/api/activities/${first.id}`).expect(204)
+    expect((await day()).map((a: { id: number }) => a.id)).toEqual([second.id])
+  })
+
+  test('minutes set by hand: replaced on the same date, ordered by code, reset', async () => {
+    const { app } = await newApp()
+    await request(app).put('/api/days/2026-11-10/training-minutes/15534').send({ minutes: 60 }).expect(204)
+    await request(app).put('/api/days/2026-11-10/training-minutes/02054').send({ minutes: 20 }).expect(204)
+    await request(app).put('/api/days/2026-11-10/training-minutes/15534').send({ minutes: 90.5 }).expect(204)
+    await request(app).put('/api/days/2026-11-11/training-minutes/02054').send({ minutes: 5 }).expect(204)
+    const day = async () =>
+      (await request(app).get('/api/days/2026-11-10/activities').expect(200)).body.map((a: { code: string; minutes: number; kcal: null }) => [
+        a.code,
+        a.minutes,
+        a.kcal,
+      ])
+    expect(await day()).toEqual([
+      ['02054', 20, null],
+      ['15534', 90.5, null],
+    ])
+    await request(app).delete('/api/days/nope/training-minutes/02054').expect(204)
+    await request(app).delete('/api/days/2026-11-10/training-minutes/02054').expect(204)
+    expect(await day()).toEqual([['15534', 90.5, null]])
+  })
+
+  test("the exercises' activities, by id; an :exerciseId no row can have changes nothing", async () => {
+    const { app, orm } = await newApp()
+    const em = orm.em.fork()
+    for (const name of ['Bench press', 'Plank']) await em.insert(Exercise, { name })
+    const ids = (await em.find(Exercise, {}, { orderBy: { id: 'asc' } })).map((e) => e.id)
+    await request(app).put(`/api/training-activities/${ids[1]}`).send({ activityCode: null, minutesPerSet: 1.5 }).expect(200, {
+      exerciseId: ids[1],
+      activityCode: null,
+      minutesPerSet: 1.5,
+    })
+    await request(app).put('/api/training-activities/abc').send({ activityCode: '15534', minutesPerSet: 1 }).expect(200, {
+      exerciseId: null,
+      activityCode: '15534',
+      minutesPerSet: 1,
+    })
+    expect((await request(app).get('/api/training-activities').expect(200)).body).toEqual([
+      { exerciseId: ids[0], activityCode: '02054', minutesPerSet: 3 },
+      { exerciseId: ids[1], activityCode: null, minutesPerSet: 1.5 },
+    ])
   })
 })

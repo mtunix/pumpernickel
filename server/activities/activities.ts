@@ -1,17 +1,21 @@
 // Activities: the Compendium search, manual activities per date, and "From training" (done sets → minutes → kcal).
+// The activities, the minutes set by hand and the exercises' activities are the ORM's; the done sets behind "From
+// training" are still read through node:sqlite (training/log.ts trainingSources, db).
 import type { Express } from 'express'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
 import { activityKcal } from '../energy.ts'
+import { requestEm } from '../request-em.ts'
 import { trainingSources } from '../training/log.ts'
-import { weightLog } from '../weight.ts'
+import { Exercise } from '../training/plan.ts'
+import { loadWeightLog } from '../weight.ts'
 import { curatedCodes } from './curated.ts'
 import { fromTraining, type TrainingInputs } from './from-training.ts'
 import { t } from '../i18n/index.ts'
-import { defineEntity, p } from '@mikro-orm/core'
-import { DayType, RealType } from '../orm-types.ts'
+import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
+import { DayType, RealType, rowId } from '../orm-types.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
 
@@ -78,11 +82,23 @@ export type DayActivity = {
 }
 
 /** What the date's "From training" is worked out from: the exercises' sets, minutes set by hand, their activities. */
-export function trainingInputs(db: DatabaseSync, date: string): TrainingInputs {
-  const sources = trainingSources(db, date)
+export async function trainingInputs(em: EntityManager, db: DatabaseSync, date: string): Promise<TrainingInputs> {
+  const overrides = await em.find(TrainingMinutes, { date }, { orderBy: { activityCode: 'asc' } })
+  return trainingInputsOf(
+    trainingSources(db, date),
+    overrides.map(({ activityCode, minutes }) => ({ code: activityCode, minutes })),
+  )
+}
+
+// TEMP(orm-port 1e): sync variant for day-energy.ts, remove when it is ported
+export function trainingInputsSync(db: DatabaseSync, date: string): TrainingInputs {
   const overrides = db
-    .prepare('SELECT activity_code AS code, minutes FROM training_minutes WHERE date = ?')
+    .prepare('SELECT activity_code AS code, minutes FROM training_minutes WHERE date = ? ORDER BY activity_code')
     .all(date) as TrainingInputs['overrides']
+  return trainingInputsOf(trainingSources(db, date), overrides)
+}
+
+function trainingInputsOf(sources: TrainingInputs['sources'], overrides: TrainingInputs['overrides']): TrainingInputs {
   const codes: TrainingInputs['codes'] = {}
   for (const code of [...sources.map((s) => s.code), ...overrides.map((o) => o.code)]) {
     const activity = byCode.get(code)
@@ -91,40 +107,58 @@ export function trainingInputs(db: DatabaseSync, date: string): TrainingInputs {
   return { sources, overrides, codes }
 }
 
+type ManualRow = { id: number; code: string; minutes: number; kcal: number; note: string }
+
 /** Training and manual activities of a date; training kcal with the weight given. */
-export function dayActivities(db: DatabaseSync, date: string, kg: number | undefined, training = trainingInputs(db, date)): DayActivity[] {
+export async function dayActivities(em: EntityManager, date: string, kg: number | undefined, training: TrainingInputs) {
+  const manual = await em.find(Activity, { date }, { orderBy: { id: 'asc' } })
+  return dayActivitiesOf(training, kg, manual)
+}
+
+// TEMP(orm-port 1e): sync variant for day-energy.ts and adaptive.ts, remove when they are ported
+export function dayActivitiesSync(db: DatabaseSync, date: string, kg: number | undefined, training = trainingInputsSync(db, date)) {
+  const manual = db.prepare('SELECT id, code, minutes, kcal, note FROM activities WHERE date = ? ORDER BY id').all(date) as ManualRow[]
+  return dayActivitiesOf(training, kg, manual)
+}
+
+function dayActivitiesOf(training: TrainingInputs, kg: number | undefined, manual: ManualRow[]): DayActivity[] {
   const fromSets: DayActivity[] = fromTraining(training, kg)
-  const manual = db
-    .prepare('SELECT id, code, minutes, kcal, note FROM activities WHERE date = ? ORDER BY id')
-    .all(date)
-    .map(
+  return [
+    ...fromSets,
+    ...manual.map(
       (row): DayActivity => ({
         source: 'manual',
-        id: row.id as number,
-        code: row.code as string,
-        description: byCode.get(row.code as string)?.description ?? String(row.code),
-        met: byCode.get(row.code as string)?.met ?? 0,
-        minutes: row.minutes as number,
-        kcal: row.kcal as number,
-        note: row.note as string,
+        id: row.id,
+        code: row.code,
+        description: byCode.get(row.code)?.description ?? String(row.code),
+        met: byCode.get(row.code)?.met ?? 0,
+        minutes: row.minutes,
+        kcal: row.kcal,
+        note: row.note,
         setMinutes: null,
         overridden: false,
       }),
-    )
-  return [...fromSets, ...manual]
+    ),
+  ]
 }
 
 export type NewActivity = { date: string; code: string; minutes: number; kcal: number; note: string }
 
-/** Adds a manual activity (kcal as worked out by the caller); returns its id. The route and the ONT import add through here. */
-export function insertActivity(db: DatabaseSync, activity: NewActivity) {
+/** Adds a manual activity (kcal as worked out by the caller); returns its id. */
+export async function insertActivity(em: EntityManager, activity: NewActivity) {
+  return Number(await em.insert(Activity, activity))
+}
+
+// TEMP(orm-port 1e): sync variant for import-ont/import.ts, remove when it is ported
+export function insertActivitySync(db: DatabaseSync, activity: NewActivity) {
   const { lastInsertRowid } = db
     .prepare('INSERT INTO activities (date, code, minutes, kcal, note) VALUES (?, ?, ?, ?, ?)')
     .run(activity.date, activity.code, activity.minutes, activity.kcal, activity.note)
   return Number(lastInsertRowid)
 }
 
-export function deleteActivity(db: DatabaseSync, id: number) {
+// TEMP(orm-port 1e): sync variant for import-ont/import.ts, remove when it is ported
+export function deleteActivitySync(db: DatabaseSync, id: number) {
   db.prepare('DELETE FROM activities WHERE id = ?').run(id)
 }
 
@@ -134,13 +168,15 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
     res.json(searchCompendium(String(req.query.q ?? '')))
   })
 
-  app.get('/api/days/:date/activities', (req, res) => {
+  app.get('/api/days/:date/activities', async (req, res) => {
     const { date } = req.params
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    res.json(dayActivities(db, date, weightLog(db).current(date)?.kg))
+    const em = requestEm()
+    const kg = (await loadWeightLog(em)).current(date)?.kg
+    res.json(await dayActivities(em, date, kg, await trainingInputs(em, db, date)))
   })
 
-  app.post('/api/days/:date/activities', (req, res) => {
+  app.post('/api/days/:date/activities', async (req, res) => {
     const { date } = req.params
     const { code, minutes, note = '' } = req.body
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
@@ -148,56 +184,55 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
     const activity = byCode.get(code)
     if (!activity) return res.status(400).json({ error: t().activities.unknown })
     if (typeof minutes !== 'number' || minutes <= 0) return res.status(400).json({ error: t().activities.minutes })
-    const kg = weightLog(db).current(date)?.kg
+    const em = requestEm()
+    const kg = (await loadWeightLog(em)).current(date)?.kg
     if (kg === undefined) return res.status(400).json({ error: t().activities.weightFirst })
     const kcal = activityKcal(activity.met, kg, minutes)
-    const id = insertActivity(db, { date, code, minutes, kcal, note })
+    const id = await insertActivity(em, { date, code, minutes, kcal, note })
     res.status(201).json({ id, date, code, minutes, kcal, note })
   })
 
-  app.delete('/api/activities/:id', (req, res) => {
-    deleteActivity(db, Number(req.params.id))
+  app.delete('/api/activities/:id', async (req, res) => {
+    // An :id no row can have (abc, 1.5, beyond Postgres's integer) deletes nothing, as SQLite found nothing.
+    const id = rowId(req.params.id)
+    if (id !== undefined) await requestEm().nativeDelete(Activity, { id })
     res.status(204).end()
   })
 
-  app.put('/api/days/:date/training-minutes/:code', (req, res) => {
+  app.put('/api/days/:date/training-minutes/:code', async (req, res) => {
     const { minutes } = req.body
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     if (!byCode.has(req.params.code)) return res.status(400).json({ error: t().activities.unknown })
     if (typeof minutes !== 'number' || minutes < 0) return res.status(400).json({ error: t().activities.minutes })
-    db.prepare(
-      `INSERT INTO training_minutes (date, activity_code, minutes) VALUES (?, ?, ?)
-       ON CONFLICT (date, activity_code) DO UPDATE SET minutes = excluded.minutes`,
-    ).run(req.params.date, req.params.code, minutes)
+    await requestEm().upsert(TrainingMinutes, { date: req.params.date, activityCode: req.params.code, minutes })
     res.status(204).end()
   })
 
   // Back to done sets × minutes per set.
-  app.delete('/api/days/:date/training-minutes/:code', (req, res) => {
-    db.prepare('DELETE FROM training_minutes WHERE date = ? AND activity_code = ?').run(req.params.date, req.params.code)
+  app.delete('/api/days/:date/training-minutes/:code', async (req, res) => {
+    // Only real dates are stored, so nothing else can be there; Postgres would refuse it or take 'today' for a date.
+    if (isDate(req.params.date))
+      await requestEm().nativeDelete(TrainingMinutes, { date: req.params.date, activityCode: req.params.code })
     res.status(204).end()
   })
 
   // Per exercise: the activity its sets count as and the minutes per set incl. rest (activityCode null = not counted).
-  app.get('/api/training-activities', (_req, res) => {
+  app.get('/api/training-activities', async (_req, res) => {
+    const exercises = await requestEm().find(Exercise, {}, { orderBy: { id: 'asc' } })
     res.json(
-      db
-        .prepare('SELECT id AS exerciseId, activity_code AS activityCode, minutes_per_set AS minutesPerSet FROM exercises ORDER BY id')
-        .all(),
+      exercises.map(({ id, activityCode, minutesPerSet }) => ({ exerciseId: id, activityCode: activityCode ?? null, minutesPerSet })),
     )
   })
 
-  app.put('/api/training-activities/:exerciseId', (req, res) => {
+  app.put('/api/training-activities/:exerciseId', async (req, res) => {
     const exerciseId = Number(req.params.exerciseId)
     const { activityCode, minutesPerSet } = req.body
     if (activityCode !== null && !byCode.has(activityCode)) return res.status(400).json({ error: t().activities.unknown })
     if (typeof minutesPerSet !== 'number' || minutesPerSet < 0)
       return res.status(400).json({ error: t().activities.minutesPerSet })
-    db.prepare('UPDATE exercises SET activity_code = ?, minutes_per_set = ? WHERE id = ?').run(
-      activityCode,
-      minutesPerSet,
-      exerciseId,
-    )
+    // An :exerciseId no row can have changes nothing, as SQLite found nothing; the answer is as before (abc: null).
+    const id = rowId(req.params.exerciseId)
+    if (id !== undefined) await requestEm().nativeUpdate(Exercise, { id }, { activityCode, minutesPerSet })
     res.json({ exerciseId, activityCode, minutesPerSet })
   })
 }

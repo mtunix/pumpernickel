@@ -5,8 +5,8 @@
 // With creatine logged (creatine.ts) it also knows the water that holds: the scale's 7-day average stays what the
 // targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that water.
 // The table is the ORM's (orm.ts): the routes read and write it through it. Until all of the app has moved, the ONT
-// import and the modules that ask for the weight synchronously (Today, the adaptive TDEE, records, the training log,
-// activities) still use node:sqlite here (weightLog, saveWeighIn): the same table in SQLite; with Postgres they see
+// import and the modules that ask for the weight synchronously (Today, the adaptive TDEE, records, the training log)
+// still use node:sqlite here (weightLogSync, saveWeighInSync): the same table in SQLite; with Postgres they see
 // SQLite's, not the weigh-ins in Postgres.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import type { DatabaseSync } from 'node:sqlite'
@@ -35,8 +35,9 @@ export async function deleteWeighIn(em: EntityManager, date: string) {
   await em.nativeDelete(Weight, { date })
 }
 
+// TEMP(orm-port 1e): sync variant for import-ont/import.ts, remove when it is ported
 /** As putWeighIn, synchronously for the ONT import; returns the row's rowid, which the import remembers. */
-export function saveWeighIn(db: DatabaseSync, date: string, kg: number) {
+export function saveWeighInSync(db: DatabaseSync, date: string, kg: number) {
   db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg').run(date, kg)
   return Number(db.prepare('SELECT rowid FROM weights WHERE date = ?').get(date)!.rowid)
 }
@@ -89,8 +90,9 @@ export async function loadWeightLog(em: EntityManager) {
   )
 }
 
+// TEMP(orm-port 1e): sync variant for day-energy.ts, adaptive.ts, training/records.ts and training/log.ts, remove when they are ported
 /** As loadWeightLog, synchronously through node:sqlite: for the modules that haven't moved to the ORM yet. */
-export function weightLog(db: DatabaseSync): WeightLog {
+export function weightLogSync(db: DatabaseSync): WeightLog {
   const rows = db.prepare('SELECT date, kg FROM weights ORDER BY date').all() as { date: string; kg: number }[]
   return weightLogOf(rows, waterLogSync(db))
 }
