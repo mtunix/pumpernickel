@@ -20,6 +20,8 @@ export default defineTheme({
     accent: '#f3ece1',
     'accent-foreground': '#3b2618',
     destructive: 'oklch(0.577 0.245 27.325)',
+    success: '#3a742c', // fresher than the olive accent, so done differs from an action
+    'success-foreground': '#ffffff',
     border: '#e6dccd',
     input: '#e6dccd',
     ring: '#9dbb7e',
@@ -46,6 +48,8 @@ export default defineTheme({
     accent: '#2b2118',
     'accent-foreground': '#f6ebd6',
     destructive: 'oklch(0.704 0.191 22.216)',
+    success: '#8cc57a',
+    'success-foreground': '#17110d',
     border: '#ffffff1a',
     input: '#ffffff26',
     ring: '#4f6b3a',

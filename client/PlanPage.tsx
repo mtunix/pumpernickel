@@ -600,7 +600,7 @@ function VolumeCard(props: {
         ))}
         {!below.length && !above.length && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <CircleCheck className="size-4 text-primary" /> {t.allInZone}
+            <CircleCheck className="size-4 text-success" /> {t.allInZone}
           </p>
         )}
       </CardContent>

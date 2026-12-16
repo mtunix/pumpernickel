@@ -169,8 +169,13 @@ green). Light or dark follows the phone in both. The `theme` key of `app_setting
 well-formed id, as the themes live in the client only; the client shows the default for an id it has no theme for (a
 theme from another build) and keeps the id. Like the units, the client keeps the setting in localStorage and asks the
 server once per start; a change shows at once. Each choice shows the theme's background, accent and History ramp in
-the mode the phone is in. Done states, progress and the History grid use the theme's accent and ramp; warnings stay
-amber (the offline banner has an amber border so it reads as a warning on the warm backgrounds), errors red.
+the mode the phone is in. Whatever means done, complete or success is green in every theme (the theme's `success`
+colour): ticks, done exercises and sets and how much of them is done (the day's progress segments, an exercise's
+ring, a supplement's ring, the weekly done bars), Just done, All taken, in the zone, new bests and records, the
+day-complete switch when on, "✓ weighed in", the protein-hit tick, and Saved messages. The accent is for actions and
+choices (buttons, the selected tab or option, Up next and the next set, links, macro bars, charts); the History
+grid and kcal bars use the theme's ramp. Warnings stay amber (the offline banner has an amber border so it reads as a
+warning on the warm backgrounds), errors red.
 
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
@@ -906,14 +911,15 @@ one, gets a stricter group of its own.
   chosen theme (`client/themes/`, see Themes below); dark mode follows the phone.
 - `client/themes/` — the colour themes, one file each, `<id>.theme.ts` (`pumpernickel.theme.ts`, the default;
   `rye-field.theme.ts`): `export default defineTheme({ id, name, light, dark })`, where `light` and `dark` give every
-  colour of `themeColorNames` (`define.ts`): shadcn's surfaces and texts, primary (buttons, links, progress, done and
-  selected states), ring (focus outline), destructive, and the `zone-*` ramp of the History grid and kcal bars with an
-  ink per fill. `index.ts` finds the files (`import.meta.glob`), lists them (default first, then by name) and writes a
+  colour of `themeColorNames` (`define.ts`): shadcn's surfaces and texts, primary (buttons, links, selected states,
+  macro bars), ring (focus outline), destructive, success (a green for every done, complete or saved state, with
+  `success-foreground` on it; `bg-success`, `text-success`), and the `zone-*` ramp of the History grid and kcal bars
+  with an ink per fill. `index.ts` finds the files (`import.meta.glob`), lists them (default first, then by name) and writes a
   theme as CSS (`:root` light, `.dark` dark); `client/theme.ts` keeps the chosen id (localStorage, like the units),
   puts the theme's CSS in a `<style id="theme-colors">` before the first render, sets the `theme-color` meta tags to
   its backgrounds and toggles `.dark` as the phone is. `themes.test.ts` checks every theme: id = file name, every
   colour in both modes, each text on its background at least 4.5:1 (foreground, card, popover, primary,
-  secondary, muted, accent, primary and destructive as text, the zone inks on their fills), and the ramp one-way
+  secondary, muted, accent, success, primary, destructive and success as text, the zone inks on their fills), and the ramp one-way
   (OKLab lightness steps of at least 0.06, light → dark in light mode, dark → light in dark mode) with each fill at
   least 2:1 against the card (the dataviz palette validator's ordinal checks).
   **Adding a theme**: copy `client/themes/rye-field.theme.ts` to `client/themes/<id>.theme.ts`, set `id` to `<id>`

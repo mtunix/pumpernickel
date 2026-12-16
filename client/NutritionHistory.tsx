@@ -94,7 +94,7 @@ function DayTable({ days }: { days: HistoryDay[] }) {
               <td className="py-1 text-right tabular-nums">
                 {d.logged && `${formatNumber(d.eaten.protein)} g`}
                 {d.proteinHit && <span className="sr-only">{t.targetHit}</span>}
-                {d.proteinHit && <span aria-hidden> ✓</span>}
+                {d.proteinHit && <span aria-hidden className="text-success"> ✓</span>}
               </td>
               <td className={cn('py-1 pl-2 text-xs', d.logged && d.complete ? '' : 'text-muted-foreground')}>{dayState(d)}</td>
             </tr>

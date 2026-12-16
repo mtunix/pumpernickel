@@ -390,10 +390,10 @@ function History(props: { item: Supplement; today: string; run: Run }) {
       </div>
       <p className="-mt-1 flex gap-3 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1">
-          <span className="size-2.5 rounded-full bg-primary" /> {t.supplements.history.complete}
+          <span className="size-2.5 rounded-full bg-success" /> {t.supplements.history.complete}
         </span>
         <span className="flex items-center gap-1">
-          <span className="size-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-primary)_50%,var(--color-muted)_50%)]" /> {t.supplements.history.partial}
+          <span className="size-2.5 rounded-full bg-[linear-gradient(90deg,var(--color-success)_50%,var(--color-muted)_50%)]" /> {t.supplements.history.partial}
         </span>
         <span className="flex items-center gap-1">
           <span className="size-2.5 rounded-full bg-muted" /> {t.supplements.history.missed}
@@ -446,13 +446,13 @@ function Week(props: { monday: string; today: string; taken: Map<string, number>
             className={cn(
               'mx-auto flex size-5 items-center justify-center rounded-full',
               status === 'complete'
-                ? 'bg-primary'
+                ? 'bg-success'
                 : status === 'partial'
-                  ? 'bg-[linear-gradient(90deg,var(--color-primary)_50%,var(--color-muted)_50%)]'
+                  ? 'bg-[linear-gradient(90deg,var(--color-success)_50%,var(--color-muted)_50%)]'
                   : future
                     ? 'border border-dashed border-border'
                     : 'bg-muted',
-              amount !== undefined && amount > props.dose && 'ring-2 ring-primary/40 ring-offset-1 ring-offset-card',
+              amount !== undefined && amount > props.dose && 'ring-2 ring-success/40 ring-offset-1 ring-offset-card',
             )}
           />
         )

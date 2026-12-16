@@ -86,7 +86,7 @@ export function SupplementsCard(props: {
         {shown.items.length > 0 && (
           <CardDescription>
             {allDone ? (
-              <span className="inline-flex items-center gap-1 font-medium text-primary">
+              <span className="inline-flex items-center gap-1 font-medium text-success">
                 <Check className="size-4" aria-hidden /> {t.supplements.card.allTaken(shown.items.length)}
               </span>
             ) : (
@@ -132,9 +132,9 @@ export function SupplementsCard(props: {
                             type="button"
                             aria-label={`${item.name}: ${t.supplements.card.status.complete}`}
                             onClick={() => setOpened(item.id)}
-                            className="flex min-h-11 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 py-1 pr-3 pl-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                            className="flex min-h-11 items-center gap-1.5 rounded-full border border-success/40 bg-success/10 py-1 pr-3 pl-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                           >
-                            <Check className="size-4 text-primary" strokeWidth={3} aria-hidden />
+                            <Check className="size-4 text-success" strokeWidth={3} aria-hidden />
                             <span className="font-medium">{item.name}</span>
                             <span className="text-muted-foreground tabular-nums">{amountText(item.amount!, item.unit)}</span>
                           </button>
@@ -179,8 +179,8 @@ function SupplementRow(props: {
           onClick={() => (status !== 'complete' ? props.onAmount(tapped(item.amount, item)) : props.onFold?.())}
           className={cn(
             'flex min-h-11 flex-1 items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-            status === 'complete' && 'border-primary/40 bg-primary/10',
-            status === 'partial' && 'border-primary/30 bg-primary/5',
+            status === 'complete' && 'border-success/40 bg-success/10',
+            status === 'partial' && 'border-success/30 bg-success/5',
           )}
         >
           <Ring fraction={item.amount ? Math.min(1, item.amount / item.dose) : 0} complete={status === 'complete'} />
@@ -236,7 +236,7 @@ function amountLine(item: Item, stepped: boolean) {
 function Ring({ fraction, complete }: { fraction: number; complete: boolean }) {
   if (complete)
     return (
-      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground" aria-hidden>
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-success text-success-foreground" aria-hidden>
         <Check className="size-4" strokeWidth={3} />
       </span>
     )
@@ -246,7 +246,7 @@ function Ring({ fraction, complete }: { fraction: number; complete: boolean }) {
     <svg viewBox="0 0 24 24" className="size-6 shrink-0 -rotate-90" aria-hidden>
       <circle cx="12" cy="12" r={r} fill="none" strokeWidth={2.5} className="stroke-muted-foreground/30" />
       {fraction > 0 && (
-        <circle cx="12" cy="12" r={r} fill="none" strokeWidth={2.5} className="stroke-primary" strokeDasharray={`${fraction * length} ${length}`} strokeLinecap="round" />
+        <circle cx="12" cy="12" r={r} fill="none" strokeWidth={2.5} className="stroke-success" strokeDasharray={`${fraction * length} ${length}`} strokeLinecap="round" />
       )}
     </svg>
   )

@@ -95,7 +95,7 @@ export function OntImportCard() {
         )}
         {plan && <Summary plan={plan} options={options} setOptions={setOptions} />}
         {result && (
-          <p role="status" className="flex items-start gap-1.5 text-sm text-primary">
+          <p role="status" className="flex items-start gap-1.5 text-sm text-success">
             <CircleCheck className="mt-0.5 size-4 shrink-0" aria-hidden />
             {t.imported(
               plural(result.entries, t.diaryEntries),

@@ -19,6 +19,9 @@ export const themeColorNames = [
   'accent',
   'accent-foreground',
   'destructive',
+  // done, complete, saved, in the zone, a new best: always a green, whatever the accent (bg-success, text-success)
+  'success',
+  'success-foreground',
   'border',
   'input',
   'ring',

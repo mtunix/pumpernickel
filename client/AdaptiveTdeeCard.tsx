@@ -106,7 +106,7 @@ export function AdaptiveSuggestion(props: { summary: AdaptiveSummary; onChange: 
         </Alert>
       )}
       {message && (
-        <p role="status" className="flex items-center gap-1.5 text-sm text-primary">
+        <p role="status" className="flex items-center gap-1.5 text-sm text-success">
           <CircleCheck className="size-4" aria-hidden /> {message}
         </p>
       )}

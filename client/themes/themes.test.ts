@@ -62,6 +62,9 @@ const textPairs: [keyof ThemeColors, keyof ThemeColors][] = [
   ['primary', 'card'], // links and selected text (text-primary)
   ['primary', 'background'],
   ['destructive', 'card'], // a refusal's error line (text-destructive)
+  ['success-foreground', 'success'], // a filled done tick
+  ['success', 'card'], // "All 4 taken", "Saved", "✓ weighed in"
+  ['success', 'background'],
   ['zone-low-ink', 'zone-low'],
   ['zone-in-ink', 'zone-in'],
   ['zone-high-ink', 'zone-high'],

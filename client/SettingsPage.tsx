@@ -185,11 +185,11 @@ function ThemeSection() {
   )
 }
 
-/** A theme's colours in the mode the phone is in: background, accent and the History ramp. */
+/** A theme's colours in the mode the phone is in: background, accent, success and the History ramp. */
 function ThemeSwatches({ id }: { id: string }) {
   const theme = themeById(id)
   const colors = useDarkMode() ? theme.dark : theme.light
-  const shown = [colors.background, colors.primary, colors['zone-low'], colors['zone-in'], colors['zone-high']]
+  const shown = [colors.background, colors.primary, colors.success, colors['zone-low'], colors['zone-in'], colors['zone-high']]
   return (
     <span aria-hidden className="mt-1.5 flex gap-1.5">
       {shown.map((color, i) => (

@@ -208,7 +208,7 @@ export function AddFoodSheet(props: {
             <div className="flex flex-col gap-4">
               {added.text && (
                 <p role="status" className="flex items-start gap-2 rounded-lg bg-muted p-2.5 text-sm">
-                  <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                  <Check className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
                   {added.text}
                 </p>
               )}

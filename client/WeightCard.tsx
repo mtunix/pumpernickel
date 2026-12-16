@@ -104,7 +104,7 @@ export function WeightCard(props: {
           <button type="button" className="flex w-full flex-wrap items-baseline gap-x-2 text-left" onClick={() => setOpen(true)} aria-label={t.summary}>
             <span className="text-lg font-semibold tabular-nums">{weight1(weight!.kg, units)}</span>
             <span className="text-sm text-muted-foreground">
-              {t.weighedIn(weighIn !== null ? weight1(weighIn, units) : '')}
+              <span className="text-success">{t.weighedIn(weighIn !== null ? weight1(weighIn, units) : '')}</span>
               {props.summary && ` · ${props.summary}`}
             </span>
           </button>

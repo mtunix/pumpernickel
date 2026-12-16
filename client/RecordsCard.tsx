@@ -100,7 +100,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
               const setting = exercise(record.exerciseId)?.setting ?? null
               return (
                 <li key={record.exerciseId} aria-label={record.name} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
-                  <Trophy aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                  <Trophy aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
                   <div className="min-w-0 flex-1">
                     <div className="font-medium">{record.name}</div>
                     <div className="text-xs text-muted-foreground">

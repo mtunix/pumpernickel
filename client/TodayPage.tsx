@@ -371,7 +371,7 @@ function DaySegments({ entries }: { entries: DayEntry[] }) {
       className="flex gap-0.5 px-3"
     >
       {entries.map((entry, i) => (
-        <span key={entry.exerciseId} className={cn('h-1 flex-1 rounded-full', i < done ? 'bg-primary' : 'bg-primary/20')} />
+        <span key={entry.exerciseId} className={cn('h-1 flex-1 rounded-full', i < done ? 'bg-success' : 'bg-success/20')} />
       ))}
     </div>
   )
@@ -390,15 +390,15 @@ function recordOf(entry: DayEntry, exercise: Exercise | undefined) {
 /** How far an exercise is: a check when done, an arc for the sets done so far, a dashed ring before the first. */
 function StatusRing({ entry }: { entry: DayEntry }) {
   const t = useT()
-  if (isDone(entry)) return <CircleCheck role="img" aria-label={t.training.done} className="size-5 shrink-0 fill-primary text-primary-foreground" />
+  if (isDone(entry)) return <CircleCheck role="img" aria-label={t.training.done} className="size-5 shrink-0 fill-success text-success-foreground" />
   const { min } = setRange(entry.sets)
   const share = Math.min(entry.setsDone / Math.max(min, 1), 1)
   const length = 2 * Math.PI * 8
   return (
     <svg viewBox="0 0 20 20" className="size-5 shrink-0" aria-hidden="true">
-      <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2.5" className={cn(share ? 'stroke-primary/20' : 'stroke-border')} strokeDasharray={share ? undefined : '3 2.5'} />
+      <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2.5" className={cn(share ? 'stroke-success/20' : 'stroke-border')} strokeDasharray={share ? undefined : '3 2.5'} />
       {share > 0 && (
-        <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2.5" className="stroke-primary" strokeDasharray={`${share * length} ${length}`} transform="rotate(-90 10 10)" strokeLinecap="round" />
+        <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2.5" className="stroke-success" strokeDasharray={`${share * length} ${length}`} transform="rotate(-90 10 10)" strokeLinecap="round" />
       )}
     </svg>
   )
@@ -458,7 +458,7 @@ function DoneRow({ entry, exercise, onOpen }: { entry: DayEntry; exercise?: Exer
       <button type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
         <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
         <NameBadges entry={entry} />
-        {recordOf(entry, exercise) && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-primary" />}
+        {recordOf(entry, exercise) && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}
         <span className="min-w-0 flex-1 truncate text-right text-muted-foreground tabular-nums">{summary}</span>
       </button>
     </li>
@@ -660,13 +660,13 @@ function EntryCard({
         className={cn(
           'transition-colors',
           !focus && 'overflow-visible bg-transparent py-0 ring-0 [--card-spacing:0]',
-          focus && (done ? 'bg-primary/10 ring-primary/40' : 'shadow-sm ring-primary/45'),
+          focus && (done ? 'bg-success/10 ring-success/40' : 'shadow-sm ring-primary/45'),
         )}
       >
         <CardContent className="flex flex-col gap-2.5">
           <div className="flex items-start gap-1">
             <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
-              {focus && <h3 className="text-[11px] font-bold tracking-wider text-primary uppercase">{done ? tt.justDone : tt.upNext}</h3>}
+              {focus && <h3 className={cn('text-[11px] font-bold tracking-wider uppercase', done ? 'text-success' : 'text-primary')}>{done ? tt.justDone : tt.upNext}</h3>}
               <span className="text-base leading-snug font-semibold">{entry.name}</span>
               <NameBadges entry={entry} record={!!record} />
             </div>
@@ -680,7 +680,7 @@ function EntryCard({
                 {tt.skip}
               </Button>
             )}
-            {done && <CircleCheck role="img" aria-label={tt.done} className="mt-1 size-5 shrink-0 text-primary" />}
+            {done && <CircleCheck role="img" aria-label={tt.done} className="mt-1 size-5 shrink-0 text-success" />}
             {entry.extra && (
               <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.removeExtra} onClick={onRemove}>
                 <X />
@@ -742,13 +742,13 @@ function EntryCard({
                     key={n}
                     className={cn(
                       'flex h-10 min-w-0 flex-col items-center justify-center rounded-lg border px-1 text-center leading-tight',
-                      doneSet ? 'border-primary/30 bg-primary/10' : n === nextSet ? 'border-primary bg-background' : 'bg-background',
+                      doneSet ? 'border-success/30 bg-success/10' : n === nextSet ? 'border-primary bg-background' : 'bg-background',
                       !doneSet && n > min && 'border-dashed',
                     )}
                   >
                     <span className={cn('flex items-center gap-1 text-[13px] font-semibold tabular-nums', !doneSet && 'font-medium text-muted-foreground')}>
                       {today}
-                      {doneSet && record?.setNumber === n && <Trophy role="img" aria-label={tt.badges.newBest} className="size-3 text-primary" />}
+                      {doneSet && record?.setNumber === n && <Trophy role="img" aria-label={tt.badges.newBest} className="size-3 text-success" />}
                     </span>
                     {was && <span className="max-w-full truncate text-[11px] text-muted-foreground tabular-nums">{tt.tileWas(was)}</span>}
                   </div>
@@ -1465,7 +1465,7 @@ function WeekTotals({ week }: { week: Week }) {
         {all && (
           <div aria-hidden="true" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
-              <span className="h-2.5 w-4 rounded-sm bg-primary" />
+              <span className="h-2.5 w-4 rounded-sm bg-success" />
               {t.legendDone}
             </span>
             <span className="flex items-center gap-1.5">
@@ -1511,7 +1511,7 @@ function ZoneScale() {
   )
 }
 
-/** Track with the zone shaded and a line at the goal; done sets solid, still planned ones striped. */
+/** Track with the zone shaded and a line at the goal; done sets solid green, still planned ones striped. */
 function ZoneMeter({ setsDone, setsPlanned }: { setsDone: number; setsPlanned: number }) {
   return (
     <div className="relative">
@@ -1524,7 +1524,7 @@ function ZoneMeter({ setsDone, setsPlanned }: { setsDone: number; setsPlanned: n
           className="absolute inset-y-0 left-0 rounded-full"
           style={{ width: meterPercent(setsDone + setsPlanned), backgroundImage: plannedStripes }}
         />
-        <div className="absolute inset-y-0 left-0 rounded-full bg-primary" style={{ width: meterPercent(setsDone) }} />
+        <div className="absolute inset-y-0 left-0 rounded-full bg-success" style={{ width: meterPercent(setsDone) }} />
       </div>
       <div
         className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
@@ -1538,6 +1538,6 @@ function ZoneIcon({ setsDone }: { setsDone: number }) {
   const t = useT().training.week
   if (setsDone > weeklyZone.max)
     return <ArrowUp role="img" aria-label={t.above(weeklyZone.max)} className="size-4 text-muted-foreground" />
-  if (setsDone >= weeklyZone.min) return <CircleCheck role="img" aria-label={t.inZone} className="size-4 text-primary" />
+  if (setsDone >= weeklyZone.min) return <CircleCheck role="img" aria-label={t.inZone} className="size-4 text-success" />
   return null
 }

@@ -113,7 +113,7 @@ export function LibrarySheet(props: {
                         <span className="truncate text-xs text-muted-foreground">{exercise.groups.join(', ')}</span>
                       </span>
                       {yours ? (
-                        <Check className="size-5 shrink-0 text-primary" aria-hidden />
+                        <Check className="size-5 shrink-0 text-success" aria-hidden />
                       ) : (
                         <Plus className="size-5 shrink-0 rounded-full border border-dashed p-0.5 text-muted-foreground" aria-hidden />
                       )}

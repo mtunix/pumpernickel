@@ -123,6 +123,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
           <CardFooter className="flex-wrap justify-between gap-2 border-t bg-muted/50 py-3">
             <label className="flex items-center gap-2 text-sm font-medium">
               <Switch
+                className="data-checked:bg-success" // a complete day is green, like every done state
                 checked={shown.complete}
                 onCheckedChange={(complete) => save(api.put(`/api/days/${props.date}/status`, { complete }))}
                 aria-label={m.dayComplete}

@@ -89,7 +89,7 @@ export function RemindersCard() {
           </div>
           <p className="text-xs text-muted-foreground">{r.emptyTime}</p>
           {message && (
-            <p role="status" className={`flex items-center gap-1.5 text-sm ${message.error ? 'text-destructive' : 'text-primary'}`}>
+            <p role="status" className={`flex items-center gap-1.5 text-sm ${message.error ? 'text-destructive' : 'text-success'}`}>
               {message.error ? <CircleAlert className="size-4 shrink-0" aria-hidden /> : <CircleCheck className="size-4 shrink-0" aria-hidden />}
               {message.text}
             </p>
