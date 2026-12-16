@@ -135,5 +135,5 @@ describe.each(testDatabases)('on $name', (database) => {
     expect(await everything(orm.em.fork(), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])).toEqual(before)
     // The one quick add of the seed is still there, as it was.
     expect((await request(app).get('/api/days/2026-11-02/diary')).body.meals[1].entries.map((entry: { name: string }) => entry.name)).toEqual(['Soup'])
-  })
+  }, 30_000) // 27 strings × 8 requests: over 5 seconds on PGlite while the whole suite runs
 })
