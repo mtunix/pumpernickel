@@ -7,40 +7,18 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from './api.ts'
 import type { FoodCountryInfo, FoodCountrySetting, FoodStatus } from './diary-types.ts'
 import { formatMomentDate } from './dates.ts'
-import { FoodImportPanel, useFoodImport } from './FoodImport.tsx'
-import { formatCount } from './units.ts'
+import { countryName, FoodImportPanel, useFoodImport } from './FoodImport.tsx'
+import { getLocale, getT, useT } from './i18n/index.ts'
+import { formatCount, formatNumber } from './units.ts'
 
-const count = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`
-
-// The card's words in one place (for translating them later). Country names come from server/foods/countries.ts.
-const text = {
-  title: 'Food database',
-  description: 'Generic foods and products for the food search, for one country. Rebuilt monthly from the sources.',
-  countryLabel: 'Food country',
-  saved: 'Saved.',
-  statusFailed: "The food database status can't be loaded right now.",
-  missing: 'There is no food database yet, so the search finds only your own foods.',
-  mismatch: (database: string, country: string) => `The food database is for ${database}; it needs rebuilding for ${country}.`,
-  // FOOD_IMPORT=off: whoever runs the server runs the import (README "Food data")
-  importOff: (country: string) => `The food import is run on the server, not from the app: run it for ${country}.`,
-  confirm: (country: string) =>
-    `Switch to ${country}? The food database is rebuilt: about 10 minutes, downloads about 1.5 GB; your own foods stay.`,
-  switch: 'Switch',
-  cancel: 'Cancel',
-  builtFor: (country: string, importedAt: string | null) => `For ${country}${importedAt ? `, imported ${importedAt}` : ''}.`,
-  bls: (rows: number) => `BLS 4.0: ${count(rows, 'generic food', 'generic foods')}`,
-  usda: (rows: number) => `USDA FoodData Central: ${count(rows, 'generic food', 'generic foods')}`,
-  off: (rows: number) => `Open Food Facts: ${count(rows, 'product', 'products')}`,
-}
+/** A count with its noun, from the texts: count(3, t.products) → "3 products". */
+const count = (n: number, noun: (n: number, count: string) => string) => noun(n, formatCount(n))
 
 /** When foods.db was built for another country than the food country, it isn't used: what to do. */
 export function mismatchText(country?: FoodCountryInfo, database?: FoodCountryInfo | null) {
   if (!country || !database || database.code === country.code) return null
-  return text.mismatch(database.name, country.name)
+  return getT().data.foodDatabase.mismatch(countryName(database), countryName(country))
 }
-
-/** "the United Kingdom" → "United Kingdom", for the list. */
-const listName = (name: string) => name.replace(/^the /, '')
 
 /**
  * More → Data: the food country (a setting), which country the food database is for, when it was imported, what it
@@ -54,6 +32,8 @@ export function FoodDatabaseCard() {
   const [saveMessage, setSaveMessage] = useState('')
   const [switchTo, setSwitchTo] = useState<{ code: string; name: string }>() // a picked country, waiting for Switch
   const imports = useFoodImport(() => load()) // a finished import changes the status
+  const t = useT()
+  const text = t.data.foodDatabase
   const importsOn = imports.status !== undefined && imports.status.mode !== 'off'
 
   // the status and the setting, both; current: false once the card is gone (an answer then is dropped)
@@ -84,7 +64,7 @@ export function FoodDatabaseCard() {
     setSaveMessage('')
     if (!importsOn) return choose(code)
     const country = setting?.countries.find((c) => c.code === code)
-    setSwitchTo(country && { code, name: country.name })
+    setSwitchTo(country && { code, name: countryName(country) })
   }
 
   async function choose(code: string) {
@@ -92,7 +72,7 @@ export function FoodDatabaseCard() {
     setSaveMessage('')
     try {
       setSetting(await api.put<FoodCountrySetting>('/api/foods/country', { code }))
-      setSaveMessage(text.saved)
+      setSaveMessage(t.common.saved)
       if (importsOn) await imports.start('country')
       await load() // the status says whether foods.db fits the new country
     } catch (error) {
@@ -103,7 +83,9 @@ export function FoodDatabaseCard() {
   const mismatch = status && mismatchText(status.country, status.databaseCountry)
   const problem = status?.databaseMissing ? text.missing : mismatch
   const importedAt = status?.importedAt ? formatMomentDate(status.importedAt) : null
-  const options = [...(setting?.countries ?? [])].sort((a, b) => listName(a.name).localeCompare(listName(b.name), 'en'))
+  const options = (setting?.countries ?? [])
+    .map((country) => ({ code: country.code, name: countryName(country, true) }))
+    .sort((a, b) => a.name.localeCompare(b.name, getLocale()))
 
   return (
     <Card>
@@ -120,7 +102,7 @@ export function FoodDatabaseCard() {
             <NativeSelect id="food-country" value={setting.code} onChange={(e) => pick(e.target.value)}>
               {options.map((country) => (
                 <NativeSelectOption key={country.code} value={country.code}>
-                  {listName(country.name).charAt(0).toUpperCase() + listName(country.name).slice(1)}
+                  {country.name}
                 </NativeSelectOption>
               ))}
             </NativeSelect>
@@ -132,14 +114,14 @@ export function FoodDatabaseCard() {
           </div>
         )}
         {switchTo && (
-          <div role="group" aria-label="Switch the food country" className="flex flex-col gap-2 rounded-lg border p-2.5">
-            <p>{text.confirm(switchTo.name)}</p>
+          <div role="group" aria-label={text.switchGroup} className="flex flex-col gap-2 rounded-lg border p-2.5">
+            <p>{text.confirm(switchTo.name, formatNumber(1.5))}</p>
             <div className="flex gap-2">
               <Button className="h-11" onClick={() => choose(switchTo.code)}>
                 {text.switch}
               </Button>
               <Button variant="ghost" className="h-11" onClick={() => setSwitchTo(undefined)}>
-                {text.cancel}
+                {t.common.cancel}
               </Button>
             </div>
           </div>
@@ -150,17 +132,17 @@ export function FoodDatabaseCard() {
             <CircleAlert />
             <AlertDescription>
               {problem}
-              {imports.status?.mode === 'off' && status && ` ${text.importOff(status.country.name)}`}
+              {imports.status?.mode === 'off' && status && ` ${text.importOff(countryName(status.country))}`}
             </AlertDescription>
           </Alert>
         )}
         {status && !problem && (
           <>
-            <p>{text.builtFor(status.country.name, importedAt)}</p>
+            <p>{text.builtFor(countryName(status.country), importedAt)}</p>
             <ul className="text-muted-foreground">
-              {!!status.bls?.rows && <li>{text.bls(status.bls.rows)}</li>}
-              {!!status.usda?.rows && <li>{text.usda(status.usda.rows)}</li>}
-              {status.off && <li>{text.off(status.off.rows)}</li>}
+              {!!status.bls?.rows && <li>{text.source('BLS 4.0', count(status.bls.rows, text.genericFoods))}</li>}
+              {!!status.usda?.rows && <li>{text.source('USDA FoodData Central', count(status.usda.rows, text.genericFoods))}</li>}
+              {status.off && <li>{text.source('Open Food Facts', count(status.off.rows, text.products))}</li>}
             </ul>
           </>
         )}
