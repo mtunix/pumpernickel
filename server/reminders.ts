@@ -200,7 +200,7 @@ export function registerReminderRoutes(app: Express, db: DatabaseSync, options: 
     const url = settings.serverUrl ?? env().NTFY_URL
     if (!url) return res.status(400).json({ error: 'Enter the ntfy server first.' })
     try {
-      await sendNtfy(options.fetch ?? fetch, env(), url, settings.topic, { title: 'Training', text: 'Test message: reminders reach this phone.', tags: 'white_check_mark' })
+      await sendNtfy(options.fetch ?? fetch, env(), url, settings.topic, { title: 'Pumpernickel', text: 'Test message: reminders reach this phone.', tags: 'white_check_mark' })
       res.json({ ok: true })
     } catch (error) {
       res.status(502).json({ error: `Could not reach ntfy at ${url}: ${(error as Error).message}` })

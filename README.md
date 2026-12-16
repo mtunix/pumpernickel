@@ -1,6 +1,6 @@
-# Training log
+# Pumpernickel
 
-Small web app for one person: a weekly training plan, ticking off sets per day, and how many
+Pumpernickel (German rye bread, and *pumpen* is gym slang for lifting) is a small web app for one person: a weekly training plan, ticking off sets per day, and how many
 sets were done per muscle group in a week. It is growing into a nutrition tracker too (plan: `docs/nutrition-plan.md`). Runs on the Pi at https://pumpernickel.example.org.
 
 ## How it counts
@@ -620,8 +620,8 @@ to the topic (default `training`) in the ntfy app.
   by `npx shadcn@latest add <name>`. They are ours to change: `progress.tsx` passes `value` on for screen readers.
   The theme is in `client/styles.css` (shadcn's neutral colours with an emerald accent, plus the validated `--zone-*`
   ramp of the History grid); dark mode follows the phone.
-- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (a barbell of plain rectangles, emerald plates, on dark
-  grey `#262626`; the manifest's theme and background colour stay the near-black dark background `#0a0a0a`, so the
+- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (since 2026-12-16 the Pumpernickel mark, "ear grip": a dumbbell
+  whose grip is a rye ear, white on emerald `#047857`; the manifest's theme and background colour stay the near-black dark background `#0a0a0a`, so the
   Android gesture bar and the splash screen match the bottom bar; PNGs made from the SVGs with
   `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc., `apple-touch-icon.png` (180) from `icon-maskable.svg`). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).

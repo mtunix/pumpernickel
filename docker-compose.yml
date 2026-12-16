@@ -1,5 +1,5 @@
 # ~/stacks/training/docker-compose.yml
-# Training log + nutrition tracker (own code in this directory, see README.md): weekly plan, sets per day,
+# Pumpernickel, the training log + nutrition tracker (own code in this directory, see README.md): weekly plan, sets per day,
 # food diary, weight, energy targets. Single user, no login.
 # Reached at https://pumpernickel.example.org (tailscale serve on the tailnet, Caddy on the LAN);
 # the container is published on localhost only.

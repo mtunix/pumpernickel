@@ -1,7 +1,7 @@
 {
-  "name": "Training",
-  "short_name": "Training",
-  "description": "Training log and nutrition tracker",
+  "name": "Pumpernickel",
+  "short_name": "Pumpernickel",
+  "description": "Training and nutrition tracker",
   "id": "/",
   "start_url": "/",
   "scope": "/",

@@ -1,15 +1,18 @@
-<!-- Maskable variant: full-bleed background, the barbell scaled into the central safe zone. -->
+<!-- Maskable variant: full-bleed background, the mark scaled into the central safe zone. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#262626"/>
-  <g transform="translate(256 256) scale(0.76) translate(-256 -256)">
-    <rect x="52" y="245" width="408" height="22" fill="#d4d4d4"/>
-    <rect x="84" y="228" width="12" height="56" fill="#d4d4d4"/>
-    <rect x="416" y="228" width="12" height="56" fill="#d4d4d4"/>
-    <rect x="100" y="180" width="28" height="152" fill="#ffffff"/>
-    <rect x="384" y="180" width="28" height="152" fill="#ffffff"/>
-    <rect x="132" y="140" width="40" height="232" fill="#34d399"/>
-    <rect x="340" y="140" width="40" height="232" fill="#34d399"/>
-    <rect x="176" y="220" width="14" height="72" fill="#d4d4d4"/>
-    <rect x="322" y="220" width="14" height="72" fill="#d4d4d4"/>
+  <rect width="512" height="512" fill="#047857"/>
+  <g fill="#ffffff" transform="translate(256 256) scale(3.5) translate(-50 -50)">
+    <rect x="6" y="28" width="10" height="44" rx="3"/>
+    <rect x="19" y="35" width="7" height="30" rx="3"/>
+    <rect x="74" y="35" width="7" height="30" rx="3"/>
+    <rect x="84" y="28" width="10" height="44" rx="3"/>
+    <rect x="26" y="47" width="48" height="6" rx="1"/>
+    <path d="M35 37 A9.67 9.67 0 0 1 35 51 A9.67 9.67 0 0 1 35 37 Z" transform="rotate(45 35 44)"/>
+    <path d="M35 49 A9.67 9.67 0 0 1 35 63 A9.67 9.67 0 0 1 35 49 Z" transform="rotate(-45 35 56)"/>
+    <path d="M46 37 A9.67 9.67 0 0 1 46 51 A9.67 9.67 0 0 1 46 37 Z" transform="rotate(45 46 44)"/>
+    <path d="M46 49 A9.67 9.67 0 0 1 46 63 A9.67 9.67 0 0 1 46 49 Z" transform="rotate(-45 46 56)"/>
+    <path d="M57 37 A9.67 9.67 0 0 1 57 51 A9.67 9.67 0 0 1 57 37 Z" transform="rotate(45 57 44)"/>
+    <path d="M57 49 A9.67 9.67 0 0 1 57 63 A9.67 9.67 0 0 1 57 49 Z" transform="rotate(-45 57 56)"/>
+    <path d="M66 44 A7.83 7.83 0 0 1 66 56 A7.83 7.83 0 0 1 66 44 Z" transform="rotate(90 66 50)"/>
   </g>
 </svg>
