@@ -248,12 +248,6 @@ export function createFoodImportRunner(options: RunnerOptions) {
       const lastSuccessAt = database()?.importedAt ?? undefined
       return { ...status, mode, ...(lastSuccessAt && { lastSuccessAt }) }
     },
-
-    /** Stops a running import (server shutdown in tests). */
-    stop() {
-      next = null
-      child?.kill('SIGTERM')
-    },
   }
 }
 
