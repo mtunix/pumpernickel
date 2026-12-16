@@ -4,6 +4,8 @@
 export const offline = {
   status: {
     offline: 'Offline — showing saved data',
+    /** The server is there but asked to wait (rate limit, 429), so a page shows its saved copy. */
+    busy: 'Server busy — showing saved data',
     waiting: (n: number) => `${n} ${n === 1 ? 'change' : 'changes'} waiting to sync`,
     /** After waiting, while sending. */
     syncing: ' (syncing…)',

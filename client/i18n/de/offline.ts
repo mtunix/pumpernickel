@@ -3,6 +3,7 @@ import type { Messages } from '../en/index.ts'
 export const offline: Messages['offline'] = {
   status: {
     offline: 'Offline – gespeicherte Daten',
+    busy: 'Server ausgelastet – gespeicherte Daten',
     waiting: (n) => (n === 1 ? '1 Änderung wartet aufs Senden' : `${n} Änderungen warten aufs Senden`),
     syncing: ' (wird synchronisiert…)',
     notSaved: (label) => `Nicht gespeichert: ${label}`,

@@ -250,3 +250,14 @@ test('offline: a day never loaded on this phone says so instead of an empty page
   expect(await screen.findByText('kcal left today')).toBeInTheDocument()
   expect(screen.queryByText(/hasn't been loaded/)).not.toBeInTheDocument()
 })
+
+test('saved data because the server asked to wait (429) says so, not "Offline"', async () => {
+  setStatus({ online: true, stale: true })
+  render(<SyncStatus />)
+  expect(screen.getByText('Server busy — showing saved data')).toBeInTheDocument()
+  expect(screen.queryByText('Offline — showing saved data')).not.toBeInTheDocument()
+  act(() => setStatus({ online: false, stale: true }))
+  expect(screen.getByText('Offline — showing saved data')).toBeInTheDocument()
+  act(() => setStatus({ online: true, stale: false }))
+  expect(screen.queryByText(/showing saved data/)).not.toBeInTheDocument()
+})

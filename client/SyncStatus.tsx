@@ -1,4 +1,4 @@
-import { CircleAlert, CloudOff, CloudUpload, RefreshCw, Sparkles } from 'lucide-react'
+import { CircleAlert, CloudOff, CloudUpload, Hourglass, RefreshCw, Sparkles } from 'lucide-react'
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useT } from './i18n/index.ts'
@@ -8,21 +8,23 @@ import { applyUpdate } from './offline/updates.ts'
 import { labelOf } from './offline/writes.ts'
 
 /**
- * Under the header: "Offline — showing saved data", changes waiting to sync, a change the server refused (with its
+ * Under the header: "Offline — showing saved data" (or "Server busy" when the server asked to wait), changes waiting to sync, a change the server refused (with its
  * error, Retry and Discard), and "Reload" when a new version of the app is ready.
  */
 export function SyncStatus() {
   const t = useT().offline.status
   const status = useStatus()
   const offline = !status.online || status.stale
+  // Saved data while the server is reachable: it asked to wait (rate limit), see api.ts
+  const busy = status.online && status.stale
   const waiting = status.pending - (status.failed ? 1 : 0)
   if (!offline && !waiting && !status.failed && !status.updateReady) return null
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-2 px-4 pt-3">
       {offline && (
         <p role="status" className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-2 text-sm font-medium text-amber-900 dark:text-amber-200">
-          <CloudOff className="size-4 shrink-0" aria-hidden />
-          {t.offline}
+          {busy ? <Hourglass className="size-4 shrink-0" aria-hidden /> : <CloudOff className="size-4 shrink-0" aria-hidden />}
+          {busy ? t.busy : t.offline}
         </p>
       )}
       {waiting > 0 && (
