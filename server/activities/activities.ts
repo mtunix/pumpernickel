@@ -2,7 +2,6 @@
 import type { Express } from 'express'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
 import { activityKcal } from '../energy.ts'
 import { requestEm } from '../request-em.ts'
@@ -152,17 +151,10 @@ export async function insertActivity(em: EntityManager, activity: NewActivity) {
   return Number(await em.insert(Activity, activity))
 }
 
-// TEMP(orm-port 1e): sync variant for import-ont/import.ts, remove when it is ported
-export function insertActivitySync(db: DatabaseSync, activity: NewActivity) {
-  const { lastInsertRowid } = db
-    .prepare('INSERT INTO activities (date, code, minutes, kcal, note) VALUES (?, ?, ?, ?, ?)')
-    .run(activity.date, activity.code, activity.minutes, activity.kcal, activity.note)
-  return Number(lastInsertRowid)
-}
-
-// TEMP(orm-port 1e): sync variant for import-ont/import.ts, remove when it is ported
-export function deleteActivitySync(db: DatabaseSync, id: number) {
-  db.prepare('DELETE FROM activities WHERE id = ?').run(id)
+/** Deletes a manual activity; an id no activity has deletes nothing. */
+export async function deleteActivity(em: EntityManager, id: number) {
+  const key = rowId(id)
+  if (key !== undefined) await em.nativeDelete(Activity, { id: key })
 }
 
 export function registerActivityRoutes(app: Express) {
@@ -197,8 +189,7 @@ export function registerActivityRoutes(app: Express) {
 
   app.delete('/api/activities/:id', async (req, res) => {
     // An :id no row can have (abc, 1.5, beyond Postgres's integer) deletes nothing, as SQLite found nothing.
-    const id = rowId(req.params.id)
-    if (id !== undefined) await requestEm().nativeDelete(Activity, { id })
+    await deleteActivity(requestEm(), Number(req.params.id))
     res.status(204).end()
   })
 

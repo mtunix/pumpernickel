@@ -6,14 +6,12 @@
 // changed is read as it is now). How often and when a food was logged is worked out in TypeScript from its entries
 // (no counts as strings, no dates as Postgres types). Text is ordered by the database or by compareText, as SQL did.
 import type { Express, Response } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import { addDays, isDate } from '../dates.ts'
 import { barcodeKey } from '../foods/database.ts'
 import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../foods/item.ts'
 import type { YourFoods } from '../foods/routes.ts'
 import { requestEm } from '../request-em.ts'
-import { inTransaction } from '../transaction.ts'
 import { ComboItem } from './combos.ts'
 import { DiaryEntry } from './diary.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
@@ -407,44 +405,6 @@ export async function copyOfRef(em: EntityManager, item: FoodItem) {
   const portions = item.portions.filter((portion, i) => item.portions.findIndex((p) => p.name === portion.name) === i)
   const food = checkFood({ ...item, portions, favourite: false, archived: false })
   return createFood(em, food, { kind: 'copy', refId: item.id })
-}
-
-// TEMP(orm-port 1e): sync variants for import-ont/import.ts (createOntFood), remove when it is ported
-/** As setPortionsAndBarcodes, on node:sqlite. */
-function setPortionsAndBarcodesSync(db: DatabaseSync, id: number, food: Pick<FoodInput, 'portions' | 'barcodes'>, taken: TakenBarcodes) {
-  db.prepare('DELETE FROM food_portions WHERE food_id = ?').run(id)
-  const insertPortion = db.prepare('INSERT INTO food_portions (food_id, name, amount, position) VALUES (?, ?, ?, ?)')
-  food.portions.forEach((portion, i) => insertPortion.run(id, portion.name, portion.amount, i))
-  db.prepare('DELETE FROM food_barcodes WHERE food_id = ?').run(id)
-  let position = 0
-  for (const code of food.barcodes) {
-    const owner = db
-      .prepare('SELECT f.name FROM food_barcodes b JOIN foods f ON f.id = b.food_id WHERE b.barcode_key = ?')
-      .get(barcodeKey(code))
-    if (owner && taken === 'skip') continue
-    if (owner) throw new InputError(t().diary.barcodeTaken(code, String(owner.name)))
-    db.prepare('INSERT INTO food_barcodes (barcode, food_id, barcode_key, position) VALUES (?, ?, ?, ?)').run(code, id, barcodeKey(code), position++)
-  }
-}
-
-/**
- * As createFood, on node:sqlite, as part of the ONT import's transaction. food is not checked: the import builds it
- * from the export (see import-ont/import.ts), which can hold values checkFood refuses (a negative nutrient).
- */
-export function createFoodSync(db: DatabaseSync, food: FoodInput, options: NewFoodOptions = {}) {
-  const { kind = 'own', refId = null } = options
-  return inTransaction(db, () => {
-    const time = now()
-    const { lastInsertRowid } = db
-      .prepare(
-        `INSERT INTO foods (kind, ref_id, name, brand, unit, ${nutrientColumns.join(', ')}, favourite, archived, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ${nutrientColumns.map(() => '?').join(', ')}, ?, ?, ?, ?)`,
-      )
-      .run(kind, refId, food.name, food.brand, food.unit, ...nutrientKeys.map((key) => food.nutrients[key]), food.favourite ? 1 : 0, food.archived ? 1 : 0, time, time)
-    const id = Number(lastInsertRowid)
-    setPortionsAndBarcodesSync(db, id, food, options.takenBarcodes ?? (kind === 'copy' ? 'skip' : 'refuse'))
-    return id
-  })
 }
 
 export function sendInputError(res: Response, error: unknown) {

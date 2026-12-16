@@ -122,7 +122,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   registerComboRoutes(app, { refFood })
   registerAdaptiveRoutes(app)
   registerNutritionHistoryRoutes(app)
-  registerOntImportRoutes(app, db)
+  registerOntImportRoutes(app)
   registerWaistRoutes(app)
   registerSupplementRoutes(app)
   registerReminderRoutes(app, { fetch: foods.fetch })

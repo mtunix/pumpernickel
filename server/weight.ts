@@ -4,11 +4,7 @@
 // activity kcal, the weight chart) is answered here, so the window rule lives in one place.
 // With creatine logged (creatine.ts) it also knows the water that holds: the scale's 7-day average stays what the
 // targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that water.
-// The table is the ORM's (orm.ts): everything reads and writes it through it, except the ONT import, which still
-// writes weigh-ins through node:sqlite here (saveWeighInSync) until it moves too: the same table in SQLite; with
-// Postgres it writes SQLite's, not the weigh-ins in Postgres.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
-import type { DatabaseSync } from 'node:sqlite'
 import { waterLog, type WaterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import { slope } from './energy.ts'
@@ -32,12 +28,6 @@ export async function putWeighIn(em: EntityManager, date: string, kg: number) {
 
 export async function deleteWeighIn(em: EntityManager, date: string) {
   await em.nativeDelete(Weight, { date })
-}
-
-// TEMP(orm-port 1e): sync variant for import-ont/import.ts, remove when it is ported
-/** As putWeighIn, synchronously for the ONT import. */
-export function saveWeighInSync(db: DatabaseSync, date: string, kg: number) {
-  db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg').run(date, kg)
 }
 
 export type WeightInfo = {

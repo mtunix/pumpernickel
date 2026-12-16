@@ -4,15 +4,13 @@
 // rows. A date in a request that is no date (YYYY-MM-DD) finds no entries and no mark without asking the database:
 // SQLite found none for it either (every stored date is one), and Postgres would refuse it for its date column.
 import type { Express } from 'express'
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { csvField } from '../csv.ts'
 import { addDays, isDate, localDate } from '../dates.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
 import type { Orm } from '../orm.ts'
 import { requestEm } from '../request-em.ts'
-import { inTransaction } from '../transaction.ts'
-import { copyOfRef, Food, FoodPortion, foodById, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
+import { copyOfRef, Food, FoodPortion, foodById, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from './rules.ts'
 import { t } from '../i18n/index.ts'
@@ -273,49 +271,6 @@ export async function startCompletingPastDays(orm: Orm) {
   timer.unref() // never keeps the process alive on its own
   return () => clearInterval(timer)
 }
-
-// TEMP(orm-port 1e): sync variants for import-ont/import.ts, remove when it is ported
-/** As insertEntry, on node:sqlite (inside the import's transaction). */
-export function insertEntrySync(db: DatabaseSync, entry: NewEntry) {
-  const next = Number(db.prepare('SELECT coalesce(max(sort), 0) + 1 AS next FROM diary_entries WHERE date = ? AND meal = ?').get(entry.date, entry.meal)!.next)
-  const { lastInsertRowid } = db
-    .prepare(
-      `INSERT INTO diary_entries (date, meal, food_id, name, brand, amount, unit, portion_name, portion_count,
-                                  ${nutrientColumns.join(', ')}, created_at, sort, combo_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${nutrientColumns.map(() => '?').join(', ')}, ?, ?, ?)`,
-    )
-    .run(
-      entry.date,
-      entry.meal,
-      entry.foodId,
-      entry.name,
-      entry.brand,
-      entry.amount,
-      entry.unit,
-      entry.portionName,
-      entry.portionCount,
-      ...nutrientKeys.map((key): SQLInputValue => entry.nutrients[key]),
-      now(),
-      next,
-      entry.comboId ?? null,
-    )
-  return Number(lastInsertRowid)
-}
-
-/** As deleteEntry, on node:sqlite. */
-export function deleteEntrySync(db: DatabaseSync, id: number) {
-  db.prepare('DELETE FROM diary_entries WHERE id = ?').run(id)
-}
-
-/** As setDayComplete, on node:sqlite. */
-export function setDayCompleteSync(db: DatabaseSync, date: string, complete: boolean, today = localDate()) {
-  if (!complete && date >= today) return void db.prepare('DELETE FROM day_status WHERE date = ?').run(date)
-  db.prepare('INSERT INTO day_status (date, complete) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET complete = excluded.complete').run(
-    date,
-    complete ? 1 : 0,
-  )
-}
-// (end of TEMP(orm-port 1e))
 
 export type DiaryOptions = {
   refFood: (id: string) => Promise<FoodItem | null> // a reference food from foods.db (or live OFF)

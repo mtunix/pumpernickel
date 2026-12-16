@@ -1,16 +1,21 @@
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import type { EntityManager } from '@mikro-orm/core'
+import { SqlitePlatform } from '@mikro-orm/sql'
 import request from 'supertest'
-import { createApp } from '../app.ts'
-import { completePastDays } from '../diary/diary.ts'
-import { nutrientColumns } from '../diary/foods.ts'
+import { Activity } from '../activities/activities.ts'
+import type { createApp } from '../app.ts'
+import { completePastDays, DayStatus, DiaryEntry } from '../diary/diary.ts'
+import { Food, FoodBarcode, FoodPortion } from '../diary/foods.ts'
+import { nutrientKeys } from '../foods/item.ts'
+import { plainRows } from '../orm-types.ts'
+import { Weight } from '../weight.ts'
 import { fixtureFiles, ontFixtureZip, zipFiles } from './fixture-zip.ts'
-import { matchActivity } from './import.ts'
+import { ImportedItem, matchActivity } from './import.ts'
 import { ontDay, parseCsv } from './ont.ts'
 import { testApp } from '../test-databases.ts'
 
 async function setup() {
-  const { app, db, orm } = await testApp()
-  return { db, app, orm }
+  const { app, orm } = await testApp()
+  return { app, orm, em: () => orm.em.fork() } // what the tests look at, on a fork of its own each time
 }
 
 const upload = (app: ReturnType<typeof createApp>, query: string, zip = ontFixtureZip()) =>
@@ -42,7 +47,7 @@ test('maps ONT activities to the 2024 Compendium', () => {
 })
 
 test('a dry run counts what would be imported and writes nothing', async () => {
-  const { db, app } = await setup()
+  const { em, app } = await setup()
   const { body } = await upload(app, '?dryRun=1').expect(200)
   expect(body).toMatchObject({
     format: 'json',
@@ -54,11 +59,11 @@ test('a dry run counts what would be imported and writes nothing', async () => {
     activities: { total: 3, new: 3, approximate: [{ name: 'rowing machine', code: '02070' }, { name: 'custom', code: '02060' }] },
     profile: { lastWeight: { date: '2026-10-07', kg: 82.6 }, lastCalorieGoal: { kcal: 2310, proteinG: 150 }, goalSettings: { kcalAdjustment: -300 } },
   })
-  expect(db.prepare('SELECT count(*) AS n FROM diary_entries').get()!.n).toBe(0)
+  expect(await em().count(DiaryEntry)).toBe(0)
 })
 
 test('imports diary items as snapshots, custom foods and recipes as your foods', async () => {
-  const { db, app, orm } = await setup()
+  const { em, app, orm } = await setup()
   const { body } = await upload(app, '').expect(200)
   expect(body).toMatchObject({ entries: 9, foods: 2, weights: 3, activities: 3, completeDays: 0 })
 
@@ -97,7 +102,7 @@ test('imports diary items as snapshots, custom foods and recipes as your foods',
     ['Bananas, raw', 118],
     ['Skyr Natur', 150], // blank id: imported with a key derived from its fields
   ])
-  expect(db.prepare("SELECT count(*) AS n FROM day_status WHERE complete = 1").get()!.n).toBe(0)
+  expect(await em().count(DayStatus, { complete: 1 })).toBe(0)
   expect(await completePastDays(orm.em.fork(), '2026-12-01')).toEqual([]) // imported days aren't completed for being over
 })
 
@@ -118,34 +123,33 @@ test('imports weights (last per day) and activities with ONT kcal', async () => 
 })
 
 test('importing the same file twice adds nothing', async () => {
-  const { db, app } = await setup()
+  const { em, app } = await setup()
   await upload(app, '?markComplete=1').expect(200)
-  const count = () => db.prepare('SELECT (SELECT count(*) FROM diary_entries) + (SELECT count(*) FROM foods) + (SELECT count(*) FROM activities) AS n').get()!.n
-  const before = count()
+  const count = async () => (await em().count(DiaryEntry)) + (await em().count(Food)) + (await em().count(Activity))
+  const before = await count()
   const dry = (await upload(app, '?dryRun=1').expect(200)).body
   expect(dry).toMatchObject({ diary: { new: 0, alreadyImported: 9, newFoods: 0, conflictDates: [] }, weights: { new: 0, same: 3 }, activities: { new: 0 } })
   const { body } = await upload(app, '?markComplete=1').expect(200)
   expect(body).toMatchObject({ entries: 0, foods: 0, weights: 0, activities: 0 })
-  expect(count()).toBe(before)
-  expect(db.prepare('SELECT count(*) AS n FROM day_status WHERE complete = 1').get()!.n).toBe(3)
+  expect(await count()).toBe(before)
+  expect(await em().count(DayStatus, { complete: 1 })).toBe(3)
 })
 
 test('importing again does not bring back what you deleted since', async () => {
-  const { db, app } = await setup()
+  const { em, app } = await setup()
   await upload(app, '').expect(200)
-  const entries = () => db.prepare('SELECT id, name FROM diary_entries ORDER BY id').all() as { id: number; name: string }[]
-  const deleted = entries().find((entry) => entry.name === 'Kernige Haferflocken')!
+  const entries = () => plainRows(em(), DiaryEntry, {}, { fields: ['id', 'name', 'foodId'], orderBy: { id: 'asc' } })
+  const deleted = (await entries()).find((entry) => entry.name === 'Kernige Haferflocken')!
   await request(app).delete(`/api/diary/${deleted.id}`).expect(204)
   // Chili sin Carne: its entry, then the food itself
-  const chili = entries().find((entry) => entry.name === 'Chili sin Carne')!
-  const chiliFood = Number(db.prepare('SELECT food_id FROM diary_entries WHERE id = ?').get(chili.id)!.food_id)
+  const chili = (await entries()).find((entry) => entry.name === 'Chili sin Carne')!
   await request(app).delete(`/api/diary/${chili.id}`).expect(204)
-  await request(app).delete(`/api/your-foods/${chiliFood}`).expect(204)
-  const activity = db.prepare('SELECT id FROM activities ORDER BY id LIMIT 1').get()!
+  await request(app).delete(`/api/your-foods/${chili.foodId}`).expect(204)
+  const [activity] = await plainRows(em(), Activity, {}, { fields: ['id'], orderBy: { id: 'asc' }, limit: 1 })
   await request(app).delete(`/api/activities/${activity.id}`).expect(204)
   await request(app).delete('/api/weights/2026-10-05').expect(204)
   await request(app).put('/api/weights/2026-10-06').send({ kg: 81 }).expect(200) // corrected by hand
-  const left = entries().length
+  const left = (await entries()).length
 
   const dry = (await upload(app, '?dryRun=1').expect(200)).body
   expect(dry).toMatchObject({
@@ -159,10 +163,10 @@ test('importing again does not bring back what you deleted since', async () => {
     { date: '2026-10-06', kg: 81 },
     { date: '2026-10-07', kg: 82.6 },
   ])
-  expect(entries()).toHaveLength(left)
-  expect(entries().map((entry) => entry.name)).not.toContain('Kernige Haferflocken')
-  expect(db.prepare('SELECT count(*) AS n FROM activities').get()!.n).toBe(2)
-  expect(db.prepare("SELECT count(*) AS n FROM foods WHERE name = 'Chili sin Carne'").get()!.n).toBe(0)
+  expect(await entries()).toHaveLength(left)
+  expect((await entries()).map((entry) => entry.name)).not.toContain('Kernige Haferflocken')
+  expect(await em().count(Activity)).toBe(2)
+  expect(await em().count(Food, { name: 'Chili sin Carne' })).toBe(0)
 })
 
 test('a recipe never logged in ONT becomes one of your foods too', async () => {
@@ -214,38 +218,64 @@ test('an imported food and diary entry look like ones made in the app', async ()
   const intakes = files['user_intake.json'].replaceAll('5e0f2b1a-77c4-4d0e-b8a1-9c2d3e4f5a61', '04012345678901')
   const imported = await setup()
   await upload(imported.app, '', zipFiles({ ...files, 'user_intake.json': intakes })).expect(200)
-  const row = (db: DatabaseSync, sql: string, ...params: SQLInputValue[]) => db.prepare(sql).get(...params)!
-  const without = (record: Record<string, unknown>, ...keys: string[]) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)))
-  const foodRows = (db: DatabaseSync, id: number) => ({
-    food: without(row(db, 'SELECT * FROM foods WHERE id = ?', id), 'id', 'created_at', 'updated_at'),
-    portions: db.prepare('SELECT name, amount, position FROM food_portions WHERE food_id = ?').all(id),
-    barcodes: db.prepare('SELECT barcode FROM food_barcodes WHERE food_id = ?').all(id),
+  const without = (record: object, ...keys: string[]) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)))
+  const foodRows = async (em: EntityManager, id: number) => ({
+    food: without((await plainRows(em, Food, { id }))[0], 'id', 'createdAt', 'updatedAt'),
+    portions: await plainRows(em, FoodPortion, { foodId: id }, { fields: ['name', 'amount', 'position'], orderBy: { position: 'asc' } }),
+    barcodes: await plainRows(em, FoodBarcode, { foodId: id }, { fields: ['barcode'], orderBy: { position: 'asc' } }),
   })
-  const entryRow = (db: DatabaseSync, name: string, date: string) =>
-    without(row(db, 'SELECT * FROM diary_entries WHERE name = ? AND date = ?', name, date), 'id', 'created_at', 'sort', 'food_id')
+  const entryRow = async (em: EntityManager, name: string, date: string) =>
+    without((await plainRows(em, DiaryEntry, { name, date }))[0], 'id', 'createdAt', 'sort', 'foodId')
 
   // The same food typed into the food form, logged the same way, and the same quick add, in a new database.
-  const soupId = Number(row(imported.db, "SELECT id FROM foods WHERE name LIKE 'Linsensuppe%'").id)
+  const [{ id: soupId }] = await plainRows(imported.em(), Food, { name: 'Linsensuppe (selbst gekocht)' }, { fields: ['id'] })
   const soup = (await request(imported.app).get(`/api/your-foods/${soupId}`)).body
   expect(soup.barcodes).toEqual(['04012345678901'])
   const made = await setup()
   const { name, brand, unit, nutrients, portions, barcodes } = soup
   const food = (await request(made.app).post('/api/your-foods').send({ name, brand, unit, nutrients, portions, barcodes }).expect(201)).body
-  expect(foodRows(made.db, food.foodId)).toEqual(foodRows(imported.db, soupId))
+  expect(await foodRows(made.em(), food.foodId)).toEqual(await foodRows(imported.em(), soupId))
 
   await request(made.app).post('/api/days/2026-10-05/diary').send({ meal: 'lunch', foodId: food.foodId, portionName: 'Serving', portionCount: 1 }).expect(201)
   const quick = { name: 'Kantine Mittag', nutrients: { kcal: 750, protein: 35, carbs: 80, fat: 28 } }
   await request(made.app).post('/api/days/2026-10-06/diary').send({ meal: 'lunch', quick }).expect(201)
   for (const [entryName, date] of [['Linsensuppe (selbst gekocht)', '2026-10-05'], ['Kantine Mittag', '2026-10-06']]) {
-    const mine = entryRow(made.db, entryName, date)
-    const theirs = entryRow(imported.db, entryName, date)
+    const mine = await entryRow(made.em(), entryName, date)
+    const theirs = await entryRow(imported.em(), entryName, date)
     // Nutrients: ONT's snapshot (per 100 × amount ÷ 100) and ours (per 100 × amount/100) may differ in the last bit.
-    for (const column of nutrientColumns) {
-      if (theirs[column] === null) expect(mine[column]).toBeNull()
-      else expect(mine[column]).toBeCloseTo(theirs[column] as number, 9)
+    for (const key of nutrientKeys) {
+      if (theirs[key] === null) expect(mine[key]).toBeNull()
+      else expect(mine[key]).toBeCloseTo(theirs[key] as number, 9)
     }
-    expect(without(mine, ...nutrientColumns)).toEqual(without(theirs, ...nutrientColumns))
+    expect(without(mine, ...nutrientKeys)).toEqual(without(theirs, ...nutrientKeys))
   }
+})
+
+test('an import that fails part way writes nothing at all', async () => {
+  const { em, app, orm } = await setup()
+  // Activities are written after the entries, foods and weigh-ins: a trigger refuses them.
+  const sqlite = orm.em.getPlatform() instanceof SqlitePlatform
+  const refuse = sqlite
+    ? ["CREATE TRIGGER refuse BEFORE INSERT ON activities BEGIN SELECT RAISE(ABORT, 'no room'); END"]
+    : [
+        "CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'no room'; END $$",
+        'CREATE TRIGGER refuse BEFORE INSERT ON activities FOR EACH ROW EXECUTE FUNCTION refuse()',
+      ]
+  for (const sql of refuse) await em().getConnection().execute(sql)
+  const { status } = await upload(app, '?markComplete=1')
+  expect(status).toBeGreaterThanOrEqual(400)
+  const counts = [
+    await em().count(DiaryEntry),
+    await em().count(Food),
+    await em().count(FoodPortion),
+    await em().count(Weight),
+    await em().count(Activity),
+    await em().count(DayStatus),
+    await em().count(ImportedItem),
+  ]
+  expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0])
+  await em().getConnection().execute(sqlite ? 'DROP TRIGGER refuse' : 'DROP TRIGGER refuse ON activities')
+  expect((await upload(app, '?markComplete=1').expect(200)).body).toMatchObject({ entries: 9, foods: 2, weights: 3, activities: 3, completeDays: 3 })
 })
 
 test('imports the CSV variant', async () => {
