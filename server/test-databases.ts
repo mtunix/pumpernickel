@@ -262,3 +262,10 @@ export function legacyDatabase(path: string) {
   upgradeLegacySchema(db)
   return db
 }
+
+/**
+ * A long test's timeout: ms, or ten times that when the tests run against a Postgres server (TEST_DATABASE_URL
+ * postgres://…), where every query is a round trip over the network (a server on another machine takes minutes for the
+ * tests that send hundreds of requests).
+ */
+export const longTest = (ms: number) => (/^postgres(ql)?:\/\//.test(process.env.TEST_DATABASE_URL ?? '') ? ms * 10 : ms)

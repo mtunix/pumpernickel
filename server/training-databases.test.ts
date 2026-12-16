@@ -2,7 +2,7 @@
 // SQLite in memory, ids after inserts, the order of entries without a position, and which of equal sets is a record.
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { firstUserEm, type TestDatabase, testDatabases } from './test-databases.ts'
+import { firstUserEm, longTest, type TestDatabase, testDatabases } from './test-databases.ts'
 import { PlanEntry } from './training/plan.ts'
 
 beforeEach(() => {
@@ -140,7 +140,7 @@ describe.each(testDatabases.slice(1))('on $name', (database) => {
   test('the training routes answer byte for byte as on SQLite in memory', async () => {
     const reference = await trainingAnswers(testDatabases[0])
     expect(await trainingAnswers(database)).toEqual(reference)
-  }, 30_000)
+  }, longTest(30_000))
 })
 
 describe.each(testDatabases)('on $name', (database) => {

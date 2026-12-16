@@ -8,7 +8,7 @@ import { createApp } from './app.ts'
 import { Food } from './diary/foods.ts'
 import { MealName } from './diary/meals.ts'
 import { plainRows } from './orm-types.ts'
-import { firstUserEm, testDatabases, type TestDatabase } from './test-databases.ts'
+import { firstUserEm, longTest, type TestDatabase, testDatabases } from './test-databases.ts'
 
 /** Quotes, backslashes, placeholders, dollar quoting, an E string, a tautology, a comment, odd unicode, identifiers. */
 const hostile = [
@@ -135,5 +135,5 @@ describe.each(testDatabases)('on $name', (database) => {
     expect(await everything(await firstUserEm(orm), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])).toEqual(before)
     // The one quick add of the seed is still there, as it was.
     expect((await request(app).get('/api/days/2026-11-02/diary')).body.meals[1].entries.map((entry: { name: string }) => entry.name)).toEqual(['Soup'])
-  }, 30_000) // 27 strings × 8 requests: over 5 seconds on PGlite while the whole suite runs
+  }, longTest(30_000)) // 27 strings × 8 requests: over 5 seconds on PGlite while the whole suite runs
 })

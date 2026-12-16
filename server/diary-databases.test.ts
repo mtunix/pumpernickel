@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { importFoods } from './foods/import.ts'
-import { testDatabases, type TestDatabase } from './test-databases.ts'
+import { longTest, type TestDatabase, testDatabases } from './test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'foods', 'fixtures')
 let dir: string
@@ -342,5 +342,5 @@ describe.each(testDatabases.slice(1))('on $name', (database) => {
     const reference = await diaryAnswers(testDatabases[0])
     expect(reference.length).toBeGreaterThan(450)
     expect(await diaryAnswers(database)).toEqual(reference)
-  }, 120_000)
+  }, longTest(120_000))
 })
