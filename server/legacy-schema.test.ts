@@ -17,14 +17,38 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-/** Every row of every table, as node:sqlite reads them (food_barcodes without the new barcode_key). */
+/** Every row of every table with its rowid, as node:sqlite reads them (food_barcodes without the new barcode_key). */
 function rowsOf(db: DatabaseSync) {
   return Object.fromEntries(
     [...tablesIn(db)]
       .filter((table) => table !== 'mikro_orm_migrations')
       .sort()
-      .map((table) => [table, db.prepare(`SELECT ${table === 'food_barcodes' ? 'barcode, food_id' : '*'} FROM ${table} ORDER BY rowid`).all()]),
+      .map((table) => {
+        const columns = table === 'food_barcodes' ? 'barcode, food_id' : '*'
+        return [table, db.prepare(`SELECT rowid AS row_id_, ${columns} FROM ${table} ORDER BY rowid`).all()]
+      }),
   )
+}
+
+/**
+ * The tables and indexes as SQLite keeps them, their SQL without the spaces and the quotes around names: a table made
+ * again and renamed (the rebuild) is kept as CREATE TABLE "name" where the migration wrote `name`.
+ */
+function schemaOf(db: DatabaseSync) {
+  return db
+    .prepare("SELECT type, name, tbl_name, sql FROM sqlite_master WHERE type IN ('table', 'index') ORDER BY type, name")
+    .all()
+    .map((row) => ({ ...row, sql: row.sql === null ? null : String(row.sql).replace(/[`"]/g, '').replace(/\s+/g, ' ') }))
+}
+
+/** The schema of a file made by the migrations, to compare adopted ones with. */
+async function freshSchema() {
+  const fresh = await openDatabase(join(dir, 'fresh.db'))
+  try {
+    return schemaOf(fresh)
+  } finally {
+    fresh.close()
+  }
 }
 
 const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
@@ -49,7 +73,8 @@ const everyTable = `
     adaptive_base_kcal, goal_weight_kg, adaptive_activity_kcal)
     VALUES ('2026-01-01', 'female', '1990-01-01', 170, 1.4, 'cut', 'rate', 0.5, 0, 'perKg', 2, 0.8, 30, 40, 30, 0.5, 30, 6, 10, 10,
     'adaptive', 2100.5, 60, 150);
-  INSERT INTO weights VALUES ('2026-01-05', 70.3);
+  INSERT INTO weights VALUES ('2026-01-04', 70.6), ('2026-01-03', 70.9), ('2026-01-05', 70.3);
+  DELETE FROM weights WHERE date = '2026-01-03'; -- rowids 1 and 3, the one imported is 3
   INSERT INTO waist VALUES ('2026-01-05', 80.5, 34);
   INSERT INTO activities (date, code, minutes, kcal, note) VALUES ('2026-01-05', '15537', 90, 420.5, 'gym');
   INSERT INTO training_minutes VALUES ('2026-01-05', '02054', 6);
@@ -69,7 +94,7 @@ const everyTable = `
     VALUES ('2026-01-05', 'breakfast', 1, 'Oats', 'Brand', 80, 'g', 'Cup', 1, 297.6, 10.8, 47, 0.6, 5.6, 1, 8, 0, '2026-01-05T08:00:00.000Z', 1, 1);
   INSERT INTO day_status VALUES ('2026-01-05', 1);
   INSERT INTO recipe_ingredients (recipe_id, food_id, amount, portion_name, portion_count, position) VALUES (2, 1, 100, NULL, NULL, 0);
-  INSERT INTO imported_items VALUES ('ont', 'weight', '2026-01-05', 1, '2026-01-06T08:00:00.000Z');
+  INSERT INTO imported_items VALUES ('ont', 'weight', '2026-01-05', 3, '2026-01-06T08:00:00.000Z');
   INSERT INTO idempotency_keys VALUES ('key-1', 'PUT', '/api/weights/2026-01-05', 200, '{"date":"2026-01-05"}', '2026-01-05T08:00:00.000Z');
   INSERT INTO reminder_settings (id, enabled, server_url, topic, weigh_in_by, logged_by) VALUES (1, 1, NULL, 'training', '09:00', NULL);
   INSERT INTO reminders_sent VALUES ('2026-01-05', 'weighIn', '2026-01-05T09:00:00.000Z');
@@ -79,7 +104,7 @@ const everyTable = `
   INSERT INTO app_settings VALUES ('setup_checked', 'true'), ('units', '"metric"');
 `
 
-test('a file from v0.1.0 with a row in every table: adopted once, every row kept, the barcodes keyed', async () => {
+test('a file from v0.1.0 with rows in every table: adopted once, made as the migrations make it, every row and rowid kept, the barcodes keyed', async () => {
   const path = join(dir, 'training.db')
   const old = legacyDatabase(path)
   old.exec(everyTable)
@@ -90,9 +115,14 @@ test('a file from v0.1.0 with a row in every table: adopted once, every row kept
 
   const log: string[] = []
   const db = await openDatabase(path, (message) => log.push(message))
-  expect(log).toEqual([`${path}: adopted the tables made before the migrations (the baseline counts as run)`])
+  expect(log).toEqual([`${path}: adopted the tables made before the migrations: made again as the baseline makes them, rows kept`])
   expect(rowsOf(db)).toEqual(before)
+  expect(db.prepare("SELECT w.date FROM imported_items i JOIN weights w ON w.rowid = i.row_id WHERE i.kind = 'weight'").get()).toEqual({ date: '2026-01-05' })
   expect(migrationsOf(db)).toEqual([expect.stringMatching(/^Migration\d+_baseline$/)])
+  expect(schemaOf(db)).toEqual(await freshSchema())
+  expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
+  expect(db.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
+  expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
   expect(db.prepare('SELECT barcode, barcode_key FROM food_barcodes ORDER BY barcode').all()).toEqual([
     { barcode: '04000417025005', barcode_key: '4000417025005' },
     { barcode: '20283360', barcode_key: '20283360' },
@@ -119,7 +149,7 @@ test('a file from v0.1.0 with a row in every table: adopted once, every row kept
   again.close()
 })
 
-test('a file made by an older version (tables of an older shape, built by hand): adopted, what they lack is said', async () => {
+test('a file made by an older version (tables of an older shape, built by hand): adopted, what they lacked added and said', async () => {
   const path = join(dir, 'training.db')
   const old = new DatabaseSync(path)
   // As the first versions made them: no CHECKs, set_logs without its foreign key, plan_entries without plan or position.
@@ -136,9 +166,9 @@ test('a file made by an older version (tables of an older shape, built by hand):
 
   const log: string[] = []
   const db = await openDatabase(path, (message) => log.push(message))
-  expect(log[0]).toBe(`${path}: adopted the tables made before the migrations (the baseline counts as run)`)
+  expect(log[0]).toBe(`${path}: adopted the tables made before the migrations: made again as the baseline makes them, rows kept`)
   expect(log[1]).toBe(
-    `${path}: kept as they were (older tables lack what was added later): ` +
+    `${path}: added what tables of an older version lacked: ` +
       "exercises checks: easier <> '' | measure IN ('reps', 'seconds') | minutes_per_set >= 0 | track IN ('sets', 'amount', 'weighted'), " +
       "expected easier <> '' | measure IN ('reps', 'seconds') | minutes_per_set >= 0 | name <> '' | track IN ('sets', 'amount', 'weighted'); " +
       'plan_entries checks: none, expected weekday BETWEEN 1 AND 7; ' +
@@ -156,7 +186,35 @@ test('a file made by an older version (tables of an older shape, built by hand):
     { id: 1, plan_id: 1, position: 1 },
     { id: 2, plan_id: 1, position: 2 },
   ])
+  expect(schemaOf(db)).toEqual(await freshSchema())
+  // What was added holds from now on: the CHECK, and the foreign key (with its cascade).
+  expect(() => db.exec("UPDATE exercises SET name = '' WHERE id = 1")).toThrow('CHECK constraint failed: exercises_name_check')
+  db.exec('DELETE FROM exercises WHERE id = 2')
+  expect(db.prepare('SELECT count(*) AS n FROM set_logs').get()).toEqual({ n: 0 })
   db.close()
+})
+
+test('a file whose rows break what an older version lacked: refused, naming table, constraint and rows, and left as it was', async () => {
+  const path = join(dir, 'training.db')
+  const old = new DatabaseSync(path)
+  old.exec(`
+    CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+    CREATE TABLE set_logs (date TEXT NOT NULL, exercise_id INTEGER NOT NULL, sets_done INTEGER NOT NULL, PRIMARY KEY (date, exercise_id));
+    CREATE TABLE weights (date TEXT PRIMARY KEY, kg REAL NOT NULL);
+    INSERT INTO exercises (name) VALUES ('Dips'), ('');
+    INSERT INTO set_logs VALUES ('2026-01-05', 7, 3), ('2026-01-06', 7, 2), ('2026-01-06', 1, 2);
+    INSERT INTO weights VALUES (NULL, 70), ('2026-01-05', 10);
+  `)
+  old.close()
+  const bytes = readFileSync(path)
+
+  await expect(openDatabase(path)).rejects.toThrow(
+    "Rows of the database break what the app's tables require, so it was left as it was: " +
+      "exercises: 1 row breaks exercises_name_check (name <> ''); " +
+      'set_logs: 2 rows break the foreign key (exercise_id) → exercises (id); ' +
+      'weights: 1 row breaks date NOT NULL; weights: 1 row breaks weights_kg_check (kg BETWEEN 20 AND 400)',
+  )
+  expect(readFileSync(path).equals(bytes)).toBe(true)
 })
 
 test('a fresh file: the baseline makes the tables, nothing is adopted', async () => {

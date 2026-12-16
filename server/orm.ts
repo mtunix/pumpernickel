@@ -229,9 +229,9 @@ export async function migrate(orm: Orm, db?: DatabaseSync) {
     // Asked only when the table is there: asking makes it, and a file that is refused must stay as it was.
     const migrated = tables.delete('mikro_orm_migrations') && (await migrator.getExecuted()).length > 0
     if (!migrated && tables.size > 0) {
-      const kept = await adoptLegacyFile(orm, db)
-      done.push('adopted the tables made before the migrations (the baseline counts as run)')
-      if (kept.length) done.push(`kept as they were (older tables lack what was added later): ${kept.join('; ')}`)
+      const added = await adoptLegacyFile(orm, db)
+      done.push('adopted the tables made before the migrations: made again as the baseline makes them, rows kept')
+      if (added.length) done.push(`added what tables of an older version lacked: ${added.join('; ')}`)
     }
   }
   for (const migration of await migrator.up()) done.push(`applied migration ${migration.name}`)

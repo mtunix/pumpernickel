@@ -2,11 +2,13 @@
 // db.ts on every start (CREATE TABLE IF NOT EXISTS, then the columns added since, then one-time fix-ups). A file
 // like that has tables but no migrations table. Adopting it (adoptLegacyFile, run once by orm.ts's migrate) brings it
 // to the last shape that code knew, with exactly that code (frozen here, never to change again), gives the
-// barcodes their barcode_key, checks every table against the entities (differences) and then marks the baseline
-// migration as run, all in one transaction. After that it is migrated like any other database. Nothing else uses
-// this module (and tests, to make such files).
+// barcodes their barcode_key, checks every table against the entities (differences), makes every table again exactly
+// as the baseline migration makes it, with the file's rows (rebuildTables), and marks the baseline as run, all in one
+// transaction. After that the file is the same as one made by the migrations, and migrated like any other database.
+// Nothing else uses this module (and tests, to make such files).
 import type { DatabaseSync } from 'node:sqlite'
-import type { Migrator } from '@mikro-orm/migrations'
+import { pathToFileURL } from 'node:url'
+import type { Migration, Migrator } from '@mikro-orm/migrations'
 import type { DatabaseTable } from '@mikro-orm/sql'
 import type { Orm } from './orm.ts'
 import { checksIn } from './orm-sqlite.ts'
@@ -502,8 +504,9 @@ export function tablesIn(db: DatabaseSync) {
 
 /**
  * Adopts the SQLite file of db (see the top of this file); orm is the ORM on the same connection. All or nothing: a
- * file that doesn't match the entities afterwards is refused with what differs, and left as it was. Returns what was
- * kept as the file had it (differences' notes), to be logged.
+ * file whose tables don't match the entities, or whose rows break what the rebuilt tables require, is refused with
+ * what is wrong, and left as it was. Returns what the rebuild added to the file's tables (differences' notes), to be
+ * logged.
  */
 export async function adoptLegacyFile(orm: Orm, db: DatabaseSync) {
   const target = orm.schema.getTargetSchema()
@@ -511,25 +514,124 @@ export async function adoptLegacyFile(orm: Orm, db: DatabaseSync) {
   if (!target.getTables().some((table) => tables.has(table.name)))
     throw new Error(`${db.location() ?? 'This database'} has tables, but none of Pumpernickel's: is it the right file? Nothing was changed.`)
   const migrator = orm.migrator as Migrator
-  db.exec('BEGIN')
+  // Off for the rebuild (tables are dropped while others still point to them), and only outside a transaction does
+  // the pragma do anything. Checked at the end instead (foreign_key_check), and on again afterwards whatever happens.
+  db.exec('PRAGMA foreign_keys = OFF')
   try {
+    db.exec('BEGIN')
     upgradeLegacySchema(db)
     const barcodeKeyIndex = target.getTable('food_barcodes')!.getIndexes().find((index) => index.columnNames.join() === 'barcode_key')!
     keyBarcodes(db, barcodeKeyIndex.keyName)
     const found = target.getTables().map((table) => differences(db, table))
-    const problems = found.flatMap((table) => table.problems)
+    const problems = [...found.flatMap((table) => table.problems), ...triggersAndViews(db, target.getTables().map((table) => table.name))]
     if (problems.length)
       throw new Error(`The database's tables don't match Pumpernickel's, so it was left as it was: ${problems.join('; ')}`)
     // The migrations table and the baseline in it, on this connection and so in this transaction.
     const [baseline] = await migrator.getPending()
-    if (!baseline?.name.endsWith('_baseline')) throw new Error(`The first migration must be the baseline, not ${baseline?.name}.`)
+    if (!baseline?.name.endsWith('_baseline') || !baseline.path)
+      throw new Error(`The first migration must be the baseline, not ${baseline?.name}.`)
+    await rebuildTables(db, await baselineSql(orm, baseline as { name: string; path: string }))
     await migrator.getStorage().logMigration({ name: baseline.name })
     db.exec('COMMIT')
     return found.flatMap((table) => table.notes)
   } catch (error) {
     if (db.isTransaction) db.exec('ROLLBACK')
     throw error
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON')
   }
+}
+
+/** The statements of the baseline migration (create table, create index), as it runs them on a new file. */
+async function baselineSql(orm: Orm, baseline: { name: string; path: string }) {
+  const module = await import(pathToFileURL(baseline.path).href)
+  const migration: Migration = new module[baseline.name](orm.em.getDriver(), orm.config)
+  await migration.up()
+  return migration.getQueries().map(String)
+}
+
+/** A trigger or a view on the app's tables: never made by the app, and the rebuild would lose it. */
+function triggersAndViews(db: DatabaseSync, tables: string[]) {
+  const rows = db
+    .prepare(`SELECT type, name, tbl_name FROM sqlite_master WHERE type IN ('trigger', 'view')`)
+    .all() as { type: string; name: string; tbl_name: string }[]
+  return rows.filter((row) => row.type === 'view' || tables.includes(row.tbl_name)).map((row) => `${row.tbl_name}: a ${row.type} (${row.name}) the app never made`)
+}
+
+const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`
+
+/**
+ * Every table of the baseline made again exactly as the baseline makes it, with the file's rows: SQLite's way of
+ * changing a table (sqlite.org/lang_altertable.html, "other kinds of table schema changes"): a new table, the rows
+ * copied column by column, the old one dropped, the new one renamed, its indexes made. The rowids stay as they were
+ * (imported_items.row_id holds a weigh-in's). The file's tables were checked against the entities before
+ * (differences), so they have all the columns. What the new tables add (NOT NULL keys, CHECKs, foreign keys an older
+ * version didn't make) is checked on the rows first: a file with rows that break it is refused, naming the table, the
+ * constraint and how many rows.
+ */
+async function rebuildTables(db: DatabaseSync, statements: string[]) {
+  const creates = new Map<string, string>()
+  const indexes = new Map<string, string[]>()
+  for (const statement of statements) {
+    const table = /^create table `([^`]+)` /.exec(statement)?.[1]
+    if (table) creates.set(table, statement)
+    else {
+      const indexed = /^create (?:unique )?index `[^`]+` on `([^`]+)`/.exec(statement)?.[1]
+      if (!indexed) throw new Error(`The baseline has a statement adoption doesn't know: ${statement.slice(0, 80)}`)
+      indexes.set(indexed, [...(indexes.get(indexed) ?? []), statement])
+    }
+  }
+
+  // First all new tables, and what their rows would break.
+  const newName = (table: string) => `${table}__adopted`
+  const broken: string[] = []
+  for (const [table, create] of creates) {
+    db.exec(create.replace(`create table \`${table}\` `, `create table \`${newName(table)}\` `))
+    broken.push(...brokenRows(db, table, newName(table)))
+  }
+  if (broken.length) throw new Error(`Rows of the database break what the app's tables require, so it was left as it was: ${broken.join('; ')}`)
+
+  // Then the rows, and the new tables in place of the old.
+  for (const [table] of creates) {
+    const columns = db.prepare('SELECT name, type, pk FROM pragma_table_info(?)').all(newName(table)) as { name: string; type: string; pk: number }[]
+    const keys = columns.filter((column) => column.pk > 0)
+    // A single INTEGER PRIMARY KEY is the rowid itself; any other table keeps its rowids by copying them.
+    const isRowid = keys.length === 1 && keys[0].type.toLowerCase() === 'integer'
+    const names = [...(isRowid ? [] : ['rowid']), ...columns.map((column) => quoted(column.name))].join(', ')
+    db.exec(`INSERT INTO ${quoted(newName(table))} (${names}) SELECT ${names} FROM ${quoted(table)}`)
+    db.exec(`DROP TABLE ${quoted(table)}`)
+    db.exec(`ALTER TABLE ${quoted(newName(table))} RENAME TO ${quoted(table)}`)
+    for (const index of indexes.get(table) ?? []) db.exec(index)
+  }
+  const unmatched = db.prepare('PRAGMA foreign_key_check').all()
+  if (unmatched.length) throw new Error(`After the rebuild, ${unmatched.length} rows point to rows that aren't there.`)
+}
+
+/** How the rows of table break the NOT NULLs, CHECKs and foreign keys of rebuilt (its new table), each as a message. */
+function brokenRows(db: DatabaseSync, table: string, rebuilt: string) {
+  const broken: string[] = []
+  const count = (where: string) => Number(db.prepare(`SELECT count(*) AS n FROM ${quoted(table)} WHERE ${where}`).get()!.n)
+  const report = (n: number, constraint: string) => {
+    if (n > 0) broken.push(`${table}: ${n} ${n === 1 ? 'row breaks' : 'rows break'} ${constraint}`)
+  }
+  for (const column of db.prepare('SELECT name FROM pragma_table_info(?) WHERE "notnull" = 1').all(rebuilt) as { name: string }[])
+    report(count(`${quoted(column.name)} IS NULL`), `${column.name} NOT NULL`)
+  // A CHECK that comes out NULL is met (as SQLite has it).
+  const sql = String(db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(rebuilt)!.sql)
+  for (const check of checksIn(sql)) report(count(`NOT (${check.expression})`), `${check.name ?? 'a CHECK'} (${check.expression})`)
+  // A foreign key is met when one of its columns is NULL, or the row it points to is there.
+  const rows = db.prepare('SELECT * FROM pragma_foreign_key_list(?)').all(rebuilt) as ForeignKeyRow[]
+  for (const id of new Set(rows.map((row) => row.id))) {
+    const parts = rows.filter((row) => row.id === id).sort((a, b) => a.seq - b.seq)
+    const parent = parts[0].table
+    const filled = parts.map((part) => `t.${quoted(part.from)} IS NOT NULL`).join(' AND ')
+    const match = parts.map((part) => `p.${quoted(part.to!)} = t.${quoted(part.from)}`).join(' AND ')
+    const n = Number(
+      db.prepare(`SELECT count(*) AS n FROM ${quoted(table)} t WHERE ${filled} AND NOT EXISTS (SELECT 1 FROM ${quoted(parent)} p WHERE ${match})`).get()!.n,
+    )
+    report(n, `the foreign key (${parts.map((part) => part.from).join(', ')}) → ${parent} (${parts.map((part) => part.to).join(', ')})`)
+  }
+  return broken
 }
 
 type ColumnRow = { name: string; type: string; notnull: number; dflt_value: string | null; pk: number }
@@ -545,8 +647,8 @@ type ForeignKeyRow = { id: number; seq: number; table: string; from: string; to:
  * - notes, which don't: the other indexes, the foreign keys (columns, the table and columns they point to, ON DELETE,
  *   ON UPDATE) and the CHECKs (their conditions, as text without the extra spaces). CREATE TABLE IF NOT EXISTS never
  *   changed a table made by an older version, so a file from then lacks what was added to them later (exercises
- *   without CHECK (name <> ''), set_logs without its foreign key, …). The app has always run so; adoption keeps them
- *   as they are, and says so.
+ *   without CHECK (name <> ''), set_logs without its foreign key, …). The rebuild adds them (if the rows meet them:
+ *   rebuildTables), and says so.
  * A table that isn't an entity's is left alone. Not compared: the order of the columns (a column added later comes
  * last), and the names of constraints and indexes (an old file's UNIQUE is SQLite's autoindex, its CHECKs have no
  * names).
