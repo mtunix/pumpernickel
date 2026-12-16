@@ -29,10 +29,22 @@ const liveErrors = {
   unavailable: "Open Food Facts can't be reached right now. Try again later.",
 }
 
+/** The generic group's title and the credit line under the results, by the food country's generic source. */
+const genericSources = {
+  bls: {
+    title: 'Generic (BLS)',
+    credits: 'Food data: BLS 4.0 © Max Rubner-Institut (CC BY 4.0) and the Open Food Facts contributors (ODbL). More → About.',
+  },
+  usda: {
+    title: 'Generic (USDA)',
+    credits: 'Food data: USDA FoodData Central (public domain) and the Open Food Facts contributors (ODbL). More → About.',
+  },
+}
+
 /**
- * The food search of the add sheet: groups Yours, Generic (BLS, only for Germany) and Products in <the food
- * country> (e.g. "Products in Germany"; just "Products" for an answer without the country, e.g. offline), a collapsed
- * "Other countries" list (live, only asked when opened) and, before anything is typed, the suggestions.
+ * The food search of the add sheet: groups Yours, Generic (BLS for Germany, USDA for the English-speaking countries;
+ * none elsewhere) and Products in <the food country> (e.g. "Products in Germany"; just "Products" for an answer
+ * without the country, e.g. offline), a collapsed "Other countries" list (live, only asked when opened) and, before anything is typed, the suggestions.
  * With onPickCombo, matching combos come right after Yours (and comboSuggestions before typing).
  * `toolbar` sits next to the search field (for a scan button). With forMeal (the add sheet), your foods are ranked
  * for that meal; onQuickAdd puts a one-tap button on suggested foods with a steady amount, onLogUsual shows the
@@ -101,6 +113,7 @@ export function FoodSearch(props: {
   const shownCombos = shown && combos?.query === shown.query ? combos.items : []
   const empty = shown && !shown.yours.length && !shownCombos.length && !shown.generic.length && !shown.products.length
   const countryName = shown?.country?.name
+  const generic = shown?.country?.generic ? genericSources[shown.country.generic] : undefined
   const mismatch = shown && mismatchText(shown.country, shown.databaseCountry)
 
   return (
@@ -142,7 +155,7 @@ export function FoodSearch(props: {
         <>
           <Group title="Yours" foods={shown.yours} onPick={props.onPick} />
           {props.onPickCombo && <ComboGroup combos={shownCombos} onPick={props.onPickCombo} />}
-          <Group title="Generic (BLS)" foods={shown.generic} onPick={props.onPick} />
+          <Group title={generic?.title ?? 'Generic'} foods={shown.generic} onPick={props.onPick} />
           <Group title={countryName ? `Products in ${countryName}` : 'Products'} foods={shown.products} onPick={props.onPick} />
           {empty && !shown.offline && !shown.databaseMissing && !mismatch && (
             <p className="text-sm text-muted-foreground">
@@ -176,11 +189,9 @@ export function FoodSearch(props: {
       )}
 
       {shown && (
-        // with the results, only the sources in use: BLS only when it is the food country's generic foods (Germany)
+        // with the results, only the sources in use: the food country's generic foods (BLS, USDA or none) and OFF
         <p className="text-xs text-muted-foreground">
-          {shown.country?.generic === 'bls'
-            ? 'Food data: BLS 4.0 © Max Rubner-Institut (CC BY 4.0) and the Open Food Facts contributors (ODbL). More → About.'
-            : 'Food data: the Open Food Facts contributors (ODbL). More → About.'}
+          {generic?.credits ?? 'Food data: the Open Food Facts contributors (ODbL). More → About.'}
         </p>
       )}
     </div>
@@ -291,7 +302,7 @@ function FoodList(props: {
               </span>
               <span className="truncate text-xs text-muted-foreground">
                 {[food.brand, props.showCountries ? food.countries.join(', ') : null].filter(Boolean).join(' · ') ||
-                  (food.source === 'bls' ? 'BLS' : '')}
+                  ({ bls: 'BLS', usda: 'USDA' }[food.source] ?? '')}
               </span>
             </span>
             <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">

@@ -1,9 +1,10 @@
-// Builds foods.db for the food country: the Open Food Facts products sold there, plus BLS 4.0 when it is Germany
-// (see README, "Food data").
-//   node server/foods/import.ts [--country XX] [--bls path|url|keep] [--off path|url|keep] [--out path] [--force]
+// Builds foods.db for the food country: the Open Food Facts products sold there, plus its generic foods: BLS 4.0 for
+// Germany, USDA FoodData Central for the English-speaking countries (see README, "Food data").
+//   node server/foods/import.ts [--country XX] [--bls path|url|keep] [--usda path|url|keep …] [--off path|url|keep]
+//                               [--out path] [--force]
 // The country: --country, else the one picked in the app (training.db at DB_PATH), else FOOD_COUNTRY, else DE.
-// Without --bls/--off the official downloads are used. "keep" copies that source from the current foods.db (only
-// when that was built for the same country).
+// Without --bls/--usda/--off the official downloads are used (--usda can be given once per zip). "keep" copies that
+// source from the current foods.db (only when that was built for the same country).
 // Writes <out>.new and renames it over <out> only when everything worked and the row counts look right.
 import { createReadStream, createWriteStream, existsSync, renameSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -17,16 +18,19 @@ import { blsDownloadUrl, readBls } from './bls.ts'
 import { foodCountry, type FoodCountry } from './countries.ts'
 import { importFoodCountry } from './country-setting.ts'
 import { countryOfMeta, createFoodsWriter, readMeta } from './database.ts'
+import type { RefSource } from './item.ts'
 import { userAgent } from './live.ts'
 import { emptyOffStats, offDownloadUrl, readOffCsv } from './off.ts'
 import { defaultFoodsDbPath } from './store.ts'
+import { emptyUsdaStats, readUsda, usdaDownloadUrls } from './usda.ts'
 
 export type ImportOptions = {
   out: string
   country?: FoodCountry // default Germany
   bls?: string // path, URL or "keep"; default the download. Only for a country with BLS as its generic foods.
+  usda?: string | string[] // "keep", or the zips (paths or URLs); default the two downloads. Only for a USDA country.
   off: string
-  minRows?: { bls?: number; off?: number }
+  minRows?: { bls?: number; usda?: number; off?: number }
   allowTruncated?: boolean // accept a cut-off OFF file (development)
   force?: boolean // swap in even after a big drop in rows since the last import
   log?: (message: string) => void
@@ -36,7 +40,7 @@ export type ImportOptions = {
 // Where the import is: at the start of each stage, then about once a second while the OFF export is read
 // (bytes of the gzipped download; totalBytes when the server or the file says).
 export type ImportProgress = {
-  stage: 'bls' | 'off' | 'index' | 'done'
+  stage: 'bls' | 'usda' | 'off' | 'index' | 'done'
   bytes?: number
   totalBytes?: number | null
   products?: number // OFF lines read
@@ -44,7 +48,7 @@ export type ImportProgress = {
 }
 
 // Fewer rows than this means a broken download or a changed format: the old foods.db stays.
-const defaultMinRows = { bls: 5000, off: 50000 }
+const defaultMinRows = { bls: 5000, usda: 5000, off: 50000 }
 
 const isUrl = (source: string) => /^https?:\/\//.test(source)
 
@@ -64,10 +68,13 @@ export async function importFoods(options: ImportOptions) {
   const { out, log = console.log, progress = () => {} } = options
   const country = options.country ?? foodCountry()
   const minRows = { ...defaultMinRows, ...options.minRows }
-  // The generic foods of the country (countries.ts): BLS for Germany, none elsewhere yet.
-  const sources = country.generic ? [country.generic, 'off' as const] : ['off' as const]
+  // The generic foods of the country (countries.ts): BLS for Germany, USDA for the English-speaking countries.
+  const sources: RefSource[] = country.generic ? [country.generic, 'off'] : ['off']
   if (options.bls && country.generic !== 'bls') {
     throw new Error(`BLS is only used when the food country is Germany, not ${country.name} (leave out --bls)`)
+  }
+  if (options.usda?.length && country.generic !== 'usda') {
+    throw new Error(`USDA is only used for English-speaking food countries, not ${country.name} (leave out --usda)`)
   }
   const started = Date.now()
   const temporary = `${out}.new`
@@ -99,6 +106,45 @@ export async function importFoods(options: ImportOptions) {
       }
       meta.bls_rows = String(writer.count('bls'))
       log(`BLS: ${meta.bls_rows} foods (${meta.bls_version})`)
+    }
+
+    // USDA FoodData Central: SR Legacy and Foundation Foods, two zips of 10 MB together
+    if (country.generic === 'usda') {
+      progress({ stage: 'usda' })
+      const usda = typeof options.usda === 'string' ? [options.usda] : options.usda?.length ? options.usda : usdaDownloadUrls
+      if (usda[0] === 'keep') {
+        Object.assign(meta, writer.copySource(out, 'usda', country.code))
+        log(`USDA: kept ${writer.count('usda')} foods from ${out}`)
+      } else {
+        const downloads: string[] = []
+        try {
+          const files: string[] = []
+          const versions: string[] = []
+          for (const zip of usda) {
+            if (isUrl(zip)) {
+              const path = `${out}.usda-download-${downloads.length}`
+              downloads.push(path)
+              const { stream, version } = await download(zip)
+              await pipeline(stream, createWriteStream(path))
+              files.push(path)
+              versions.push(version)
+            } else {
+              files.push(zip)
+              versions.push(fileVersion(zip))
+            }
+          }
+          const stats = emptyUsdaStats()
+          for await (const food of readUsda(files, stats)) writer.add(food)
+          meta.usda_version = versions.join('; ')
+          meta.usda_rows = String(writer.count('usda'))
+          log(
+            `USDA: ${meta.usda_rows} foods (${meta.usda_version}); ${stats.withoutEnergy} without energy left out, ` +
+              `${stats.sameName} names in both datasets kept once`,
+          )
+        } finally {
+          for (const path of downloads) await rm(path, { force: true })
+        }
+      }
     }
 
     // Open Food Facts
@@ -142,7 +188,7 @@ export async function importFoods(options: ImportOptions) {
         throw new Error(`Only ${count} ${source} rows, the current foods.db has ${previous[source]} (--force to accept)`)
       }
     }
-    const counts = { bls: writer.count('bls'), off: writer.count('off') }
+    const counts = { bls: writer.count('bls'), usda: writer.count('usda'), off: writer.count('off') }
     log('Building the search index…')
     progress({ stage: 'index' })
     writer.finish(meta)
@@ -161,7 +207,8 @@ function readPrevious(path: string) {
     const db = new DatabaseSync(path, { readOnly: true })
     const meta = readMeta(db)
     db.close()
-    return { country: countryOfMeta(meta), bls: Number(meta.bls_rows ?? 0), off: Number(meta.off_rows ?? 0) }
+    const rows = (source: RefSource) => Number(meta[`${source}_rows`] ?? 0)
+    return { country: countryOfMeta(meta), bls: rows('bls'), usda: rows('usda'), off: rows('off') }
   } catch {
     return null // unreadable: replace it
   }
@@ -172,11 +219,13 @@ if (import.meta.main) {
     options: {
       country: { type: 'string' },
       bls: { type: 'string' },
+      usda: { type: 'string', multiple: true },
       off: { type: 'string', default: offDownloadUrl },
       out: { type: 'string', default: defaultFoodsDbPath() },
       'allow-truncated': { type: 'boolean', default: false },
       force: { type: 'boolean', default: false },
       'min-bls': { type: 'string' },
+      'min-usda': { type: 'string' },
       'min-off': { type: 'string' },
     },
   })
@@ -195,11 +244,13 @@ if (import.meta.main) {
     out: values.out,
     country,
     bls: values.bls,
+    usda: values.usda,
     off: values.off,
     allowTruncated: values['allow-truncated'],
     force: values.force,
     minRows: {
       bls: Number(values['min-bls'] ?? defaultMinRows.bls),
+      usda: Number(values['min-usda'] ?? defaultMinRows.usda),
       off: Number(values['min-off'] ?? defaultMinRows.off),
     },
   }).catch((error) => {

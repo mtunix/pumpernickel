@@ -1,18 +1,21 @@
 import { existsSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { defaultFoodCountry } from './countries.ts'
-import { itemFromRef, type FoodItem, type RefFood } from './item.ts'
-import { searchText } from './normalize.ts'
+import { itemFromRef, type FoodItem, type RefFood, type RefSource } from './item.ts'
+import { englishForms, searchText } from './normalize.ts'
 
-// foods.db holds only reference data for one food country (OFF products sold there, plus BLS for Germany; meta
-// key "country"). It is rebuilt by import.ts and can be deleted any time.
+// foods.db holds only reference data for one food country (OFF products sold there, plus the generic foods: BLS for
+// Germany, USDA for the English-speaking countries; meta key "country"). It is rebuilt by import.ts and can be
+// deleted any time.
+// The portions column came later without a new schema version: it is only added, so files without it are read
+// (no portions) and kept (copySource) as before.
 export const schemaVersion = '1'
 
 const schema = `
   CREATE TABLE ref_foods (
     id INTEGER PRIMARY KEY,
-    source TEXT NOT NULL, -- 'bls' | 'off'
-    ref_id TEXT NOT NULL, -- BLS code or OFF barcode as given
+    source TEXT NOT NULL, -- 'bls' | 'usda' | 'off'
+    ref_id TEXT NOT NULL, -- BLS code, FDC id or OFF barcode as given
     name TEXT NOT NULL,
     brand TEXT,
     search_name TEXT NOT NULL, -- name and brand folded for search, see normalize.ts
@@ -31,6 +34,7 @@ const schema = `
     package_amount REAL,
     serving_name TEXT,
     serving_amount REAL,
+    portions TEXT, -- JSON array of { name, amount } (USDA household measures), else NULL
     popularity INTEGER,
     countries TEXT NOT NULL, -- JSON array of English country names
     nutriscore TEXT
@@ -66,6 +70,7 @@ const columns = [
   'package_amount',
   'serving_name',
   'serving_amount',
+  'portions',
   'popularity',
   'countries',
   'nutriscore',
@@ -114,6 +119,7 @@ export function createFoodsWriter(path: string) {
         food.packageAmount,
         food.servingName,
         food.servingAmount,
+        food.portions?.length ? JSON.stringify(food.portions) : null,
         food.popularity,
         JSON.stringify(food.countries),
         food.nutriscore,
@@ -122,7 +128,7 @@ export function createFoodsWriter(path: string) {
     },
 
     /** Copies one source's foods from an existing foods.db of the same country (to re-import only the other source). */
-    copySource(oldPath: string, source: 'bls' | 'off', country: string) {
+    copySource(oldPath: string, source: RefSource, country: string) {
       if (inTransaction) db.exec('COMMIT')
       inTransaction = false
       if (!existsSync(oldPath)) throw new Error(`No ${oldPath} to keep the ${source} data from`)
@@ -132,7 +138,10 @@ export function createFoodsWriter(path: string) {
         if (version !== schemaVersion) throw new Error(`${oldPath} has another layout; import ${source} again`)
         const oldCountry = db.prepare("SELECT value FROM old.meta WHERE key = 'country'").get()?.value ?? defaultFoodCountry
         if (oldCountry !== country) throw new Error(`${oldPath} is for ${oldCountry}, not ${country}; import ${source} again`)
-        db.prepare(`INSERT INTO ref_foods (${columns}) SELECT ${columns} FROM old.ref_foods WHERE source = ?`).run(source)
+        // the columns both files have (an older file has no portions)
+        const old = new Set(db.prepare("SELECT name FROM pragma_table_info('ref_foods', 'old')").all().map((row) => row.name))
+        const shared = columns.split(', ').filter((column) => old.has(column)).join(', ')
+        db.prepare(`INSERT INTO ref_foods (${shared}) SELECT ${shared} FROM old.ref_foods WHERE source = ?`).run(source)
         return Object.fromEntries(
           db
             .prepare("SELECT key, value FROM old.meta WHERE key LIKE ? || '_%'")
@@ -144,7 +153,7 @@ export function createFoodsWriter(path: string) {
       }
     },
 
-    count(source: 'bls' | 'off') {
+    count(source: RefSource) {
       return Number(db.prepare('SELECT count(*) AS n FROM ref_foods WHERE source = ?').get(source)!.n)
     },
 
@@ -200,23 +209,26 @@ function rowToItem(row: Row): FoodItem {
     packageAmount: num('package_amount'),
     servingName: row.serving_name as string | null,
     servingAmount: num('serving_amount'),
+    portions: row.portions ? JSON.parse(String(row.portions)) : [], // undefined in a file from before the column
     popularity: num('popularity'),
     countries: JSON.parse(String(row.countries)),
     nutriscore: row.nutriscore as string | null,
   })
 }
 
-/** One food by its API id ("bls:<code>" or "off:<barcode>"). */
+// Reads take every column (*): a file from before the portions column has one fewer.
+
+/** One food by its API id ("bls:<code>", "usda:<fdc id>" or "off:<barcode>"). */
 export function findById(db: DatabaseSync, id: string) {
-  const [, source, refId] = id.match(/^(bls|off):(.+)$/) ?? []
+  const [, source, refId] = id.match(/^(bls|usda|off):(.+)$/) ?? []
   if (!source) return null
-  const row = db.prepare(`SELECT ${columns} FROM ref_foods WHERE source = ? AND ref_id = ?`).get(source, refId)
+  const row = db.prepare('SELECT * FROM ref_foods WHERE source = ? AND ref_id = ?').get(source, refId)
   return row ? rowToItem(row as Row) : null
 }
 
 export function findByBarcode(db: DatabaseSync, code: string) {
   const row = db
-    .prepare(`SELECT ${columns} FROM ref_foods WHERE barcode = ? ORDER BY popularity DESC LIMIT 1`)
+    .prepare('SELECT * FROM ref_foods WHERE barcode = ? ORDER BY popularity DESC LIMIT 1')
     .get(barcodeKey(code))
   return row ? rowToItem(row as Row) : null
 }
@@ -238,12 +250,24 @@ const outsideParens = `substr(f.name, 1, instr(f.name, '(') - 1) || ' ' || subst
  * word ("Milchreis", "Joghurt-Dip"), else 2. Ties: OFF by popularity (scans); then shorter names first ("Apfel roh" before
  * "Apfel getrocknet"). Words of 3+ letters use the trigram index; shorter ones must start a word.
  */
-export function searchFoods(db: DatabaseSync, words: string[], source: 'bls' | 'off', limit: number) {
+export function searchFoods(db: DatabaseSync, words: string[], source: RefSource, limit: number) {
   if (!words.length) return []
+  // USDA names are English and often plural ("Apples, raw"): a word matches by the part its singular and plural
+  // share, and either form counts as the whole word (normalize.ts). Elsewhere the word is its only form.
+  const english = source === 'usda' ? words.map(englishForms) : null
+  if (english) words = english.map((word) => word.stem)
   const params: Record<string, string | number> = { source, limit, first: words[0] }
+  /** SQL: the i-th word (any of its forms) is a whole word of `text`, which has spaces around it. */
+  const wholeWord = (i: number, text: string) =>
+    (english?.[i].forms ?? [words[i]])
+      .map((form, k) => {
+        params[`w${i}f${k}`] = form
+        return `${text} LIKE ('% ' || $w${i}f${k} || ' %')`
+      })
+      .join(' OR ')
   const scores = words.map((word, i) => {
     params[`w${i}`] = word
-    return `CASE WHEN (' ' || f.search_name || ' ') LIKE ('% ' || $w${i} || ' %') THEN 0
+    return `CASE WHEN ${wholeWord(i, `(' ' || f.search_name || ' ')`)} THEN 0
                  WHEN (' ' || f.search_name) LIKE ('% ' || $w${i} || '%') THEN 2 ELSE 4 END
             + CASE WHEN instr(f.name, '(') > 0 AND ${sqlFold('f.name')} LIKE ('%' || $w${i} || '%')
                         AND ${sqlFold(outsideParens)} NOT LIKE ('%' || $w${i} || '%') THEN 2 ELSE 0 END`
@@ -251,7 +275,7 @@ export function searchFoods(db: DatabaseSync, words: string[], source: 'bls' | '
   // The first word as the name's first word, or its first two words joined ("Hafer Flocken"); spaces removed,
   // "Hafer Flocken" starts with "haferflocken" too.
   // A hyphen in the name's first word makes it a compound ("Joghurt-Dip"): only the start of it.
-  const start = `CASE WHEN (f.search_name = $first OR f.search_name LIKE ($first || ' %')
+  const start = `CASE WHEN (${wholeWord(0, `(' ' || substr(f.search_name || ' ', 1, instr(f.search_name || ' ', ' ')))`)}
                          OR (replace(substr(f.search_name, 1, length($first) + 1), ' ', '') = $first
                              AND substr(f.search_name, length($first) + 2, 1) IN ('', ' ')))
                         AND NOT (instr(f.name, '-') > 0 AND (instr(f.name, ' ') = 0 OR instr(f.name, '-') < instr(f.name, ' '))) THEN 0
@@ -274,7 +298,7 @@ export function searchFoods(db: DatabaseSync, words: string[], source: 'bls' | '
   }
   const rows = db
     .prepare(
-      `SELECT ${columns.replace(/(\w+)/g, 'f.$1')}, ${score} AS score
+      `SELECT f.*, ${score} AS score
        FROM ${from} WHERE ${where.join(' AND ')}
        ORDER BY score, coalesce(f.popularity, 0) DESC, length(f.name), f.name
        LIMIT $limit`,

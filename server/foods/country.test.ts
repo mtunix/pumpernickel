@@ -72,7 +72,7 @@ describe('country table', () => {
     expect(() => foodCountry('XX')).toThrow(/^Unknown food country "XX"\. Supported: AT, AU, BE, .*DE.*, US$/)
   })
 
-  test('every entry has an OFF tag, a name and a language; only Germany has BLS', () => {
+  test('every entry has an OFF tag, a name and a language; Germany has BLS, the English-speaking countries USDA', () => {
     expect(foodCountries.length).toBeGreaterThanOrEqual(30)
     for (const country of foodCountries) {
       expect(country.code).toMatch(/^[A-Z]{2}$/)
@@ -81,7 +81,9 @@ describe('country table', () => {
       expect(country.languages.length).toBeGreaterThanOrEqual(1)
     }
     expect(new Set(foodCountries.map((country) => country.code)).size).toBe(foodCountries.length)
-    expect(foodCountries.filter((country) => country.generic).map((country) => country.code)).toEqual(['DE'])
+    const generic = (source: string) => foodCountries.filter((country) => country.generic === source).map((country) => country.code)
+    expect(generic('bls')).toEqual(['DE'])
+    expect(generic('usda')).toEqual(['AU', 'CA', 'GB', 'IE', 'NZ', 'US'])
   })
 })
 
@@ -131,6 +133,7 @@ describe('import for another country', () => {
     expect(names(search.body.generic)).toContain('Apfel roh')
     await expect(importFoods({ out, bls: 'keep', off: offSample, minRows: { bls: 1, off: 1 }, log: quiet })).resolves.toEqual({
       bls: 11,
+      usda: 0,
       off: 10,
     })
   })

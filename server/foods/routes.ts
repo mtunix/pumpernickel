@@ -2,7 +2,7 @@ import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { countryNameOf, foodCountry, type FoodCountry } from './countries.ts'
 import { countryOfMeta, findByBarcode, findById, readMeta, searchFoods } from './database.ts'
-import type { FoodItem } from './item.ts'
+import type { FoodItem, RefSource } from './item.ts'
 import { createOffClient, type OffClient } from './live.ts'
 import { queryWords } from './normalize.ts'
 import { openFoodsStore, type FoodsStore } from './store.ts'
@@ -64,8 +64,9 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
     }
   }
 
-  // { yours, generic (BLS), products (OFF products sold in the food country), databaseMissing, country,
-  // databaseCountry }, each group best first. With ?meal=&date= (the add sheet), yours are ranked for that meal.
+  // { yours, generic (BLS or USDA: country.generic says which), products (OFF products sold in the food country),
+  // databaseMissing, country, databaseCountry }, each group best first. With ?meal=&date= (the add sheet), yours are
+  // ranked for that meal.
   app.get('/api/foods/search', (req, res) => {
     const query = String(req.query.q ?? '')
     const limit = limitParam(req.query.limit, 20)
@@ -79,9 +80,9 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
     const context = req.query.meal && req.query.date ? { meal: String(req.query.meal), date: String(req.query.date) } : undefined
     const yours = options.yours?.search(query, limit, context) ?? []
     const copied = new Set(yours.map((item) => item.refId))
-    const search = (source: 'bls' | 'off') =>
+    const search = (source: RefSource) =>
       db ? searchFoods(db, words, source, limit + copied.size).filter((item) => !copied.has(item.id)).slice(0, limit) : []
-    res.json({ yours, generic: search('bls'), products: search('off'), ...about })
+    res.json({ yours, generic: country.generic ? search(country.generic) : [], products: search('off'), ...about })
   })
 
   /** One reference food; an OFF product that is not in foods.db is looked up live. */
@@ -122,8 +123,8 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
   })
 
   /**
-   * The food country, and when, for which country and from what foods.db was built (bls: no version and 0 rows when
-   * the country has no BLS). Without a file only the countries.
+   * The food country, and when, for which country and from what foods.db was built (bls, usda: no version and 0 rows
+   * when the country doesn't use that source). Without a file only the countries.
    */
   function foodsStatus() {
     const { meta, databaseMissing, country, databaseCountry } = foods()
@@ -135,6 +136,7 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
       databaseCountry,
       importedAt: meta.imported_at ?? null,
       bls: source('bls'),
+      usda: source('usda'),
       off: source('off'),
     }
   }

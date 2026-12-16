@@ -8,7 +8,8 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 Free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`). Running a
 changed version for other people means offering them its source; the app links it in More → About
 (`repository.url` in `package.json`). Food and activity data keep their own licences and need credit: BLS 4.0
-(Max Rubner-Institut, CC BY 4.0; used when the food country is Germany), Open Food Facts (ODbL; the food database is downloaded by each server, not shipped)
+(Max Rubner-Institut, CC BY 4.0; used when the food country is Germany), USDA FoodData Central (public domain, CC0;
+used for the United States, the United Kingdom, Ireland, Canada, Australia and New Zealand), Open Food Facts (ODbL; the food database is downloaded by each server, not shipped)
 and the 2024 Adult Compendium of Physical Activities (cited, MET values unchanged). Full attributions, what was
 changed and the third-party software: [NOTICE.md](NOTICE.md).
 
@@ -140,7 +141,8 @@ import); only what is shown and typed converts. Imperial: body weight, goal weig
 in lb (1 decimal), loads on sets in lb (the − / + step above, the next-step hint, last time, records, History, the hang
 timer), height in feet and inches (two fields; shown as 5′ 11″), waist and neck in inches (1 decimal), macros in g per lb
 (2 g/kg = 0.91 g/lb), and food amounts in oz (fl oz for foods in ml, US fluid ounce; 2 decimals): typed in oz in the
-amount step and the entry sheet (g/ml can still be picked; a portion stays by name), and shown in oz in the meals,
+amount step and the entry sheet (g/ml can still be picked; a portion stays by name, with its weight in oz unless the
+name has one: "1 cup, chopped (5.64 oz)", "1 portion (40 g)"), and shown in oz in the meals,
 the one-tap buttons (the steady amount converted, e.g. "+ 8 fl oz"), the usual card, combo items, recipe ingredients,
 cooked weight and portion weight. Nutrients stay per 100 g, and the own-food form takes g/ml. kcal stay kcal. A typed value is stored as its exact metric value (185 lb = 83.91458845 kg, 5′ 11″ = 180.34 cm, 3 oz =
 85.05 g), so it shows as typed again; a converted profile field, recipe or combo amount left as shown keeps its stored
@@ -415,17 +417,19 @@ Reference foods for the nutrition part live in their own SQLite file, `foods.db`
 rebuilt monthly, so it is left out of the backup.
 
 **Food country.** `foods.db` holds the foods of one country: the Open Food Facts products sold there, plus generic
-foods where there is a source for them (so far only BLS, for Germany).
+foods where there is a source for them: BLS for Germany, USDA FoodData Central for the United States, the United
+Kingdom, Ireland, Canada, Australia and New Zealand (American foods, but English names: better than none).
 
 - The country is a setting: More → Data → Food database → Food country (stored in `training.db`, `app_settings` key
   `food_country`, the ISO code; `GET/PUT /api/foods/country`, see `server/foods/country-setting.ts`). Until one is
   picked there it is `FOOD_COUNTRY` from the environment (an ISO 3166-1 alpha-2 code, any case), else `DE`. An unknown
   `FOOD_COUNTRY` stops the server and the import at the start, with the list of codes.
 - The countries are a table in `server/foods/countries.ts`: code, OFF countries tag (`en:united-kingdom`, as in OFF's
-  taxonomy), English name as it reads after "in" ("the United Kingdom"), languages (OFF codes, most used first) and,
-  for Germany, `generic: 'bls'`. 38 countries: the EU, UK, CH, NO, US, CA, AU, NZ, MX, BR, IN, JP. Adding one is a
-  line there. A generic source for another country (e.g. USDA FoodData Central for the US) would be a new `generic`
-  value, a reader like `bls.ts` and its case in `import.ts`.
+  taxonomy), English name as it reads after "in" ("the United Kingdom"), languages (OFF codes, most used first) and
+  the generic source: `generic: 'bls'` for Germany, `generic: 'usda'` for US, GB, IE, CA, AU, NZ. 38 countries: the
+  EU, UK, CH, NO, US, CA, AU, NZ, MX, BR, IN, JP. Adding one is a line there; `generic` is the only switch for the
+  generic foods. Another generic source would be a new `generic` value, a reader like `bls.ts`/`usda.ts` and its
+  case in `import.ts`.
 - `foods.db` records the country it was built for (meta `country`; a file without it is from before the setting and
   counts as `DE`). When it isn't the food country, the server doesn't use it: the search answers only your foods, the
   barcode lookup goes to live OFF, and the search and `/api/foods/status` say so (`databaseCountry`), so the app shows
@@ -437,7 +441,7 @@ foods where there is a source for them (so far only BLS, for Germany).
 Sources:
 
 - **BLS 4.0** (Bundeslebensmittelschlüssel, Max Rubner-Institut): 7,140 generic German foods and dishes. Only when
-  the food country is Germany; otherwise the import doesn't download it and the search has no generic group.
+  the food country is Germany; otherwise the import doesn't download it.
   Open Data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de), download at
   https://blsdb.de → BLS-Daten → Download (`BLS_4_0_2025_DE.zip`, 14 MB, one .xlsx with 418 columns).
   Attribution: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche
@@ -446,6 +450,29 @@ Sources:
   Used columns: ENERCC (kcal), PROT625, CHO (available carbs), SUGAR, FAT, FASAT, FIBT, NACL (salt; if missing,
   sodium NA × 2.5), ALC (only for the kcal check). Values are per 100 g edible portion, drinks too, so BLS foods
   are always in g. "-" is a gap (null); "<LOD", "<LOQ" and "TR" (traces) count as 0. BLS 4.0 has no portion sizes.
+- **USDA FoodData Central** (U.S. Department of Agriculture, Agricultural Research Service; public domain under
+  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)): 8,070 generic foods with English names, for US, GB,
+  IE, CA, AU, NZ; for other countries it is not downloaded. Two CSV downloads from
+  https://fdc.nal.usda.gov/download-datasets, pinned in `server/foods/usda.ts`: SR Legacy
+  (`FoodData_Central_sr_legacy_food_csv_2018-04.zip`, 6 MB, 7,793 foods, final release) and Foundation Foods
+  (`FoodData_Central_foundation_food_csv_2026-10-29.zip`, 4 MB, 424 foods, analysed anew; updated twice a year, so the
+  URL wants a bump now and then). Citation (as FDC asks): U.S. Department of Agriculture, Agricultural Research Service,
+  Beltsville Human Nutrition Research Center. FoodData Central. [Internet]. [cited 2026 Dec 16]. Available from
+  https://fdc.nal.usda.gov/.
+  Read from each zip's `food.csv` (only the foods in `sr_legacy_food.csv`/`foundation_food.csv`: the Foundation
+  `food.csv` also has samples and older versions), `food_nutrient.csv`, `food_portion.csv` and `measure_unit.csv`. Nutrients per 100 g (drinks too, so USDA foods are in g), by FDC nutrient id: kcal 2048
+  (Atwater specific factors), else 2047 (general factors), else 1008 (Energy; all SR Legacy foods have only this one,
+  many Foundation foods only the Atwater ones); protein 1003; carbs 1005 (by difference) minus fibre 1079, so
+  available carbs as on EU labels and in the BLS (with the total, 504 foods failed the kcal check, without 77); sugar
+  2000, else 1063 (NLEA); fat 1004; saturated fat 1258; salt = sodium 1093 (mg) × 2.5 / 1000; alcohol 1018 (kcal
+  check). Missing is null; foods without energy (49 Foundation foods) are left out. The note "(Includes foods for
+  USDA's Food Distribution Program)" is taken off names. A name in both datasets (96) is kept once: more nutrients
+  known wins, on a tie the Foundation food. Portions: the household measures with their gram weight, named as given
+  ("1 cup, chopped", Foundation units in words: "1 cup, slices", "1 medium"), first as listed, plain weights ("1 oz",
+  "1 lb") last, yields ("paired cooked w") left out. USDA has no scans; `popularity` is the number of household
+  portions + 1 (common foods have more), 0 for baby foods, fast food, restaurant foods, meals and side dishes, Alaska
+  Native and branded foods, so they come last on a tie. The repository has 30 foods of both as a test fixture
+  (`usda-sample.zip`, real rows).
 - **Open Food Facts** (ODbL, © the OFF contributors): products whose `countries_tags` contain the food country's tag
   (`en:germany`) and that have kcal (or kJ ÷ 4.184) per 100, from the daily full export
   (`en.openfoodfacts.org.products.csv.gz`, about 1.5 GB gzipped, 15 GB unpacked, ~4 million products, tab-separated).
@@ -462,17 +489,20 @@ Sources:
   (OFF allows 100 and 10), answers kept 10 minutes, 5 s timeout. Problems come back as an error value
   (`rateLimited`, `timeout`, `unavailable`), never as a crash.
 
-How the import works (`node server/foods/import.ts [--country XX] [--bls path|url|keep] [--off path|url|keep] [--out path] [--force]`):
+How the import works (`node server/foods/import.ts [--country XX] [--bls path|url|keep] [--usda path|url|keep …] [--off path|url|keep] [--out path] [--force]`):
 
 - The country: `--country`, else the one picked in the app (read from `training.db` at `DB_PATH`, if it is there),
   else `FOOD_COUNTRY`, else `DE`.
-- Without arguments it downloads the sources of that country (BLS only for Germany; `--bls` for another country is
-  an error). The OFF export is streamed (download → gunzip → line by line),
+- Without arguments it downloads the sources of that country (BLS only for Germany, USDA only for its six countries;
+  `--bls`/`--usda` for another country is an error; `--usda` is given once per zip). The OFF export is streamed (download → gunzip → line by line),
   never held in memory; only lines containing the country's tag are split into columns. The BLS zip is saved, its
   .xlsx unpacked next to the output and its 100 MB sheet XML read in chunks (no xlsx library: `zip.ts` and
   `xlsx.ts` are small readers on `node:zlib`). `keep` copies that source from the current `foods.db`.
+- The USDA zips (10 MB) are saved, read and deleted; the CSVs are streamed from the zip (`zip.ts`) line by line and
+  only the wanted nutrients of the wanted foods are kept: on the laptop 1.5 s to read all 8,070 foods (2.5 s with
+  writing them), under 50 MB of heap (it also runs with `--max-old-space-size=48`); a few seconds on the Pi. Its progress stage is `usda`.
 - It writes `foods.db.new` and renames it over `foods.db` only when its sources have enough rows (at least
-  5,000 BLS and 50,000 OFF (`--min-bls`, `--min-off`), and not under 80 % of the last import for the same country
+  5,000 BLS, 5,000 USDA and 50,000 OFF (`--min-bls`, `--min-usda`, `--min-off`), and not under 80 % of the last import for the same country
   unless `--force`). Otherwise it exits with an error and the old file stays. 50,000 suits Germany and France; for a
   country with fewer OFF products set `--min-off` lower.
 - `importFoods()` takes the country as a parameter and reports `log` lines and `progress` (stage, bytes of the
@@ -492,15 +522,19 @@ databaseCountry }`; `products` are the OFF products of the food country, `countr
 - Names (and OFF brands) are folded: lower case, punctuation to spaces, umlauts spelled out (ä → ae, ß → ss),
   plus the words with umlauts just stripped and neighbouring words joined. The query is folded the spelled-out
   way, so "Müsli", "muesli" and "musli" all find "Müsli", and "haferflocken" finds "Hafer Flocken".
+- USDA names are English and often plural ("Apples, raw"): there a query word matches by the part its singular and
+  plural share ("apples" → "appl", "berries" → "berr") and either form counts as the whole word, so "apple raw" puts
+  "Apples, raw, with skin" first and "eggs" finds "Egg, whole, raw, fresh" (`englishForms` in `normalize.ts`). No
+  synonyms: "beef mince" finds nothing, "ground beef" does.
 - Words of 3+ letters are looked up in an FTS5 trigram index (finds parts of words: "brot" → "Vollkornbrötchen");
   shorter words must start a word. All words must match.
 - Order: per word a whole-word match beats the start of a word, which beats a part inside a word, and a word found
   only in parentheses counts less ("Kräuterquark (aus Magerquark)" after "Speisequark …, Magerquark" for "magerquark");
   a name whose first word is the first query word goes first ("Milch fettarm"), then one that starts with it
-  ("Milchreis", "Joghurt-Dip"). Ties: OFF by scans, then shorter names ("Apfel roh" before
+  ("Milchreis", "Joghurt-Dip"). Ties: OFF by scans, USDA by its `popularity` (above), then shorter names ("Apfel roh" before
   "Apfel getrocknet"). Queries under 2 letters return nothing.
-- Every item has the same shape (see `FoodItem` in `server/foods/item.ts`): `id` (`bls:<code>` / `off:<barcode>`),
-  `source` (`bls`, `off`, `off-live`), name, brand, barcodes, unit, `nutrients` per 100 (kcal, protein, carbs,
+- Every item has the same shape (see `FoodItem` in `server/foods/item.ts`): `id` (`bls:<code>` / `usda:<fdc id>` /
+  `off:<barcode>`), `source` (`bls`, `usda`, `off`, `off-live`), name, brand, barcodes, unit, `nutrients` per 100 (kcal, protein, carbs,
   sugar, fat, saturatedFat, fibre, salt; null when unknown), `portions` (`{ name, amount }`, OFF serving and
   package), quantity, nutriscore, countries, popularity, and `kcalMismatch`: kcal more than 15 % (and 10 kcal) away
   from 4 × protein + 4 × carbs + 9 × fat (+ 2 × fibre + 7 × alcohol, as on EU labels).
@@ -511,7 +545,7 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
 `GET /api/foods/barcode/:code` (your foods via the hook → `foods.db` → live OFF, else 404 with `liveError`),
 `GET /api/foods/search-other?q=` (`{ items, error }`, live, products not sold in the food country),
 `GET /api/foods/status` (food country, the country of `foods.db`, import date, source versions, row counts; BLS
-without a version and 0 rows when not used), `GET/PUT /api/foods/country` (`{ code, name, generic, from:
+and USDA without a version and 0 rows when not used), `GET/PUT /api/foods/country` (`{ code, name, generic, from:
 stored|env|default, countries }`; PUT `{ code }`, 400 for a code not in the table).
 
 More → Data → Food database: the food country picker, which country `foods.db` is for, when it was imported, its rows
@@ -522,8 +556,8 @@ per source, and the message when it is missing or for another country (`client/F
 - A day has four meals, stored by key (`breakfast`, `lunch`, `dinner`, `snacks`); their names can be changed under
   Profile & targets → Meals (`meal_names`, not part of the profile versions, so renaming changes no day).
 - **Your foods** (`foods`): own foods (from a label, per 100 g or ml, kcal needed, the rest optional = unknown), and
-  copies of reference foods. Logging a BLS/OFF food the first time copies it (name, brand, unit, nutrients, its OFF
-  serving and package as portions, its barcode); later logs use the copy. Editing a copy is your correction; imports
+  copies of reference foods. Logging a BLS/USDA/OFF food the first time copies it (name, brand, unit, nutrients, its
+  USDA household measures and OFF serving and package as portions, its barcode); later logs use the copy. Editing a copy is your correction; imports
   never touch it. Foods have portions ("1 Scheibe = 40 g") and barcodes (with or without leading zeros is the same
   code; a barcode belongs to one food). A food that was logged is archived instead of deleted; archived foods are left
   out of the search and the barcode lookup and can be restored.
@@ -559,7 +593,7 @@ per source, and the message when it is missing or for another country (`client/F
 - Today: each meal with its entries (amount, kcal, "P · C · F g"), meal kcal and macros and "+" (opens the add sheet), tap an entry to
   change amount/portion/meal or delete it, "Copy from yesterday" on an empty meal, "Copy whole day from yesterday" on an
   empty day, the "Day complete" switch. The numbers above reload after every change.
-- The add sheet (full screen): search (250 ms debounce) with Yours, Generic (BLS, Germany only), Products in <food
+- The add sheet (full screen): search (250 ms debounce) with Yours, Generic (BLS) in Germany or Generic (USDA) in its six countries, Products in <food
   country> (e.g. "Products in Germany"), and a collapsed
   "Other countries" list that asks the live OFF search only when opened; then the amount (g/ml or a portion, live kcal
   and macros, meal preselected, a warning when kcal don't fit the macros). Also Quick add (name + kcal, macros optional)
@@ -568,7 +602,7 @@ per source, and the message when it is missing or for another country (`client/F
   nutrients, portions, barcodes, favourite; archive, restore, delete (only foods never logged and in no recipe or combo;
   tapping a recipe opens it under Recipes).
 - **Recipes**: a food of kind `recipe` plus its ingredients (`recipe_ingredients`: food, amount in that food's unit,
-  position; a portion name + count only says how it was entered). Ingredients are picked with the same search; a BLS/OFF
+  position; a portion name + count only says how it was entered). Ingredients are picked with the same search; a BLS/USDA/OFF
   food is copied into your foods as when logging it. An ingredient can't be a recipe itself (one level, kept simple).
   Optional cooked weight and number of portions (`foods.recipe_weight`, `foods.recipe_portions`):
   - per 100 g = Σ ingredient nutrients ÷ (cooked weight, else Σ raw amounts; ml count as g) × 100. A nutrient is unknown
@@ -772,10 +806,10 @@ to the topic (default `training`) in the ntfy app.
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as
   ordinary rows).
 - `server/foods/` — food data: `import.ts` (import job), `countries.ts` (the food countries), `country-setting.ts`
-  (the food country setting and its API), `bls.ts`/`off.ts` (the two sources), `zip.ts`/`xlsx.ts`
-  (readers for the BLS download), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
-  `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of both sources).
-- Tests: `server/*.test.ts` (API and energy math), `server/foods/foods.test.ts` (food import and endpoints,
+  (the food country setting and its API), `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts`
+  (readers for the BLS and USDA downloads), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
+  `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources).
+- Tests: `server/*.test.ts` (API and energy math), `server/foods/foods.test.ts` (food import and endpoints, `usda.test.ts` for USDA,
   live OFF faked), `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
   in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
   `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
@@ -816,7 +850,7 @@ sudo systemctl enable --now training-food-import.timer
 sudo systemctl start training-food-import.service   # first import now (~10 min); journalctl -u training-food-import
 ```
 
-`foods.db`, `foods.db.new` and `foods.db.bls-*` should be excluded from pi-backup (they are rebuilt from the sources).
+`foods.db`, `foods.db.new`, `foods.db.bls-*` and `foods.db.usda-*` should be excluded from pi-backup (they are rebuilt from the sources).
 
 Memory: the `training` service has `mem_limit: 256m` (the app takes ~105 MB at rest) and
 `NODE_OPTIONS=--max-old-space-size=160`, so V8 collects garbage before the container limit is reached.

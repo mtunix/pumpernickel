@@ -35,6 +35,22 @@ Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source
   fibre, salt); "<LOD", "<LOQ" and traces count as 0; missing salt is sodium × 2.5.
 - `server/foods/fixtures/bls-sample.zip` holds 11 rows of it as a test fixture, under the same licence.
 
+### USDA FoodData Central (generic foods)
+
+U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center. FoodData
+Central. [Internet]. [cited 2026 Dec 16]. Available from <https://fdc.nal.usda.gov/>.
+Datasets: SR Legacy (April 2018) and Foundation Foods (October 2026).
+In the public domain, published under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); FDC asks to be
+named as the source (the citation above, as suggested on its home page).
+
+- Not shipped: the food import downloads it to each server and builds `foods.db` from it.
+- Used only when the food country is the United States, the United Kingdom, Ireland, Canada, Australia or New Zealand;
+  for other countries it is neither downloaded nor shown.
+- Changes: only energy and seven nutrients per 100 g and the household portions are kept; carbohydrate is by
+  difference minus fibre; salt is sodium × 2.5; the note "(Includes foods for USDA's Food Distribution Program)" is
+  taken off names; a food named alike in both datasets is kept once.
+- `server/foods/fixtures/usda-sample.zip` holds rows of 30 of its foods as a test fixture, also under CC0 1.0.
+
 ### Open Food Facts (products)
 
 Contains information from [Open Food Facts](https://world.openfoodfacts.org), which is made available here under the

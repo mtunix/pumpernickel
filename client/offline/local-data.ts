@@ -1,6 +1,6 @@
 // What the add sheet can still do offline: your foods (own, copies, recipes) and combos are kept on the phone
 // (refreshed whenever they are loaded online) and searched here by the server's own search (server/diary/rules.ts:
-// matching, folding ä = ae = a, order); the suggestions per meal are the last ones loaded. BLS/OFF need the connection.
+// matching, folding ä = ae = a, order); the suggestions per meal are the last ones loaded. BLS/USDA/OFF need the connection.
 import { findCombos, findFoods } from '../../server/diary/rules.ts'
 import type { Combo, FoodSearch, Suggestions, YourFood } from '../diary-types.ts'
 import * as idb from './idb.ts'
