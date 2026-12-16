@@ -61,7 +61,7 @@ const foodsDbPath = defaultFoodsDbPath(sqlitePath)
 const importRunner = createFoodImportRunner({
   out: foodsDbPath,
   mode: importMode,
-  notify: (message) => notify(db, message),
+  notify: (message) => notify(orm.em.fork(), message), // outside requests: a fork of its own
   locale: () => storedLocaleSync(db), // the failure texts in the language set in the app
 })
 const app = createApp(
@@ -71,7 +71,7 @@ const app = createApp(
 )
 // The built React app (npm run build), index.html for its pages' addresses; behind createApp's general rate limit.
 serveClient(app, 'dist')
-startReminders(db) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
+startReminders(orm) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
 startCompletingPastDays(db) // a day with entries counts as complete once it is over, unless unmarked then
 // Outside requests: each check reads the food country on a fork of its own.
 startFoodImportSchedule(importRunner, {

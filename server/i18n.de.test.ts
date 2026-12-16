@@ -62,14 +62,14 @@ describe('messages', () => {
 
 describe('reminders (ntfy) in the stored language', () => {
   async function withNtfy() {
-    const db = (await testDatabase()).db
+    const { db, orm } = await testDatabase()
     const sent: { url: string; init: RequestInit }[] = []
     const fakeFetch = (async (url: string, init: RequestInit) => {
       sent.push({ url, init })
       return new Response('{}', { status: 200 })
     }) as unknown as typeof fetch
-    const app = createApp(db, { fetch: fakeFetch })
-    const check = reminderChecker(db, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' }, log: () => {} })
+    const app = createApp(db, { fetch: fakeFetch }, { orm })
+    const check = reminderChecker(orm, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' }, log: () => {} })
     return { app, sent, check }
   }
   // Tests run with TZ=Europe/Berlin (vite.config.ts).
