@@ -32,17 +32,10 @@ export async function setSetting(em: EntityManager, key: string, value: unknown)
   await em.upsert(AppSetting, { key, value: JSON.stringify(value) })
 }
 
-// TEMP(orm-port 1b): sync variants for db.ts, setup.ts and foods/country-setting.ts, removed when they are ported
+// TEMP(orm-port 1b): sync variant for storedLocaleSync and unitsOfSync
 export function getSettingSync<T>(db: DatabaseSync, key: string): T | undefined {
   const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key)
   return row ? (JSON.parse(String(row.value)) as T) : undefined
-}
-
-// TEMP(orm-port 1b): sync variant for db.ts, setup.ts and foods/country-setting.ts, removed when they are ported
-export function setSettingSync(db: DatabaseSync, key: string, value: unknown) {
-  db.prepare(
-    'INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
-  ).run(key, JSON.stringify(value))
 }
 
 /** The unit system the app shows (stored values are always metric, see units.ts); 'metric' until changed. */

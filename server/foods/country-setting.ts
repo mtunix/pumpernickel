@@ -1,9 +1,11 @@
 // The food country as an app setting: stored in training.db (app_settings "food_country", the ISO code), else
 // FOOD_COUNTRY from the environment, else Germany. GET/PUT /api/foods/country; the import job reads it too.
+import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { getSettingSync as getSetting, setSettingSync as setSetting } from '../settings.ts'
+import { requestEm } from '../request-em.ts'
+import { getSetting, setSetting } from '../settings.ts'
 import { foodCountries, foodCountry, type FoodCountry } from './countries.ts'
 
 export const foodCountryKey = 'food_country'
@@ -16,20 +18,13 @@ export function envFoodCountry(env: string | undefined): CountryChoice {
   return env?.trim() ? { country: foodCountry(env), from: 'env' } : { country: foodCountry(), from: 'default' }
 }
 
-/** The stored code, else undefined (also when training.db has no settings table yet, as an older file opened read-only). */
-function storedCode(db: DatabaseSync) {
-  try {
-    return getSetting<string>(db, foodCountryKey)
-  } catch (error) {
-    // Anything else (a locked file, …) must not quietly import another country.
-    if (/no such table/.test((error as Error).message)) return undefined
-    throw error
-  }
+/** The food country in force: the stored one, else fallback (FOOD_COUNTRY or Germany). */
+export async function currentFoodCountry(em: EntityManager, fallback: CountryChoice): Promise<CountryChoice> {
+  return countryOf(await getSetting<string>(em, foodCountryKey), fallback)
 }
 
-/** The food country in force: the stored one, else fallback (FOOD_COUNTRY or Germany). */
-export function currentFoodCountry(db: DatabaseSync, fallback: CountryChoice): CountryChoice {
-  const code = storedCode(db)
+/** The country of a stored code, else fallback. */
+function countryOf(code: string | undefined, fallback: CountryChoice): CountryChoice {
   if (!code) return fallback
   try {
     return { country: foodCountry(code), from: 'stored' }
@@ -39,8 +34,25 @@ export function currentFoodCountry(db: DatabaseSync, fallback: CountryChoice): C
 }
 
 /**
+ * The code stored in training.db at db, else undefined (also when it has no settings table yet, as an older file).
+ * SQL of its own, not the ORM's: the import job (another process) only reads the file, read-only, while the app may
+ * be writing it; an ORM there would bring the tables up to date first (migrate), which is the app's to do.
+ */
+function storedCodeIn(db: DatabaseSync) {
+  try {
+    const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(foodCountryKey)
+    return row ? (JSON.parse(String(row.value)) as string) : undefined
+  } catch (error) {
+    // Anything else (a locked file, …) must not quietly import another country.
+    if (/no such table/.test((error as Error).message)) return undefined
+    throw error
+  }
+}
+
+/**
  * The import job's country: --country, else the one stored in training.db (when the file is there), else
- * FOOD_COUNTRY, else Germany. An unknown --country or FOOD_COUNTRY throws.
+ * FOOD_COUNTRY, else Germany. An unknown --country or FOOD_COUNTRY throws. (The server starts the job with --country;
+ * this is for running it by hand. With DATABASE_URL=postgres://… the stored country is not read: give --country.)
  */
 export function importFoodCountry(options: { flag?: string; trainingDbPath: string; env?: string }) {
   const fallback = envFoodCountry(options.env) // checked even when not used, as the server does at start
@@ -48,7 +60,7 @@ export function importFoodCountry(options: { flag?: string; trainingDbPath: stri
   if (!existsSync(options.trainingDbPath)) return fallback
   const db = new DatabaseSync(options.trainingDbPath, { readOnly: true, timeout: 5000 }) // waits while the app writes
   try {
-    return currentFoodCountry(db, fallback)
+    return countryOf(storedCodeIn(db), fallback)
   } finally {
     db.close()
   }
@@ -58,29 +70,29 @@ export function importFoodCountry(options: { flag?: string; trainingDbPath: stri
  * GET /api/foods/country → { code, name, generic, from, countries: [{ code, name }] };
  * PUT { code } stores it (400 for a code not in the table). Search, status and the live search use it at once.
  */
-export function registerFoodCountryRoutes(app: Express, db: DatabaseSync, fallback: CountryChoice) {
+export function registerFoodCountryRoutes(app: Express, fallback: CountryChoice) {
   const countries = foodCountries.map(({ code, name }) => ({ code, name }))
-  function answer() {
-    const { country, from } = currentFoodCountry(db, fallback)
+  async function answer(em: EntityManager) {
+    const { country, from } = await currentFoodCountry(em, fallback)
     return { code: country.code, name: country.name, generic: country.generic ?? null, from, countries }
   }
 
-  app.get('/api/foods/country', (_req, res) => {
-    res.json(answer())
+  app.get('/api/foods/country', async (_req, res) => {
+    res.json(await answer(requestEm()))
   })
 
-  app.put('/api/foods/country', (req, res) => {
+  app.put('/api/foods/country', async (req, res) => {
     const code = req.body?.code
     if (typeof code !== 'string' || !code.trim()) {
       res.status(400).json({ error: 'The food country is a country code, e.g. "DE".' })
       return
     }
     try {
-      setSetting(db, foodCountryKey, foodCountry(code).code)
+      await setSetting(requestEm(), foodCountryKey, foodCountry(code).code)
     } catch (error) {
       res.status(400).json({ error: (error as Error).message })
       return
     }
-    res.json(answer())
+    res.json(await answer(requestEm()))
   })
 }

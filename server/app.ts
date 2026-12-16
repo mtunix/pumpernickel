@@ -18,7 +18,7 @@ import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import { ormOn, type Orm } from './orm.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes, reminderTables } from './reminders.ts'
-import { ormContext } from './request-em.ts'
+import { ormContext, requestEm } from './request-em.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './request-locale.ts'
 import { registerAppSettingsRoutes, settingsTables } from './settings.ts'
@@ -107,8 +107,8 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   registerEnergyRoutes(app, db)
   // The food country: stored in the app, else FOOD_COUNTRY (foods.envCountry), else Germany; asked per request.
   const countryDefault = envFoodCountry(foods.envCountry)
-  registerFoodCountryRoutes(app, db, countryDefault)
-  const country = () => currentFoodCountry(db, countryDefault).country
+  registerFoodCountryRoutes(app, countryDefault)
+  const country = async () => (await currentFoodCountry(requestEm(), countryDefault)).country
   const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(db), country, ...foods })
   registerFoodImportRoutes(app, foods.importRunner, country)
   registerDiaryRoutes(app, db, { refFood })

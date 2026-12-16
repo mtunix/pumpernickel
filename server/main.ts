@@ -73,5 +73,9 @@ const app = createApp(
 serveClient(app, 'dist')
 startReminders(db) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
 startCompletingPastDays(db) // a day with entries counts as complete once it is over, unless unmarked then
-startFoodImportSchedule(importRunner, { mode: importMode, country: () => currentFoodCountry(db, countryFallback).country })
+// Outside requests: each check reads the food country on a fork of its own.
+startFoodImportSchedule(importRunner, {
+  mode: importMode,
+  country: async () => (await currentFoodCountry(orm.em.fork(), countryFallback)).country,
+})
 app.listen(port, () => console.log(`pumpernickel listening on port ${port}`))

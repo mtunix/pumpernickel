@@ -37,11 +37,11 @@ export async function markSetupDoneIfUsed(em: EntityManager) {
   if (used) await setSetting(em, 'setup_done', true)
 }
 
-export function registerSetupRoutes(app: Express, db: DatabaseSync, options: { foodsStatus: () => unknown }) {
+export function registerSetupRoutes(app: Express, db: DatabaseSync, options: { foodsStatus: () => Promise<unknown> }) {
   const setup = async (em: EntityManager) => ({
     needed: (await getSetting<boolean>(em, 'setup_done')) !== true,
     uses: (await getSetting<Uses>(em, 'uses')) ?? null,
-    foods: options.foodsStatus(), // as /api/foods/status
+    foods: await options.foodsStatus(), // as /api/foods/status
   })
 
   app.get('/api/setup', async (_req, res) => {

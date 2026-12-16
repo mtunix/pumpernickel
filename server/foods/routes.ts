@@ -38,9 +38,9 @@ function limitParam(value: unknown, fallback: number) {
 
 /**
  * country: the food country in force, asked on every request (it is a setting that can change while the server runs;
- * default Germany). A foods.db built for another country isn't used.
+ * default Germany), at once or as a promise (the stored setting). A foods.db built for another country isn't used.
  */
-export function registerFoodRoutes(app: Express, options: FoodOptions & { country?: () => FoodCountry } = {}) {
+export function registerFoodRoutes(app: Express, options: FoodOptions & { country?: () => FoodCountry | Promise<FoodCountry> } = {}) {
   const store = options.store ?? openFoodsStore(options.dbPath)
   const currentCountry = options.country ?? (() => foodCountry())
   const off = options.off ?? createOffClient({ fetch: options.fetch, country: currentCountry })
@@ -50,8 +50,8 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
    * foods.db when it can be used: there, and built for the food country. Else db is null; databaseCountry says
    * which country the file is for (null without a file), so the app can ask for a new import.
    */
-  function foods() {
-    const country = currentCountry()
+  async function foods() {
+    const country = await currentCountry()
     const countryInfo = { code: country.code, name: country.name, generic: country.generic ?? null }
     const file = store.get()
     if (!file) return { db: null, meta: null, databaseMissing: true, country: countryInfo, databaseCountry: null }
@@ -70,11 +70,11 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
   // { yours, generic (BLS or USDA: country.generic says which), products (OFF products sold in the food country),
   // databaseMissing, country, databaseCountry }, each group best first. With ?meal=&date= (the add sheet), yours are
   // ranked for that meal.
-  app.get('/api/foods/search', (req, res) => {
+  app.get('/api/foods/search', async (req, res) => {
     const query = String(req.query.q ?? '')
     const limit = limitParam(req.query.limit, 20)
     const words = queryWords(query)
-    const { db, databaseMissing, country, databaseCountry } = foods()
+    const { db, databaseMissing, country, databaseCountry } = await foods()
     const about = { databaseMissing, country, databaseCountry }
     if (words.join('').length < 2) {
       res.json({ yours: [], generic: [], products: [], ...about })
@@ -90,14 +90,14 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
 
   /** One reference food; an OFF product that is not in foods.db is looked up live. */
   async function refFood(id: string) {
-    const { db } = foods()
+    const { db } = await foods()
     return (db && findById(db, id)) ?? (id.startsWith('off:') ? (await off.product(id.slice(4))).item : null)
   }
 
   app.get('/api/foods/ref/:id', async (req, res) => {
     const item = await refFood(req.params.id)
     if (item) res.json(item)
-    else res.status(404).json({ error: t().diary.noSuchFood, databaseMissing: foods().databaseMissing })
+    else res.status(404).json({ error: t().diary.noSuchFood, databaseMissing: (await foods()).databaseMissing })
   })
 
   // Own foods, then foods.db, then the live OFF API (source 'off-live').
@@ -107,7 +107,7 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
       res.status(400).json({ error: t().foods.barcode })
       return
     }
-    const { db, databaseMissing } = foods() // a foods.db for another country isn't asked: live OFF instead
+    const { db, databaseMissing } = await foods() // a foods.db for another country isn't asked: live OFF instead
     const known = options.yours?.byBarcode?.(code) ?? (db && findByBarcode(db, code))
     if (known) {
       res.json(known)
@@ -129,8 +129,8 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
    * The food country, and when, for which country and from what foods.db was built (bls, usda: no version and 0 rows
    * when the country doesn't use that source). Without a file only the countries.
    */
-  function foodsStatus() {
-    const { meta, databaseMissing, country, databaseCountry } = foods()
+  async function foodsStatus() {
+    const { meta, databaseMissing, country, databaseCountry } = await foods()
     if (!meta) return { databaseMissing, country, databaseCountry }
     const source = (name: string) => ({ version: meta[`${name}_version`] ?? null, rows: Number(meta[`${name}_rows`] ?? 0) })
     return {
@@ -144,8 +144,8 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
     }
   }
 
-  app.get('/api/foods/status', (_req, res) => {
-    res.json(foodsStatus())
+  app.get('/api/foods/status', async (_req, res) => {
+    res.json(await foodsStatus())
   })
 
   return { refFood, foodsStatus }
