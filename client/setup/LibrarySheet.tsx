@@ -4,10 +4,10 @@ import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { api } from '../api.ts'
-import { starterExercises } from '../../server/starter/exercises.ts'
-import { starterGroups, type StarterGroup } from '../../server/starter/groups.ts'
+import { getLocale, useT } from '../i18n/index.ts'
+import { localStarter } from '../../server/starter/localized.ts'
 
-const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' }) === 0
+const sameName = (a: string, b: string) => a.localeCompare(b, getLocale(), { sensitivity: 'base' }) === 0
 
 /**
  * Common exercises to add with one tap, found by name or muscle group (server/starter/exercises.ts). One you have
@@ -19,13 +19,15 @@ export function LibrarySheet(props: {
   have: string[] // names of your exercises, archived ones too
   onAdded: () => void
 }) {
+  const t = useT().setup.library
+  const starter = localStarter() // in the language shown: the groups are names in it
   const [query, setQuery] = useState('')
-  const [group, setGroup] = useState<StarterGroup | null>(null)
+  const [group, setGroup] = useState<string | null>(null)
   const [added, setAdded] = useState<string[]>([]) // added while open, before the list of yours has reloaded
   const [error, setError] = useState('')
   const search = useRef<HTMLInputElement>(null)
   const wanted = query.trim().toLocaleLowerCase()
-  const shown = starterExercises.filter(
+  const shown = starter.exercises.filter(
     (exercise) => exercise.name.toLocaleLowerCase().includes(wanted) && (!group || exercise.groups.includes(group)),
   )
   const isYours = (name: string) => added.includes(name) || props.have.some((have) => sameName(have, name))
@@ -64,21 +66,18 @@ export function LibrarySheet(props: {
         }}
       >
         <div className="flex flex-col gap-2 border-b px-4 pt-4 pb-3">
-          <SheetTitle className="pr-8">Add from library</SheetTitle>
-          <SheetDescription className="sr-only">
-            Common exercises with their muscle groups and how their sets are logged. One tap adds one; change it under
-            Exercises like any other.
-          </SheetDescription>
+          <SheetTitle className="pr-8">{t.title}</SheetTitle>
+          <SheetDescription className="sr-only">{t.description}</SheetDescription>
           <Input
             ref={search}
             type="search"
-            aria-label="Find an exercise"
-            placeholder="Find an exercise"
+            aria-label={t.find}
+            placeholder={t.find}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <div role="group" aria-label="Muscle group" className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-0.5">
-            {[null, ...starterGroups].map((name) => (
+          <div role="group" aria-label={t.group} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-0.5">
+            {[null, ...starter.groups].map((name) => (
               <button
                 key={name ?? 'all'}
                 type="button"
@@ -89,7 +88,7 @@ export function LibrarySheet(props: {
                 )}
                 onClick={() => setGroup(name)}
               >
-                {name ?? 'All'}
+                {name ?? t.all}
               </button>
             ))}
           </div>
@@ -105,7 +104,7 @@ export function LibrarySheet(props: {
                     <button
                       type="button"
                       disabled={yours}
-                      aria-label={yours ? `${exercise.name}, added` : `Add ${exercise.name}`}
+                      aria-label={yours ? t.added(exercise.name) : t.add(exercise.name)}
                       className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:hover:bg-transparent"
                       onClick={() => add(exercise.name)}
                     >
@@ -124,7 +123,7 @@ export function LibrarySheet(props: {
               })}
             </ul>
           ) : (
-            <p className="px-4 py-6 text-center text-muted-foreground">No exercise in the library matches.</p>
+            <p className="px-4 py-6 text-center text-muted-foreground">{t.none}</p>
           )}
         </div>
       </SheetContent>
