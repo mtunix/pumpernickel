@@ -10,32 +10,32 @@ import type { DatabaseSync } from 'node:sqlite'
 import { registerActivityRoutes } from './activities/activities.ts'
 import { registerAdaptiveRoutes } from './adaptive.ts'
 import { registerBodyRoutes } from './body.ts'
-import { comboTables, registerComboRoutes } from './diary/combos.ts'
-import { diaryTables, registerDiaryRoutes } from './diary/diary.ts'
+import { registerComboRoutes } from './diary/combos.ts'
+import { registerDiaryRoutes } from './diary/diary.ts'
 import { yourFoodsHook } from './diary/foods.ts'
-import { recipeTables, registerRecipeRoutes } from './diary/recipes.ts'
+import { registerRecipeRoutes } from './diary/recipes.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
+import { registerExportRoutes } from './export.ts'
 import { currentFoodCountry, envFoodCountry, registerFoodCountryRoutes } from './foods/country-setting.ts'
 import { registerFoodImportRoutes } from './foods/import-runner.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
-import { importTables } from './import-ont/import.ts'
 import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import { ormOn, type Orm } from './orm.ts'
 import { idempotency } from './idempotency.ts'
-import { registerReminderRoutes, reminderTables } from './reminders.ts'
+import { registerReminderRoutes } from './reminders.ts'
 import { ormContext, requestEm } from './request-em.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './request-locale.ts'
-import { registerAppSettingsRoutes, settingsTables } from './settings.ts'
+import { registerAppSettingsRoutes } from './settings.ts'
 import { registerSetupRoutes } from './setup.ts'
-import { registerSupplementRoutes, supplementTables } from './supplements.ts'
-import { logTables, registerLogRoutes } from './training/log.ts'
-import { planTables, registerPlanRoutes } from './training/plan.ts'
-import { recordTables, registerRecordRoutes } from './training/records.ts'
-import { registerSettingRoutes, settingTables } from './training/setting.ts'
+import { registerSupplementRoutes } from './supplements.ts'
+import { registerLogRoutes } from './training/log.ts'
+import { registerPlanRoutes } from './training/plan.ts'
+import { registerRecordRoutes } from './training/records.ts'
+import { registerSettingRoutes } from './training/setting.ts'
 import { appVersion } from './version.ts'
-import { registerWaistRoutes, waistTables } from './waist.ts'
+import { registerWaistRoutes } from './waist.ts'
 import { t } from './i18n/index.ts'
 
 export type AppOptions = {
@@ -78,32 +78,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
     res.json({ ok: true, version: appVersion() })
   })
 
-  app.get('/api/export.json', (_req, res) => {
-    const tables = [
-      ...planTables,
-      ...logTables,
-      ...recordTables,
-      ...settingTables,
-      'profile',
-      'weights',
-      'activities',
-      'training_minutes',
-      ...diaryTables,
-      ...recipeTables,
-      ...comboTables,
-      ...waistTables,
-      ...reminderTables,
-      ...supplementTables,
-      ...settingsTables,
-      ...importTables, // keeps a re-import after a restore from adding everything again
-    ]
-    // food_barcodes.barcode_key is left out: it is only the barcode without its leading zeros (diary/foods.ts), and
-    // the export stays as it was before the column.
-    const columns: Record<string, string> = { food_barcodes: 'barcode, food_id' }
-    const data = Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT ${columns[table] ?? '*'} FROM ${table}`).all()]))
-    res.attachment(`training-${new Date().toISOString().slice(0, 10)}.json`).send(JSON.stringify(data, null, 2))
-  })
-
+  registerExportRoutes(app)
   registerPlanRoutes(app)
   registerLogRoutes(app)
   registerRecordRoutes(app)

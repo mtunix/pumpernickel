@@ -38,9 +38,8 @@
 //   see forPostgres below), so ORDER BY name gives the same order. NULLs do not: in ascending order SQLite sorts
 //   them first, Postgres last. Ordering by a column that may be NULL (plan_entries.position, …) says where they go
 //   (orderBy { position: 'asc nulls first' }, NULLS FIRST in SQL), or sorts in TypeScript. Without an ORDER BY the
-//   order is undefined on both; tests on SQLite won't notice. That includes /api/export.json: today SELECT * of each
-//   table, in rowid order with the columns in the table's order; moved, it names its columns (barcode_key stays out)
-//   and orders every table by its key.
+//   order is undefined on both; tests on SQLite won't notice. (/api/export.json, export.ts, names its order: by id,
+//   else SQLite's rowid, the order it always listed rows in, and Postgres's key.)
 // - Numbers: SQLite's round() rounds halves away from zero, Postgres's round(double precision) to even; count() and
 //   sum() of integers are bigint in Postgres, which pg hands back as strings ("3"). So round and add up in
 //   TypeScript (as weight.ts's mean does), or Number() what an aggregate returns (em.count() already does). Sums of REAL in SQL may differ in the last digits

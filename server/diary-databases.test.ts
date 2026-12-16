@@ -8,7 +8,8 @@
 // deleted that has the highest id of its table before rows are added to it (SQLite gives that id again): the one
 // request that takes an id from Postgres comes last. Portions, ingredients and combo items are deleted and added again
 // on every change, so their ids differ between the databases from then on; the API never shows those ids, and they
-// only break ties of position, which never happen. /api/export.json reads node:sqlite (slice 1e) and is left out.
+// only break ties of position, which never happen. /api/export.json is left out: Postgres lists the rows of tables
+// without an id in another order (export.test.ts).
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
