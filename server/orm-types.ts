@@ -1,6 +1,6 @@
 // Column types of the ORM's entities that keep the tables exactly as node:sqlite made them, so an existing SQLite file
 // fits the entities as it is (orm.ts adopts it), while Postgres gets its own proper types.
-import { DateType, Type, type EntityProperty, type Platform } from '@mikro-orm/core'
+import { DateType, raw, Type, type EntityProperty, type Platform } from '@mikro-orm/core'
 import { SqlitePlatform } from '@mikro-orm/sql'
 
 /**
@@ -13,10 +13,23 @@ export class DayType extends DateType {
   }
 }
 
-/** A number with a fraction (kg, cm): REAL in SQLite, double precision in Postgres (its real would lose digits). */
+/**
+ * A number with a fraction (kg, cm): REAL in SQLite, double precision in Postgres (its real would lose digits).
+ * Written as node:sqlite bound it: NaN as NULL, ±Infinity as infinity (both databases have it; JSON shows it as null).
+ * MikroORM writes values into the SQL text, where NaN and Infinity would be names of columns ("no such column:
+ * Infinity"); they come from absurd input (JSON's 1e999, a portion of 1e300 eaten 1e300 times), which the diary stored.
+ */
 export class RealType extends Type<number, number> {
   override getColumnType(_prop: EntityProperty, platform: Platform) {
     return platform instanceof SqlitePlatform ? 'real' : platform.getDoubleDeclarationSQL()
+  }
+
+  override convertToDatabaseValue(value: number, platform: Platform) {
+    if (typeof value !== 'number' || Number.isFinite(value)) return value
+    if (Number.isNaN(value)) return null as unknown as number
+    // 9e999 is beyond a double, so SQLite reads it as infinity; Postgres takes 'Infinity' for a double precision.
+    const sign = value < 0 ? '-' : ''
+    return raw(platform instanceof SqlitePlatform ? `${sign}9e999` : `'${sign}Infinity'`) as unknown as number
   }
 
   // pg hands double precision back as a number already; SQLite too. Null stays null (Number(null) would be 0).

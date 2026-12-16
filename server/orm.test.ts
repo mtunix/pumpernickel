@@ -160,6 +160,22 @@ describe.each(testDatabases)('$name', (database) => {
     }
   })
 
+  test('a number column takes NaN as NULL and keeps ±Infinity, as node:sqlite bound them (not as names in the SQL)', async () => {
+    const { orm } = await database.open()
+    const em = orm.em.fork()
+    const food = { kind: 'own', name: 'A', unit: 'g', kcal: 1, favourite: 0, archived: 0, createdAt: 't', updatedAt: 't' }
+    const id = await em.insert(Food, { ...food, protein: Infinity, carbs: -Infinity, fat: NaN, salt: 1e308 })
+    await em.insertMany(Food, [{ ...food, kcal: Infinity }, { ...food, kcal: 0.1 + 0.2 }])
+    await em.nativeUpdate(Food, { id }, { sugar: -Infinity, fibre: NaN })
+    const rows = await orm.em.fork().find(Food, {}, { orderBy: { id: 'asc' } })
+    expect(rows.map(({ kcal, protein, carbs, sugar, fat, fibre, salt }) => [kcal, protein, carbs, sugar, fat, fibre, salt])).toEqual([
+      [1, Infinity, -Infinity, -Infinity, null, null, 1e308],
+      [Infinity, null, null, null, null, null, null],
+      [0.1 + 0.2, null, null, null, null, null, null],
+    ])
+    await expect(em.insert(Food, { ...food, kcal: NaN })).rejects.toThrow(/NOT NULL|not-null/)
+  })
+
   test('the migrations made exactly the tables the entities describe (nothing for MikroORM to change)', async () => {
     const { orm } = await database.open()
     expect(await orm.schema.getUpdateSchemaSQL({ wrap: false })).toBe('')
