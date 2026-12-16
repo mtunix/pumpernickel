@@ -24,6 +24,8 @@ import { openDatabase, startDatabase } from './db.ts'
 import type { FoodOptions } from './foods/routes.ts'
 import { upgradeLegacySchema } from './legacy-schema.ts'
 import { baseOptions, entities, migrate, ormOn, postgresOptions, type Orm } from './orm.ts'
+import { setSetting } from './settings.ts'
+import { ensurePlan } from './training/plan.ts'
 
 export type TestDatabase = {
   name: string
@@ -91,8 +93,9 @@ function postgres(name: string, create: () => Promise<Orm>, done?: (orm: Orm) =>
         .fork()
         .getConnection()
         .execute(`truncate ${tableNames().map((table) => `"${table}"`).join(', ')} restart identity cascade`)
-      const db = newSqliteDatabase()
+      const db = sqliteCopy()
       closeAfterTest(() => db.close())
+      await startDatabase(db, orm)
       return { db, orm }
     },
   }
@@ -141,12 +144,35 @@ const migratedBytes = await (async () => {
   }
 })()
 
-/** A new SQLite database in memory at the final schema, as openDatabase(':memory:') makes it; synchronous. */
-export function newSqliteDatabase() {
+/** A copy of migratedBytes: migrated, not started (startDatabase). */
+function sqliteCopy(bytes = migratedBytes) {
   const db = new DatabaseSync(':memory:')
-  db.deserialize(migratedBytes)
+  db.deserialize(bytes)
   db.exec('PRAGMA foreign_keys = ON')
-  startDatabase(db)
+  return db
+}
+
+/**
+ * migratedBytes with what startDatabase writes to app_settings in an empty database (setup_checked; nothing in it is
+ * in use yet, so no setup_done): for newSqliteDatabase, which can't wait for startDatabase.
+ */
+const checkedBytes = await (async () => {
+  const db = sqliteCopy()
+  try {
+    await setSetting(ormOn(db).em.fork(), 'setup_checked', true)
+    return db.serialize()
+  } finally {
+    db.close()
+  }
+})()
+
+/**
+ * A new SQLite database in memory at the final schema, as openDatabase(':memory:') makes it; synchronous (for the
+ * client's tests, client/test-api.ts): the rest of startDatabase, the first plan, is node:sqlite's still.
+ */
+export function newSqliteDatabase() {
+  const db = sqliteCopy(checkedBytes)
+  ensurePlan(db)
   return db
 }
 
@@ -155,8 +181,9 @@ const sqliteInMemory: TestDatabase = {
   kind: 'sqlite',
   async prepare() {},
   async open() {
-    const db = newSqliteDatabase()
+    const db = sqliteCopy()
     closeAfterTest(() => db.close())
+    await startDatabase(db, ormOn(db))
     return { db, orm: ormOn(db) }
   },
 }

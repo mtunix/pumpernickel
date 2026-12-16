@@ -5,7 +5,12 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
-import { legacyDatabase, testApp } from './test-databases.ts'
+import { getSetting } from './settings.ts'
+import { markSetupDoneIfUsed } from './setup.ts'
+import { addStarter, PlanNotEmpty } from './starter/starter.ts'
+import { legacyDatabase, testApp, testDatabases } from './test-databases.ts'
+import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './training/plan.ts'
+import { Weight } from './weight.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T12:00:00') }) // Wednesday 16 December
@@ -201,5 +206,56 @@ describe('starter content', () => {
     const app = await newApp()
     await request(app).post('/api/setup/starter').send({ template: 'full-body' }).expect(200)
     expect((await request(app).get('/api/setup')).body.needed).toBe(true)
+  })
+})
+
+// What the routes above show comes from the training modules, still node:sqlite's; here the ORM's own writes are read
+// back on every database.
+describe.each(testDatabases)('on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+
+  test('starter content: new rows counted, their ids linked, a same-named row left as it is', async () => {
+    const { db, orm } = await database.open()
+    const em = orm.em.fork()
+    // The plan of today is still made by node:sqlite (db.ts ensurePlan), in SQLite: Postgres needs it too.
+    if (database.kind === 'postgres') await em.insert(Plan, { startsOn: '2026-12-16', note: '' })
+    await em.insert(MuscleGroup, { name: 'Arms' })
+    await em.insert(Exercise, { name: 'Back squat', archived: 1 })
+
+    expect(await addStarter(em, db, { template: 'full-body' })).toEqual({ groups: 12, exercises: 15, entries: 15 })
+    const read = orm.em.fork()
+    const groups = await read.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })
+    expect(groups.map((g) => `${g.id} ${g.name}`).slice(0, 4)).toEqual(['1 Arms', '2 Chest', '3 Shoulders', '4 Triceps'])
+    // (Postgres's ids may skip one where ON CONFLICT DO NOTHING inserted nothing: the sequence moves on anyway.)
+    const bench = await read.findOneOrFail(Exercise, { name: 'Bench press' })
+    expect(bench).toMatchObject({ archived: 0, track: 'weighted', measure: 'reps', activityCode: '02054', minutesPerSet: 4 })
+    const benchGroups = await read.find(ExerciseGroup, { exerciseId: bench.id }, { orderBy: { groupId: 'asc' } })
+    expect(benchGroups.map((link) => link.groupId)).toEqual([2, 3, 4])
+    expect(await read.count(ExerciseGroup, { exerciseId: 1 })).toBe(0) // the archived squat is left as it was
+    const names = new Map((await read.find(Exercise, {})).map((e) => [e.id, e.name]))
+    const monday = await read.find(PlanEntry, { weekday: 1 }, { orderBy: { position: 'asc' } })
+    expect(monday.map((e) => [e.planId, e.position, names.get(e.exerciseId), e.sets, e.reps, e.notes, e.optional])).toEqual([
+      [1, 2, 'Bench press', '3', '6–10', '', 0], // position 1 was the archived squat
+      [1, 3, 'Barbell row', '3', '8–12', '', 0],
+      [1, 4, 'Lateral raise', '2', '12–15', '', 0],
+      [1, 5, 'Plank', '2', '30–45 s', '', 0],
+    ])
+
+    const counts = async () => [await read.count(MuscleGroup), await read.count(Exercise), await read.count(ExerciseGroup), await read.count(PlanEntry)]
+    const before = await counts()
+    await expect(addStarter(em, db, { template: 'full-body', library: true })).rejects.toThrow(PlanNotEmpty)
+    expect(await counts()).toEqual(before)
+    expect(await addStarter(em, db, { exercises: ['Back squat', 'Bench press'] })).toEqual({ groups: 0, exercises: 0, entries: 0 })
+    expect(await counts()).toEqual(before)
+  })
+
+  test('a database in use skips the setup', async () => {
+    const { orm } = await database.open()
+    const em = orm.em.fork()
+    await markSetupDoneIfUsed(em)
+    expect(await getSetting(em, 'setup_done')).toBeUndefined()
+    await em.insert(Weight, { date: '2026-12-16', kg: 80 })
+    await markSetupDoneIfUsed(em)
+    expect(await getSetting(orm.em.fork(), 'setup_done')).toBe(true)
   })
 })

@@ -37,15 +37,21 @@ if (trustProxy === true)
 if (limitScale === 0) console.warn('RATE_LIMIT=off: no rate limits.')
 
 const port = Number(process.env.PORT ?? 3000)
-// The SQLite file first: its tables brought up to date (an old file adopted) on the one connection that node:sqlite
-// and the ORM share (db.ts). With Postgres, the modules not yet moved to the ORM still keep their tables in the SQLite
-// file at DB_PATH (orm.ts); only the moved ones use Postgres.
+// The SQLite file: its tables brought up to date (an old file adopted) on the one connection that node:sqlite and the
+// ORM share (db.ts). With Postgres, the modules not yet moved to the ORM still keep their tables in the SQLite file at
+// DB_PATH (orm.ts); only the moved ones use Postgres, which is opened first: what every start checks (db.ts
+// startDatabase) looks there.
 const sqlitePath = database.kind === 'sqlite' ? database.path : (process.env.DB_PATH ?? 'data/training.db')
 let db: Awaited<ReturnType<typeof openDatabase>>
 let orm: Orm
 try {
-  db = await openDatabase(sqlitePath, console.log)
-  orm = database.kind === 'postgres' ? await openPostgres(database.url, console.log) : ormOn(db)
+  if (database.kind === 'postgres') {
+    orm = await openPostgres(database.url, console.log)
+    db = await openDatabase(sqlitePath, console.log, orm)
+  } else {
+    db = await openDatabase(sqlitePath, console.log)
+    orm = ormOn(db)
+  }
 } catch (error) {
   console.error(`The database could not be opened: ${(error as Error).message}`)
   process.exit(1)
