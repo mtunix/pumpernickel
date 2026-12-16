@@ -1,10 +1,14 @@
 // Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00", and per supplement
 // with a reminder time "Omega-3: 1 of 2 capsules so far" (supplements.ts; those due at once go in one message).
 // GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process.
+// The texts are in the stored language (request-locale.ts storedLocale: 'auto' is English, as there is no request).
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { localDate } from './dates.ts'
+import { t } from './i18n/index.ts'
+import { storedLocale, withLocale } from './request-locale.ts'
 import { dueSupplementReminders, markSupplementRemindersSent, type DueSupplement } from './supplements.ts'
+import { formatNumber } from './units.ts'
 
 export const reminderSchema = `
   -- One row (id 1): the ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches that reminder off.
@@ -61,9 +65,15 @@ export function reminderSettings(db: DatabaseSync): ReminderSettings {
 
 type Env = { NTFY_URL?: string; NTFY_TOKEN?: string; APP_URL?: string }
 
+/**
+ * A header value as ntfy takes it: plain ASCII as it is, else RFC 2047 encoded ("Ernährungstagebuch", a supplement
+ * named "Eisen–Präparat"): fetch sends header values as Latin-1 and refuses characters beyond it.
+ */
+const headerText = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text).toString('base64')}?=`)
+
 /** Posts one message to ntfy. Throws when ntfy can't be reached or refuses it. */
 async function sendNtfy(fetcher: typeof fetch, env: Env, url: string, topic: string, message: { title: string; text: string; tags: string }) {
-  const headers: Record<string, string> = { Title: message.title, Tags: message.tags }
+  const headers: Record<string, string> = { Title: headerText(message.title), Tags: message.tags }
   if (env.APP_URL) headers.Click = env.APP_URL // tapping the notification opens the app
   if (env.NTFY_TOKEN) headers.Authorization = `Bearer ${env.NTFY_TOKEN}`
   const response = await fetcher(`${url.replace(/\/+$/, '')}/${encodeURIComponent(topic)}`, {
@@ -75,22 +85,22 @@ async function sendNtfy(fetcher: typeof fetch, env: Env, url: string, topic: str
   if (!response.ok) throw new Error(`ntfy answered ${response.status}`)
 }
 
-const messages = {
-  weighIn: { title: 'Weigh-in', text: 'No weigh-in today yet.', tags: 'scales' },
-  logged: { title: 'Food diary', text: 'Nothing logged today yet.', tags: 'fork_and_knife' },
-}
+const kinds = ['weighIn', 'logged'] as const
+type Kind = (typeof kinds)[number]
 
-type Kind = keyof typeof messages
+/** The message of a reminder, in the language now. */
+const message = (kind: Kind) => ({ ...t().reminders[kind], tags: kind === 'weighIn' ? 'scales' : 'fork_and_knife' })
 
 /** "Creatine: not taken yet · Omega-3: 1 of 2 capsules so far". */
 function supplementMessage(due: DueSupplement[]) {
-  const number = (value: number) => String(Math.round(value * 100) / 100)
-  const counted = ['capsule', 'tablet', 'drop', 'scoop']
-  const unit = (s: DueSupplement) => (counted.includes(s.unit) && s.dose !== 1 ? `${s.unit}s` : s.unit)
+  const { reminders } = t()
+  const number = (value: number) => formatNumber(value, { digits: 2 })
   const parts = due.map((s) =>
-    s.amount > 0 ? `${s.name}: ${number(s.amount)} of ${number(s.dose)} ${unit(s)} so far` : `${s.name}: not taken yet`,
+    s.amount > 0
+      ? reminders.soFar(s.name, number(s.amount), number(s.dose), reminders.unit(s.unit, s.dose))
+      : reminders.notTaken(s.name),
   )
-  return { title: due.length === 1 ? due[0].name : 'Supplements', text: parts.join(' · '), tags: 'pill' }
+  return { title: due.length === 1 ? due[0].name : reminders.supplements, text: parts.join(' · '), tags: 'pill' }
 }
 
 /** Whether the reminder of kind is due on date: nothing weighed in / nothing logged (and the day not marked complete). */
@@ -118,41 +128,46 @@ export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {})
     if (busy) return // a slow ntfy must not lead to two sends
     busy = true
     try {
-      const settings = reminderSettings(db)
-      const url = settings.serverUrl ?? env.NTFY_URL
-      if (!settings.enabled || !url) return
-      const { date, time } = localDateTime(now)
-      const times: Record<Kind, string | null> = { weighIn: settings.weighInBy, logged: settings.loggedBy }
-      for (const kind of Object.keys(messages) as Kind[]) {
-        const at = times[kind]
-        if (!at || time < at) continue
-        if (db.prepare('SELECT 1 FROM reminders_sent WHERE date = ? AND kind = ?').get(date, kind)) continue
-        if (!due(db, kind, date)) continue
-        try {
-          await sendNtfy(fetcher, env, url, settings.topic, messages[kind])
-          db.prepare('INSERT OR IGNORE INTO reminders_sent (date, kind, sent_at) VALUES (?, ?, ?)').run(date, kind, now.toISOString())
-        } catch (error) {
-          if (failedLogged.has(`${date} ${kind}`)) continue
-          failedLogged.add(`${date} ${kind}`)
-          log(`reminders: could not send the ${kind} reminder to ${url}: ${(error as Error).message}`)
-        }
-      }
-      const supplements = dueSupplementReminders(db, date, time)
-      if (supplements.length) {
-        try {
-          await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(supplements))
-          markSupplementRemindersSent(db, date, supplements.map((s) => s.id), now.toISOString())
-        } catch (error) {
-          if (!failedLogged.has(`${date} supplements`)) {
-            failedLogged.add(`${date} supplements`)
-            log(`reminders: could not send the supplement reminder to ${url}: ${(error as Error).message}`)
-          }
-        }
-      }
+      // The messages in the stored language; the locale follows the awaits in send().
+      await withLocale(storedLocale(db), () => send(now))
     } catch (error) {
       log(`reminders: check failed: ${(error as Error).message}`)
     } finally {
       busy = false
+    }
+  }
+
+  async function send(now: Date) {
+    const settings = reminderSettings(db)
+    const url = settings.serverUrl ?? env.NTFY_URL
+    if (!settings.enabled || !url) return
+    const { date, time } = localDateTime(now)
+    const times: Record<Kind, string | null> = { weighIn: settings.weighInBy, logged: settings.loggedBy }
+    for (const kind of kinds) {
+      const at = times[kind]
+      if (!at || time < at) continue
+      if (db.prepare('SELECT 1 FROM reminders_sent WHERE date = ? AND kind = ?').get(date, kind)) continue
+      if (!due(db, kind, date)) continue
+      try {
+        await sendNtfy(fetcher, env, url, settings.topic, message(kind))
+        db.prepare('INSERT OR IGNORE INTO reminders_sent (date, kind, sent_at) VALUES (?, ?, ?)').run(date, kind, now.toISOString())
+      } catch (error) {
+        if (failedLogged.has(`${date} ${kind}`)) continue
+        failedLogged.add(`${date} ${kind}`)
+        log(`reminders: could not send the ${kind} reminder to ${url}: ${(error as Error).message}`)
+      }
+    }
+    const supplements = dueSupplementReminders(db, date, time)
+    if (supplements.length) {
+      try {
+        await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(supplements))
+        markSupplementRemindersSent(db, date, supplements.map((s) => s.id), now.toISOString())
+      } catch (error) {
+        if (!failedLogged.has(`${date} supplements`)) {
+          failedLogged.add(`${date} supplements`)
+          log(`reminders: could not send the supplement reminder to ${url}: ${(error as Error).message}`)
+        }
+      }
     }
   }
 }
@@ -192,9 +207,9 @@ export function registerReminderRoutes(app: Express, db: DatabaseSync, options: 
     if (typeof settings.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' })
     if (settings.serverUrl === '') settings.serverUrl = null
     if (settings.serverUrl !== null && !/^https?:\/\/\S+$/.test(String(settings.serverUrl)))
-      return res.status(400).json({ error: 'The ntfy server is a URL like http://localhost:8080.' })
+      return res.status(400).json({ error: t().reminders.serverUrl })
     if (typeof settings.topic !== 'string' || !/^[-_A-Za-z0-9]{1,64}$/.test(settings.topic))
-      return res.status(400).json({ error: 'The topic has 1–64 letters, digits, - or _.' })
+      return res.status(400).json({ error: t().reminders.topic })
     for (const field of ['weighInBy', 'loggedBy'] as const) {
       if (settings[field] === '') settings[field] = null
       if (settings[field] !== null && !isTime(settings[field])) return res.status(400).json({ error: 'Times are HH:MM, e.g. 10:00.' })
@@ -211,12 +226,14 @@ export function registerReminderRoutes(app: Express, db: DatabaseSync, options: 
   app.post('/api/reminders/test', async (_req, res) => {
     const settings = reminderSettings(db)
     const url = settings.serverUrl ?? env().NTFY_URL
-    if (!url) return res.status(400).json({ error: 'Enter the ntfy server first.' })
+    if (!url) return res.status(400).json({ error: t().reminders.serverFirst })
     try {
-      await sendNtfy(options.fetch ?? fetch, env(), url, settings.topic, { title: 'Pumpernickel', text: 'Test message: reminders reach this phone.', tags: 'white_check_mark' })
+      // in the language the reminders will come in (the stored one), not the request's
+      const text = withLocale(storedLocale(db), () => t().reminders.test)
+      await sendNtfy(options.fetch ?? fetch, env(), url, settings.topic, { title: 'Pumpernickel', text, tags: 'white_check_mark' })
       res.json({ ok: true })
     } catch (error) {
-      res.status(502).json({ error: `Could not reach ntfy at ${url}: ${(error as Error).message}` })
+      res.status(502).json({ error: t().reminders.unreachable(url, (error as Error).message) })
     }
   })
 }
