@@ -1,5 +1,6 @@
 // What the supplement routes answer (server/supplements.ts, server/creatine.ts).
 
+import { getT } from './i18n/index.ts'
 import { formatNumber, formatWeight, getUnits, parseNumber, type UnitSystem } from './units.ts'
 
 export type Supplement = {
@@ -59,34 +60,34 @@ export type SupplementIntake = {
   water: { date: string; saturationPct: number; waterKg: number }[] | null
 }
 
+/** The units a dose can have, as stored (English keys; unitText shows them in the language). */
 export const supplementUnits = ['g', 'mg', 'µg', 'IU', 'ml', 'capsule', 'tablet', 'drop', 'scoop']
+
+/** A stored unit as shown: "capsules" with an amount other than 1 ("Kapseln"), "capsule" without one. */
+export const unitText = (unit: string, amount = 1) => getT().supplements.unit(unit, amount)
 
 export const numberText = (amount: number) => formatNumber(amount, { digits: 2, grouping: true })
 
-/** "5 g", "2 capsules", "1,000 IU". */
-export function amountText(amount: number, unit: string) {
-  const number = numberText(amount)
-  const counted = ['capsule', 'tablet', 'drop', 'scoop'].includes(unit)
-  return `${number} ${counted && amount !== 1 ? `${unit}s` : unit}`
-}
+/** "5 g", "2 capsules", "1,000 IU" ("2 Kapseln", "1.000 IE"). */
+export const amountText = (amount: number, unit: string) => `${numberText(amount)} ${unitText(unit, amount)}`
 
 /** A typed amount with a decimal comma or point; NaN when it is no number (units.ts). */
 export { parseNumber }
 
 /** "Stores ≈ 78 % full · ≈ 0.8 kg water · full in ~6 days at 5 g a day", or how they run down after stopping. */
 export function creatineText(state: CreatineState, units: UnitSystem = getUnits()) {
-  const water = `≈ ${formatWeight(state.waterKg, units, { fixed: true })} water`
+  const t = getT().supplements.creatine
+  const water = t.water(formatWeight(state.waterKg, units, { fixed: true }))
+  const pct = formatNumber(state.saturationPct, { digits: 0 })
   if ('full' in state.daysTo) {
-    if (state.daysTo.full === 0) return `Stores full · ${water} (of up to ${formatWeight(state.maxWaterKg, units, { digits: 2 })})`
-    const when = state.daysTo.full === null ? 'not full at this dose' : `full in ~${days(state.daysTo.full)} at ${amountText(state.dose, 'g')} a day`
-    return `Stores ≈ ${state.saturationPct} % full · ${water} · ${when}`
+    if (state.daysTo.full === 0) return t.full(water, formatWeight(state.maxWaterKg, units, { digits: 2 }))
+    const when = state.daysTo.full === null ? t.notFullAtDose : t.fullIn(t.inDays(state.daysTo.full), amountText(state.dose, 'g'))
+    return t.filling(pct, water, when)
   }
-  if (state.daysTo.baseline === 0) return 'Stores back to baseline · no water held'
-  const back = state.daysTo.baseline === null ? '' : ` · back to baseline in ~${days(state.daysTo.baseline)}`
-  return `Not taken lately: stores ≈ ${state.saturationPct} % · ${water}${back}`
+  if (state.daysTo.baseline === 0) return t.atBaseline
+  const back = state.daysTo.baseline === null ? '' : ` · ${t.backIn(t.inDays(state.daysTo.baseline))}`
+  return `${t.notTaken(pct, water)}${back}`
 }
-
-const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
 
 /** Names that are creatine, in English and German: a new one holds water by default. */
 export const isCreatineName = (name: string) => /creatin|kreatin/i.test(name)
