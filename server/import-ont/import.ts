@@ -4,7 +4,7 @@
 // that own them (the diary, your foods, the weigh-ins, the activities), as the app's own routes write them.
 import type { DatabaseSync } from 'node:sqlite'
 import { compendium, compendiumActivity, deleteActivitySync, insertActivitySync } from '../activities/activities.ts'
-import { deleteEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
+import { deleteEntrySync as deleteEntry, insertEntrySync as insertEntry, setDayCompleteSync as setDayComplete, type NewEntry } from '../diary/diary.ts'
 import { createFoodSync, type FoodInput } from '../diary/foods.ts'
 import type { Nutrients } from '../foods/item.ts'
 import { inTransaction } from '../transaction.ts'

@@ -2,13 +2,11 @@
 // changed and items left out while logging). /api/combos and POST /api/days/:date/diary/combo.
 // Through the ORM (orm.ts), as foods.ts.
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import { addDays } from '../dates.ts'
 import { nutrientKeys, round, type Nutrients } from '../foods/item.ts'
 import { requestEm } from '../request-em.ts'
 import { DiaryEntry, diaryDay, entryById, insertEntry, isDate, type NewEntry } from './diary.ts'
-import { inTransaction } from '../transaction.ts'
 import { Food, foodById, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type Item, type ItemInput, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
@@ -164,7 +162,7 @@ async function suggestedCombos(em: EntityManager, meal: string, date: string) {
 
 const now = () => new Date().toISOString()
 
-export function registerComboRoutes(app: Express, db: DatabaseSync, options: { refFood: RefFood }) {
+export function registerComboRoutes(app: Express, options: { refFood: RefFood }) {
   // ?q= filters by the combo's and its foods' names (folded), ?archived=1 lists the archived ones.
   app.get('/api/combos', async (req, res) => {
     res.json(await searchCombos(requestEm(), String(req.query.q ?? ''), req.query.archived === '1'))
@@ -273,8 +271,14 @@ export function registerComboRoutes(app: Express, db: DatabaseSync, options: { r
           comboId: combo.id,
         })
       }
-      const ids = inTransaction(db, () => entries.map((entry) => insertEntry(db, entry)))
-      res.status(201).json({ entries: ids.map((id) => entryById(db, id)), day: diaryDay(db, date) })
+      const ids = await em.transactional(async (em) => {
+        const ids = []
+        for (const entry of entries) ids.push(await insertEntry(em, entry))
+        return ids
+      })
+      const logged = []
+      for (const id of ids) logged.push(await entryById(em, id))
+      res.status(201).json({ entries: logged, day: await diaryDay(em, date) })
     } catch (error) {
       sendInputError(res, error)
     }

@@ -72,7 +72,7 @@ const app = createApp(
 // The built React app (npm run build), index.html for its pages' addresses; behind createApp's general rate limit.
 serveClient(app, 'dist')
 startReminders(orm) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
-startCompletingPastDays(db) // a day with entries counts as complete once it is over, unless unmarked then
+await startCompletingPastDays(orm) // a day with entries counts as complete once it is over, unless unmarked then
 // Outside requests: each check reads the food country on a fork of its own.
 startFoodImportSchedule(importRunner, {
   mode: importMode,

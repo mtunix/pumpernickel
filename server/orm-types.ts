@@ -111,7 +111,8 @@ export function compareText(a: string, b: string) {
 }
 
 /**
- * The rows of entity that match where, as plain objects with the entity's property names (only fields, when given).
+ * The rows of entity that match where, as plain objects with the entity's property names (only fields, when given;
+ * each different row once with distinct).
  * No entities: nothing is merged into the EntityManager's identity map, where a row read again after it changed can
  * keep values that have since become NULL (MikroORM merges only what isn't NULL), and nothing is hydrated, which
  * counts on long lists (the diary). Through the query builder, with its filters applied (orm.ts).
@@ -120,12 +121,34 @@ export async function plainRows<T extends object, F extends keyof T & string = k
   em: EntityManager,
   entity: EntityName<T>,
   where: FilterQuery<T>,
-  options: { fields?: F[]; orderBy?: QueryOrderMap<T>; limit?: number } = {},
+  options: { fields?: F[]; orderBy?: QueryOrderMap<T>; limit?: number; distinct?: boolean } = {},
 ): Promise<Pick<T, F>[]> {
   // (The builder's types want the fields and the condition of one known entity; these are any entity's.)
   const qb = (em as SqlEntityManager).createQueryBuilder(entity).select((options.fields ?? '*') as never).where(where as never)
+  if (options.distinct) qb.distinct()
   if (options.orderBy) qb.orderBy(options.orderBy)
   if (options.limit !== undefined) qb.limit(options.limit)
   await qb.applyFilters()
   return (await qb.execute('all')) as Pick<T, F>[]
+}
+
+/**
+ * SQLite's sum() of a REAL column, in the order of values: Kahan-Babuska-Neumaier summation, NULLs left out; NULL when
+ * no value is left, or when the sum is not a number (infinity plus minus infinity). For totals that must come out as
+ * SQLite's sum() did, to the last bit.
+ */
+export function sqliteSum(values: Iterable<number | null | undefined>): number | null {
+  let sum = 0
+  let error = 0
+  let count = 0
+  for (const value of values) {
+    if (value === null || value === undefined) continue
+    count++
+    const next = sum + value
+    error += Math.abs(sum) > Math.abs(value) ? sum - next + value : value - next + sum
+    sum = next
+  }
+  if (!count) return null
+  const total = Number.isFinite(error) ? sum + error : sum
+  return Number.isNaN(total) ? null : total
 }

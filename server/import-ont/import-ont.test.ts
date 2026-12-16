@@ -9,8 +9,8 @@ import { ontDay, parseCsv } from './ont.ts'
 import { testApp } from '../test-databases.ts'
 
 async function setup() {
-  const { app, db } = await testApp()
-  return { db, app }
+  const { app, db, orm } = await testApp()
+  return { db, app, orm }
 }
 
 const upload = (app: ReturnType<typeof createApp>, query: string, zip = ontFixtureZip()) =>
@@ -58,7 +58,7 @@ test('a dry run counts what would be imported and writes nothing', async () => {
 })
 
 test('imports diary items as snapshots, custom foods and recipes as your foods', async () => {
-  const { db, app } = await setup()
+  const { db, app, orm } = await setup()
   const { body } = await upload(app, '').expect(200)
   expect(body).toMatchObject({ entries: 9, foods: 2, weights: 3, activities: 3, completeDays: 0 })
 
@@ -98,7 +98,7 @@ test('imports diary items as snapshots, custom foods and recipes as your foods',
     ['Skyr Natur', 150], // blank id: imported with a key derived from its fields
   ])
   expect(db.prepare("SELECT count(*) AS n FROM day_status WHERE complete = 1").get()!.n).toBe(0)
-  expect(completePastDays(db, '2026-12-01')).toEqual([]) // imported days aren't completed for being over
+  expect(await completePastDays(orm.em.fork(), '2026-12-01')).toEqual([]) // imported days aren't completed for being over
 })
 
 test('imports weights (last per day) and activities with ONT kcal', async () => {

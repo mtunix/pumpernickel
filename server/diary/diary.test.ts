@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { completePastDays, diaryTotals, setDayComplete } from './diary.ts'
+import { completePastDays, DiaryEntry, diaryTotals, setDayComplete } from './diary.ts'
 import { importFoods } from '../foods/import.ts'
 import type { FoodOptions } from '../foods/routes.ts'
 import { createApp } from '../app.ts'
@@ -33,8 +33,8 @@ const offline = (async () => {
 }) as typeof fetch
 
 async function newApp(options: FoodOptions = {}) {
-  const { app, db } = await testApp({ dbPath: foodsDb, fetch: offline, ...options })
-  return { app, db }
+  const { app, orm } = await testApp({ dbPath: foodsDb, fetch: offline, ...options })
+  return { app, em: orm.em.fork() }
 }
 
 const skyr = {
@@ -268,14 +268,14 @@ describe('diary entries', () => {
     expect(body.meals[0].totals).toEqual({ kcal: 126, protein: 22, carbs: 8, sugar: 8, fat: 0.4, saturatedFat: 0.2, fibre: 0, salt: 0.2 })
     expect(body.totals).toMatchObject({ kcal: 226, protein: 24.5 })
 
-    expect(diaryTotals((await newApp()).db, '2026-11-09', '2026-11-10').map((d) => d.kcal)).toEqual([0, 0])
+    expect((await diaryTotals((await newApp()).em, '2026-11-09', '2026-11-10')).map((d) => d.kcal)).toEqual([0, 0])
   })
 
   test('feed what was eaten into the energy numbers', async () => {
-    const { app, db } = await newApp()
+    const { app, em } = await newApp()
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'snacks', quick: { name: 'Pizza', nutrients: { kcal: 800, fat: 30 } } })
     await request(app).post('/api/days/2026-11-12/diary').send({ meal: 'snacks', quick: { name: 'Eis', nutrients: { kcal: 200 } } })
-    expect(diaryTotals(db, '2026-11-09', '2026-11-12')).toEqual([
+    expect(await diaryTotals(em, '2026-11-09', '2026-11-12')).toEqual([
       { date: '2026-11-09', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
       { date: '2026-11-10', kcal: 800, protein: 0, carbs: 0, fat: 30, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
       { date: '2026-11-11', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
@@ -322,24 +322,24 @@ describe('copying, day complete, suggestions', () => {
   })
 
   test('a day with entries is complete once it is over, unless it was unmarked after it', async () => {
-    const { app, db } = await newApp()
+    const { app, em } = await newApp()
     const log = (date: string) => request(app).post(`/api/days/${date}/diary`).send({ meal: 'lunch', quick: { name: 'Brot', nutrients: { kcal: 200 } } }).expect(201)
     const complete = async (date: string) => (await request(app).get(`/api/days/${date}/status`)).body.complete
     for (const date of ['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12']) await log(date)
     await request(app).put('/api/days/2026-11-09/status').send({ complete: false }).expect(200) // over: stays incomplete
     await request(app).put('/api/days/2026-11-11/status').send({ complete: true }).expect(200)
 
-    expect(completePastDays(db, '2026-11-12')).toEqual(['2026-11-08', '2026-11-10'])
+    expect(await completePastDays(em, '2026-11-12')).toEqual(['2026-11-08', '2026-11-10'])
     expect(await complete('2026-11-09')).toBe(false)
     expect(await complete('2026-11-12')).toBe(false) // today
     expect(await complete('2026-11-07')).toBe(false) // nothing logged
-    expect(completePastDays(db, '2026-11-12')).toEqual([])
+    expect(await completePastDays(em, '2026-11-12')).toEqual([])
 
     // Unmarking today only takes the mark back: the day is still completed once it is over.
-    setDayComplete(db, '2026-11-12', true, '2026-11-12')
-    setDayComplete(db, '2026-11-12', false, '2026-11-12')
+    await setDayComplete(em, '2026-11-12', true, '2026-11-12')
+    await setDayComplete(em, '2026-11-12', false, '2026-11-12')
     expect(await complete('2026-11-12')).toBe(false)
-    expect(completePastDays(db, '2026-11-13')).toEqual(['2026-11-12'])
+    expect(await completePastDays(em, '2026-11-13')).toEqual(['2026-11-12'])
   })
 
   test('suggests the foods logged in that meal lately first, then other recent ones; favourites apart', async () => {
@@ -464,11 +464,11 @@ test('one food or combo is read from its own entries, not by a pass over the who
 })
 
 test('moving an entry to another meal keeps its amount exactly', async () => {
-  const { app, db } = await testApp()
+  const { app, orm } = await testApp()
   const { body: food } = await request(app)
     .post('/api/your-foods')
     .send({ name: 'Brot', unit: 'g', nutrients: { kcal: 250 }, portions: [{ name: 'Drittel', amount: 100 / 3 }] })
   const { body: entry } = await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: food.foodId, portionName: 'Drittel' })
   await request(app).put(`/api/diary/${entry.id}`).send({ meal: 'dinner' }).expect(200)
-  expect(db.prepare('SELECT amount FROM diary_entries WHERE id = ?').get(entry.id)!.amount).toBe(100 / 3)
+  expect((await orm.em.fork().findOneOrFail(DiaryEntry, entry.id)).amount).toBe(100 / 3)
 })
