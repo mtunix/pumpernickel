@@ -7,10 +7,16 @@ COPY . .
 RUN npm test && npm run typecheck && npm run build
 
 FROM node:26.15.0-slim
+# Debian's security updates that came out after the base image was built. (A build that reuses its layer cache keeps
+# the ones of that earlier build; a new base image always gets them fresh.)
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# npm is only needed to install the dependencies: the app runs on node alone (the food import forks node, see
+# server/foods/import-runner.ts). npm's own bundled packages were most of the image's known vulnerabilities, so it
+# goes, with its cache.
+RUN npm ci --omit=dev && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /root/.npm
 COPY LICENSE NOTICE.md ./
 COPY server ./server
 COPY --from=build /app/dist ./dist
