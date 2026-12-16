@@ -9,6 +9,7 @@ import { NutritionHistory } from './NutritionHistory.tsx'
 import { percentOfBody } from './progression.ts'
 import { detailsLabel, settingText, weeklyZone } from './sets.ts'
 import type { Exercise, History, Session } from './types.ts'
+import { kgToShown, useUnits, weightUnit } from './units.ts'
 import { WaistHistory } from './WaistHistory.tsx'
 import { WeightHistory } from './WeightHistory.tsx'
 import { NotLoaded } from './NotLoaded.tsx'
@@ -284,6 +285,8 @@ function SessionChart({
   setting: Exercise['setting']
 }) {
   const [ofBody, setOfBody] = useState(false)
+  const units = useUnits()
+  const unit = weightUnit(units)
   const oldestFirst = [...sessions].reverse()
   const marks = settingMarks(oldestFirst, setting)
   const percents = oldestFirst
@@ -301,24 +304,27 @@ function SessionChart({
               className={cn('rounded px-2 py-1', ofBody === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}
               onClick={() => setOfBody(value)}
             >
-              {value ? '% body weight' : 'kg'}
+              {value ? '% body weight' : unit}
             </button>
           ))}
         </div>
         {ofBody ? (
-          <LineChart label="Heaviest set, body + kg as % of body weight" unit="%" points={percents} fromZero={false} {...marks} />
+          <LineChart label={`Heaviest set, body + ${unit} as % of body weight`} unit="%" points={percents} fromZero={false} {...marks} />
         ) : (
           <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} />
         )}
       </div>
     )
-  const heaviest = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.weightKg)) }))
+  const heaviest = oldestFirst.map((s) => {
+    const kg = maxOf(s.details.map((d) => d.weightKg))
+    return { date: s.date, value: kg === null ? null : kgToShown(kg, units) }
+  })
   const mostReps = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.reps)) }))
   const mostTimedReps = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.timedReps ?? null)) }))
   const logged = (points: { date: string; value: number | null }[]) =>
     points.filter((point): point is { date: string; value: number } => point.value !== null)
 
-  if (logged(heaviest).length) return <LineChart label="Heaviest set per session (kg)" unit="kg" points={logged(heaviest)} {...marks} />
+  if (logged(heaviest).length) return <LineChart label={`Heaviest set per session (${unit})`} unit={unit} points={logged(heaviest)} {...marks} />
   if (logged(mostTimedReps).length)
     return <LineChart label="Most reps within a held set" unit="reps" points={logged(mostTimedReps)} {...marks} />
   if (logged(mostReps).length && measure === 'seconds')
@@ -330,6 +336,7 @@ function SessionChart({
 }
 
 function SessionTable({ sessions, measure, setting }: { sessions: Session[]; measure: Exercise['measure']; setting: Exercise['setting'] }) {
+  const units = useUnits()
   return (
     <table aria-label="Sessions" className="w-full text-sm">
       <thead className="text-left text-xs text-muted-foreground">
@@ -347,7 +354,7 @@ function SessionTable({ sessions, measure, setting }: { sessions: Session[]; mea
               {session.setsDone} {session.setsDone === 1 ? 'set' : 'sets'}
             </td>
             <td className="py-1.5 text-muted-foreground">
-              {[detailsLabel(session.details, measure), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
+              {[detailsLabel(session.details, measure, units), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
                 .filter(Boolean)
                 .join(' · ')}
             </td>

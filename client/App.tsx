@@ -14,12 +14,14 @@ import { PlanPage } from './PlanPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
 import { SupplementsPage } from './SupplementsPage.tsx'
 import { RemindersCard } from './RemindersCard.tsx'
+import { SettingsPage } from './SettingsPage.tsx'
 import { setupNeeded } from './setup/setup-check.ts'
 import { WelcomePage } from './setup/WelcomePage.tsx'
 import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute } from './router.ts'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
 import { TodayPage } from './TodayPage.tsx'
+import { loadUnits } from './units.ts'
 
 const tabs = [
   { name: 'today', label: 'Today', icon: House },
@@ -34,8 +36,10 @@ export function App() {
   const { tab, page: morePage } = route
   const today = localToday()
 
-  // Once per start: a new install opens the setup. Offline or without an answer the app opens as usual.
+  // Once per start: a new install opens the setup. Offline or without an answer the app opens as usual. The units
+  // are asked for again too (changed on another phone); until then, and offline, the last ones known apply.
   useEffect(() => {
+    loadUnits()
     setupNeeded().then((needed) => {
       if (needed && window.location.pathname !== '/welcome') navigate({ tab: 'welcome' }, { replace: true })
     })
@@ -97,6 +101,7 @@ export function App() {
         )}
         {tab === 'more' && morePage === 'supplements' && <SupplementsPage />}
         {tab === 'more' && morePage === 'data' && <DataPage />}
+        {tab === 'more' && morePage === 'settings' && <SettingsPage />}
         {tab === 'more' && morePage === 'about' && <AboutPage />}
       </main>
       <nav

@@ -4,6 +4,8 @@ import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { profileOn } from './body.ts'
 import { isDate } from './diary/diary.ts'
+import { unitsOf } from './settings.ts'
+import { lengthLimits, lengthUnit } from './units.ts'
 
 export const waistSchema = `
   -- One waist measurement per date; entering again replaces it.
@@ -62,9 +64,12 @@ export function registerWaistRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/waist/:date', (req, res) => {
     const { date } = req.params
     const { cm, neckCm = null } = req.body ?? {}
-    if (!isDate(date) || typeof cm !== 'number' || !(cm >= 30 && cm <= 250)) return res.status(400).json({ error: 'Enter the waist in cm (30–250).' })
+    const units = unitsOf(db)
+    const unit = units === 'imperial' ? 'inches' : lengthUnit(units) // "in in" would read oddly
+    if (!isDate(date) || typeof cm !== 'number' || !(cm >= 30 && cm <= 250))
+      return res.status(400).json({ error: `Enter the waist in ${unit} (${lengthLimits(30, 250, units)}).` })
     if (neckCm !== null && (typeof neckCm !== 'number' || !(neckCm >= 20 && neckCm <= 80)))
-      return res.status(400).json({ error: 'Enter the neck in cm (20–80), or leave it empty.' })
+      return res.status(400).json({ error: `Enter the neck in ${unit} (${lengthLimits(20, 80, units)}), or leave it empty.` })
     db.prepare(
       'INSERT INTO waist (date, cm, neck_cm) VALUES (?, ?, ?) ON CONFLICT (date) DO UPDATE SET cm = excluded.cm, neck_cm = excluded.neck_cm',
     ).run(date, cm, neckCm)

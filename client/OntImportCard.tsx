@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { formatShortDay } from './dates.ts'
+import { formatWeight, getUnits } from './units.ts'
 import { formatKcal, type ImportOptions, type ImportPlan, type ImportResult } from './history-types.ts'
 
 /** Sends the zip as the request body (no multipart): ?dryRun=1 for the summary, else the import with options. */
@@ -188,7 +189,7 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
             )}
             {profile.lastWeight && (
               <li>
-                Last weight: {profile.lastWeight.kg} kg on {formatShortDay(profile.lastWeight.date)}
+                Last weight: {formatWeight(profile.lastWeight.kg, getUnits(), { digits: 2 })} on {formatShortDay(profile.lastWeight.date)}
               </li>
             )}
           </ul>

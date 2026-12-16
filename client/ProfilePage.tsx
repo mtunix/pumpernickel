@@ -10,45 +10,94 @@ import { api } from './api.ts'
 import { formatShortDay } from './dates.ts'
 import { dailyDeficit, paceKgPerWeek, type Goal } from '../server/energy.ts'
 import type { Profile, ProfileSettings, WeightInfo } from './nutrition-types.ts'
+import {
+  feetAndInches,
+  feetAndInchesToCm,
+  formatNumber,
+  formatWeight,
+  getUnits,
+  kgToShown,
+  perBodyWeightUnit,
+  perKgToShown,
+  shownToKg,
+  shownToPerKg,
+  type UnitSystem,
+  useUnits,
+  weightUnit,
+} from './units.ts'
 
-// The form keeps every value as typed text; numbers are converted when saving.
-type Form = Record<keyof ProfileSettings, string> & { validFrom: string }
+// The form keeps every value as typed text, in the units shown (imperial: the height in feet and inches, the goal
+// weight in lb, macros in g/lb); numbers are converted when saving.
+type Form = Record<keyof ProfileSettings, string> & { validFrom: string; heightFt: string; heightIn: string }
 
 const textFields = ['sex', 'birthDate', 'goal', 'goalMode', 'macroMode', 'tdeeMode'] as const
 
-function toForm(settings: Partial<ProfileSettings>, validFrom: string): Form {
-  const form = { validFrom } as Form
+/** The fields shown in other units with imperial: stored value → text, text → stored value. */
+const converted = {
+  goalWeightKg: { shown: (kg: number, units: UnitSystem) => kgToShown(kg, units), stored: shownToKg },
+  proteinPerKg: { shown: perKgToShown, stored: shownToPerKg },
+  fatPerKg: { shown: perKgToShown, stored: shownToPerKg },
+} as const
+const isConverted = (key: string): key is keyof typeof converted => key in converted
+
+function toForm(settings: Partial<ProfileSettings>, validFrom: string, units: UnitSystem): Form {
+  const form = { validFrom, heightFt: '', heightIn: '' } as Form
   for (const [key, value] of Object.entries(settings)) {
     if (key === 'validFrom') continue // a change applies from the date chosen now
-    // The activity share is entered in %.
-    const shown = key === 'activityShare' ? Math.round(Number(value) * 100) : value
+    // The activity share is entered in %; with imperial some are shown converted, to 2 decimals.
+    const shown =
+      key === 'activityShare'
+        ? Math.round(Number(value) * 100)
+        : isConverted(key) && typeof value === 'number' && units === 'imperial'
+          ? formatNumber(converted[key].shown(value, units), { digits: 2 })
+          : value
     form[key as keyof ProfileSettings] = shown === null || shown === undefined ? '' : String(shown)
+  }
+  if (units === 'imperial' && typeof settings.heightCm === 'number') {
+    const { feet, inches } = feetAndInches(settings.heightCm)
+    Object.assign(form, { heightFt: String(feet), heightIn: String(inches) })
   }
   return form
 }
 
-function fromForm(form: Form) {
+/**
+ * The profile to save. A converted field left as it was shown keeps its stored value (so saving in imperial doesn't
+ * move 175 cm to 175.01 cm); one that was changed is converted exactly (5′ 11″ = 180.34 cm).
+ */
+function fromForm(form: Form, units: UnitSystem, initial?: { form: Form; profile: Partial<ProfileSettings> }) {
   const profile: Record<string, unknown> = { validFrom: form.validFrom }
+  const number = (text: string) => Number(text.replace(',', '.'))
   for (const [key, value] of Object.entries(form)) {
-    if (key === 'validFrom') continue
+    if (key === 'validFrom' || key === 'heightFt' || key === 'heightIn') continue
     if ((textFields as readonly string[]).includes(key)) profile[key] = value
-    else if (key === 'adaptiveBaseKcal' || key === 'adaptiveActivityKcal' || key === 'goalWeightKg') profile[key] = value.trim() === '' ? null : Number(value.replace(',', '.'))
-    else profile[key] = Number(value.replace(',', '.'))
+    else if (key === 'adaptiveBaseKcal' || key === 'adaptiveActivityKcal' || key === 'goalWeightKg') profile[key] = value.trim() === '' ? null : number(value)
+    else profile[key] = number(value)
+    if (units === 'imperial' && isConverted(key) && typeof profile[key] === 'number') {
+      const unchanged = initial && initial.form[key] === value && typeof initial.profile[key] === 'number'
+      profile[key] = unchanged ? initial.profile[key] : converted[key].stored(profile[key] as number, units)
+    }
+  }
+  if (units === 'imperial') {
+    const unchanged = initial && initial.form.heightFt === form.heightFt && initial.form.heightIn === form.heightIn
+    profile.heightCm = unchanged && initial.profile.heightCm !== undefined
+      ? initial.profile.heightCm
+      : feetAndInchesToCm(number(form.heightFt), form.heightIn.trim() ? number(form.heightIn) : 0)
   }
   profile.activityShare = Number(profile.activityShare) / 100
   return profile
 }
 
-const kgText = (kg: number) => `${kg.toFixed(2).replace(/\.?0+$/, '')} kg`
+const weightText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { digits: 2 })
 
 /**
  * What the pace means for this body weight (the 7-day average), with the server's own pace math (server/energy.ts):
- * "0.5 %" → kg a week and kcal a day, "500 kcal" → % and kg a week.
+ * "0.5 %" → kg a week and kcal a day, "500 kcal" → % and kg a week (lb with imperial).
  */
-export function paceHint(goal: string, goalMode: string, value: string, weight: WeightInfo | null) {
+export function paceHint(goal: string, goalMode: string, value: string, weight: WeightInfo | null, units: UnitSystem = getUnits()) {
   const amount = Number(value.replace(',', '.'))
+  const kgText = (kg: number) => weightText(kg, units)
   if (goal === 'maintain' || !(amount > 0)) return undefined
-  if (!weight) return 'Add a weigh-in to see this in kg and kcal.'
+  if (!weight) return `Add a weigh-in to see this in ${weightUnit(units)} and kcal.`
   const pace = { goal, goalMode, ratePct: amount, fixedKcal: amount } as Goal
   const perWeekKg = Math.abs(paceKgPerWeek(pace, weight.kg))
   const kcalPerDay = Math.abs(dailyDeficit(pace, weight.kg))
@@ -69,6 +118,8 @@ export function ProfilePage({ today }: { today: string }) {
   const [message, setMessage] = useState('')
   const [version, setVersion] = useState(0) // reloads the form after the adaptive card saved a version
   const [weight, setWeight] = useState<WeightInfo | null>(null) // for the pace hint
+  const [initial, setInitial] = useState<{ form: Form; profile: Partial<ProfileSettings> }>() // as loaded
+  const units = useUnits()
 
   useEffect(() => {
     Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(
@@ -76,10 +127,13 @@ export function ProfilePage({ today }: { today: string }) {
         setSaved(profile)
         // A new profile: sex and goal are chosen, not preselected (Save waits for both).
         const empty = { sex: '', goal: '', birthDate: '', heightCm: undefined } as unknown as Partial<ProfileSettings>
-        setForm(toForm(profile ?? { ...defaults, ...empty }, today))
+        const loaded = profile ?? { ...defaults, ...empty }
+        const shown = toForm(loaded, today, units)
+        setForm(shown)
+        setInitial({ form: shown, profile: loaded })
       },
     )
-  }, [today, version])
+  }, [today, version, units])
 
   useEffect(() => {
     api.get<WeightInfo | null>(`/api/weight/${today}`).then(setWeight, () => setWeight(null))
@@ -94,7 +148,7 @@ export function ProfilePage({ today }: { today: string }) {
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     try {
-      const profile = await api.put<Profile>('/api/profile', fromForm(form!))
+      const profile = await api.put<Profile>('/api/profile', fromForm(form!, units, initial))
       setSaved(profile)
       setError('')
       setMessage(`Saved. Applies from ${formatShortDay(profile.validFrom)}.`)
@@ -123,9 +177,13 @@ export function ProfilePage({ today }: { today: string }) {
           <Field label="Birth date">
             <Input type="date" value={form.birthDate} onChange={set('birthDate')} required />
           </Field>
-          <Field label="Height (cm)">
-            <NumberInput value={form.heightCm} onChange={set('heightCm')} />
-          </Field>
+          {units === 'imperial' ? (
+            <HeightFields feet={form.heightFt} inches={form.heightIn} onFeet={set('heightFt')} onInches={set('heightIn')} />
+          ) : (
+            <Field label="Height (cm)">
+              <NumberInput value={form.heightCm} onChange={set('heightCm')} />
+            </Field>
+          )}
           <Field label="Activity level (PAL)" hint="A day without training; desk job ≈ 1.4">
             <NumberInput value={form.pal} onChange={set('pal')} />
           </Field>
@@ -145,7 +203,7 @@ export function ProfilePage({ today }: { today: string }) {
               <NativeSelectOption value="gain">gain weight</NativeSelectOption>
             </NativeSelect>
           </Field>
-          <Field label="Goal weight (kg)" hint="Optional. Today shows when you get there.">
+          <Field label={`Goal weight (${weightUnit(units)})`} hint="Optional. Today shows when you get there.">
             <NumberInput value={form.goalWeightKg ?? ''} onChange={set('goalWeightKg')} required={false} />
           </Field>
           {(form.goal === 'cut' || form.goal === 'gain') && (
@@ -157,13 +215,13 @@ export function ProfilePage({ today }: { today: string }) {
                 </NativeSelect>
               </Field>
               {form.goalMode === 'rate' ? (
-                <Field label="% body weight per week" hint={paceHint(form.goal, 'rate', form.ratePct, weight)}>
+                <Field label="% body weight per week" hint={paceHint(form.goal, 'rate', form.ratePct, weight, units)}>
                   <NumberInput value={form.ratePct} onChange={set('ratePct')} />
                 </Field>
               ) : (
                 <Field
                   label={form.goal === 'cut' ? 'Deficit (kcal/day)' : 'Surplus (kcal/day)'}
-                  hint={paceHint(form.goal, 'kcal', form.fixedKcal, weight)}
+                  hint={paceHint(form.goal, 'kcal', form.fixedKcal, weight, units)}
                 >
                   <NumberInput value={form.fixedKcal} onChange={set('fixedKcal')} />
                 </Field>
@@ -183,16 +241,16 @@ export function ProfilePage({ today }: { today: string }) {
         <CardContent className="grid grid-cols-2 gap-3">
           <Field label="Macros as" className="col-span-2">
             <NativeSelect className="w-full" value={form.macroMode} onChange={set('macroMode')}>
-              <NativeSelectOption value="perKg">g per kg body weight (carbs fill the rest)</NativeSelectOption>
+              <NativeSelectOption value="perKg">g per {weightUnit(units)} body weight (carbs fill the rest)</NativeSelectOption>
               <NativeSelectOption value="ratio">% of kcal</NativeSelectOption>
             </NativeSelect>
           </Field>
           {form.macroMode === 'perKg' ? (
             <>
-              <Field label="Protein (g/kg)">
+              <Field label={`Protein (${perBodyWeightUnit(units)})`}>
                 <NumberInput value={form.proteinPerKg} onChange={set('proteinPerKg')} />
               </Field>
-              <Field label="Fat, at least (g/kg)">
+              <Field label={`Fat, at least (${perBodyWeightUnit(units)})`}>
                 <NumberInput value={form.fatPerKg} onChange={set('fatPerKg')} />
               </Field>
             </>
@@ -296,7 +354,13 @@ function Field(props: { label: string; hint?: string; className?: string; childr
   )
 }
 
-function NumberInput(props: { value: string; onChange: React.ChangeEventHandler<HTMLInputElement>; required?: boolean }) {
+function NumberInput(props: {
+  value: string
+  onChange: React.ChangeEventHandler<HTMLInputElement>
+  required?: boolean
+  'aria-label'?: string
+  className?: string
+}) {
   return (
     <Input
       inputMode="decimal"
@@ -304,6 +368,28 @@ function NumberInput(props: { value: string; onChange: React.ChangeEventHandler<
       value={props.value}
       onChange={props.onChange}
       required={props.required ?? true}
+      aria-label={props['aria-label']}
+      className={props.className}
     />
+  )
+}
+
+/** The height in feet and inches (imperial): two fields, "5 ft 11 in"; the inches may stay empty. */
+export function HeightFields(props: {
+  feet: string
+  inches: string
+  onFeet: React.ChangeEventHandler<HTMLInputElement>
+  onInches: React.ChangeEventHandler<HTMLInputElement>
+}) {
+  return (
+    <div role="group" aria-label="Height" className="flex flex-col gap-1 text-sm">
+      <span className="font-medium">Height</span>
+      <div className="flex items-center gap-1.5">
+        <NumberInput aria-label="Height (ft)" className="w-14" value={props.feet} onChange={props.onFeet} />
+        <span className="text-muted-foreground">ft</span>
+        <NumberInput aria-label="Height (in)" className="w-16" value={props.inches} onChange={props.onInches} required={false} />
+        <span className="text-muted-foreground">in</span>
+      </div>
+    </div>
   )
 }

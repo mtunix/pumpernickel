@@ -15,7 +15,7 @@ import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes, reminderTables } from './reminders.ts'
-import { settingsTables } from './settings.ts'
+import { registerAppSettingsRoutes, settingsTables } from './settings.ts'
 import { registerSetupRoutes } from './setup.ts'
 import { registerSupplementRoutes, supplementTables } from './supplements.ts'
 import { logTables, registerLogRoutes } from './training/log.ts'
@@ -78,6 +78,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerSupplementRoutes(app, db)
   registerReminderRoutes(app, db, { fetch: foods.fetch })
   registerSetupRoutes(app, db, { foodsStatus })
+  registerAppSettingsRoutes(app, db)
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {

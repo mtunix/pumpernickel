@@ -22,6 +22,7 @@ import {
   type SupplementIntake,
   type SupplementListItem,
 } from './supplement-types.ts'
+import { formatWeight, shownToKg, useUnits, weightUnit } from './units.ts'
 import { useBusy } from './use-busy.ts'
 
 const presets: { name: string; dose: number; unit: string }[] = [
@@ -176,14 +177,17 @@ function SupplementForm(props: {
   const [name, setName] = useState(initial.name ?? '')
   const [dose, setDose] = useState(initial.dose === undefined ? '' : String(initial.dose))
   const [unit, setUnit] = useState(initial.unit ?? 'g')
+  const units = useUnits()
   const [holdsWater, setHoldsWater] = useState(initial.waterKg != null)
-  const [water, setWater] = useState(String(initial.waterKg ?? 1))
+  // in the unit shown; left as shown, the stored kg are kept (1 kg shows as 2.2 lb, which is 0.998 kg)
+  const waterShown = formatWeight(initial.waterKg ?? 1, units, { digits: 2, unit: false })
+  const [water, setWater] = useState(waterShown)
   const [step, setStep] = useState(initial.step == null ? '' : String(initial.step))
   const [remindAt, setRemindAt] = useState(initial.remindAt ?? '')
   const remindersOn = useRemindersOn()
   const [busy, run] = useBusy()
   const doseValue = parseNumber(dose)
-  const waterValue = parseNumber(water)
+  const waterValue = water === waterShown ? (initial.waterKg ?? 1) : shownToKg(parseNumber(water), units) // kg
   const stepValue = step.trim() ? parseNumber(step) : null
   const stepValid = stepValue === null || (stepValue > 0 && (!(doseValue > 0) || stepValue <= doseValue))
   const valid = name.trim() !== '' && doseValue > 0 && stepValid && (!holdsWater || (waterValue >= 0 && waterValue <= 3))
@@ -272,7 +276,7 @@ function SupplementForm(props: {
         </label>
         {holdsWater && (
           <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Water with full stores (kg)</span>
+            <span className="font-medium">Water with full stores ({weightUnit(units)})</span>
             <Input
               inputMode="decimal"
               className="w-24"
@@ -281,7 +285,8 @@ function SupplementForm(props: {
               aria-invalid={!(waterValue >= 0 && waterValue <= 3)}
             />
             <span className="text-xs text-muted-foreground">
-              Typically about 1 kg (0.5–2 kg). If your scale jumped when you started, use that jump. Counted in g.
+              Typically about {formatWeight(1, units)} ({formatWeight(0.5, units, { unit: false })}–{formatWeight(2, units)}). If your
+              scale jumped when you started, use that jump. Counted in g.
             </span>
           </label>
         )}
@@ -338,6 +343,7 @@ function History(props: { item: Supplement; today: string; run: Run }) {
   const { item, today } = props
   const [intake, setIntake] = useState<SupplementIntake>()
   const [water, setWater] = useState<SupplementIntake['water']>(null)
+  const units = useUnits()
 
   function load() {
     api.get<SupplementIntake>(`/api/supplements/${item.id}/intake?to=${today}`).then(setIntake, () => {})
@@ -393,7 +399,8 @@ function History(props: { item: Supplement; today: string; run: Run }) {
           legend={['', 'Stores']}
         />
           <p className="-mt-2 text-xs text-muted-foreground">
-            Water held ≈ {item.waterKg} kg × stores: now ≈ {(((shownWater.at(-1)?.saturationPct ?? 0) / 100) * (item.waterKg ?? 0)).toFixed(1)} kg.
+            Water held ≈ {formatWeight(item.waterKg ?? 0, units, { digits: 2 })} × stores: now ≈{' '}
+            {formatWeight(((shownWater.at(-1)?.saturationPct ?? 0) / 100) * (item.waterKg ?? 0), units, { fixed: true })}.
           </p>
         </>
       )}
@@ -496,12 +503,13 @@ function PeriodForm(props: { item: Supplement; today: string; onSubmit: (from: s
 }
 
 function CreatineNote() {
+  const units = useUnits()
   return (
     <details className="text-sm text-muted-foreground">
       <summary className="cursor-pointer font-medium text-foreground">How creatine is counted</summary>
       <div className="mt-2 flex flex-col gap-2">
         <p>
-          Creatine fills the muscles' creatine stores, and full stores hold extra water: about 1 kg for most people. The scale
+          Creatine fills the muscles' creatine stores, and full stores hold extra water: about {formatWeight(1, units)} for most people. The scale
           shows it, but it is neither fat nor muscle.
         </p>
         <p>

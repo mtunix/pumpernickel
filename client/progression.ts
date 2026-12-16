@@ -5,6 +5,7 @@
 import { isHarder, nextHarder } from '../server/training/rules.ts'
 import { settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
+import { formatWeight, getUnits, heavierKg, loadStep, type UnitSystem } from './units.ts'
 
 /** The planned reps (or seconds) as a range: "4–8", "8-12 per leg", "10 s, 3 min rest" (10–10). Null for "hold", "~10 min". */
 export function repRange(reps: string) {
@@ -15,8 +16,8 @@ export function repRange(reps: string) {
   return max >= min && min > 0 ? { min, max } : null
 }
 
-/** How much more weight: 2.5 kg, 1 kg on light loads (dumbbell curls, wrists, under 10 kg). */
-export const kgStep = (kg: number) => (Math.abs(kg) < 10 ? 1 : 2.5)
+/** How much more weight in kg: 2.5 kg, 1 kg on light loads (dumbbell curls, wrists, under 10 kg). In lb: loadStep. */
+export const kgStep = (kg: number) => loadStep(kg, 'metric')
 
 /** An effort of 9 or 10 last time: repeat the weight once more before adding. */
 export const hardEffort = 9
@@ -26,7 +27,7 @@ export type Hint =
   | { kind: 'setting'; text: string; value: number } // value: the suggested setting from today on (one step harder)
   | { kind: 'harder' | 'more' | 'stay' | 'repeat'; text: string }
 
-const kgText = (kg: number) => String(Math.round(kg * 100) / 100)
+const loadText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { digits: 2 })
 
 /**
  * The hint for an exercise that notes reps (or seconds), from last time's sets and the planned range; null without
@@ -38,6 +39,7 @@ export function progressionHint(
   measure: Exercise['measure'],
   track: Exercise['track'],
   setting: Exercise['setting'] = null,
+  units: UnitSystem = getUnits(),
 ): Hint | null {
   const range = repRange(entry.reps)
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
@@ -56,15 +58,15 @@ export function progressionHint(
     return { kind: 'stay', text: `Harder setting than last time (${change}): fewer reps are fine, aim for ${planned}.` }
   }
   if (lowest < range.min) {
-    const at = kg === null ? '' : ` at ${kgText(kg)} kg`
+    const at = kg === null ? '' : ` at ${loadText(kg, units)}`
     return { kind: 'stay', text: `Below ${planned} last time (${lowest} ${unit}): stay${at} until every set gets ${range.min}.` }
   }
   if (lowest >= range.max) {
     if (rpe !== null && rpe >= hardEffort)
       return { kind: 'repeat', text: `Top of ${planned} reached, but it felt RPE ${rpe}: repeat it once more before going up.` }
     if (track === 'weighted' && kg !== null) {
-      const next = kg + kgStep(kg)
-      return { kind: 'heavier', kg: next, text: `Every set reached ${planned} last time: go up to ${kgText(next)} kg.` }
+      const next = heavierKg(kg, units) // one step up from what is shown: 40 → 42.5 kg, 185 → 190 lb
+      return { kind: 'heavier', kg: next, text: `Every set reached ${planned} last time: go up to ${loadText(next, units)}.` }
     }
     const far = lowest >= range.max + 4 ? ` (${lowest}+ ${unit}, well above the plan: or update the plan)` : ''
     if (setting) {

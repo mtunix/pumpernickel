@@ -5,6 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader } from '@/co
 import { AdaptiveSuggestion } from './AdaptiveTdeeCard.tsx'
 import { api } from './api.ts'
 import { estimateReason, formatKcal, formatRange, signed, type CheckIn } from './history-types.ts'
+import { formatWeight, useUnits } from './units.ts'
 import { goalLines } from './WeightCard.tsx'
 
 const dismissedKey = 'check-in-dismissed' // the Monday whose check-in was closed (this device only)
@@ -51,6 +52,8 @@ export function reopenCheckIn() {
 /** Last week (Mon–Sun before today's week): weight vs goal, intake vs target, protein, logging, adaptive suggestion. */
 export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: () => void }) {
   const [checkIn, setCheckIn] = useState<CheckIn>()
+  const units = useUnits()
+  const change = (kg: number) => formatWeight(kg, units, { digits: 2, fixed: true, signed: true })
 
   useEffect(() => {
     api.get<CheckIn>(`/api/check-in/${today}`).then(setCheckIn)
@@ -78,12 +81,12 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
             {weight?.changeKg != null ? (
               <>
                 <span className="font-medium">
-                  {signed(weight.changeKg, 2)} kg ({signed(weight.changePct!, 2)} %)
+                  {change(weight.changeKg)} ({signed(weight.changePct!, 2)} %)
                 </span>{' '}
                 in 7 days
                 {weight.water && weight.water.changeKg !== null && Math.abs(weight.water.changeKg - weight.changeKg) >= 0.05 && (
                   <span className="block text-muted-foreground">
-                    {signed(weight.water.changeKg, 2)} kg without creatine water (≈ {weight.water.kg.toFixed(1)} kg now)
+                    {change(weight.water.changeKg)} without creatine water (≈ {formatWeight(weight.water.kg, units, { fixed: true })} now)
                   </span>
                 )}
               </>
@@ -92,11 +95,11 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
             )}
             {goal && (
               <span className="block text-muted-foreground">
-                Planned: {goal.goal === 'maintain' ? 'keep it' : `${signed(goal.kgPerWeek, 2)} kg (${signed(goal.pctPerWeek, 2)} %)`}
+                Planned: {goal.goal === 'maintain' ? 'keep it' : `${change(goal.kgPerWeek)} (${signed(goal.pctPerWeek, 2)} %)`}
               </span>
             )}
             {goalWeight &&
-              goalLines(goalWeight, week.end).map((line, i) => (
+              goalLines(goalWeight, week.end, units).map((line, i) => (
                 <span key={i} className="block text-muted-foreground">
                   {line}
                 </span>

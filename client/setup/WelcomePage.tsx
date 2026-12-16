@@ -10,6 +10,19 @@ import { OntImportCard } from '../OntImportCard.tsx'
 import { navigate, type Route } from '../router.ts'
 import { formatKcal } from '../TodayOverview.tsx'
 import type { Energy, Profile } from '../nutrition-types.ts'
+import {
+  type AppSettings,
+  feetAndInches,
+  feetAndInchesToCm,
+  formatHeight,
+  formatWeight,
+  getUnits,
+  setUnits,
+  shownToKg,
+  type UnitSystem,
+  useUnits,
+  weightUnit,
+} from '../units.ts'
 import { foodDataText } from './food-data.ts'
 import type { Setup, StarterResult, Uses } from './setup-types.ts'
 import { StarterPlans } from './StarterPlans.tsx'
@@ -88,9 +101,13 @@ export function WelcomePage({ today }: { today: string }) {
         {step === 'uses' && (
           <UsesStep
             uses={uses}
-            onNext={(picked) => {
+            onNext={(picked, units) => {
               setUses(picked)
               api.put('/api/setup', { uses: picked }).catch(() => {}) // only decides the steps and the first tab
+              if (units && units !== getUnits()) {
+                setUnits(units) // the next steps ask in these units already
+                api.put<AppSettings>('/api/settings', { units }).catch(() => {}) // else it can be set under More → Settings
+              }
               setStep(stepsFor(picked)[2])
               window.scrollTo?.({ top: 0 })
             }}
@@ -189,14 +206,18 @@ function ChoiceRow(props: { checked: boolean; onChange: () => void; icon?: React
   )
 }
 
-function UsesStep(props: { uses: Uses; onNext: (uses: Uses) => void }) {
+/** How a unit system looks: "70 kg · 175 cm", "154 lb · 5′ 9″". */
+export const unitsExample = (units: UnitSystem) => `${formatWeight(70, units, { digits: 0 })} · ${formatHeight(175, units)}`
+
+function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units?: UnitSystem) => void }) {
   const [uses, setUses] = useState(props.uses)
+  const [units, setUnitsPicked] = useState(getUnits)
   return (
     <StepCard
       title="What is it for?"
       description="Pick one or both. The other stays there, just without setting it up now."
       action={
-        <Button className="h-11" disabled={!uses.training && !uses.nutrition} onClick={() => props.onNext(uses)}>
+        <Button className="h-11" disabled={!uses.training && !uses.nutrition} onClick={() => props.onNext(uses, units)}>
           Next <ChevronRight />
         </Button>
       }
@@ -217,6 +238,21 @@ function UsesStep(props: { uses: Uses; onNext: (uses: Uses) => void }) {
           checked={uses.nutrition}
           onChange={() => setUses({ ...uses, nutrition: !uses.nutrition })}
         />
+      </div>
+      <div role="radiogroup" aria-label="Units" className="flex flex-col gap-2">
+        <span className="text-sm font-medium">Units</span>
+        <div className="grid grid-cols-2 gap-2">
+          {(['metric', 'imperial'] as const).map((value) => (
+            <ChoiceRow
+              key={value}
+              role="radio"
+              label={value === 'metric' ? 'Metric' : 'Imperial'}
+              hint={unitsExample(value)}
+              checked={units === value}
+              onChange={() => setUnitsPicked(value)}
+            />
+          ))}
+        </div>
       </div>
     </StepCard>
   )
@@ -243,17 +279,30 @@ const paces = {
   ],
 }
 
-type You = { sex: string; birthDate: string; heightCm: string; kg: string; pal: number | null; goal: string; ratePct: number | null }
+// as typed, in the units shown: with imperial the height in feet and inches, the weight in lb
+type You = {
+  sex: string
+  birthDate: string
+  heightCm: string
+  heightFt: string
+  heightIn: string
+  kg: string
+  pal: number | null
+  goal: string
+  ratePct: number | null
+}
 
 const number = (text: string) => Number(text.replace(',', '.'))
 
 /** Sex, birth date, height, today's weight, activity and goal: the profile and the first weigh-in, then the target. */
 function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
-  const [you, setYou] = useState<You>({ sex: '', birthDate: '', heightCm: '', kg: '', pal: null, goal: '', ratePct: null })
+  const units = useUnits()
+  const imperial = units === 'imperial'
+  const [you, setYou] = useState<You>({ sex: '', birthDate: '', heightCm: '', heightFt: '', heightIn: '', kg: '', pal: null, goal: '', ratePct: null })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [target, setTarget] = useState<number | null>()
-  const complete = you.sex && you.birthDate && you.heightCm && you.kg && you.pal && you.goal
+  const complete = you.sex && you.birthDate && (imperial ? you.heightFt : you.heightCm) && you.kg && you.pal && you.goal
 
   // A profile there already (from an earlier try): its values to start from.
   useEffect(() => {
@@ -264,6 +313,8 @@ function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
         sex: profile.sex,
         birthDate: profile.birthDate,
         heightCm: String(profile.heightCm),
+        heightFt: String(feetAndInches(profile.heightCm).feet),
+        heightIn: String(feetAndInches(profile.heightCm).inches),
         pal: profile.pal,
         goal: profile.goal,
         ratePct: profile.ratePct,
@@ -284,13 +335,13 @@ function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
         validFrom: today,
         sex: you.sex,
         birthDate: you.birthDate,
-        heightCm: number(you.heightCm),
+        heightCm: imperial ? feetAndInchesToCm(number(you.heightFt), number(you.heightIn || '0')) : number(you.heightCm),
         pal: you.pal,
         goal: you.goal,
         goalMode: 'rate',
         ratePct: you.ratePct ?? 0,
       })
-      await api.put(`/api/weights/${today}`, { kg: number(you.kg) })
+      await api.put(`/api/weights/${today}`, { kg: shownToKg(number(you.kg), units) }) // 154 lb: the exact kg
       setError('')
       const energy = await api.get<Energy>(`/api/energy/${today}`).catch(() => null)
       setTarget(energy?.ready ? energy.target : null)
@@ -350,10 +401,27 @@ function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
           <Field label="Birth date" className="col-span-2">
             <Input type="date" className="h-11" value={you.birthDate} max={today} onChange={(e) => setYou({ ...you, birthDate: e.target.value })} required />
           </Field>
-          <Field label="Height (cm)">
-            <Input inputMode="decimal" className="h-11" value={you.heightCm} onChange={(e) => setYou({ ...you, heightCm: e.target.value })} required />
-          </Field>
-          <Field label="Weight today (kg)">
+          {imperial ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="Height (ft)">
+                <Input inputMode="numeric" className="h-11" value={you.heightFt} onChange={(e) => setYou({ ...you, heightFt: e.target.value })} required />
+              </Field>
+              <Field label="(in)">
+                <Input
+                  inputMode="decimal"
+                  aria-label="Height (in)"
+                  className="h-11"
+                  value={you.heightIn}
+                  onChange={(e) => setYou({ ...you, heightIn: e.target.value })}
+                />
+              </Field>
+            </div>
+          ) : (
+            <Field label="Height (cm)">
+              <Input inputMode="decimal" className="h-11" value={you.heightCm} onChange={(e) => setYou({ ...you, heightCm: e.target.value })} required />
+            </Field>
+          )}
+          <Field label={`Weight today (${weightUnit(units)})`}>
             <Input inputMode="decimal" className="h-11" value={you.kg} onChange={(e) => setYou({ ...you, kg: e.target.value })} required />
           </Field>
         </div>

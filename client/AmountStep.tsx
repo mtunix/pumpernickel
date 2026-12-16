@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { scale } from '../server/diary/rules.ts'
+import { amountUnits, useUnits } from './units.ts'
 import { useBusy } from './use-busy.ts'
 import type { AmountChoice, FoodNutrients, Meal, MealKey, Portion, Unit } from './diary-types.ts'
 
@@ -93,7 +94,8 @@ export type AmountFood = {
 
 /**
  * How much of a food and in which meal, with a live preview: grams/ml, or a count of a portion (OFF serving,
- * your portions). Used to add a food and to change an entry.
+ * your portions); with imperial units also oz (fl oz for a food in ml), logged as the exact grams (3 oz = 85.05 g).
+ * Used to add a food and to change an entry.
  */
 export function AmountStep(props: {
   food: AmountFood
@@ -108,18 +110,25 @@ export function AmountStep(props: {
   const [meal, setMeal] = useState(props.initial.meal)
   const [portionName, setPortionName] = useState(props.initial.portionName)
   const [text, setText] = useState(formatNumber(props.initial.portionName ? (props.initial.portionCount ?? 1) : props.initial.amount, 2))
+  // Without a portion: typed in the food's unit or (imperial) oz / fl oz; the first is g or ml.
+  const units = amountUnits(food.unit, useUnits())
+  const [unitLabel, setUnitLabel] = useState(food.unit as string)
+  const unit = units.find((u) => u.label === unitLabel) ?? units[0]
   const portion = food.portions.find((p) => p.name === portionName)
   const typed = parseNumber(text)
-  const amount = portion ? portion.amount * typed : typed
+  const amount = portion ? portion.amount * typed : typed * unit.per
   const valid = Number.isFinite(amount) && amount > 0
 
-  function choose(name: string | null) {
-    if (name === portionName) return
+  /** A portion by name, or (name null) an amount in one of the units. */
+  function choose(name: string | null, label = food.unit as string) {
+    if (name === portionName && (name !== null || label === unit.label)) return
     const next = food.portions.find((p) => p.name === name)
-    // keep the same amount when it fits: 80 g ↔ 2 × 40 g
+    const per = units.find((u) => u.label === label)?.per ?? 1
+    // keep the same amount when it fits: 80 g ↔ 2 × 40 g ↔ 2.82 oz
     const grams = valid ? amount : 100
-    setText(next ? formatNumber(Math.max(grams / next.amount, 0.25), 2) : formatNumber(grams, 1))
+    setText(next ? formatNumber(Math.max(grams / next.amount, 0.25), 2) : formatNumber(grams / per, per === 1 ? 1 : 2))
     setPortionName(name)
+    setUnitLabel(label)
   }
 
   function submit(event: React.FormEvent) {
@@ -147,7 +156,7 @@ export function AmountStep(props: {
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <Input
-            aria-label={portion ? 'Number of portions' : `Amount (${food.unit})`}
+            aria-label={portion ? 'Number of portions' : `Amount (${unit.label})`}
             inputMode="decimal"
             className="h-11 w-28 text-lg tabular-nums"
             value={text}
@@ -156,19 +165,24 @@ export function AmountStep(props: {
             aria-invalid={!valid}
           />
           <span className="text-sm text-muted-foreground">
-            {portion ? `× ${portion.name}${valid ? ` = ${formatNumber(amount)} ${food.unit}` : ''}` : food.unit}
+            {portion
+              ? `× ${portion.name}${valid ? ` = ${formatNumber(amount)} ${food.unit}` : ''}`
+              : `${unit.label}${unit.per !== 1 && valid ? ` = ${formatNumber(amount)} ${food.unit}` : ''}`}
           </span>
         </div>
-        {food.portions.length > 0 && (
+        {food.portions.length + units.length > 1 && (
           <div role="radiogroup" aria-label="Unit" className="flex flex-wrap gap-1.5">
-            {[{ name: null, label: food.unit }, ...food.portions.map((p) => ({ name: p.name, label: portionLabel(p, food.unit) }))].map(
+            {[
+              ...units.map((u) => ({ name: null, unit: u.label, label: u.label })),
+              ...food.portions.map((p) => ({ name: p.name, unit: food.unit as string, label: portionLabel(p, food.unit) })),
+            ].map(
               (option) => (
                 <button
-                  key={option.name ?? ''}
+                  key={option.name ?? `unit:${option.unit}`}
                   type="button"
                   role="radio"
-                  aria-checked={portionName === option.name || (!portion && option.name === null)}
-                  onClick={() => choose(option.name)}
+                  aria-checked={portion ? portionName === option.name : option.name === null && option.unit === unit.label}
+                  onClick={() => choose(option.name, option.unit)}
                   className="min-h-8 rounded-full border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:border-primary aria-checked:bg-primary/10 aria-checked:text-primary"
                 >
                   {option.label}

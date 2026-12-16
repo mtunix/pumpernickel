@@ -1,5 +1,6 @@
 // What the supplement routes answer (server/supplements.ts, server/creatine.ts).
 
+import { formatWeight, getUnits, type UnitSystem } from './units.ts'
 export type Supplement = {
   id: number
   name: string
@@ -72,10 +73,10 @@ export function amountText(amount: number, unit: string) {
 export const parseNumber = (text: string) => (text.trim() ? Number(text.trim().replace(',', '.')) : NaN)
 
 /** "Stores ≈ 78 % full · ≈ 0.8 kg water · full in ~6 days at 5 g a day", or how they run down after stopping. */
-export function creatineText(state: CreatineState) {
-  const water = `≈ ${state.waterKg.toFixed(1)} kg water`
+export function creatineText(state: CreatineState, units: UnitSystem = getUnits()) {
+  const water = `≈ ${formatWeight(state.waterKg, units, { fixed: true })} water`
   if ('full' in state.daysTo) {
-    if (state.daysTo.full === 0) return `Stores full · ${water} (of up to ${state.maxWaterKg} kg)`
+    if (state.daysTo.full === 0) return `Stores full · ${water} (of up to ${formatWeight(state.maxWaterKg, units, { digits: 2 })})`
     const when = state.daysTo.full === null ? 'not full at this dose' : `full in ~${days(state.daysTo.full)} at ${amountText(state.dose, 'g')} a day`
     return `Stores ≈ ${state.saturationPct} % full · ${water} · ${when}`
   }

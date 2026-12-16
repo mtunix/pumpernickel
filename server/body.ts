@@ -3,6 +3,8 @@
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { addDays, isDate } from './dates.ts'
+import { unitsOf } from './settings.ts'
+import { heightLimits, weightLimits, type UnitSystem } from './units.ts'
 import { deleteWeighIn, saveWeighIn, weightLog } from './weight.ts'
 
 export const bodySchema = `
@@ -86,14 +88,17 @@ export type Profile = {
   goalWeightKg: number | null // optional; only for the forecast, the targets don't use it
 }
 
-/** The CHECKs of the profile table a form can break, in words (the table still checks them). */
+/** The CHECKs of the profile table a form can break, in words (the table still checks them), in the units shown. */
 const ranges = [
-  { field: 'heightCm', min: 100, max: 250, error: 'The height must be between 100 and 250 cm.' },
-  { field: 'pal', min: 1, max: 2.5, error: 'The activity level (PAL) must be between 1 and 2.5.' },
-  { field: 'ratePct', min: 0, max: 2, error: 'The pace must be between 0 and 2 % body weight per week.' },
-  { field: 'fixedKcal', min: 0, max: 1500, error: 'The deficit or surplus must be between 0 and 1,500 kcal a day.' },
-  { field: 'activityShare', min: 0, max: 1, error: 'The activity kcal added must be between 0 and 100 %.' },
+  { field: 'heightCm', min: 100, max: 250, error: (units: UnitSystem) => `The height must be between ${heightLimits(100, 250, units)}.` },
+  { field: 'pal', min: 1, max: 2.5, error: () => 'The activity level (PAL) must be between 1 and 2.5.' },
+  { field: 'ratePct', min: 0, max: 2, error: () => 'The pace must be between 0 and 2 % body weight per week.' },
+  { field: 'fixedKcal', min: 0, max: 1500, error: () => 'The deficit or surplus must be between 0 and 1,500 kcal a day.' },
+  { field: 'activityShare', min: 0, max: 1, error: () => 'The activity kcal added must be between 0 and 100 %.' },
 ] as const
+
+/** What a weigh-in (and a goal weight) may be, as the weights table checks it. */
+const weightRange = { min: 20, max: 400 }
 
 const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 const fields = Object.keys({ validFrom: 0, sex: 0, birthDate: 0, heightCm: 0, ...profileDefaults })
@@ -129,7 +134,7 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
   if (!isDate(profile.validFrom) || !isDate(profile.birthDate))
     return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
   const outside = ranges.find(({ field, min, max }) => !((profile[field] as number) >= min && (profile[field] as number) <= max))
-  if (outside) return { error: outside.error }
+  if (outside) return { error: outside.error(unitsOf(db)) }
   if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01)
     return { error: 'Protein, carbs and fat must add up to 100 %.' }
   if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
@@ -138,8 +143,8 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
   if (meanActivity !== null && (typeof meanActivity !== 'number' || !(meanActivity >= 0)))
     return { error: 'adaptiveActivityKcal must be a number of 0 or more, or null.' }
   const goalKg = profile.goalWeightKg
-  if (goalKg !== null && (typeof goalKg !== 'number' || !(goalKg >= 20 && goalKg <= 400)))
-    return { error: 'The goal weight must be between 20 and 400 kg, or empty.' }
+  if (goalKg !== null && (typeof goalKg !== 'number' || !(goalKg >= weightRange.min && goalKg <= weightRange.max)))
+    return { error: `The goal weight must be between ${weightLimits(weightRange.min, weightRange.max, unitsOf(db))}, or empty.` }
   db.prepare(
     `INSERT OR REPLACE INTO profile (${fields.map(snake).join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`,
   ).run(...fields.map((field) => profile[field] as SQLInputValue))
@@ -183,7 +188,8 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/weights/:date', (req, res) => {
     const { date } = req.params
     const { kg } = req.body
-    if (!isDate(date) || typeof kg !== 'number') return res.status(400).json({ error: 'Enter the weight in kg.' })
+    if (!isDate(date) || typeof kg !== 'number' || !(kg >= weightRange.min && kg <= weightRange.max))
+      return res.status(400).json({ error: `Enter a weight between ${weightLimits(weightRange.min, weightRange.max, unitsOf(db))}.` })
     saveWeighIn(db, date, kg)
     res.json({ date, kg })
   })

@@ -7,6 +7,8 @@
 // dose, partial below it. A supplement can have a reminder time (sent by reminders.ts when the dose isn't complete).
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
+import { unitsOf } from './settings.ts'
+import { weightLimits, type UnitSystem } from './units.ts'
 import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from './dates.ts'
 import { inTransaction } from './transaction.ts'
@@ -64,7 +66,7 @@ const toSupplement = (row: Record<string, unknown>): Supplement => ({ ...(row as
 class InputError extends Error {}
 
 /** The fields of a new or changed supplement, checked; `old` fills what a change leaves out. */
-function checkSupplement(body: Record<string, unknown>, old?: Supplement) {
+function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?: Supplement) {
   const name = body.name === undefined ? old?.name : typeof body.name === 'string' ? body.name.trim() : ''
   const dose = body.dose === undefined ? old?.dose : body.dose
   const unit = body.unit === undefined ? old?.unit : body.unit
@@ -77,7 +79,7 @@ function checkSupplement(body: Record<string, unknown>, old?: Supplement) {
   if (typeof dose !== 'number' || !(dose > 0 && dose <= 100_000)) throw new InputError('Enter the usual dose as a number above 0.')
   if (typeof unit !== 'string' || !supplementUnits.includes(unit)) throw new InputError(`The unit must be one of ${supplementUnits.join(', ')}.`)
   if (waterKg !== null && (typeof waterKg !== 'number' || !(waterKg >= 0 && waterKg <= 3)))
-    throw new InputError('The water held must be between 0 and 3 kg.')
+    throw new InputError(`The water held must be between ${weightLimits(0, 3, units)}.`)
   if (waterKg !== null && unit !== 'g') throw new InputError('Creatine is counted in grams: set the unit to g.')
   if (typeof archived !== 'boolean') throw new InputError('archived must be true or false.')
   if (step !== null && (typeof step !== 'number' || !(step > 0))) throw new InputError('Enter the amount per tap as a number above 0, or leave it empty.')
@@ -122,7 +124,7 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
 
   app.post('/api/supplements', (req, res) => {
     try {
-      const s = checkSupplement(req.body ?? {})
+      const s = checkSupplement(req.body ?? {}, unitsOf(db))
       const position = Number(db.prepare('SELECT coalesce(max(position), 0) + 1 AS next FROM supplements').get()!.next)
       const { lastInsertRowid } = db
         .prepare('INSERT INTO supplements (name, dose, unit, water_kg, step, remind_at, archived, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -138,7 +140,7 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
     const old = byId(req.params.id)
     if (!old) return res.status(404).json({ error: 'No such supplement.' })
     try {
-      const s = checkSupplement(req.body ?? {}, old)
+      const s = checkSupplement(req.body ?? {}, unitsOf(db), old)
       db.prepare('UPDATE supplements SET name = ?, dose = ?, unit = ?, water_kg = ?, step = ?, remind_at = ?, archived = ? WHERE id = ?').run(
         s.name,
         s.dose,
