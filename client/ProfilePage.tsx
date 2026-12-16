@@ -8,6 +8,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { AdaptiveTdeeCard } from './AdaptiveTdeeCard.tsx'
 import { api } from './api.ts'
 import { formatShortDay } from './dates.ts'
+import { getT, useT } from './i18n/index.ts'
 import { dailyDeficit, paceKgPerWeek, type Goal } from '../server/energy.ts'
 import type { Profile, ProfileSettings, WeightInfo } from './nutrition-types.ts'
 import {
@@ -16,6 +17,7 @@ import {
   formatNumber,
   formatWeight,
   getUnits,
+  inputNumber,
   kgToShown,
   perBodyWeightUnit,
   perKgToShown,
@@ -44,18 +46,19 @@ function toForm(settings: Partial<ProfileSettings>, validFrom: string, units: Un
   const form = { validFrom, heightFt: '', heightIn: '' } as Form
   for (const [key, value] of Object.entries(settings)) {
     if (key === 'validFrom') continue // a change applies from the date chosen now
-    // The activity share is entered in %; with imperial some are shown converted, to 2 decimals.
+    // The activity share is entered in %; with imperial some are shown converted, to 2 decimals. Numbers as a field
+    // holds them (a decimal comma in German).
     const shown =
       key === 'activityShare'
         ? Math.round(Number(value) * 100)
         : isConverted(key) && typeof value === 'number' && units === 'imperial'
-          ? formatNumber(converted[key].shown(value, units), { digits: 2 })
+          ? inputNumber(converted[key].shown(value, units), 2)
           : value
-    form[key as keyof ProfileSettings] = shown === null || shown === undefined ? '' : String(shown)
+    form[key as keyof ProfileSettings] = shown === null || shown === undefined ? '' : typeof shown === 'number' ? inputNumber(shown, 6) : String(shown)
   }
   if (units === 'imperial' && typeof settings.heightCm === 'number') {
     const { feet, inches } = feetAndInches(settings.heightCm)
-    Object.assign(form, { heightFt: String(feet), heightIn: String(inches) })
+    Object.assign(form, { heightFt: String(feet), heightIn: inputNumber(inches, 1) })
   }
   return form
 }
@@ -96,18 +99,18 @@ const weightText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { 
 export function paceHint(goal: string, goalMode: string, value: string, weight: WeightInfo | null, units: UnitSystem = getUnits()) {
   const amount = Number(value.replace(',', '.'))
   const kgText = (kg: number) => weightText(kg, units)
+  const t = getT().profile.pace
   if (goal === 'maintain' || !(amount > 0)) return undefined
-  if (!weight) return `Add a weigh-in to see this in ${weightUnit(units)} and kcal.`
+  if (!weight) return t.noWeight(weightUnit(units))
   const pace = { goal, goalMode, ratePct: amount, fixedKcal: amount } as Goal
   const perWeekKg = Math.abs(paceKgPerWeek(pace, weight.kg))
   const kcalPerDay = Math.abs(dailyDeficit(pace, weight.kg))
-  const verb = goal === 'cut' ? 'lose' : 'gain'
-  const sign = goal === 'cut' ? 'below' : 'above'
+  const direction = goal === 'cut' ? 'cut' : 'gain'
   const first =
     goalMode === 'kcal'
-      ? `= ${verb} ${kgText(perWeekKg)} a week (${((perWeekKg / weight.kg) * 100).toFixed(2)} % of ${kgText(weight.kg)})`
-      : `= ${verb} ${kgText(perWeekKg)} a week, about ${Math.round(kcalPerDay)} kcal a day ${sign} your base`
-  return `${first}; ${kgText(perWeekKg * (30 / 7))} a month. Based on ${kgText(weight.kg)} (7-day average).`
+      ? t.byKcal(direction, kgText(perWeekKg), formatNumber((perWeekKg / weight.kg) * 100, { digits: 2, fixed: true }), kgText(weight.kg))
+      : t.byRate(direction, kgText(perWeekKg), formatNumber(kcalPerDay, { digits: 0 }))
+  return t.full(first, kgText(perWeekKg * (30 / 7)), kgText(weight.kg))
 }
 
 /** Body, goal, macros, nutrient targets and daily base. Saving starts a new version from the "applies from" date. */
@@ -120,6 +123,8 @@ export function ProfilePage({ today }: { today: string }) {
   const [weight, setWeight] = useState<WeightInfo | null>(null) // for the pace hint
   const [initial, setInitial] = useState<{ form: Form; profile: Partial<ProfileSettings> }>() // as loaded
   const units = useUnits()
+  const t = useT()
+  const p = t.profile
 
   useEffect(() => {
     Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(
@@ -151,7 +156,7 @@ export function ProfilePage({ today }: { today: string }) {
       const profile = await api.put<Profile>('/api/profile', fromForm(form!, units, initial))
       setSaved(profile)
       setError('')
-      setMessage(`Saved. Applies from ${formatShortDay(profile.validFrom)}.`)
+      setMessage(p.savedFrom(formatShortDay(profile.validFrom)))
     } catch (e) {
       setMessage('')
       setError((e as Error).message)
@@ -163,28 +168,28 @@ export function ProfilePage({ today }: { today: string }) {
 
       <Card>
         <CardHeader>
-          <h2 className="font-heading text-base font-semibold">Body</h2>
-          <CardDescription>For the basal metabolic rate (Mifflin-St Jeor). Weight comes from your weigh-ins.</CardDescription>
+          <h2 className="font-heading text-base font-semibold">{p.body.title}</h2>
+          <CardDescription>{p.body.description}</CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-3">
-          <Field label="Sex">
+          <Field label={p.body.sex}>
             <NativeSelect className="w-full" value={form.sex} onChange={set('sex')} required>
-              {!form.sex && <NativeSelectOption value="">Choose…</NativeSelectOption>}
-              <NativeSelectOption value="male">male</NativeSelectOption>
-              <NativeSelectOption value="female">female</NativeSelectOption>
+              {!form.sex && <NativeSelectOption value="">{p.body.choose}</NativeSelectOption>}
+              <NativeSelectOption value="male">{p.body.male}</NativeSelectOption>
+              <NativeSelectOption value="female">{p.body.female}</NativeSelectOption>
             </NativeSelect>
           </Field>
-          <Field label="Birth date">
+          <Field label={p.body.birthDate}>
             <Input type="date" value={form.birthDate} onChange={set('birthDate')} required />
           </Field>
           {units === 'imperial' ? (
             <HeightFields feet={form.heightFt} inches={form.heightIn} onFeet={set('heightFt')} onInches={set('heightIn')} />
           ) : (
-            <Field label="Height (cm)">
+            <Field label={p.body.heightCm}>
               <NumberInput value={form.heightCm} onChange={set('heightCm')} />
             </Field>
           )}
-          <Field label="Activity level (PAL)" hint="A day without training; desk job ≈ 1.4">
+          <Field label={p.body.pal} hint={p.body.palHint(formatNumber(1.4))}>
             <NumberInput value={form.pal} onChange={set('pal')} />
           </Field>
         </CardContent>
@@ -192,35 +197,35 @@ export function ProfilePage({ today }: { today: string }) {
 
       <Card>
         <CardHeader>
-          <h2 className="font-heading text-base font-semibold">Goal</h2>
+          <h2 className="font-heading text-base font-semibold">{p.goal.title}</h2>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-3">
-          <Field label="Goal">
+          <Field label={p.goal.goal}>
             <NativeSelect className="w-full" value={form.goal} onChange={set('goal')} required>
-              {!form.goal && <NativeSelectOption value="">Choose…</NativeSelectOption>}
-              <NativeSelectOption value="cut">lose weight</NativeSelectOption>
-              <NativeSelectOption value="maintain">maintain</NativeSelectOption>
-              <NativeSelectOption value="gain">gain weight</NativeSelectOption>
+              {!form.goal && <NativeSelectOption value="">{p.body.choose}</NativeSelectOption>}
+              <NativeSelectOption value="cut">{p.goal.cut}</NativeSelectOption>
+              <NativeSelectOption value="maintain">{p.goal.maintain}</NativeSelectOption>
+              <NativeSelectOption value="gain">{p.goal.gain}</NativeSelectOption>
             </NativeSelect>
           </Field>
-          <Field label={`Goal weight (${weightUnit(units)})`} hint="Optional. Today shows when you get there.">
+          <Field label={p.goal.goalWeight(weightUnit(units))} hint={p.goal.goalWeightHint}>
             <NumberInput value={form.goalWeightKg ?? ''} onChange={set('goalWeightKg')} required={false} />
           </Field>
           {(form.goal === 'cut' || form.goal === 'gain') && (
             <>
-              <Field label="Pace in">
+              <Field label={p.goal.paceIn}>
                 <NativeSelect className="w-full" value={form.goalMode} onChange={set('goalMode')}>
-                  <NativeSelectOption value="rate">% body weight / week</NativeSelectOption>
-                  <NativeSelectOption value="kcal">kcal / day</NativeSelectOption>
+                  <NativeSelectOption value="rate">{p.goal.paceRate}</NativeSelectOption>
+                  <NativeSelectOption value="kcal">{p.goal.paceKcal}</NativeSelectOption>
                 </NativeSelect>
               </Field>
               {form.goalMode === 'rate' ? (
-                <Field label="% body weight per week" hint={paceHint(form.goal, 'rate', form.ratePct, weight, units)}>
+                <Field label={p.goal.ratePct} hint={paceHint(form.goal, 'rate', form.ratePct, weight, units)}>
                   <NumberInput value={form.ratePct} onChange={set('ratePct')} />
                 </Field>
               ) : (
                 <Field
-                  label={form.goal === 'cut' ? 'Deficit (kcal/day)' : 'Surplus (kcal/day)'}
+                  label={form.goal === 'cut' ? p.goal.deficit : p.goal.surplus}
                   hint={paceHint(form.goal, 'kcal', form.fixedKcal, weight, units)}
                 >
                   <NumberInput value={form.fixedKcal} onChange={set('fixedKcal')} />
@@ -228,7 +233,7 @@ export function ProfilePage({ today }: { today: string }) {
               )}
             </>
           )}
-          <Field label="Activity kcal added (%)" hint="Share of activity kcal added to the day's target">
+          <Field label={p.goal.activityShare} hint={p.goal.activityShareHint}>
             <NumberInput value={form.activityShare} onChange={set('activityShare')} />
           </Field>
         </CardContent>
@@ -236,33 +241,33 @@ export function ProfilePage({ today }: { today: string }) {
 
       <Card>
         <CardHeader>
-          <h2 className="font-heading text-base font-semibold">Macros</h2>
+          <h2 className="font-heading text-base font-semibold">{p.macros.title}</h2>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-3">
-          <Field label="Macros as" className="col-span-2">
+          <Field label={p.macros.macrosAs} className="col-span-2">
             <NativeSelect className="w-full" value={form.macroMode} onChange={set('macroMode')}>
-              <NativeSelectOption value="perKg">g per {weightUnit(units)} body weight (carbs fill the rest)</NativeSelectOption>
-              <NativeSelectOption value="ratio">% of kcal</NativeSelectOption>
+              <NativeSelectOption value="perKg">{p.macros.perKg(weightUnit(units))}</NativeSelectOption>
+              <NativeSelectOption value="ratio">{p.macros.ratio}</NativeSelectOption>
             </NativeSelect>
           </Field>
           {form.macroMode === 'perKg' ? (
             <>
-              <Field label={`Protein (${perBodyWeightUnit(units)})`}>
+              <Field label={p.macros.proteinPerKg(perBodyWeightUnit(units))}>
                 <NumberInput value={form.proteinPerKg} onChange={set('proteinPerKg')} />
               </Field>
-              <Field label={`Fat, at least (${perBodyWeightUnit(units)})`}>
+              <Field label={p.macros.fatPerKg(perBodyWeightUnit(units))}>
                 <NumberInput value={form.fatPerKg} onChange={set('fatPerKg')} />
               </Field>
             </>
           ) : (
             <>
-              <Field label="Protein (%)">
+              <Field label={p.macros.proteinPct}>
                 <NumberInput value={form.proteinPct} onChange={set('proteinPct')} />
               </Field>
-              <Field label="Carbs (%)">
+              <Field label={p.macros.carbsPct}>
                 <NumberInput value={form.carbsPct} onChange={set('carbsPct')} />
               </Field>
-              <Field label="Fat (%)">
+              <Field label={p.macros.fatPct}>
                 <NumberInput value={form.fatPct} onChange={set('fatPct')} />
               </Field>
             </>
@@ -272,19 +277,19 @@ export function ProfilePage({ today }: { today: string }) {
 
       <Card>
         <CardHeader>
-          <h2 className="font-heading text-base font-semibold">Nutrients</h2>
+          <h2 className="font-heading text-base font-semibold">{p.nutrients.title}</h2>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-3">
-          <Field label="Fibre, at least (g)">
+          <Field label={p.nutrients.fibre}>
             <NumberInput value={form.fibreMinG} onChange={set('fibreMinG')} />
           </Field>
-          <Field label="Salt, at most (g)">
+          <Field label={p.nutrients.salt}>
             <NumberInput value={form.saltMaxG} onChange={set('saltMaxG')} />
           </Field>
-          <Field label="Sugar, at most (% kcal)">
+          <Field label={p.nutrients.sugar}>
             <NumberInput value={form.sugarMaxPct} onChange={set('sugarMaxPct')} />
           </Field>
-          <Field label="Sat. fat, at most (% kcal)">
+          <Field label={p.nutrients.saturatedFat}>
             <NumberInput value={form.saturatedFatMaxPct} onChange={set('saturatedFatMaxPct')} />
           </Field>
         </CardContent>
@@ -292,18 +297,18 @@ export function ProfilePage({ today }: { today: string }) {
 
       <Card>
         <CardHeader>
-          <h2 className="font-heading text-base font-semibold">Daily base</h2>
-          <CardDescription>The kcal of a day without training, before the goal.</CardDescription>
+          <h2 className="font-heading text-base font-semibold">{p.base.title}</h2>
+          <CardDescription>{p.base.description}</CardDescription>
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-3">
-          <Field label="Base from">
+          <Field label={p.base.from}>
             <NativeSelect className="w-full" value={form.tdeeMode} onChange={set('tdeeMode')}>
-              <NativeSelectOption value="formula">BMR × PAL</NativeSelectOption>
-              <NativeSelectOption value="adaptive">accepted estimate</NativeSelectOption>
+              <NativeSelectOption value="formula">{p.base.formula}</NativeSelectOption>
+              <NativeSelectOption value="adaptive">{p.base.adaptive}</NativeSelectOption>
             </NativeSelect>
           </Field>
           {form.tdeeMode === 'adaptive' && (
-            <Field label="Accepted TDEE (kcal)" hint="Your share of its usual activity comes off. Empty: BMR × PAL">
+            <Field label={p.base.acceptedTdee} hint={p.base.acceptedTdeeHint}>
               <NumberInput value={form.adaptiveBaseKcal} onChange={set('adaptiveBaseKcal')} required={false} />
             </Field>
           )}
@@ -314,11 +319,11 @@ export function ProfilePage({ today }: { today: string }) {
 
       <Card>
         <CardContent className="flex flex-col gap-3">
-          <Field label="Applies from" hint="Days before keep the settings they had.">
+          <Field label={p.appliesFrom} hint={p.appliesFromHint}>
             <Input type="date" value={form.validFrom} onChange={set('validFrom')} required />
           </Field>
           {saved && (
-            <p className="text-sm text-muted-foreground">Current settings apply from {formatShortDay(saved.validFrom)}.</p>
+            <p className="text-sm text-muted-foreground">{p.currentFrom(formatShortDay(saved.validFrom))}</p>
           )}
           {/* Next to Save: on a phone the top of this long form is out of sight when saving. */}
           {error && (
@@ -332,9 +337,9 @@ export function ProfilePage({ today }: { today: string }) {
               <CircleCheck className="size-4" aria-hidden /> {message}
             </p>
           )}
-          {!chosen && <p className="text-sm text-muted-foreground">Choose your sex and goal to save.</p>}
+          {!chosen && <p className="text-sm text-muted-foreground">{p.chooseToSave}</p>}
           <Button type="submit" className="self-start" disabled={!chosen}>
-            Save
+            {t.common.save}
           </Button>
         </CardContent>
       </Card>
@@ -381,13 +386,14 @@ export function HeightFields(props: {
   onFeet: React.ChangeEventHandler<HTMLInputElement>
   onInches: React.ChangeEventHandler<HTMLInputElement>
 }) {
+  const t = useT().profile.body
   return (
-    <div role="group" aria-label="Height" className="flex flex-col gap-1 text-sm">
-      <span className="font-medium">Height</span>
+    <div role="group" aria-label={t.height} className="flex flex-col gap-1 text-sm">
+      <span className="font-medium">{t.height}</span>
       <div className="flex items-center gap-1.5">
-        <NumberInput aria-label="Height (ft)" className="w-14" value={props.feet} onChange={props.onFeet} />
+        <NumberInput aria-label={t.heightFt} className="w-14" value={props.feet} onChange={props.onFeet} />
         <span className="text-muted-foreground">ft</span>
-        <NumberInput aria-label="Height (in)" className="w-16" value={props.inches} onChange={props.onInches} required={false} />
+        <NumberInput aria-label={t.heightIn} className="w-16" value={props.inches} onChange={props.onInches} required={false} />
         <span className="text-muted-foreground">in</span>
       </div>
     </div>
