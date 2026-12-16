@@ -1,6 +1,7 @@
 // Barcode scanning without the camera: the detector (the browser's BarcodeDetector, else zxing-wasm), reading
 // a code twice before trusting it, and what to do with the lookup's answer. The camera view is BarcodeScanner.tsx.
 import type { FoodItem } from './diary-types.ts'
+import { getT } from './i18n/index.ts'
 import { languageHeaders } from './offline/http.ts'
 import { offlineBarcode } from './offline/local-data.ts'
 
@@ -61,22 +62,17 @@ export function twiceInARow() {
   }
 }
 
-const liveErrors: Record<string, string> = {
-  rateLimited: 'Open Food Facts allows only a few lookups per minute. Try again in a minute.',
-  timeout: "Open Food Facts didn't answer in time. Try again.",
-  unavailable: "Open Food Facts can't be reached right now. Try again later.",
-}
-
 /** What to do after a scan: log the food, create it with the barcode filled in, or say what failed (and retry). */
 export type ScanOutcome = { action: 'pick'; food: FoodItem } | { action: 'create'; message: string } | { action: 'retry'; message: string }
 
 /** The answer of GET /api/foods/barcode/:code → what to do. */
 export function scanOutcome(status: number, body: { error?: string; liveError?: string | null } | FoodItem): ScanOutcome {
   if (status === 200) return { action: 'pick', food: body as FoodItem }
+  const t = getT().barcode
   const answer = body as { error?: string; liveError?: string | null }
-  if (status === 404 && !answer.liveError) return { action: 'create', message: 'Not found — create it. The barcode is filled in.' }
-  if (status === 404) return { action: 'retry', message: `Not in your foods or the food database. ${liveErrors[answer.liveError!] ?? liveErrors.unavailable}` }
-  return { action: 'retry', message: answer.error ?? `The lookup failed (${status}). Try again.` }
+  if (status === 404 && !answer.liveError) return { action: 'create', message: t.notFound }
+  if (status === 404) return { action: 'retry', message: `${t.notInFoods} ${t.liveErrors[answer.liveError!] ?? t.liveErrors.unavailable}` }
+  return { action: 'retry', message: answer.error ?? t.failed(status) }
 }
 
 /** Your foods → foods.db → live Open Food Facts (see server/foods/routes.ts). Offline: your saved foods only. */
@@ -87,6 +83,6 @@ export async function lookupBarcode(code: string): Promise<ScanOutcome> {
   } catch {
     const food = await offlineBarcode(code)
     if (food) return { action: 'pick', food }
-    return { action: 'retry', message: "Offline: this barcode isn't one of your foods. The food database needs a connection." }
+    return { action: 'retry', message: getT().barcode.offline }
   }
 }

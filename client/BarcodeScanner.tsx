@@ -5,18 +5,19 @@ import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import type { AddSheetActions } from './AddFoodSheet.tsx'
 import { codeOf, createDetector, lookupBarcode, twiceInARow, type Detector } from './barcode.ts'
+import { getT, useT } from './i18n/index.ts'
 
 const scanEvery = 150 // ms between two reads of the video
 
 /** A message for the ways getUserMedia fails. */
 function cameraProblem(error: unknown) {
   const name = (error as { name?: string })?.name
-  if (name === 'NotAllowedError' || name === 'SecurityError')
-    return 'Camera access was denied. Allow the camera for this site in the browser settings, or type the barcode below.'
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'No camera found. Type the barcode below.'
-  if (name === 'NotReadableError') return 'The camera is busy (another app is using it). Close that app and try again.'
-  if (name === 'NoMediaDevices') return "This browser can't use the camera here (it needs HTTPS). Type the barcode below."
-  return "The barcode reader couldn't start. Type the barcode below."
+  const t = getT().barcode
+  if (name === 'NotAllowedError' || name === 'SecurityError') return t.cameraDenied
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return t.noCamera
+  if (name === 'NotReadableError') return t.cameraBusy
+  if (name === 'NoMediaDevices') return t.needsHttps
+  return t.couldNotStart
 }
 
 /**
@@ -24,6 +25,7 @@ function cameraProblem(error: unknown) {
  * `paused` goes back to false. Mounted only while the scanner is open: unmounting stops the camera.
  */
 function CameraView(props: { onCode: (code: string) => void; paused: boolean; onProblem: (message: string) => void }) {
+  const t = useT().barcode
   const video = useRef<HTMLVideoElement>(null)
   const track = useRef<MediaStreamTrack>(undefined)
   const [torch, setTorch] = useState<boolean>() // undefined = the camera has no torch
@@ -99,7 +101,7 @@ function CameraView(props: { onCode: (code: string) => void; paused: boolean; on
 
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden bg-black">
-      <video ref={video} className="size-full object-cover" playsInline muted aria-label="Camera" />
+      <video ref={video} className="size-full object-cover" playsInline muted aria-label={t.camera} />
       {/* where to hold the barcode */}
       <div className="pointer-events-none absolute inset-x-8 top-1/2 h-32 -translate-y-1/2 rounded-xl border-2 border-white/80 shadow-[0_0_0_100vmax_rgba(0,0,0,0.35)]" />
       {torch !== undefined && (
@@ -107,7 +109,7 @@ function CameraView(props: { onCode: (code: string) => void; paused: boolean; on
           variant="secondary"
           size="icon-lg"
           className="absolute top-3 left-3 rounded-full"
-          aria-label={torch ? 'Torch off' : 'Torch on'}
+          aria-label={torch ? t.torchOff : t.torchOn}
           aria-pressed={torch}
           onClick={toggleTorch}
         >
@@ -129,6 +131,7 @@ export function BarcodeScanner(props: {
   paused?: boolean
   children?: React.ReactNode
 }) {
+  const t = useT().barcode
   const [problem, setProblem] = useState('')
   const [typed, setTyped] = useState('')
 
@@ -141,7 +144,7 @@ export function BarcodeScanner(props: {
     event.stopPropagation() // React passes events up through the portal, e.g. to the food form around a Scan button
     const code = typed.replace(/\s/g, '')
     if (/^\d{4,14}$/.test(code)) props.onCode(code)
-    else setProblem('A barcode has 4 to 14 digits.')
+    else setProblem(t.digits)
   }
 
   return (
@@ -152,8 +155,8 @@ export function BarcodeScanner(props: {
         onOpenAutoFocus={focusSheet} // no keyboard over the camera
       >
         <div className="border-b px-4 py-3 pr-12">
-          <SheetTitle>Scan barcode</SheetTitle>
-          <SheetDescription className="sr-only">Hold the barcode inside the frame.</SheetDescription>
+          <SheetTitle>{t.title}</SheetTitle>
+          <SheetDescription className="sr-only">{t.hold}</SheetDescription>
         </div>
         <CameraView onCode={props.onCode} paused={!!props.paused} onProblem={setProblem} />
         <div className="flex flex-col gap-3 p-4">
@@ -163,18 +166,18 @@ export function BarcodeScanner(props: {
               {problem}
             </p>
           )}
-          {props.children ?? (!problem && <p className="text-sm text-muted-foreground">Hold the barcode inside the frame.</p>)}
-          <form className="flex gap-2" onSubmit={submit} aria-label="Type barcode">
+          {props.children ?? (!problem && <p className="text-sm text-muted-foreground">{t.hold}</p>)}
+          <form className="flex gap-2" onSubmit={submit} aria-label={t.typeBarcode}>
             <Input
-              aria-label="Barcode"
-              placeholder="or type the barcode"
+              aria-label={t.field}
+              placeholder={t.placeholder}
               inputMode="numeric"
               className="h-10 flex-1 tabular-nums"
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
             />
             <Button type="submit" variant="outline" size="lg" className="h-10" disabled={!typed.trim() || props.paused}>
-              Look up
+              {t.lookUp}
             </Button>
           </form>
         </div>
@@ -190,6 +193,7 @@ type ScanState = { name: 'scanning' } | { name: 'looking'; code: string } | { na
  * not found → "Create food" with the barcode; a live error → the message, Retry or Create food.
  */
 export function ScanFoodButton({ actions }: { actions: AddSheetActions }) {
+  const t = useT().barcode
   const [open, setOpen] = useState(false)
   const [state, setState] = useState<ScanState>({ name: 'scanning' })
 
@@ -204,13 +208,13 @@ export function ScanFoodButton({ actions }: { actions: AddSheetActions }) {
 
   return (
     <>
-      <Button variant="outline" size="lg" className="h-11" aria-label="Scan barcode" onClick={() => (setState({ name: 'scanning' }), setOpen(true))}>
-        <ScanBarcode /> Scan
+      <Button variant="outline" size="lg" className="h-11" aria-label={t.title} onClick={() => (setState({ name: 'scanning' }), setOpen(true))}>
+        <ScanBarcode /> {t.scan}
       </Button>
       <BarcodeScanner open={open} onOpenChange={setOpen} onCode={lookup} paused={state.name !== 'scanning'}>
         {state.name === 'looking' && (
           <p role="status" className="flex items-center gap-2 text-sm">
-            <LoaderCircle className="size-4 animate-spin" aria-hidden /> Looking up {state.code}…
+            <LoaderCircle className="size-4 animate-spin" aria-hidden /> {t.lookingUp(state.code)}
           </p>
         )}
         {state.name === 'failed' && (
@@ -220,13 +224,13 @@ export function ScanFoodButton({ actions }: { actions: AddSheetActions }) {
             </p>
             <div className="flex flex-wrap gap-2">
               <Button size="lg" onClick={() => lookup(state.code)}>
-                <RotateCw /> Retry
+                <RotateCw /> {t.retry}
               </Button>
               <Button variant="outline" size="lg" onClick={() => (setOpen(false), actions.createFood({ barcodes: [state.code] }))}>
-                <PackagePlus /> Create food
+                <PackagePlus /> {t.createFood}
               </Button>
               <Button variant="ghost" size="lg" onClick={() => setState({ name: 'scanning' })}>
-                Scan again
+                {t.scanAgain}
               </Button>
             </div>
           </div>
@@ -238,11 +242,12 @@ export function ScanFoodButton({ actions }: { actions: AddSheetActions }) {
 
 /** The Scan button of the barcode field in the food form: the read code is handed over, nothing is looked up. */
 export function ScanBarcodeButton({ onCode }: { onCode: (code: string) => void }) {
+  const t = useT().barcode
   const [open, setOpen] = useState(false)
   return (
     <>
       <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <ScanBarcode /> Scan
+        <ScanBarcode /> {t.scan}
       </Button>
       <BarcodeScanner open={open} onOpenChange={setOpen} onCode={(code) => (setOpen(false), onCode(code))} />
     </>
