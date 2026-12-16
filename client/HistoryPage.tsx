@@ -3,7 +3,8 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
-import { addDays, formatShortDay, formatWeekdayShort } from './dates.ts'
+import { addDays, formatShortDay, formatWeekdayShort, weekdayName } from './dates.ts'
+import { useT } from './i18n/index.ts'
 import { LineChart } from './LineChart.tsx'
 import { NutritionHistory } from './NutritionHistory.tsx'
 import { percentOfBody } from './progression.ts'
@@ -18,6 +19,7 @@ import { RecordsCard } from './RecordsCard.tsx'
 const weekCount = 8
 
 export function HistoryPage({ today }: { today: string }) {
+  const t = useT().history
   const [history, setHistory] = useState<History>()
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [failed, setFailed] = useState(false)
@@ -32,8 +34,8 @@ export function HistoryPage({ today }: { today: string }) {
       <NutritionHistory today={today} />
       <WeightHistory today={today} />
       <WaistHistory today={today} />
-      <h2 className="mt-2 font-heading text-lg font-semibold">Training</h2>
-      {failed && !history && <NotLoaded what="The training history" />}
+      <h2 className="mt-2 font-heading text-lg font-semibold">{t.training.title}</h2>
+      {failed && !history && <NotLoaded what={t.training.notLoaded} />}
       {history && <GroupWeeks history={history} />}
       {history && <TrainingDays history={history} today={today} />}
       <RecordsCard exercises={exercises} today={today} />
@@ -66,24 +68,22 @@ const zoneStyle = {
   high: 'bg-(--zone-high) text-(--zone-high-ink)',
 }
 
-const zoneLabel = { low: '', in: ', in zone', high: `, above ${weeklyZone.max}` }
-
 function GroupWeeks({ history }: { history: History }) {
+  const t = useT().history.groupWeeks
+  const zoneLabel = { low: '', in: t.inZone, high: t.above(weeklyZone.max) }
   const groups = history.weeks[0]?.groups ?? []
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Muscle groups per week</h2>
-        <CardDescription>
-          Done sets per week. {weeklyZone.min}–{weeklyZone.max} is the zone.
-        </CardDescription>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
+        <CardDescription>{t.description(weeklyZone.min, weeklyZone.max)}</CardDescription>
       </CardHeader>
       <CardContent>
-        <table aria-label="Sets per muscle group and week" className="w-full border-separate border-spacing-0.5 text-sm">
+        <table aria-label={t.table} className="w-full border-separate border-spacing-0.5 text-sm">
           <thead>
             <tr>
               <th scope="col">
-                <span className="sr-only">Muscle group</span>
+                <span className="sr-only">{t.group}</span>
               </th>
               {history.weeks.map((week) => (
                 <WeekHeader key={week.start} start={week.start} />
@@ -102,8 +102,8 @@ function GroupWeeks({ history }: { history: History }) {
                   return (
                     <td
                       key={week.start}
-                      aria-label={`${group.name}, week of ${formatShortDay(week.start)}: ${sets} sets${zone ? zoneLabel[zone] : ''}`}
-                      title={`${group.name}, week of ${formatShortDay(week.start)}: ${sets} sets`}
+                      aria-label={`${t.cell(group.name, formatShortDay(week.start), sets)}${zone ? zoneLabel[zone] : ''}`}
+                      title={t.cell(group.name, formatShortDay(week.start), sets)}
                       className={cn(
                         'h-7 min-w-7 rounded-md text-center text-xs font-medium tabular-nums',
                         zone ? zoneStyle[zone] : 'text-muted-foreground',
@@ -119,7 +119,7 @@ function GroupWeeks({ history }: { history: History }) {
         </table>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <LegendSwatch zone="low" label={`1–${weeklyZone.min - 1}`} />
-          <LegendSwatch zone="in" label={`${weeklyZone.min}–${weeklyZone.max} zone`} />
+          <LegendSwatch zone="in" label={t.zone(weeklyZone.min, weeklyZone.max)} />
           <LegendSwatch zone="high" label={`${weeklyZone.max + 1}+`} />
         </div>
       </CardContent>
@@ -136,29 +136,28 @@ function LegendSwatch({ zone, label }: { zone: 'low' | 'in' | 'high'; label: str
   )
 }
 
-const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const weekdays = [1, 2, 3, 4, 5, 6, 7]
 
 function TrainingDays({ history, today }: { history: History; today: string }) {
+  const t = useT().history.trainingDays
   const setsOn = new Map(history.trainingDays.map((day) => [day.date, day.setsDone]))
   // The day's highest effort, shown in its square.
   const effortOn = new Map(history.trainingDays.map((day) => [day.date, Math.max(0, ...(day.efforts ?? []).map((e) => e.rpe)) || null]))
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Training days</h2>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
         <CardDescription>
-          <span>
-            {history.trainingDays.length} training days in {weekCount} weeks
-          </span>
-          . The number is the day's highest effort (RPE).
+          <span>{t.count(history.trainingDays.length, weekCount)}</span>
+          {t.effortNote}
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <table aria-label="Training days" className="w-full border-separate border-spacing-0.5">
+        <table aria-label={t.table} className="w-full border-separate border-spacing-0.5">
           <thead>
             <tr>
               <th scope="col">
-                <span className="sr-only">Weekday</span>
+                <span className="sr-only">{t.weekday}</span>
               </th>
               {history.weeks.map((week) => (
                 <WeekHeader key={week.start} start={week.start} />
@@ -166,16 +165,16 @@ function TrainingDays({ history, today }: { history: History; today: string }) {
             </tr>
           </thead>
           <tbody>
-            {weekdayNames.map((weekdayName, weekday) => (
-              <tr key={weekdayName}>
+            {weekdays.map((weekday) => (
+              <tr key={weekday}>
                 <th scope="row" className="pr-2 text-left text-xs font-normal text-muted-foreground">
-                  {weekdayName}
+                  {weekdayName(weekday, 'short')}
                 </th>
                 {history.weeks.map((week) => {
-                  const date = addDays(week.start, weekday)
+                  const date = addDays(week.start, weekday - 1)
                   const sets = setsOn.get(date)
                   const rpe = effortOn.get(date)
-                  const state = date > today ? 'upcoming' : sets ? `${sets} sets${rpe ? `, RPE ${rpe}` : ''}` : 'rest'
+                  const state = date > today ? t.upcoming : sets ? t.sets(sets, rpe ?? null) : t.rest
                   return (
                     <td
                       key={date}
@@ -207,6 +206,7 @@ function TrainingDays({ history, today }: { history: History; today: string }) {
 }
 
 function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
+  const t = useT().history.progress
   const [exerciseId, setExerciseId] = useState('')
   const [sessions, setSessions] = useState<Session[]>()
   const chosen = exercises.find((exercise) => String(exercise.id) === exerciseId)
@@ -221,23 +221,23 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Exercise progress</h2>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <NativeSelect
           className="w-full"
-          aria-label="Exercise"
+          aria-label={t.exercise}
           value={exerciseId}
           onChange={(e) => choose(e.target.value)}
         >
-          <NativeSelectOption value="">Choose an exercise…</NativeSelectOption>
+          <NativeSelectOption value="">{t.choose}</NativeSelectOption>
           {exercises.map((exercise) => (
             <NativeSelectOption key={exercise.id} value={exercise.id}>
-              {exercise.archived ? `${exercise.name} (archived)` : exercise.name}
+              {exercise.archived ? t.archived(exercise.name) : exercise.name}
             </NativeSelectOption>
           ))}
         </NativeSelect>
-        {sessions?.length === 0 && <p className="text-muted-foreground">No sets logged yet.</p>}
+        {sessions?.length === 0 && <p className="text-muted-foreground">{t.noSets}</p>}
         {sessions && sessions.length > 0 && (
           <SessionChart sessions={sessions} measure={measure} bodyweight={chosen?.bodyweight ?? false} setting={chosen?.setting ?? null} />
         )}
@@ -284,6 +284,7 @@ function SessionChart({
   bodyweight: boolean
   setting: Exercise['setting']
 }) {
+  const t = useT().history.progress
   const [ofBody, setOfBody] = useState(false)
   const units = useUnits()
   const unit = weightUnit(units)
@@ -295,7 +296,7 @@ function SessionChart({
   if (bodyweight && percents.length)
     return (
       <div className="flex flex-col gap-2">
-        <div role="group" aria-label="Chart in" className="flex self-end rounded-md border p-0.5 text-xs">
+        <div role="group" aria-label={t.chartIn} className="flex self-end rounded-md border p-0.5 text-xs">
           {[false, true].map((value) => (
             <button
               key={String(value)}
@@ -304,12 +305,12 @@ function SessionChart({
               className={cn('rounded px-2 py-1', ofBody === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}
               onClick={() => setOfBody(value)}
             >
-              {value ? '% body weight' : unit}
+              {value ? t.percentOfBody : unit}
             </button>
           ))}
         </div>
         {ofBody ? (
-          <LineChart label={`Heaviest set, body + ${unit} as % of body weight`} unit="%" points={percents} fromZero={false} {...marks} />
+          <LineChart label={t.heaviestPercent(unit)} unit="%" points={percents} fromZero={false} {...marks} />
         ) : (
           <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} />
         )}
@@ -324,26 +325,27 @@ function SessionChart({
   const logged = (points: { date: string; value: number | null }[]) =>
     points.filter((point): point is { date: string; value: number } => point.value !== null)
 
-  if (logged(heaviest).length) return <LineChart label={`Heaviest set per session (${unit})`} unit={unit} points={logged(heaviest)} {...marks} />
+  if (logged(heaviest).length) return <LineChart label={t.heaviest(unit)} unit={unit} points={logged(heaviest)} {...marks} />
   if (logged(mostTimedReps).length)
-    return <LineChart label="Most reps within a held set" unit="reps" points={logged(mostTimedReps)} {...marks} />
+    return <LineChart label={t.mostTimedReps} unit={t.unitReps} points={logged(mostTimedReps)} {...marks} />
   if (logged(mostReps).length && measure === 'seconds')
-    return <LineChart label="Longest hold (s)" unit="s" points={logged(mostReps)} {...marks} />
-  if (logged(mostReps).length) return <LineChart label="Most reps in a set" unit="reps" points={logged(mostReps)} {...marks} />
+    return <LineChart label={t.longestHold} unit={t.unitSeconds} points={logged(mostReps)} {...marks} />
+  if (logged(mostReps).length) return <LineChart label={t.mostReps} unit={t.unitReps} points={logged(mostReps)} {...marks} />
   return (
-    <LineChart label="Sets per session" unit="sets" points={oldestFirst.map((s) => ({ date: s.date, value: s.setsDone }))} {...marks} />
+    <LineChart label={t.setsPerSession} unit={t.unitSets} points={oldestFirst.map((s) => ({ date: s.date, value: s.setsDone }))} {...marks} />
   )
 }
 
 function SessionTable({ sessions, measure, setting }: { sessions: Session[]; measure: Exercise['measure']; setting: Exercise['setting'] }) {
+  const { common, history: { progress: t } } = useT()
   const units = useUnits()
   return (
-    <table aria-label="Sessions" className="w-full text-sm">
+    <table aria-label={t.sessions} className="w-full text-sm">
       <thead className="text-left text-xs text-muted-foreground">
         <tr>
-          <th className="pb-1 font-normal">Date</th>
-          <th className="pb-1 font-normal">Sets</th>
-          <th className="pb-1 font-normal">Details</th>
+          <th className="pb-1 font-normal">{common.date}</th>
+          <th className="pb-1 font-normal">{t.sets}</th>
+          <th className="pb-1 font-normal">{t.details}</th>
         </tr>
       </thead>
       <tbody>
@@ -351,7 +353,7 @@ function SessionTable({ sessions, measure, setting }: { sessions: Session[]; mea
           <tr key={session.date} className="border-t">
             <td className="py-1.5 pr-3 whitespace-nowrap">{formatWeekdayShort(session.date)}</td>
             <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">
-              {session.setsDone} {session.setsDone === 1 ? 'set' : 'sets'}
+              {common.sets(session.setsDone)}
             </td>
             <td className="py-1.5 text-muted-foreground">
               {[detailsLabel(session.details, measure, units), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']

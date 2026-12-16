@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatShortDay } from './dates.ts'
+import { useT } from './i18n/index.ts'
 import { formatNumber } from './units.ts'
 
 // Single-series line chart in SVG: 2px line, 8px dots with a surface ring, hairline grid,
@@ -40,7 +41,7 @@ export function ticksFor(values: number[], fromZero: boolean, minSpan = 1) {
   return ticks
 }
 
-export const tickLabel = (tick: number) => String(Math.round(tick * 100) / 100)
+export const tickLabel = (tick: number) => formatNumber(tick, { digits: 2 })
 
 export function LineChart(props: {
   label: string
@@ -55,6 +56,7 @@ export function LineChart(props: {
   markers?: { date: string; label: string }[]
   notes?: Record<string, string>
 }) {
+  const t = useT().history.chart
   const [hovered, setHovered] = useState<string>()
   const line = props.line ?? props.points
   const dots = props.points
@@ -117,7 +119,7 @@ export function LineChart(props: {
             <svg viewBox="0 0 8 12" className="h-3 w-2 stroke-primary/50" strokeWidth={1.5} aria-hidden>
               <path d="M1 1h6M4 1v10M1 11h6" fill="none" />
             </svg>{' '}
-            ± {props.error.value} {props.unit}: {props.error.label}
+            ± {formatNumber(props.error.value)} {props.unit}: {props.error.label}
           </span>
         </div>
       )}
@@ -171,7 +173,7 @@ export function LineChart(props: {
           </g>
         )}
         {props.markers?.map((marker) => (
-          <g key={marker.date} aria-label={`${marker.label} from ${formatShortDay(marker.date)}`}>
+          <g key={marker.date} aria-label={t.markerFrom(marker.label, formatShortDay(marker.date))}>
             <line
               x1={x(marker.date)}
               x2={x(marker.date)}
@@ -255,7 +257,7 @@ export function LineChart(props: {
         >
           {hoveredDot && (
             <div className="font-semibold">
-              {separate ? format(hoveredDot.value) : props.error ? `${exact(hoveredDot.value)} ± ${error} ${props.unit}` : `${exact(hoveredDot.value)} ${props.unit}`}
+              {separate ? format(hoveredDot.value) : props.error ? `${exact(hoveredDot.value)} ± ${formatNumber(error)} ${props.unit}` : `${exact(hoveredDot.value)} ${props.unit}`}
             </div>
           )}
           {hoveredLine && props.legend && (

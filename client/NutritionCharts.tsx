@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { formatShortDay, formatWeekdayShort } from './dates.ts'
 import { formatKcal, phaseLabel, type DietPhase, type HistoryDay, type NutritionHistory } from './history-types.ts'
+import { getT, useT } from './i18n/index.ts'
 import { ticksFor } from './LineChart.tsx'
+import { formatNumber } from './units.ts'
 
 // SVG charts of the nutrition history, in the style of LineChart: hairline grid, 2px lines, thin columns with a
 // 4px rounded top and a 2px gap, a crosshair tooltip on the nearest date (held with a finger like LineChart's, no text
@@ -16,7 +18,8 @@ const plotWidth = width - margin.left - margin.right
 const plotHeight = height - margin.top - margin.bottom
 const day = 24 * 60 * 60 * 1000
 
-const kcalTick = (tick: number) => (tick >= 1000 ? `${Math.round(tick / 100) / 10}k` : String(tick))
+const kcalTick = (tick: number) =>
+  tick >= 1000 ? getT().history.kcalChart.thousands(formatNumber(tick / 1000, { digits: 1 })) : formatNumber(tick, { digits: 0 })
 
 /** Column with a rounded top (4px, less on thin columns) and a square base. */
 function columnPath(x: number, y: number, w: number, h: number) {
@@ -94,11 +97,13 @@ export function LegendItem(props: { swatch: 'zone-in' | 'zone-low' | 'line' | 'm
 }
 
 export function dayState(d: HistoryDay) {
-  return !d.logged ? 'nothing logged' : d.complete ? 'complete' : 'not marked complete'
+  const t = getT().history.days
+  return !d.logged ? t.nothingLogged : d.complete ? t.complete : t.notMarkedComplete
 }
 
 /** kcal eaten per day as columns, that day's target as a step line, unlogged days as rings under the axis. */
 export function DailyKcalChart({ days, phases }: { days: HistoryDay[]; phases: DietPhase[] }) {
+  const t = useT().history.kcalChart
   const [hovered, setHovered] = useState<number>()
   const values = days.flatMap((d) => [d.eaten.kcal, ...(d.targets ? [d.targets.kcal] : [])])
   const ticks = ticksFor(values.length ? values : [0], true, 1500) // nothing logged, no target yet: 0–1.5k, not 0–1.5 kcal
@@ -127,16 +132,16 @@ export function DailyKcalChart({ days, phases }: { days: HistoryDay[]; phases: D
   const shown = hovered === undefined ? undefined : days[hovered]
   return (
     <figure className="relative m-0 select-none [-webkit-touch-callout:none]">
-      <figcaption className="mb-1 text-sm font-medium">kcal per day</figcaption>
+      <figcaption className="mb-1 text-sm font-medium">{t.title}</figcaption>
       <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <LegendItem swatch="zone-in" label="Eaten" />
-        <LegendItem swatch="zone-low" label="Not marked complete" />
-        <LegendItem swatch="line" label="Target" />
-        <LegendItem swatch="dot" label="Nothing logged" />
+        <LegendItem swatch="zone-in" label={t.eaten} />
+        <LegendItem swatch="zone-low" label={t.notMarkedComplete} />
+        <LegendItem swatch="line" label={t.target} />
+        <LegendItem swatch="dot" label={t.nothingLogged} />
       </div>
       <svg
         role="img"
-        aria-label="kcal eaten per day against the target"
+        aria-label={t.label}
         viewBox={`0 0 ${width} ${height}`}
         className="w-full touch-pan-y"
         onPointerMove={nearest}
@@ -178,9 +183,9 @@ export function DailyKcalChart({ days, phases }: { days: HistoryDay[]; phases: D
       {shown && hovered !== undefined && (
         <Tooltip x={xOf(hovered) + slot / 2}>
           <div className="font-semibold">
-            {formatKcal(shown.eaten.kcal)} kcal{shown.targets && <span className="font-normal"> of {formatKcal(shown.targets.kcal)}</span>}
+            {formatKcal(shown.eaten.kcal)} kcal{shown.targets && <span className="font-normal">{t.ofTarget(formatKcal(shown.targets.kcal))}</span>}
           </div>
-          {shown.logged && <div>{shown.eaten.protein} g protein</div>}
+          {shown.logged && <div>{t.protein(formatNumber(shown.eaten.protein))}</div>}
           <div className="text-muted-foreground">
             {formatWeekdayShort(shown.date)} · {dayState(shown)}
           </div>
@@ -192,6 +197,7 @@ export function DailyKcalChart({ days, phases }: { days: HistoryDay[]; phases: D
 
 /** The adaptive estimate at the end of each week as a line with dots, next to the formula base (BMR × PAL). */
 export function TdeeChart({ weeks }: { weeks: NutritionHistory['weeks'] }) {
+  const t = useT().history.tdeeChart
   const [hovered, setHovered] = useState<number>()
   const estimates = weeks.map((w) => w.adaptive.tdee)
   const formula = weeks.map((w) => w.formulaBase)
@@ -223,14 +229,14 @@ export function TdeeChart({ weeks }: { weeks: NutritionHistory['weeks'] }) {
   const shown = hovered === undefined ? undefined : weeks[hovered]
   return (
     <figure className="relative m-0 select-none [-webkit-touch-callout:none]">
-      <figcaption className="sr-only">Adaptive estimate and formula base per week</figcaption>
+      <figcaption className="sr-only">{t.label}</figcaption>
       <div className="mb-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <LegendItem swatch="zone-in" label="Estimate (28 days)" />
-        <LegendItem swatch="muted-line" label="Formula (BMR × PAL)" />
+        <LegendItem swatch="zone-in" label={t.estimateLegend} />
+        <LegendItem swatch="muted-line" label={t.formulaLegend} />
       </div>
       <svg
         role="img"
-        aria-label="Adaptive estimate and formula base per week"
+        aria-label={t.label}
         viewBox={`0 0 ${width} ${height}`}
         className="w-full touch-pan-y"
         onPointerMove={nearest}
@@ -264,10 +270,10 @@ export function TdeeChart({ weeks }: { weeks: NutritionHistory['weeks'] }) {
       {shown && hovered !== undefined && (
         <Tooltip x={x(hovered)}>
           <div className="font-semibold">
-            {shown.adaptive.tdee === null ? 'No estimate' : `Estimate ${formatKcal(shown.adaptive.tdee)} kcal`}
+            {shown.adaptive.tdee === null ? t.noEstimate : t.estimate(formatKcal(shown.adaptive.tdee))}
           </div>
-          {shown.formulaBase !== null && <div>Formula {formatKcal(shown.formulaBase)} kcal</div>}
-          <div className="text-muted-foreground">28 days to {formatShortDay(shown.adaptive.to)}</div>
+          {shown.formulaBase !== null && <div>{t.formula(formatKcal(shown.formulaBase))}</div>}
+          <div className="text-muted-foreground">{t.window(formatShortDay(shown.adaptive.to))}</div>
         </Tooltip>
       )}
     </figure>
