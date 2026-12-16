@@ -87,7 +87,7 @@ export const setup: Messages['setup'] = {
     firstMeal: 'Erste Mahlzeit erfassen',
   },
   starter: {
-    label: 'Plan-Vorlage',
+    label: 'Startplan',
     noDays: 'Noch keine Tage',
     library: 'Auch die Übungsbibliothek hinzufügen',
     libraryHint: (n) =>

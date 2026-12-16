@@ -167,7 +167,8 @@ shows at once. The server writes its messages (errors the app shows, reminders, 
 name, starter content) in the stored language, or with `auto` in the request's `Accept-Language` (the client always
 sends the locale it shows), else en-GB; reminders, which have no request, use the stored language (`auto` → en-GB).
 Starter content is added in the language of that moment and is ordinary data afterwards (never translated again);
-so are meal names once changed. Not translated: food names from the databases, Compendium activity descriptions,
+so are meal names once changed. Food country names are shown through `Intl.DisplayNames` outside English (the
+server sends English names). Not translated: food names from the databases, Compendium activity descriptions,
 anything typed in, the app's name, exports (CSV headers, JSON keys) and log lines.
 
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
@@ -767,7 +768,8 @@ to the topic (default `training`) in the ntfy app.
 - Settings (`reminder_settings`, one row): on/off, ntfy server (empty = `NTFY_URL` of the server), topic, "No weigh-in
   by" (default 10:00) and "Nothing logged by" (default 20:00); an empty time switches that reminder off. "Send test
   message" posts one right away.
-- The messages are in the stored language (More → Settings; `auto` → English).
+- The messages are in the stored language (More → Settings; `auto` → English). A title that isn't plain ASCII
+  ("Ernährungstagebuch", a supplement with an umlaut) is sent RFC 2047 encoded, which ntfy decodes.
 - The server process checks once a minute (`server/reminders.ts`): from that time on, if today (local time, `TZ`) has no
   weigh-in, or no diary entry and isn't marked complete, it posts to `<server>/<topic>` (title, text, tag; `Click` =
   `APP_URL` if set, `Authorization: Bearer NTFY_TOKEN` if set). Each reminder goes out at most once a day
