@@ -163,6 +163,12 @@ export function FoodSearch(props: {
           )}
         </section>
       )}
+
+      {searchable(props.query) && (
+        <p className="text-xs text-muted-foreground">
+          Food data: BLS 4.0 © Max Rubner-Institut (CC BY 4.0) and the Open Food Facts contributors (ODbL). More → About.
+        </p>
+      )}
     </div>
   )
 }

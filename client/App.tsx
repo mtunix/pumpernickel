@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { ChartLine, ChevronLeft, Dumbbell, Ellipsis, House } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { AboutPage } from './AboutPage.tsx'
 import { DataPage } from './DataPage.tsx'
 import { ExercisesPage } from './ExercisesPage.tsx'
 import { FoodsPage } from './FoodsPage.tsx'
@@ -96,6 +97,7 @@ export function App() {
         )}
         {tab === 'more' && morePage === 'supplements' && <SupplementsPage />}
         {tab === 'more' && morePage === 'data' && <DataPage />}
+        {tab === 'more' && morePage === 'about' && <AboutPage />}
       </main>
       <nav
         aria-label="Main"

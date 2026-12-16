@@ -57,6 +57,17 @@ describe('setup', () => {
     rmSync(path)
   })
 
+  test('an existing database whose app_settings came from another setting first still skips the setup', async () => {
+    const path = join(tmpdir(), `training-setup-other-test-${process.pid}.db`)
+    rmSync(path, { force: true })
+    const old = openDatabase(path)
+    // As on an install that got the food country setting before the wizard existed: the table is there, the check not.
+    old.exec(`DELETE FROM app_settings; INSERT INTO app_settings VALUES ('food_country', '"DE"'); INSERT INTO exercises (name) VALUES ('Squat')`)
+    old.close()
+    expect((await request(createApp(openDatabase(path))).get('/api/setup')).body.needed).toBe(false)
+    rmSync(path)
+  })
+
   test('an existing but unused database still gets the setup', async () => {
     const path = join(tmpdir(), `training-setup-empty-test-${process.pid}.db`)
     rmSync(path, { force: true })

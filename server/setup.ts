@@ -16,7 +16,7 @@ const isUses = (value: unknown): value is Uses =>
   typeof (value as Uses).nutrition === 'boolean'
 
 /**
- * Once, when app_settings is created: a database that is in use already (a profile, an exercise, a logged set, a
+ * Once (db.ts, setup_checked): a database that is in use already (a profile, an exercise, a logged set, a
  * weigh-in or a diary entry) needs no setup, so its owner never sees the wizard.
  */
 export function markSetupDoneIfUsed(db: DatabaseSync) {

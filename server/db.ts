@@ -9,7 +9,7 @@ import { recipeSchema } from './diary/recipes.ts'
 import { importSchema } from './import-ont/import.ts'
 import { idempotencySchema } from './idempotency.ts'
 import { reminderSchema } from './reminders.ts'
-import { settingsSchema } from './settings.ts'
+import { getSetting, setSetting, settingsSchema } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { supplementSchema } from './supplements.ts'
 import { inTransaction } from './transaction.ts'
@@ -78,7 +78,6 @@ export function openDatabase(path: string) {
   // All or nothing: a crash half-way would otherwise leave added columns without their one-time defaults.
   try {
     inTransaction(db, () => {
-      const hadSettings = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_settings'").get()
       for (const moduleSchema of [planSchema, logSchema, bodySchema, weightSchema, activitySchema, foodSchema, mealSchema, diarySchema, recipeSchema, comboSchema, importSchema]) db.exec(moduleSchema)
       for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema, supplementSchema, recordSchema, settingSchema, settingsSchema]) db.exec(moduleSchema)
       const added = []
@@ -96,7 +95,12 @@ export function openDatabase(path: string) {
       db.exec('CREATE INDEX IF NOT EXISTS diary_entries_combo ON diary_entries (combo_id)') // after combo_id was added
       db.exec('CREATE INDEX IF NOT EXISTS plan_entries_plan ON plan_entries (plan_id, weekday)') // after plan_id was added
       ensurePlan(db)
-      if (!hadSettings) markSetupDoneIfUsed(db) // once: a database in use before the wizard existed skips it
+      // Once (setup_checked): a database in use before the wizard existed skips it. A marker of its own, not "the
+      // table is new": other settings (e.g. the food country) may have created app_settings before this ran.
+      if (getSetting(db, 'setup_checked') === undefined) {
+        markSetupDoneIfUsed(db)
+        setSetting(db, 'setup_checked', true)
+      }
     })
   } catch (error) {
     db.close()

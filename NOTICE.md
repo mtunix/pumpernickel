@@ -1,0 +1,69 @@
+# Notices
+
+Pumpernickel, a training log and nutrition tracker.
+Copyright © 2026 the Pumpernickel contributors.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option)
+any later version. It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the full text.
+
+SPDX identifier: `AGPL-3.0-or-later`.
+
+## Running a changed version for others
+
+The AGPL (section 13) asks that people who use a changed version over a network can get its source. The app links
+"Source code" in More → About; the link is `repository.url` in `package.json`. If you run a fork for anyone but
+yourself, point that field at your fork's public source before you build.
+
+The energy and nutrient figures are estimates, not medical advice.
+
+## Data sources
+
+The AGPL covers the code. The data below keep their own licences.
+
+### BLS 4.0 (generic foods)
+
+Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche Nährstoffdatenbank.
+Karlsruhe. DOI: [10.25826/Data20251217-134202-0](https://doi.org/10.25826/Data20251217-134202-0).
+Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source: <https://blsdb.de>.
+
+- Not shipped: the food import downloads it to each server and builds `foods.db` from it.
+- Changes: only energy and seven nutrients per 100 g are kept (protein, carbohydrate, sugar, fat, saturated fat,
+  fibre, salt); "<LOD", "<LOQ" and traces count as 0; missing salt is sodium × 2.5.
+- `server/foods/fixtures/bls-sample.zip` holds 11 rows of it as a test fixture, under the same licence.
+
+### Open Food Facts (products)
+
+Contains information from [Open Food Facts](https://world.openfoodfacts.org), which is made available here under the
+[Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Individual product entries are
+under the [Database Contents License (DbCL) 1.0](https://opendatacommons.org/licenses/dbcl/1-0/). Product data
+© the Open Food Facts contributors. The app uses no product images.
+
+- Not shipped: the food import downloads the export to each server; barcodes and the "other countries" search are
+  looked up live through the Open Food Facts API.
+- `foods.db` built from the export is a derived database under the ODbL. Keeping it for your own use needs nothing
+  more. If you make it public, offer it, or the means to rebuild it, under the ODbL: `server/foods/import.ts` is
+  that means.
+- `server/foods/fixtures/off-sample.csv.gz` holds 13 rows of the export as a test fixture, under the ODbL.
+
+### 2024 Adult Compendium of Physical Activities (activities and MET values)
+
+Herrmann SD, Willis EA, Ainsworth BE, et al. (2024): 2024 Adult Compendium of Physical Activities: A third update of
+the energy costs of human activities. Journal of Sport and Health Science 13(1):6–12.
+DOI: [10.1016/j.jshs.2023.10.010](https://doi.org/10.1016/j.jshs.2023.10.010). Website: <https://pacompendium.com>.
+
+- Shipped as `server/activities/compendium-2024.json`: all 1,111 activities, codes, MET values and descriptions
+  copied unchanged from the official PDF (`server/activities/convert-compendium.ts`).
+- The Compendium's terms: free to use, also commercially; don't change MET values or combine activities with
+  different MET levels; cite the website or publication.
+
+## Third-party software
+
+- Browser app: the build writes `dist/third-party-licenses.txt` (`licenses-plugin.ts`) with the name, version and
+  licence text of every npm package in the bundle. The app serves it at `/third-party-licenses.txt`, linked from
+  More → About. All are permissive: MIT, ISC, 0BSD, Apache-2.0, and the Geist font under the SIL Open Font
+  License 1.1.
+- The barcode reader's WebAssembly is [zxing-cpp](https://github.com/zxing-cpp/zxing-cpp) (Apache-2.0), compiled by
+  zxing-wasm (MIT). Its licence: [licenses/zxing-cpp.txt](licenses/zxing-cpp.txt).
+- Server: the npm packages keep their own licence files in `node_modules`, in the Docker image too.

@@ -1,7 +1,16 @@
-# Training log
+# Pumpernickel
 
-Small web app for one person: a weekly training plan, ticking off sets per day, and how many
+Pumpernickel (German rye bread, and *pumpen* is gym slang for lifting) is a small web app for one person: a weekly training plan, ticking off sets per day, and how many
 sets were done per muscle group in a week. It is growing into a nutrition tracker too (plan: `docs/nutrition-plan.md`). Runs on the Pi at https://pumpernickel.example.org.
+
+## Licence
+
+Free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`). Running a
+changed version for other people means offering them its source; the app links it in More → About
+(`repository.url` in `package.json`). Food and activity data keep their own licences and need credit: BLS 4.0
+(Max Rubner-Institut, CC BY 4.0), Open Food Facts (ODbL; the food database is downloaded by each server, not shipped)
+and the 2024 Adult Compendium of Physical Activities (cited, MET values unchanged). Full attributions, what was
+changed and the third-party software: [NOTICE.md](NOTICE.md).
 
 ## How it counts
 
@@ -122,11 +131,11 @@ A bottom bar (one-handed, respects the phone's safe areas): **Today** (one card 
 its chevron opens the base and the nutrient limits, an exceeded limit is named while folded; then supplements, weight,
 meals, activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, as described above),
 **History** (nutrition, weight and waist charts, training), **More** (Plan, Exercises, Foods with recipes and combos,
-Profile & targets with the meal names and reminders, Supplements, Data). The app is installable (PWA, see Code) and works offline
+Profile & targets with the meal names and reminders, Supplements, Data, About). The app is installable (PWA, see Code) and works offline
 (see Offline).
 
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
-`/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data>`,
+`/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|about>`,
 `/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
 new history entry; another day or Foods tab replaces it (back leaves the page instead of stepping through days). "Back"
 in the header steps back to More when you came from there. The server (`server/client.ts`) and the service worker answer
@@ -666,7 +675,8 @@ to the topic (default `training`) in the ntfy app.
   the Scan button), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
   `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
   the picker), `ComboStep` (logging a combo), `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector,
-  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`.
+  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `AboutPage` (licence, source link,
+  data credits; the source URL comes from `package.json` through Vite's `define`, `client/globals.d.ts`).
   `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per
   week), `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard`
   (`MondayCheckIn` on Today), `OntImportCard` (More → Data); API shapes and texts in `history-types.ts`.
@@ -680,11 +690,13 @@ to the topic (default `training`) in the ntfy app.
   by `npx shadcn@latest add <name>`. They are ours to change: `progress.tsx` passes `value` on for screen readers.
   The theme is in `client/styles.css` (shadcn's neutral colours with an emerald accent, plus the validated `--zone-*`
   ramp of the History grid); dark mode follows the phone.
-- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (a barbell of plain rectangles, emerald plates, on dark
-  grey `#262626`; the manifest's theme and background colour stay the near-black dark background `#0a0a0a`, so the
+- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (since 2026-12-16 the Pumpernickel mark, "ear grip": a dumbbell
+  whose grip is a rye ear, white on emerald `#047857`; the manifest's theme and background colour stay the near-black dark background `#0a0a0a`, so the
   Android gesture bar and the splash screen match the bottom bar; PNGs made from the SVGs with
   `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc., `apple-touch-icon.png` (180) from `icon-maskable.svg`). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
+  `licenses-plugin.ts` (Vite plugin) writes `dist/third-party-licenses.txt`: the licence of each npm package with code
+  in the bundle, plus zxing-cpp's (`licenses/zxing-cpp.txt`); the service worker caches it on first open only.
 - `client/setup/` — first run: `WelcomePage` (the setup at `/welcome`), `setup-check.ts` (whether App opens it),
   `StarterPlans` (the starter plan cards, on an empty Plan and in the setup), `LibrarySheet` (Add from library),
   `food-data.ts` (the food data's state in words), `setup-types.ts`.
