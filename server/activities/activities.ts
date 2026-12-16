@@ -1,6 +1,4 @@
 // Activities: the Compendium search, manual activities per date, and "From training" (done sets → minutes → kcal).
-// The activities, the minutes set by hand and the exercises' activities are the ORM's; the done sets behind "From
-// training" are still read through node:sqlite (training/log.ts trainingSources, db).
 import type { Express } from 'express'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,7 +6,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
 import { activityKcal } from '../energy.ts'
 import { requestEm } from '../request-em.ts'
-import { trainingSources } from '../training/log.ts'
+import { trainingSources, trainingSourcesSync } from '../training/log.ts'
 import { Exercise } from '../training/plan.ts'
 import { loadWeightLog } from '../weight.ts'
 import { curatedCodes } from './curated.ts'
@@ -82,10 +80,10 @@ export type DayActivity = {
 }
 
 /** What the date's "From training" is worked out from: the exercises' sets, minutes set by hand, their activities. */
-export async function trainingInputs(em: EntityManager, db: DatabaseSync, date: string): Promise<TrainingInputs> {
+export async function trainingInputs(em: EntityManager, date: string): Promise<TrainingInputs> {
   const overrides = await em.find(TrainingMinutes, { date }, { orderBy: { activityCode: 'asc' } })
   return trainingInputsOf(
-    trainingSources(db, date),
+    await trainingSources(em, date),
     overrides.map(({ activityCode, minutes }) => ({ code: activityCode, minutes })),
   )
 }
@@ -95,7 +93,7 @@ export function trainingInputsSync(db: DatabaseSync, date: string): TrainingInpu
   const overrides = db
     .prepare('SELECT activity_code AS code, minutes FROM training_minutes WHERE date = ? ORDER BY activity_code')
     .all(date) as TrainingInputs['overrides']
-  return trainingInputsOf(trainingSources(db, date), overrides)
+  return trainingInputsOf(trainingSourcesSync(db, date), overrides)
 }
 
 function trainingInputsOf(sources: TrainingInputs['sources'], overrides: TrainingInputs['overrides']): TrainingInputs {
@@ -162,7 +160,7 @@ export function deleteActivitySync(db: DatabaseSync, id: number) {
   db.prepare('DELETE FROM activities WHERE id = ?').run(id)
 }
 
-export function registerActivityRoutes(app: Express, db: DatabaseSync) {
+export function registerActivityRoutes(app: Express) {
   // ?q= searches all Compendium activities; without it the curated short list.
   app.get('/api/activities/search', (req, res) => {
     res.json(searchCompendium(String(req.query.q ?? '')))
@@ -173,7 +171,7 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     const em = requestEm()
     const kg = (await loadWeightLog(em)).current(date)?.kg
-    res.json(await dayActivities(em, date, kg, await trainingInputs(em, db, date)))
+    res.json(await dayActivities(em, date, kg, await trainingInputs(em, date)))
   })
 
   app.post('/api/days/:date/activities', async (req, res) => {

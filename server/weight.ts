@@ -90,7 +90,7 @@ export async function loadWeightLog(em: EntityManager) {
   )
 }
 
-// TEMP(orm-port 1e): sync variant for day-energy.ts, adaptive.ts, training/records.ts and training/log.ts, remove when they are ported
+// TEMP(orm-port 1e): sync variant for day-energy.ts, adaptive.ts and training/records.ts, remove when they are ported
 /** As loadWeightLog, synchronously through node:sqlite: for the modules that haven't moved to the ORM yet. */
 export function weightLogSync(db: DatabaseSync): WeightLog {
   const rows = db.prepare('SELECT date, kg FROM weights ORDER BY date').all() as { date: string; kg: number }[]

@@ -9,7 +9,7 @@ import { requestEm } from './request-em.ts'
 import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'
 import { t } from './i18n/index.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
-import { DayType, RealType } from './orm-types.ts'
+import { assertBindable, DayType, RealType } from './orm-types.ts'
 
 /**
  * Profile and goal settings. A row applies from validFrom until the next one, so a past day is always judged by the
@@ -181,8 +181,7 @@ export async function saveProfile(em: EntityManager, settings: Record<string, un
     return { error: t().body.goalWeight(weightLimits(weightRange.min, weightRange.max, await unitsOf(em))) }
   // What node:sqlite could not bind (a missing setting, true, an object) failed with this error before the ORM: a 500,
   // as before. Anything else goes to the table, whose CHECKs and NOT NULLs refuse what is wrong (a 400, app.ts).
-  const unbound = fields.findIndex((field) => !bindable(profile[field]))
-  if (unbound >= 0) throw new TypeError(`Provided value cannot be bound to SQLite parameter ${unbound + 1}.`)
+  assertBindable(...fields.map((field) => profile[field]))
   // INSERT OR REPLACE as before: the version starting that day is deleted and the new one added (in SQLite it also
   // goes to the end of the table, where /api/export.json lists it).
   const data = Object.fromEntries(fields.map((field) => [field, profile[field]])) as Profile
@@ -192,10 +191,6 @@ export async function saveProfile(em: EntityManager, settings: Record<string, un
   })
   return (await profileOn(em, data.validFrom))!
 }
-
-/** A value node:sqlite binds to a parameter. */
-const bindable = (value: unknown) =>
-  value === null || ['number', 'bigint', 'string'].includes(typeof value) || ArrayBuffer.isView(value)
 
 export function registerBodyRoutes(app: Express) {
   app.get('/api/profile/defaults', (_req, res) => {

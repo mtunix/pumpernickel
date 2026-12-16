@@ -58,3 +58,41 @@ export function rowId(value: unknown): number | undefined {
   const id = Number(value)
   return Number.isInteger(id) && id >= -2_147_483_648 && id <= 2_147_483_647 ? id : undefined
 }
+
+/** A value node:sqlite binds to a statement's parameter: null, a number, a bigint, text or bytes. */
+export const isBindable = (value: unknown) =>
+  value === null || ['number', 'bigint', 'string'].includes(typeof value) || ArrayBuffer.isView(value)
+
+/**
+ * Throws what node:sqlite threw for a value from a request it could not bind (undefined, true, an object): a TypeError,
+ * so a 500 as before the ORM, before anything is written. values: the parameters of the statement the module ran
+ * before, in their order. (The ORM would leave an undefined out, so the column's default or its NOT NULL would answer
+ * instead; for an object node:sqlite's message was another one, still a 500.)
+ */
+export function assertBindable(...values: unknown[]) {
+  const unbound = values.findIndex((value) => !isBindable(value))
+  if (unbound >= 0) throw new TypeError(`Provided value cannot be bound to SQLite parameter ${unbound + 1}.`)
+}
+
+/**
+ * A number from a request (Number(req.params.id)) as node:sqlite bound it: NaN as NULL. MikroORM writes the values
+ * into the SQL text rather than binding them, and NaN there is no value at all ("no such column: NaN").
+ */
+export const asParameter = (value: number) => (Number.isNaN(value) ? null : value)
+
+/**
+ * Text in the order both databases sort it: SQLite's BINARY and Postgres's COLLATE "C" (orm.ts) compare the UTF-8
+ * bytes, which is the order of the code points. JavaScript's < compares UTF-16 units, which differs for characters
+ * beyond U+FFFF; so TypeScript that sorts or compares what SQL did uses this.
+ */
+export function compareText(a: string, b: string) {
+  const left = a[Symbol.iterator]()
+  const right = b[Symbol.iterator]()
+  for (;;) {
+    const x = left.next()
+    const y = right.next()
+    if (x.done || y.done) return x.done && y.done ? 0 : x.done ? -1 : 1
+    const difference = x.value.codePointAt(0)! - y.value.codePointAt(0)!
+    if (difference) return difference < 0 ? -1 : 1
+  }
+}

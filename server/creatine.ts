@@ -87,7 +87,7 @@ export async function waterLog(em: EntityManager): Promise<WaterLog> {
   )
 }
 
-// TEMP(orm-port 1e): sync variant for weight.ts weightLogSync (day-energy, adaptive, records, training log), remove when they are ported
+// TEMP(orm-port 1e): sync variant for weight.ts weightLogSync (day-energy, adaptive, records), remove when they are ported
 export function waterLogSync(db: DatabaseSync): WaterLog {
   // ORDER BY id: what SQLite gave without it (the rowid order), as the ORM's waterLog says it
   const supplements = db

@@ -109,7 +109,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   registerRecordRoutes(app, db)
   registerSettingRoutes(app, db)
   registerBodyRoutes(app)
-  registerActivityRoutes(app, db)
+  registerActivityRoutes(app)
   registerEnergyRoutes(app, db)
   // The food country: stored in the app, else FOOD_COUNTRY (foods.envCountry), else Germany; asked per request.
   const countryDefault = envFoodCountry(foods.envCountry)
