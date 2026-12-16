@@ -5,7 +5,8 @@ import { Input } from '@/components/ui/input'
 import { api } from './api.ts'
 import { formatShortDay } from './dates.ts'
 import { useDayData } from './day-data.ts'
-import { formatLength, lengthUnit, parseNumber, shownToCm, type UnitSystem, useUnits } from './units.ts'
+import { useT } from './i18n/index.ts'
+import { cmToShown, formatLength, formatNumber, inputNumber, lengthUnit, parseNumber, shownToCm, type UnitSystem, useUnits } from './units.ts'
 
 type Measured = { date: string; cm: number }
 export type Waist = {
@@ -34,6 +35,7 @@ export function WaistEntry(props: {
   const [open, setOpen] = useState(false)
   const { onLoaded } = props
   const units = useUnits()
+  const t = useT().today.waist
 
   useEffect(() => setOpen(false), [props.date])
   useEffect(() => {
@@ -47,22 +49,22 @@ export function WaistEntry(props: {
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t pt-3" aria-label="Waist" role="group">
+    <div className="flex flex-col gap-2 border-t pt-3" aria-label={t.title} role="group">
       <div className="flex items-center gap-2 text-sm">
         <Ruler className="size-4 text-muted-foreground" aria-hidden />
         <span className="flex-1 text-muted-foreground">
           {shown?.last ? (
             <>
-              Waist <span className="font-medium text-foreground tabular-nums">{length1(shown.last.cm, units)}</span>
+              {t.title} <span className="font-medium text-foreground tabular-nums">{length1(shown.last.cm, units)}</span>
               {shown.last.date !== props.date && ` · ${formatShortDay(shown.last.date)}`}
             </>
           ) : (
-            'Waist: not measured yet'
+            t.notMeasured
           )}
         </span>
         {!open && (
           <Button variant="link" size="sm" className="h-7 px-0" onClick={() => setOpen(true)}>
-            {shown?.cm != null ? 'Change waist' : 'Measure waist'}
+            {shown?.cm != null ? t.change : t.measure}
           </Button>
         )}
       </div>
@@ -70,16 +72,17 @@ export function WaistEntry(props: {
         <p className="pl-6 text-xs text-muted-foreground">
           {shown.lastNeck ? (
             <>
-              Neck {length1(shown.lastNeck.cm, units)}
+              {t.neck(length1(shown.lastNeck.cm, units))}
               {shown.bodyFatPct !== null && (
                 <>
-                  {' · '}Body fat ≈ <span className="font-medium text-foreground tabular-nums">{Math.round(shown.bodyFatPct)} %</span>{' '}
-                  (Navy method)
+                  {' · '}
+                  {t.bodyFat} <span className="font-medium text-foreground tabular-nums">{formatNumber(shown.bodyFatPct, { digits: 0 })} %</span>{' '}
+                  {t.navyMethod}
                 </>
               )}
             </>
           ) : (
-            'Add your neck to estimate body fat (Navy method).'
+            t.addNeck
           )}
         </p>
       )}
@@ -105,10 +108,11 @@ function WaistForm(props: {
   onDelete: () => void
   onCancel: () => void
 }) {
+  const t = useT()
   const units = useUnits()
   const unit = lengthUnit(units)
   // as typed: in inches the exact cm are stored (32.5 in = 82.55 cm), so they show as typed again
-  const typed = (cm: number | null) => (cm === null ? '' : formatLength(cm, units, { digits: 2, unit: false }))
+  const typed = (cm: number | null) => (cm === null ? '' : inputNumber(cmToShown(cm, units), 2))
   const [value, setValue] = useState(typed(props.cm))
   const [neck, setNeck] = useState(typed(props.neckCm))
   const toCm = (text: string) => shownToCm(parseNumber(text), units)
@@ -123,8 +127,8 @@ function WaistForm(props: {
     <form className="flex flex-col gap-1.5" onSubmit={submit}>
       <div className="flex gap-2">
         <Input
-          aria-label={`Waist (${unit})`}
-          placeholder={`Waist (${unit})`}
+          aria-label={t.today.waist.waistField(unit)}
+          placeholder={t.today.waist.waistField(unit)}
           inputMode="decimal"
           className="flex-1"
           value={value}
@@ -134,8 +138,8 @@ function WaistForm(props: {
           autoFocus
         />
         <Input
-          aria-label={`Neck (${unit})`}
-          placeholder={props.lastNeck ? `Neck ${formatLength(props.lastNeck.cm, units, { unit: false })}` : `Neck (${unit})`}
+          aria-label={t.today.waist.neckField(unit)}
+          placeholder={props.lastNeck ? t.today.waist.neck(formatLength(props.lastNeck.cm, units, { unit: false })) : t.today.waist.neckField(unit)}
           inputMode="decimal"
           className="flex-1"
           value={neck}
@@ -143,22 +147,21 @@ function WaistForm(props: {
           pattern={imperial ? '\\d{1,2}([.,]\\d)?' : '\\d{2}([.,]\\d)?'}
         />
         <Button type="submit" variant="outline">
-          Save
+          {t.common.save}
         </Button>
         {props.cm !== null ? (
-          <Button type="button" variant="ghost" size="icon" className="text-muted-foreground" aria-label="Delete measurement" onClick={props.onDelete}>
+          <Button type="button" variant="ghost" size="icon" className="text-muted-foreground" aria-label={t.today.waist.delete} onClick={props.onDelete}>
             <Trash2 />
           </Button>
         ) : (
           <Button type="button" variant="ghost" onClick={props.onCancel}>
-            Cancel
+            {t.common.cancel}
           </Button>
         )}
       </div>
       <p className="text-xs text-muted-foreground">
-        About once a week, in the morning. Waist: at the navel, relaxed, after breathing out. Neck: just below the larynx,
-        tape sloping slightly down to the front
-        {props.lastNeck ? `; leave it empty to keep ${length1(props.lastNeck.cm, units)} from ${formatShortDay(props.lastNeck.date)}` : ''}.
+        {t.today.waist.howTo}
+        {props.lastNeck ? t.today.waist.keepNeck(length1(props.lastNeck.cm, units), formatShortDay(props.lastNeck.date)) : ''}.
       </p>
     </form>
   )

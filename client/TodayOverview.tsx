@@ -12,9 +12,10 @@ import { NotLoaded } from './NotLoaded.tsx'
 import { addDays, formatDay, formatShortDay } from './dates.ts'
 import { useDayData } from './day-data.ts'
 import { DiaryMeals } from './DiaryMeals.tsx'
+import { useT } from './i18n/index.ts'
 import { SupplementsCard } from './SupplementsCard.tsx'
 import type { Energy } from './nutrition-types.ts'
-import { formatKcal, formatLength, getUnits } from './units.ts'
+import { formatKcal, formatLength, formatNumber, getUnits } from './units.ts'
 import { WaistEntry, type Waist } from './WaistEntry.tsx'
 import { WeightCard } from './WeightCard.tsx'
 
@@ -33,6 +34,7 @@ export function TodayOverview(props: {
   onOpenSupplements?: () => void
   onOpenTraining: () => void
 }) {
+  const t = useT()
   const [ownDate, setOwnDate] = useState(props.today)
   const date = props.date ?? ownDate
   const setDate = props.onDateChange ?? setOwnDate
@@ -56,44 +58,42 @@ export function TodayOverview(props: {
       )}
 
       <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon-lg" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}>
+        <Button variant="ghost" size="icon-lg" aria-label={t.common.previousDay} onClick={() => setDate(addDays(date, -1))}>
           <ChevronLeft />
         </Button>
         <div className="flex flex-1 flex-col items-center">
           <h2 className="text-lg font-semibold">{formatDay(date)}</h2>
           {date === props.today ? (
-            <p className="text-sm text-muted-foreground">Today</p>
+            <p className="text-sm text-muted-foreground">{t.common.today}</p>
           ) : (
             <Button variant="link" size="sm" className="h-5 px-0" onClick={() => setDate(props.today)}>
-              Today
+              {t.common.today}
             </Button>
           )}
         </div>
-        <Button variant="ghost" size="icon-lg" aria-label="Next day" onClick={() => setDate(addDays(date, 1))}>
+        <Button variant="ghost" size="icon-lg" aria-label={t.common.nextDay} onClick={() => setDate(addDays(date, 1))}>
           <ChevronRight />
         </Button>
       </div>
 
-      {failed && <NotLoaded what="This day" onRetry={reload} />}
+      {failed && <NotLoaded what={t.today.thisDay} onRetry={reload} />}
 
       {shown && !shown.ready && shown.missing.includes('profile') && (
         <Card>
           <CardHeader>
-            <h2 className="font-heading text-base font-semibold">Set up your profile</h2>
-            <CardDescription>
-              Your kcal target needs your sex, age, height and goal. Enter them once; you can change them any time.
-            </CardDescription>
+            <h2 className="font-heading text-base font-semibold">{t.today.profile.title}</h2>
+            <CardDescription>{t.today.profile.text}</CardDescription>
           </CardHeader>
           <CardContent>
             <Button onClick={props.onOpenProfile}>
-              <UserRound /> Set up profile
+              <UserRound /> {t.today.profile.button}
             </Button>
           </CardContent>
         </Card>
       )}
       {shown && !shown.ready && !shown.missing.includes('profile') && (
         <Card>
-          <CardContent className="text-muted-foreground">Enter your weight below to see your kcal target.</CardContent>
+          <CardContent className="text-muted-foreground">{t.today.enterWeight}</CardContent>
         </Card>
       )}
 
@@ -110,7 +110,14 @@ export function TodayOverview(props: {
           weight={shown.weight}
           goal={shown.ready ? shown.goalWeight : null}
           done={weighedIn && waistRecent}
-          summary={waistOfDate?.last ? `waist ${formatLength(waistOfDate.last.cm, getUnits())}${waistOfDate.last.date !== date ? `, ${formatShortDay(waistOfDate.last.date)}` : ''}` : undefined}
+          summary={
+            waistOfDate?.last
+              ? t.today.waistSummary(
+                  formatLength(waistOfDate.last.cm, getUnits()),
+                  waistOfDate.last.date !== date ? formatShortDay(waistOfDate.last.date) : undefined,
+                )
+              : undefined
+          }
           onSave={(kg) => save(api.put(`/api/weights/${date}`, { kg }))}
           onDelete={() => save(api.delete(`/api/weights/${date}`))}
         >
@@ -123,7 +130,7 @@ export function TodayOverview(props: {
       {shown && <ActivitiesCard date={date} activities={shown.activities} save={save} />}
 
       <Button variant="outline" className="self-start" onClick={props.onOpenTraining}>
-        <Dumbbell /> {date === props.today ? "Today's training" : 'Training'}
+        <Dumbbell /> {date === props.today ? t.today.todaysTraining : t.today.training}
       </Button>
     </div>
   )
@@ -131,14 +138,17 @@ export function TodayOverview(props: {
 
 /** kcal left with the target, eaten and activities, the macros and the week; the base and nutrient limits fold away. */
 function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
+  const t = useT()
+  const n = t.today.numbers
   const [open, setOpen] = useState(false)
   const { eaten, macros, nutrients } = energy
   const over = energy.left < 0
   const exceeded = [
-    eaten.sugar > nutrients.sugarMaxG && 'sugar',
-    eaten.saturatedFat > nutrients.saturatedFatMaxG && 'sat. fat',
-    eaten.salt > nutrients.saltMaxG && 'salt',
+    eaten.sugar > nutrients.sugarMaxG && n.exceeded.sugar,
+    eaten.saturatedFat > nutrients.saturatedFatMaxG && n.exceeded.saturatedFat,
+    eaten.salt > nutrients.saltMaxG && n.exceeded.salt,
   ].filter((name) => name !== false)
+  const grams = (value: number) => formatNumber(value) // whole grams, salt to 0.1 g (server/energy.ts)
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">
@@ -147,60 +157,63 @@ function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
             <p className={cn('text-4xl font-semibold tracking-tight tabular-nums', over && 'text-destructive')}>
               {formatKcal(Math.abs(energy.left))}
             </p>
-            <p className="text-sm text-muted-foreground">{over ? 'kcal over today' : 'kcal left today'}</p>
+            <p className="text-sm text-muted-foreground">{over ? n.over : n.left}</p>
           </div>
           <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-right text-sm">
-            <Figure label="Target" value={formatKcal(energy.target)} />
-            <Figure label="Eaten" value={formatKcal(energy.eaten.kcal)} />
-            <Figure label="Activities" value={`+${formatKcal(energy.creditedActivityKcal)}`} />
+            <Figure label={n.target} value={formatKcal(energy.target)} />
+            <Figure label={n.eaten} value={formatKcal(energy.eaten.kcal)} />
+            <Figure label={n.activities} value={`+${formatKcal(energy.creditedActivityKcal)}`} />
           </dl>
         </div>
         <div className="grid grid-cols-3 gap-3">
-          <MacroBar label="Protein" eaten={eaten.protein} target={macros.proteinG} />
-          <MacroBar label="Carbs" eaten={eaten.carbs} target={macros.carbsG} />
-          <MacroBar label="Fat" eaten={eaten.fat} target={macros.fatG} />
+          <MacroBar label={t.common.nutrients.protein} eaten={eaten.protein} target={macros.proteinG} />
+          <MacroBar label={t.common.nutrients.carbs} eaten={eaten.carbs} target={macros.carbsG} />
+          <MacroBar label={t.common.nutrients.fat} eaten={eaten.fat} target={macros.fatG} />
         </div>
         <div className="flex items-center gap-2 border-t pt-2">
-          <p className="flex-1 text-sm" aria-label="This week">
+          <p className="flex-1 text-sm" aria-label={n.thisWeek}>
             <span className="font-medium tabular-nums">
-              {formatKcal(Math.abs(energy.week.left))} kcal {energy.week.left < 0 ? 'over' : 'left'} this week
+              {(energy.week.left < 0 ? n.weekOver : n.weekLeft)(formatKcal(Math.abs(energy.week.left)))}
             </span>
             <span className="text-muted-foreground">
               {' '}
-              · {formatKcal(energy.week.eaten)} of {formatKcal(energy.week.target)}
+              · {n.weekOf(formatKcal(energy.week.eaten), formatKcal(energy.week.target))}
             </span>
-            {!open && exceeded.length > 0 && <span className="block font-medium text-destructive">Over the limit: {exceeded.join(', ')}</span>}
+            {!open && exceeded.length > 0 && <span className="block font-medium text-destructive">{n.overLimit(exceeded.join(', '))}</span>}
           </p>
-          <Button variant="ghost" size="icon-sm" aria-label={open ? 'Hide details' : 'Show details'} aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Button variant="ghost" size="icon-sm" aria-label={open ? n.hideDetails : n.showDetails} aria-expanded={open} onClick={() => setOpen(!open)}>
             <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
           </Button>
         </div>
         {open && (
           <div className="-mt-2 flex flex-col gap-2 text-sm">
             <p className="text-muted-foreground">
-              {macros.ratio.protein} % protein · {macros.ratio.carbs} % carbs · {macros.ratio.fat} % fat
+              {n.ratio(formatNumber(macros.ratio.protein), formatNumber(macros.ratio.carbs), formatNumber(macros.ratio.fat))}
             </p>
-            <dl aria-label="Nutrients" className="grid grid-cols-2 gap-x-4 gap-y-1">
-              <Nutrient label="Fibre" value={`${eaten.fibre} / ≥ ${nutrients.fibreMinG} g`} />
-              <Nutrient label="Sugar" value={`${eaten.sugar} / ≤ ${nutrients.sugarMaxG} g`} warn={eaten.sugar > nutrients.sugarMaxG} />
+            <dl aria-label={n.nutrients} className="grid grid-cols-2 gap-x-4 gap-y-1">
+              <Nutrient label={t.common.nutrients.fibre} value={`${grams(eaten.fibre)} / ≥ ${grams(nutrients.fibreMinG)} g`} />
               <Nutrient
-                label="Sat. fat"
-                value={`${eaten.saturatedFat} / ≤ ${nutrients.saturatedFatMaxG} g`}
+                label={t.common.nutrients.sugar}
+                value={`${grams(eaten.sugar)} / ≤ ${grams(nutrients.sugarMaxG)} g`}
+                warn={eaten.sugar > nutrients.sugarMaxG}
+              />
+              <Nutrient
+                label={t.common.nutrientsShort.saturatedFat}
+                value={`${grams(eaten.saturatedFat)} / ≤ ${grams(nutrients.saturatedFatMaxG)} g`}
                 warn={eaten.saturatedFat > nutrients.saturatedFatMaxG}
               />
-              <Nutrient label="Salt" value={`${eaten.salt} / ≤ ${nutrients.saltMaxG} g`} warn={eaten.salt > nutrients.saltMaxG} />
+              <Nutrient label={t.common.nutrients.salt} value={`${grams(eaten.salt)} / ≤ ${grams(nutrients.saltMaxG)} g`} warn={eaten.salt > nutrients.saltMaxG} />
             </dl>
             <p className="text-xs text-muted-foreground">
-              {energy.tdeeSource === 'adaptive' ? 'Adaptive base' : `BMR ${formatKcal(energy.bmr)} × ${energy.pal}`} ={' '}
+              {energy.tdeeSource === 'adaptive' ? n.adaptiveBase : n.bmr(formatKcal(energy.bmr), formatNumber(energy.pal, { digits: 3 }))} ={' '}
               {formatKcal(energy.base)}
-              {energy.usualActivityKcal > 0 &&
-                ` (TDEE ${formatKcal(energy.base + energy.usualActivityKcal)} − ${formatKcal(energy.usualActivityKcal)} usual activity)`}
-              {energy.deficit > 0 && ` − ${formatKcal(energy.deficit)} deficit`}
-              {energy.deficit < 0 && ` + ${formatKcal(-energy.deficit)} surplus`}
+              {energy.usualActivityKcal > 0 && n.usualActivity(formatKcal(energy.base + energy.usualActivityKcal), formatKcal(energy.usualActivityKcal))}
+              {energy.deficit > 0 && n.deficit(formatKcal(energy.deficit))}
+              {energy.deficit < 0 && n.surplus(formatKcal(-energy.deficit))}
             </p>
             {energy.activityKcal > 0 && (
               <p className="text-xs text-muted-foreground">
-                Activities: {Math.round(energy.activityShare * 100)} % of {formatKcal(energy.activityKcal)} kcal counted
+                {n.activityShare(formatNumber(energy.activityShare * 100, { digits: 0 }), formatKcal(energy.activityKcal))}
               </p>
             )}
           </div>
@@ -226,7 +239,7 @@ function MacroBar(props: { label: string; eaten: number; target: number }) {
       <span className="text-xs font-medium">{props.label}</span>
       <Progress value={percent} aria-label={props.label} className="h-1.5 bg-primary/15" />
       <span className="text-xs text-muted-foreground tabular-nums">
-        {props.eaten} / {props.target} g
+        {formatNumber(props.eaten)} / {formatNumber(props.target)} g
       </span>
     </div>
   )

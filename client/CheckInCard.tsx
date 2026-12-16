@@ -5,6 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader } from '@/co
 import { AdaptiveSuggestion } from './AdaptiveTdeeCard.tsx'
 import { api } from './api.ts'
 import { estimateReason, formatKcal, formatRange, signed, type CheckIn } from './history-types.ts'
+import { useT } from './i18n/index.ts'
 import { formatWeight, useUnits } from './units.ts'
 import { goalLines } from './WeightCard.tsx'
 
@@ -52,6 +53,8 @@ export function reopenCheckIn() {
 /** Last week (Mon–Sun before today's week): weight vs goal, intake vs target, protein, logging, adaptive suggestion. */
 export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: () => void }) {
   const [checkIn, setCheckIn] = useState<CheckIn>()
+  const t = useT()
+  const c = t.today.checkIn
   const units = useUnits()
   const change = (kg: number) => formatWeight(kg, units, { digits: 2, fixed: true, signed: true })
 
@@ -62,13 +65,13 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
   if (!checkIn) return null
   const { week, weight, goal, goalWeight, adaptive } = checkIn
   return (
-    <Card role="region" aria-label="Weekly check-in">
+    <Card role="region" aria-label={c.title}>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Weekly check-in</h2>
-        <CardDescription>Last week, {formatRange(week.start, week.end)}</CardDescription>
+        <h2 className="font-heading text-base font-semibold">{c.title}</h2>
+        <CardDescription>{c.lastWeek(formatRange(week.start, week.end))}</CardDescription>
         {onDismiss && (
           <CardAction>
-            <Button variant="ghost" size="icon-sm" aria-label="Close check-in" onClick={onDismiss}>
+            <Button variant="ghost" size="icon-sm" aria-label={c.close} onClick={onDismiss}>
               <X />
             </Button>
           </CardAction>
@@ -76,26 +79,26 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">Weight</dt>
+          <dt className="text-muted-foreground">{c.weight}</dt>
           <dd>
             {weight?.changeKg != null ? (
               <>
                 <span className="font-medium">
                   {change(weight.changeKg)} ({signed(weight.changePct!, 2)} %)
                 </span>{' '}
-                in 7 days
+                {c.in7Days}
                 {weight.water && weight.water.changeKg !== null && Math.abs(weight.water.changeKg - weight.changeKg) >= 0.05 && (
                   <span className="block text-muted-foreground">
-                    {change(weight.water.changeKg)} without creatine water (≈ {formatWeight(weight.water.kg, units, { fixed: true })} now)
+                    {c.withoutWater(change(weight.water.changeKg), formatWeight(weight.water.kg, units, { fixed: true }))}
                   </span>
                 )}
               </>
             ) : (
-              'Not enough weigh-ins to compare.'
+              c.notEnoughWeighIns
             )}
             {goal && (
               <span className="block text-muted-foreground">
-                Planned: {goal.goal === 'maintain' ? 'keep it' : `${change(goal.kgPerWeek)} (${signed(goal.pctPerWeek, 2)} %)`}
+                {c.planned(goal.goal === 'maintain' ? c.keepIt : `${change(goal.kgPerWeek)} (${signed(goal.pctPerWeek, 2)} %)`)}
               </span>
             )}
             {goalWeight &&
@@ -105,33 +108,29 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
                 </span>
               ))}
           </dd>
-          <dt className="text-muted-foreground">Intake</dt>
+          <dt className="text-muted-foreground">{c.intake}</dt>
           <dd>
             {week.eaten ? (
               <>
-                <span className="font-medium">Ø {formatKcal(week.eaten.kcal)} kcal</span>
-                {week.targets && <span className="text-muted-foreground"> of Ø {formatKcal(week.targets.kcal)} target</span>}
+                <span className="font-medium">{c.average(formatKcal(week.eaten.kcal))}</span>
+                {week.targets && <span className="text-muted-foreground">{c.ofTarget(formatKcal(week.targets.kcal))}</span>}
               </>
             ) : (
-              'Nothing logged.'
+              c.nothingLogged
             )}
           </dd>
-          <dt className="text-muted-foreground">Protein</dt>
-          <dd>
-            Target hit on <span className="font-medium">{week.proteinDaysHit}</span> of {week.loggedDays} logged days
-          </dd>
-          <dt className="text-muted-foreground">Logging</dt>
-          <dd>
-            {week.loggedDays} of {week.days} days logged, {week.completeDays} marked complete
-          </dd>
+          <dt className="text-muted-foreground">{t.common.nutrients.protein}</dt>
+          <dd>{c.proteinHit(<span key="hit" className="font-medium">{week.proteinDaysHit}</span>, week.loggedDays)}</dd>
+          <dt className="text-muted-foreground">{c.logging}</dt>
+          <dd>{c.loggedDays(week.loggedDays, week.days, week.completeDays)}</dd>
           {checkIn.supplements && checkIn.supplements.length > 0 && (
             <>
-              <dt className="text-muted-foreground">Supplements</dt>
-              <dd aria-label="Supplements last week">
+              <dt className="text-muted-foreground">{c.supplements}</dt>
+              <dd aria-label={c.supplementsLastWeek}>
                 {checkIn.supplements.map((s) => (
                   <span key={s.id} className="block">
                     {s.name} <span className="font-medium tabular-nums">{s.full}/7</span>
-                    {s.partial > 0 && <span className="text-muted-foreground"> + {s.partial} partial</span>}
+                    {s.partial > 0 && <span className="text-muted-foreground">{c.partial(s.partial)}</span>}
                   </span>
                 ))}
               </dd>
@@ -140,15 +139,13 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
         </dl>
         {adaptive.differs ? (
           <div className="flex flex-col gap-2 border-t pt-3">
-            <p className="text-sm font-medium">Your adaptive estimate differs from your base by more than 100 kcal.</p>
+            <p className="text-sm font-medium">{c.differs}</p>
             <AdaptiveSuggestion summary={adaptive} onChange={(next) => setCheckIn({ ...checkIn, adaptive: next })} compact />
           </div>
         ) : (
           <p className="border-t pt-3 text-sm text-muted-foreground">
-            Adaptive estimate:{' '}
-            {adaptive.estimate.tdee === null
-              ? estimateReason(adaptive.estimate)
-              : `${formatKcal(adaptive.suggestedBase ?? adaptive.estimate.tdee)} kcal as your base, close to the one in use.`}
+            {c.adaptive}{' '}
+            {adaptive.estimate.tdee === null ? estimateReason(adaptive.estimate) : c.closeToBase(formatKcal(adaptive.suggestedBase ?? adaptive.estimate.tdee))}
           </p>
         )}
       </CardContent>
