@@ -1,5 +1,7 @@
 import type { Express } from 'express'
-import { findByBarcode, findById, readMeta, searchFoods } from './database.ts'
+import type { DatabaseSync } from 'node:sqlite'
+import { countryNameOf, foodCountry, type FoodCountry } from './countries.ts'
+import { countryOfMeta, findByBarcode, findById, readMeta, searchFoods } from './database.ts'
 import type { FoodItem } from './item.ts'
 import { createOffClient, type OffClient } from './live.ts'
 import { queryWords } from './normalize.ts'
@@ -9,7 +11,7 @@ import { openFoodsStore, type FoodsStore } from './store.ts'
  * Hook for the user's own foods (they live in training.db, outside this module). When given, search answers
  * start with a `yours` group from search(), and the barcode lookup asks byBarcode() before foods.db.
  * A "yours" item that is a copy of a reference food sets refId to that food's id ("bls:C133000"); the
- * reference food is then left out of the generic/germany groups so it isn't listed twice.
+ * reference food is then left out of the generic/products groups so it isn't listed twice.
  */
 export type YourFoods = {
   // context: the add sheet's meal and date (?meal=&date=), to rank your foods for that meal
@@ -19,6 +21,7 @@ export type YourFoods = {
 
 export type FoodOptions = {
   dbPath?: string // foods.db; without it (as in most tests) there is no reference data
+  envCountry?: string // FOOD_COUNTRY: the food country while none is stored in the app (country-setting.ts)
   store?: FoodsStore
   off?: OffClient
   fetch?: typeof fetch // for the live OFF calls (tests pass a fake)
@@ -30,19 +33,47 @@ function limitParam(value: unknown, fallback: number) {
   return Number.isInteger(limit) && limit > 0 ? Math.min(limit, 50) : fallback
 }
 
-export function registerFoodRoutes(app: Express, options: FoodOptions = {}) {
+/**
+ * country: the food country in force, asked on every request (it is a setting that can change while the server runs;
+ * default Germany). A foods.db built for another country isn't used.
+ */
+export function registerFoodRoutes(app: Express, options: FoodOptions & { country?: () => FoodCountry } = {}) {
   const store = options.store ?? openFoodsStore(options.dbPath)
-  const off = options.off ?? createOffClient({ fetch: options.fetch })
+  const currentCountry = options.country ?? (() => foodCountry())
+  const off = options.off ?? createOffClient({ fetch: options.fetch, country: currentCountry })
+  const metas = new WeakMap<DatabaseSync, Record<string, string>>() // read once per opened file
 
-  // { yours, generic (BLS), germany (OFF products sold in Germany), databaseMissing }, each group best first.
-  // With ?meal=&date= (the add sheet), yours are ranked for that meal.
+  /**
+   * foods.db when it can be used: there, and built for the food country. Else db is null; databaseCountry says
+   * which country the file is for (null without a file), so the app can ask for a new import.
+   */
+  function foods() {
+    const country = currentCountry()
+    const countryInfo = { code: country.code, name: country.name, generic: country.generic ?? null }
+    const file = store.get()
+    if (!file) return { db: null, meta: null, databaseMissing: true, country: countryInfo, databaseCountry: null }
+    if (!metas.has(file)) metas.set(file, readMeta(file))
+    const meta = metas.get(file)!
+    const code = countryOfMeta(meta)
+    return {
+      db: code === country.code ? file : null,
+      meta,
+      databaseMissing: false,
+      country: countryInfo,
+      databaseCountry: { code, name: countryNameOf(code) },
+    }
+  }
+
+  // { yours, generic (BLS), products (OFF products sold in the food country), databaseMissing, country,
+  // databaseCountry }, each group best first. With ?meal=&date= (the add sheet), yours are ranked for that meal.
   app.get('/api/foods/search', (req, res) => {
     const query = String(req.query.q ?? '')
     const limit = limitParam(req.query.limit, 20)
     const words = queryWords(query)
-    const db = store.get()
+    const { db, databaseMissing, country, databaseCountry } = foods()
+    const about = { databaseMissing, country, databaseCountry }
     if (words.join('').length < 2) {
-      res.json({ yours: [], generic: [], germany: [], databaseMissing: !db })
+      res.json({ yours: [], generic: [], products: [], ...about })
       return
     }
     const context = req.query.meal && req.query.date ? { meal: String(req.query.meal), date: String(req.query.date) } : undefined
@@ -50,19 +81,19 @@ export function registerFoodRoutes(app: Express, options: FoodOptions = {}) {
     const copied = new Set(yours.map((item) => item.refId))
     const search = (source: 'bls' | 'off') =>
       db ? searchFoods(db, words, source, limit + copied.size).filter((item) => !copied.has(item.id)).slice(0, limit) : []
-    res.json({ yours, generic: search('bls'), germany: search('off'), databaseMissing: !db })
+    res.json({ yours, generic: search('bls'), products: search('off'), ...about })
   })
 
   /** One reference food; an OFF product that is not in foods.db is looked up live. */
   async function refFood(id: string) {
-    const db = store.get()
+    const { db } = foods()
     return (db && findById(db, id)) ?? (id.startsWith('off:') ? (await off.product(id.slice(4))).item : null)
   }
 
   app.get('/api/foods/ref/:id', async (req, res) => {
     const item = await refFood(req.params.id)
     if (item) res.json(item)
-    else res.status(404).json({ error: 'No such food.', databaseMissing: !store.get() })
+    else res.status(404).json({ error: 'No such food.', databaseMissing: foods().databaseMissing })
   })
 
   // Own foods, then foods.db, then the live OFF API (source 'off-live').
@@ -72,7 +103,7 @@ export function registerFoodRoutes(app: Express, options: FoodOptions = {}) {
       res.status(400).json({ error: 'A barcode has 4 to 14 digits.' })
       return
     }
-    const db = store.get()
+    const { db, databaseMissing } = foods() // a foods.db for another country isn't asked: live OFF instead
     const known = options.yours?.byBarcode?.(code) ?? (db && findByBarcode(db, code))
     if (known) {
       res.json(known)
@@ -80,22 +111,32 @@ export function registerFoodRoutes(app: Express, options: FoodOptions = {}) {
     }
     const { item, error } = await off.product(code)
     if (item) res.json(item)
-    else res.status(404).json({ error: 'No product with this barcode.', databaseMissing: !db, liveError: error ?? null })
+    else res.status(404).json({ error: 'No product with this barcode.', databaseMissing, liveError: error ?? null })
   })
 
-  // "Other countries": live OFF search for products not sold in Germany. error: null | rateLimited | timeout | unavailable.
+  // "Other countries": live OFF search for products not sold in the food country.
+  // error: null | rateLimited | timeout | unavailable.
   app.get('/api/foods/search-other', async (req, res) => {
     const { items, error } = await off.searchOther(String(req.query.q ?? ''), limitParam(req.query.limit, 20))
     res.json({ items, error: error ?? null })
   })
 
-  /** When and from what foods.db was built; { databaseMissing: true } before the first import. */
+  /**
+   * The food country, and when, for which country and from what foods.db was built (bls: no version and 0 rows when
+   * the country has no BLS). Without a file only the countries.
+   */
   function foodsStatus() {
-    const db = store.get()
-    if (!db) return { databaseMissing: true }
-    const meta = readMeta(db)
+    const { meta, databaseMissing, country, databaseCountry } = foods()
+    if (!meta) return { databaseMissing, country, databaseCountry }
     const source = (name: string) => ({ version: meta[`${name}_version`] ?? null, rows: Number(meta[`${name}_rows`] ?? 0) })
-    return { databaseMissing: false, importedAt: meta.imported_at ?? null, bls: source('bls'), off: source('off') }
+    return {
+      databaseMissing,
+      country,
+      databaseCountry,
+      importedAt: meta.imported_at ?? null,
+      bls: source('bls'),
+      off: source('off'),
+    }
   }
 
   app.get('/api/foods/status', (_req, res) => {

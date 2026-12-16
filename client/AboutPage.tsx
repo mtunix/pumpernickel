@@ -59,7 +59,7 @@ export function AboutPage() {
               </p>
               <p>
                 Licensed under CC BY 4.0. Changed: only energy and seven nutrients per 100 g are kept; traces count as 0,
-                and missing salt is worked out from sodium.
+                and missing salt is worked out from sodium. Used when the food country is Germany.
               </p>
               <p className="flex flex-wrap gap-x-4">
                 <Link href="https://blsdb.de">blsdb.de</Link>

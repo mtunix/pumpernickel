@@ -19,7 +19,7 @@ const entries: { page: MorePageName; icon: typeof ListChecks; description: strin
   { page: 'foods', icon: Apple, description: 'Your foods, corrected products, recipes and combos' },
   { page: 'profile', icon: UserRound, description: 'Body, goal, macros, nutrient targets and meals' },
   { page: 'supplements', icon: Pill, description: 'What you take, creatine and its water, past periods' },
-  { page: 'data', icon: HardDriveDownload, description: 'Download your data, import from OpenNutriTracker' },
+  { page: 'data', icon: HardDriveDownload, description: 'Download your data, import from OpenNutriTracker, food database' },
   { page: 'about', icon: Info, description: 'Licence, source code and data sources' },
 ]
 

@@ -19,17 +19,20 @@ async function snapshot(app: ReturnType<typeof createApp>) {
   return JSON.stringify([body.muscle_groups, body.exercises, body.exercise_groups, body.plans, body.plan_entries])
 }
 
+// /api/setup passes on /api/foods/status: here no foods.db, food country Germany (the default).
+const noFoods = { databaseMissing: true, country: { code: 'DE', name: 'Germany', generic: 'bls' }, databaseCountry: null }
+
 describe('setup', () => {
   test('a new database needs the setup until it is done; uses are kept', async () => {
     const app = newApp()
-    await request(app).get('/api/setup').expect(200, { needed: true, uses: null, foods: { databaseMissing: true } })
+    await request(app).get('/api/setup').expect(200, { needed: true, uses: null, foods: noFoods })
 
     await request(app)
       .put('/api/setup')
       .send({ uses: { training: true, nutrition: false } })
-      .expect(200, { needed: true, uses: { training: true, nutrition: false }, foods: { databaseMissing: true } })
+      .expect(200, { needed: true, uses: { training: true, nutrition: false }, foods: noFoods })
     await request(app).put('/api/setup').send({ done: true }).expect(200)
-    await request(app).get('/api/setup').expect(200, { needed: false, uses: { training: true, nutrition: false }, foods: { databaseMissing: true } })
+    await request(app).get('/api/setup').expect(200, { needed: false, uses: { training: true, nutrition: false }, foods: noFoods })
   })
 
   test('refuses what it does not understand', async () => {

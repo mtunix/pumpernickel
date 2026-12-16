@@ -8,6 +8,7 @@ import { diaryTables, registerDiaryRoutes } from './diary/diary.ts'
 import { yourFoodsHook } from './diary/foods.ts'
 import { recipeTables, registerRecipeRoutes } from './diary/recipes.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
+import { currentFoodCountry, envFoodCountry, registerFoodCountryRoutes } from './foods/country-setting.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 import { importTables } from './import-ont/import.ts'
 import { registerOntImportRoutes } from './import-ont/routes.ts'
@@ -62,7 +63,11 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerBodyRoutes(app, db)
   registerActivityRoutes(app, db)
   registerEnergyRoutes(app, db)
-  const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(db), ...foods })
+  // The food country: stored in the app, else FOOD_COUNTRY (foods.envCountry), else Germany; asked per request.
+  const countryDefault = envFoodCountry(foods.envCountry)
+  registerFoodCountryRoutes(app, db, countryDefault)
+  const country = () => currentFoodCountry(db, countryDefault).country
+  const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(db), country, ...foods })
   registerDiaryRoutes(app, db, { refFood })
   registerRecipeRoutes(app, db, { refFood })
   registerComboRoutes(app, db, { refFood })

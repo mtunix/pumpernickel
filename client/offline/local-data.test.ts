@@ -37,7 +37,7 @@ test('your foods are searched on the phone with the same folding as the server',
   expect(await names('haferflocken')).toEqual(['Hafer Flocken'])
   expect(await names('strasse')).toEqual(['Straße Brot'])
   expect(await names('br')).toEqual(['Straße Brot']) // short words start a word
-  expect(await offlineAnswer('/api/foods/search?q=skyr')).toMatchObject({ generic: [], germany: [], offline: true })
+  expect(await offlineAnswer('/api/foods/search?q=skyr')).toMatchObject({ generic: [], products: [], offline: true })
 })
 
 test('offline, api.get answers searches, combos and suggestions from the saved data', async () => {

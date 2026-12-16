@@ -81,7 +81,7 @@ export async function offlineAnswer(url: string): Promise<unknown> {
   const params = new URLSearchParams(search)
   const query = params.get('q') ?? ''
   if (path === '/api/foods/search') {
-    const result: FoodSearch & { offline: true } = { yours: searchFoods((await load<YourFood[]>('foods')) ?? [], query), generic: [], germany: [], databaseMissing: false, offline: true }
+    const result: FoodSearch & { offline: true } = { yours: searchFoods((await load<YourFood[]>('foods')) ?? [], query), generic: [], products: [], databaseMissing: false, offline: true }
     return result
   }
   if (path === '/api/foods/search-other') return { items: [], error: 'unavailable' }

@@ -1,9 +1,11 @@
 import { existsSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
+import { defaultFoodCountry } from './countries.ts'
 import { itemFromRef, type FoodItem, type RefFood } from './item.ts'
 import { searchText } from './normalize.ts'
 
-// foods.db holds only reference data (BLS + OFF Germany). It is rebuilt by import.ts and can be deleted any time.
+// foods.db holds only reference data for one food country (OFF products sold there, plus BLS for Germany; meta
+// key "country"). It is rebuilt by import.ts and can be deleted any time.
 export const schemaVersion = '1'
 
 const schema = `
@@ -119,8 +121,8 @@ export function createFoodsWriter(path: string) {
       return changes > 0
     },
 
-    /** Copies one source's foods from an existing foods.db (to re-import only the other source). */
-    copySource(oldPath: string, source: 'bls' | 'off') {
+    /** Copies one source's foods from an existing foods.db of the same country (to re-import only the other source). */
+    copySource(oldPath: string, source: 'bls' | 'off', country: string) {
       if (inTransaction) db.exec('COMMIT')
       inTransaction = false
       if (!existsSync(oldPath)) throw new Error(`No ${oldPath} to keep the ${source} data from`)
@@ -128,6 +130,8 @@ export function createFoodsWriter(path: string) {
       try {
         const version = db.prepare("SELECT value FROM old.meta WHERE key = 'schema_version'").get()?.value
         if (version !== schemaVersion) throw new Error(`${oldPath} has another layout; import ${source} again`)
+        const oldCountry = db.prepare("SELECT value FROM old.meta WHERE key = 'country'").get()?.value ?? defaultFoodCountry
+        if (oldCountry !== country) throw new Error(`${oldPath} is for ${oldCountry}, not ${country}; import ${source} again`)
         db.prepare(`INSERT INTO ref_foods (${columns}) SELECT ${columns} FROM old.ref_foods WHERE source = ?`).run(source)
         return Object.fromEntries(
           db
@@ -167,6 +171,9 @@ export function readMeta(db: DatabaseSync) {
   const rows = db.prepare('SELECT key, value FROM meta').all()
   return Object.fromEntries(rows.map((row) => [row.key, String(row.value)])) as Record<string, string>
 }
+
+/** The country code foods.db was built for; files from before the food country was a setting are German. */
+export const countryOfMeta = (meta: Record<string, string>) => meta.country ?? defaultFoodCountry
 
 type Row = Record<string, string | number | null>
 

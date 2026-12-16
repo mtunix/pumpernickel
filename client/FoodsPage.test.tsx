@@ -119,6 +119,7 @@ test('meal names can be changed', async () => {
 })
 
 test('Data offers all exports as downloads', () => {
+  startTestApi()
   render(<DataPage />)
   expect(screen.getByRole('link', { name: 'All data (JSON)' })).toHaveAttribute('href', '/api/export.json')
   expect(screen.getByRole('link', { name: 'Logged sets (CSV)' })).toHaveAttribute('href', '/api/export.csv')

@@ -50,8 +50,34 @@ export type YourFood = FoodItem & {
 
 export const isYourFood = (food: FoodItem): food is YourFood => food.id.startsWith('food:')
 
-// offline: answered on the phone from your saved foods (client/offline/local-data.ts); generic and germany are empty
-export type FoodSearch = { yours: YourFood[]; generic: FoodItem[]; germany: FoodItem[]; databaseMissing: boolean; offline?: boolean }
+/** The food country (FOOD_COUNTRY on the server); generic: its generic food source, 'bls' for Germany. */
+export type FoodCountryInfo = { code: string; name: string; generic?: 'bls' | null }
+// products: OFF products sold in the food country. offline: answered on the phone from your saved foods
+// (client/offline/local-data.ts), generic and products empty and no country. databaseCountry: the country foods.db
+// was built for (null without one); when it isn't the food country, foods.db isn't used.
+export type FoodSearch = {
+  yours: YourFood[]
+  generic: FoodItem[]
+  products: FoodItem[]
+  databaseMissing: boolean
+  offline?: boolean
+  country?: FoodCountryInfo
+  databaseCountry?: FoodCountryInfo | null
+}
+/** GET/PUT /api/foods/country: the food country in force, where it comes from, and the ones to pick from. */
+export type FoodCountrySetting = FoodCountryInfo & {
+  from: 'stored' | 'env' | 'default'
+  countries: { code: string; name: string }[]
+}
+/** GET /api/foods/status: the food country and how foods.db was built (no import data without a file). */
+export type FoodStatus = {
+  databaseMissing: boolean
+  country: FoodCountryInfo
+  databaseCountry: FoodCountryInfo | null
+  importedAt?: string | null
+  bls?: { version: string | null; rows: number }
+  off?: { version: string | null; rows: number }
+}
 export type OtherSearch = { items: FoodItem[]; error: null | 'rateLimited' | 'timeout' | 'unavailable' }
 /** A suggested food (server/diary/foods.ts): last is how it was logged in that meal; steady = the same amount the last 3 times there. */
 export type SuggestedFood = YourFood & { steady?: boolean } // answers saved offline before steady existed have none
