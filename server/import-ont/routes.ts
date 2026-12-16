@@ -6,9 +6,9 @@ import { createWriteStream } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { requestEm } from '../request-em.ts'
 import { planImport, runImport, type Choice } from './import.ts'
 import { OntFormatError, parseOntExport, readZip } from './ont.ts'
 import { t } from '../i18n/index.ts'
@@ -33,7 +33,7 @@ async function saveBody(req: Request, path: string) {
   return size
 }
 
-export function registerOntImportRoutes(app: Express, db: DatabaseSync) {
+export function registerOntImportRoutes(app: Express) {
   app.post('/api/import/ont', async (req, res) => {
     const type = (req.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
     if (!zipTypes.includes(type)) return res.status(400).json({ error: t().ont.sendZip })
@@ -44,14 +44,15 @@ export function registerOntImportRoutes(app: Express, db: DatabaseSync) {
       const path = join(dir, 'export.zip')
       if ((await saveBody(req, path)) === 0) return res.status(400).json({ error: t().ont.sendZip })
       const data = parseOntExport(await readZip(path))
-      if (req.query.dryRun) return res.json(planImport(db, data))
+      const em = requestEm()
+      if (req.query.dryRun) return res.json(await planImport(em, data))
       const options = {
         diary: choice(req.query.diary),
         weights: choice(req.query.weights),
         activities: choice(req.query.activities),
         markComplete: req.query.markComplete === '1' || req.query.markComplete === 'true',
       }
-      res.json({ ...runImport(db, data, options), plan: planImport(db, data) })
+      res.json({ ...(await runImport(em, data, options)), plan: await planImport(em, data) })
     } catch (error) {
       if (error instanceof OntFormatError) return res.status(400).json({ error: error.message })
       if (error instanceof TooLarge) return res.status(413).json({ error: t().ont.tooLarge(uploadLimit / 1024 / 1024) })

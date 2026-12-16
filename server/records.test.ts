@@ -1,9 +1,9 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
+import { testApp } from './test-databases.ts'
 
 async function withPullUps() {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).post('/api/exercises').send({ name: 'Weighted pull-ups', groupIds: [] }).expect(201)
   await request(app).post('/api/exercises').send({ name: 'L-sit', groupIds: [] }).expect(201)
   return app

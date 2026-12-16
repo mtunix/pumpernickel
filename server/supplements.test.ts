@@ -1,10 +1,12 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { creatineRules, daysUntil, nextSaturation } from './creatine.ts'
+import { creatineRules, daysUntil, nextSaturation, waterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
-import { openDatabase } from './db.ts'
+import type { Orm } from './orm.ts'
+import { dueSupplementReminders, supplementAdherence } from './supplements.ts'
+import { testApp, testDatabases } from './test-databases.ts'
 
-const newApp = () => createApp(openDatabase(':memory:'))
+const newApp = async () => (await testApp()).app
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 const today = '2026-11-17'
 const creatine = { name: 'Creatine', dose: 5, unit: 'g', waterKg: 1 }
@@ -29,7 +31,7 @@ describe('creatine model', () => {
 
 describe('supplements', () => {
   test('are added, changed and checked', async () => {
-    const app = newApp()
+    const app = await newApp()
     const created = await request(app).post('/api/supplements').send(creatine).expect(201)
     expect(created.body).toEqual({ id: 1, ...creatine, step: null, remindAt: null, archived: false, position: 1 })
     await request(app).post('/api/supplements').send({ name: 'Vitamin D3', dose: 1000, unit: 'IU' }).expect(201)
@@ -52,7 +54,7 @@ describe('supplements', () => {
   })
 
   test('a supplement that was taken is archived instead of deleted; archived ones go for good', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/supplements').send(creatine)
     await request(app).post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' })
     await request(app).put(`/api/supplements/1/intake/${today}`).send({}).expect(200)
@@ -65,7 +67,7 @@ describe('supplements', () => {
   })
 
   test('are ticked per date with the usual dose or another amount', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/supplements').send(creatine)
     await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule' })
     expect((await request(app).put(`/api/supplements/1/intake/${today}`).send({}).expect(200)).body).toEqual({ supplementId: 1, date: today, amount: 5 })
@@ -90,7 +92,7 @@ describe('supplements', () => {
   })
 
   test('a period is filled in (or cleared) at once', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/supplements').send(creatine)
     const filled = await request(app).post('/api/supplements/1/period').send({ from: '2026-10-01', to: '2026-10-31' }).expect(200)
     expect(filled.body).toEqual({ supplementId: 1, from: '2026-10-01', to: '2026-10-31', amount: 5, days: 31 })
@@ -112,7 +114,7 @@ describe('supplements', () => {
 describe('creatine water in the weight numbers', () => {
   /** The scale stays at 80 kg for 42 days while 5 g creatine a day fills the stores (from 28 days ago): fat is lost under the water. */
   async function setUp() {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/profile').send({ validFrom: '2026-10-01', ...person, goalWeightKg: 78 }).expect(200)
     for (let i = 0; i < 42; i++) await request(app).put(`/api/weights/${addDays(today, -i)}`).send({ kg: 80 })
     await request(app).post('/api/supplements').send(creatine)
@@ -147,7 +149,7 @@ describe('creatine water in the weight numbers', () => {
   })
 
   test('without creatine nothing changes', async () => {
-    const app = newApp()
+    const app = await newApp()
     for (let i = 0; i < 10; i++) await request(app).put(`/api/weights/${addDays(today, -i)}`).send({ kg: 80 })
     await request(app).post('/api/supplements').send({ name: 'Magnesium', dose: 300, unit: 'mg' })
     await request(app).put(`/api/supplements/1/intake/${today}`).send({})
@@ -158,7 +160,7 @@ describe('creatine water in the weight numbers', () => {
 
 describe('doses in steps', () => {
   test('a step is checked, the same as the dose means none; complete days and partial ones are counted', async () => {
-    const app = newApp()
+    const app = await newApp()
     const omega = await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' }).expect(201)
     expect(omega.body).toMatchObject({ step: 1, remindAt: '20:00' })
     expect((await request(app).put('/api/supplements/1').send({ step: 2 })).body.step).toBeNull()
@@ -172,7 +174,7 @@ describe('doses in steps', () => {
   })
 
   test('the check-in counts last week per supplement', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1 })
     await request(app).post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' })
     await request(app).post('/api/supplements/1/period').send({ from: '2026-11-09', to: '2026-11-13' }) // Mon–Fri full
@@ -183,5 +185,59 @@ describe('doses in steps', () => {
       { id: 1, name: 'Omega-3', dose: 2, unit: 'capsule', full: 5, partial: 1 },
       { id: 2, name: 'Zinc', dose: 10, unit: 'mg', full: 0, partial: 0 },
     ])
+  })
+})
+
+/** Supplements with intakes of every kind, through the routes; then what the routes and the reminders read back. */
+async function supplementAnswers(opened: { orm: Orm }) {
+  const app = createApp(opened.orm)
+  const post = async (body: object) => (await request(app).post('/api/supplements').send(body).expect(201)).body.id as number
+  const creatineId = await post({ name: 'Creatine', dose: 5, unit: 'g', waterKg: 1 })
+  const omega = await post({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' })
+  const vitaminD = await post({ name: 'Vitamin D', dose: 1000, unit: 'IU', remindAt: '08:00' })
+  const zinc = await post({ name: 'Zinc', dose: 10, unit: 'mg' })
+  for (let date = '2026-11-01'; date <= '2026-11-17'; date = addDays(date, 1)) {
+    await request(app).put(`/api/supplements/${creatineId}/intake/${date}`).send({ amount: date < '2026-11-06' ? 20 : 5 })
+    if (date.endsWith('2') || date.endsWith('7')) await request(app).put(`/api/supplements/${omega}/intake/${date}`).send({ amount: 1 })
+    else if (date < '2026-11-15') await request(app).put(`/api/supplements/${omega}/intake/${date}`).send({})
+  }
+  await request(app).post(`/api/supplements/${vitaminD}/period`).send({ from: '2026-10-20', to: '2026-11-16' }).expect(200)
+  await request(app).post(`/api/supplements/${vitaminD}/period`).send({ from: '2026-11-01', to: '2026-11-03', amount: null }).expect(200)
+  await request(app).delete(`/api/supplements/${creatineId}/intake/2026-11-10`).expect(204)
+  await request(app).put(`/api/supplements/${zinc}/intake/2026-11-05`).send({ amount: 5 })
+  await request(app).delete(`/api/supplements/${zinc}`).expect(200, { archived: true }) // taken once: archived
+  await request(app).put(`/api/supplements/${omega}`).send({ name: 'Omega-3 EPA' }).expect(200)
+  const texts = []
+  for (const [method, path, body] of [
+    ['post', '/api/supplements', { name: 'Vitamin D', dose: 1, unit: 'IU' }], // the name is taken
+    ['put', `/api/supplements/${omega}`, { name: 'Creatine' }],
+    ['get', '/api/supplements?date=2026-11-17'],
+    ['get', '/api/supplements?date=2026-11-03'],
+    ['get', '/api/supplements?archived=1&date=2026-11-17'],
+    ['get', '/api/supplements/day/2026-11-05'],
+    ['get', '/api/supplements/day/2026-11-17'],
+    ['get', `/api/supplements/${creatineId}/intake?from=2026-10-25&to=2026-11-20`],
+    ['get', `/api/supplements/${vitaminD}/intake?from=2026-10-25&to=2026-11-20`],
+    ['get', '/api/supplements/abc/intake'],
+    ['get', '/api/supplements/99999999999/intake'],
+    ['delete', '/api/supplements/abc/intake/2026-11-01'],
+    ['delete', `/api/supplements/${creatineId}/intake/someday`],
+  ] as const) {
+    const answer = await request(app)[method](path).send(body)
+    texts.push(`${method} ${path} ${answer.status} ${answer.text}`)
+  }
+  const em = opened.orm.em.fork()
+  texts.push(JSON.stringify(await supplementAdherence(em, '2026-11-09', '2026-11-15')))
+  texts.push(JSON.stringify(await dueSupplementReminders(em, '2026-11-17', '21:00')))
+  texts.push(JSON.stringify((await waterLog(em)).states('2026-11-17')))
+  return texts
+}
+
+describe.each(testDatabases.slice(1))('on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+
+  test('the supplement routes answer byte for byte as on SQLite in memory', async () => {
+    const reference = await supplementAnswers(await testDatabases[0].open())
+    expect(await supplementAnswers(await database.open())).toEqual(reference)
   })
 })

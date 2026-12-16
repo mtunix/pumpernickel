@@ -45,11 +45,12 @@ export const detailsWithin = (details: SetDetail[], setsDone: number) => details
 
 /**
  * The details after noting one set: replaced, removed when nothing is noted, and dropped for a set that is not done
- * (a late write for a set taken back meanwhile is not kept for later). Sorted by set.
+ * (a late write for a set taken back meanwhile is not kept for later) or no set's (1.5, which Postgres would store as
+ * set 2). Sorted by set.
  */
 export function withSetDetail(details: SetDetail[], setsDone: number, detail: SetDetail): SetDetail[] {
   const others = details.filter((d) => d.setNumber !== detail.setNumber)
-  const kept = noted(detail) && detail.setNumber >= 1 && detail.setNumber <= setsDone
+  const kept = noted(detail) && Number.isInteger(detail.setNumber) && detail.setNumber >= 1 && detail.setNumber <= setsDone
   return kept ? [...others, detail].sort((a, b) => a.setNumber - b.setNumber) : others
 }
 

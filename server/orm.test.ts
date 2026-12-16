@@ -1,18 +1,24 @@
 // What the move to the ORM (orm.ts) relies on, proven on every database it is tested on (test-databases.ts).
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { defineEntity, MikroORM, p, RequestContext, type EntityManager, type Options } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import request from 'supertest'
 import { createApp } from './app.ts'
+import { Profile } from './body.ts'
 import { openDatabase } from './db.ts'
-import { databaseConfig, openOrm, ormOptions, type Orm } from './orm.ts'
+import { Combo, ComboItem } from './diary/combos.ts'
+import { DiaryEntry } from './diary/diary.ts'
+import { Food } from './diary/foods.ts'
+import { RecipeIngredient } from './diary/recipes.ts'
+import { databaseConfig, migrate, sqliteConnection, sqliteOptions, sqliteOrm, type Orm } from './orm.ts'
 import { requestEm } from './request-em.ts'
 import { captureQueries, testDatabases } from './test-databases.ts'
+import { SetDetail, SetLog } from './training/log.ts'
+import { Exercise } from './training/plan.ts'
 import { Weight } from './weight.ts'
 
 test('DATABASE_URL picks the database; without it DB_PATH, as before', () => {
@@ -89,6 +95,44 @@ describe.each(testDatabases)('$name', (database) => {
     expect(sql()).toEqual(['begin', 'savepoint', 'release savepoint', 'rollback', 'begin', 'commit'])
   })
 
+  test('a write elsewhere while a transaction is open is not part of it (on SQLite it waits for the transaction to end)', async () => {
+    const { orm } = await database.open()
+    const order: string[] = []
+    const a = orm.em.fork().transactional(async (em) => {
+      await em.insert(Weight, { date: '2026-11-01', kg: 80 })
+      await sleep(200)
+      throw new Error('A failed')
+    })
+    const aDone = a.catch(() => order.push('A rolled back'))
+    await sleep(20)
+    const b = orm.em
+      .fork()
+      .insert(Weight, { date: '2026-11-02', kg: 81 })
+      .then(() => order.push('B inserted'))
+    await Promise.all([aDone, b])
+    await expect(a).rejects.toThrow('A failed')
+    expect(await dates(orm.em)).toEqual(['2026-11-02'])
+    // SQLite has one connection, which Kysely's driver holds for the whole transaction: B waits for it. PGlite
+    // (one Postgres in this process) runs one transaction at a time too. A Postgres server gives B a connection of
+    // its own, so there B is done first (not asserted: not run here).
+    if (database.name !== 'Postgres (TEST_DATABASE_URL)') expect(order).toEqual(['A rolled back', 'B inserted'])
+  })
+
+  test("inside a transaction, requestEm() is the transaction's EntityManager: it sees what the transaction wrote", async () => {
+    const { orm } = await database.open()
+    await expect(
+      RequestContext.create(orm.em, () =>
+        requestEm().transactional(async (em) => {
+          await em.insert(Weight, { date: '2026-11-01', kg: 80 })
+          expect(requestEm().id).toBe(em.id)
+          expect((await requestEm().findOne(Weight, { date: '2026-11-01' }))?.kg).toBe(80) // not committed yet
+          throw new Error('undo')
+        }),
+      ),
+    ).rejects.toThrow('undo')
+    expect(await dates(orm.em)).toEqual([])
+  })
+
   test('dates go in and come out as the same YYYY-MM-DD strings, in any time zone of the server', async () => {
     const { orm } = await database.open()
     // Changes of summer time (Berlin, Los Angeles), a leap day, year ends, and far from 1970.
@@ -119,9 +163,63 @@ describe.each(testDatabases)('$name', (database) => {
     }
   })
 
-  test('the answers of the weight and waist routes are the same, byte for byte, as on SQLite with one connection', async () => {
-    async function answers(opened: { db: DatabaseSync; orm: Orm }) {
-      const app = createApp(opened.db, {}, { orm: opened.orm })
+  test('a number column takes NaN as NULL and keeps ±Infinity, as node:sqlite bound them (not as names in the SQL)', async () => {
+    const { orm } = await database.open()
+    const em = orm.em.fork()
+    const food = { kind: 'own', name: 'A', unit: 'g', kcal: 1, favourite: 0, archived: 0, createdAt: 't', updatedAt: 't' }
+    const id = await em.insert(Food, { ...food, protein: Infinity, carbs: -Infinity, fat: NaN, salt: 1e308 })
+    await em.insertMany(Food, [{ ...food, kcal: Infinity }, { ...food, kcal: 0.1 + 0.2 }])
+    await em.nativeUpdate(Food, { id }, { sugar: -Infinity, fibre: NaN })
+    const rows = await orm.em.fork().find(Food, {}, { orderBy: { id: 'asc' } })
+    expect(rows.map(({ kcal, protein, carbs, sugar, fat, fibre, salt }) => [kcal, protein, carbs, sugar, fat, fibre, salt])).toEqual([
+      [1, Infinity, -Infinity, -Infinity, null, null, 1e308],
+      [Infinity, null, null, null, null, null, null],
+      [0.1 + 0.2, null, null, null, null, null, null],
+    ])
+    await expect(em.insert(Food, { ...food, kcal: NaN })).rejects.toThrow(/NOT NULL|not-null/)
+  })
+
+  test('the migrations made exactly the tables the entities describe (nothing for MikroORM to change)', async () => {
+    const { orm } = await database.open()
+    expect(await orm.schema.getUpdateSchemaSQL({ wrap: false })).toBe('')
+  })
+
+  test('foreign keys are enforced, with the same ON DELETE: cascade, set null, or refused', async () => {
+    const { orm } = await database.open()
+    const em = orm.em.fork()
+    const now = '2026-11-01T10:00:00.000Z'
+    const food = (name: string) => em.insert(Food, { kind: 'own', name, unit: 'g', kcal: 100, createdAt: now, updatedAt: now })
+    const [oats, milk, porridge] = [await food('Oats'), await food('Milk'), await food('Porridge')]
+    const combo = await em.insert(Combo, { name: 'Breakfast', createdAt: now, updatedAt: now })
+    await em.insert(ComboItem, { comboId: combo, foodId: oats, amount: 50, position: 1 })
+    await em.insert(RecipeIngredient, { recipeId: porridge, foodId: milk, amount: 200, position: 1 })
+    const entry = { date: '2026-11-01', meal: 'breakfast', kcal: 100, createdAt: now, sort: 1 }
+    await em.insert(DiaryEntry, { ...entry, name: 'Oats', foodId: oats, comboId: combo })
+    const exercise = await em.insert(Exercise, { name: 'Squat' })
+    await em.insert(SetLog, { date: '2026-11-01', exerciseId: exercise, setsDone: 2 })
+    await em.insert(SetDetail, { setLog: ['2026-11-01', exercise], setNumber: 1, reps: 5 }) // the two-column key
+
+    // A row that isn't there: refused.
+    await expect(em.insert(ComboItem, { comboId: combo, foodId: 999, amount: 1, position: 2 })).rejects.toThrow(/foreign key/i)
+    // Still used by a recipe (no ON DELETE): refused, nothing deleted.
+    await expect(em.nativeDelete(Food, { id: milk })).rejects.toThrow(/foreign key/i)
+    expect(await em.count(Food, {})).toBe(3)
+    // ON DELETE SET NULL: the diary entry stays, without its food and combo; ON DELETE CASCADE: the combo's items go.
+    await em.nativeDelete(Combo, { id: combo })
+    expect(await em.count(ComboItem, {})).toBe(0)
+    await em.nativeDelete(Food, { id: oats })
+    expect(await em.fork().findOneOrFail(DiaryEntry, { name: 'Oats' })).toMatchObject({ foodId: null, comboId: null })
+    // ON DELETE CASCADE down two tables: the exercise's sets, and their details (by date and exercise).
+    await em.nativeDelete(Exercise, { id: exercise })
+    expect([await em.count(SetLog, {}), await em.count(SetDetail, {})]).toEqual([0, 0])
+    // And the recipe's ingredients with the recipe.
+    await em.nativeDelete(Food, { id: porridge })
+    expect(await em.count(RecipeIngredient, {})).toBe(0)
+  })
+
+  test('the answers of the weight and waist routes are the same, byte for byte, as on SQLite in memory', async () => {
+    async function answers(opened: { orm: Orm }) {
+      const app = createApp(opened.orm)
       await request(app).put('/api/profile').send({ validFrom: '2026-10-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
       // Numbers whose sums need the compensated mean (weight.ts) to come out as SQLite's avg() did.
       const kgs = [80.3, 80.2, 80.35, 80.1, 79.95, 80.05, 79.9, 80.15, 79.85, 79.8, 80.25, 79.7, 79.75, 79.65]
@@ -149,99 +247,56 @@ describe.each(testDatabases)('$name', (database) => {
   })
 })
 
-describe('an existing SQLite file', () => {
-  let dir: string
-  beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), 'pumpernickel-adopt-'))
-  })
-  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+describe("the ORM's own connection to a SQLite file", () => {
+  const sqlite = testDatabases.find((database) => database.name === 'SQLite file')!
 
-  async function migrationsOf(path: string) {
-    const db = new DatabaseSync(path)
-    try {
-      return db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
-    } finally {
-      db.close()
-    }
-  }
-
-  test('made before the ORM: its tables are adopted (baseline marked as run), its rows stay', async () => {
-    const path = join(dir, 'training.db')
-    const db = openDatabase(path) // the tables as db.ts makes them, and no migrations table
-    db.prepare("INSERT INTO weights (date, kg) VALUES ('2026-11-01', 80.3)").run()
-    const orm = await openOrm({ kind: 'sqlite', path })
-    expect(await migrationsOf(path)).toEqual([expect.stringMatching(/^Migration\d+_baseline$/)])
-    expect((await orm.em.fork().find(Weight, {})).map(({ date, kg }) => ({ date, kg }))).toEqual([{ date: '2026-11-01', kg: 80.3 }])
-    await orm.close()
-    await (await openOrm({ kind: 'sqlite', path })).close() // and again: nothing left to do
-    expect(await migrationsOf(path)).toHaveLength(1)
-    db.close()
-  })
-
-  test('new: the baseline makes the tables (NOT NULL keys, which db.ts never said), then db.ts finds them', async () => {
-    const path = join(dir, 'training.db')
-    const orm = await openOrm({ kind: 'sqlite', path })
-    await orm.close()
-    const db = openDatabase(path)
-    expect(db.prepare("SELECT \"notnull\" FROM pragma_table_info('weights') WHERE name = 'date'").get()).toEqual({ notnull: 1 })
-    expect(db.prepare("SELECT sql FROM sqlite_master WHERE name = 'waist'").get()!.sql).toContain('`neck_cm` real null')
-    db.close()
-  })
-
-  test('with other columns, or only some of the tables: refused, nothing marked as run', async () => {
-    const other = join(dir, 'other.db')
-    const db = new DatabaseSync(other)
-    db.exec('CREATE TABLE weights (date TEXT PRIMARY KEY, kg TEXT NOT NULL); CREATE TABLE waist (date TEXT PRIMARY KEY, cm REAL NOT NULL)')
-    await expect(openOrm({ kind: 'sqlite', path: other })).rejects.toThrow(
-      "The database's tables don't match the ORM's: waist.neck_cm: missing, expected real null; weights.kg: text not null, expected real not null",
-    )
-    db.exec('DROP TABLE waist')
-    db.exec('DROP TABLE weights')
-    db.exec('CREATE TABLE weights (date TEXT PRIMARY KEY, kg REAL NOT NULL)')
-    await expect(openOrm({ kind: 'sqlite', path: other })).rejects.toThrow("The database's tables don't match the ORM's: waist: missing")
-    expect(await migrationsOf(other)).toEqual([])
-    db.close()
-  })
-})
-
-describe('SQLite opened twice (node:sqlite and the ORM), in one process', () => {
-  const twice = testDatabases.find((database) => database.name === 'SQLite file, two connections')!
-
-  test('requests that write through both at the same time all succeed', async () => {
-    const { db, orm } = await twice.open()
-    const app = createApp(db, {}, { orm })
+  test('requests that write at the same time all succeed', async () => {
+    const { orm } = await sqlite.open()
+    const app = createApp(orm)
     const day = (i: number) => `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`
     const responses = await Promise.all(
       Array.from({ length: 120 }, (_, i) =>
         i % 3 === 0
-          ? request(app).put(`/api/weights/${day(i)}`).send({ kg: 80 + i / 100 }) // the ORM
+          ? request(app).put(`/api/weights/${day(i)}`).send({ kg: 80 + i / 100 })
           : i % 3 === 1
-            ? request(app).put(`/api/waist/${day(i)}`).send({ cm: 90 }) // the ORM
-            : request(app).put('/api/profile').send({ validFrom: day(i), sex: 'male', birthDate: '1990-01-01', heightCm: 180 }), // node:sqlite
+            ? request(app).put(`/api/waist/${day(i)}`).send({ cm: 90 })
+            : request(app).put('/api/profile').send({ validFrom: day(i), sex: 'male', birthDate: '1990-01-01', heightCm: 180 }), // a transaction
       ),
     )
     expect(responses.map((response) => response.status)).toEqual(responses.map(() => 200))
-    expect(db.prepare('SELECT count(*) AS n FROM weights').get()).toEqual({ n: 40 })
-    expect(db.prepare('SELECT count(*) AS n FROM profile').get()).toEqual({ n: 40 })
+    expect(await orm.em.fork().count(Weight)).toBe(40)
+    expect(await orm.em.fork().count(Profile)).toBe(40)
   })
 
-  test('but an ORM transaction that awaits something else locks node:sqlite out meanwhile (why orm.ts avoids them)', async () => {
-    const { db, orm } = await twice.open()
-    const transaction = orm.em.fork().transactional(async (em) => {
-      await em.upsert(Weight, { date: '2026-11-01', kg: 80 })
-      await sleep(50)
-    })
-    await sleep(10)
-    expect(() => db.exec("INSERT INTO app_settings (key, value) VALUES ('x', '1')")).toThrow('database is locked')
-    await transaction
-    db.exec("INSERT INTO app_settings (key, value) VALUES ('x', '1')") // fine again after the commit
+  test('has foreign keys on', async () => {
+    const { orm } = await sqlite.open()
+    expect(await orm.em.fork().execute('PRAGMA foreign_keys')).toEqual([{ foreign_keys: 1 }])
+    expect((await sqliteConnection(orm)).prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
+  })
+
+  test('is opened by the ORM at its first query and closed with it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-connection-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const path = join(dir, 'training.db')
+    const orm = sqliteOrm(path)
+    expect(existsSync(path)).toBe(false)
+    await migrate(orm)
+    const db = await sqliteConnection(orm)
+    expect([db.isOpen, db.location()]).toEqual([true, path])
+    await orm.em.fork().upsert(Weight, { date: '2026-11-01', kg: 80 })
+    await orm.close()
+    expect(db.isOpen).toBe(false)
+    // Opened again: the row is in the file.
+    const again = await openDatabase(path)
+    expect((await again.em.fork().find(Weight, {})).map((row) => row.kg)).toEqual([80])
+    await again.close()
   })
 })
 
 // A toy of the owner filter the later phases add (every table a user_id, each request only its user's rows): which
 // ways of reading and writing it applies to, and which go around it. Its own tables; nothing of it is in the app.
 describe.each([
-  ['SQLite', async () => ormOptions({ kind: 'sqlite', path: ':memory:' })],
+  ['SQLite', async (): Promise<Partial<Options>> => sqliteOptions(':memory:')],
   ['Postgres (PGlite)', async (): Promise<Partial<Options>> => ({ driver: PgliteDriver, dbName: 'memory://' })],
 ] as const)('the owner filter on %s', (_name, options) => {
   const Box = defineEntity({

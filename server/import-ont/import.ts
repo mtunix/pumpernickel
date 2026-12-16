@@ -2,54 +2,51 @@
 // import itself in one transaction. Every imported diary entry, activity and food is recorded in imported_items
 // with its ONT key, so importing the same file again adds nothing. The rows themselves are written by the modules
 // that own them (the diary, your foods, the weigh-ins, the activities), as the app's own routes write them.
-import type { DatabaseSync } from 'node:sqlite'
-import { compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/activities.ts'
-import { deleteEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
-import { createFood, type FoodInput } from '../diary/foods.ts'
+import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
+import { Activity, compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/activities.ts'
+import { DayStatus, deleteEntry, DiaryEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
+import { createFood, Food, type FoodInput } from '../diary/foods.ts'
 import type { Nutrients } from '../foods/item.ts'
-import { inTransaction } from '../transaction.ts'
-import { saveWeighIn } from '../weight.ts'
+import { plainRows } from '../orm-types.ts'
+import { putWeighIn, Weight } from '../weight.ts'
 import type { OntActivity, OntExport, OntIntake, OntRecipe } from './ont.ts'
 
-export const importSchema = `
-  -- Rows created by an import, by the key they had in the source, so importing the same file again skips them.
-  CREATE TABLE IF NOT EXISTS imported_items (
-    source TEXT NOT NULL, -- 'ont' (OpenNutriTracker)
-    kind TEXT NOT NULL CHECK (kind IN ('intake', 'activity', 'food', 'weight')),
-    key TEXT NOT NULL, -- the source's id (intake/activity id; custom:<code or name>, recipe:<id> for foods; the date for weights)
-    row_id INTEGER NOT NULL, -- diary_entries.id, activities.id, foods.id or weights.rowid
-    imported_at TEXT NOT NULL, -- ISO timestamp
-    PRIMARY KEY (source, kind, key)
-  );
-`
+/** Rows created by an import, by the key they had in the source, so importing the same file again skips them. */
+export const ImportedItem = defineEntity({
+  name: 'ImportedItem',
+  tableName: 'imported_items',
+  properties: {
+    source: p.text().primary(), // 'ont' (OpenNutriTracker)
+    kind: p.text().primary(), // 'intake', 'activity', 'food' or 'weight'
+    // The source's id (intake/activity id; custom:<code or name>, recipe:<id> for foods; the date for weights).
+    key: p.text().primary(),
+    // The row it made: diary_entries.id, activities.id or foods.id; NULL for a weigh-in, whose key is its date.
+    rowId: p.integer().nullable(),
+    importedAt: p.text(), // ISO timestamp
+  },
+  checks: [{ name: 'imported_items_kind_check', expression: "kind IN ('intake', 'activity', 'food', 'weight')" }],
+})
 
 export const importTables = ['imported_items']
 
 export type Choice = 'skip' | 'replace'
 export type ImportOptions = { diary: Choice; weights: Choice; activities: Choice; markComplete: boolean }
 
-const table = { intake: 'diary_entries', activity: 'activities', food: 'foods', weight: 'weights' } as const
+type Kind = 'intake' | 'activity' | 'food' | 'weight'
 
 /**
- * The rows an earlier import created for kind, by key. With existing, only those still there (a food deleted since is
- * made again when a new entry needs it); without, also the deleted ones, so an entry or activity you deleted after
- * importing it does not come back.
+ * The rows an earlier import created for kind, by key (the row's id; null for weigh-ins, whose key is their date).
+ * With existing (foods), only those still there (a food deleted since is made again when a new entry needs it);
+ * without, also the deleted ones, so an entry or activity you deleted after importing it does not come back.
  */
-function importedRows(db: DatabaseSync, kind: keyof typeof table, existing = false) {
-  const rows = db
-    .prepare(
-      `SELECT i.key, i.row_id FROM imported_items i ${existing ? `JOIN ${table[kind]} t ON t.rowid = i.row_id` : ''}
-       WHERE i.source = 'ont' AND i.kind = ?`,
-    )
-    .all(kind)
-  return new Map(rows.map((row) => [String(row.key), Number(row.row_id)]))
+async function importedRows(em: EntityManager, kind: Kind, existing = false) {
+  const rows = await plainRows(em, ImportedItem, { source: 'ont', kind }, { fields: ['key', 'rowId'] })
+  const kept = existing ? new Set((await plainRows(em, Food, {}, { fields: ['id'] })).map((food) => food.id)) : undefined
+  return new Map(rows.filter((row) => !kept || kept.has(row.rowId!)).map((row) => [row.key, row.rowId ?? null]))
 }
 
-function remember(db: DatabaseSync, kind: keyof typeof table, key: string, rowId: number) {
-  db.prepare(
-    `INSERT INTO imported_items (source, kind, key, row_id, imported_at) VALUES ('ont', ?, ?, ?, ?)
-     ON CONFLICT (source, kind, key) DO UPDATE SET row_id = excluded.row_id, imported_at = excluded.imported_at`,
-  ).run(kind, key, rowId, new Date().toISOString())
+async function remember(em: EntityManager, kind: Kind, key: string, rowId: number | null) {
+  await em.upsert(ImportedItem, { source: 'ont', kind, key, rowId, importedAt: new Date().toISOString() })
 }
 
 // Activities --------------------------------------------------------------------------------------------------
@@ -120,7 +117,7 @@ function foodsOf(data: OntExport): NewFood[] {
  * they are (a negative nutrient included), as before; only a missing kcal becomes 0. A barcode another food already
  * has stays with that food.
  */
-function createOntFood(db: DatabaseSync, food: NewFood) {
+function createOntFood(em: EntityManager, food: NewFood) {
   const input: FoodInput = {
     name: food.name,
     brand: food.brand,
@@ -131,7 +128,7 @@ function createOntFood(db: DatabaseSync, food: NewFood) {
     favourite: false,
     archived: false,
   }
-  return createFood(db, input, { takenBarcodes: 'skip' })
+  return createFood(em, input, { takenBarcodes: 'skip' })
 }
 
 /** The diary entry of an intake: a snapshot of ONT's nutrients. */
@@ -155,27 +152,25 @@ function entryOf(intake: OntIntake, foodId: number | null): NewEntry {
 
 // Dry run and import ------------------------------------------------------------------------------------------
 
-/** Dates (sorted) of items that have something of ours on that date that no import created. */
-function datesWithOwnRows(db: DatabaseSync, sql: string, dates: Set<string>, imported: Set<number>) {
+/** Dates (sorted) of items that have something of ours (rows: every entry's or activity's id and date) that no import created. */
+function datesWithOwnRows(rows: { id: number; date: string }[], dates: Set<string>, imported: Set<number | null>) {
   const result = new Set<string>()
-  for (const row of db.prepare(sql).all()) if (dates.has(String(row.date)) && !imported.has(Number(row.id))) result.add(String(row.date))
+  for (const row of rows) if (dates.has(row.date) && !imported.has(row.id)) result.add(row.date)
   return [...result].sort()
 }
 
 /** What an import would do with this export, without writing anything. */
-export function planImport(db: DatabaseSync, data: OntExport) {
-  const intakeRows = importedRows(db, 'intake')
-  const activityRows = importedRows(db, 'activity')
-  const foodRows = importedRows(db, 'food', true)
-  const foodKeys = importedRows(db, 'food')
+export async function planImport(em: EntityManager, data: OntExport) {
+  const intakeRows = await importedRows(em, 'intake')
+  const activityRows = await importedRows(em, 'activity')
+  const foodRows = await importedRows(em, 'food', true)
+  const foodKeys = await importedRows(em, 'food')
   const newIntakes = data.intakes.filter((intake) => !intakeRows.has(intake.key))
   const newActivities = data.activities.filter((activity) => !activityRows.has(activity.key))
   const foods = foodsOf(data)
-  const existingWeights = new Map(
-    db.prepare('SELECT date, kg FROM weights').all().map((row) => [String(row.date), Number(row.kg)]),
-  )
+  const existingWeights = new Map((await plainRows(em, Weight, {}, { fields: ['date', 'kg'] })).map((row) => [row.date, row.kg]))
   // A weigh-in imported before is skipped, also when you changed or deleted it since.
-  const weightKeys = importedRows(db, 'weight')
+  const weightKeys = await importedRows(em, 'weight')
   const notImported = data.weights.filter((w) => !weightKeys.has(w.date))
   const newWeights = notImported.filter((w) => !existingWeights.has(w.date))
   const changedWeights = notImported.filter((w) => existingWeights.has(w.date) && Math.abs(existingWeights.get(w.date)! - w.kg) > 1e-6)
@@ -199,7 +194,11 @@ export function planImport(db: DatabaseSync, data: OntExport) {
       newFoods: foods.filter(
         (food) => !foodKeys.has(food.key) || (!foodRows.has(food.key) && newIntakes.some((intake) => foodKeyOf(intake) === food.key)),
       ).length,
-      conflictDates: datesWithOwnRows(db, 'SELECT id, date FROM diary_entries', new Set(newIntakes.map((i) => i.date)), new Set(intakeRows.values())),
+      conflictDates: datesWithOwnRows(
+        await plainRows(em, DiaryEntry, {}, { fields: ['id', 'date'] }),
+        new Set(newIntakes.map((i) => i.date)),
+        new Set(intakeRows.values()),
+      ),
     },
     weights: {
       total: data.weights.length,
@@ -213,7 +212,11 @@ export function planImport(db: DatabaseSync, data: OntExport) {
       new: newActivities.length,
       alreadyImported: data.activities.length - newActivities.length,
       approximate: matched.filter((m) => !m.exact).map((m) => ({ name: m.activity.name, ontCode: m.activity.code, code: m.code })),
-      conflictDates: datesWithOwnRows(db, 'SELECT id, date FROM activities', new Set(newActivities.map((a) => a.date)), new Set(activityRows.values())),
+      conflictDates: datesWithOwnRows(
+        await plainRows(em, Activity, {}, { fields: ['id', 'date'] }),
+        new Set(newActivities.map((a) => a.date)),
+        new Set(activityRows.values()),
+      ),
     },
     // Shown only: ONT exports no height, birthday or PAL, but its goals and the last weight are a starting point.
     profile: {
@@ -224,29 +227,32 @@ export function planImport(db: DatabaseSync, data: OntExport) {
   }
 }
 
-export type ImportPlan = ReturnType<typeof planImport>
+export type ImportPlan = Awaited<ReturnType<typeof planImport>>
 
-/** Imports the export: new items only; on a conflicting date per type keep ours (skip) or replace ours. */
-export function runImport(db: DatabaseSync, data: OntExport, options: ImportOptions) {
-  const plan = planImport(db, data)
-  return inTransaction(db, () => {
+/**
+ * Imports the export: new items only; on a conflicting date per type keep ours (skip) or replace ours. All or nothing:
+ * one transaction, through the modules' own functions (each nested one a savepoint in it).
+ */
+export async function runImport(em: EntityManager, data: OntExport, options: ImportOptions) {
+  const plan = await planImport(em, data)
+  return em.transactional(async (em) => {
     const result = { entries: 0, foods: 0, weights: 0, activities: 0, completeDays: 0, skippedDates: [] as string[] }
-    const intakeRows = importedRows(db, 'intake')
-    const foodRows = importedRows(db, 'food', true)
-    const foodKeys = importedRows(db, 'food')
+    const intakeRows = await importedRows(em, 'intake')
+    const foodRows = await importedRows(em, 'food', true)
+    const foodKeys = await importedRows(em, 'food')
 
     // Diary: the dates with entries of yours are skipped, or those entries deleted first.
     const conflicts = new Set(plan.diary.conflictDates)
     const ours = new Set(intakeRows.values())
     if (options.diary === 'replace')
       for (const date of conflicts)
-        for (const row of db.prepare('SELECT id FROM diary_entries WHERE date = ?').all(date))
-          if (!ours.has(Number(row.id))) deleteEntry(db, Number(row.id))
+        for (const row of await plainRows(em, DiaryEntry, { date }, { fields: ['id'], orderBy: { id: 'asc' } }))
+          if (!ours.has(row.id)) await deleteEntry(em, row.id)
     const foods = new Map(foodsOf(data).map((food) => [food.key, food]))
-    const foodId = (key: string) => {
+    const foodId = async (key: string) => {
       if (!foodRows.has(key)) {
-        foodRows.set(key, createOntFood(db, foods.get(key)!))
-        remember(db, 'food', key, foodRows.get(key)!)
+        foodRows.set(key, await createOntFood(em, foods.get(key)!))
+        await remember(em, 'food', key, foodRows.get(key)!)
         result.foods++
       }
       return foodRows.get(key)!
@@ -259,33 +265,34 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       }
       if (options.diary === 'skip' && conflicts.has(intake.date)) continue
       const key = foodKeyOf(intake)
-      remember(db, 'intake', intake.key, insertEntry(db, entryOf(intake, key ? foodId(key) : null)))
+      await remember(em, 'intake', intake.key, await insertEntry(em, entryOf(intake, key ? await foodId(key) : null)))
       diaryDates.add(intake.date)
       result.entries++
     }
     if (options.diary === 'skip') result.skippedDates.push(...conflicts)
     // The other foods (recipes not logged, foods of skipped entries), unless an earlier import made them.
-    for (const key of foods.keys()) if (!foodKeys.has(key)) foodId(key)
+    for (const key of foods.keys()) if (!foodKeys.has(key)) await foodId(key)
 
     // Weights: new dates are added; a different weight on a date you have is kept or replaced; imported ones are skipped.
     const changed = new Set(plan.weights.conflictDates)
-    const weightKeys = importedRows(db, 'weight')
+    const weightKeys = await importedRows(em, 'weight')
     for (const weight of data.weights) {
       if (weightKeys.has(weight.date)) continue
-      const exists = db.prepare('SELECT kg FROM weights WHERE date = ?').get(weight.date)
+      const [exists] = await plainRows(em, Weight, { date: weight.date }, { fields: ['kg'] })
       if (exists && (!changed.has(weight.date) || options.weights === 'skip')) continue
-      remember(db, 'weight', weight.date, saveWeighIn(db, weight.date, weight.kg))
+      await putWeighIn(em, weight.date, weight.kg)
+      await remember(em, 'weight', weight.date, null) // the weigh-in is the one on its date
       result.weights++
     }
 
     // Activities: ONT's minutes and kcal with the closest Compendium code.
-    const activityRows = importedRows(db, 'activity')
+    const activityRows = await importedRows(em, 'activity')
     const activityConflicts = new Set(plan.activities.conflictDates)
     const ourActivities = new Set(activityRows.values())
     if (options.activities === 'replace')
       for (const date of activityConflicts)
-        for (const row of db.prepare('SELECT id FROM activities WHERE date = ?').all(date))
-          if (!ourActivities.has(Number(row.id))) deleteActivity(db, Number(row.id))
+        for (const row of await plainRows(em, Activity, { date }, { fields: ['id'], orderBy: { id: 'asc' } }))
+          if (!ourActivities.has(row.id)) await deleteActivity(em, row.id)
     for (const activity of data.activities) {
       if (activityRows.has(activity.key)) continue
       if (options.activities === 'skip' && activityConflicts.has(activity.date)) continue
@@ -293,7 +300,7 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       const note = `ONT: ${activity.name}${activity.description ? ` (${activity.description})` : ''}`
       // ONT's custom activity is a kcal figure without minutes; ours need some.
       const minutes = activity.minutes > 0 ? activity.minutes : 1
-      remember(db, 'activity', activity.key, insertActivity(db, { date: activity.date, code, minutes, kcal: activity.kcal, note }))
+      await remember(em, 'activity', activity.key, await insertActivity(em, { date: activity.date, code, minutes, kcal: activity.kcal, note }))
       result.activities++
     }
 
@@ -301,9 +308,9 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
     // incomplete, so they aren't completed automatically for being over (completePastDays).
     for (const date of diaryDates)
       if (options.markComplete) {
-        setDayComplete(db, date, true)
+        await setDayComplete(em, date, true)
         result.completeDays++
-      } else if (!db.prepare('SELECT 1 FROM day_status WHERE date = ?').get(date)) setDayComplete(db, date, false)
+      } else if (!(await plainRows(em, DayStatus, { date }, { fields: ['date'] })).length) await setDayComplete(em, date, false)
     return result
   })
 }

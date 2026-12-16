@@ -54,7 +54,7 @@ function rateLimit(max: number, now: () => number) {
  * languages are asked for and preferred, and "other countries" means all but it.
  */
 export function createOffClient(
-  options: { fetch?: typeof fetch; now?: () => number; timeoutMs?: number; country?: () => FoodCountry } = {},
+  options: { fetch?: typeof fetch; now?: () => number; timeoutMs?: number; country?: () => FoodCountry | Promise<FoodCountry> } = {},
 ) {
   const now = options.now ?? Date.now
   const currentCountry = options.country ?? (() => foodCountry())
@@ -91,7 +91,7 @@ export function createOffClient(
   /** The product with this barcode, or null; error when OFF could not be asked. */
   async function product(code: string): Promise<{ item: FoodItem | null; error?: LiveError }> {
     if (!/^\d{4,14}$/.test(code)) return { item: null } // e.g. GET /api/foods/ref/off:<anything>
-    const { languages } = currentCountry()
+    const { languages } = await currentCountry()
     const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=${fieldsFor(languages)}`
     const { data, error } = await getJson('product', url)
     if (error) return { item: null, error }
@@ -103,7 +103,7 @@ export function createOffClient(
   async function searchOther(query: string, limit = 20): Promise<{ items: FoodItem[]; error?: LiveError }> {
     const words = query.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, ' ').trim()
     if (words.length < 2) return { items: [] }
-    const country = currentCountry()
+    const country = await currentCountry()
     const { languages } = country
     const params = new URLSearchParams({
       q: `${words} -countries_tags:"${country.tag}"`,

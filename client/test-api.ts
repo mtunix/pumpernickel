@@ -1,7 +1,7 @@
 import request from 'supertest'
 import { type AppOptions, createApp } from '../server/app.ts'
-import { openDatabase } from '../server/db.ts'
 import type { FoodOptions } from '../server/foods/routes.ts'
+import { newSqliteDatabase } from '../server/test-databases.ts'
 import { track } from './test-requests.ts'
 
 // Live Open Food Facts calls must not reach the stubbed fetch below (or the internet).
@@ -16,7 +16,7 @@ const offline = (async () => {
  * (the real ones apply by default; the page tests stay well below them).
  */
 export function startTestApi(foods: FoodOptions = {}, options: AppOptions = {}) {
-  const app = createApp(openDatabase(':memory:'), { fetch: offline, ...foods }, options)
+  const app = createApp(newSqliteDatabase(), { fetch: offline, ...foods }, options)
   vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) =>
     track(
       (async () => {

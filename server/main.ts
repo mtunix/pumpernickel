@@ -6,10 +6,10 @@ import { currentFoodCountry, envFoodCountry } from './foods/country-setting.ts'
 import { createFoodImportRunner } from './foods/import-runner.ts'
 import { foodImportMode, startFoodImportSchedule } from './foods/import-schedule.ts'
 import { defaultFoodsDbPath } from './foods/store.ts'
-import { databaseConfig, openOrm } from './orm.ts'
+import { databaseConfig, type Orm } from './orm.ts'
 import { rateLimitScale, trustProxySetting } from './rate-limit.ts'
 import { notify, startReminders } from './reminders.ts'
-import { storedLocale } from './request-locale.ts'
+import { localeWithoutRequest, storedLocale } from './request-locale.ts'
 
 // FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference.md, "Food data").
 // RATE_LIMIT: off or a scale of the rate limits; TRUST_PROXY: the reverse proxy in front (docs/reference.md, "Rate limits").
@@ -37,26 +37,40 @@ if (trustProxy === true)
 if (limitScale === 0) console.warn('RATE_LIMIT=off: no rate limits.')
 
 const port = Number(process.env.PORT ?? 3000)
-// The tables not yet moved to the ORM stay in the SQLite file: DATABASE_URL's, or DB_PATH's with Postgres.
+// training.db: its tables brought up to date (an old SQLite file adopted first) and what every start checks (db.ts).
+let orm: Orm
+try {
+  orm = await openDatabase(database, console.log)
+} catch (error) {
+  console.error(`The database could not be opened: ${(error as Error).message}`)
+  process.exit(1)
+}
+// foods.db lives next to the SQLite file; with Postgres, in DB_PATH's folder (data/ by default).
 const sqlitePath = database.kind === 'sqlite' ? database.path : (process.env.DB_PATH ?? 'data/training.db')
-const db = openDatabase(sqlitePath)
-const orm = await openOrm(database)
 const foodsDbPath = defaultFoodsDbPath(sqlitePath)
 // The food import runs in a child process (import-child.ts); a failed automatic one is sent to ntfy with the reminders.
+// Its failure texts are in the language set in the app. They are made in the child's events, which can't wait for the
+// database: so the language is read once here, and kept as it is changed (PUT /api/settings, the one place that
+// stores it).
+let importLocale = await storedLocale(orm.em.fork())
 const importRunner = createFoodImportRunner({
   out: foodsDbPath,
   mode: importMode,
-  notify: (message) => notify(db, message),
-  locale: () => storedLocale(db), // the failure texts in the language set in the app
+  notify: (message) => notify(orm.em.fork(), message), // outside requests: a fork of its own
+  locale: () => importLocale,
 })
 const app = createApp(
-  db,
+  orm,
   { dbPath: foodsDbPath, envCountry: process.env.FOOD_COUNTRY, importRunner },
-  { rateLimit: { scale: limitScale }, trustProxy, orm },
+  { rateLimit: { scale: limitScale }, trustProxy, languageChanged: (setting) => (importLocale = localeWithoutRequest(setting)) },
 )
 // The built React app (npm run build), index.html for its pages' addresses; behind createApp's general rate limit.
 serveClient(app, 'dist')
-startReminders(db) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
-startCompletingPastDays(db) // a day with entries counts as complete once it is over, unless unmarked then
-startFoodImportSchedule(importRunner, { mode: importMode, country: () => currentFoodCountry(db, countryFallback).country })
+startReminders(orm) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
+await startCompletingPastDays(orm) // a day with entries counts as complete once it is over, unless unmarked then
+// Outside requests: each check reads the food country on a fork of its own.
+startFoodImportSchedule(importRunner, {
+  mode: importMode,
+  country: async () => (await currentFoodCountry(orm.em.fork(), countryFallback)).country,
+})
 app.listen(port, () => console.log(`pumpernickel listening on port ${port}`))

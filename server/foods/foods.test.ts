@@ -3,8 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import request from 'supertest'
-import { createApp } from '../app.ts'
-import { openDatabase } from '../db.ts'
 import { readBls } from './bls.ts'
 import { createFoodsWriter } from './database.ts'
 import { importFoods } from './import.ts'
@@ -14,6 +12,7 @@ import { queryWords, searchText } from './normalize.ts'
 import { foodCountry } from './countries.ts'
 import { emptyOffStats, offToRef, readOffCsv } from './off.ts'
 import type { FoodOptions } from './routes.ts'
+import { testApp } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const blsSample = join(fixtures, 'bls-sample.zip')
@@ -37,8 +36,8 @@ async function collect<T>(foods: AsyncIterable<T>) {
   return all
 }
 
-function newApp(options: FoodOptions = {}) {
-  return createApp(openDatabase(':memory:'), { dbPath: foodsDb, fetch: offline, ...options })
+async function newApp(options: FoodOptions = {}) {
+  return (await testApp({ dbPath: foodsDb, fetch: offline, ...options })).app
 }
 
 // the food country in answers, and the country foods.db was built for
@@ -227,7 +226,7 @@ describe('import job', () => {
 
 describe('food search', () => {
   test('answers three groups, generic and Germany ranked by match, then popularity', async () => {
-    const { body } = await request(newApp()).get('/api/foods/search?q=haferflocken').expect(200)
+    const { body } = await request(await newApp()).get('/api/foods/search?q=haferflocken').expect(200)
     expect(body.databaseMissing).toBe(false)
     expect(body.yours).toEqual([])
     // Whole words first ("Hafer Flocken" by its joined words, then by the shorter name), parts of words last
@@ -245,7 +244,7 @@ describe('food search', () => {
   })
 
   test('items have a stable id, nutrients per 100, portions and the kcal check', async () => {
-    const { body } = await request(newApp()).get('/api/foods/search?q=kernige').expect(200)
+    const { body } = await request(await newApp()).get('/api/foods/search?q=kernige').expect(200)
     expect(body.products).toEqual([
       {
         id: 'off:20283360',
@@ -270,14 +269,14 @@ describe('food search', () => {
 
   test('umlauts can be typed, spelled out or left out', async () => {
     for (const q of ['müsli', 'muesli', 'musli', 'MÜSLI']) {
-      const { body } = await request(newApp()).get('/api/foods/search').query({ q }).expect(200)
+      const { body } = await request(await newApp()).get('/api/foods/search').query({ q }).expect(200)
       expect(body.generic.map((item: FoodItem) => item.id)).toContain('bls:C512600')
       expect(body.products.map((item: FoodItem) => item.id)).toEqual(['off:20774998'])
     }
   })
 
   test('finds parts of words, brands, and short words at the start of a word', async () => {
-    const app = newApp()
+    const app = await newApp()
     const brot = await request(app).get('/api/foods/search?q=brot').expect(200)
     expect(brot.body.generic.map((item: FoodItem) => item.name)).toEqual(['Vollkornbrötchen'])
     expect(brot.body.products.map((item: FoodItem) => item.name)).toEqual(['Roggenvollkornbrot'])
@@ -289,7 +288,7 @@ describe('food search', () => {
   })
 
   test('limits the groups and ignores queries under 2 letters', async () => {
-    const app = newApp()
+    const app = await newApp()
     const { body } = await request(app).get('/api/foods/search?q=ap&limit=1').expect(200)
     expect(body.generic).toHaveLength(1)
     await request(app)
@@ -314,14 +313,14 @@ describe('food search', () => {
       popularity: null,
       kcalMismatch: false,
     }
-    const app = newApp({ yours: { search: (query) => (query === 'hafer flocken' ? [mine] : []) } })
+    const app = await newApp({ yours: { search: (query) => (query === 'hafer flocken' ? [mine] : []) } })
     const { body } = await request(app).get('/api/foods/search?q=hafer flocken').expect(200)
     expect(body.yours).toEqual([mine])
     expect(body.generic.map((item: FoodItem) => item.id)).not.toContain('bls:C133000')
   })
 
   test('works without foods.db', async () => {
-    const app = createApp(openDatabase(':memory:'), { dbPath: join(dir, 'missing.db'), fetch: offline })
+    const app = (await testApp({ dbPath: join(dir, 'missing.db'), fetch: offline })).app
     await request(app)
       .get('/api/foods/search?q=haferflocken')
       .expect(200, { yours: [], generic: [], products: [], databaseMissing: true, country: germany, databaseCountry: null })
@@ -332,7 +331,7 @@ describe('food search', () => {
   test('picks up a replaced foods.db without a restart', async () => {
     const path = join(dir, 'swap.db')
     copyFileSync(foodsDb, path)
-    const app = newApp({ dbPath: path })
+    const app = await newApp({ dbPath: path })
     await request(app)
       .get('/api/foods/search?q=skyr')
       .expect(200, { yours: [], generic: [], products: [], databaseMissing: false, country: germany, databaseCountry: builtForGermany })
@@ -396,7 +395,7 @@ describe('food search', () => {
       }),
     )
     writer.finish({ bls_rows: String(names.length), off_rows: '0' })
-    const app = newApp({ dbPath: path })
+    const app = await newApp({ dbPath: path })
     const search = async (q: string) =>
       (await request(app).get('/api/foods/search').query({ q }).expect(200)).body.generic.map((item: FoodItem) => item.name)
     expect(await search('magerquark')).toEqual([
@@ -409,7 +408,7 @@ describe('food search', () => {
   })
 
   test('status tells when and from what foods.db was built', async () => {
-    const { body } = await request(newApp()).get('/api/foods/status').expect(200)
+    const { body } = await request(await newApp()).get('/api/foods/status').expect(200)
     expect(body).toMatchObject({
       databaseMissing: false,
       bls: { version: expect.stringContaining('bls-sample.zip'), rows: 11 },
@@ -422,7 +421,7 @@ describe('food search', () => {
     const path = join(dir, 'broken.db')
     writeFileSync(path, 'not a database')
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { body } = await request(newApp({ dbPath: path })).get('/api/foods/search?q=apfel').expect(200)
+    const { body } = await request(await newApp({ dbPath: path })).get('/api/foods/search?q=apfel').expect(200)
     expect(body.databaseMissing).toBe(true)
     expect(error).toHaveBeenCalledOnce()
   })
@@ -430,21 +429,21 @@ describe('food search', () => {
 
 describe('one food', () => {
   test('by id', async () => {
-    const { body } = await request(newApp()).get('/api/foods/ref/bls:F110100').expect(200)
+    const { body } = await request(await newApp()).get('/api/foods/ref/bls:F110100').expect(200)
     expect(body).toMatchObject({ id: 'bls:F110100', name: 'Apfel roh', unit: 'g', portions: [], barcodes: [] })
-    await request(newApp()).get('/api/foods/ref/bls:X999999').expect(404)
+    await request(await newApp()).get('/api/foods/ref/bls:X999999').expect(404)
   })
 
   test('an OFF product that is not in foods.db is looked up live', async () => {
     const { fetch } = fakeFetch(() => ({ body: { status: 1, product: liveProduct } }))
-    const { body } = await request(newApp({ fetch })).get('/api/foods/ref/off:8076809513753').expect(200)
+    const { body } = await request(await newApp({ fetch })).get('/api/foods/ref/off:8076809513753').expect(200)
     expect(body).toMatchObject({ id: 'off:8076809513753', source: 'off-live', name: 'Pesto alla Genovese' })
   })
 })
 
 describe('barcode lookup', () => {
   test('finds products in foods.db, also with leading zeros', async () => {
-    const app = newApp()
+    const app = await newApp()
     const { body } = await request(app).get('/api/foods/barcode/20283360').expect(200)
     expect(body).toMatchObject({ id: 'off:20283360', source: 'off' })
     await request(app).get('/api/foods/barcode/0000020283360').expect(200)
@@ -452,13 +451,13 @@ describe('barcode lookup', () => {
 
   test('asks your foods first', async () => {
     const mine = { id: 'food:7', source: 'own', name: 'Mein Müsli' } as FoodItem
-    const app = newApp({ yours: { search: () => [], byBarcode: (code) => (code === '20283360' ? mine : null) } })
+    const app = await newApp({ yours: { search: () => [], byBarcode: (code) => (code === '20283360' ? mine : null) } })
     await request(app).get('/api/foods/barcode/20283360').expect(200, mine)
   })
 
   test('falls back to the live OFF API with a proper User-Agent', async () => {
     const { fetch, calls } = fakeFetch(() => ({ body: { status: 1, product: liveProduct } }))
-    const { body } = await request(newApp({ fetch })).get('/api/foods/barcode/8076809513753').expect(200)
+    const { body } = await request(await newApp({ fetch })).get('/api/foods/barcode/8076809513753').expect(200)
     expect(body).toEqual({
       id: 'off:8076809513753',
       source: 'off-live',
@@ -483,20 +482,20 @@ describe('barcode lookup', () => {
 
   test('404 when nobody knows the barcode, with the reason when OFF could not be asked', async () => {
     const notFound = fakeFetch(() => ({ status: 404, body: { status: 0, status_verbose: 'product not found' } }))
-    await request(newApp({ fetch: notFound.fetch }))
+    await request(await newApp({ fetch: notFound.fetch }))
       .get('/api/foods/barcode/4000000000001')
       .expect(404, { error: 'No product with this barcode.', databaseMissing: false, liveError: null })
 
-    const { body } = await request(newApp()).get('/api/foods/barcode/4000000000001').expect(404)
+    const { body } = await request(await newApp()).get('/api/foods/barcode/4000000000001').expect(404)
     expect(body.liveError).toBe('unavailable')
-    await request(newApp()).get('/api/foods/barcode/12ab').expect(400)
+    await request(await newApp()).get('/api/foods/barcode/12ab').expect(400)
   })
 
   test('gives up after the timeout', async () => {
     const hanging = ((_url: string, init: RequestInit) =>
       new Promise((_resolve, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))) as typeof fetch
     const off = createOffClient({ fetch: hanging, timeoutMs: 20 })
-    const { body } = await request(newApp({ off })).get('/api/foods/barcode/4000000000001').expect(404)
+    const { body } = await request(await newApp({ off })).get('/api/foods/barcode/4000000000001').expect(404)
     expect(body.liveError).toBe('timeout')
   })
 })
@@ -529,7 +528,7 @@ describe('other countries', () => {
 
   test('live OFF search without the products sold in Germany, each with its countries', async () => {
     const { fetch, calls } = fakeFetch(() => ({ body: { hits } }))
-    const { body } = await request(newApp({ fetch })).get('/api/foods/search-other?q=pesto').expect(200)
+    const { body } = await request(await newApp({ fetch })).get('/api/foods/search-other?q=pesto').expect(200)
     expect(body.error).toBeNull()
     // the German product and the one without kcal are left out
     expect(body.items.map((item: FoodItem) => [item.id, item.name, item.source, item.countries])).toEqual([
@@ -542,7 +541,7 @@ describe('other countries', () => {
 
   test('keeps answers for a while and stays under the rate limit', async () => {
     const { fetch, calls } = fakeFetch(() => ({ body: { hits } }))
-    const app = newApp({ fetch })
+    const app = await newApp({ fetch })
     await request(app).get('/api/foods/search-other?q=pesto').expect(200)
     await request(app).get('/api/foods/search-other?q=pesto').expect(200)
     expect(calls).toHaveLength(1)
@@ -554,9 +553,9 @@ describe('other countries', () => {
 
   test('reports an error instead of failing when OFF is down', async () => {
     const down = fakeFetch(() => ({ status: 503, body: {} }))
-    await request(newApp({ fetch: down.fetch }))
+    await request(await newApp({ fetch: down.fetch }))
       .get('/api/foods/search-other?q=pesto')
       .expect(200, { items: [], error: 'unavailable' })
-    await request(newApp()).get('/api/foods/search-other?q=pesto').expect(200, { items: [], error: 'unavailable' })
+    await request(await newApp()).get('/api/foods/search-other?q=pesto').expect(200, { items: [], error: 'unavailable' })
   })
 })

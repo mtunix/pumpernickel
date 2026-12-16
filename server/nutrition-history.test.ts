@@ -1,7 +1,7 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { addDays } from './dates.ts'
-import { openDatabase } from './db.ts'
+import { testApp } from './test-databases.ts'
 
 const person = { validFrom: '2026-09-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 type App = ReturnType<typeof createApp>
@@ -23,7 +23,7 @@ async function logDays(app: App, from: string, to: string, kcal: number, options
 }
 
 async function setup() {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).put('/api/profile').send(person)
   return app
 }
@@ -120,7 +120,7 @@ describe('adaptive TDEE', () => {
   test('cannot accept without an estimate or a profile', async () => {
     const app = await setup()
     expect((await request(app).post('/api/adaptive-tdee/2026-11-17/accept').expect(400)).body.error).toBe('There is no estimate yet.')
-    const empty = createApp(openDatabase(':memory:'))
+    const empty = (await testApp()).app
     expect((await request(empty).post('/api/adaptive-tdee/2026-11-17/formula').expect(400)).body.error).toBe('Set up your profile first.')
   })
 })
@@ -183,7 +183,7 @@ describe('nutrition history', () => {
 })
 
 test('the weekly check-in sums up last week', async () => {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).put('/api/profile').send(person)
   await weighIns(app, '2026-10-20', '2026-11-17')
   await logDays(app, '2026-11-09', '2026-11-13', 2000, { protein: 170 })

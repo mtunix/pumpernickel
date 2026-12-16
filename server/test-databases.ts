@@ -1,26 +1,35 @@
-// For tests: the databases the ORM's tables (orm.ts) are tested on, each with the node:sqlite database for the rest.
-// - SQLite on db's own connection: what createApp does without an ORM (and so every other test);
-// - SQLite as a second connection to a file: what main.ts does (and the file's tables adopted, see migrate);
-// - Postgres as PGlite (Postgres compiled to WebAssembly, in memory);
-// - a real Postgres when TEST_DATABASE_URL=postgres://… is set.
-// A new PGlite takes seconds to start, so each test file keeps one Postgres ORM: its tables dropped and migrated once,
-// then emptied for each test. On TEST_DATABASE_URL that means: only these tests, one file at a time:
-//   TEST_DATABASE_URL=postgres://… npx vitest run --no-file-parallelism \
-//     server/orm.test.ts server/waist.test.ts server/body.test.ts
+// For tests: new, empty databases at the final schema (made by the migrations, as in production), each an ORM, which
+// is what createApp needs.
+//
+// testDatabase() is the one every test can use: SQLite in memory, or Postgres when TEST_DATABASE_URL says so:
+// - TEST_DATABASE_URL=postgres://user:password@host:port/database: a schema of its own in that database per test
+//   file (pumpernickel_test_…, dropped after the file), so test files can run in parallel; emptied for each test.
+//   Use a throwaway database: the schemas are made there.
+// - TEST_DATABASE_URL=pglite: Postgres compiled to WebAssembly, in this process, one per test file (it takes seconds
+//   to start, more on a Raspberry Pi).
+// The suite on Postgres: TEST_DATABASE_URL=… npx vitest run --project server (the client's tests always use SQLite,
+// startTestApi).
+//
+// testDatabases lists every kind, for the tests that prove the ORM on each of them (describe.each).
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { DatabaseSync } from 'node:sqlite'
-import { MikroORM, type DefaultLogger, type Options } from '@mikro-orm/core'
+import { DatabaseSync } from 'node:sqlite'
+import { MikroORM, type DefaultLogger } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
-import { openDatabase } from './db.ts'
-import { baseOptions, migrate, ormOn, ormOptions, type Orm } from './orm.ts'
+import { createApp, type AppOptions } from './app.ts'
+import { localDate } from './dates.ts'
+import { openDatabase, startDatabase } from './db.ts'
+import type { FoodOptions } from './foods/routes.ts'
+import { upgradeLegacySchema } from './legacy-schema.ts'
+import { baseOptions, entities, migrate, postgresOptions, sqliteConnection, sqliteOrm, type Orm } from './orm.ts'
+import { setSetting } from './settings.ts'
 
 export type TestDatabase = {
   name: string
   kind: 'sqlite' | 'postgres'
   /** A new, empty database; closed when the test is over. */
-  open(): Promise<{ db: DatabaseSync; orm: Orm }>
+  open(): Promise<{ orm: Orm }>
   /** What is slow to start (PGlite takes seconds, more on a Raspberry Pi), for a beforeAll with time for it. */
   prepare(): Promise<void>
 }
@@ -30,11 +39,6 @@ function closeAfterTest(close: () => Promise<void> | void) {
   onTestFinished(async () => {
     await close()
   })
-}
-
-/** options without the "Applied migration" lines in the test output. */
-function quiet(options: Partial<Options>) {
-  return { ...options, migrations: { ...options.migrations, silent: true } }
 }
 
 /** The SQL orm sends from now until the test is over. */
@@ -54,18 +58,26 @@ export function captureQueries(orm: Orm) {
   return queries
 }
 
+const tableNames = () => entities.map((entity) => entity.meta.tableName)
+
 /**
- * Postgres: one ORM per test file (made by create), on tables made from scratch by the migrations (what an earlier
- * run left is dropped first); each test then finds them empty.
+ * Postgres: one ORM per test file (made by create, its tables made by the migrations); each test then finds them
+ * empty, the ids starting at 1 again. After the file, done(orm) cleans up and the ORM is closed. (Made while the file
+ * is collected, so that its afterAll belongs to the file.)
  */
-function postgres(name: string, create: () => Promise<Orm>): TestDatabase {
+function postgres(name: string, create: () => Promise<Orm>, done?: (orm: Orm) => Promise<void>): TestDatabase {
   let shared: Promise<Orm> | undefined
   async function migrated() {
     const orm = await create()
-    await orm.em.fork().getConnection().execute('drop table if exists "weights", "waist", "mikro_orm_migrations"')
     await migrate(orm)
     return orm
   }
+  afterAll(async () => {
+    if (!shared) return
+    const orm = await shared
+    await done?.(orm)
+    await orm.close()
+  })
   return {
     name,
     kind: 'postgres',
@@ -74,52 +86,168 @@ function postgres(name: string, create: () => Promise<Orm>): TestDatabase {
     },
     async open() {
       const orm = await (shared ??= migrated())
-      await orm.em.fork().getConnection().execute('truncate "weights", "waist"')
-      const db = openDatabase(':memory:')
-      closeAfterTest(() => db.close())
-      return { db, orm }
+      await orm.em
+        .fork()
+        .getConnection()
+        .execute(`truncate ${tableNames().map((table) => `"${table}"`).join(', ')} restart identity cascade`)
+      await startDatabase(orm)
+      return { orm }
     },
   }
 }
 
-export const testDatabases: TestDatabase[] = [
-  {
-    name: 'SQLite, one connection',
-    kind: 'sqlite',
-    async prepare() {},
-    async open() {
-      const db = openDatabase(':memory:')
-      return { db, orm: ormOn(db) }
-    },
-  },
-  {
-    name: 'SQLite file, two connections',
-    kind: 'sqlite',
-    async prepare() {},
-    async open() {
-      const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-orm-'))
-      const path = join(dir, 'training.db')
-      const db = openDatabase(path)
-      const orm = (await MikroORM.init(quiet(await ormOptions({ kind: 'sqlite', path })))) as Orm
-      closeAfterTest(async () => {
-        await orm.close()
-        db.close()
-        rmSync(dir, { recursive: true, force: true })
-      })
-      await migrate(orm)
-      return { db, orm }
-    },
-  },
+/** PGlite in this process, its tables in the default schema (it is this file's alone). */
+const pglite = () =>
   postgres('Postgres (PGlite)', async () => {
     const options = { ...baseOptions('postgres'), driver: PgliteDriver, dbName: 'memory://' }
-    return (await MikroORM.init(quiet(options))) as Orm
-  }),
-  ...(process.env.TEST_DATABASE_URL
-    ? [
-        postgres('Postgres (TEST_DATABASE_URL)', async () => {
-          const options = await ormOptions({ kind: 'postgres', url: process.env.TEST_DATABASE_URL! })
-          return (await MikroORM.init(quiet(options))) as Orm
-        }),
-      ]
-    : []),
+    return (await MikroORM.init(options)) as Orm
+  })
+
+/**
+ * The Postgres at url, in a schema of this test file's own: so files running at the same time don't meet. Every
+ * connection's search_path is that schema too, so SQL written by hand finds the tables there as well. (pg's startup
+ * options: MikroORM keeps only the host, port, user, password, database, schema and TLS settings of a URL, so
+ * `?options=…` in it would not reach the server; and a search_path set later would not outlast the migrations, which
+ * set it back to the session's default, which this is.)
+ */
+function postgresAt(url: string) {
+  const schema = `pumpernickel_test_${process.pid}_${Math.random().toString(36).slice(2, 8)}`
+  return postgres(
+    'Postgres (TEST_DATABASE_URL)',
+    async () => {
+      const options = await postgresOptions(url)
+      const orm = (await MikroORM.init({
+        ...options,
+        schema,
+        migrations: { ...options.migrations, schema },
+        driverOptions: { options: `-c search_path=${schema}` },
+        // MikroORM reads every schema's tables when it compares (orm.test.ts); other files' schemas come and go meanwhile.
+        schemaGenerator: { ...options.schemaGenerator, skipTables: [new RegExp(`^(?!${schema}\\.)[^.]+\\.`)] },
+      })) as Orm
+      await orm.em.getConnection().execute(`create schema "${schema}"`)
+      return orm
+    },
+    async (orm) => {
+      await orm.em.getConnection().execute(`drop schema "${schema}" cascade`)
+    },
+  )
+}
+
+/** The bytes of an ORM's SQLite database in memory, and the ORM closed. */
+async function bytesOf(orm: Orm) {
+  try {
+    return (await sqliteConnection(orm)).serialize()
+  } finally {
+    await orm.close()
+  }
+}
+
+/**
+ * A SQLite database in memory, made by the migrations once per test file and copied for each test (migrating takes
+ * tens of milliseconds, a copy well under one): what openDatabase(':memory:') gives, without waiting.
+ */
+const migratedBytes = await (async () => {
+  const orm = sqliteOrm(':memory:')
+  await migrate(orm)
+  return bytesOf(orm)
+})()
+
+/** An ORM on a copy of bytes in memory (default migratedBytes: migrated, not started). first: what to add to it first. */
+function sqliteCopy(bytes = migratedBytes, first?: (db: DatabaseSync) => void) {
+  return sqliteOrm(':memory:', () => {
+    const db = new DatabaseSync(':memory:')
+    db.deserialize(bytes)
+    first?.(db)
+    return db
+  })
+}
+
+/**
+ * migratedBytes with what startDatabase writes to app_settings in an empty database (setup_checked; nothing in it is
+ * in use yet, so no setup_done): for newSqliteDatabase, which can't wait for startDatabase.
+ */
+const checkedBytes = await (async () => {
+  const orm = sqliteCopy()
+  await setSetting(orm.em.fork(), 'setup_checked', true)
+  return bytesOf(orm)
+})()
+
+/**
+ * A new SQLite database in memory at the final schema, as openDatabase(':memory:') makes it; made synchronously (for
+ * the client's tests, client/test-api.ts), it opens at its first query. The rest of startDatabase is the first plan:
+ * in an empty database ensurePlan (training/plan.ts) only adds one starting today, which this adds as it opens.
+ */
+export function newSqliteDatabase() {
+  return sqliteCopy(checkedBytes, (db) => db.prepare("INSERT INTO plans (starts_on, note) VALUES (?, '')").run(localDate()))
+}
+
+const sqliteInMemory: TestDatabase = {
+  name: 'SQLite',
+  kind: 'sqlite',
+  async prepare() {},
+  async open() {
+    const orm = sqliteCopy()
+    closeAfterTest(() => orm.close())
+    await startDatabase(orm)
+    return { orm }
+  },
+}
+
+/** A SQLite file, opened as main.ts does. */
+const sqliteFile: TestDatabase = {
+  name: 'SQLite file',
+  kind: 'sqlite',
+  async prepare() {},
+  async open() {
+    const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-orm-'))
+    const orm = await openDatabase(join(dir, 'training.db'))
+    closeAfterTest(async () => {
+      await orm.close()
+      rmSync(dir, { recursive: true, force: true })
+    })
+    return { orm }
+  },
+}
+
+const fromEnvironment = (() => {
+  const url = process.env.TEST_DATABASE_URL
+  if (!url) return undefined
+  const database = url === 'pglite' ? pglite() : /^postgres(ql)?:\/\//.test(url) ? postgresAt(url) : undefined
+  if (!database) throw new Error('TEST_DATABASE_URL must be postgres://user:password@host:port/database or pglite.')
+  // Started before the file's first test, with time for it (not within that test's 5 seconds).
+  beforeAll(() => database.prepare(), 120_000)
+  return database
+})()
+
+/** Every kind of database, for the tests that prove the ORM on each (describe.each). */
+export const testDatabases: TestDatabase[] = [
+  sqliteInMemory,
+  sqliteFile,
+  ...(fromEnvironment?.name === 'Postgres (PGlite)' ? [fromEnvironment] : [pglite()]),
+  ...(fromEnvironment && fromEnvironment.name !== 'Postgres (PGlite)' ? [fromEnvironment] : []),
 ]
+
+/**
+ * A new, empty database at the final schema for this test: SQLite in memory, or Postgres with TEST_DATABASE_URL (see
+ * the top). Closed when the test is over.
+ */
+export function testDatabase() {
+  return (fromEnvironment ?? sqliteInMemory).open()
+}
+
+/** createApp on a new testDatabase(); also its ORM, for tests that look into the tables. */
+export async function testApp(foods: FoodOptions = {}, options: AppOptions = {}) {
+  const { orm } = await testDatabase()
+  return { app: createApp(orm, foods, options), orm }
+}
+
+/**
+ * A SQLite file at path as the app made it before the ORM: every table in its last shape then, and no migrations table.
+ * For the tests of what happens to such a file (legacy-schema.ts); close it before openDatabase(path).
+ */
+export function legacyDatabase(path: string) {
+  const db = new DatabaseSync(path)
+  db.exec('PRAGMA foreign_keys = ON')
+  upgradeLegacySchema(db)
+  return db
+}

@@ -1,33 +1,51 @@
 // Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00", and per supplement
 // with a reminder time "Omega-3: 1 of 2 capsules so far" (supplements.ts; those due at once go in one message).
-// GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process.
+// GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process (each check on an
+// EntityManager of its own: orm.em.fork()).
 // The texts are in the stored language (request-locale.ts storedLocale: 'auto' is English, as there is no request).
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
+import type { SqlEntityManager } from '@mikro-orm/sql'
 import { localDate } from './dates.ts'
+import { DayStatus, DiaryEntry } from './diary/diary.ts'
 import { t } from './i18n/index.ts'
+import type { Orm } from './orm.ts'
+import { requestEm } from './request-em.ts'
 import { storedLocale, withLocale } from './request-locale.ts'
 import { dueSupplementReminders, markSupplementRemindersSent, type DueSupplement } from './supplements.ts'
 import { formatNumber } from './units.ts'
+import { Weight } from './weight.ts'
+import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
+import { DayType, FlagType } from './orm-types.ts'
 
-export const reminderSchema = `
-  -- One row (id 1): the ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches that reminder off.
-  CREATE TABLE IF NOT EXISTS reminder_settings (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    enabled INTEGER NOT NULL DEFAULT 0,
-    server_url TEXT, -- NULL = NTFY_URL from the environment
-    topic TEXT NOT NULL DEFAULT 'training',
-    weigh_in_by TEXT DEFAULT '10:00',
-    logged_by TEXT DEFAULT '20:00'
-  );
-  -- Reminders sent, so each goes out at most once a day.
-  CREATE TABLE IF NOT EXISTS reminders_sent (
-    date TEXT NOT NULL, -- YYYY-MM-DD, local
-    kind TEXT NOT NULL CHECK (kind IN ('weighIn', 'logged')),
-    sent_at TEXT NOT NULL, -- ISO timestamp
-    PRIMARY KEY (date, kind)
-  );
-`
+/**
+ * One row (id 1): the ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches that reminder off.
+ * id is autoincrement only because SQLite's INTEGER PRIMARY KEY always is; the row is always written as id 1.
+ */
+export const ReminderSettings = defineEntity({
+  name: 'ReminderSettings',
+  tableName: 'reminder_settings',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    enabled: p.type(FlagType).default(0),
+    serverUrl: p.text().nullable(), // NULL = NTFY_URL from the environment
+    topic: p.text().default('training'),
+    weighInBy: p.text().nullable().default('10:00'),
+    loggedBy: p.text().nullable().default('20:00'),
+  },
+  checks: [{ name: 'reminder_settings_id_check', expression: 'id = 1' }],
+})
+
+/** Reminders sent, so each goes out at most once a day. */
+export const ReminderSent = defineEntity({
+  name: 'ReminderSent',
+  tableName: 'reminders_sent',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD, local
+    kind: p.text().primary(), // 'weighIn' or 'logged'
+    sentAt: p.text(), // ISO timestamp
+  },
+  checks: [{ name: 'reminders_sent_kind_check', expression: "kind IN ('weighIn', 'logged')" }],
+})
 
 export const reminderTables = ['reminder_settings', 'reminders_sent']
 
@@ -51,15 +69,15 @@ export function localDateTime(now: Date) {
   }
 }
 
-export function reminderSettings(db: DatabaseSync): ReminderSettings {
-  const row = db.prepare('SELECT * FROM reminder_settings WHERE id = 1').get()
+export async function reminderSettings(em: EntityManager): Promise<ReminderSettings> {
+  const row = await em.findOne(ReminderSettings, { id: 1 })
   if (!row) return { ...defaults }
   return {
     enabled: row.enabled === 1,
-    serverUrl: (row.server_url as string | null) ?? null,
+    serverUrl: row.serverUrl ?? null,
     topic: String(row.topic),
-    weighInBy: (row.weigh_in_by as string | null) ?? null,
-    loggedBy: (row.logged_by as string | null) ?? null,
+    weighInBy: row.weighInBy ?? null,
+    loggedBy: row.loggedBy ?? null,
   }
 }
 
@@ -104,10 +122,10 @@ function supplementMessage(due: DueSupplement[]) {
 }
 
 /** Whether the reminder of kind is due on date: nothing weighed in / nothing logged (and the day not marked complete). */
-function due(db: DatabaseSync, kind: Kind, date: string) {
-  if (kind === 'weighIn') return !db.prepare('SELECT 1 FROM weights WHERE date = ?').get(date)
-  const logged = db.prepare('SELECT 1 FROM diary_entries WHERE date = ? LIMIT 1').get(date)
-  const complete = db.prepare('SELECT complete FROM day_status WHERE date = ?').get(date)?.complete === 1
+async function due(em: EntityManager, kind: Kind, date: string) {
+  if (kind === 'weighIn') return !(await em.findOne(Weight, { date }))
+  const logged = (await em.find(DiaryEntry, { date }, { limit: 1 })).length > 0
+  const complete = (await em.findOne(DayStatus, { date }))?.complete === 1
   return !logged && !complete
 }
 
@@ -115,9 +133,10 @@ export type ReminderOptions = { fetch?: typeof fetch; env?: Env; log?: (message:
 
 /**
  * The check that runs once a minute: sends each due reminder once per day. A failed send is logged (once per
- * reminder and day) and tried again next minute; it never throws.
+ * reminder and day) and tried again next minute; it never throws. Each check reads and writes on a fork of orm's
+ * EntityManager of its own (it runs outside any request).
  */
-export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {}) {
+export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
   const fetcher = options.fetch ?? fetch
   const env = options.env ?? process.env
   const log = options.log ?? console.error
@@ -128,8 +147,9 @@ export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {})
     if (busy) return // a slow ntfy must not lead to two sends
     busy = true
     try {
+      const em = orm.em.fork()
       // The messages in the stored language; the locale follows the awaits in send().
-      await withLocale(storedLocale(db), () => send(now))
+      await withLocale(await storedLocale(em), () => send(em, now))
     } catch (error) {
       log(`reminders: check failed: ${(error as Error).message}`)
     } finally {
@@ -137,8 +157,8 @@ export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {})
     }
   }
 
-  async function send(now: Date) {
-    const settings = reminderSettings(db)
+  async function send(em: EntityManager, now: Date) {
+    const settings = await reminderSettings(em)
     const url = settings.serverUrl ?? env.NTFY_URL
     if (!settings.enabled || !url) return
     const { date, time } = localDateTime(now)
@@ -146,22 +166,29 @@ export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {})
     for (const kind of kinds) {
       const at = times[kind]
       if (!at || time < at) continue
-      if (db.prepare('SELECT 1 FROM reminders_sent WHERE date = ? AND kind = ?').get(date, kind)) continue
-      if (!due(db, kind, date)) continue
+      if (await em.findOne(ReminderSent, { date, kind })) continue
+      if (!(await due(em, kind, date))) continue
       try {
         await sendNtfy(fetcher, env, url, settings.topic, message(kind))
-        db.prepare('INSERT OR IGNORE INTO reminders_sent (date, kind, sent_at) VALUES (?, ?, ?)').run(date, kind, now.toISOString())
+        // INSERT OR IGNORE (the query builder: em.insert has no ON CONFLICT DO NOTHING)
+        const insert = (em as SqlEntityManager)
+          .createQueryBuilder(ReminderSent)
+          .insert({ date, kind, sentAt: now.toISOString() })
+          .onConflict(['date', 'kind'])
+          .ignore()
+        await insert.applyFilters()
+        await insert.execute('run')
       } catch (error) {
         if (failedLogged.has(`${date} ${kind}`)) continue
         failedLogged.add(`${date} ${kind}`)
         log(`reminders: could not send the ${kind} reminder to ${url}: ${(error as Error).message}`)
       }
     }
-    const supplements = dueSupplementReminders(db, date, time)
+    const supplements = await dueSupplementReminders(em, date, time)
     if (supplements.length) {
       try {
         await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(supplements))
-        markSupplementRemindersSent(db, date, supplements.map((s) => s.id), now.toISOString())
+        await markSupplementRemindersSent(em, date, supplements.map((s) => s.id), now.toISOString())
       } catch (error) {
         if (!failedLogged.has(`${date} supplements`)) {
           failedLogged.add(`${date} supplements`)
@@ -176,8 +203,8 @@ export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {})
  * Sends one message to the reminders' ntfy topic, if the reminders are switched on (e.g. a failed food import);
  * false when they aren't. Throws when ntfy can't be reached.
  */
-export async function notify(db: DatabaseSync, message: { title: string; text: string; tags?: string }, options: ReminderOptions = {}) {
-  const settings = reminderSettings(db)
+export async function notify(em: EntityManager, message: { title: string; text: string; tags?: string }, options: ReminderOptions = {}) {
+  const settings = await reminderSettings(em)
   const env = options.env ?? process.env
   const url = settings.serverUrl ?? env.NTFY_URL
   if (!settings.enabled || !url) return false
@@ -186,24 +213,25 @@ export async function notify(db: DatabaseSync, message: { title: string; text: s
 }
 
 /** Starts the once-a-minute check; returns a function that stops it. */
-export function startReminders(db: DatabaseSync, options: ReminderOptions = {}) {
-  const check = reminderChecker(db, options)
+export function startReminders(orm: Orm, options: ReminderOptions = {}) {
+  const check = reminderChecker(orm, options)
   const timer = setInterval(() => void check(), 60_000)
   timer.unref() // never keeps the process alive on its own
   return () => clearInterval(timer)
 }
 
-export function registerReminderRoutes(app: Express, db: DatabaseSync, options: ReminderOptions = {}) {
+export function registerReminderRoutes(app: Express, options: ReminderOptions = {}) {
   const env = () => options.env ?? process.env
 
   // The settings plus the server URL from the environment (used while serverUrl is empty).
-  app.get('/api/reminders', (_req, res) => {
-    res.json({ ...reminderSettings(db), defaultServerUrl: env().NTFY_URL ?? null })
+  app.get('/api/reminders', async (_req, res) => {
+    res.json({ ...(await reminderSettings(requestEm())), defaultServerUrl: env().NTFY_URL ?? null })
   })
 
   // Takes all settings or just the ones to change.
-  app.put('/api/reminders', (req, res) => {
-    const settings = { ...reminderSettings(db), ...req.body }
+  app.put('/api/reminders', async (req, res) => {
+    const em = requestEm()
+    const settings = { ...(await reminderSettings(em)), ...req.body }
     if (typeof settings.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' })
     if (settings.serverUrl === '') settings.serverUrl = null
     if (settings.serverUrl !== null && !/^https?:\/\/\S+$/.test(String(settings.serverUrl)))
@@ -214,22 +242,26 @@ export function registerReminderRoutes(app: Express, db: DatabaseSync, options: 
       if (settings[field] === '') settings[field] = null
       if (settings[field] !== null && !isTime(settings[field])) return res.status(400).json({ error: 'Times are HH:MM, e.g. 10:00.' })
     }
-    db.prepare(
-      `INSERT INTO reminder_settings (id, enabled, server_url, topic, weigh_in_by, logged_by) VALUES (1, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET enabled = excluded.enabled, server_url = excluded.server_url, topic = excluded.topic,
-                                      weigh_in_by = excluded.weigh_in_by, logged_by = excluded.logged_by`,
-    ).run(settings.enabled ? 1 : 0, settings.serverUrl, settings.topic, settings.weighInBy, settings.loggedBy)
-    res.json({ ...reminderSettings(db), defaultServerUrl: env().NTFY_URL ?? null })
+    await em.upsert(ReminderSettings, {
+      id: 1,
+      enabled: settings.enabled ? 1 : 0,
+      serverUrl: settings.serverUrl,
+      topic: settings.topic,
+      weighInBy: settings.weighInBy,
+      loggedBy: settings.loggedBy,
+    })
+    res.json({ ...(await reminderSettings(em)), defaultServerUrl: env().NTFY_URL ?? null })
   })
 
   // Sends a test message with the saved settings (also while switched off).
   app.post('/api/reminders/test', async (_req, res) => {
-    const settings = reminderSettings(db)
+    const em = requestEm()
+    const settings = await reminderSettings(em)
     const url = settings.serverUrl ?? env().NTFY_URL
     if (!url) return res.status(400).json({ error: t().reminders.serverFirst })
     try {
       // in the language the reminders will come in (the stored one), not the request's
-      const text = withLocale(storedLocale(db), () => t().reminders.test)
+      const text = withLocale(await storedLocale(em), () => t().reminders.test)
       await sendNtfy(options.fetch ?? fetch, env(), url, settings.topic, { title: 'Pumpernickel', text, tags: 'white_check_mark' })
       res.json({ ok: true })
     } catch (error) {

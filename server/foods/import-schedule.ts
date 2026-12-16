@@ -33,7 +33,17 @@ export function importReason(database: FoodsDbInfo | null, country: FoodCountry,
 /** The night window: 04:00–05:00 local time, when nobody logs food and a nightly backup is likely done. */
 export const inWindow = (now: Date) => now.getHours() === 4
 
-type ScheduleOptions = { mode: ImportMode; country: () => FoodCountry; now?: () => Date }
+type ScheduleOptions = { mode: ImportMode; country: () => FoodCountry | Promise<FoodCountry>; now?: () => Date }
+
+/**
+ * Runs check with the food country: at once when it is known at once, else once it is read (the stored setting). A
+ * failure to read it goes uncaught, as a throw in the timer did before.
+ */
+function withCountry(country: ScheduleOptions['country'], check: (country: FoodCountry) => void) {
+  const known = country()
+  if (known instanceof Promise) void known.then(check)
+  else check(known)
+}
 
 /**
  * The first-start check (once, after 30 s) and the hourly check, for FOOD_IMPORT=auto. Both timers are unref'd (they
@@ -42,8 +52,8 @@ type ScheduleOptions = { mode: ImportMode; country: () => FoodCountry; now?: () 
 export function startFoodImportSchedule(runner: FoodImportRunner, options: ScheduleOptions) {
   if (options.mode !== 'auto') return () => {}
   const now = options.now ?? (() => new Date())
-  const first = setTimeout(() => firstStart(runner, options.country(), now()), firstStartDelayMs)
-  const hourly = setInterval(() => scheduledCheck(runner, options.country(), now()), checkEveryMs)
+  const first = setTimeout(() => withCountry(options.country, (country) => firstStart(runner, country, now())), firstStartDelayMs)
+  const hourly = setInterval(() => withCountry(options.country, (country) => scheduledCheck(runner, country, now())), checkEveryMs)
   first.unref()
   hourly.unref()
   return () => {

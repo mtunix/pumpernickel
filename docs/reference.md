@@ -835,17 +835,48 @@ one, gets a stricter group of its own.
 - Tests: `server/rate-limit.test.ts` (headers, 429 and its language, pages, `/api/health`, the stricter groups with
   the real numbers, clients behind a proxy, `RATE_LIMIT`, `TRUST_PROXY`); `client/offline/queue.test.ts` (a 429 keeps
   changes queued and they go out after `Retry-After`; reads); `client/offline/http.test.ts`; `client/sw.test.ts`.
-  `createApp(db, foods, { rateLimit: { rules, scale } })` takes other numbers for a test.
+  `createApp(orm, foods, { rateLimit: { rules, scale } })` takes other numbers for a test.
+
+## Database
+
+Everything you enter is in one database, `training.db`: a SQLite file by default, or PostgreSQL with `DATABASE_URL`
+(README.md, "Database"). `foods.db` is separate, always SQLite, and not described here (Food data).
+
+- **ORM**: the server reads and writes `training.db` only through MikroORM 7. Each table is an entity, defined next to
+  the code that uses it (`Weight` in `weight.ts`, …); `server/orm.ts` lists them all. On SQLite the ORM opens the file
+  itself, on one connection, with foreign keys switched on (`server/orm-sqlite.ts`, on `node:sqlite`); on PostgreSQL
+  it uses `pg`.
+- **Migrations**: the tables are made and changed only by migrations, one set per database
+  (`server/migrations/sqlite`, `server/migrations/postgres`, each starting with a baseline). They run on every start,
+  before the server listens. After changing an entity, `npm run migrations -- create <name>` writes the migration for
+  both databases; `npm run migrations -- check` (also in CI) fails when the entities and the migrations disagree.
+- **Adopting an old file**: a SQLite file from before the migrations (0.1.x) has tables but no migrations table. On its
+  first start it is adopted once (`server/legacy-schema.ts`): brought to the last shape the old code made, checked
+  against the baseline, rebuilt exactly as the baseline makes its tables, with all rows, and marked as at the
+  baseline, in one transaction. A file that doesn't match is refused with what is wrong and left unchanged; a file of
+  another app is refused too. Then the later migrations run as on any database.
+- **Same answers on both**: the API answers the same on SQLite and PostgreSQL. The rules for that (transactions, ids,
+  upserts, flags, dates, ordering, rounding, raw SQL) are at the top of `server/orm.ts`. Two known differences:
+  ids are not reused on PostgreSQL (a deleted or failed insert's id stays gone), and `/api/export.json` lists rows of
+  tables without an `id` in key order on PostgreSQL (a food's barcodes by food and position), in the order they
+  were written on SQLite (`server/export.ts`).
+- **Requests**: each request has an EntityManager of its own (`requestEm()`, `server/request-em.ts`); data
+  functions take it as a parameter. Ids and dates from a request are checked before they reach a query.
+- **Tests**: `server/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
+  `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
+  (SQLite in memory, a SQLite file, PGlite).
 
 ## Code
 
-- `server/` — Express API on SQLite (`node:sqlite`, no native modules). `db.ts` opens the database (each module's
-  schema, added columns), `app.ts` puts the routes together (plus `/api/export.json` and `/api/health`, which answers
-  `{ ok: true, version }` for the Docker healthcheck and More → About), `version.ts` the version this server runs
+- `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
+  SQLite or PostgreSQL, migrations, then the start-up fix-ups), `orm.ts` the ORM (entities, options, migrations,
+  conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
+  `orm-sqlite.ts` its SQLite driver, `legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
+  together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
+  `export.ts` `/api/export.json`, `version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
-  `dates.ts` the week math, `client.ts` the built app (after the API, behind its general rate limit),
-  `transaction.ts` the one transaction helper (`inTransaction`; nests as a savepoint, so a module's write function
-  can run on its own or inside a bigger write such as a recipe or the ONT import). The ONT import, recipes and combos
+  `dates.ts` the week math, `client.ts` the built app (after the API, behind its general rate limit). Writes that
+  belong together run in one `em.transactional` (nested ones are savepoints). The ONT import, recipes and combos
   write the diary, your foods, weigh-ins and activities through those modules' write functions, not with SQL of their
   own (recipes keep their columns and nutrients on `foods`). Node runs the `.ts` files directly.
   - `training/`: `plan.ts` (muscle groups, exercises, the weekly plan: `/api/groups`, `/api/exercises`, `/api/plan`),
@@ -1007,6 +1038,7 @@ npm install
 npm test               # all tests
 npm run typecheck
 npm run licenses:check # the licences of the npm packages the app ships
+npm run migrations -- check  # the migrations match the entities (SQLite and PostgreSQL)
 npm run dev:server     # API on :3000 (DB in data/training.db)
 npm run dev:client     # UI on :5173, proxies /api to :3000
 ```

@@ -9,10 +9,10 @@
 import { MikroORM } from '@mikro-orm/core'
 import type { Migrator } from '@mikro-orm/migrations'
 import { PgliteDriver } from '@mikro-orm/pglite'
-import { baseOptions, ormOptions, type Orm } from '../server/orm.ts'
+import { baseOptions, sqliteOptions, type Orm } from '../server/orm.ts'
 
 const databases = {
-  sqlite: async () => MikroORM.init(await ormOptions({ kind: 'sqlite', path: ':memory:' })),
+  sqlite: async () => MikroORM.init(sqliteOptions(':memory:')),
   postgres: async () => MikroORM.init({ ...baseOptions('postgres'), driver: PgliteDriver, dbName: 'memory://' }),
 }
 

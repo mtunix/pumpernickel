@@ -92,7 +92,7 @@ export function trustProxySetting(value: string | undefined): TrustProxy {
  */
 export function rateLimitOptions(
   settings: RateLimitSettings,
-  message: (req: Request, minutes: number) => string,
+  message: (req: Request, minutes: number) => string | Promise<string>,
 ): Record<RateLimitName, Partial<Options>> {
   const scale = settings.scale ?? 1
   const options = (name: RateLimitName): Partial<Options> => {
@@ -108,11 +108,11 @@ export function rateLimitOptions(
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       identifier: name,
-      handler: (req: Request, res: Response) => {
+      handler: async (req: Request, res: Response) => {
         const resetTime = (req as Request & { rateLimit?: { resetTime?: Date } }).rateLimit?.resetTime
         const waitMs = resetTime ? resetTime.getTime() - Date.now() : rule.windowMs
         const minutes = Math.max(1, Math.ceil(waitMs / minute))
-        const text = message(req, minutes)
+        const text = await message(req, minutes)
         res.status(429)
         if (req.originalUrl.startsWith('/api/')) res.json({ error: text })
         else res.type('text/plain').send(text)

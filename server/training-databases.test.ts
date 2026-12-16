@@ -1,0 +1,209 @@
+// The training routes (training/*.ts) on every database (test-databases.ts): the same answers byte for byte as on
+// SQLite in memory, ids after inserts, the order of entries without a position, and which of equal sets is a record.
+import request from 'supertest'
+import { createApp } from './app.ts'
+import { testDatabases, type TestDatabase } from './test-databases.ts'
+import { PlanEntry } from './training/plan.ts'
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // a Monday
+})
+afterEach(() => vi.useRealTimers())
+
+async function newApp(database: TestDatabase) {
+  const { orm } = await database.open()
+  return { app: createApp(orm), orm }
+}
+
+/**
+ * Every training route once or more, with nothing refused by the database before a row is added (a refused insert
+ * takes an id from Postgres's sequence) and no row deleted before more are added (SQLite gives the highest id again):
+ * so the ids are the same on every database, and so is every answer.
+ */
+async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnType<typeof newApp>>) {
+  const { app } = opened ?? (await newApp(database))
+  const texts: string[] = []
+  async function call(method: 'get' | 'put' | 'post' | 'delete', path: string, body?: object) {
+    const answer = body === undefined ? await request(app)[method](path) : await request(app)[method](path).send(body)
+    texts.push(`${method} ${path} ${answer.status} ${answer.headers['content-type'] ?? ''} ${answer.text}`)
+    return answer
+  }
+  for (const name of ['Chest', 'Back', 'Legs', 'Core']) await call('post', '/api/groups', { name })
+  await call('put', '/api/groups/2', { name: 'Back & lats' })
+  await call('put', '/api/groups/abc', { name: 'x' })
+  // Names in the databases' byte order: B < Z < a < Ä < ﬁ (U+FB01) < 😀 (U+1F600); JavaScript's < puts 😀 before ﬁ.
+  const names = ['Pull-ups', 'Push-ups', 'Squat', 'Dips', 'Bouldering', 'Hangs', 'Zercher', 'abs', 'Ätna', 'xﬁ', 'x😀']
+  for (const [i, name] of names.entries()) await call('post', '/api/exercises', { name, groupIds: [[2], [1], [3], [2, 1], [2, 4]][i] ?? [] })
+  const pullUps = { name: 'Pull-ups', groupIds: [2], measure: 'reps', track: 'weighted', archived: false }
+  await call('put', '/api/exercises/1', { ...pullUps, easier: ' Negatives ', bodyweight: true })
+  await call('put', '/api/exercises/1', { ...pullUps, easier: '' })
+  await call('put', '/api/exercises/5', { name: 'Bouldering', groupIds: [2, 4], measure: 'reps', archived: false, ownEffort: true })
+  const hangs = { name: 'Hangs', groupIds: [], measure: 'seconds', track: 'amount', archived: false }
+  await call('put', '/api/exercises/6', { ...hangs, timer: { work: 7, reps: 6, restRep: 3, restSet: 180 }, countsReps: true, setting: { name: ' Edge ', unit: 'mm', harder: 'less', step: 2.5 } })
+  await call('put', '/api/exercises/4', { name: 'Dips', groupIds: [2, 1], measure: 'reps', archived: false, setting: { name: 'Band', unit: '', harder: 'less' } })
+  await call('put', '/api/exercises/99', pullUps)
+  await call('post', '/api/exercises/6/copy', { name: ' Hangs open hand ' })
+  await call('post', '/api/exercises/99/copy', { name: 'New' })
+  await call('get', '/api/exercises')
+  await call('put', '/api/training-activities/6', { activityCode: '02022', minutesPerSet: 3.5 })
+
+  await call('put', '/api/plans/1', { startsOn: '2026-11-02', note: ' first ' })
+  for (const [weekday, exerciseId] of [[1, 1], [1, 2], [1, 3], [3, 4], [3, 1], [5, 5], [5, 6]])
+    await call('post', '/api/plan', { weekday, exerciseId, sets: '3–4', reps: '5', notes: '', optional: exerciseId === 3 })
+  await call('post', '/api/plans', { startsOn: '2026-12-07', note: ' Narrow ' })
+  await call('post', '/api/plans', { startsOn: '2026-12-14' })
+  await call('post', '/api/plans', { startsOn: '2026-12-01' })
+  await call('put', '/api/plans/2', { startsOn: '2026-12-08' })
+  await call('put', '/api/plans/2', { startsOn: '2026-12-07' })
+  await call('get', '/api/plans')
+  const plan2 = (await call('get', '/api/plan?plan=2')).body as { id: number; weekday: number; exerciseId: number }[]
+  const monday = plan2.filter((e) => e.weekday === 1).map((e) => e.id)
+  await call('put', '/api/plans/2/days/1/order', { entryIds: [...monday].reverse() })
+  await call('put', '/api/plans/2/days/1/order', { entryIds: [] })
+  const moved = plan2.find((e) => e.exerciseId === 2)!
+  await call('put', `/api/plan/${moved.id}`, { ...moved, weekday: 3, sets: '5' })
+  await call('get', '/api/plan')
+  await call('get', '/api/plan?plan=1')
+
+  for (const [date, kg] of [['2026-11-01', 80.4], ['2026-11-20', 79.6], ['2026-11-30', 79.25], ['2026-12-06', 78.95]] as const)
+    await call('put', `/api/weights/${date}`, { kg })
+  const log = async (date: string, id: number, sets: (number | null)[][]) => {
+    await call('put', `/api/days/${date}/exercises/${id}`, { setsDone: sets.length })
+    for (const [i, [reps, weightKg, easierReps, timedReps]] of sets.entries())
+      await call('put', `/api/days/${date}/exercises/${id}/sets/${i + 1}`, { reps, weightKg, easierReps, timedReps })
+  }
+  await log('2026-11-02', 1, [[5, 10, null, null], [5, 10, 3, null], [4, null, null, null]])
+  await log('2026-11-02', 2, [[20, null, null, null], [20, null, null, null]])
+  await log('2026-11-09', 1, [[5, 12.5, null, null], [5, 12.5, null, null]])
+  await log('2026-11-30', 1, [[6, 12.5, null, null], [5, 12.5, null, null]])
+  await log('2026-11-30', 6, [[10, null, null, 4], [10, null, null, 6]])
+  await log('2026-12-07', 1, [[5, 12.5, null, null]])
+  await log('2026-12-07', 4, [[10, null, 2, null]])
+  await log('2026-12-07', 6, [[12, 2.5, null, 5]])
+  await call('put', '/api/days/2026-12-08/exercises/2', { setsDone: 3 })
+  await call('put', '/api/days/2026-12-08/exercises/2/sets/2', { reps: 9 })
+  await call('put', '/api/days/2026-12-08/exercises/2', { setsDone: 1 })
+  await call('put', '/api/days/2026-12-07/exercises/3/skip')
+  await call('put', '/api/days/2026-12-07/exercises/3/skip')
+  await call('put', '/api/days/2026-12-07/efforts/0', { rpe: 7 })
+  await call('put', '/api/days/2026-12-07/efforts/5', { rpe: 9 })
+  await call('put', '/api/days/2026-11-30/efforts/0', { rpe: 8 })
+  await call('put', '/api/days/2026-12-07/note', { note: 'Felt strong' })
+  for (const id of [7, 8, 9, 10, 11, 12]) await call('put', `/api/days/2026-12-09/exercises/${id}`, { setsDone: 1 })
+  for (const date of ['2026-12-07', '2026-12-08', '2026-12-09', '2026-11-30', '2026-11-02', '2026-10-26'])
+    await call('get', `/api/days/${date}`)
+
+  await call('put', '/api/days/2026-11-02/exercises/4/setting', { value: 50 })
+  await call('put', '/api/days/2026-12-07/exercises/4/setting', { value: 30 })
+  await call('put', '/api/days/2026-11-30/exercises/6/setting', { value: 20.5, before: 25 })
+  await call('put', '/api/days/2026-12-07/exercises/6/setting', { value: 18.25 })
+  await call('put', '/api/days/2026-12-08/exercises/6/setting', { value: 22 })
+  await call('put', '/api/days/2026-12-08/exercises/6/setting', { value: null })
+  const max = (await call('post', '/api/milestones', { date: '2026-05-28', exerciseId: 1, reps: 1, weightKg: 36.5, note: 'Max pull' })).body
+  await call('post', '/api/milestones', { date: '2026-11-09', exerciseId: 1, reps: 5, weightKg: 12.5 })
+  const same = (await call('post', '/api/milestones', { date: '2026-11-09', exerciseId: 1, reps: 5, weightKg: 12.5, note: 'same' })).body
+  await call('post', '/api/milestones', { date: '2026-11-01', note: ' First 7A ' })
+  await call('put', `/api/milestones/${max.id}`, { ...max, weightKg: 36.25 })
+  await call('get', '/api/milestones')
+  // (After the last insert: a level-up deleted here would give its id again on SQLite, not on Postgres.)
+  await call('put', '/api/exercises/6', { ...hangs, setting: { name: 'Edge', unit: 'mm', harder: 'more' } })
+  await call('get', '/api/milestones')
+  await call('get', '/api/records')
+  for (const date of ['2026-11-09', '2026-11-10', '2026-12-07']) await call('get', `/api/days/${date}`)
+  for (const path of ['/api/weeks/2026-12-07', '/api/weeks/2026-12-07?from=2026-12-09', '/api/weeks/2026-11-30?from=2026-12-07'])
+    await call('get', path)
+  for (const path of ['/api/history/2026-12-07', '/api/history/2026-12-07?weeks=3']) await call('get', path)
+  for (const id of [1, 2, 4, 6, 99]) await call('get', `/api/exercises/${id}/sessions`)
+  await call('get', '/api/export.csv')
+  for (const date of ['2026-12-07', '2026-11-30']) await call('get', `/api/days/${date}/activities`)
+  await call('get', '/api/training-activities')
+
+  await call('put', '/api/exercises/1', { ...pullUps, archived: true })
+  await call('get', '/api/plan?plan=2')
+  await call('get', '/api/plan?plan=3')
+  await call('delete', '/api/days/2026-12-07/exercises/2/skip')
+  await call('delete', '/api/days/2026-12-07/efforts/0')
+  await call('delete', '/api/days/2026-12-07/exercises/4')
+  await call('delete', `/api/plan/${moved.id}`)
+  await call('delete', `/api/milestones/${same.id}`)
+  await call('delete', '/api/plans/3')
+  await call('delete', '/api/exercises/5')
+  await call('delete', '/api/groups/2')
+  for (const path of ['/api/days/2026-12-07', '/api/exercises', '/api/plans', '/api/records', '/api/milestones', '/api/weeks/2026-12-07'])
+    await call('get', path)
+  return texts
+}
+
+describe.each(testDatabases.slice(1))('on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+
+  test('the training routes answer byte for byte as on SQLite in memory', async () => {
+    const reference = await trainingAnswers(testDatabases[0])
+    expect(await trainingAnswers(database)).toEqual(reference)
+  }, 30_000)
+})
+
+describe.each(testDatabases)('on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+
+  test('a new row answers with its id', async () => {
+    const { app } = await newApp(database)
+    expect((await request(app).post('/api/groups').send({ name: 'Chest' }).expect(201)).body).toEqual({ id: 1, name: 'Chest' })
+    expect((await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [1] }).expect(201)).body.id).toBe(1)
+    expect((await request(app).post('/api/exercises/1/copy').send({ name: 'Ring dips' }).expect(201)).body.id).toBe(2)
+    const entry = { weekday: 1, exerciseId: 1, sets: '3', reps: '5', notes: '', optional: false }
+    expect((await request(app).post('/api/plan').send(entry).expect(201)).body.id).toBe(1)
+    expect((await request(app).post('/api/plans').send({ startsOn: '2026-12-14' }).expect(201)).body).toEqual({ id: 2, startsOn: '2026-12-14', endsOn: null, note: '' })
+    expect((await request(app).get('/api/plan?plan=2').expect(200)).body).toEqual([{ id: 2, ...entry }])
+    expect((await request(app).post('/api/milestones').send({ date: '2026-12-01', note: 'x' }).expect(201)).body.id).toBe(1)
+  })
+
+  test('entries from before positions (NULL) come first, by id; a new one goes after the highest position', async () => {
+    const { app, orm } = await newApp(database)
+    for (const name of ['A', 'B', 'C']) await request(app).post('/api/exercises').send({ name, groupIds: [] }).expect(201)
+    const em = orm.em.fork()
+    const entry = { planId: 1, weekday: 1, sets: '3', reps: '5', notes: '', optional: 0 }
+    await em.insert(PlanEntry, { ...entry, exerciseId: 3, position: 1 })
+    await em.insert(PlanEntry, { ...entry, exerciseId: 2, position: null })
+    await em.insert(PlanEntry, { ...entry, exerciseId: 1, position: null })
+    const order = async () => (await request(app).get('/api/plan').expect(200)).body.map((e: { exerciseId: number }) => e.exerciseId)
+    const day = async () => (await request(app).get('/api/days/2026-12-07').expect(200)).body.entries.map((e: { name: string }) => e.name)
+    expect(await order()).toEqual([2, 1, 3])
+    expect(await day()).toEqual(['B', 'A', 'C'])
+    await request(app).post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '1', reps: '1', notes: '', optional: true }).expect(201)
+    expect((await em.fork().findOneOrFail(PlanEntry, { id: 4 })).position).toBe(2)
+    expect(await order()).toEqual([2, 1, 3, 1])
+  })
+
+  test('of equal sets on a day the first counts: milestones (newest first), then sets by number', async () => {
+    const { app } = await newApp(database)
+    for (const name of ['A', 'B', 'C', 'D', 'E']) await request(app).post('/api/exercises').send({ name, groupIds: [] }).expect(201)
+    const note = async (id: number, set: number, reps: number | null, weightKg: number | null) =>
+      request(app).put(`/api/days/2026-01-01/exercises/${id}/sets/${set}`).send({ reps, weightKg }).expect(204)
+    for (const id of [1, 2, 3, 4, 5]) {
+      await request(app).put(`/api/days/2026-01-01/exercises/${id}`).send({ setsDone: 4 }).expect(204)
+      await request(app).put(`/api/days/2026-01-02/exercises/${id}`).send({ setsDone: 1 }).expect(204) // on the day to look at
+    }
+    await note(1, 1, 0, 10) // 0 reps and none noted are equal: set 1 counts
+    await note(1, 2, null, 10)
+    await note(2, 2, null, 10) // also when set 2 was noted first
+    await note(2, 1, 0, 10)
+    await note(3, 1, null, 10)
+    await note(3, 2, 0, 10)
+    await note(4, 3, 5, 0)
+    await note(4, 1, 5, null)
+    await note(5, 1, 5, 10)
+    const milestone = { date: '2026-01-01', exerciseId: 5, reps: 5, weightKg: 10 }
+    await request(app).post('/api/milestones').send(milestone).expect(201) // id 1
+    await request(app).post('/api/milestones').send(milestone).expect(201) // id 2: counts
+    const best = async (id: number) => (await request(app).get(`/api/days/2026-01-02`).expect(200)).body.entries.find((e: { exerciseId: number }) => e.exerciseId === id).best
+    expect(await best(1)).toMatchObject({ reps: 0, weightKg: 10 })
+    expect(await best(2)).toMatchObject({ reps: 0, weightKg: 10 })
+    expect(await best(3)).toMatchObject({ reps: null, weightKg: 10 })
+    expect(await best(4)).toMatchObject({ reps: 5, weightKg: null })
+    const records = (await request(app).get('/api/records').expect(200)).body
+    expect(records.find((r: { exerciseId: number }) => r.exerciseId === 5).steps).toEqual([
+      { date: '2026-01-01', reps: 5, weightKg: 10, easierReps: null, timedReps: null, milestoneId: 2, setting: null, bodyKg: null },
+    ])
+  })
+})

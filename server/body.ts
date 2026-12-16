@@ -1,44 +1,68 @@
 // Profile & goal settings, and the weigh-in routes: GET/PUT /api/profile, /api/weights, /api/weight/:date (the
 // weigh-ins themselves are weight.ts's).
 import type { Express } from 'express'
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { addDays, isDate } from './dates.ts'
 import { unitsOf } from './settings.ts'
 import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from './units.ts'
 import { requestEm } from './request-em.ts'
 import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'
 import { t } from './i18n/index.ts'
+import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
+import { assertBindable, DayType, RealType } from './orm-types.ts'
 
-export const bodySchema = `
-  -- Profile and goal settings. A row applies from valid_from until the next one, so a past day is
-  -- always judged by the settings it had. Amounts: rate_pct is % body weight per week, fixed_kcal kcal
-  -- per day; goal says whether they are lost or gained.
-  CREATE TABLE IF NOT EXISTS profile (
-    valid_from TEXT PRIMARY KEY, -- YYYY-MM-DD
-    sex TEXT NOT NULL CHECK (sex IN ('male', 'female')),
-    birth_date TEXT NOT NULL,
-    height_cm REAL NOT NULL CHECK (height_cm BETWEEN 100 AND 250),
-    pal REAL NOT NULL CHECK (pal BETWEEN 1 AND 2.5), -- activity level of a day without training
-    goal TEXT NOT NULL CHECK (goal IN ('cut', 'maintain', 'gain')),
-    goal_mode TEXT NOT NULL CHECK (goal_mode IN ('rate', 'kcal')),
-    rate_pct REAL NOT NULL CHECK (rate_pct BETWEEN 0 AND 2),
-    fixed_kcal REAL NOT NULL CHECK (fixed_kcal BETWEEN 0 AND 1500),
-    macro_mode TEXT NOT NULL CHECK (macro_mode IN ('perKg', 'ratio')),
-    protein_per_kg REAL NOT NULL CHECK (protein_per_kg >= 0),
-    fat_per_kg REAL NOT NULL CHECK (fat_per_kg >= 0),
-    protein_pct REAL NOT NULL,
-    carbs_pct REAL NOT NULL,
-    fat_pct REAL NOT NULL,
-    activity_share REAL NOT NULL CHECK (activity_share BETWEEN 0 AND 1),
-    fibre_min_g REAL NOT NULL,
-    salt_max_g REAL NOT NULL,
-    sugar_max_pct REAL NOT NULL,
-    saturated_fat_max_pct REAL NOT NULL,
-    tdee_mode TEXT NOT NULL CHECK (tdee_mode IN ('formula', 'adaptive')),
-    adaptive_base_kcal REAL, -- accepted adaptive TDEE estimate, used while tdee_mode = 'adaptive'
-    CHECK (abs(protein_pct + carbs_pct + fat_pct - 100) < 0.01)
-  ); -- plus goal_weight_kg and adaptive_activity_kcal (see addedColumns in db.ts)
-`
+/**
+ * Profile and goal settings. A row applies from validFrom until the next one, so a past day is always judged by the
+ * settings it had. Amounts: ratePct is % body weight per week, fixedKcal kcal per day; goal says whether they are lost
+ * or gained.
+ */
+export const Profile = defineEntity({
+  name: 'Profile',
+  tableName: 'profile',
+  properties: {
+    validFrom: p.type(DayType).primary(), // YYYY-MM-DD
+    sex: p.text(), // 'male' or 'female'
+    birthDate: p.type(DayType),
+    heightCm: p.type(RealType),
+    pal: p.type(RealType), // activity level of a day without training
+    goal: p.text(), // 'cut', 'maintain' or 'gain'
+    goalMode: p.text(), // 'rate' or 'kcal'
+    ratePct: p.type(RealType),
+    fixedKcal: p.type(RealType),
+    macroMode: p.text(), // 'perKg' or 'ratio'
+    proteinPerKg: p.type(RealType),
+    fatPerKg: p.type(RealType),
+    proteinPct: p.type(RealType),
+    carbsPct: p.type(RealType),
+    fatPct: p.type(RealType),
+    activityShare: p.type(RealType),
+    fibreMinG: p.type(RealType),
+    saltMaxG: p.type(RealType),
+    sugarMaxPct: p.type(RealType),
+    saturatedFatMaxPct: p.type(RealType),
+    tdeeMode: p.text(), // 'formula' or 'adaptive'
+    adaptiveBaseKcal: p.type(RealType).nullable(), // accepted adaptive TDEE estimate, used while tdee_mode = 'adaptive'
+    goalWeightKg: p.type(RealType).nullable(), // optional, for the forecast only
+    // Daily mean activity kcal in the window of the accepted adaptive estimate (see adaptiveBase); NULL = 0.
+    adaptiveActivityKcal: p.type(RealType).nullable(),
+  },
+  checks: [
+    { name: 'profile_sex_check', expression: "sex IN ('male', 'female')" },
+    { name: 'profile_height_cm_check', expression: 'height_cm BETWEEN 100 AND 250' },
+    { name: 'profile_pal_check', expression: 'pal BETWEEN 1 AND 2.5' },
+    { name: 'profile_goal_check', expression: "goal IN ('cut', 'maintain', 'gain')" },
+    { name: 'profile_goal_mode_check', expression: "goal_mode IN ('rate', 'kcal')" },
+    { name: 'profile_rate_pct_check', expression: 'rate_pct BETWEEN 0 AND 2' },
+    { name: 'profile_fixed_kcal_check', expression: 'fixed_kcal BETWEEN 0 AND 1500' },
+    { name: 'profile_macro_mode_check', expression: "macro_mode IN ('perKg', 'ratio')" },
+    { name: 'profile_protein_per_kg_check', expression: 'protein_per_kg >= 0' },
+    { name: 'profile_fat_per_kg_check', expression: 'fat_per_kg >= 0' },
+    { name: 'profile_activity_share_check', expression: 'activity_share BETWEEN 0 AND 1' },
+    { name: 'profile_tdee_mode_check', expression: "tdee_mode IN ('formula', 'adaptive')" },
+    { name: 'profile_goal_weight_kg_check', expression: 'goal_weight_kg BETWEEN 20 AND 400' },
+    { name: 'profile_adaptive_activity_kcal_check', expression: 'adaptive_activity_kcal >= 0' },
+    { name: 'profile_pct_check', expression: 'abs(protein_pct + carbs_pct + fat_pct - 100) < 0.01' },
+  ],
+})
 
 export const profileDefaults = {
   pal: 1.4,
@@ -102,26 +126,26 @@ const ranges = [
 /** What a weigh-in (and a goal weight) may be, as the weights table checks it. */
 const weightRange = { min: 20, max: 400 }
 
-const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 const fields = Object.keys({ validFrom: 0, sex: 0, birthDate: 0, heightCm: 0, ...profileDefaults })
 const numberFields = fields.filter((field) => typeof profileDefaults[field as keyof typeof profileDefaults] === 'number')
-const profileColumns = fields.map((field) => `${snake(field)} AS ${field}`).join(', ')
 
-/** The settings in force on date: the latest version from then or before, else the first one. */
-export function profileOn(db: DatabaseSync, date: string) {
-  const row =
-    db.prepare(`SELECT ${profileColumns} FROM profile WHERE valid_from <= ? ORDER BY valid_from DESC LIMIT 1`).get(date) ??
-    db.prepare(`SELECT ${profileColumns} FROM profile ORDER BY valid_from LIMIT 1`).get()
-  return row as Profile | undefined
+/** All versions, oldest first: each with its settings in the order of fields (as the API has always sent them). */
+export async function profileVersions(em: EntityManager): Promise<Profile[]> {
+  const rows = await em.find(Profile, {}, { orderBy: { validFrom: 'asc' } })
+  return rows.map((row) => Object.fromEntries(fields.map((field) => [field, row[field as keyof typeof row] ?? null])) as Profile)
 }
 
-/** All versions, oldest first. */
-export function profileVersions(db: DatabaseSync) {
-  return db.prepare(`SELECT ${profileColumns} FROM profile ORDER BY valid_from`).all() as Profile[]
+/**
+ * The settings in force on date: the latest version from then or before, else the first one. Compared in TypeScript
+ * (there are a handful of versions): ?date= of GET /api/profile may be any text, which SQLite compared as text and
+ * Postgres would refuse.
+ */
+export async function profileOn(em: EntityManager, date: string): Promise<Profile | undefined> {
+  return versionOn(await profileVersions(em), date)
 }
 
-/** The version in force on date among versions (oldest first), as profileOn. */
-export function versionOn(versions: Profile[], date: string) {
+/** The version in force on date among versions (oldest first), as profileOn; undefined without versions. */
+export function versionOn(versions: Profile[], date: string): Profile | undefined {
   return versions.findLast((version) => version.validFrom <= date) ?? versions[0]
 }
 
@@ -129,14 +153,14 @@ export function versionOn(versions: Profile[], date: string) {
  * Stores settings as the version starting on validFrom (replacing one that starts that day); omitted settings
  * take the defaults. Returns the version, or { error } for invalid input.
  */
-export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>): Profile | { error: string } {
+export async function saveProfile(em: EntityManager, settings: Record<string, unknown>): Promise<Profile | { error: string }> {
   const profile: Record<string, unknown> = { ...profileDefaults, ...settings }
   const invalid = numberFields.find((field) => typeof profile[field] !== 'number' || !Number.isFinite(profile[field]))
   if (invalid) return { error: `${invalid} must be a number.` }
   if (!isDate(profile.validFrom) || !isDate(profile.birthDate))
     return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
   const outside = ranges.find(({ field, min, max }) => !((profile[field] as number) >= min && (profile[field] as number) <= max))
-  if (outside) return { error: outside.error(unitsOf(db)) }
+  if (outside) return { error: outside.error(await unitsOf(em)) }
   if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01)
     return { error: t().body.macrosSum }
   if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
@@ -146,30 +170,37 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
     return { error: 'adaptiveActivityKcal must be a number of 0 or more, or null.' }
   const goalKg = profile.goalWeightKg
   if (goalKg !== null && (typeof goalKg !== 'number' || !(goalKg >= weightRange.min && goalKg <= weightRange.max)))
-    return { error: t().body.goalWeight(weightLimits(weightRange.min, weightRange.max, unitsOf(db))) }
-  db.prepare(
-    `INSERT OR REPLACE INTO profile (${fields.map(snake).join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`,
-  ).run(...fields.map((field) => profile[field] as SQLInputValue))
-  return profileOn(db, profile.validFrom as string)!
+    return { error: t().body.goalWeight(weightLimits(weightRange.min, weightRange.max, await unitsOf(em))) }
+  // What node:sqlite could not bind (a missing setting, true, an object) failed with this error before the ORM: a 500,
+  // as before. Anything else goes to the table, whose CHECKs and NOT NULLs refuse what is wrong (a 400, app.ts).
+  assertBindable(...fields.map((field) => profile[field]))
+  // INSERT OR REPLACE as before: the version starting that day is deleted and the new one added (in SQLite it also
+  // goes to the end of the table, where /api/export.json lists it).
+  const data = Object.fromEntries(fields.map((field) => [field, profile[field]])) as Profile
+  await em.transactional(async (em) => {
+    await em.nativeDelete(Profile, { validFrom: data.validFrom })
+    await em.insert(Profile, data)
+  })
+  return (await profileOn(em, data.validFrom))!
 }
 
-export function registerBodyRoutes(app: Express, db: DatabaseSync) {
+export function registerBodyRoutes(app: Express) {
   app.get('/api/profile/defaults', (_req, res) => {
     res.json(profileDefaults)
   })
 
   // The profile in force on ?date (default: the latest one), or null before it was filled in.
-  app.get('/api/profile', (req, res) => {
-    res.json(profileOn(db, String(req.query.date ?? '9999-12-31')) ?? null)
+  app.get('/api/profile', async (req, res) => {
+    res.json((await profileOn(requestEm(), String(req.query.date ?? '9999-12-31'))) ?? null)
   })
 
-  app.get('/api/profile/versions', (_req, res) => {
-    res.json(profileVersions(db))
+  app.get('/api/profile/versions', async (_req, res) => {
+    res.json(await profileVersions(requestEm()))
   })
 
   // Saves all settings as the version starting on validFrom (replacing one that starts that day). Omitted settings take the defaults.
-  app.put('/api/profile', (req, res) => {
-    const saved = saveProfile(db, req.body)
+  app.put('/api/profile', async (req, res) => {
+    const saved = await saveProfile(requestEm(), req.body)
     if ('error' in saved) return res.status(400).json(saved)
     res.json(saved)
   })
@@ -180,7 +211,7 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
     const { from, to } = req.query
     if (!isDate(from) || !isDate(to) || from > to || from < addDays(to, -3700))
       return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD, at most 10 years).' })
-    const log = await loadWeightLog(requestEm(), db)
+    const log = await loadWeightLog(requestEm())
     const averages = log.averages(from, to)
     const withoutWater = log.water.tracked ? log.averagesWithoutWater(from, to) : []
     const holdsWater = withoutWater.some((row, i) => averages[i].kg - row.kg >= 0.05)
@@ -191,7 +222,7 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
     const { date } = req.params
     const { kg } = req.body
     if (!isDate(date) || typeof kg !== 'number' || !(kg >= weightRange.min && kg <= weightRange.max))
-      return res.status(400).json({ error: t().body.weight(weightLimits(weightRange.min, weightRange.max, unitsOf(db))) })
+      return res.status(400).json({ error: t().body.weight(weightLimits(weightRange.min, weightRange.max, await unitsOf(requestEm()))) })
     await putWeighIn(requestEm(), date, kg)
     res.json({ date, kg })
   })
@@ -205,6 +236,6 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
   // The current (7-day) weight on :date, or null before the first weigh-in.
   app.get('/api/weight/:date', async (req, res) => {
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    res.json((await loadWeightLog(requestEm(), db)).current(req.params.date) ?? null)
+    res.json((await loadWeightLog(requestEm())).current(req.params.date) ?? null)
   })
 }

@@ -1,8 +1,7 @@
 import request from 'supertest'
 import pkg from '../package.json' with { type: 'json' }
-import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
 import { appVersion } from './version.ts'
+import { testApp } from './test-databases.ts'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -21,7 +20,7 @@ test("without APP_VERSION, or with it empty (an image built without the build ar
 
 test('the health check answers the version', async () => {
   vi.stubEnv('APP_VERSION', '1.2.3-edge+abc1234')
-  await request(createApp(openDatabase(':memory:'))).get('/api/health').expect(200, { ok: true, version: '1.2.3-edge+abc1234' })
+  await request((await testApp()).app).get('/api/health').expect(200, { ok: true, version: '1.2.3-edge+abc1234' })
   vi.stubEnv('APP_VERSION', '')
-  await request(createApp(openDatabase(':memory:'))).get('/api/health').expect(200, { ok: true, version: `${pkg.version}-dev` })
+  await request((await testApp()).app).get('/api/health').expect(200, { ok: true, version: `${pkg.version}-dev` })
 })

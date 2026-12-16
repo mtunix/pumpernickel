@@ -6,39 +6,61 @@
 // A dose can be taken in steps (2 capsules, one at a time: step 1): a day is complete once the amount reaches the
 // dose, partial below it. A supplement can have a reminder time (sent by reminders.ts when the dose isn't complete).
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
+import { requestEm } from './request-em.ts'
 import { unitsOf } from './settings.ts'
 import { weightLimits, type UnitSystem } from './units.ts'
 import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from './dates.ts'
-import { inTransaction } from './transaction.ts'
 import { t } from './i18n/index.ts'
+import { defineEntity, p, UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
+import type { SqlEntityManager } from '@mikro-orm/sql'
+import { DayType, FlagType, RealType, rowId } from './orm-types.ts'
 
-export const supplementSchema = `
-  CREATE TABLE IF NOT EXISTS supplements (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE CHECK (trim(name) <> ''),
-    dose REAL NOT NULL CHECK (dose > 0), -- the usual amount, in unit; a tick on Today logs this
-    unit TEXT NOT NULL,
-    water_kg REAL CHECK (water_kg BETWEEN 0 AND 3), -- creatine: kg of water held with full stores; NULL = holds none
-    archived INTEGER NOT NULL DEFAULT 0, -- off Today; its intakes stay (and still count for the water)
-    position INTEGER NOT NULL DEFAULT 0
-  );
-  -- One row per supplement and date it was taken: the amount that day, in the supplement's unit.
-  CREATE TABLE IF NOT EXISTS supplement_intake (
-    supplement_id INTEGER NOT NULL REFERENCES supplements ON DELETE CASCADE,
-    date TEXT NOT NULL, -- YYYY-MM-DD
-    amount REAL NOT NULL CHECK (amount > 0),
-    PRIMARY KEY (supplement_id, date)
-  );
-  -- Supplement reminders sent, so each goes out at most once a day.
-  CREATE TABLE IF NOT EXISTS supplement_reminders_sent (
-    date TEXT NOT NULL, -- YYYY-MM-DD, local
-    supplement_id INTEGER NOT NULL REFERENCES supplements ON DELETE CASCADE,
-    sent_at TEXT NOT NULL,
-    PRIMARY KEY (date, supplement_id)
-  );
-`
+/** A supplement: its usual dose (a tick on Today logs it) and, for creatine, the water it holds. */
+export const Supplement = defineEntity({
+  name: 'Supplement',
+  tableName: 'supplements',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    name: p.text().unique(),
+    dose: p.type(RealType), // the usual amount, in unit; a tick on Today logs this
+    unit: p.text(),
+    waterKg: p.type(RealType).nullable(), // creatine: kg of water held with full stores; NULL = holds none
+    archived: p.type(FlagType).default(0), // off Today; its intakes stay (and still count for the water)
+    position: p.integer().default(0),
+    step: p.type(RealType).nullable(), // amount one tap on Today adds; NULL = the whole dose
+    remindAt: p.text().nullable(), // local "HH:MM": a reminder when the dose isn't complete by then; NULL = none
+  },
+  checks: [
+    { name: 'supplements_name_check', expression: "trim(name) <> ''" },
+    { name: 'supplements_dose_check', expression: 'dose > 0' },
+    { name: 'supplements_water_kg_check', expression: 'water_kg BETWEEN 0 AND 3' },
+    { name: 'supplements_step_check', expression: 'step > 0' },
+  ],
+})
+
+/** One row per supplement and date it was taken: the amount that day, in the supplement's unit. */
+export const SupplementIntake = defineEntity({
+  name: 'SupplementIntake',
+  tableName: 'supplement_intake',
+  properties: {
+    supplementId: () => p.manyToOne(Supplement).mapToPk().fieldName('supplement_id').primary().deleteRule('cascade').updateRule('no action'),
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    amount: p.type(RealType),
+  },
+  checks: [{ name: 'supplement_intake_amount_check', expression: 'amount > 0' }],
+})
+
+/** Supplement reminders sent, so each goes out at most once a day. */
+export const SupplementReminderSent = defineEntity({
+  name: 'SupplementReminderSent',
+  tableName: 'supplement_reminders_sent',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD, local
+    supplementId: () => p.manyToOne(Supplement).mapToPk().fieldName('supplement_id').primary().deleteRule('cascade').updateRule('no action'),
+    sentAt: p.text(),
+  },
+})
 // Plus step and remind_at (addedColumns in db.ts).
 
 export const supplementTables = ['supplements', 'supplement_intake', 'supplement_reminders_sent']
@@ -60,9 +82,36 @@ export type Supplement = {
   position: number
 }
 
-const columns = 'id, name, dose, unit, water_kg AS waterKg, step, remind_at AS remindAt, archived, position'
 const isTime = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
-const toSupplement = (row: Record<string, unknown>): Supplement => ({ ...(row as Supplement), archived: row.archived === 1 })
+
+type SupplementRow = {
+  id: number
+  name: string
+  dose: number
+  unit: string
+  waterKg?: number | null
+  step?: number | null
+  remindAt?: string | null
+  archived: number
+  position: number
+}
+
+/** A supplement as the API sends it: its columns in the table's order, archived true or false. */
+const toSupplement = (row: SupplementRow): Supplement => ({
+  id: row.id,
+  name: row.name,
+  dose: row.dose,
+  unit: row.unit,
+  waterKg: row.waterKg ?? null,
+  step: row.step ?? null,
+  remindAt: row.remindAt ?? null,
+  archived: row.archived === 1,
+  position: row.position,
+})
+
+/** The supplements (all, or those matching where) in their order on Today: position, then id. */
+const supplementsIn = (em: EntityManager, where: { archived?: number } = {}) =>
+  em.find(Supplement, where, { orderBy: { position: 'asc', id: 'asc' } })
 
 class InputError extends Error {}
 
@@ -94,65 +143,83 @@ function checkAmount(amount: unknown) {
   return amount
 }
 
-export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
-  const byId = (id: unknown) => {
-    const row = db.prepare(`SELECT ${columns} FROM supplements WHERE id = ?`).get(Number(id))
+export function registerSupplementRoutes(app: Express) {
+  /** The supplement with the id of a request's :id, read again (also after a change in this request), or undefined. */
+  async function byId(em: EntityManager, id: unknown) {
+    const key = rowId(id)
+    const row = key === undefined ? null : await em.findOne(Supplement, { id: key }, { refresh: true })
     return row ? toSupplement(row) : undefined
   }
 
   function fail(res: Parameters<Parameters<Express['get']>[1]>[1], error: unknown) {
     if (error instanceof InputError) return res.status(400).json({ error: error.message })
-    if ((error as { code?: string }).code === 'ERR_SQLITE_ERROR' && String((error as Error).message).startsWith('UNIQUE'))
-      return res.status(400).json({ error: t().supplements.nameTaken })
+    // SQLite's error (through the ORM it keeps node:sqlite's code and message), or the ORM's on Postgres
+    const sqliteUnique = (error as { code?: string }).code === 'ERR_SQLITE_ERROR' && String((error as Error).message).startsWith('UNIQUE')
+    if (sqliteUnique || error instanceof UniqueConstraintViolationException) return res.status(400).json({ error: t().supplements.nameTaken })
     throw error
   }
 
   // Active supplements (?archived=1: the archived ones), with how often each was taken in the 28 days up to ?date.
-  app.get('/api/supplements', (req, res) => {
+  app.get('/api/supplements', async (req, res) => {
     const date = isDate(req.query.date) ? req.query.date : localDate()
-    const rows = db
-      .prepare(
-        `SELECT ${columns},
-                (SELECT count(*) FROM supplement_intake i WHERE i.supplement_id = s.id AND i.date BETWEEN ? AND ?) AS days28,
-                (SELECT count(*) FROM supplement_intake i WHERE i.supplement_id = s.id AND i.date BETWEEN ? AND ? AND i.amount >= s.dose) AS full28,
-                (SELECT max(date) FROM supplement_intake i WHERE i.supplement_id = s.id AND i.date <= ?) AS lastTaken,
-                (SELECT count(*) FROM supplement_intake i WHERE i.supplement_id = s.id) AS logged
-           FROM supplements s WHERE archived = ? ORDER BY position, id`,
-      )
-      .all(addDays(date, -27), date, addDays(date, -27), date, date, req.query.archived === '1' ? 1 : 0)
-    res.json(rows.map((row) => ({ ...toSupplement(row), days28: row.days28, full28: row.full28, lastTaken: row.lastTaken, logged: row.logged })))
+    const from = addDays(date, -27)
+    const em = requestEm()
+    const supplements = await supplementsIn(em, { archived: req.query.archived === '1' ? 1 : 0 })
+    const intakes = await em.find(SupplementIntake, { supplementId: { $in: supplements.map((s) => s.id) } })
+    res.json(
+      supplements.map((s) => {
+        const taken = intakes.filter((i) => i.supplementId === s.id)
+        const in28 = taken.filter((i) => i.date >= from && i.date <= date)
+        const before = taken.filter((i) => i.date <= date).map((i) => i.date)
+        return {
+          ...toSupplement(s),
+          days28: in28.length,
+          full28: in28.filter((i) => i.amount >= s.dose).length,
+          lastTaken: before.length ? before.reduce((last, day) => (day > last ? day : last)) : null,
+          logged: taken.length,
+        }
+      }),
+    )
   })
 
-  app.post('/api/supplements', (req, res) => {
+  app.post('/api/supplements', async (req, res) => {
     try {
-      const s = checkSupplement(req.body ?? {}, unitsOf(db))
-      const position = Number(db.prepare('SELECT coalesce(max(position), 0) + 1 AS next FROM supplements').get()!.next)
-      const { lastInsertRowid } = db
-        .prepare('INSERT INTO supplements (name, dose, unit, water_kg, step, remind_at, archived, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(s.name, s.dose, s.unit, s.waterKg, s.step, s.remindAt, s.archived ? 1 : 0, position)
-      res.status(201).json(byId(lastInsertRowid))
+      const em = requestEm()
+      const s = checkSupplement(req.body ?? {}, await unitsOf(em))
+      // The next position and the new row together, as one statement after the other did before.
+      const id = await em.transactional(async (em) => {
+        const [last] = await em.find(Supplement, {}, { orderBy: { position: 'desc' }, limit: 1 })
+        const position = (last?.position ?? 0) + 1
+        return em.insert(Supplement, {
+          name: s.name,
+          dose: s.dose,
+          unit: s.unit,
+          waterKg: s.waterKg,
+          step: s.step,
+          remindAt: s.remindAt,
+          archived: s.archived ? 1 : 0,
+          position,
+        })
+      })
+      res.status(201).json(await byId(em, id))
     } catch (error) {
       fail(res, error)
     }
   })
 
   // Takes only the fields to change.
-  app.put('/api/supplements/:id', (req, res) => {
-    const old = byId(req.params.id)
+  app.put('/api/supplements/:id', async (req, res) => {
+    const em = requestEm()
+    const old = await byId(em, req.params.id)
     if (!old) return res.status(404).json({ error: t().supplements.notFound })
     try {
-      const s = checkSupplement(req.body ?? {}, unitsOf(db), old)
-      db.prepare('UPDATE supplements SET name = ?, dose = ?, unit = ?, water_kg = ?, step = ?, remind_at = ?, archived = ? WHERE id = ?').run(
-        s.name,
-        s.dose,
-        s.unit,
-        s.waterKg,
-        s.step,
-        s.remindAt,
-        s.archived ? 1 : 0,
-        old.id,
+      const s = checkSupplement(req.body ?? {}, await unitsOf(em), old)
+      await em.nativeUpdate(
+        Supplement,
+        { id: old.id },
+        { name: s.name, dose: s.dose, unit: s.unit, waterKg: s.waterKg, step: s.step, remindAt: s.remindAt, archived: s.archived ? 1 : 0 },
       )
-      res.json(byId(old.id))
+      res.json(await byId(em, old.id))
     } catch (error) {
       fail(res, error)
     }
@@ -160,80 +227,81 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
 
   // A supplement that was ever taken is archived instead (its days stay: they count for the creatine water);
   // archived ones are deleted for good, with their days.
-  app.delete('/api/supplements/:id', (req, res) => {
-    const old = byId(req.params.id)
+  app.delete('/api/supplements/:id', async (req, res) => {
+    const em = requestEm()
+    const old = await byId(em, req.params.id)
     if (!old) return res.status(404).json({ error: t().supplements.notFound })
-    const logged = db.prepare('SELECT 1 FROM supplement_intake WHERE supplement_id = ? LIMIT 1').get(old.id)
-    if (logged && !old.archived) {
-      db.prepare('UPDATE supplements SET archived = 1 WHERE id = ?').run(old.id)
-      return res.json({ archived: true })
-    }
-    db.prepare('DELETE FROM supplements WHERE id = ?').run(old.id)
+    // Whether it was taken and what follows from it together, as before.
+    const archived = await em.transactional(async (em) => {
+      const logged = await em.count(SupplementIntake, { supplementId: old.id })
+      if (logged && !old.archived) {
+        await em.nativeUpdate(Supplement, { id: old.id }, { archived: 1 })
+        return true
+      }
+      await em.nativeDelete(Supplement, { id: old.id })
+      return false
+    })
+    if (archived) return res.json({ archived: true })
     res.status(204).end()
   })
 
   // Today's card: the active supplements (and archived ones taken that day) with the amount taken on :date (null =
   // not taken), and the creatine state at the end of :date.
-  app.get('/api/supplements/day/:date', (req, res) => {
+  app.get('/api/supplements/day/:date', async (req, res) => {
     const { date } = req.params
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    const items = db
-      .prepare(
-        `SELECT ${columns}, i.amount FROM supplements s
-           LEFT JOIN supplement_intake i ON i.supplement_id = s.id AND i.date = ?
-          WHERE s.archived = 0 OR i.amount IS NOT NULL ORDER BY s.position, s.id`,
-      )
-      .all(date)
-      .map((row) => ({ ...toSupplement(row), amount: (row.amount as number | null) ?? null }))
-    res.json({ date, items, creatine: waterLog(db).states(date) })
+    const em = requestEm()
+    const supplements = await supplementsIn(em)
+    const amounts = new Map((await em.find(SupplementIntake, { date })).map((i) => [i.supplementId, i.amount]))
+    const items = supplements
+      .filter((s) => s.archived === 0 || amounts.has(s.id))
+      .map((s) => ({ ...toSupplement(s), amount: amounts.get(s.id) ?? null }))
+    res.json({ date, items, creatine: (await waterLog(em)).states(date) })
   })
 
   // Taken on :date: { amount } (default: the usual dose). Again replaces the amount.
-  app.put('/api/supplements/:id/intake/:date', (req, res) => {
+  app.put('/api/supplements/:id/intake/:date', async (req, res) => {
     const { date } = req.params
-    const supplement = byId(req.params.id)
+    const em = requestEm()
+    const supplement = await byId(em, req.params.id)
     if (!supplement) return res.status(404).json({ error: t().supplements.notFound })
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     try {
       const amount = req.body?.amount === undefined || req.body.amount === null ? supplement.dose : checkAmount(req.body.amount)
-      db.prepare(
-        'INSERT INTO supplement_intake (supplement_id, date, amount) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET amount = excluded.amount',
-      ).run(supplement.id, date, amount)
+      await em.upsert(SupplementIntake, { supplementId: supplement.id, date, amount })
       res.json({ supplementId: supplement.id, date, amount })
     } catch (error) {
       fail(res, error)
     }
   })
 
-  app.delete('/api/supplements/:id/intake/:date', (req, res) => {
-    db.prepare('DELETE FROM supplement_intake WHERE supplement_id = ? AND date = ?').run(Number(req.params.id), req.params.date)
+  app.delete('/api/supplements/:id/intake/:date', async (req, res) => {
+    // Only real ids and dates are stored, so nothing else can be there; Postgres would refuse it.
+    const id = rowId(req.params.id)
+    if (id !== undefined && isDate(req.params.date))
+      await requestEm().nativeDelete(SupplementIntake, { supplementId: id, date: req.params.date })
     res.status(204).end()
   })
 
   // "Log a period": { from, to, amount } takes it every day from..to (replacing those days' amounts);
   // amount null clears the days instead. For filling in what was taken before the app knew about it.
-  app.post('/api/supplements/:id/period', (req, res) => {
-    const supplement = byId(req.params.id)
+  app.post('/api/supplements/:id/period', async (req, res) => {
+    const em = requestEm()
+    const supplement = await byId(em, req.params.id)
     if (!supplement) return res.status(404).json({ error: t().supplements.notFound })
     const { from, to } = req.body ?? {}
     if (!isDate(from) || !isDate(to) || from > to) return res.status(400).json({ error: t().supplements.period })
     if (from < addDays(to, 1 - maxPeriodDays)) return res.status(400).json({ error: t().supplements.periodDays(maxPeriodDays) })
     try {
       const amount = req.body.amount === null ? null : req.body.amount === undefined ? supplement.dose : checkAmount(req.body.amount)
-      const write =
-        amount === null
-          ? db.prepare('DELETE FROM supplement_intake WHERE supplement_id = ? AND date = ?')
-          : db.prepare(
-              'INSERT INTO supplement_intake (supplement_id, date, amount) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET amount = excluded.amount',
-            )
-      let days = 0
-      inTransaction(db, () => {
-        for (let date = from; date <= to; date = addDays(date, 1), days++) {
-          if (amount === null) write.run(supplement.id, date)
-          else write.run(supplement.id, date, amount)
-        }
+      const dates: string[] = []
+      for (let date = from; date <= to; date = addDays(date, 1)) dates.push(date)
+      await em.transactional(async (em) => {
+        // Every date from..to: cleared at once, or each day's amount replaced.
+        if (amount === null) await em.nativeDelete(SupplementIntake, { supplementId: supplement.id, date: { $gte: from, $lte: to } })
+        else await em.upsertMany(SupplementIntake, dates.map((date) => ({ supplementId: supplement.id, date, amount })))
       })
-      res.json({ supplementId: supplement.id, from, to, amount, days })
+      res.json({ supplementId: supplement.id, from, to, amount, days: dates.length })
     } catch (error) {
       fail(res, error)
     }
@@ -241,19 +309,20 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
 
   // The days taken ?from..?to (default: the last 8 weeks up to today), and for a water-holding supplement the stores
   // and the water at the end of each date.
-  app.get('/api/supplements/:id/intake', (req, res) => {
-    const supplement = byId(req.params.id)
+  app.get('/api/supplements/:id/intake', async (req, res) => {
+    const em = requestEm()
+    const supplement = await byId(em, req.params.id)
     if (!supplement) return res.status(404).json({ error: t().supplements.notFound })
     const to = isDate(req.query.to) ? req.query.to : localDate()
     const from = isDate(req.query.from) ? req.query.from : addDays(to, -55)
     if (from > to || from < addDays(to, -370)) return res.status(400).json({ error: 'At most a year, from before to.' })
-    const days = db
-      .prepare('SELECT date, amount FROM supplement_intake WHERE supplement_id = ? AND date BETWEEN ? AND ? ORDER BY date')
-      .all(supplement.id, from, to)
+    const days = (
+      await em.find(SupplementIntake, { supplementId: supplement.id, date: { $gte: from, $lte: to } }, { orderBy: { date: 'asc' } })
+    ).map(({ date, amount }) => ({ date, amount }))
     const water =
       supplement.waterKg === null
         ? null
-        : waterLog(db)
+        : (await waterLog(em))
             .saturations(supplement.id, from, to)
             .map(({ date, saturation }) => ({
               date,
@@ -264,35 +333,44 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
   })
 }
 
+export type Adherence = { id: number; name: string; dose: number; unit: string; full: number; partial: number }
+
 /** Per supplement taken in from..to (active ones, and archived ones taken then): days complete and days partial. */
-export function supplementAdherence(db: DatabaseSync, from: string, to: string) {
-  return db
-    .prepare(
-      `SELECT s.id, s.name, s.dose, s.unit,
-              count(i.date) FILTER (WHERE i.amount >= s.dose) AS full,
-              count(i.date) FILTER (WHERE i.amount < s.dose) AS partial
-         FROM supplements s LEFT JOIN supplement_intake i ON i.supplement_id = s.id AND i.date BETWEEN ? AND ?
-        GROUP BY s.id HAVING s.archived = 0 OR count(i.date) > 0 ORDER BY s.position, s.id`,
-    )
-    .all(from, to) as { id: number; name: string; dose: number; unit: string; full: number; partial: number }[]
+export async function supplementAdherence(em: EntityManager, from: string, to: string): Promise<Adherence[]> {
+  const supplements = await supplementsIn(em)
+  const intakes = await em.find(SupplementIntake, { date: { $gte: from, $lte: to } })
+  return supplements.flatMap((s) => {
+    const taken = intakes.filter((i) => i.supplementId === s.id)
+    if (s.archived !== 0 && !taken.length) return []
+    const full = taken.filter((i) => i.amount >= s.dose).length
+    return [{ id: s.id, name: s.name, dose: s.dose, unit: s.unit, full, partial: taken.length - full }]
+  })
 }
 
 export type DueSupplement = { id: number; name: string; dose: number; unit: string; amount: number }
 
 /** Active supplements whose reminder time has come on date (time "HH:MM") without a complete dose, not reminded yet. */
-export function dueSupplementReminders(db: DatabaseSync, date: string, time: string): DueSupplement[] {
-  return db
-    .prepare(
-      `SELECT s.id, s.name, s.dose, s.unit, coalesce(i.amount, 0) AS amount FROM supplements s
-         LEFT JOIN supplement_intake i ON i.supplement_id = s.id AND i.date = ?
-        WHERE s.archived = 0 AND s.remind_at IS NOT NULL AND s.remind_at <= ? AND coalesce(i.amount, 0) < s.dose
-          AND NOT EXISTS (SELECT 1 FROM supplement_reminders_sent r WHERE r.date = ? AND r.supplement_id = s.id)
-        ORDER BY s.position, s.id`,
-    )
-    .all(date, time, date) as DueSupplement[]
+export async function dueSupplementReminders(em: EntityManager, date: string, time: string): Promise<DueSupplement[]> {
+  const supplements = await em.find(
+    Supplement,
+    { archived: 0, remindAt: { $ne: null, $lte: time } },
+    { orderBy: { position: 'asc', id: 'asc' } },
+  )
+  const amounts = new Map((await em.find(SupplementIntake, { date })).map((i) => [i.supplementId, i.amount]))
+  const reminded = new Set((await em.find(SupplementReminderSent, { date })).map((r) => r.supplementId))
+  return supplements
+    .map((s) => ({ id: s.id, name: s.name, dose: s.dose, unit: s.unit, amount: amounts.get(s.id) ?? 0 }))
+    .filter((s) => s.amount < s.dose && !reminded.has(s.id))
 }
 
-export function markSupplementRemindersSent(db: DatabaseSync, date: string, ids: number[], at: string) {
-  const insert = db.prepare('INSERT OR IGNORE INTO supplement_reminders_sent (date, supplement_id, sent_at) VALUES (?, ?, ?)')
-  inTransaction(db, () => ids.forEach((id) => insert.run(date, id, at)))
+export async function markSupplementRemindersSent(em: EntityManager, date: string, ids: number[], at: string) {
+  if (!ids.length) return
+  // INSERT OR IGNORE (the query builder: em.insert has no ON CONFLICT DO NOTHING), all rows in one statement
+  const insert = (em as SqlEntityManager)
+    .createQueryBuilder(SupplementReminderSent)
+    .insert(ids.map((id) => ({ date, supplementId: id, sentAt: at })))
+    .onConflict(['date', 'supplementId'])
+    .ignore()
+  await insert.applyFilters()
+  await insert.execute('run')
 }

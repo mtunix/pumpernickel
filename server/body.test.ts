@@ -1,21 +1,21 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
-import { testDatabases } from './test-databases.ts'
+import { profileDefaults } from './body.ts'
+import { testApp, testDatabases } from './test-databases.ts'
 
-function newApp() {
-  return createApp(openDatabase(':memory:'))
+async function newApp() {
+  return (await testApp()).app
 }
 
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 
 describe('profile', () => {
   test('is null until it is filled in', async () => {
-    await request(newApp()).get('/api/profile').expect(200, 'null')
+    await request(await newApp()).get('/api/profile').expect(200, 'null')
   })
 
   test('takes the defaults for settings that are left out', async () => {
-    const app = newApp()
+    const app = await newApp()
     const saved = await request(app)
       .put('/api/profile')
       .send({ validFrom: '2026-11-01', ...person })
@@ -49,7 +49,7 @@ describe('profile', () => {
   })
 
   test('says in words which setting is out of range', async () => {
-    const app = createApp(openDatabase(':memory:'))
+    const app = (await testApp()).app
     const put = (settings: object) => request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ...settings }).expect(400)
     expect((await put({ goalMode: 'kcal', fixedKcal: 1600 })).body.error).toBe('The deficit or surplus must be between 0 and 1,500 kcal a day.')
     expect((await put({ ratePct: 2.5 })).body.error).toBe('The pace must be between 0 and 2 % body weight per week.')
@@ -58,7 +58,7 @@ describe('profile', () => {
   })
 
   test('keeps a version per start date, so a past day keeps its settings', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ratePct: 0.5 })
     await request(app).put('/api/profile').send({ validFrom: '2026-11-10', ...person, ratePct: 0.75 })
 
@@ -74,7 +74,7 @@ describe('profile', () => {
   })
 
   test('saving again on the same start date replaces that version', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person })
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, pal: 1.6 })
     const versions = (await request(app).get('/api/profile/versions')).body
@@ -83,7 +83,7 @@ describe('profile', () => {
   })
 
   test('refuses invalid settings', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, heightCm: 'tall' }).expect(400)
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, sex: 'other' }).expect(400)
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, proteinPct: 50 }).expect(400) // not 100 %
@@ -98,9 +98,44 @@ describe.each(testDatabases)('$name', (database) => {
   beforeAll(() => database.prepare(), 120_000)
 
   async function newApp() {
-    const { db, orm } = await database.open()
-    return createApp(db, {}, { orm })
+    const { orm } = await database.open()
+    return createApp(orm)
   }
+
+  describe('profile', () => {
+    test('versions oldest first; ?date= compared as text, as SQLite did (not a date: after every version)', async () => {
+      const app = await newApp()
+      await request(app).put('/api/profile').send({ validFrom: '2026-11-10', ...person, pal: 1.6 }).expect(200)
+      await request(app).put('/api/profile').send({ validFrom: '2026-10-01', ...person, goalWeightKg: 75.5 }).expect(200)
+      const versions = (await request(app).get('/api/profile/versions')).body
+      expect(versions.map((v: { validFrom: string }) => v.validFrom)).toEqual(['2026-10-01', '2026-11-10'])
+      // Every setting, in the order the API has always sent them, nulls included; numbers, not strings.
+      expect(Object.keys(versions[0])).toEqual(['validFrom', 'sex', 'birthDate', 'heightCm', ...Object.keys(profileDefaults)])
+      expect(versions[0]).toMatchObject({ heightCm: 180, pal: 1.4, goalWeightKg: 75.5, adaptiveBaseKcal: null, adaptiveActivityKcal: null })
+      const on = async (date: string) => (await request(app).get(`/api/profile?date=${date}`)).body.validFrom
+      expect([await on('2026-09-01'), await on('2026-10-31'), await on('2026-11-10'), await on('abc'), await on('2026-13-45')]).toEqual([
+        '2026-10-01',
+        '2026-10-01',
+        '2026-11-10',
+        '2026-11-10',
+        '2026-11-10',
+      ])
+      expect(await on('')).toBe('2026-10-01')
+    })
+
+    test("the table's checks answer 400 in the same words, and a refused version leaves the old one", async () => {
+      const app = await newApp()
+      await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person }).expect(200)
+      const put = (settings: object) => request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ...settings })
+      expect((await put({ sex: 'other', pal: 2 }).expect(400)).body).toEqual({ error: 'CHECK constraint failed: profile_sex_check' })
+      expect((await put({ goal: null }).expect(400)).body).toEqual({ error: 'NOT NULL constraint failed: profile.goal' })
+      // What node:sqlite could not bind stays a server error.
+      await put({ macroMode: true }).expect(500)
+      const versions = (await request(app).get('/api/profile/versions')).body
+      expect(versions).toHaveLength(1)
+      expect(versions[0]).toMatchObject({ sex: 'male', pal: 1.4, goal: 'cut', macroMode: 'perKg' })
+    })
+  })
 
   describe('weights', () => {
     test('one weigh-in per date: entering again replaces it, and it can be deleted', async () => {
@@ -203,7 +238,7 @@ describe.each(testDatabases)('$name', (database) => {
 })
 
 test('dates that are not real calendar dates are refused, and so are unbounded ranges', async () => {
-  const app = newApp()
+  const app = await newApp()
   await request(app).put('/api/profile').send({ validFrom: '2026-02-30', ...person }).expect(400)
   await request(app).put('/api/weights/2026-02-30').send({ kg: 80 }).expect(400)
   await request(app).put('/api/weights/2026-11-10').send({ kg: 80 }).expect(200)

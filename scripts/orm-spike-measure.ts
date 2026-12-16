@@ -1,4 +1,6 @@
-// The ORM spike's measurements (Linux: reads /proc), to repeat them elsewhere, e.g. on the Raspberry Pi.
+// Start-up time, memory and request times of the server, for several checkouts side by side on the same data (Linux:
+// reads /proc): first made to measure the ORM against the code before it, kept to repeat that elsewhere, e.g. on a
+// Raspberry Pi.
 //   node scripts/orm-spike-measure.ts seed <port>
 //     fills the database of a server running on <port> (started with RATE_LIMIT=off) through the API: two years of
 //     weigh-ins, weekly waists, four diary entries a day, creatine. Seed with the old code, to also measure adopting.

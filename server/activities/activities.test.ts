@@ -7,9 +7,11 @@ import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
 import { compendium, searchCompendium } from './activities.ts'
 import { curatedCodes } from './curated.ts'
+import { Exercise } from '../training/plan.ts'
+import { testApp, testDatabases } from '../test-databases.ts'
 
-function newApp() {
-  return createApp(openDatabase(':memory:'))
+async function newApp() {
+  return (await testApp()).app
 }
 
 describe('Compendium', () => {
@@ -38,9 +40,9 @@ describe('Compendium', () => {
   })
 
   test('without a query the curated list comes back', async () => {
-    const { body } = await request(newApp()).get('/api/activities/search').expect(200)
+    const { body } = await request(await newApp()).get('/api/activities/search').expect(200)
     expect(body.map((a: { code: string }) => a.code)).toEqual(curatedCodes)
-    const found = await request(newApp()).get('/api/activities/search?q=yoga%20power').expect(200)
+    const found = await request(await newApp()).get('/api/activities/search?q=yoga%20power').expect(200)
     expect(found.body).toEqual([
       { code: '02160', met: 4, heading: 'Conditioning Exercise', description: 'Yoga, Power', curated: true },
     ])
@@ -49,7 +51,7 @@ describe('Compendium', () => {
 
 describe('manual activities', () => {
   test('store minutes and a kcal snapshot from the current weight', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
     const { body } = await request(app)
       .post('/api/days/2026-11-10/activities')
@@ -77,7 +79,7 @@ describe('manual activities', () => {
   })
 
   test('can be deleted', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
     await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 })
     await request(app).delete('/api/activities/1').expect(204)
@@ -85,7 +87,7 @@ describe('manual activities', () => {
   })
 
   test('need a known code, minutes and a weight', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 }).expect(400)
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
     await request(app).post('/api/days/2026-11-10/activities').send({ code: '99999', minutes: 30 }).expect(400)
@@ -96,7 +98,7 @@ describe('manual activities', () => {
 
 describe('from training', () => {
   async function seed() {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Bench press', groupIds: [] }) // 1
     await request(app).post('/api/exercises').send({ name: 'Rows', groupIds: [] }) // 2
     await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] }) // 3
@@ -168,7 +170,7 @@ describe('from training', () => {
   })
 
   test('kcal are left out before the first weigh-in', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Bench press', groupIds: [] })
     await request(app).put('/api/days/2026-11-10/exercises/1').send({ setsDone: 2 })
     expect((await request(app).get('/api/days/2026-11-10/activities')).body[0]).toMatchObject({ minutes: 6, kcal: null })
@@ -193,7 +195,7 @@ describe('from training', () => {
     `)
     old.close()
 
-    const app = createApp(openDatabase(path))
+    const app = createApp(await openDatabase(path))
     const expected = [
       { exerciseId: 1, activityCode: '02054', minutesPerSet: 3 },
       { exerciseId: 2, activityCode: '15537', minutesPerSet: 90 },
@@ -205,7 +207,7 @@ describe('from training', () => {
 
     // Opening again keeps what was changed since.
     await request(app).put('/api/training-activities/1').send({ activityCode: '02050', minutesPerSet: 4 })
-    const reopened = createApp(openDatabase(path))
+    const reopened = createApp(await openDatabase(path))
     expect((await request(reopened).get('/api/training-activities')).body[0]).toEqual({
       exerciseId: 1,
       activityCode: '02050',
@@ -225,14 +227,85 @@ describe('from training', () => {
       CREATE TRIGGER fail BEFORE UPDATE ON exercises BEGIN SELECT RAISE(ABORT, 'crash'); END;
     `)
     old.close()
-    expect(() => openDatabase(path)).toThrow('crash') // after the columns were added, before the defaults
+    await expect(openDatabase(path)).rejects.toThrow('crash') // after the columns were added, before the defaults
     const check = new DatabaseSync(path)
     expect(check.prepare("SELECT 1 FROM pragma_table_info('exercises') WHERE name = 'activity_code'").get()).toBeUndefined()
     check.exec('DROP TRIGGER fail')
     check.close()
 
-    const app = createApp(openDatabase(path))
+    const app = createApp(await openDatabase(path))
     await request(app).get('/api/training-activities').expect(200, [{ exerciseId: 1, activityCode: '02024', minutesPerSet: 2 }])
     rmSync(path)
+  })
+})
+
+// The ORM's tables of this module on every database (test-databases.ts): manual activities and the minutes set by
+// hand ("From training"'s done sets: training-databases.test.ts).
+describe.each(testDatabases)('on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+
+  async function newApp() {
+    const { orm } = await database.open()
+    return { app: createApp(orm), orm }
+  }
+
+  test('manual activities: the kcal snapshot, oldest first, deleted by id (not by an :id no row can have)', async () => {
+    const { app } = await newApp()
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 80.5 })
+    const first = (await request(app).post('/api/days/2026-11-10/activities').send({ code: '17200', minutes: 45, note: 'to work' }).expect(201)).body
+    const second = (await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 }).expect(201)).body
+    expect(first).toEqual({ id: first.id, date: '2026-11-10', code: '17200', minutes: 45, kcal: 3.8 * 80.5 * 0.75, note: 'to work' })
+    expect(second.id).toBeGreaterThan(first.id)
+    const day = async () => (await request(app).get('/api/days/2026-11-10/activities').expect(200)).body
+    expect((await day()).map((a: { id: number; kcal: number }) => [a.id, a.kcal])).toEqual([
+      [first.id, first.kcal],
+      [second.id, second.kcal],
+    ])
+    for (const id of ['abc', '1.5', '99999999999']) await request(app).delete(`/api/activities/${id}`).expect(204)
+    expect(await day()).toHaveLength(2)
+    await request(app).delete(`/api/activities/${first.id}`).expect(204)
+    expect((await day()).map((a: { id: number }) => a.id)).toEqual([second.id])
+  })
+
+  test('minutes set by hand: replaced on the same date, ordered by code, reset', async () => {
+    const { app } = await newApp()
+    await request(app).put('/api/days/2026-11-10/training-minutes/15534').send({ minutes: 60 }).expect(204)
+    await request(app).put('/api/days/2026-11-10/training-minutes/02054').send({ minutes: 20 }).expect(204)
+    await request(app).put('/api/days/2026-11-10/training-minutes/15534').send({ minutes: 90.5 }).expect(204)
+    await request(app).put('/api/days/2026-11-11/training-minutes/02054').send({ minutes: 5 }).expect(204)
+    const day = async () =>
+      (await request(app).get('/api/days/2026-11-10/activities').expect(200)).body.map((a: { code: string; minutes: number; kcal: null }) => [
+        a.code,
+        a.minutes,
+        a.kcal,
+      ])
+    expect(await day()).toEqual([
+      ['02054', 20, null],
+      ['15534', 90.5, null],
+    ])
+    await request(app).delete('/api/days/nope/training-minutes/02054').expect(204)
+    await request(app).delete('/api/days/2026-11-10/training-minutes/02054').expect(204)
+    expect(await day()).toEqual([['15534', 90.5, null]])
+  })
+
+  test("the exercises' activities, by id; an :exerciseId no row can have changes nothing", async () => {
+    const { app, orm } = await newApp()
+    const em = orm.em.fork()
+    for (const name of ['Bench press', 'Plank']) await em.insert(Exercise, { name })
+    const ids = (await em.find(Exercise, {}, { orderBy: { id: 'asc' } })).map((e) => e.id)
+    await request(app).put(`/api/training-activities/${ids[1]}`).send({ activityCode: null, minutesPerSet: 1.5 }).expect(200, {
+      exerciseId: ids[1],
+      activityCode: null,
+      minutesPerSet: 1.5,
+    })
+    await request(app).put('/api/training-activities/abc').send({ activityCode: '15534', minutesPerSet: 1 }).expect(200, {
+      exerciseId: null,
+      activityCode: '15534',
+      minutesPerSet: 1,
+    })
+    expect((await request(app).get('/api/training-activities').expect(200)).body).toEqual([
+      { exerciseId: ids[0], activityCode: '02054', minutesPerSet: 3 },
+      { exerciseId: ids[1], activityCode: null, minutesPerSet: 1.5 },
+    ])
   })
 })

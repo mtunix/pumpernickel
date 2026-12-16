@@ -3,251 +3,332 @@
 // the history, an exercise's sessions, the CSV, and what "From training" is worked out from (trainingSources).
 // Also the effort of a day (session RPE 1–10): one for the exercises with their own (bouldering), one for the rest.
 // The rules of a set are in rules.ts, shared with the client.
-import type { Express } from 'express'
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+//
+// Through the ORM (orm.ts). Rows are written with insert, upsert, nativeUpdate and nativeDelete, never by changing a
+// loaded entity, and read with find: an entity found again in the same EntityManager after its row changed keeps the
+// values it had where the column became NULL (MikroORM merges only what isn't NULL), so a request never reads a row
+// again after changing it. Joins and sums are worked out in TypeScript from the rows (no bigint sums as strings, no
+// NULL ordering); text is ordered by the database or by compareText, as SQL did.
+import type { Express, Response } from 'express'
+import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
+import type { SqlEntityManager } from '@mikro-orm/sql'
 import { csvField } from '../csv.ts'
+import { requestEm } from '../request-em.ts'
 import { unitsOf } from '../settings.ts'
 import { weightUnit } from '../units.ts'
 import { addDays, isDate, weekdayOf, weekOf } from '../dates.ts'
-import { weightLog, type WeightLog } from '../weight.ts'
+import { loadWeightLog, type WeightLog } from '../weight.ts'
 import type { TrainingSource } from '../activities/from-training.ts'
-import { planIdOn } from './plan.ts'
+import { ExerciseGroup, MuscleGroup, PlanEntry, planIdIn, planIdOn, plansOf } from './plan.ts'
 import { recordBefore } from './records.ts'
 import { settingOn } from './setting.ts'
-import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail, type Setting } from './rules.ts'
+import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from './rules.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, RealType, rowId, storedAlike } from '../orm-types.ts'
+import { Exercise } from './plan.ts'
 
-export const logSchema = `
-  CREATE TABLE IF NOT EXISTS set_logs (
-    date TEXT NOT NULL, -- YYYY-MM-DD
-    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
-    sets_done INTEGER NOT NULL,
-    PRIMARY KEY (date, exercise_id)
-  );
-  -- Optional reps/weight of single done sets. Removed with their day's log entry.
-  CREATE TABLE IF NOT EXISTS set_details (
-    date TEXT NOT NULL,
-    exercise_id INTEGER NOT NULL,
-    set_number INTEGER NOT NULL, -- 1 = first set of that exercise on that date
-    reps INTEGER, -- or seconds, see exercises.measure
-    weight_kg REAL,
-    PRIMARY KEY (date, exercise_id, set_number),  -- plus easier_reps, timed_reps (see addedColumns in db.ts)
-    FOREIGN KEY (date, exercise_id) REFERENCES set_logs (date, exercise_id) ON DELETE CASCADE
-  );
-  -- Planned exercises left out on purpose on one date.
-  CREATE TABLE IF NOT EXISTS skipped_exercises (
-    date TEXT NOT NULL,
-    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
-    PRIMARY KEY (date, exercise_id)
-  );
-  CREATE TABLE IF NOT EXISTS day_notes (
-    date TEXT PRIMARY KEY, -- YYYY-MM-DD
-    note TEXT NOT NULL
-  );
-  -- How hard a day's training felt (session RPE, 1–10): per exercise with its own effort (exercises.own_effort, e.g.
-  -- bouldering), and exercise_id 0 for all the others together. Removed with their exercise (plan.ts).
-  CREATE TABLE IF NOT EXISTS day_efforts (
-    date TEXT NOT NULL, -- YYYY-MM-DD
-    exercise_id INTEGER NOT NULL, -- 0 = the exercises without an effort of their own
-    rpe INTEGER NOT NULL CHECK (rpe BETWEEN 1 AND 10),
-    PRIMARY KEY (date, exercise_id)
-  );
-`
+/** The sets done of an exercise on a date. */
+export const SetLog = defineEntity({
+  name: 'SetLog',
+  tableName: 'set_logs',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    setsDone: p.integer(),
+  },
+})
+
+/** Optional reps/weight of single done sets. Removed with their day's log entry (SetLog). */
+export const SetDetail = defineEntity({
+  name: 'SetDetail',
+  tableName: 'set_details',
+  properties: {
+    // [date, exercise id]: the SetLog it belongs to (its columns date and exercise_id).
+    setLog: () => p.manyToOne(SetLog).mapToPk().fieldNames('date', 'exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    setNumber: p.integer().primary(), // 1 = first set of that exercise on that date
+    reps: p.integer().nullable(), // or seconds, see exercises.measure
+    weightKg: p.type(RealType).nullable(),
+    easierReps: p.integer().nullable(), // reps (or seconds) of the exercise's easier variation in that set
+    timedReps: p.integer().nullable(), // reps done within the set's seconds (exercises that count them)
+  },
+})
+
+/** Planned exercises left out on purpose on one date. */
+export const SkippedExercise = defineEntity({
+  name: 'SkippedExercise',
+  tableName: 'skipped_exercises',
+  properties: {
+    date: p.type(DayType).primary(),
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+  },
+})
+
+export const DayNote = defineEntity({
+  name: 'DayNote',
+  tableName: 'day_notes',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    note: p.text(),
+  },
+})
+
+/**
+ * How hard a day's training felt (session RPE, 1–10): per exercise with its own effort (exercises.own_effort, e.g.
+ * bouldering), and exercise id 0 for all the others together. No foreign key (0 is no exercise): plan.ts removes
+ * them with their exercise.
+ */
+export const DayEffort = defineEntity({
+  name: 'DayEffort',
+  tableName: 'day_efforts',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    exerciseId: p.integer().primary(), // 0 = the exercises without an effort of their own
+    rpe: p.integer(),
+  },
+  checks: [{ name: 'day_efforts_rpe_check', expression: 'rpe BETWEEN 1 AND 10' }],
+})
 
 export const logTables = ['set_logs', 'set_details', 'skipped_exercises', 'day_notes', 'day_efforts']
 
 export type Effort = { exerciseId: number; rpe: number }
 
-function effortsOn(db: DatabaseSync, date: string) {
-  return db.prepare('SELECT exercise_id AS exerciseId, rpe FROM day_efforts WHERE date = ? ORDER BY exercise_id').all(date) as Effort[]
+async function effortsOn(em: EntityManager, date: string): Promise<Effort[]> {
+  const rows = await em.find(DayEffort, { date }, { orderBy: { exerciseId: 'asc' } })
+  return rows.map(({ exerciseId, rpe }) => ({ exerciseId, rpe }))
 }
 
 /** The effort that applies to an exercise on a date: its own, or the one of the rest. Null when none was given. */
-function effortOf(db: DatabaseSync, date: string, exerciseId: SQLInputValue) {
-  const row = db
-    .prepare(
-      `SELECT d.rpe FROM day_efforts d JOIN exercises e ON e.id = ?
-       WHERE d.date = ? AND d.exercise_id = CASE WHEN e.own_effort = 1 THEN e.id ELSE 0 END`,
-    )
-    .get(exerciseId, date)
-  return row ? Number(row.rpe) : null
+async function effortOf(em: EntityManager, date: string, exerciseId: number) {
+  const id = rowId(exerciseId)
+  const exercise = id === undefined ? null : await em.findOne(Exercise, { id })
+  if (!exercise) return null
+  const effort = await em.findOne(DayEffort, { date, exerciseId: exercise.ownEffort === 1 ? exercise.id : 0 })
+  return effort ? Number(effort.rpe) : null
 }
 
 /** Body weight on a date (the 7-day average, else the last one before), for % of body weight; null before any. */
 export const bodyKgOn = (weights: WeightLog, date: string) => weights.current(date)?.kg ?? null
 
-const detailColumns = 'set_number AS setNumber, reps, weight_kg AS weightKg, easier_reps AS easierReps, timed_reps AS timedReps'
+/** A set detail as the API sends it. */
+const detailOf = (row: InferEntity<typeof SetDetail>): Detail => ({
+  setNumber: row.setNumber,
+  reps: row.reps ?? null,
+  weightKg: row.weightKg ?? null,
+  easierReps: row.easierReps ?? null,
+  timedReps: row.timedReps ?? null,
+})
 
-/** Reps/weight of the done sets of one exercise on one date. */
-function setDetails(db: DatabaseSync, date: SQLInputValue, exerciseId: SQLInputValue) {
-  return db
-    .prepare(`SELECT ${detailColumns} FROM set_details WHERE date = ? AND exercise_id = ? ORDER BY set_number`)
-    .all(date, exerciseId) as SetDetail[]
+/**
+ * The set details of one exercise (on dates before `before`, if given). Each condition on a column of the two-column
+ * key in a $and of its own: MikroORM reads { setLog: { date: { $lt }, exerciseId } } as the key (date, exercise_id) =
+ * (…), without the $lt.
+ */
+export function setDetailsOf(em: EntityManager, exerciseId: number, before?: string) {
+  // (Its type says a tuple, but MikroORM takes a condition on the columns of the key.)
+  const on = (columns: object) => ({ setLog: columns }) as FilterQuery<InferEntity<typeof SetDetail>>
+  return em.find(SetDetail, { $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])] })
 }
 
-function setsDoneOn(db: DatabaseSync, date: string, exerciseId: number) {
-  return Number(db.prepare('SELECT sets_done FROM set_logs WHERE date = ? AND exercise_id = ?').get(date, exerciseId)?.sets_done ?? 0)
+/** Reps/weight of the done sets of one exercise on one date. */
+async function setDetails(em: EntityManager, date: string, exerciseId: number) {
+  const id = rowId(exerciseId) // a :exerciseId no row can have: none, as SQLite found none
+  if (id === undefined) return []
+  return (await em.find(SetDetail, { setLog: [date, id] }, { orderBy: { setNumber: 'asc' } })).map(detailOf)
+}
+
+async function setsDoneOn(em: EntityManager, date: string, exerciseId: number) {
+  const id = rowId(exerciseId)
+  const log = id === undefined ? null : await em.findOne(SetLog, { date, exerciseId: id })
+  return Number(log?.setsDone ?? 0)
 }
 
 /** Stores the details of one exercise on one date as the rules left them (only the sets that changed are written). */
-function storeDetails(db: DatabaseSync, date: string, exerciseId: number, before: SetDetail[], after: SetDetail[]) {
-  const remove = db.prepare('DELETE FROM set_details WHERE date = ? AND exercise_id = ? AND set_number = ?')
-  const upsert = db.prepare(
-    `INSERT INTO set_details (date, exercise_id, set_number, reps, weight_kg, easier_reps, timed_reps) VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT (date, exercise_id, set_number)
-     DO UPDATE SET reps = excluded.reps, weight_kg = excluded.weight_kg, easier_reps = excluded.easier_reps,
-                   timed_reps = excluded.timed_reps`,
-  )
-  for (const old of before) if (!after.some((d) => d.setNumber === old.setNumber)) remove.run(date, exerciseId, old.setNumber)
+async function storeDetails(em: EntityManager, date: string, exerciseId: number, before: Detail[], after: Detail[]) {
+  for (const old of before)
+    if (!after.some((d) => d.setNumber === old.setNumber))
+      await em.nativeDelete(SetDetail, { setLog: [date, exerciseId], setNumber: old.setNumber })
   for (const detail of after) {
     const old = before.find((d) => d.setNumber === detail.setNumber)
     const changed = (['reps', 'weightKg', 'easierReps', 'timedReps'] as const).some((value) => old?.[value] !== detail[value])
-    if (changed) upsert.run(date, exerciseId, detail.setNumber, detail.reps, detail.weightKg, detail.easierReps, detail.timedReps)
+    if (changed)
+      await em.upsert(SetDetail, {
+        setLog: [date, exerciseId],
+        setNumber: detail.setNumber,
+        reps: detail.reps,
+        weightKg: detail.weightKg,
+        easierReps: detail.easierReps,
+        timedReps: detail.timedReps,
+      })
   }
 }
 
 /** The last session before date with reps or weight noted, to repeat or beat: also its effort, body weight and setting. */
-function previousSession(db: DatabaseSync, weights: WeightLog, date: string, exerciseId: SQLInputValue) {
-  const row = db.prepare('SELECT max(date) AS date FROM set_details WHERE date < ? AND exercise_id = ?').get(date, exerciseId)
-  if (!row?.date) return null
-  const previous = row.date as string
+async function previousSession(em: EntityManager, weights: WeightLog, date: string, exerciseId: number) {
+  const dates = (await setDetailsOf(em, exerciseId, date)).map((row) => String(row.setLog[0]))
+  if (!dates.length) return null
+  const previous = dates.reduce((max, d) => (compareText(d, max) > 0 ? d : max)) // max(date)
   return {
     date: previous,
-    details: setDetails(db, previous, exerciseId),
-    rpe: effortOf(db, previous, exerciseId),
+    details: await setDetails(em, previous, exerciseId),
+    rpe: await effortOf(em, previous, exerciseId),
     bodyKg: bodyKgOn(weights, previous),
-    setting: settingOn(db, exerciseId, previous)?.value ?? null,
+    setting: (await settingOn(em, exerciseId, previous))?.value ?? null,
   }
+}
+
+/** An entry of the Training day before its details: a plan entry, or an extra. */
+type DayRow = {
+  exerciseId: number
+  name: string
+  sets: string
+  reps: string
+  notes: string
+  optional: number
+  setsDone: number
+  extra: number
+  skipped: number
 }
 
 /**
  * The Training day: entries of the weekday in the plan that applies on date (with sets done, skipped), extras,
  * details, the setting that day (and since when), last time, record, note.
  */
-export function trainingDay(db: DatabaseSync, date: string) {
-  const planId = planIdOn(db, date)
-  const planned = db
-    .prepare(
-      `SELECT p.exercise_id AS exerciseId, e.name, p.sets, p.reps, p.notes, p.optional,
-              coalesce(l.sets_done, 0) AS setsDone, 0 AS extra, s.date IS NOT NULL AS skipped
-       FROM plan_entries p
-       JOIN exercises e ON e.id = p.exercise_id
-       LEFT JOIN set_logs l ON l.exercise_id = p.exercise_id AND l.date = ?
-       LEFT JOIN skipped_exercises s ON s.exercise_id = p.exercise_id AND s.date = ?
-       WHERE p.plan_id = ? AND p.weekday = ?
-       ORDER BY p.position, p.id`,
-    )
-    .all(date, date, planId, weekdayOf(date))
-  // Extras: exercises added to just this date, and logged sets of exercises no longer planned on this weekday.
-  const extras = db
-    .prepare(
-      `SELECT l.exercise_id AS exerciseId, e.name, '' AS sets, '' AS reps, '' AS notes, 0 AS optional,
-              l.sets_done AS setsDone, 1 AS extra, 0 AS skipped
-       FROM set_logs l JOIN exercises e ON e.id = l.exercise_id
-       WHERE l.date = ?
-         AND l.exercise_id NOT IN (SELECT exercise_id FROM plan_entries WHERE plan_id = ? AND weekday = ?)
-       ORDER BY e.name`,
-    )
-    .all(date, planId, weekdayOf(date))
-  const note = db.prepare('SELECT note FROM day_notes WHERE date = ?').get(date)?.note ?? ''
-  const weights = weightLog(db)
-  const entries = [...planned, ...extras].map((row) => {
-    const best = recordBefore(db, Number(row.exerciseId), date) // the personal record to beat
-    return {
+export async function trainingDay(em: EntityManager, date: string) {
+  const planId = await planIdOn(em, date)
+  // In the day's order; entries from before positions (NULL) first, as SQLite sorts NULLs.
+  const entries = await em.find(PlanEntry, { planId, weekday: weekdayOf(date) }, { orderBy: { position: 'asc nulls first', id: 'asc' } })
+  const logs = await em.find(SetLog, { date })
+  const setsDone = new Map(logs.map((log) => [log.exerciseId, log.setsDone]))
+  const skipped = new Set((await em.find(SkippedExercise, { date })).map((row) => row.exerciseId))
+  const planned = new Set(entries.map((entry) => entry.exerciseId))
+  // Extras: exercises added to just this date, and logged sets of exercises no longer planned on this weekday; by name.
+  const extraIds = logs.filter((log) => !planned.has(log.exerciseId)).map((log) => log.exerciseId)
+  const exercises = await em.find(Exercise, { id: { $in: [...planned, ...extraIds] } }, { orderBy: { name: 'asc' } })
+  const exercise = new Map(exercises.map((e) => [e.id, e]))
+  const rows: DayRow[] = [
+    ...entries
+      .filter((entry) => exercise.has(entry.exerciseId))
+      .map((entry) => ({
+        exerciseId: entry.exerciseId,
+        name: exercise.get(entry.exerciseId)!.name,
+        sets: entry.sets,
+        reps: entry.reps,
+        notes: entry.notes,
+        optional: entry.optional,
+        setsDone: setsDone.get(entry.exerciseId) ?? 0,
+        extra: 0,
+        skipped: skipped.has(entry.exerciseId) ? 1 : 0,
+      })),
+    ...exercises
+      .filter((e) => extraIds.includes(e.id))
+      .map((e) => ({ exerciseId: e.id, name: e.name, sets: '', reps: '', notes: '', optional: 0, setsDone: setsDone.get(e.id)!, extra: 1, skipped: 0 })),
+  ]
+  const note = (await em.findOne(DayNote, { date }))?.note ?? ''
+  const weights = await loadWeightLog(em)
+  const dayEntries = []
+  for (const row of rows) {
+    const best = await recordBefore(em, row.exerciseId, date) // the personal record to beat
+    dayEntries.push({
       ...row,
       optional: row.optional === 1,
       extra: row.extra === 1,
       skipped: row.skipped === 1,
-      details: setDetails(db, date, row.exerciseId),
-      setting: settingOn(db, row.exerciseId, date),
-      previous: previousSession(db, weights, date, row.exerciseId),
+      details: await setDetails(em, date, row.exerciseId),
+      setting: await settingOn(em, row.exerciseId, date),
+      previous: await previousSession(em, weights, date, row.exerciseId),
       best: best && { ...best, bodyKg: bodyKgOn(weights, best.date) },
-    }
-  })
-  return { date, entries, note, efforts: effortsOn(db, date), bodyKg: bodyKgOn(weights, date) }
+    })
+  }
+  return { date, entries: dayEntries, note, efforts: await effortsOn(em, date), bodyKg: bodyKgOn(weights, date) }
 }
 
 /** Sets done of an exercise on a date (an extra when it isn't planned then); details of sets taken back go. */
-export function setSetsDone(db: DatabaseSync, date: string, exerciseId: number, setsDone: number) {
-  db.prepare(
-    `INSERT INTO set_logs (date, exercise_id, sets_done) VALUES (?, ?, ?)
-     ON CONFLICT (date, exercise_id) DO UPDATE SET sets_done = excluded.sets_done`,
-  ).run(date, exerciseId, setsDone)
-  const before = setDetails(db, date, exerciseId)
-  storeDetails(db, date, exerciseId, before, detailsWithin(before, setsDone))
+export async function setSetsDone(em: EntityManager, date: string, exerciseId: number, setsDone: number) {
+  assertBindable(date, exerciseId, setsDone)
+  assertForeignIds(exerciseId)
+  await em.upsert(SetLog, { date, exerciseId: asParameter(exerciseId)!, setsDone }) // NaN: refused by the NOT NULL, as before
+  const before = await setDetails(em, date, exerciseId)
+  await storeDetails(em, date, exerciseId, before, detailsWithin(before, setsDone))
 }
 
 /** Notes reps/kg (and easier reps, reps in the time) of one set (all null removes them); false for values a set can't hold. */
-export function noteSet(
-  db: DatabaseSync,
+export async function noteSet(
+  em: EntityManager,
   date: string,
   exerciseId: number,
   setNumber: number,
   { reps = null, weightKg = null, easierReps = null, timedReps = null }: Record<string, unknown>,
 ) {
   if (!isReps(reps) || !isKg(weightKg) || !isReps(easierReps) || !isReps(timedReps)) return false
-  const before = setDetails(db, date, exerciseId)
+  const before = await setDetails(em, date, exerciseId)
   const detail = { setNumber, reps, weightKg, easierReps, timedReps }
-  storeDetails(db, date, exerciseId, before, withSetDetail(before, setsDoneOn(db, date, exerciseId), detail))
+  await storeDetails(em, date, exerciseId, before, withSetDetail(before, await setsDoneOn(em, date, exerciseId), detail))
   return true
 }
 
+/** The muscle groups of each exercise (exercise id → group ids, by group id). */
+async function groupsByExercise(em: EntityManager) {
+  const groups = new Map<number, number[]>()
+  for (const link of await em.find(ExerciseGroup, {}, { orderBy: { groupId: 'asc', exerciseId: 'asc' } }))
+    groups.set(link.exerciseId, [...(groups.get(link.exerciseId) ?? []), link.groupId])
+  return groups
+}
+
 /** Per muscle group: sets of required, not skipped plan entries from..end that are not done yet (each day's plan). */
-function setsStillPlanned(db: DatabaseSync, from: string, end: string) {
-  const groupsOf = db.prepare('SELECT group_id FROM exercise_groups WHERE exercise_id = ?')
-  const entriesOn = db.prepare(
-    `SELECT p.exercise_id AS exerciseId, p.sets, coalesce(l.sets_done, 0) AS setsDone
-     FROM plan_entries p
-     LEFT JOIN set_logs l ON l.exercise_id = p.exercise_id AND l.date = ?
-     WHERE p.plan_id = ? AND p.weekday = ? AND p.optional = 0
-       AND p.exercise_id NOT IN (SELECT exercise_id FROM skipped_exercises WHERE date = ?)`,
-  )
-  const planned = new Map<unknown, number>()
+async function setsStillPlanned(em: EntityManager, from: string, end: string) {
+  const groupsOf = await groupsByExercise(em)
+  const plans = await plansOf(em)
+  const planned = new Map<number, number>()
   for (let date = from; date <= end; date = addDays(date, 1)) {
-    for (const entry of entriesOn.all(date, planIdOn(db, date), weekdayOf(date), date)) {
-      const left = Math.max(0, setRange(String(entry.sets)).min - Number(entry.setsDone))
-      for (const { group_id } of groupsOf.all(entry.exerciseId)) planned.set(group_id, (planned.get(group_id) ?? 0) + left)
+    const entries = await em.find(PlanEntry, { planId: planIdIn(plans, date), weekday: weekdayOf(date), optional: 0 })
+    if (!entries.length) continue
+    const done = new Map((await em.find(SetLog, { date })).map((log) => [log.exerciseId, log.setsDone]))
+    const skipped = new Set((await em.find(SkippedExercise, { date })).map((row) => row.exerciseId))
+    for (const entry of entries) {
+      if (skipped.has(entry.exerciseId)) continue
+      const left = Math.max(0, setRange(String(entry.sets)).min - Number(done.get(entry.exerciseId) ?? 0))
+      for (const groupId of groupsOf.get(entry.exerciseId) ?? []) planned.set(groupId, (planned.get(groupId) ?? 0) + left)
     }
   }
   return planned
 }
 
-function groupTotals(db: DatabaseSync, start: string, end: string) {
-  return db
-    .prepare(
-      `SELECT g.id, g.name, coalesce(sum(l.sets_done), 0) AS setsDone
-       FROM muscle_groups g
-       LEFT JOIN exercise_groups eg ON eg.group_id = g.id
-       LEFT JOIN set_logs l ON l.exercise_id = eg.exercise_id AND l.date BETWEEN ? AND ?
-       GROUP BY g.id
-       ORDER BY g.id`,
-    )
-    .all(start, end)
+/** Sets done per muscle group start..end (every group, by id; 0 without any). */
+async function groupTotals(em: EntityManager, start: string, end: string) {
+  const groups = await em.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })
+  const groupsOf = await groupsByExercise(em)
+  const totals = new Map<number, number>()
+  for (const log of await em.find(SetLog, { date: { $gte: start, $lte: end } }))
+    for (const groupId of groupsOf.get(log.exerciseId) ?? []) totals.set(groupId, (totals.get(groupId) ?? 0) + log.setsDone)
+  return groups.map(({ id, name }) => ({ id, name, setsDone: totals.get(id) ?? 0 }))
 }
 
 /** The week of date: sets per muscle group, and those still planned from `from` (the viewer's today) on. */
-export function trainingWeek(db: DatabaseSync, date: string, from: string) {
+export async function trainingWeek(em: EntityManager, date: string, from: string) {
   const { start, end } = weekOf(date)
-  const planned = setsStillPlanned(db, from > start ? from : start, end)
-  return { start, end, groups: groupTotals(db, start, end).map((g) => ({ ...g, setsPlanned: planned.get(g.id) ?? 0 })) }
+  const planned = await setsStillPlanned(em, from > start ? from : start, end)
+  return { start, end, groups: (await groupTotals(em, start, end)).map((g) => ({ ...g, setsPlanned: planned.get(g.id) ?? 0 })) }
 }
 
 /** The given number of weeks up to the one containing date (oldest first) and the training days in them. */
-export function trainingHistory(db: DatabaseSync, date: string, weekCount: number) {
+export async function trainingHistory(em: EntityManager, date: string, weekCount: number) {
   const weeks = []
   for (let back = weekCount - 1; back >= 0; back--) {
     const { start, end } = weekOf(addDays(date, -7 * back))
-    weeks.push({ start, end, groups: groupTotals(db, start, end) })
+    weeks.push({ start, end, groups: await groupTotals(em, start, end) })
   }
-  const trainingDays = db
-    .prepare(
-      `SELECT date, sum(sets_done) AS setsDone FROM set_logs
-       WHERE date BETWEEN ? AND ?
-       GROUP BY date HAVING setsDone > 0
-       ORDER BY date`,
-    )
-    .all(weeks[0].start, weeks[weeks.length - 1].end)
-    .map((day) => ({ ...day, efforts: effortsOn(db, String(day.date)) }))
+  // Sets done per date, oldest first; days with none left out.
+  const logs = await em.find(SetLog, { date: { $gte: weeks[0].start, $lte: weeks[weeks.length - 1].end } }, { orderBy: { date: 'asc' } })
+  const totals = new Map<string, number>()
+  for (const log of logs) totals.set(log.date, (totals.get(log.date) ?? 0) + log.setsDone)
+  const days = [...totals].filter(([, setsDone]) => setsDone > 0)
+  const efforts = await em.find(DayEffort, { date: { $in: days.map(([day]) => day) } }, { orderBy: { exerciseId: 'asc' } })
+  const trainingDays = days.map(([day, setsDone]) => ({
+    date: day,
+    setsDone,
+    efforts: efforts.filter((effort) => effort.date === day).map(({ exerciseId, rpe }): Effort => ({ exerciseId, rpe })),
+  }))
   return { weeks, trainingDays }
 }
 
@@ -255,148 +336,205 @@ export function trainingHistory(db: DatabaseSync, date: string, weekCount: numbe
  * Every exercise that counts as an activity (active ones, and archived ones with sets on date), with the date's sets
  * done and whether it was skipped: what "From training" is worked out from (activities/from-training.ts).
  */
-export function trainingSources(db: DatabaseSync, date: string) {
-  return db
-    .prepare(
-      `SELECT e.id AS exerciseId, e.name, e.activity_code AS code, e.minutes_per_set AS minutesPerSet,
-              coalesce(l.sets_done, 0) AS setsDone,
-              EXISTS (SELECT 1 FROM skipped_exercises s WHERE s.date = ? AND s.exercise_id = e.id) AS skipped
-       FROM exercises e LEFT JOIN set_logs l ON l.exercise_id = e.id AND l.date = ?
-       WHERE e.activity_code IS NOT NULL AND (e.archived = 0 OR l.sets_done > 0)
-       ORDER BY e.id`,
-    )
-    .all(date, date)
-    .map((row) => ({ ...row, skipped: row.skipped === 1 })) as TrainingSource[]
+export async function trainingSources(em: EntityManager, date: string): Promise<TrainingSource[]> {
+  const exercises = await em.find(Exercise, { activityCode: { $ne: null } }, { orderBy: { id: 'asc' } })
+  const done = new Map((await em.find(SetLog, { date })).map((log) => [log.exerciseId, log.setsDone]))
+  const skipped = new Set((await em.find(SkippedExercise, { date })).map((row) => row.exerciseId))
+  return sourcesOf(exercises, done, skipped)
 }
 
-/** One row per done set, for spreadsheets. */
-function setsCsv(db: DatabaseSync) {
-  const logs = db
-    .prepare(
-      `SELECT l.date, l.exercise_id AS exerciseId, e.name, e.easier, e.setting AS settingOf, l.sets_done AS setsDone,
-              (SELECT group_concat(g.name, '; ' ORDER BY g.id) FROM exercise_groups eg
-               JOIN muscle_groups g ON g.id = eg.group_id WHERE eg.exercise_id = l.exercise_id) AS groups
-       FROM set_logs l JOIN exercises e ON e.id = l.exercise_id
-       WHERE l.sets_done > 0
-       ORDER BY l.date, e.name`,
+/** trainingSources of every date from..to, read at once (the day energy of a range): date → its sources. */
+export async function trainingSourcesFrom(em: EntityManager, from: string, to: string): Promise<(date: string) => TrainingSource[]> {
+  const exercises = await em.find(Exercise, { activityCode: { $ne: null } }, { orderBy: { id: 'asc' } })
+  const range = { date: { $gte: from, $lte: to } }
+  const logs = groupBy(await em.find(SetLog, range), (log) => log.date)
+  const skips = groupBy(await em.find(SkippedExercise, range), (row) => row.date)
+  return (date) =>
+    sourcesOf(
+      exercises,
+      new Map((logs.get(date) ?? []).map((log) => [log.exerciseId, log.setsDone])),
+      new Set((skips.get(date) ?? []).map((row) => row.exerciseId)),
     )
-    .all()
+}
+
+/** The sources from the exercises with an activity (by id), a date's sets done and skipped exercises. */
+function sourcesOf(exercises: InferEntity<typeof Exercise>[], done: Map<number, number>, skipped: Set<number>): TrainingSource[] {
+  return exercises
+    .filter((e) => e.archived === 0 || (done.get(e.id) ?? 0) > 0)
+    .map((e) => ({
+      exerciseId: e.id,
+      name: e.name,
+      code: e.activityCode!,
+      minutesPerSet: e.minutesPerSet,
+      setsDone: done.get(e.id) ?? 0,
+      skipped: skipped.has(e.id),
+    }))
+}
+
+/** One row per done set, for spreadsheets: by date, then exercise name. */
+async function setsCsv(em: EntityManager) {
+  const exercises = new Map((await em.find(Exercise, {})).map((e) => [e.id, e]))
+  const groupNames = new Map((await em.find(MuscleGroup, {})).map((g) => [g.id, g.name]))
+  const groupsOf = await groupsByExercise(em)
+  const logs = (await em.find(SetLog, { setsDone: { $gt: 0 } }))
+    .filter((log) => exercises.has(log.exerciseId))
+    .map((log) => {
+      const { name, easier, setting } = exercises.get(log.exerciseId)!
+      return { date: log.date, exerciseId: log.exerciseId, name, easier, setting, setsDone: log.setsDone }
+    })
+    .sort((a, b) => compareText(a.date, b.date) || compareText(a.name, b.name))
+  const details = new Map<string, Detail[]>()
+  for (const row of await em.find(SetDetail, {}, { orderBy: { setNumber: 'asc' } })) {
+    const key = JSON.stringify(row.setLog)
+    details.set(key, [...(details.get(key) ?? []), detailOf(row)])
+  }
   const lines = [
     ['date', 'exercise', 'muscle groups', 'set', 'reps or seconds', 'kg', 'easier variation', 'its reps', 'setting', 'its value', 'reps in the time'],
   ]
   for (const log of logs) {
-    const details = setDetails(db, log.date, log.exerciseId)
-    const value = log.settingOf === null ? undefined : settingOn(db, log.exerciseId, String(log.date))?.value
-    const named = value === undefined ? '' : (JSON.parse(String(log.settingOf)) as Setting)
+    const groups = (groupsOf.get(log.exerciseId) ?? []).map((id) => groupNames.get(id)).join('; ')
+    const logDetails = details.get(JSON.stringify([log.date, log.exerciseId])) ?? []
+    const value = log.setting === null || log.setting === undefined ? undefined : (await settingOn(em, log.exerciseId, log.date))?.value
+    const named = value === undefined ? '' : (JSON.parse(String(log.setting)) as Setting)
     const setting = named ? [named.unit ? `${named.name} (${named.unit})` : named.name, value] : ['', '']
     for (let set = 1; set <= Number(log.setsDone); set++) {
-      const detail = details.find((d) => d.setNumber === set)
+      const detail = logDetails.find((d) => d.setNumber === set)
       const easier = detail?.easierReps == null ? ['', ''] : [log.easier ?? '', detail.easierReps]
       const timed = detail?.timedReps ?? ''
-      lines.push([log.date, log.name, log.groups ?? '', set, detail?.reps ?? '', detail?.weightKg ?? '', ...easier, ...setting, timed].map(String))
+      lines.push([log.date, log.name, groups, set, detail?.reps ?? '', detail?.weightKg ?? '', ...easier, ...setting, timed].map(String))
     }
   }
   return lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n'
 }
 
-export function registerLogRoutes(app: Express, db: DatabaseSync) {
-  app.get('/api/days/:date', (req, res) => {
-    res.json(trainingDay(db, req.params.date))
+/** Most weeks GET /api/history/:date sends (ten years; the app asks for 8). */
+export const maxHistoryWeeks = 520
+
+export function registerLogRoutes(app: Express) {
+  /** For the routes that read or write a :date's log: answers 400 when it is no date (dates.ts), and says so. */
+  function refuseNoDate(date: string, res: Response) {
+    if (isDate(date)) return false
+    res.status(400).json({ error: 'The date is YYYY-MM-DD.' })
+    return true
+  }
+
+  app.get('/api/days/:date', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
+    res.json(await trainingDay(requestEm(), req.params.date))
   })
 
-  app.put('/api/days/:date/exercises/:exerciseId', (req, res) => {
-    setSetsDone(db, req.params.date, Number(req.params.exerciseId), req.body.setsDone)
+  app.put('/api/days/:date/exercises/:exerciseId', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
+    // As SQLite would store it: Postgres would round 1.5 sets to 2.
+    if (!storedAlike(req.body.setsDone)) return res.status(400).json({ error: 'setsDone is a whole number.' })
+    await setSetsDone(requestEm(), req.params.date, Number(req.params.exerciseId), req.body.setsDone)
     res.status(204).end()
   })
 
-  app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', (req, res) => {
+  app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', async (req, res) => {
     const { date, exerciseId, setNumber } = req.params
-    if (!noteSet(db, date, Number(exerciseId), Number(setNumber), req.body ?? {}))
-      return res.status(400).json({ error: t().training.reps(weightUnit(unitsOf(db))) })
+    if (refuseNoDate(date, res)) return
+    if (!(await noteSet(requestEm(), date, Number(exerciseId), Number(setNumber), req.body ?? {})))
+      return res.status(400).json({ error: t().training.reps(weightUnit(await unitsOf(requestEm()))) })
     res.status(204).end()
   })
 
-  app.put('/api/days/:date/exercises/:exerciseId/skip', (req, res) => {
-    db.prepare('INSERT OR IGNORE INTO skipped_exercises (date, exercise_id) VALUES (?, ?)').run(
-      req.params.date,
-      Number(req.params.exerciseId),
-    )
+  // INSERT OR IGNORE as before: a second time changes nothing; an :exerciseId that is no number (NULL, which the NOT
+  // NULL ignored) neither. One that is no exercise is refused (the foreign key), as before.
+  app.put('/api/days/:date/exercises/:exerciseId/skip', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
+    const exerciseId = Number(req.params.exerciseId)
+    if (!Number.isNaN(exerciseId)) {
+      assertForeignIds(exerciseId)
+      const qb = (requestEm() as SqlEntityManager).createQueryBuilder(SkippedExercise).insert({ date: req.params.date, exerciseId }).onConflict().ignore()
+      await qb.applyFilters()
+      await qb.execute('run')
+    }
     res.status(204).end()
   })
 
-  app.delete('/api/days/:date/exercises/:exerciseId/skip', (req, res) => {
-    db.prepare('DELETE FROM skipped_exercises WHERE date = ? AND exercise_id = ?').run(req.params.date, Number(req.params.exerciseId))
+  app.delete('/api/days/:date/exercises/:exerciseId/skip', async (req, res) => {
+    const exerciseId = rowId(req.params.exerciseId)
+    if (exerciseId !== undefined) await requestEm().nativeDelete(SkippedExercise, { date: req.params.date, exerciseId })
     res.status(204).end()
   })
 
   // The day's effort: 0 for the exercises without one of their own, else that exercise's id.
-  app.put('/api/days/:date/efforts/:exerciseId', (req, res) => {
+  app.put('/api/days/:date/efforts/:exerciseId', async (req, res) => {
     const { date } = req.params
     const exerciseId = Number(req.params.exerciseId)
     const rpe = req.body?.rpe
     if (!isDate(date)) return res.status(400).json({ error: 'The date is YYYY-MM-DD.' })
     if (!Number.isInteger(rpe) || rpe < 1 || rpe > 10) return res.status(400).json({ error: t().training.rpe })
-    if (exerciseId !== 0 && !db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(exerciseId))
+    const em = requestEm()
+    const id = rowId(exerciseId)
+    if (exerciseId !== 0 && (id === undefined || !(await em.findOne(Exercise, { id }))))
       return res.status(400).json({ error: t().training.noSuchExercise })
-    db.prepare(
-      'INSERT INTO day_efforts (date, exercise_id, rpe) VALUES (?, ?, ?) ON CONFLICT (date, exercise_id) DO UPDATE SET rpe = excluded.rpe',
-    ).run(date, exerciseId, rpe)
+    await em.upsert(DayEffort, { date, exerciseId, rpe })
     res.status(204).end()
   })
 
-  app.delete('/api/days/:date/efforts/:exerciseId', (req, res) => {
-    db.prepare('DELETE FROM day_efforts WHERE date = ? AND exercise_id = ?').run(req.params.date, Number(req.params.exerciseId))
+  app.delete('/api/days/:date/efforts/:exerciseId', async (req, res) => {
+    const exerciseId = rowId(req.params.exerciseId)
+    if (exerciseId !== undefined) await requestEm().nativeDelete(DayEffort, { date: req.params.date, exerciseId })
     res.status(204).end()
   })
 
-  app.put('/api/days/:date/note', (req, res) => {
-    db.prepare(`INSERT INTO day_notes (date, note) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET note = excluded.note`).run(
-      req.params.date,
-      req.body.note,
-    )
+  app.put('/api/days/:date/note', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
+    assertBindable(req.params.date, req.body.note)
+    await requestEm().upsert(DayNote, { date: req.params.date, note: req.body.note })
     res.status(204).end()
   })
 
   // Takes the exercise out of the date's log (an extra disappears); its details go with it (ON DELETE CASCADE).
-  app.delete('/api/days/:date/exercises/:exerciseId', (req, res) => {
-    db.prepare('DELETE FROM set_logs WHERE date = ? AND exercise_id = ?').run(req.params.date, Number(req.params.exerciseId))
+  app.delete('/api/days/:date/exercises/:exerciseId', async (req, res) => {
+    const exerciseId = rowId(req.params.exerciseId)
+    if (exerciseId !== undefined) await requestEm().nativeDelete(SetLog, { date: req.params.date, exerciseId })
     res.status(204).end()
   })
 
-  app.get('/api/weeks/:date', (req, res) => {
+  app.get('/api/weeks/:date', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
     // Planned sets still to come count from ?from (the viewer's today) on; earlier days are over.
-    res.json(trainingWeek(db, req.params.date, String(req.query.from ?? req.params.date)))
+    res.json(await trainingWeek(requestEm(), req.params.date, String(req.query.from ?? req.params.date)))
   })
 
-  app.get('/api/history/:date', (req, res) => {
-    res.json(trainingHistory(db, req.params.date, Number(req.query.weeks ?? 8)))
+  app.get('/api/history/:date', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
+    const weeks = Number(req.query.weeks ?? 8)
+    if (!Number.isInteger(weeks) || weeks < 1 || weeks > maxHistoryWeeks)
+      return res.status(400).json({ error: `Send ?weeks= from 1 to ${maxHistoryWeeks}.` })
+    res.json(await trainingHistory(requestEm(), req.params.date, weeks))
   })
 
-  app.get('/api/exercises/:id/sessions', (req, res) => {
+  app.get('/api/exercises/:id/sessions', async (req, res) => {
     const id = Number(req.params.id)
-    const sessions = db
-      .prepare(
-        `SELECT date, sets_done AS setsDone FROM set_logs
-         WHERE exercise_id = ? AND sets_done > 0
-         ORDER BY date DESC LIMIT 30`,
-      )
-      .all(id)
-    const weights = weightLog(db)
-    res.json(
-      sessions.map((session) => ({
-        ...session,
-        details: setDetails(db, session.date, id),
-        rpe: effortOf(db, String(session.date), id),
-        bodyKg: bodyKgOn(weights, String(session.date)),
-        setting: settingOn(db, id, String(session.date))?.value ?? null,
-      })),
-    )
+    const em = requestEm()
+    const exerciseId = rowId(id) // one no row can have: none, as SQLite found none
+    const sessions =
+      exerciseId === undefined
+        ? []
+        : await em.find(SetLog, { exerciseId, setsDone: { $gt: 0 } }, { orderBy: { date: 'desc' }, limit: 30 })
+    const weights = await loadWeightLog(em)
+    const answer = []
+    for (const session of sessions)
+      answer.push({
+        date: session.date,
+        setsDone: session.setsDone,
+        details: await setDetails(em, session.date, id),
+        rpe: await effortOf(em, session.date, id),
+        bodyKg: bodyKgOn(weights, session.date),
+        setting: (await settingOn(em, id, session.date))?.value ?? null,
+      })
+    res.json(answer)
   })
 
-  app.get('/api/export.csv', (_req, res) => {
+  app.get('/api/export.csv', async (_req, res) => {
+    const csv = await setsCsv(requestEm())
     res
       .attachment(`training-sets-${new Date().toISOString().slice(0, 10)}.csv`)
       .type('text/csv')
-      .send(setsCsv(db))
+      .send(csv)
   })
 }

@@ -2,9 +2,10 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
+import { testApp } from './test-databases.ts'
 
 async function withExercises() {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).post('/api/groups').send({ name: 'Fingers' })
   await request(app).post('/api/groups').send({ name: 'Back' })
   await request(app).post('/api/exercises').send({ name: 'Max hangs: half crimp', groupIds: [1] }).expect(201)
@@ -162,7 +163,7 @@ describe('database', () => {
     const old = new DatabaseSync(path)
     old.exec("CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); INSERT INTO exercises (name) VALUES ('Bouldering'), ('Weighted pull-ups'), ('Max hangs'), ('Push-ups')")
     old.close()
-    const exercises = (await request(createApp(openDatabase(path))).get('/api/exercises')).body
+    const exercises = (await request(createApp(await openDatabase(path))).get('/api/exercises')).body
     expect(exercises.map((e: { ownEffort: boolean; bodyweight: boolean }) => [e.ownEffort, e.bodyweight])).toEqual([
       [true, false],
       [false, true],

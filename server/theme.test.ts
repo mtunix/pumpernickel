@@ -1,8 +1,7 @@
 // The colour theme setting (GET/PUT /api/settings): the default theme until changed, any well-formed theme id kept.
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
 import { isThemeId } from './theme.ts'
+import { testApp } from './test-databases.ts'
 
 test('theme ids: lower-case words joined by "-", at most 40 characters', () => {
   for (const id of ['pumpernickel', 'rye-field', 'solarized-2']) expect(isThemeId(id)).toBe(true)
@@ -11,7 +10,7 @@ test('theme ids: lower-case words joined by "-", at most 40 characters', () => {
 })
 
 test('the theme is pumpernickel until changed, kept as any theme id, and exported', async () => {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   expect((await request(app).get('/api/settings')).body.theme).toBe('pumpernickel')
   await request(app).put('/api/settings').send({ theme: 'Rye Field' }).expect(400)
   expect((await request(app).put('/api/settings').send({ theme: 'rye-field' }).expect(200)).body).toEqual({

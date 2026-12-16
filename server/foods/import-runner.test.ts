@@ -5,14 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
-import { createApp } from '../app.ts'
-import { openDatabase } from '../db.ts'
 import { setSetting } from '../settings.ts'
 import { foodCountry } from './countries.ts'
 import { readMeta } from './database.ts'
 import { fakeImports } from './fake-import.ts'
 import { importFoods } from './import.ts'
 import { createFoodImportRunner, progressOf, withoutHeapLimit, type RunnerOptions } from './import-runner.ts'
+import { testApp } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const blsSample = join(fixtures, 'bls-sample.zip')
@@ -237,15 +236,14 @@ test('the real child builds foods.db from the fixtures in its own process', asyn
 }, 20_000)
 
 describe('GET/POST /api/foods/import', () => {
-  function appWith(options: Partial<RunnerOptions> = {}) {
-    const db = openDatabase(':memory:')
+  async function appWith(options: Partial<RunnerOptions> = {}) {
     const imports = setup(options)
-    const app = createApp(db, { dbPath: imports.out, importRunner: imports.runner, fetch: async () => Response.error() })
-    return { ...imports, db, app }
+    const { app, orm } = await testApp({ dbPath: imports.out, importRunner: imports.runner, fetch: async () => Response.error() })
+    return { ...imports, orm, app }
   }
 
   test('starts one (202), 409 while it runs; the state as it goes', async () => {
-    const { app, fake } = appWith()
+    const { app, fake } = await appWith()
     await request(app).get('/api/foods/import').expect(200, { state: 'idle', mode: 'auto' })
     const started = await request(app).post('/api/foods/import').send({}).expect(202)
     expect(started.body).toMatchObject({ state: 'running', trigger: 'manual', country: { code: 'DE' } })
@@ -259,24 +257,24 @@ describe('GET/POST /api/foods/import', () => {
   })
 
   test('after a country change: the stored food country, trigger country', async () => {
-    const { app, db, fake } = appWith()
-    setSetting(db, 'food_country', 'FR')
+    const { app, orm, fake } = await appWith()
+    await setSetting(orm.em.fork(), 'food_country', 'FR')
     await request(app).post('/api/foods/import').send({ trigger: 'country' }).expect(202)
     expect(fake.last().job.country).toBe('FR')
     expect((await request(app).get('/api/foods/import')).body).toMatchObject({ trigger: 'country', country: { code: 'FR', name: 'France' } })
   })
 
   test('off: 409 with what to do instead; without a runner it is off', async () => {
-    const { app } = appWith({ mode: 'off' })
+    const { app } = await appWith({ mode: 'off' })
     const refused = await request(app).post('/api/foods/import').send({}).expect(409)
     expect(refused.body.error).toBe('The food import is switched off in the app (FOOD_IMPORT=off); it is run on the server.')
-    const plain = createApp(openDatabase(':memory:'))
+    const plain = (await testApp()).app
     await request(plain).get('/api/foods/import').expect(200, { state: 'idle', mode: 'off' })
     await request(plain).post('/api/foods/import').send({}).expect(409)
   })
 
   test('/api/foods/status still answers while an import runs', async () => {
-    const { app } = appWith()
+    const { app } = await appWith()
     await request(app).post('/api/foods/import').send({}).expect(202)
     expect((await request(app).get('/api/foods/status')).body).toMatchObject({ databaseMissing: true })
   })

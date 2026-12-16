@@ -5,27 +5,28 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
 import { createFoodImportRunner, type ImportChild } from './foods/import-runner.ts'
 import { t } from './i18n/index.ts'
 import { reminderChecker } from './reminders.ts'
-import { withLocale } from './request-locale.ts'
+import { setSetting } from './settings.ts'
+import { localeWithoutRequest, storedLocale, withLocale } from './request-locale.ts'
 import { starterExercises } from './starter/exercises.ts'
 import { starterGroups } from './starter/groups.ts'
 import { localStarter } from './starter/localized.ts'
 import { starterTemplates } from './starter/templates.ts'
 import { setRange } from './training/rules.ts'
+import { testApp, testDatabase } from './test-databases.ts'
 
 const german = { 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8' }
 
-function setup() {
-  const db = openDatabase(':memory:')
-  return { db, app: createApp(db) }
+async function setup() {
+  const { app } = await testApp()
+  return { app }
 }
 
 describe('messages', () => {
   test('in German by Accept-Language, in English without it', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const add = (headers = {}) => request(app).post('/api/supplements').set(headers).send({ name: '', dose: 1, unit: 'g' }).expect(400)
     expect((await add(german)).body.error).toBe('Gib einen Namen ein.')
     expect((await add()).body.error).toBe('Enter a name.')
@@ -39,7 +40,7 @@ describe('messages', () => {
   })
 
   test('in the stored language whatever the request says; numbers with a decimal comma', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await request(app).put('/api/settings').send({ language: 'de-DE' }).expect(200)
     const profile = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
     const pal = await request(app).put('/api/profile').set('Accept-Language', 'en-GB').send({ ...profile, pal: 3 }).expect(400)
@@ -54,29 +55,29 @@ describe('messages', () => {
   })
 
   test('messages about the request itself stay English', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const { body } = await request(app).put('/api/setup').set(german).send({ done: false }).expect(400)
     expect(body.error).toBe('done can only be true.')
   })
 })
 
 describe('reminders (ntfy) in the stored language', () => {
-  function withNtfy() {
-    const db = openDatabase(':memory:')
+  async function withNtfy() {
+    const { orm } = await testDatabase()
     const sent: { url: string; init: RequestInit }[] = []
     const fakeFetch = (async (url: string, init: RequestInit) => {
       sent.push({ url, init })
       return new Response('{}', { status: 200 })
     }) as unknown as typeof fetch
-    const app = createApp(db, { fetch: fakeFetch })
-    const check = reminderChecker(db, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' }, log: () => {} })
+    const app = createApp(orm, { fetch: fakeFetch })
+    const check = reminderChecker(orm, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' }, log: () => {} })
     return { app, sent, check }
   }
   // Tests run with TZ=Europe/Berlin (vite.config.ts).
   const at = (localTime: string) => new Date(`2026-11-10T${localTime}:00+01:00`)
 
   test('weigh-in and food diary, the title encoded when it is not ASCII', async () => {
-    const { app, sent, check } = withNtfy()
+    const { app, sent, check } = await withNtfy()
     await request(app).put('/api/settings').send({ language: 'de-DE' })
     await request(app).put('/api/reminders').send({ enabled: true })
     await check(at('21:00'))
@@ -88,7 +89,7 @@ describe('reminders (ntfy) in the stored language', () => {
   })
 
   test('supplements: German units and numbers', async () => {
-    const { app, sent, check } = withNtfy()
+    const { app, sent, check } = await withNtfy()
     await request(app).put('/api/settings').send({ language: 'de-DE' })
     await request(app).put('/api/reminders').send({ enabled: true, weighInBy: null, loggedBy: null })
     await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' }).expect(201)
@@ -101,14 +102,14 @@ describe('reminders (ntfy) in the stored language', () => {
   })
 
   test('English while the language is auto (there is no request to ask)', async () => {
-    const { app, sent, check } = withNtfy()
+    const { app, sent, check } = await withNtfy()
     await request(app).put('/api/reminders').set(german).send({ enabled: true, loggedBy: null })
     await check(at('21:00'))
     expect(sent.map((s) => s.init.body)).toEqual(['No weigh-in today yet.'])
   })
 
   test('the test message too; its errors in the language of the request', async () => {
-    const { app, sent } = withNtfy()
+    const { app, sent } = await withNtfy()
     expect((await request(app).post('/api/reminders/test').set(german).expect(400)).body.error).toBe('Gib zuerst den ntfy-Server ein.')
     await request(app).put('/api/settings').send({ language: 'de-DE' })
     await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy:80' }).expect(200)
@@ -151,9 +152,39 @@ describe('the food import', () => {
   })
 })
 
+test("as main.ts wires it: the language read at start, then each one stored in the app", async () => {
+  const exits: ((code: number | null, signal: string | null) => void)[] = []
+  const child: ImportChild = {
+    on(event, listener) {
+      if (event === 'exit') exits.push(listener)
+    },
+    kill: () => true,
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'i18n-de-import-'))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const { orm } = await testDatabase()
+  await setSetting(orm.em.fork(), 'language', 'de-DE')
+  let locale = await storedLocale(orm.em.fork())
+  const runner = createFoodImportRunner({ out: join(dir, 'foods.db'), launch: () => child, database: () => null, log: () => {}, locale: () => locale })
+  const app = createApp(orm, {}, { languageChanged: (setting) => (locale = localeWithoutRequest(setting)) })
+  const fail = () => {
+    runner.start('manual', { code: 'DE', name: 'Germany', tag: 'en:germany', languages: ['de'], generic: 'bls' })
+    exits.at(-1)!(1, null)
+    return runner.status().error
+  }
+  expect(fail()).toBe('Der Import endete mit dem Exit-Code 1.')
+  await request(app).put('/api/settings').send({ language: 'en-US' }).expect(200)
+  expect(fail()).toBe('The import ended with exit code 1.')
+  await request(app).put('/api/settings').send({ units: 'imperial' }).expect(200) // not the language
+  await request(app).put('/api/settings').send({ language: 'xx' }).expect(400)
+  expect(fail()).toBe('The import ended with exit code 1.')
+  await request(app).put('/api/settings').send({ language: 'auto' }).expect(200)
+  expect(locale).toBe('en-GB')
+})
+
 describe('default names', () => {
   test('the meals in the language of the request; a changed name stays as typed', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const names = async (headers = {}) => (await request(app).get('/api/meals').set(headers)).body.map((m: { name: string }) => m.name)
     expect(await names(german)).toEqual(['Frühstück', 'Mittagessen', 'Abendessen', 'Snacks'])
     expect(await names()).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snacks'])
@@ -165,7 +196,7 @@ describe('default names', () => {
   })
 
   test('a quick add without a name is a Schnelleintrag, kept as such', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const { body } = await request(app).post('/api/days/2026-12-16/diary').set(german).send({ meal: 'snacks', quick: { nutrients: { kcal: 200 } } }).expect(201)
     expect(body.name).toBe('Schnelleintrag')
     const day = (await request(app).get('/api/days/2026-12-16/diary')).body
@@ -197,7 +228,7 @@ describe('starter content', () => {
   })
 
   test('German: a template adds German groups, exercises and plan entries', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const { body } = await request(app).post('/api/setup/starter').set(german).send({ template: 'climber' }).expect(200)
     expect(body.groups).toBe(12)
     const groups = (await request(app).get('/api/groups')).body.map((g: { name: string }) => g.name)
@@ -219,7 +250,7 @@ describe('starter content', () => {
   })
 
   test('Add from library takes the names in the language of the request', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await request(app).post('/api/setup/starter').set(german).send({ exercises: ['Kniebeuge', 'Klimmzug'] }).expect(200, { groups: 4, exercises: 2, entries: 0 })
     await request(app).post('/api/setup/starter').set(german).send({ exercises: ['Back squat'] }).expect(400)
     await request(app).post('/api/setup/starter').send({ exercises: ['Kniebeuge'] }).expect(400)
@@ -229,7 +260,7 @@ describe('starter content', () => {
   })
 
   test('English when English', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await request(app).post('/api/setup/starter').set('Accept-Language', 'en-US').send({ template: 'full-body' }).expect(200)
     const groups = (await request(app).get('/api/groups')).body.map((g: { name: string }) => g.name)
     expect(groups[0]).toBe('Chest')

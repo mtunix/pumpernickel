@@ -13,6 +13,7 @@ import { importFoods, type ImportProgress } from './import.ts'
 import type { FoodItem } from './item.ts'
 import { emptyOffStats, offToRef, readOffCsv } from './off.ts'
 import type { FoodOptions } from './routes.ts'
+import { testDatabase } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const blsSample = join(fixtures, 'bls-sample.zip')
@@ -37,8 +38,9 @@ const offline = (async () => {
   throw new Error('no network in tests')
 }) as typeof fetch
 
-function newApp(options: FoodOptions = {}, db = openDatabase(':memory:')) {
-  return createApp(db, { dbPath: germanDb, fetch: offline, ...options })
+async function newApp(options: FoodOptions = {}) {
+  const { orm } = await testDatabase()
+  return createApp(orm, { dbPath: germanDb, fetch: offline, ...options })
 }
 
 /** A fake fetch answering with `body` (JSON) and recording the URLs. */
@@ -127,9 +129,9 @@ describe('import for another country', () => {
     const db = new DatabaseSync(out)
     db.exec("DELETE FROM meta WHERE key = 'country'")
     db.close()
-    const status = await request(newApp({ dbPath: out })).get('/api/foods/status').expect(200)
+    const status = await request(await newApp({ dbPath: out })).get('/api/foods/status').expect(200)
     expect(status.body).toMatchObject({ databaseMissing: false, databaseCountry: { code: 'DE', name: 'Germany' } })
-    const search = await request(newApp({ dbPath: out })).get('/api/foods/search?q=apfel roh').expect(200)
+    const search = await request(await newApp({ dbPath: out })).get('/api/foods/search?q=apfel roh').expect(200)
     expect(names(search.body.generic)).toContain('Apfel roh')
     await expect(importFoods({ out, bls: 'keep', off: offSample, minRows: { bls: 1, off: 1 }, log: quiet })).resolves.toEqual({
       bls: 11,
@@ -177,18 +179,18 @@ describe('names in the country languages', () => {
 
 describe('food country setting', () => {
   test('FOOD_COUNTRY while nothing is stored, else the default; an unknown one stops the app', async () => {
-    const answer = (await request(newApp()).get('/api/foods/country').expect(200)).body
+    const answer = (await request(await newApp()).get('/api/foods/country').expect(200)).body
     expect(answer).toMatchObject({ code: 'DE', name: 'Germany', generic: 'bls', from: 'default' })
     expect(answer.countries).toContainEqual({ code: 'GB', name: 'the United Kingdom' })
-    await request(newApp({ envCountry: 'fr' }))
+    await request(await newApp({ envCountry: 'fr' }))
       .get('/api/foods/country')
       .expect(200)
       .expect((res) => expect(res.body).toMatchObject({ code: 'FR', name: 'France', generic: null, from: 'env' }))
-    expect(() => newApp({ envCountry: 'XX' })).toThrow(/^Unknown food country "XX"/)
+    await expect(newApp({ envCountry: 'XX' })).rejects.toThrow(/^Unknown food country "XX"/)
   })
 
   test('a stored country wins over FOOD_COUNTRY; unknown codes are refused', async () => {
-    const app = newApp({ envCountry: 'FR' })
+    const app = await newApp({ envCountry: 'FR' })
     const { body } = await request(app).put('/api/foods/country').send({ code: 'gb' }).expect(200)
     expect(body).toMatchObject({ code: 'GB', name: 'the United Kingdom', from: 'stored' })
     await request(app).get('/api/foods/country').expect(200).expect((res) => expect(res.body.code).toBe('GB'))
@@ -200,14 +202,14 @@ describe('food country setting', () => {
     await request(app).get('/api/foods/country').expect(200).expect((res) => expect(res.body.code).toBe('GB'))
   })
 
-  test('the import takes --country, else the stored one, else FOOD_COUNTRY, else Germany', () => {
+  test('the import takes --country, else the stored one, else FOOD_COUNTRY, else Germany', async () => {
     const trainingDbPath = join(dir, 'training.db')
     expect(importFoodCountry({ trainingDbPath })).toMatchObject({ country: { code: 'DE' }, from: 'default' })
     expect(importFoodCountry({ trainingDbPath, env: 'at' })).toMatchObject({ country: { code: 'AT' }, from: 'env' })
-    const db = openDatabase(trainingDbPath)
+    const orm = await openDatabase(trainingDbPath)
     expect(importFoodCountry({ trainingDbPath, env: 'AT' })).toMatchObject({ from: 'env' }) // no setting yet
-    setSetting(db, 'food_country', 'NL')
-    db.close()
+    await setSetting(orm.em.fork(), 'food_country', 'NL')
+    await orm.close()
     expect(importFoodCountry({ trainingDbPath, env: 'AT' })).toMatchObject({ country: { code: 'NL' }, from: 'stored' })
     expect(importFoodCountry({ flag: 'be', trainingDbPath, env: 'AT' })).toMatchObject({ country: { code: 'BE' }, from: 'flag' })
     expect(() => importFoodCountry({ flag: 'XX', trainingDbPath })).toThrow(/Unknown food country "XX"/)
@@ -224,7 +226,7 @@ describe('food country setting', () => {
 
 describe('foods.db for another country', () => {
   test('the search uses foods.db for the food country, and says so', async () => {
-    const { body } = await request(newApp({ dbPath: frenchDb, envCountry: 'FR' })).get('/api/foods/search?q=hafer').expect(200)
+    const { body } = await request(await newApp({ dbPath: frenchDb, envCountry: 'FR' })).get('/api/foods/search?q=hafer').expect(200)
     expect(body.country).toEqual({ code: 'FR', name: 'France', generic: null })
     expect(body.databaseCountry).toEqual({ code: 'FR', name: 'France' })
     expect(body.generic).toEqual([])
@@ -233,7 +235,7 @@ describe('foods.db for another country', () => {
 
   test('a foods.db built for Germany is not used when the country is France: only yours, and the mismatch', async () => {
     const mine = { id: 'food:1', source: 'own', name: 'Haferflocken (meine)' } as FoodItem
-    const app = newApp({ envCountry: 'FR', yours: { search: () => [mine], byBarcode: () => null } })
+    const app = await newApp({ envCountry: 'FR', yours: { search: () => [mine], byBarcode: () => null } })
     const { body } = await request(app).get('/api/foods/search?q=haferflocken').expect(200)
     expect(body).toEqual({
       yours: [mine],
@@ -251,17 +253,17 @@ describe('foods.db for another country', () => {
   test('the barcode lookup then asks live OFF, with the country languages', async () => {
     const product = { code: '20283360', product_name: 'Kernige Haferflocken', product_name_fr: 'Flocons d’avoine', nutriments: { 'energy-kcal_100g': 372 } }
     const { fetch, urls } = fakeFetch({ status: 1, product })
-    const app = newApp({ envCountry: 'FR', fetch })
+    const app = await newApp({ envCountry: 'FR', fetch })
     const { body } = await request(app).get('/api/foods/barcode/20283360').expect(200)
     expect(body).toMatchObject({ source: 'off-live', name: 'Flocons d’avoine' })
     expect(new URL(urls[0]).searchParams.get('fields')).toContain('product_name_fr')
     // in Germany the same barcode comes from foods.db
-    await request(newApp({ fetch })).get('/api/foods/barcode/20283360').expect(200).expect((res) => expect(res.body.source).toBe('off'))
+    await request(await newApp({ fetch })).get('/api/foods/barcode/20283360').expect(200).expect((res) => expect(res.body.source).toBe('off'))
   })
 
   test('changing the setting takes effect at once, for search and the live search of other countries', async () => {
     const { fetch, urls } = fakeFetch({ hits: [] })
-    const app = newApp({ fetch })
+    const app = await newApp({ fetch })
     const before = await request(app).get('/api/foods/search?q=haferflocken').expect(200)
     expect(before.body.products.length).toBeGreaterThan(0)
 
@@ -282,7 +284,7 @@ describe('foods.db for another country', () => {
       { code: '10000002', product_name: 'Pickles', product_name_en: 'Pickles (en)', countries_tags: ['en:germany'], nutriments },
     ]
     const { fetch, urls } = fakeFetch({ hits })
-    const { body } = await request(newApp({ envCountry: 'GB', fetch })).get('/api/foods/search-other?q=tea').expect(200)
+    const { body } = await request(await newApp({ envCountry: 'GB', fetch })).get('/api/foods/search-other?q=tea').expect(200)
     expect(names(body.items)).toEqual(['Pickles (en)'])
     expect(new URL(urls[0]).searchParams.get('langs')).toBe('en')
   })
