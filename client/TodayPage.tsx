@@ -1239,6 +1239,7 @@ function SetFields({
 function AddExtraForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number) => void; className?: string }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const search = useRef<HTMLInputElement>(null)
   const wanted = query.trim().toLocaleLowerCase()
   const shown = props.exercises.filter((exercise) => exercise.name.toLocaleLowerCase().includes(wanted))
 
@@ -1259,15 +1260,20 @@ function AddExtraForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number
       </button>
       <Sheet open={open} onOpenChange={show}>
         <SheetContent
-          side="bottom"
-          className="mx-auto max-h-[80dvh] max-w-xl gap-0 pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl"
-          onOpenAutoFocus={focusSheet}
+          side="center"
+          className="mx-auto max-h-[80dvh] max-w-xl gap-0 overflow-hidden"
+          onOpenAutoFocus={(e) => {
+            if (!search.current) return focusSheet(e)
+            e.preventDefault()
+            search.current.focus()
+          }}
         >
           <div className="flex flex-col gap-2 border-b px-4 pt-4 pb-3 pr-12">
             <SheetTitle>Add an extra</SheetTitle>
             <SheetDescription className="sr-only">An exercise for this day only; the plan stays as it is.</SheetDescription>
             {props.exercises.length > 0 && (
               <Input
+                ref={search}
                 type="search"
                 aria-label="Find an exercise"
                 placeholder="Find an exercise"

@@ -174,6 +174,8 @@ test('offers the extras in alphabetical order', async () => {
 
   const sheet = await openExtras()
   expect(extraNames(sheet)).toEqual(['Ab wheel', 'calf raises', 'Dips'])
+  // the search field has focus, ready to type
+  await waitFor(() => expect(within(sheet).getByRole('searchbox', { name: 'Find an exercise' })).toHaveFocus())
 
   // the filter narrows the list, case and spaces aside
   await userEvent.type(within(sheet).getByRole('searchbox', { name: 'Find an exercise' }), ' CALF')
