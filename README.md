@@ -59,7 +59,7 @@ The image tags:
 
 | Tag | |
 |---|---|
-| `:latest` | The newest release. |
+| `:latest` | The release tagged last. |
 | `:X.Y.Z`, `:X.Y`, `:X` | A release, or the newest release of that minor or major version, to pin one. |
 | `:edge` | The newest commit on `master`, not released yet. |
 

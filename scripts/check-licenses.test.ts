@@ -90,4 +90,9 @@ test('the command lists the failures, counts them and exits with 1', () => {
   const passing = spawnSync(process.execPath, [script, file], { encoding: 'utf8' })
   expect(passing.status).toBe(0)
   expect(passing.stdout).toBe('All 1 shipped packages have an allowed licence.\n')
+
+  writeFileSync(file, JSON.stringify({ lockfileVersion: 1, dependencies: { ok: { version: '1.0.0' } } }))
+  const empty = spawnSync(process.execPath, [script, file], { encoding: 'utf8' })
+  expect(empty.status).toBe(1)
+  expect(empty.stdout).toBe(`No packages found in ${file}: is it a package-lock.json of version 2 or 3?\n`)
 })

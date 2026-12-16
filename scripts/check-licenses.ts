@@ -129,7 +129,11 @@ if (import.meta.main) {
   const file = process.argv[2] ?? path.join(import.meta.dirname, '..', 'package-lock.json')
   const { checked, failures } = checkLockfile(JSON.parse(readFileSync(file, 'utf8')))
   for (const failure of failures) console.log(failure)
-  if (failures.length) {
+  if (checked === 0) {
+    // A lockfile without "packages" (v1, truncated, the wrong file) would otherwise pass with nothing checked.
+    console.log(`No packages found in ${file}: is it a package-lock.json of version 2 or 3?`)
+    process.exitCode = 1
+  } else if (failures.length) {
     console.log(`${failures.length} of ${checked} shipped packages have a licence that is not on the allow-list (scripts/check-licenses.ts).`)
     process.exitCode = 1
   } else {

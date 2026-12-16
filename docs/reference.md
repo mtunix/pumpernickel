@@ -920,7 +920,7 @@ every package not marked `dev`, which is what ships (the server's dependencies a
 of them are in `dependencies`). Each `license` is an SPDX expression: `OR` passes if one choice is allowed, `AND` if
 all are, `WITH` an exception counts as the licence it is attached to (an exception only adds permissions), and the
 old `+` means that version or later. A missing or unreadable licence fails. The allow-list holds the licences that
-can be passed on under AGPL-3.0-or-later (permissive ones, MPL-2.0, LGPL-2.1-or-later, LGPL-3.0, GPL-3.0,
+can be passed on under AGPL-3.0-or-later (permissive ones, MPL-2.0, LGPL-2.1-or-later, LGPL-3.0-only/-or-later, GPL-3.0-only/-or-later,
 AGPL-3.0, OFL-1.1 for fonts; the full list is in the script). It prints `name@version: licence` per failing package
 and a count, and exits with 1 if any fails.
 

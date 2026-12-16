@@ -158,10 +158,13 @@ describe('More → Data in German', () => {
 
 test('More → About in German: the app’s sentences translated, the sources’ names kept', async () => {
   vi.stubEnv('APP_VERSION', '0.1.0')
-  startTestApi()
-  render(<AboutPage />)
-  expect(await screen.findByText('Version 0.1.0')).toBeInTheDocument()
-  vi.unstubAllEnvs()
+  try {
+    startTestApi()
+    render(<AboutPage />)
+    expect(await screen.findByText('Version 0.1.0')).toBeInTheDocument()
+  } finally {
+    vi.unstubAllEnvs()
+  }
   expect(screen.getByRole('heading', { name: 'Datenquellen' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Allgemeine Lebensmittel: BLS 4.0' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Quellcode' })).toBeInTheDocument()

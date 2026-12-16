@@ -20,7 +20,7 @@ COPY --from=build /app/dist ./dist
 ARG APP_VERSION
 ENV APP_VERSION=${APP_VERSION}
 LABEL org.opencontainers.image.title="Pumpernickel" \
-      org.opencontainers.image.description="Training log and nutrition tracker, self-hosted" \
+      org.opencontainers.image.description="Self-hosted training log and nutrition tracker" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.source="https://github.com/mtunix/pumpernickel" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"

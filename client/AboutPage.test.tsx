@@ -7,9 +7,9 @@ import { setStatus } from './offline/status.ts'
 import { startTestApi } from './test-api.ts'
 import { settleRequests } from './test-requests.ts'
 
-const noNetwork = (async () => {
+const noNetwork = vi.fn(async () => {
   throw new TypeError('Failed to fetch')
-}) as typeof fetch
+})
 
 beforeEach(() => {
   localStorage.clear()
@@ -33,8 +33,10 @@ test("a server built without APP_VERSION says package.json's version with -dev",
 })
 
 test('offline: the last version seen, or none, and never an error', async () => {
+  noNetwork.mockClear()
   vi.stubGlobal('fetch', noNetwork)
   const { unmount } = render(<AboutPage />)
+  await vi.waitFor(() => expect(noNetwork).toHaveBeenCalled()) // it asked, and the answer failed
   await settleRequests()
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(screen.queryByText(/^Version /)).not.toBeInTheDocument()
