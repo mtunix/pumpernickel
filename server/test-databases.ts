@@ -121,6 +121,8 @@ function postgresAt(url: string) {
         schema,
         migrations: { ...options.migrations, schema },
         driverOptions: { options: `-c search_path=${schema}` },
+        // MikroORM reads every schema's tables when it compares (orm.test.ts); other files' schemas come and go meanwhile.
+        schemaGenerator: { ...options.schemaGenerator, skipTables: [new RegExp(`^(?!${schema}\\.)[^.]+\\.`)] },
       })) as Orm
       await orm.em.getConnection().execute(`create schema "${schema}"`)
       return orm

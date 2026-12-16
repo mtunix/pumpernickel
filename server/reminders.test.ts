@@ -133,7 +133,8 @@ describe('the minute check', () => {
       const stop = startReminders(orm, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' } })
       expect(urls).toEqual([])
       await vi.advanceTimersByTimeAsync(60_000)
-      expect(urls).toEqual(['http://ntfy.local/training'])
+      // The check's queries take real time on a database server: wait for the send (in 10 ms steps of the fake clock).
+      await vi.waitFor(() => expect(urls).toEqual(['http://ntfy.local/training']), { interval: 10, timeout: 10_000 })
       stop()
     } finally {
       vi.useRealTimers()
