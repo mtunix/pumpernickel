@@ -1,14 +1,18 @@
 // Replayed writes: a request with an Idempotency-Key header that was answered before gets the stored answer again
 // instead of being run twice (the phone's offline queue resends a change when it never saw the answer).
 import type { NextFunction, Request, Response } from 'express'
-import type { EntityManager } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { t } from './i18n/index.ts'
 import { requestEm } from './request-em.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { owner } from './owner.ts'
+import { owner, userEm, userOf } from './owner.ts'
+import type { Orm } from './orm.ts'
+import { User } from './users.ts'
 
-/** Successful answers to writes sent with an Idempotency-Key, kept 7 days. A cache: not part of the export. */
+/**
+ * Successful answers to writes sent with an Idempotency-Key, per person, kept 7 days (startPruningIdempotencyKeys). A
+ * cache: not part of the export.
+ */
 export const IdempotencyKey = defineEntity({
   name: 'IdempotencyKey',
   tableName: 'idempotency_keys',
@@ -24,6 +28,27 @@ export const IdempotencyKey = defineEntity({
 })
 
 const keepDays = 7
+
+/**
+ * Forgets the keys older than 7 days, every person's (also a disabled person's: nobody else would), each on an
+ * EntityManager of theirs, as everything of someone's is deleted (owner.ts). Returns how many went.
+ */
+export async function pruneIdempotencyKeys(orm: Orm, now = new Date()) {
+  const before = new Date(now.getTime() - keepDays * 86_400_000).toISOString()
+  let pruned = 0
+  for (const user of await orm.em.fork().find(User, {}, { orderBy: { id: 'asc' } }))
+    pruned += await userEm(orm, user.id).nativeDelete(IdempotencyKey, { createdAt: { $lt: before } })
+  return pruned
+}
+
+/** Prunes the keys now and then once an hour, for the whole instance; returns a function that stops it. */
+export function startPruningIdempotencyKeys(orm: Orm, log: (message: string) => void = console.error) {
+  const prune = () => pruneIdempotencyKeys(orm).catch((error) => log(`pruning idempotency keys failed: ${(error as Error).message}`))
+  void prune()
+  const timer = setInterval(() => void prune(), 3_600_000)
+  timer.unref() // never keeps the process alive on its own
+  return () => clearInterval(timer)
+}
 const writes = new Set(['POST', 'PUT', 'DELETE'])
 
 /**
@@ -34,13 +59,6 @@ const writes = new Set(['POST', 'PUT', 'DELETE'])
  */
 export function idempotency() {
   const running = new Set<string>()
-  let lastPrune = 0
-
-  async function prune(em: EntityManager) {
-    if (Date.now() - lastPrune < 3_600_000) return
-    lastPrune = Date.now()
-    await em.nativeDelete(IdempotencyKey, { createdAt: { $lt: new Date(Date.now() - keepDays * 86_400_000).toISOString() } })
-  }
 
   return async (req: Request, res: Response, next: NextFunction) => {
     const key = req.get('Idempotency-Key')
@@ -49,11 +67,12 @@ export function idempotency() {
     const em = requestEm()
     // Whether another request with this key runs is decided now, before looking the key up: a first one that
     // stored its answer and finished while this one waited for the table would otherwise run it twice. The key counts
-    // as running from here, also while this one only replays.
-    const alreadyRunning = running.has(key)
+    // as running from here, also while this one only replays. Keys are per person, as in the table.
+    const runningKey = `${userOf(em)} ${key}`
+    const alreadyRunning = running.has(runningKey)
     if (!alreadyRunning) {
-      running.add(key)
-      res.on('close', () => running.delete(key))
+      running.add(runningKey)
+      res.on('close', () => running.delete(runningKey))
     }
     const known = await em.findOne(IdempotencyKey, { key })
     if (known) {
@@ -74,7 +93,6 @@ export function idempotency() {
       stored = true
       if (res.statusCode < 200 || res.statusCode >= 300) return undefined
       return (async () => {
-        await prune(em)
         // INSERT OR IGNORE (the query builder: em.insert has no ON CONFLICT DO NOTHING)
         const insert = (em as SqlEntityManager)
           .createQueryBuilder(IdempotencyKey)

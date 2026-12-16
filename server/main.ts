@@ -5,6 +5,7 @@ import { startCompletingPastDays } from './diary/diary.ts'
 import { currentFoodCountry, envFoodCountry } from './foods/country-setting.ts'
 import { createFoodImportRunner } from './foods/import-runner.ts'
 import { foodImportMode, startFoodImportSchedule } from './foods/import-schedule.ts'
+import { startPruningIdempotencyKeys } from './idempotency.ts'
 import { defaultFoodsDbPath } from './foods/store.ts'
 import { databaseConfig, type Orm } from './orm.ts'
 import { rateLimitScale, trustProxySetting } from './rate-limit.ts'
@@ -75,6 +76,7 @@ const app = createApp(
 // The built React app (npm run build), index.html for its pages' addresses; behind createApp's general rate limit.
 serveClient(app, 'dist')
 startReminders(orm) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
+startPruningIdempotencyKeys(orm) // answers kept for replayed offline writes go after 7 days, once an hour
 await startCompletingPastDays(orm) // a day with entries counts as complete once it is over, unless unmarked then
 // Outside requests: each check reads the food country on a fork of its own.
 startFoodImportSchedule(importRunner, {

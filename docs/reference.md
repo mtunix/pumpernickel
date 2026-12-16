@@ -754,10 +754,10 @@ The app keeps working without a connection to the server (no network, VPN down, 
 - **Temporary ids**: an entry or activity created offline gets a negative id. It can be changed or deleted before it
   is synced; when its POST is answered, the real id is remembered (IndexedDB, 30 days) and later requests use it.
 - **Idempotency**: every queued write carries an `Idempotency-Key` (a random UUID). The server
-  (`server/idempotency.ts`) stores the answer to each key (`idempotency_keys`: key, method, path, status, body; kept
-  7 days) before sending it. The same key again gets the stored answer (header `Idempotent-Replay: true`) instead of
+  (`server/idempotency.ts`) stores the answer to each key (`idempotency_keys`: per person, key, method, path, status,
+  body; kept 7 days, an hourly job forgets older ones) before sending it. The same key again gets the stored answer (header `Idempotent-Replay: true`) instead of
   running twice, so a POST resent after its answer was lost doesn't log the food twice. Only 2xx answers are kept: a
-  refusal (4xx) changed nothing, so Retry after fixing its cause runs it again, and so does the next try after a 5xx; the same key on another route answers 422, one still running 409 (tried later).
+  refusal (4xx) changed nothing, so Retry after fixing its cause runs it again, and so does the next try after a 5xx; the same key on another route answers 422, one still running 409 (tried later). Keys are each person's own: another person's same key is a different key.
 - **Searching offline**: your foods (own, copies, recipes) and combos are kept in IndexedDB, refreshed when the app
   starts, after syncing and when the add sheet opens (at most once a minute). Offline the add sheet searches them on
   the phone with the server's folding (`server/foods/normalize.ts` is shared: "musli" finds "Müsli") and order (most

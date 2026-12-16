@@ -1,8 +1,11 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { IdempotencyKey } from './idempotency.ts'
+import { startUser } from './db.ts'
+import { IdempotencyKey, pruneIdempotencyKeys } from './idempotency.ts'
 import { sqliteConnection } from './orm.ts'
-import { firstUserEm, testApp, testDatabases } from './test-databases.ts'
+import { userEm } from './owner.ts'
+import { testApp, testDatabase, testDatabases } from './test-databases.ts'
+import { createUser, firstUserId, User } from './users.ts'
 
 async function newApp() {
   const { app } = await testApp()
@@ -70,11 +73,53 @@ test('the same key on another route is refused; GETs ignore the header', async (
   await request(app).get('/api/weight/2026-11-10').set('Idempotency-Key', 'w1').expect(200)
 })
 
-test('keys older than 7 days are forgotten', async () => {
+test("keys older than 7 days are forgotten, everyone's (also a disabled person's), by the hourly job", async () => {
   const { app, orm } = await testApp()
-  await (await firstUserEm(orm)).insert(IdempotencyKey, { key: 'old', method: 'PUT', path: '/x', status: 200, body: null, createdAt: '2020-01-01T00:00:00Z' })
+  const first = await firstUserId(orm.em.fork())
+  const other = await createUser(orm.em.fork(), { username: 'other', displayName: 'Other', role: 'member' })
+  await orm.em.fork().nativeUpdate(User, { id: other }, { disabledAt: '2026-01-01T00:00:00Z' })
+  const now = new Date('2026-12-16T12:00:00Z')
+  for (const user of [first, other])
+    for (const [key, createdAt] of [['old', '2026-12-09T11:59:59Z'], ['week', '2026-12-09T12:00:00Z']])
+      await userEm(orm, user).insert(IdempotencyKey, { key, method: 'PUT', path: '/x', status: 200, body: null, createdAt })
+  // A write prunes nothing by itself.
   await request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'new').send({ kg: 80 }).expect(200)
-  expect((await (await firstUserEm(orm)).find(IdempotencyKey, {})).map((row) => row.key)).toEqual(['new'])
+  expect(await userEm(orm, first).count(IdempotencyKey, {})).toBe(3)
+  expect(await pruneIdempotencyKeys(orm, now)).toBe(2)
+  for (const user of [first, other])
+    expect((await userEm(orm, user).find(IdempotencyKey, {}, { orderBy: { key: 'asc' } })).map((row) => row.key)).toEqual(user === first ? ['new', 'week'] : ['week'])
+})
+
+test("the same key from two people: each their own answer, neither waits for the other's", async () => {
+  const { orm } = await testDatabase()
+  const other = await createUser(orm.em.fork(), { username: 'other', displayName: 'Other', role: 'member' })
+  await startUser(userEm(orm, other))
+  // The first person's test message hangs in ntfy until released: their key is running meanwhile.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let calls = 0
+  const fetch = (async () => {
+    if (calls++ === 0) await held
+    return new Response('', { status: 200 })
+  }) as unknown as typeof globalThis.fetch
+  const app = createApp(orm, { fetch }, { user: async (req, em) => req.get('X-Test-User') ?? firstUserId(em) })
+  const as = (user: string | undefined) => (call: request.Test) => (user ? call.set('X-Test-User', user) : call)
+  for (const user of [undefined, other]) await as(user)(request(app).put('/api/reminders')).send({ serverUrl: 'http://ntfy.test' }).expect(200)
+  const test = (user: string | undefined) => as(user)(request(app).post('/api/reminders/test').set('Idempotency-Key', 'same'))
+  const mine = test(undefined).then((answer) => answer)
+  while (calls === 0) await new Promise((resolve) => setTimeout(resolve, 5))
+  await test(other).expect(200, { ok: true }) // not 409: the running key is the first person's
+  await test(undefined).expect(409) // their own, still running
+  release()
+  expect((await mine).status).toBe(200)
+  expect((await test(other)).headers['idempotent-replay']).toBe('true')
+  expect((await test(undefined)).headers['idempotent-replay']).toBe('true')
+  // A write under the same key: each person's own row.
+  const put = (user: string | undefined, kg: number) => as(user)(request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'w')).send({ kg })
+  await put(undefined, 80).expect(200)
+  await put(other, 60).expect(200)
+  expect((await request(app).get('/api/weight/2026-11-10')).body.weighIn).toBe(80)
+  expect((await request(app).get('/api/weight/2026-11-10').set('X-Test-User', other)).body.weighIn).toBe(60)
 })
 
 // On SQLite in memory whatever TEST_DATABASE_URL says: the trigger's error is SQLite's (a 400 with its message).
