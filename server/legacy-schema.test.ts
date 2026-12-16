@@ -8,7 +8,8 @@ import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
 import { tablesIn } from './legacy-schema.ts'
-import { entities } from './orm.ts'
+import type { Migrator } from '@mikro-orm/migrations'
+import { entities, ormOn } from './orm.ts'
 import { legacyDatabase } from './test-databases.ts'
 
 let dir: string
@@ -115,10 +116,13 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
 
   const log: string[] = []
   const db = await openDatabase(path, (message) => log.push(message))
-  expect(log).toEqual([`${path}: adopted the tables made before the migrations: made again as the baseline makes them, rows kept`])
+  expect(log).toEqual([
+    `${path}: adopted the tables made before the migrations: made again as the baseline makes them, rows kept`,
+    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)), // the one after the baseline
+  ])
   expect(rowsOf(db)).toEqual(before)
   expect(db.prepare("SELECT w.date FROM imported_items i JOIN weights w ON w.rowid = i.row_id WHERE i.kind = 'weight'").get()).toEqual({ date: '2026-01-05' })
-  expect(migrationsOf(db)).toEqual([expect.stringMatching(/^Migration\d+_baseline$/)])
+  expect(migrationsOf(db)).toEqual([expect.stringMatching(/^Migration\d+_baseline$/), expect.stringMatching(/^Migration\d+_barcode_position$/)])
   expect(schemaOf(db)).toEqual(await freshSchema())
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   expect(db.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
@@ -143,10 +147,41 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
 
   // Opened again: nothing left to do.
   const again = await openDatabase(path, (message) => log.push(message))
-  expect(log).toHaveLength(1)
-  expect(migrationsOf(again)).toHaveLength(1)
+  expect(log).toHaveLength(2)
+  expect(migrationsOf(again)).toHaveLength(2)
   expect(rowsOf(again)).toEqual(written)
   again.close()
+})
+
+test("a food's barcodes keep the order they were entered in (their rowids' before the column for it), in an old file and in one at the baseline", async () => {
+  const oldPath = join(dir, 'old.db')
+  const old = legacyDatabase(oldPath)
+  const baselinePath = join(dir, 'baseline.db')
+  const baseline = new DatabaseSync(baselinePath)
+  const migrator = ormOn(baseline).migrator as Migrator
+  await migrator.up({ to: (await migrator.getPending())[0].name }) // a file the ORM made before the barcodes' positions
+  for (const db of [old, baseline]) {
+    const keyed = db === baseline
+    db.exec(`INSERT INTO foods (kind, name, unit, kcal, created_at, updated_at) VALUES ('own', 'Oats', 'g', 370, 't', 't'), ('own', 'Milk', 'ml', 47, 't', 't')`)
+    // Two foods' barcodes interleaved, neither in the order of their digits.
+    for (const [code, food] of [['5000', 1], ['7000', 2], ['0012345678905', 1], ['3000', 1], ['6000', 2]] as const)
+      db.prepare(`INSERT INTO food_barcodes (barcode, food_id${keyed ? ', barcode_key' : ''}) VALUES (?, ?${keyed ? ', ?' : ''})`).run(code, food, ...(keyed ? [code.replace(/^0+/, '')] : []))
+    db.close()
+  }
+  for (const path of [oldPath, baselinePath]) {
+    const db = await openDatabase(path)
+    expect(db.prepare('SELECT food_id, barcode, position FROM food_barcodes ORDER BY rowid').all(), path).toEqual([
+      { food_id: 1, barcode: '5000', position: 0 },
+      { food_id: 2, barcode: '7000', position: 0 },
+      { food_id: 1, barcode: '0012345678905', position: 1 },
+      { food_id: 1, barcode: '3000', position: 2 },
+      { food_id: 2, barcode: '6000', position: 1 },
+    ])
+    const app = createApp(db)
+    expect((await request(app).get('/api/your-foods/1').expect(200)).body.barcodes, path).toEqual(['5000', '0012345678905', '3000'])
+    expect((await request(app).get('/api/your-foods/2').expect(200)).body.barcodes, path).toEqual(['7000', '6000'])
+    db.close()
+  }
 })
 
 test('a file made by an older version (tables of an older shape, built by hand): adopted, what they lacked added and said', async () => {
@@ -174,8 +209,9 @@ test('a file made by an older version (tables of an older shape, built by hand):
       'plan_entries checks: none, expected weekday BETWEEN 1 AND 7; ' +
       'set_logs foreign keys: none, expected (exercise_id) → exercises (id) on delete cascade on update no action',
   )
-  expect(log).toHaveLength(2)
-  expect(migrationsOf(db)).toHaveLength(1)
+  expect(log[2]).toMatch(/: applied migration Migration\d+_barcode_position$/) // the one after the baseline
+  expect(log).toHaveLength(3)
+  expect(migrationsOf(db)).toHaveLength(2)
   // The rows, with the columns added since and their one-time defaults (Dips push the body plus kg).
   expect(db.prepare('SELECT id, name, bodyweight, track FROM exercises').all()).toEqual([
     { id: 1, name: 'Dips', bodyweight: 1, track: 'sets' },
@@ -221,7 +257,10 @@ test('a fresh file: the baseline makes the tables, nothing is adopted', async ()
   const log: string[] = []
   const path = join(dir, 'training.db')
   const db = await openDatabase(path, (message) => log.push(message))
-  expect(log).toEqual([expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_baseline$`))])
+  expect(log).toEqual([
+    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_baseline$`)),
+    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)),
+  ])
   expect(tablesIn(db)).toEqual(new Set([...entities.map((entity) => entity.meta.tableName), 'mikro_orm_migrations']))
   db.close()
 })

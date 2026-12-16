@@ -23,8 +23,8 @@
 // - Ids of new rows: em.insert() returns it (an INTEGER PRIMARY KEY in SQLite, a serial in Postgres); a created
 //   entity has it after flush. Never rowid or lastInsertRowid: Postgres has none. Their users today have to move to
 //   explicit ids or columns: imported_items.row_id holds a weigh-in's rowid (import-ont/import.ts joins on t.rowid;
-//   the weigh-in's key is its date), food_barcodes are listed ORDER BY rowid (the order they were entered in needs a
-//   column of its own).
+//   the weigh-in's key is its date). (food_barcodes were listed ORDER BY rowid: the order they were entered in is
+//   food_barcodes.position now.)
 // - Upserts: em.upsert(Entity, data) is INSERT … ON CONFLICT (key) DO UPDATE of the columns in data; columns not in
 //   data keep their value (INSERT OR REPLACE deleted the row first: other columns went back to their defaults).
 //   INSERT OR IGNORE: em.insert in a try, or the query builder's .onConflict().ignore().

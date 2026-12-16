@@ -56,7 +56,8 @@ export const Food = defineEntity({
 
 /**
  * Barcodes as typed; the same code with or without leading zeros (UPC-A / EAN-13) is one barcode: barcodeKey is the
- * code without them (barcodeKey() in foods/database.ts), unique, and every write sets it.
+ * code without them (barcodeKey() in foods/database.ts), unique, and every write sets it. A food's barcodes are listed
+ * in the order they were entered in (position; before that column, the order of their rowids, which Postgres lacks).
  */
 export const FoodBarcode = defineEntity({
   name: 'FoodBarcode',
@@ -65,6 +66,7 @@ export const FoodBarcode = defineEntity({
     barcode: p.text().primary(),
     foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').deleteRule('cascade').updateRule('no action'),
     barcodeKey: p.text().nullable().unique(), // NULL only without a barcode, which a row never is
+    position: p.integer().default(0), // the order the food's barcodes were entered in (0, 1, …)
   },
   indexes: [{ name: 'food_barcodes_food', properties: ['foodId'] }],
 })
@@ -129,7 +131,7 @@ function toItem(db: DatabaseSync, row: FoodRow): YourFood {
     .prepare('SELECT name, amount FROM food_portions WHERE food_id = ? ORDER BY position, id')
     .all(id) as Portion[]
   const barcodes = db
-    .prepare('SELECT barcode FROM food_barcodes WHERE food_id = ? ORDER BY rowid')
+    .prepare('SELECT barcode FROM food_barcodes WHERE food_id = ? ORDER BY position, barcode')
     .all(id)
     .map((b) => String(b.barcode))
   return {
@@ -301,13 +303,14 @@ function setPortionsAndBarcodes(db: DatabaseSync, id: number, food: Pick<FoodInp
   const insertPortion = db.prepare('INSERT INTO food_portions (food_id, name, amount, position) VALUES (?, ?, ?, ?)')
   food.portions.forEach((portion, i) => insertPortion.run(id, portion.name, portion.amount, i))
   db.prepare('DELETE FROM food_barcodes WHERE food_id = ?').run(id)
+  let position = 0
   for (const code of food.barcodes) {
     const owner = db
       .prepare('SELECT f.name FROM food_barcodes b JOIN foods f ON f.id = b.food_id WHERE b.barcode_key = ?')
       .get(barcodeKey(code))
     if (owner && taken === 'skip') continue
     if (owner) throw new InputError(t().diary.barcodeTaken(code, String(owner.name)))
-    db.prepare('INSERT INTO food_barcodes (barcode, food_id, barcode_key) VALUES (?, ?, ?)').run(code, id, barcodeKey(code))
+    db.prepare('INSERT INTO food_barcodes (barcode, food_id, barcode_key, position) VALUES (?, ?, ?, ?)').run(code, id, barcodeKey(code), position++)
   }
 }
 

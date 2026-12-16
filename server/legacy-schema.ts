@@ -2,15 +2,16 @@
 // db.ts on every start (CREATE TABLE IF NOT EXISTS, then the columns added since, then one-time fix-ups). A file
 // like that has tables but no migrations table. Adopting it (adoptLegacyFile, run once by orm.ts's migrate) brings it
 // to the last shape that code knew, with exactly that code (frozen here, never to change again), gives the
-// barcodes their barcode_key, checks every table against the entities (differences), makes every table again exactly
-// as the baseline migration makes it, with the file's rows (rebuildTables), and marks the baseline as run, all in one
-// transaction. After that the file is the same as one made by the migrations, and migrated like any other database.
+// barcodes their barcode_key, checks every table against the baseline migration's (differences), makes every table
+// again exactly as the baseline migration makes it, with the file's rows (rebuildTables), and marks the baseline as
+// run, all in one transaction. After that the file is the same as one the baseline made, and the migrations after it
+// run on it as on any other database.
 // Nothing else uses this module (and tests, to make such files).
-import type { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import type { Migration, Migrator } from '@mikro-orm/migrations'
-import type { DatabaseTable } from '@mikro-orm/sql'
-import type { Orm } from './orm.ts'
+import { DatabaseSchema, type AbstractSqlConnection, type AbstractSqlPlatform, type DatabaseTable } from '@mikro-orm/sql'
+import { ormOn, type Orm } from './orm.ts'
 import { checksIn } from './orm-sqlite.ts'
 
 // The tables as each module created them, in the order db.ts ran them.
@@ -459,7 +460,7 @@ function markBodyweightExercises(db: DatabaseSync) {
 
 /**
  * What db.ts did to the tables on every start until the ORM: the file ends up with every table and column the
- * entities describe, whatever version made it (only the barcode_key is new since). Without a transaction of its own:
+ * baseline makes, whatever version made it (only the barcode_key is new since). Without a transaction of its own:
  * adoptLegacyFile's holds it. (The rest of that start, ensurePlan and the setup_checked marker, runs on every start
  * still: db.ts.)
  */
@@ -504,21 +505,26 @@ export function tablesIn(db: DatabaseSync) {
 
 /**
  * Adopts the SQLite file of db (see the top of this file); orm is the ORM on the same connection. All or nothing: a
- * file whose tables don't match the entities, or whose rows break what the rebuilt tables require, is refused with
+ * file whose tables don't match the baseline's, or whose rows break what the rebuilt tables require, is refused with
  * what is wrong, and left as it was. Returns what the rebuild added to the file's tables (differences' notes), to be
  * logged.
  */
 export async function adoptLegacyFile(orm: Orm, db: DatabaseSync) {
-  const target = orm.schema.getTargetSchema()
-  const tables = tablesIn(db)
-  if (!target.getTables().some((table) => tables.has(table.name)))
-    throw new Error(`${db.location() ?? 'This database'} has tables, but none of Pumpernickel's: is it the right file? Nothing was changed.`)
   const migrator = orm.migrator as Migrator
+  const tables = tablesIn(db)
   // Off for the rebuild (tables are dropped while others still point to them), and only outside a transaction does
   // the pragma do anything. Checked at the end instead (foreign_key_check), and on again afterwards whatever happens.
   db.exec('PRAGMA foreign_keys = OFF')
   try {
     db.exec('BEGIN')
+    // Asking for the migrations makes their table: in this transaction, so a file refused is left as it was.
+    const [baseline] = await migrator.getPending()
+    if (!baseline?.name.endsWith('_baseline') || !baseline.path)
+      throw new Error(`The first migration must be the baseline, not ${baseline?.name}.`)
+    const statements = await baselineSql(orm, baseline as { name: string; path: string })
+    const target = await schemaMadeBy(statements)
+    if (!target.getTables().some((table) => tables.has(table.name)))
+      throw new Error(`${db.location() ?? 'This database'} has tables, but none of Pumpernickel's: is it the right file? Nothing was changed.`)
     upgradeLegacySchema(db)
     const barcodeKeyIndex = target.getTable('food_barcodes')!.getIndexes().find((index) => index.columnNames.join() === 'barcode_key')!
     keyBarcodes(db, barcodeKeyIndex.keyName)
@@ -526,11 +532,8 @@ export async function adoptLegacyFile(orm: Orm, db: DatabaseSync) {
     const problems = [...found.flatMap((table) => table.problems), ...triggersAndViews(db, target.getTables().map((table) => table.name))]
     if (problems.length)
       throw new Error(`The database's tables don't match Pumpernickel's, so it was left as it was: ${problems.join('; ')}`)
+    await rebuildTables(db, statements)
     // The migrations table and the baseline in it, on this connection and so in this transaction.
-    const [baseline] = await migrator.getPending()
-    if (!baseline?.name.endsWith('_baseline') || !baseline.path)
-      throw new Error(`The first migration must be the baseline, not ${baseline?.name}.`)
-    await rebuildTables(db, await baselineSql(orm, baseline as { name: string; path: string }))
     await migrator.getStorage().logMigration({ name: baseline.name })
     db.exec('COMMIT')
     return found.flatMap((table) => table.notes)
@@ -550,6 +553,23 @@ async function baselineSql(orm: Orm, baseline: { name: string; path: string }) {
   return migration.getQueries().map(String)
 }
 
+/**
+ * The tables and indexes the statements make (the baseline's), as MikroORM reads them from a database in memory made by
+ * them: what an adopted file must match. Not the entities: they are the shape after every migration, and the ones
+ * after the baseline run on the adopted file like on any other.
+ */
+async function schemaMadeBy(statements: string[]) {
+  const scratch = new DatabaseSync(':memory:')
+  try {
+    for (const statement of statements) scratch.exec(statement)
+    const orm = ormOn(scratch)
+    const em = orm.em.fork()
+    return await DatabaseSchema.create(em.getConnection() as AbstractSqlConnection, em.getPlatform() as AbstractSqlPlatform, orm.config)
+  } finally {
+    scratch.close()
+  }
+}
+
 /** A trigger or a view on the app's tables: never made by the app, and the rebuild would lose it. */
 function triggersAndViews(db: DatabaseSync, tables: string[]) {
   const rows = db
@@ -564,7 +584,8 @@ const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`
  * Every table of the baseline made again exactly as the baseline makes it, with the file's rows: SQLite's way of
  * changing a table (sqlite.org/lang_altertable.html, "other kinds of table schema changes"): a new table, the rows
  * copied column by column, the old one dropped, the new one renamed, its indexes made. The rowids stay as they were
- * (imported_items.row_id holds a weigh-in's). The file's tables were checked against the entities before
+ * (imported_items.row_id holds a weigh-in's; the food_barcodes' rowids give the migration after the baseline their
+ * order). The file's tables were checked against the baseline's before
  * (differences), so they have all the columns. What the new tables add (NOT NULL keys, CHECKs, foreign keys an older
  * version didn't make) is checked on the rows first: a file with rows that break it is refused, naming the table, the
  * constraint and how many rows.
@@ -639,17 +660,17 @@ type IndexRow = { name: string; unique: number; origin: string }
 type ForeignKeyRow = { id: number; seq: number; table: string; from: string; to: string | null; on_update: string; on_delete: string }
 
 /**
- * How the file's table differs from the entity's (table, the target schema MikroORM makes from it), each as
- * "table.what: found, expected wanted".
+ * How the file's table differs from the baseline's (table, as MikroORM reads it from a database the baseline made),
+ * each as "table.what: found, expected wanted".
  * - problems, which refuse the file: the columns (type, NOT NULL, default; one too many or missing), the primary key
  *   (columns in order) and the unique indexes (their columns). The ORM's inserts and upserts rely on them
- *   (ON CONFLICT needs the unique index), so they must be as the entity says.
+ *   (ON CONFLICT needs the unique index), so they must be as the baseline makes them.
  * - notes, which don't: the other indexes, the foreign keys (columns, the table and columns they point to, ON DELETE,
  *   ON UPDATE) and the CHECKs (their conditions, as text without the extra spaces). CREATE TABLE IF NOT EXISTS never
  *   changed a table made by an older version, so a file from then lacks what was added to them later (exercises
  *   without CHECK (name <> ''), set_logs without its foreign key, …). The rebuild adds them (if the rows meet them:
  *   rebuildTables), and says so.
- * A table that isn't an entity's is left alone. Not compared: the order of the columns (a column added later comes
+ * A table that isn't the baseline's is left alone. Not compared: the order of the columns (a column added later comes
  * last), and the names of constraints and indexes (an old file's UNIQUE is SQLite's autoindex, its CHECKs have no
  * names).
  */
@@ -705,7 +726,7 @@ function differences(db: DatabaseSync, table: DatabaseTable) {
   )
   differ(' foreign keys', keys.sort().join('; '), targetKeys.sort().join('; '), notes)
 
-  // CHECKs: the conditions in the CREATE TABLE (a column's or the table's, named or not), against the entity's.
+  // CHECKs: the conditions in the CREATE TABLE (a column's or the table's, named or not), against the baseline's.
   const sql = String(db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)!.sql)
   const targetChecks = table.getChecks().map((check) => String(check.expression))
   differ(' checks', checksIn(sql).map((check) => spaced(check.expression)).sort().join(' | '), targetChecks.map(spaced).sort().join(' | '), notes)
