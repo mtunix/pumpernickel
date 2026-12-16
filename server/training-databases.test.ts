@@ -3,7 +3,7 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { testDatabases, type TestDatabase } from './test-databases.ts'
-import { trainingSources, trainingSourcesSync } from './training/log.ts'
+import { trainingSources } from './training/log.ts'
 import { PlanEntry } from './training/plan.ts'
 
 beforeEach(() => {
@@ -207,11 +207,4 @@ describe.each(testDatabases)('on $name', (database) => {
       { date: '2026-01-01', reps: 5, weightKg: 10, easierReps: null, timedReps: null, milestoneId: 2, setting: null, bodyKg: null },
     ])
   })
-})
-
-test('the sync variant still used by day-energy reads the same as the ORM', async () => {
-  const { db, orm } = await testDatabases[0].open()
-  await trainingAnswers(testDatabases[0], { app: createApp(db, {}, { orm }), orm })
-  for (const date of ['2026-11-02', '2026-11-30', '2026-12-07', '2026-12-08', '2026-12-09', '2026-12-31'])
-    expect(JSON.stringify(trainingSourcesSync(db, date))).toBe(JSON.stringify(await trainingSources(orm.em.fork(), date)))
 })

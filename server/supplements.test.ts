@@ -1,10 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { creatineRules, daysUntil, nextSaturation, waterLog, waterLogSync } from './creatine.ts'
+import { creatineRules, daysUntil, nextSaturation, waterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import type { Orm } from './orm.ts'
-import { dueSupplementReminders, supplementAdherence, supplementAdherenceSync } from './supplements.ts'
+import { dueSupplementReminders, supplementAdherence } from './supplements.ts'
 import { testApp, testDatabases } from './test-databases.ts'
 
 const newApp = async () => (await testApp()).app
@@ -241,14 +241,4 @@ describe.each(testDatabases.slice(1))('on $name', (database) => {
     const reference = await supplementAnswers(await testDatabases[0].open())
     expect(await supplementAnswers(await database.open())).toEqual(reference)
   })
-})
-
-test('the sync variants still used by modules not on the ORM yet read the same', async () => {
-  const opened = await testDatabases[0].open()
-  await supplementAnswers(opened)
-  const em = opened.orm.em.fork()
-  expect(supplementAdherenceSync(opened.db, '2026-11-09', '2026-11-15')).toEqual(await supplementAdherence(em, '2026-11-09', '2026-11-15'))
-  const [orm, sync] = [await waterLog(em), waterLogSync(opened.db)]
-  for (const date of ['2026-11-01', '2026-11-10', '2026-11-17', '2026-12-31'])
-    expect([sync.waterOn(date), sync.settlesAt(date), sync.states(date)]).toEqual([orm.waterOn(date), orm.settlesAt(date), orm.states(date)])
 })

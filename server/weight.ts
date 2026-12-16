@@ -4,13 +4,12 @@
 // activity kcal, the weight chart) is answered here, so the window rule lives in one place.
 // With creatine logged (creatine.ts) it also knows the water that holds: the scale's 7-day average stays what the
 // targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that water.
-// The table is the ORM's (orm.ts): the routes read and write it through it. Until all of the app has moved, the ONT
-// import and the modules that ask for the weight synchronously (Today, the adaptive TDEE, records, the training log)
-// still use node:sqlite here (weightLogSync, saveWeighInSync): the same table in SQLite; with Postgres they see
-// SQLite's, not the weigh-ins in Postgres.
+// The table is the ORM's (orm.ts): everything reads and writes it through it, except the ONT import, which still
+// writes weigh-ins through node:sqlite here (saveWeighInSync) until it moves too: the same table in SQLite; with
+// Postgres it writes SQLite's, not the weigh-ins in Postgres.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import type { DatabaseSync } from 'node:sqlite'
-import { waterLog, waterLogSync, type WaterLog } from './creatine.ts'
+import { waterLog, type WaterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import { slope } from './energy.ts'
 import { DayType, RealType } from './orm-types.ts'
@@ -88,13 +87,6 @@ export async function loadWeightLog(em: EntityManager) {
     rows.map(({ date, kg }) => ({ date, kg })),
     await waterLog(em),
   )
-}
-
-// TEMP(orm-port 1e): sync variant for day-energy.ts and adaptive.ts, remove when they are ported
-/** As loadWeightLog, synchronously through node:sqlite: for the modules that haven't moved to the ORM yet. */
-export function weightLogSync(db: DatabaseSync): WeightLog {
-  const rows = db.prepare('SELECT date, kg FROM weights ORDER BY date').all() as { date: string; kg: number }[]
-  return weightLogOf(rows, waterLogSync(db))
 }
 
 /** The answers from rows (all weigh-ins, oldest first) and the creatine water; every answer is worked out in memory. */

@@ -1,16 +1,18 @@
 // The adaptive TDEE in the app: the estimate of energy.ts (adaptiveTdee) over the last 28 days, worked out each time
 // it is asked for, and accepting it (or going back to the formula) as a new profile version.
 // GET /api/adaptive-tdee/:date, POST /api/adaptive-tdee/:date/accept, POST /api/adaptive-tdee/:date/formula.
+// Through the ORM (orm.ts).
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
-import { dayActivitiesSync } from './activities/activities.ts'
+import type { EntityManager } from '@mikro-orm/core'
+import { activitiesFrom } from './activities/activities.ts'
 import { profileOn, saveProfile } from './body.ts'
 import { addDays, isDate } from './dates.ts'
 import { energyDay } from './day-energy.ts'
 import { requestEm } from './request-em.ts'
-import { completeDatesSync as completeDates, diaryTotalsSync as diaryTotals } from './diary/diary.ts'
+import { completeDates, DayStatus, DiaryEntry, diaryTotals } from './diary/diary.ts'
 import { adaptiveBase, adaptiveRules, adaptiveTdee } from './energy.ts'
-import { weightLogSync } from './weight.ts'
+import { compareText, plainRows } from './orm-types.ts'
+import { loadWeightLog } from './weight.ts'
 import { t } from './i18n/index.ts'
 
 export const windowDays = 28
@@ -26,35 +28,28 @@ export type AdaptiveInput = {
 }
 
 /** Per date from..to (oldest first, every date): intake, logged, complete, 7-day weight average, activity kcal. */
-export function adaptiveInputs(db: DatabaseSync, from: string, to: string): AdaptiveInput[] {
-  const eaten = diaryTotals(db, from, to)
-  const complete = new Set(completeDates(db, from, to))
-  const logged = new Set(
-    db
-      .prepare('SELECT DISTINCT date FROM diary_entries WHERE date BETWEEN ? AND ?')
-      .all(from, to)
-      .map((row) => String(row.date)),
-  )
-  const weights = weightLogSync(db)
+export async function adaptiveInputs(em: EntityManager, from: string, to: string): Promise<AdaptiveInput[]> {
+  const eaten = await diaryTotals(em, from, to)
+  const complete = new Set(await completeDates(em, from, to))
+  const logged = new Set((await plainRows(em, DiaryEntry, { date: { $gte: from, $lte: to } }, { fields: ['date'], distinct: true })).map((row) => row.date))
+  const weights = await loadWeightLog(em)
+  const read = await activitiesFrom(em, from, to)
   return eaten.map((day) => ({
     date: day.date,
     intakeKcal: day.kcal,
     logged: logged.has(day.date),
     complete: complete.has(day.date),
     weightAvg: weights.averageWithoutWater(day.date), // creatine filling up is no surplus, stopping it no deficit
-    activityKcal: dayActivitiesSync(db, day.date, weights.current(day.date)?.kg).reduce((sum, a) => sum + (a.kcal ?? 0), 0),
+    activityKcal: read.activities(day.date, weights.current(day.date)?.kg, read.training(day.date)).reduce((sum, a) => sum + (a.kcal ?? 0), 0),
   }))
 }
 
 /** The first date with diary entries or marked complete; the estimate's window never starts before it. */
-export function firstLoggedDate(db: DatabaseSync) {
-  const row = db
-    .prepare(
-      `SELECT min(date) AS date FROM (SELECT min(date) AS date FROM diary_entries
-                                      UNION ALL SELECT min(date) FROM day_status WHERE complete = 1)`,
-    )
-    .get()
-  return (row?.date as string | null) ?? null
+export async function firstLoggedDate(em: EntityManager) {
+  const [entry] = await plainRows(em, DiaryEntry, {}, { fields: ['date'], orderBy: { date: 'asc' }, limit: 1 })
+  const [complete] = await plainRows(em, DayStatus, { complete: 1 }, { fields: ['date'], orderBy: { date: 'asc' }, limit: 1 })
+  const dates = [entry?.date, complete?.date].filter((date) => date !== undefined)
+  return dates.sort(compareText)[0] ?? null
 }
 
 export type Estimate = {
@@ -103,10 +98,10 @@ export const suggestAbove = 100
  * The estimate for the 28 days before date (ending yesterday) next to the daily base in force on date. suggestedBase
  * is the base accepting it would give (adaptiveBase with the activity share in force); differs compares that.
  */
-export function adaptiveSummary(db: DatabaseSync, date: string) {
+export async function adaptiveSummary(em: EntityManager, date: string) {
   const end = addDays(date, -1)
-  const estimate = estimateEnding(adaptiveInputs(db, addDays(end, 1 - windowDays), end), end, firstLoggedDate(db))
-  const day = energyDay(db, date)
+  const estimate = estimateEnding(await adaptiveInputs(em, addDays(end, 1 - windowDays), end), end, await firstLoggedDate(em))
+  const day = await energyDay(em, date)
   const current = day.ready
     ? {
         tdeeMode: day.profile.tdeeMode,
@@ -125,15 +120,15 @@ export function adaptiveSummary(db: DatabaseSync, date: string) {
   return { date, estimate, suggestedBase, current, differs }
 }
 
-export function registerAdaptiveRoutes(app: Express, db: DatabaseSync) {
+export function registerAdaptiveRoutes(app: Express) {
   // Every route here takes a date.
   app.use('/api/adaptive-tdee/:date', (req, res, next) => {
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     next()
   })
 
-  app.get('/api/adaptive-tdee/:date', (req, res) => {
-    res.json(adaptiveSummary(db, req.params.date))
+  app.get('/api/adaptive-tdee/:date', async (req, res) => {
+    res.json(await adaptiveSummary(requestEm(), req.params.date))
   })
 
   /** Saves a copy of the settings in force on :date as a new version from :date, with the changes given. */
@@ -148,17 +143,17 @@ export function registerAdaptiveRoutes(app: Express, db: DatabaseSync) {
   // the client).
   app.post('/api/adaptive-tdee/:date/accept', async (req, res) => {
     const { date } = req.params
-    const { estimate } = adaptiveSummary(db, date)
+    const { estimate } = await adaptiveSummary(requestEm(), date)
     if (estimate.tdee === null) return res.status(400).json({ error: t().adaptive.noEstimate })
     const saved = await newVersion(date, { tdeeMode: 'adaptive', adaptiveBaseKcal: estimate.tdee, adaptiveActivityKcal: estimate.meanActivityKcal })
     if ('error' in saved) return res.status(400).json(saved)
-    res.json(adaptiveSummary(db, date))
+    res.json(await adaptiveSummary(requestEm(), date))
   })
 
   // "Back to formula": from :date the base is BMR × PAL again (the accepted value stays stored on the version).
   app.post('/api/adaptive-tdee/:date/formula', async (req, res) => {
     const saved = await newVersion(req.params.date, { tdeeMode: 'formula' })
     if ('error' in saved) return res.status(400).json(saved)
-    res.json(adaptiveSummary(db, req.params.date))
+    res.json(await adaptiveSummary(requestEm(), req.params.date))
   })
 }

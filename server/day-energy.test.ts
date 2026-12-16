@@ -5,7 +5,8 @@ import { testApp, testDatabase } from './test-databases.ts'
 const person = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 
 test('a range gives the same days as asking for each date alone', async () => {
-  const { app, db } = await testApp()
+  const { app, orm } = await testApp()
+  const em = orm.em.fork()
   // Before the profile, a new version mid-range, sparse weigh-ins (gap → fallback to the last 7-day average), food.
   await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-05', goalWeightKg: 76 })
   await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-12', goal: 'gain', goalMode: 'kcal', fixedKcal: 300 })
@@ -13,10 +14,12 @@ test('a range gives the same days as asking for each date alone', async () => {
     await request(app).put(`/api/weights/${date}`).send({ kg })
   await request(app).post('/api/days/2026-11-06/diary').send({ meal: 'lunch', quick: { name: 'Soup', nutrients: { kcal: 420, protein: 18.4 } } }).expect(201)
 
-  const range = energyDays(db, '2026-11-01', '2026-11-20')
+  const range = await energyDays(em, '2026-11-01', '2026-11-20')
   expect(range.map((day) => day.date)[0]).toBe('2026-11-01')
   expect(range).toHaveLength(20)
-  expect(range).toEqual(range.map((day) => energyDay(db, day.date)))
+  const alone = []
+  for (const day of range) alone.push(await energyDay(em, day.date))
+  expect(range).toEqual(alone)
   expect(range[0]).toMatchObject({ ready: true, profile: { validFrom: '2026-11-05' } }) // before the first version: the first one
   expect(range[5]).toMatchObject({ eaten: { kcal: 420, protein: 18 }, weight: { asOf: '2026-11-06', count: 2 } })
   expect(range[11]).toMatchObject({ weight: { asOf: '2026-11-04', weighIn: null } }) // empty window: the last average
@@ -24,6 +27,6 @@ test('a range gives the same days as asking for each date alone', async () => {
 })
 
 test('not ready: says what is missing and still lists what was eaten', async () => {
-  const db = (await testDatabase()).db
-  expect(energyDay(db, '2026-11-10')).toMatchObject({ ready: false, missing: ['profile', 'weight'], eaten: { kcal: 0 } })
+  const em = (await testDatabase()).orm.em.fork()
+  expect(await energyDay(em, '2026-11-10')).toMatchObject({ ready: false, missing: ['profile', 'weight'], eaten: { kcal: 0 } })
 })

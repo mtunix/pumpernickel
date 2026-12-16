@@ -1,14 +1,16 @@
 // Nutrition history and the weekly check-in: per day eaten vs that day's target (the day energy, so each day uses
 // the profile version and weight in force then), weekly averages, the adaptive estimate per week, and diet phases.
 // GET /api/nutrition-history?from&to, GET /api/check-in/:date.
+// Through the ORM (orm.ts).
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
+import type { EntityManager } from '@mikro-orm/core'
 import { adaptiveInputs, adaptiveSummary, estimateEnding, firstLoggedDate, windowDays, type AdaptiveInput } from './adaptive.ts'
-import type { Profile } from './body.ts'
+import { profileVersions, type Profile } from './body.ts'
 import { addDays, isDate, weekOf } from './dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from './diary/rules.ts'
-import { supplementAdherenceSync } from './supplements.ts'
+import { requestEm } from './request-em.ts'
+import { supplementAdherence } from './supplements.ts'
 import { t } from './i18n/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
@@ -39,9 +41,9 @@ export type HistoryDay = {
   base: number | null // the base in use (the accepted estimate in adaptive mode)
 }
 
-function historyDays(db: DatabaseSync, from: string, to: string, inputs: AdaptiveInput[]): HistoryDay[] {
+async function historyDays(em: EntityManager, from: string, to: string, inputs: AdaptiveInput[]): Promise<HistoryDay[]> {
   const byDate = new Map(inputs.map((input) => [input.date, input]))
-  return energyDays(db, from, to).map((day) => {
+  return (await energyDays(em, from, to)).map((day) => {
     const input = byDate.get(day.date)!
     const targets: DayTargets | null = day.ready
       ? {
@@ -113,10 +115,8 @@ export type DietPhase = {
 }
 
 /** Diet phases: the profile versions merged while the goal (and its pace) stays the same. */
-export function dietPhases(db: DatabaseSync): DietPhase[] {
-  const versions = db
-    .prepare('SELECT valid_from AS validFrom, goal, goal_mode AS goalMode, rate_pct AS ratePct, fixed_kcal AS fixedKcal FROM profile ORDER BY valid_from')
-    .all() as Pick<Profile, 'validFrom' | 'goal' | 'goalMode' | 'ratePct' | 'fixedKcal'>[]
+export async function dietPhases(em: EntityManager): Promise<DietPhase[]> {
+  const versions = await profileVersions(em)
   const key = (v: (typeof versions)[number]) =>
     v.goal === 'maintain' ? 'maintain' : `${v.goal} ${v.goalMode} ${v.goalMode === 'rate' ? v.ratePct : v.fixedKcal}`
   const phases: DietPhase[] = []
@@ -130,10 +130,10 @@ export function dietPhases(db: DatabaseSync): DietPhase[] {
 }
 
 /** Days, weeks (Mon–Sun, cut to from..to) and the adaptive estimate at the end of each week. */
-export function nutritionHistory(db: DatabaseSync, from: string, to: string) {
-  const inputs = adaptiveInputs(db, addDays(from, 1 - windowDays), to)
-  const firstLogged = firstLoggedDate(db)
-  const days = historyDays(db, from, to, inputs)
+export async function nutritionHistory(em: EntityManager, from: string, to: string) {
+  const inputs = await adaptiveInputs(em, addDays(from, 1 - windowDays), to)
+  const firstLogged = await firstLoggedDate(em)
+  const days = await historyDays(em, from, to, inputs)
   const weeks = []
   for (let start = weekOf(from).start; start <= to; start = addDays(start, 7)) {
     const end = addDays(start, 6)
@@ -142,16 +142,16 @@ export function nutritionHistory(db: DatabaseSync, from: string, to: string) {
     const estimateEnd = end < to ? end : addDays(to, -1)
     weeks.push({ ...weekSummary(start, end, inWeek), adaptive: estimateEnding(inputs, estimateEnd, firstLogged) })
   }
-  return { from, to, days, weeks, phases: dietPhases(db) }
+  return { from, to, days, weeks, phases: await dietPhases(em) }
 }
 
 /** Last week (Mon–Sun before the week of date): weight change vs goal, intake vs target, protein days, adaptive estimate. */
-export function checkIn(db: DatabaseSync, date: string) {
+export async function checkIn(em: EntityManager, date: string) {
   const end = addDays(weekOf(date).start, -1)
   const start = addDays(end, -6)
-  const inputs = adaptiveInputs(db, start, end)
-  const summary = weekSummary(start, end, historyDays(db, start, end, inputs))
-  const day = energyDay(db, end)
+  const inputs = await adaptiveInputs(em, start, end)
+  const summary = weekSummary(start, end, await historyDays(em, start, end, inputs))
+  const day = await energyDay(em, end)
   const { weight } = day
   return {
     date,
@@ -170,21 +170,21 @@ export function checkIn(db: DatabaseSync, date: string) {
       : null,
     goal: day.ready ? { goal: day.profile.goal, ...day.pace } : null,
     goalWeight: day.ready ? day.goalWeight : null,
-    adaptive: adaptiveSummary(db, date),
-    supplements: supplementAdherenceSync(db, start, end), // days complete and partial last week
+    adaptive: await adaptiveSummary(em, date),
+    supplements: await supplementAdherence(em, start, end), // days complete and partial last week
   }
 }
 
-export function registerNutritionHistoryRoutes(app: Express, db: DatabaseSync) {
-  app.get('/api/nutrition-history', (req, res) => {
+export function registerNutritionHistoryRoutes(app: Express) {
+  app.get('/api/nutrition-history', async (req, res) => {
     const { from, to } = req.query
     if (!isDate(from) || !isDate(to) || from > to) return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD).' })
     if (from < addDays(to, -370)) return res.status(400).json({ error: t().nutritionHistory.atMostAYear })
-    res.json(nutritionHistory(db, from, to))
+    res.json(await nutritionHistory(requestEm(), from, to))
   })
 
-  app.get('/api/check-in/:date', (req, res) => {
+  app.get('/api/check-in/:date', async (req, res) => {
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    res.json(checkIn(db, req.params.date))
+    res.json(await checkIn(requestEm(), req.params.date))
   })
 }

@@ -13,7 +13,6 @@
 // - the water on a date is water_kg × s at the end of the day before: a morning weigh-in carries yesterday's dose.
 // It is an estimate (people differ: some hold hardly any water, some 2 kg), so water_kg can be set per supplement.
 import type { EntityManager } from '@mikro-orm/core'
-import type { DatabaseSync } from 'node:sqlite'
 import { addDays } from './dates.ts'
 import { Supplement, SupplementIntake } from './supplements.ts'
 
@@ -85,16 +84,6 @@ export async function waterLog(em: EntityManager): Promise<WaterLog> {
     supplements.map(({ id, name, dose, waterKg }) => ({ id, name, dose, waterKg: waterKg! })),
     (id) => intakes.filter((row) => row.supplementId === id).map(({ date, amount }) => ({ date, amount })),
   )
-}
-
-// TEMP(orm-port 1e): sync variant for weight.ts weightLogSync (day-energy, adaptive), remove when they are ported
-export function waterLogSync(db: DatabaseSync): WaterLog {
-  // ORDER BY id: what SQLite gave without it (the rowid order), as the ORM's waterLog says it
-  const supplements = db
-    .prepare('SELECT id, name, dose, water_kg AS waterKg FROM supplements WHERE water_kg IS NOT NULL ORDER BY id')
-    .all() as WaterSupplement[]
-  const intakeOf = db.prepare('SELECT date, amount FROM supplement_intake WHERE supplement_id = ? ORDER BY date')
-  return waterLogOf(supplements, (id) => intakeOf.all(id) as { date: string; amount: number }[])
 }
 
 /** The log of the water-holding supplements (by id) with their intakes (by date); every answer is worked out in memory. */

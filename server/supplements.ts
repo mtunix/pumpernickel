@@ -6,7 +6,6 @@
 // A dose can be taken in steps (2 capsules, one at a time: step 1): a day is complete once the amount reaches the
 // dose, partial below it. A supplement can have a reminder time (sent by reminders.ts when the dose isn't complete).
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
 import { requestEm } from './request-em.ts'
 import { unitsOf } from './settings.ts'
 import { weightLimits, type UnitSystem } from './units.ts'
@@ -346,19 +345,6 @@ export async function supplementAdherence(em: EntityManager, from: string, to: s
     const full = taken.filter((i) => i.amount >= s.dose).length
     return [{ id: s.id, name: s.name, dose: s.dose, unit: s.unit, full, partial: taken.length - full }]
   })
-}
-
-// TEMP(orm-port 1e): sync variant for nutrition-history.ts (checkIn), remove when it is ported
-export function supplementAdherenceSync(db: DatabaseSync, from: string, to: string) {
-  return db
-    .prepare(
-      `SELECT s.id, s.name, s.dose, s.unit,
-              count(i.date) FILTER (WHERE i.amount >= s.dose) AS full,
-              count(i.date) FILTER (WHERE i.amount < s.dose) AS partial
-         FROM supplements s LEFT JOIN supplement_intake i ON i.supplement_id = s.id AND i.date BETWEEN ? AND ?
-        GROUP BY s.id HAVING s.archived = 0 OR count(i.date) > 0 ORDER BY s.position, s.id`,
-    )
-    .all(from, to) as Adherence[]
 }
 
 export type DueSupplement = { id: number; name: string; dose: number; unit: string; amount: number }

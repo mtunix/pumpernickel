@@ -6,14 +6,14 @@ import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
 import { activityKcal } from '../energy.ts'
 import { requestEm } from '../request-em.ts'
-import { trainingSources, trainingSourcesSync } from '../training/log.ts'
+import { trainingSources, trainingSourcesFrom } from '../training/log.ts'
 import { Exercise } from '../training/plan.ts'
 import { loadWeightLog } from '../weight.ts'
 import { curatedCodes } from './curated.ts'
 import { fromTraining, type TrainingInputs } from './from-training.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
-import { DayType, RealType, rowId } from '../orm-types.ts'
+import { DayType, groupBy, RealType, rowId } from '../orm-types.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
 
@@ -88,14 +88,6 @@ export async function trainingInputs(em: EntityManager, date: string): Promise<T
   )
 }
 
-// TEMP(orm-port 1e): sync variant for day-energy.ts, remove when it is ported
-export function trainingInputsSync(db: DatabaseSync, date: string): TrainingInputs {
-  const overrides = db
-    .prepare('SELECT activity_code AS code, minutes FROM training_minutes WHERE date = ? ORDER BY activity_code')
-    .all(date) as TrainingInputs['overrides']
-  return trainingInputsOf(trainingSourcesSync(db, date), overrides)
-}
-
 function trainingInputsOf(sources: TrainingInputs['sources'], overrides: TrainingInputs['overrides']): TrainingInputs {
   const codes: TrainingInputs['codes'] = {}
   for (const code of [...sources.map((s) => s.code), ...overrides.map((o) => o.code)]) {
@@ -113,10 +105,23 @@ export async function dayActivities(em: EntityManager, date: string, kg: number 
   return dayActivitiesOf(training, kg, manual)
 }
 
-// TEMP(orm-port 1e): sync variant for day-energy.ts and adaptive.ts, remove when they are ported
-export function dayActivitiesSync(db: DatabaseSync, date: string, kg: number | undefined, training = trainingInputsSync(db, date)) {
-  const manual = db.prepare('SELECT id, code, minutes, kcal, note FROM activities WHERE date = ? ORDER BY id').all(date) as ManualRow[]
-  return dayActivitiesOf(training, kg, manual)
+/**
+ * trainingInputs and dayActivities of every date from..to, read at once (the day energy of a range, the adaptive
+ * TDEE's inputs): each date's answers as those give them.
+ */
+export async function activitiesFrom(em: EntityManager, from: string, to: string) {
+  const range = { date: { $gte: from, $lte: to } }
+  const sources = await trainingSourcesFrom(em, from, to)
+  const overrides = groupBy(await em.find(TrainingMinutes, range, { orderBy: { date: 'asc', activityCode: 'asc' } }), (row) => row.date)
+  const manual = groupBy(await em.find(Activity, range, { orderBy: { id: 'asc' } }), (row) => row.date)
+  return {
+    training: (date: string) =>
+      trainingInputsOf(
+        sources(date),
+        (overrides.get(date) ?? []).map(({ activityCode, minutes }) => ({ code: activityCode, minutes })),
+      ),
+    activities: (date: string, kg: number | undefined, training: TrainingInputs) => dayActivitiesOf(training, kg, manual.get(date) ?? []),
+  }
 }
 
 function dayActivitiesOf(training: TrainingInputs, kg: number | undefined, manual: ManualRow[]): DayActivity[] {

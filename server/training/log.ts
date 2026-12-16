@@ -10,7 +10,6 @@
 // again after changing it. Joins and sums are worked out in TypeScript from the rows (no bigint sums as strings, no
 // NULL ordering); text is ordered by the database or by compareText, as SQL did.
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { csvField } from '../csv.ts'
@@ -26,7 +25,7 @@ import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from './rules.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { asParameter, assertBindable, compareText, DayType, RealType, rowId } from '../orm-types.ts'
+import { asParameter, assertBindable, compareText, DayType, groupBy, RealType, rowId } from '../orm-types.ts'
 import { Exercise } from './plan.ts'
 
 /** The sets done of an exercise on a date. */
@@ -340,6 +339,25 @@ export async function trainingSources(em: EntityManager, date: string): Promise<
   const exercises = await em.find(Exercise, { activityCode: { $ne: null } }, { orderBy: { id: 'asc' } })
   const done = new Map((await em.find(SetLog, { date })).map((log) => [log.exerciseId, log.setsDone]))
   const skipped = new Set((await em.find(SkippedExercise, { date })).map((row) => row.exerciseId))
+  return sourcesOf(exercises, done, skipped)
+}
+
+/** trainingSources of every date from..to, read at once (the day energy of a range): date → its sources. */
+export async function trainingSourcesFrom(em: EntityManager, from: string, to: string): Promise<(date: string) => TrainingSource[]> {
+  const exercises = await em.find(Exercise, { activityCode: { $ne: null } }, { orderBy: { id: 'asc' } })
+  const range = { date: { $gte: from, $lte: to } }
+  const logs = groupBy(await em.find(SetLog, range), (log) => log.date)
+  const skips = groupBy(await em.find(SkippedExercise, range), (row) => row.date)
+  return (date) =>
+    sourcesOf(
+      exercises,
+      new Map((logs.get(date) ?? []).map((log) => [log.exerciseId, log.setsDone])),
+      new Set((skips.get(date) ?? []).map((row) => row.exerciseId)),
+    )
+}
+
+/** The sources from the exercises with an activity (by id), a date's sets done and skipped exercises. */
+function sourcesOf(exercises: InferEntity<typeof Exercise>[], done: Map<number, number>, skipped: Set<number>): TrainingSource[] {
   return exercises
     .filter((e) => e.archived === 0 || (done.get(e.id) ?? 0) > 0)
     .map((e) => ({
@@ -350,21 +368,6 @@ export async function trainingSources(em: EntityManager, date: string): Promise<
       setsDone: done.get(e.id) ?? 0,
       skipped: skipped.has(e.id),
     }))
-}
-
-// TEMP(orm-port 1e): sync variant for activities.ts trainingInputsSync (day-energy.ts), remove when it is ported
-export function trainingSourcesSync(db: DatabaseSync, date: string) {
-  return db
-    .prepare(
-      `SELECT e.id AS exerciseId, e.name, e.activity_code AS code, e.minutes_per_set AS minutesPerSet,
-              coalesce(l.sets_done, 0) AS setsDone,
-              EXISTS (SELECT 1 FROM skipped_exercises s WHERE s.date = ? AND s.exercise_id = e.id) AS skipped
-       FROM exercises e LEFT JOIN set_logs l ON l.exercise_id = e.id AND l.date = ?
-       WHERE e.activity_code IS NOT NULL AND (e.archived = 0 OR l.sets_done > 0)
-       ORDER BY e.id`,
-    )
-    .all(date, date)
-    .map((row) => ({ ...row, skipped: row.skipped === 1 })) as TrainingSource[]
 }
 
 /** One row per done set, for spreadsheets: by date, then exercise name. */

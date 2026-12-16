@@ -1,7 +1,6 @@
 // Profile & goal settings, and the weigh-in routes: GET/PUT /api/profile, /api/weights, /api/weight/:date (the
 // weigh-ins themselves are weight.ts's).
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
 import { addDays, isDate } from './dates.ts'
 import { unitsOf } from './settings.ts'
 import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from './units.ts'
@@ -145,11 +144,6 @@ export async function profileVersions(em: EntityManager): Promise<Profile[]> {
  */
 export async function profileOn(em: EntityManager, date: string): Promise<Profile | undefined> {
   return versionOn(await profileVersions(em), date)
-}
-
-// TEMP(orm-port 1e): sync variant for day-energy.ts, remove when it is ported
-export function profileVersionsSync(db: DatabaseSync) {
-  return db.prepare(`SELECT ${profileColumns} FROM profile ORDER BY valid_from`).all() as Profile[]
 }
 
 /** The version in force on date among versions (oldest first), as profileOn; undefined without versions. */

@@ -17,7 +17,7 @@ import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from './rules.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { DayType, FlagType, plainRows, RealType, rowId, sqliteSum } from '../orm-types.ts'
+import { DayType, FlagType, groupBy, plainRows, RealType, rowId, sqliteSum } from '../orm-types.ts'
 import { Combo } from './combos.ts'
 
 /**
@@ -80,17 +80,6 @@ export { isDate } from '../dates.ts'
 const now = () => new Date().toISOString()
 
 type EntryRow = InferEntity<typeof DiaryEntry>
-
-/** items per key, each list in the order of items. */
-function groupBy<T, K>(items: T[], key: (item: T) => K) {
-  const groups = new Map<K, T[]>()
-  for (const item of items) {
-    const group = groups.get(key(item))
-    if (group) group.push(item)
-    else groups.set(key(item), [item])
-  }
-  return groups
-}
 
 /** The nutrients of an entry, as stored. */
 function nutrientsOf(row: Pick<EntryRow, keyof Nutrients>): Nutrients {
@@ -283,33 +272,6 @@ export async function startCompletingPastDays(orm: Orm) {
   const timer = setInterval(() => void complete(), 60_000)
   timer.unref() // never keeps the process alive on its own
   return () => clearInterval(timer)
-}
-
-// TEMP(orm-port 1e): sync variants for day-energy.ts and adaptive.ts, removed when they are ported (next commit)
-/** As diaryTotals, on node:sqlite. */
-export function diaryTotalsSync(db: DatabaseSync, from: string, to: string): ({ date: string } & Eaten)[] {
-  const rows = db
-    .prepare(
-      `SELECT date, ${nutrientColumns.map((column) => `coalesce(sum(${column}), 0) AS ${column}`).join(', ')}
-       FROM diary_entries WHERE date BETWEEN ? AND ? GROUP BY date`,
-    )
-    .all(from, to)
-  const byDate = new Map(rows.map((row) => [row.date, row]))
-  const days = []
-  for (let date = from; date <= to; date = addDays(date, 1)) {
-    const row = byDate.get(date)
-    const nutrients = row && (Object.fromEntries(nutrientKeys.map((key, i) => [key, row[nutrientColumns[i]] as number])) as Nutrients)
-    days.push({ date, ...(nutrients ? (snapshot(nutrients) as Eaten) : noNutrients) })
-  }
-  return days
-}
-
-/** As completeDates, on node:sqlite. */
-export function completeDatesSync(db: DatabaseSync, from: string, to: string) {
-  return db
-    .prepare('SELECT date FROM day_status WHERE complete = 1 AND date BETWEEN ? AND ? ORDER BY date')
-    .all(from, to)
-    .map((row) => String(row.date))
 }
 
 // TEMP(orm-port 1e): sync variants for import-ont/import.ts, remove when it is ported

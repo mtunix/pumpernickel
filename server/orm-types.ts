@@ -152,3 +152,14 @@ export function sqliteSum(values: Iterable<number | null | undefined>): number |
   const total = Number.isFinite(error) ? sum + error : sum
   return Number.isNaN(total) ? null : total
 }
+
+/** items per key (in the order of items, each list too): rows read at once for many dates or ids, then used per one. */
+export function groupBy<T, K>(items: T[], key: (item: T) => K) {
+  const groups = new Map<K, T[]>()
+  for (const item of items) {
+    const group = groups.get(key(item))
+    if (group) group.push(item)
+    else groups.set(key(item), [item])
+  }
+  return groups
+}
