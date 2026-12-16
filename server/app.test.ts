@@ -566,8 +566,8 @@ describe('export', () => {
       'app_settings',
       'imported_items',
     ])
-    // Every table of yours: all but the idempotency cache (and the migrations' list, which is no entity's).
-    const all = entities.map((entity) => entity.meta.tableName).filter((table) => table !== 'idempotency_keys')
+    // Every table of yours: all but the idempotency cache and the users (and the migrations' list, which is no entity's).
+    const all = entities.map((entity) => entity.meta.tableName).filter((table) => !['idempotency_keys', 'users'].includes(table))
     expect(Object.keys(data).sort()).toEqual(all.sort())
     expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20, easier_reps: null, timed_reps: null }])
   })

@@ -61,6 +61,12 @@ async function freshSchema() {
 
 const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
 
+/** The migrations after the baseline, by the end of their names, in their order. */
+const afterBaseline = ['barcode_position', 'imported_weight_key', 'users']
+/** The log lines of the migrations after the baseline, for a file at path. */
+const appliedAfterBaseline = (path: string) =>
+  afterBaseline.map((name) => expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_${name}$`)))
+
 // One row (two for the barcodes) in each of the 34 tables, the way v0.1.0 wrote them.
 const everyTable = `
   INSERT INTO muscle_groups (name) VALUES ('Back');
@@ -118,24 +124,21 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   old.exec(everyTable)
   const before = rowsOf(old)
   old.close()
-  expect(Object.keys(before)).toHaveLength(entities.length) // really every table
+  expect(Object.keys(before)).toHaveLength(entities.length - 1) // really every table (but users: none then)
   for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
   const log: string[] = []
   const { orm, db } = await opened(path, (message) => log.push(message))
   expect(log).toEqual([
     `${path}: adopted the tables made before the migrations: made again as the baseline makes them, rows kept`,
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)), // the ones after the baseline
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_imported_weight_key$`)),
+    ...appliedAfterBaseline(path),
   ])
   // Every row kept, but the imported weigh-in's rowid: its key, the date, says which it is.
   const importedWeight = { ...before.imported_items[0], row_id: null }
-  expect(rowsOf(db)).toEqual({ ...before, imported_items: [importedWeight] })
-  expect(migrationsOf(db)).toEqual([
-    expect.stringMatching(/^Migration\d+_baseline$/),
-    expect.stringMatching(/^Migration\d+_barcode_position$/),
-    expect.stringMatching(/^Migration\d+_imported_weight_key$/),
-  ])
+  const { users, ...after } = rowsOf(db)
+  expect(after).toEqual({ ...before, imported_items: [importedWeight] })
+  expect(users).toEqual([expect.objectContaining({ username: 'admin', role: 'admin' })]) // the first user, new
+  expect(migrationsOf(db)).toEqual(['baseline', ...afterBaseline].map((name) => expect.stringMatching(new RegExp(`^Migration\\d+_${name}$`))))
   expect(schemaOf(db)).toEqual(await freshSchema())
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   expect(db.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
@@ -160,8 +163,8 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
 
   // Opened again: nothing left to do.
   const again = await opened(path, (message) => log.push(message))
-  expect(log).toHaveLength(3)
-  expect(migrationsOf(again.db)).toHaveLength(3)
+  expect(log).toHaveLength(1 + afterBaseline.length)
+  expect(migrationsOf(again.db)).toHaveLength(1 + afterBaseline.length)
   expect(rowsOf(again.db)).toEqual(written)
   await again.orm.close()
 })
@@ -266,10 +269,8 @@ test('a file made by an older version (tables of an older shape, built by hand):
       'plan_entries checks: none, expected weekday BETWEEN 1 AND 7; ' +
       'set_logs foreign keys: none, expected (exercise_id) → exercises (id) on delete cascade on update no action',
   )
-  expect(log[2]).toMatch(/: applied migration Migration\d+_barcode_position$/) // the ones after the baseline
-  expect(log[3]).toMatch(/: applied migration Migration\d+_imported_weight_key$/)
-  expect(log).toHaveLength(4)
-  expect(migrationsOf(db)).toHaveLength(3)
+  expect(log.slice(2)).toEqual(appliedAfterBaseline(path))
+  expect(migrationsOf(db)).toHaveLength(1 + afterBaseline.length)
   // The rows, with the columns added since and their one-time defaults (Dips push the body plus kg).
   expect(db.prepare('SELECT id, name, bodyweight, track FROM exercises').all()).toEqual([
     { id: 1, name: 'Dips', bodyweight: 1, track: 'sets' },
@@ -317,8 +318,7 @@ test('a fresh file: the baseline makes the tables, nothing is adopted', async ()
   const { orm, db } = await opened(path, (message) => log.push(message))
   expect(log).toEqual([
     expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_baseline$`)),
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)),
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_imported_weight_key$`)),
+    ...appliedAfterBaseline(path),
   ])
   expect(tablesIn(db)).toEqual(new Set([...entities.map((entity) => entity.meta.tableName), 'mikro_orm_migrations']))
   await orm.close()

@@ -1,0 +1,67 @@
+// The people of an instance (users). Every row of someone's data has their user_id (owner.ts). Until there is a login
+// (a later version), every request is the first user's: the oldest admin (firstUserId). The migration that made this
+// table made that first user, and gave it every row there was.
+// The columns for signing in (password_hash, switch_pin_hash) and for closing an account (disabled_at, delete_after)
+// are here already; nothing uses them yet.
+import { randomUUID } from 'node:crypto'
+import { defineEntity, p, type EntityManager, type InferEntity } from '@mikro-orm/core'
+
+/**
+ * A person. id: a UUID (text in SQLite, uuid in Postgres: the same lower-case text in and out on both, and it sorts
+ * the same, byte by byte). username: unique, lower-case. Timestamps are ISO strings, as everywhere in the app.
+ */
+export const User = defineEntity({
+  name: 'User',
+  tableName: 'users',
+  properties: {
+    id: p.uuid().primary(),
+    username: p.text().unique(),
+    displayName: p.text(),
+    passwordHash: p.text().nullable(), // none yet: nobody signs in
+    switchPinHash: p.text().nullable(), // the optional PIN of the account switcher
+    role: p.text(), // 'admin' (manages the accounts, never sees anyone's data) or 'member'
+    createdAt: p.text(), // ISO timestamp
+    disabledAt: p.text().nullable(), // can't sign in; its data is kept until deleteAfter
+    deleteAfter: p.text().nullable(), // ISO timestamp: when a closed account's data goes
+  },
+  checks: [
+    { name: 'users_username_check', expression: "username <> '' AND username = lower(username)" },
+    { name: 'users_display_name_check', expression: "display_name <> ''" },
+    { name: 'users_role_check', expression: "role IN ('admin', 'member')" },
+  ],
+})
+
+export type UserRow = InferEntity<typeof User>
+export type Role = 'admin' | 'member'
+
+/**
+ * Adds a person (id: a new UUID, now as created_at) and returns their id. The username is stored lower-case. Only
+ * the row: what every person needs to start (their first plan) is startUser's (db.ts).
+ */
+export async function createUser(em: EntityManager, user: { username: string; displayName: string; role: Role; createdAt?: string }) {
+  const id = randomUUID()
+  await em.insert(User, {
+    id,
+    username: user.username.toLowerCase(),
+    displayName: user.displayName,
+    role: user.role,
+    createdAt: user.createdAt ?? new Date().toISOString(),
+  })
+  return id
+}
+
+/**
+ * The person every request is until there is a login: the oldest admin (by created_at, then id). Throws when there is
+ * none: then no request can be answered (rather than be someone else's, or no one's). The one place a later version
+ * replaces with the signed-in person.
+ */
+export async function firstUserId(em: EntityManager) {
+  const [first] = await em.find(User, { role: 'admin' }, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], limit: 1, fields: ['id'] })
+  if (!first) throw new Error('There is no admin in the users table, so no request can be answered.')
+  return first.id
+}
+
+/** The people whose data the background work (reminders, completing past days) is done for: all but disabled ones. */
+export async function activeUsers(em: EntityManager) {
+  return em.find(User, { disabledAt: null }, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+}

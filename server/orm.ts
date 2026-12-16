@@ -68,6 +68,7 @@ import { NodeSqliteDialect, NodeSqliteDriver, type SqliteOpen } from './orm-sqli
 import { ReminderSent, ReminderSettings } from './reminders.ts'
 import { AppSetting } from './settings.ts'
 import { Supplement, SupplementIntake, SupplementReminderSent } from './supplements.ts'
+import { User } from './users.ts'
 import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from './training/log.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './training/plan.ts'
 import { Milestone } from './training/records.ts'
@@ -92,6 +93,7 @@ export function databaseConfig(env: Record<string, string | undefined> = process
 
 /** The tables of training.db: one entity each, defined next to the code that uses them. */
 export const entities = [
+  User,
   MuscleGroup,
   Exercise,
   ExerciseGroup,

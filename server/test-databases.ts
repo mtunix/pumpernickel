@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { MikroORM, type DefaultLogger } from '@mikro-orm/core'
+import { MikroORM, type DefaultLogger, type EntityManager } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import { createApp, type AppOptions } from './app.ts'
 import { localDate } from './dates.ts'
@@ -24,6 +24,7 @@ import type { FoodOptions } from './foods/routes.ts'
 import { upgradeLegacySchema } from './legacy-schema.ts'
 import { baseOptions, entities, migrate, postgresOptions, sqliteConnection, sqliteOrm, type Orm } from './orm.ts'
 import { setSetting } from './settings.ts'
+import { createUser } from './users.ts'
 
 export type TestDatabase = {
   name: string
@@ -60,6 +61,9 @@ export function captureQueries(orm: Orm) {
 
 const tableNames = () => entities.map((entity) => entity.meta.tableName)
 
+/** The first person, as the migration that made the users table makes it: an admin without a password. */
+export const createFirstUser = (em: EntityManager) => createUser(em, { username: 'admin', displayName: 'Admin', role: 'admin' })
+
 /**
  * Postgres: one ORM per test file (made by create, its tables made by the migrations); each test then finds them
  * empty, the ids starting at 1 again. After the file, done(orm) cleans up and the ORM is closed. (Made while the file
@@ -86,10 +90,9 @@ function postgres(name: string, create: () => Promise<Orm>, done?: (orm: Orm) =>
     },
     async open() {
       const orm = await (shared ??= migrated())
-      await orm.em
-        .fork()
-        .getConnection()
-        .execute(`truncate ${tableNames().map((table) => `"${table}"`).join(', ')} restart identity cascade`)
+      const em = orm.em.fork()
+      await em.getConnection().execute(`truncate ${tableNames().map((table) => `"${table}"`).join(', ')} restart identity cascade`)
+      await createFirstUser(em) // as the migrations made it
       await startDatabase(orm)
       return { orm }
     },
