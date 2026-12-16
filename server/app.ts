@@ -8,12 +8,14 @@ import { diaryTables, registerDiaryRoutes } from './diary/diary.ts'
 import { yourFoodsHook } from './diary/foods.ts'
 import { recipeTables, registerRecipeRoutes } from './diary/recipes.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
+import { currentFoodCountry, envFoodCountry, registerFoodCountryRoutes } from './foods/country-setting.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 import { importTables } from './import-ont/import.ts'
 import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes, reminderTables } from './reminders.ts'
+import { settingsTables } from './settings.ts'
 import { registerSupplementRoutes, supplementTables } from './supplements.ts'
 import { logTables, registerLogRoutes } from './training/log.ts'
 import { planTables, registerPlanRoutes } from './training/plan.ts'
@@ -46,6 +48,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
       ...waistTables,
       ...reminderTables,
       ...supplementTables,
+      ...settingsTables,
       ...importTables, // keeps a re-import after a restore from adding everything again
     ]
     const data = Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]))
@@ -59,7 +62,11 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerBodyRoutes(app, db)
   registerActivityRoutes(app, db)
   registerEnergyRoutes(app, db)
-  const { refFood } = registerFoodRoutes(app, { yours: yourFoodsHook(db), ...foods })
+  // The food country: stored in the app, else FOOD_COUNTRY (foods.envCountry), else Germany; asked per request.
+  const countryDefault = envFoodCountry(foods.envCountry)
+  registerFoodCountryRoutes(app, db, countryDefault)
+  const country = () => currentFoodCountry(db, countryDefault).country
+  const { refFood } = registerFoodRoutes(app, { yours: yourFoodsHook(db), country, ...foods })
   registerDiaryRoutes(app, db, { refFood })
   registerRecipeRoutes(app, db, { refFood })
   registerComboRoutes(app, db, { refFood })
