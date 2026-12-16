@@ -4,14 +4,17 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from './api.ts'
+import { getT, useT } from './i18n/index.ts'
 import { useBusy } from './use-busy.ts'
 import type { CompendiumActivity, DayActivity } from './nutrition-types.ts'
 import { optimisticActivity } from './offline/optimistic.ts'
+import { formatNumber, inputNumber, parseNumber } from './units.ts'
 
-const kcalText = (kcal: number | null) => (kcal === null ? '– kcal' : `${kcal} kcal`)
+const kcalText = (kcal: number | null) => `${kcal === null ? getT().common.unknown : formatNumber(kcal, { digits: 0 })} kcal`
 
 /** The date's activities: "From training" (minutes from done sets, can be corrected) and the ones added by hand. */
 export function ActivitiesCard(props: { date: string; activities: DayActivity[]; save: (request: Promise<unknown>) => Promise<boolean> }) {
+  const t = useT().today.activities
   const [adding, setAdding] = useState(false)
   const training = props.activities.filter((a) => a.source === 'training')
   const manual = props.activities.filter((a) => a.source === 'manual')
@@ -19,15 +22,15 @@ export function ActivitiesCard(props: { date: string; activities: DayActivity[];
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Activities</h2>
-        <CardDescription>MET values from the 2024 Adult Compendium of Physical Activities.</CardDescription>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
+        <CardDescription>{t.source}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {props.activities.length === 0 && <p className="text-muted-foreground">No activities.</p>}
+        {props.activities.length === 0 && <p className="text-muted-foreground">{t.none}</p>}
         {training.length > 0 && (
-          <section aria-label="From training" className="flex flex-col gap-2">
+          <section aria-label={t.fromTraining} className="flex flex-col gap-2">
             <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
-              <Dumbbell className="size-3.5" aria-hidden /> From training
+              <Dumbbell className="size-3.5" aria-hidden /> {t.fromTraining}
             </h3>
             <ul className="flex flex-col gap-2">
               {training.map((activity) => (
@@ -37,13 +40,13 @@ export function ActivitiesCard(props: { date: string; activities: DayActivity[];
           </section>
         )}
         {manual.length > 0 && (
-          <ul aria-label="Added activities" className="flex flex-col gap-2">
+          <ul aria-label={t.added} className="flex flex-col gap-2">
             {manual.map((activity) => (
               <li key={activity.id} className="flex items-center gap-2 rounded-lg border p-2.5">
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="line-clamp-2 text-sm font-medium">{activity.description}</span>
                   <span className="text-xs text-muted-foreground">
-                    {activity.minutes} min · {kcalText(activity.kcal)}
+                    {formatNumber(activity.minutes)} {t.min} · {kcalText(activity.kcal)}
                     {activity.note && ` · ${activity.note}`}
                   </span>
                 </div>
@@ -51,7 +54,7 @@ export function ActivitiesCard(props: { date: string; activities: DayActivity[];
                   variant="ghost"
                   size="icon"
                   className="text-muted-foreground"
-                  aria-label={`Delete ${activity.description}`}
+                  aria-label={t.delete(activity.description)}
                   onClick={() => props.save(api.delete(`/api/activities/${activity.id}`))}
                 >
                   <Trash2 />
@@ -72,7 +75,7 @@ export function ActivitiesCard(props: { date: string; activities: DayActivity[];
           />
         ) : (
           <Button variant="outline" onClick={() => setAdding(true)}>
-            <Plus /> Add activity
+            <Plus /> {t.add}
           </Button>
         )}
       </CardFooter>
@@ -82,12 +85,14 @@ export function ActivitiesCard(props: { date: string; activities: DayActivity[];
 
 function TrainingRow(props: { date: string; activity: DayActivity; save: (request: Promise<unknown>) => Promise<boolean> }) {
   const { activity } = props
-  const [minutes, setMinutes] = useState(String(activity.minutes))
+  const t = useT().today.activities
+  const [minutes, setMinutes] = useState(inputNumber(activity.minutes))
   const url = `/api/days/${props.date}/training-minutes/${activity.code}`
 
   function saveMinutes() {
-    const value = Number(minutes.replace(',', '.'))
-    if (minutes.trim() === '' || !Number.isFinite(value) || value === activity.minutes) return setMinutes(String(activity.minutes))
+    const value = parseNumber(minutes)
+    const shown = inputNumber(activity.minutes) // rounded to 2 decimals: unchanged text is no change
+    if (minutes.trim() === '' || !Number.isFinite(value) || value === activity.minutes || minutes.trim() === shown) return setMinutes(shown)
     props.save(api.put(url, { minutes: value }))
   }
 
@@ -97,13 +102,13 @@ function TrainingRow(props: { date: string; activity: DayActivity; save: (reques
         <span className="line-clamp-2 text-sm font-medium">{activity.description}</span>
         <span className="text-xs text-muted-foreground">
           {activity.note}
-          {activity.overridden && ` · from sets: ${activity.setMinutes} min`}
+          {activity.overridden && t.fromSets(activity.setMinutes === null ? getT().common.unknown : formatNumber(activity.setMinutes))}
         </span>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-0.5">
         <label className="flex items-center gap-1 text-sm">
           <Input
-            aria-label={`Minutes of ${activity.description}`}
+            aria-label={t.minutesOf(activity.description)}
             inputMode="decimal"
             className="h-7 w-14 text-right"
             value={minutes}
@@ -111,7 +116,7 @@ function TrainingRow(props: { date: string; activity: DayActivity; save: (reques
             onBlur={saveMinutes}
             onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           />
-          min
+          {t.min}
         </label>
         <span className="text-xs text-muted-foreground tabular-nums">{kcalText(activity.kcal)}</span>
       </div>
@@ -120,7 +125,7 @@ function TrainingRow(props: { date: string; activity: DayActivity; save: (reques
           variant="ghost"
           size="icon"
           className="text-muted-foreground"
-          aria-label={`Reset minutes of ${activity.description}`}
+          aria-label={t.resetMinutes(activity.description)}
           onClick={() => props.save(api.delete(url))}
         >
           <RotateCcw />
@@ -140,6 +145,7 @@ function AddActivityForm(props: {
   const [minutes, setMinutes] = useState('')
   const [note, setNote] = useState('')
   const [busy, run] = useBusy()
+  const t = useT()
 
   useEffect(() => {
     let current = true // a slower answer to an older query must not replace a newer one
@@ -154,7 +160,7 @@ function AddActivityForm(props: {
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (chosen) void run(() => props.onAdd({ code: chosen.code, minutes: Number(minutes.replace(',', '.')), note }, chosen))
+    if (chosen) void run(() => props.onAdd({ code: chosen.code, minutes: parseNumber(minutes), note }, chosen))
   }
 
   if (chosen)
@@ -162,12 +168,12 @@ function AddActivityForm(props: {
       <form className="flex w-full flex-col gap-2" onSubmit={submit}>
         <p className="text-sm">
           <span className="font-medium">{chosen.description}</span>
-          <span className="text-muted-foreground"> · {chosen.met} MET</span>
+          <span className="text-muted-foreground"> · {formatNumber(chosen.met)} MET</span>
         </p>
         <div className="flex gap-2">
           <Input
-            aria-label="Minutes"
-            placeholder="Minutes"
+            aria-label={t.today.activities.minutes}
+            placeholder={t.today.activities.minutes}
             inputMode="decimal"
             className="w-24 bg-background"
             value={minutes}
@@ -176,14 +182,17 @@ function AddActivityForm(props: {
             required
             autoFocus
           />
-          <Input aria-label="Note" placeholder="Note (optional)" className="flex-1 bg-background" value={note} onChange={(e) => setNote(e.target.value)} />
+          <Input
+            aria-label={t.common.note}
+            placeholder={`${t.common.note} (${t.common.optional})`}
+            className="flex-1 bg-background" value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <div className="flex gap-2">
           <Button type="submit" disabled={busy}>
-            Add
+            {t.common.add}
           </Button>
           <Button type="button" variant="ghost" onClick={() => setChosen(undefined)}>
-            Back
+            {t.common.back}
           </Button>
         </div>
       </form>
@@ -195,8 +204,8 @@ function AddActivityForm(props: {
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
-            aria-label="Search activities"
-            placeholder="Search activities (English)"
+            aria-label={t.today.activities.search}
+            placeholder={t.today.activities.searchPlaceholder}
             className="bg-background pl-8"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -204,10 +213,10 @@ function AddActivityForm(props: {
           />
         </div>
         <Button variant="ghost" onClick={props.onCancel}>
-          Cancel
+          {t.common.cancel}
         </Button>
       </div>
-      <ul aria-label="Activities found" className="flex max-h-80 flex-col overflow-y-auto rounded-lg border bg-background">
+      <ul aria-label={t.today.activities.found} className="flex max-h-80 flex-col overflow-y-auto rounded-lg border bg-background">
         {results.map((activity) => (
           <li key={activity.code} className="border-b last:border-b-0">
             <button
@@ -216,11 +225,11 @@ function AddActivityForm(props: {
               onClick={() => setChosen(activity)}
             >
               <span className="flex-1">{activity.description}</span>
-              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{activity.met} MET</span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{formatNumber(activity.met)} MET</span>
             </button>
           </li>
         ))}
-        {results.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">Nothing found.</li>}
+        {results.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">{t.today.activities.nothingFound}</li>}
       </ul>
     </div>
   )

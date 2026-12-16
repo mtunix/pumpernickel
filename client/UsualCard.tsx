@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { amountText } from './AmountStep.tsx'
 import type { UsualFood } from './diary-types.ts'
+import { useT } from './i18n/index.ts'
+import { formatNumber } from './units.ts'
 import { useBusy } from './use-busy.ts'
 
 export const usualKcal = (item: UsualFood) => ((item.food.nutrients.kcal ?? 0) * item.amount.amount) / 100
@@ -13,10 +15,11 @@ export const usualKcal = (item: UsualFood) => ((item.food.nutrients.kcal ?? 0) *
  * ticked; one button logs the ticked ones.
  */
 export function UsualCard(props: { mealName: string; items: UsualFood[]; onLog: (items: UsualFood[]) => unknown }) {
+  const t = useT().diary.usual
   const [busy, run] = useBusy()
   const [left, setLeft] = useState<Set<number>>(new Set())
   const chosen = props.items.filter((item) => !left.has(item.food.foodId))
-  const kcal = Math.round(chosen.reduce((sum, item) => sum + usualKcal(item), 0))
+  const kcal = chosen.reduce((sum, item) => sum + usualKcal(item), 0)
 
   function tick(foodId: number, on: boolean) {
     const next = new Set(left)
@@ -26,9 +29,9 @@ export function UsualCard(props: { mealName: string; items: UsualFood[]; onLog: 
   }
 
   return (
-    <section aria-label={`Your usual ${props.mealName}`} className="flex flex-col gap-1.5">
+    <section aria-label={t.title(props.mealName)} className="flex flex-col gap-1.5">
       <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
-        <Repeat className="size-3.5" aria-hidden /> Your usual {props.mealName}
+        <Repeat className="size-3.5" aria-hidden /> {t.title(props.mealName)}
       </h3>
       <div className="flex flex-col overflow-hidden rounded-lg border bg-background">
         <ul className="flex flex-col">
@@ -38,20 +41,20 @@ export function UsualCard(props: { mealName: string; items: UsualFood[]; onLog: 
                 <Checkbox
                   checked={!left.has(item.food.foodId)}
                   onCheckedChange={(on) => tick(item.food.foodId, on === true)}
-                  aria-label={`Log ${item.food.name}`}
+                  aria-label={t.log(item.food.name)}
                 />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="line-clamp-2 text-sm font-medium">{item.food.name}</span>
                   <span className="truncate text-xs text-muted-foreground">{amountText({ ...item.amount, unit: item.food.unit })}</span>
                 </span>
-                <span className="shrink-0 text-sm tabular-nums">{Math.round(usualKcal(item))} kcal</span>
+                <span className="shrink-0 text-sm tabular-nums">{formatNumber(usualKcal(item), { digits: 0 })} kcal</span>
               </label>
             </li>
           ))}
         </ul>
         <div className="p-2">
           <Button className="w-full" size="lg" disabled={busy || !chosen.length} onClick={() => run(() => props.onLog(chosen))}>
-            Log {chosen.length === 1 ? '1 food' : `${chosen.length} foods`} · {kcal} kcal
+            {t.logFoods(chosen.length, formatNumber(kcal, { digits: 0 }))}
           </Button>
         </div>
       </div>

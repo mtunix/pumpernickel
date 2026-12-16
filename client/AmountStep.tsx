@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { scale } from '../server/diary/rules.ts'
 import { amountUnits, foodAmountUnit, formatFoodAmount, formatNumber, getUnits, inputNumber, parseNumber, type UnitSystem, useUnits } from './units.ts'
+import { useT } from './i18n/index.ts'
 import { useBusy } from './use-busy.ts'
 import type { AmountChoice, FoodNutrients, Meal, MealKey, Portion, Unit } from './diary-types.ts'
 
@@ -39,8 +40,9 @@ export const portionLabel = (portion: Portion, unit: string, units: UnitSystem =
 
 /** The meals as one row of buttons, easy to hit with a thumb. */
 export function MealPicker(props: { meals: Meal[]; value: MealKey; onChange: (meal: MealKey) => void }) {
+  const t = useT()
   return (
-    <div role="radiogroup" aria-label="Meal" className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
+    <div role="radiogroup" aria-label={t.diary.amount.meal} className="grid grid-cols-4 gap-1 rounded-lg bg-muted p-1">
       {props.meals.map((meal) => (
         <button
           key={meal.key}
@@ -62,20 +64,22 @@ export function MealPicker(props: { meals: Meal[]; value: MealKey; onChange: (me
 
 /** kcal big, then protein, carbs, fat. Unknown values show as "–". */
 export function NutrientPreview({ nutrients, label }: { nutrients: FoodNutrients; label?: string }) {
-  const value = (number: number | null, unit = ' g') => (number === null ? '–' : `${formatNumber(number)}${unit}`)
+  const t = useT()
+  const names = t.common.nutrients
+  const value = (number: number | null, unit = ' g', digits = 1) => (number === null ? t.common.unknown : `${formatNumber(number, { digits })}${unit}`)
   return (
-    <dl aria-label={label ?? 'Nutrients'} className="grid grid-cols-4 gap-2 rounded-lg border bg-muted/40 p-3 text-center">
+    <dl aria-label={label ?? t.diary.amount.nutrients} className="grid grid-cols-4 gap-2 rounded-lg border bg-muted/40 p-3 text-center">
       {(
         [
-          ['kcal', value(nutrients.kcal === null ? null : Math.round(nutrients.kcal), '')],
-          ['Protein', value(nutrients.protein)],
-          ['Carbs', value(nutrients.carbs)],
-          ['Fat', value(nutrients.fat)],
+          ['kcal', value(nutrients.kcal, '', 0)],
+          ['protein', value(nutrients.protein)],
+          ['carbs', value(nutrients.carbs)],
+          ['fat', value(nutrients.fat)],
         ] as const
-      ).map(([name, shown]) => (
-        <div key={name} className="flex flex-col">
-          <dt className="text-xs text-muted-foreground">{name}</dt>
-          <dd className={cn('font-semibold tabular-nums', name === 'kcal' && 'text-lg leading-6')}>{shown}</dd>
+      ).map(([key, shown]) => (
+        <div key={key} className="flex flex-col">
+          <dt className="text-xs text-muted-foreground">{names[key]}</dt>
+          <dd className={cn('font-semibold tabular-nums', key === 'kcal' && 'text-lg leading-6')}>{shown}</dd>
         </div>
       ))}
     </dl>
@@ -115,6 +119,8 @@ export function AmountStep(props: {
   children?: React.ReactNode // more buttons next to submit
 }) {
   const { food } = props
+  const t = useT()
+  const texts = t.diary.amount
   const [busy, run] = useBusy()
   const [meal, setMeal] = useState(props.initial.meal)
   const [portionName, setPortionName] = useState(props.initial.portionName)
@@ -150,25 +156,24 @@ export function AmountStep(props: {
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Amount">
+    <form className="flex flex-col gap-4" onSubmit={submit} aria-label={texts.label}>
       <div>
         <p className="font-medium">{food.name}</p>
         <p className="text-sm text-muted-foreground">
           {food.brand && `${food.brand} · `}
-          {food.nutrients.kcal === null ? '–' : Math.round(food.nutrients.kcal)} kcal per 100 {food.unit}
+          {texts.perHundred(food.nutrients.kcal === null ? t.common.unknown : formatNumber(food.nutrients.kcal, { digits: 0 }), food.unit)}
         </p>
       </div>
       {food.kcalMismatch && (
         <p className="flex items-start gap-2 rounded-lg bg-amber-500/10 p-2.5 text-sm text-amber-800 dark:text-amber-300">
           <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-          The kcal don't match protein, carbs and fat (4/4/9 kcal per g). Check the label; you can correct the food
-          under More → Foods after logging it.
+          {texts.kcalMismatch}
         </p>
       )}
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-2">
           <Input
-            aria-label={portion ? 'Number of portions' : `Amount (${unit.label})`}
+            aria-label={portion ? texts.numberOfPortions : texts.amountIn(unit.label)}
             inputMode="decimal"
             className="h-11 w-28 text-lg tabular-nums"
             value={text}
@@ -183,7 +188,7 @@ export function AmountStep(props: {
           </span>
         </div>
         {food.portions.length + units.length > 1 && (
-          <div role="radiogroup" aria-label="Unit" className="flex flex-wrap gap-1.5">
+          <div role="radiogroup" aria-label={texts.unit} className="flex flex-wrap gap-1.5">
             {[
               ...units.map((u) => ({ name: null, unit: u.label, label: u.label })),
               ...food.portions.map((p) => ({ name: p.name, unit: food.unit as string, label: portionLabel(p, food.unit, system) })),
@@ -205,7 +210,7 @@ export function AmountStep(props: {
         )}
       </div>
       {props.meals.length > 0 && <MealPicker meals={props.meals} value={meal} onChange={setMeal} />}
-      <NutrientPreview nutrients={valid ? scaleNutrients(food.nutrients, amount) : scaleNutrients(food.nutrients, 0)} label="This amount" />
+      <NutrientPreview nutrients={valid ? scaleNutrients(food.nutrients, amount) : scaleNutrients(food.nutrients, 0)} label={texts.thisAmount} />
       <div className="keyboard-bar flex gap-2 bg-popover">
         <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!valid || busy}>
           {props.submitLabel}

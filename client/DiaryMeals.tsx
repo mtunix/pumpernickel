@@ -13,6 +13,7 @@ import { formatNumber } from './units.ts'
 import { ScanFoodButton } from './BarcodeScanner.tsx'
 import { addDays, localToday } from './dates.ts'
 import { useDayData } from './day-data.ts'
+import { getT, useT } from './i18n/index.ts'
 import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
 
 /**
@@ -21,6 +22,8 @@ import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from
  * (the energy numbers above depend on it).
  */
 export function DiaryMeals(props: { date: string; onChange: () => void }) {
+  const t = useT()
+  const m = t.diary.meals
   const diary = useDayData<DiaryDay>(`/api/days/${props.date}/diary`)
   const shown = diary.data
   const [adding, setAdding] = useState<MealKey>()
@@ -43,7 +46,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
     const copy = api.post<{ copied: number }>(`/api/days/${props.date}/diary/copy`, { from: yesterday, meal: meal?.key })
     return save(
       copy.then(({ copied }) => {
-        if (copied === 0) throw new Error(meal ? `Nothing was logged in ${meal.name} yesterday.` : 'Nothing was logged yesterday.')
+        if (copied === 0) throw new Error(meal ? m.nothingInMealYesterday(meal.name) : m.nothingYesterday)
       }),
     )
   }
@@ -52,7 +55,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
   const dayEmpty = shown?.meals.every((meal) => meal.entries.length === 0)
 
   return (
-    <section aria-label="Meals">
+    <section aria-label={m.label}>
       {error && (
         <Alert variant="destructive" className="mb-3">
           <CircleAlert />
@@ -73,8 +76,8 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                   <h2 className="font-heading text-base font-semibold">{meal.name}</h2>
                   {meal.entries.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{macroText(meal.totals)}</span>}
                 </div>
-                <span className="text-sm text-muted-foreground tabular-nums">{Math.round(meal.totals.kcal)} kcal</span>
-                <Button size="icon-lg" className="rounded-full" aria-label={`Add to ${meal.name}`} onClick={() => setAdding(meal.key)}>
+                <span className="text-sm text-muted-foreground tabular-nums">{formatNumber(meal.totals.kcal, { digits: 0 })} kcal</span>
+                <Button size="icon-lg" className="rounded-full" aria-label={m.addTo(meal.name)} onClick={() => setAdding(meal.key)}>
                   <Plus />
                 </Button>
               </div>
@@ -90,12 +93,12 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
                         <span className="flex min-w-0 flex-1 flex-col">
                           <span className="flex items-center gap-1 truncate text-sm font-medium">
                             {entry.name}
-                            {entry.id < 0 && <CloudUpload className="size-3.5 shrink-0 text-muted-foreground" aria-label="Waiting to sync" />}
+                            {entry.id < 0 && <CloudUpload className="size-3.5 shrink-0 text-muted-foreground" aria-label={m.waitingToSync} />}
                           </span>
-                          <span className="truncate text-xs text-muted-foreground">{entry.quick ? 'Quick add' : amountText(entry)}</span>
+                          <span className="truncate text-xs text-muted-foreground">{entry.quick ? t.diary.quickAdd : amountText(entry)}</span>
                         </span>
                         <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">
-                          <span className="text-sm text-foreground">{Math.round(entry.nutrients.kcal ?? 0)} kcal</span>
+                          <span className="text-sm text-foreground">{formatNumber(entry.nutrients.kcal ?? 0, { digits: 0 })} kcal</span>
                           {macroText(entry.nutrients) && <span>{macroText(entry.nutrients)}</span>}
                         </span>
                       </button>
@@ -105,12 +108,12 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
               )}
               {meal.entries.length === 0 && (
                 <Button variant="link" size="sm" className="h-7 self-start px-0 text-muted-foreground" onClick={() => copyFromYesterday(meal)}>
-                  <Copy /> Copy from yesterday
+                  <Copy /> {m.copyFromYesterday}
                 </Button>
               )}
               {meal.entries.some((entry) => entry.foodId !== null) && (
                 <Button variant="link" size="sm" className="h-7 self-start px-0 text-muted-foreground" onClick={() => setSavingCombo(meal)}>
-                  <Layers /> Save as combo
+                  <Layers /> {m.saveAsCombo}
                 </Button>
               )}
             </section>
@@ -122,18 +125,18 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
               <Switch
                 checked={shown.complete}
                 onCheckedChange={(complete) => save(api.put(`/api/days/${props.date}/status`, { complete }))}
-                aria-label="Day complete"
+                aria-label={m.dayComplete}
               />
               <span>
-                Day complete
+                {m.dayComplete}
                 {props.date >= localToday() && (
-                  <span className="block text-xs font-normal text-muted-foreground">Automatic once the day is over</span>
+                  <span className="block text-xs font-normal text-muted-foreground">{m.dayCompleteAutomatic}</span>
                 )}
               </span>
             </label>
             {dayEmpty && (
               <Button variant="outline" size="sm" onClick={() => copyFromYesterday()}>
-                <Copy /> Copy whole day from yesterday
+                <Copy /> {m.copyDayFromYesterday}
               </Button>
             )}
           </CardFooter>
@@ -158,7 +161,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
         onSave={async (name) => {
           try {
             await api.post('/api/combos', { name, from: { date: props.date, meal: savingCombo!.key } })
-            setNotice(`Saved as combo "${name}". It shows up in the add sheet.`)
+            setNotice(m.comboSaved(name))
             setSavingCombo(undefined)
           } catch (e) {
             return (e as Error).message
@@ -182,8 +185,10 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
 export function macroText(nutrients: Pick<FoodNutrients, 'protein' | 'carbs' | 'fat'>) {
   const { protein, carbs, fat } = nutrients
   if (protein === null && carbs === null && fat === null) return ''
-  const value = (grams: number | null) => (grams === null ? '–' : formatNumber(grams))
-  return `P ${value(protein)} · C ${value(carbs)} · F ${value(fat)} g`
+  const { common } = getT()
+  const value = (grams: number | null) => (grams === null ? common.unknown : formatNumber(grams))
+  const letters = common.macroLetters
+  return `${letters.protein} ${value(protein)} · ${letters.carbs} ${value(carbs)} · ${letters.fat} ${value(fat)} g`
 }
 
 /** The entry's values per 100 g/ml, from its own snapshot. */
@@ -201,10 +206,11 @@ function entryPortions(entry: DiaryEntry): Portion[] {
 /** Change an entry's amount, portion or meal (a quick add: its values), or delete it. */
 function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () => void; onSave: (request: Promise<unknown>) => Promise<void> }) {
   const { entry } = props
+  const t = useT()
   const url = `/api/diary/${entry?.id}`
   const deleteButton = (
     <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => props.onSave(api.delete(url))}>
-      <Trash2 /> Delete
+      <Trash2 /> {t.common.delete}
     </Button>
   )
   return (
@@ -215,8 +221,8 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
         onOpenAutoFocus={focusSheet} // no keyboard popping up over the form
       >
         <div className="border-b px-4 py-3 pr-12">
-          <SheetTitle>Change entry</SheetTitle>
-          <SheetDescription className="sr-only">Change the amount or meal, or delete the entry.</SheetDescription>
+          <SheetTitle>{t.diary.editEntry.title}</SheetTitle>
+          <SheetDescription className="sr-only">{t.diary.editEntry.description}</SheetDescription>
         </div>
         {entry && (
           <div className="px-4 pb-4">
@@ -225,7 +231,7 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
                 meals={props.meals}
                 meal={entry.meal}
                 initial={{ name: entry.name, ...entry.nutrients }}
-                submitLabel="Save"
+                submitLabel={t.common.save}
                 onSubmit={(body) => props.onSave(api.put(url, { meal: body.meal, name: body.quick.name, nutrients: body.quick.nutrients }))}
               >
                 {deleteButton}
@@ -235,7 +241,7 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
                 food={{ name: entry.name, brand: entry.brand, unit: entry.unit ?? 'g', nutrients: per100(entry), portions: entryPortions(entry) }}
                 meals={props.meals}
                 initial={{ meal: entry.meal, amount: entry.amount!, portionName: entry.portionName, portionCount: entry.portionCount }}
-                submitLabel="Save"
+                submitLabel={t.common.save}
                 onSubmit={(choice) =>
                   props.onSave(
                     api.put(url, {
@@ -257,6 +263,7 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
 
 /** "Save as combo": a name for the foods of a meal (quick adds are left out). onSave answers an error message or nothing. */
 function SaveComboSheet(props: { meal?: Meal; onClose: () => void; onSave: (name: string) => Promise<string | undefined> }) {
+  const t = useT()
   const [name, setName] = useState('')
   const [problem, setProblem] = useState('')
 
@@ -273,12 +280,12 @@ function SaveComboSheet(props: { meal?: Meal; onClose: () => void; onSave: (name
     <Sheet open={props.meal !== undefined} onOpenChange={(open) => !open && props.onClose()}>
       <SheetContent side="bottom" className="mx-auto max-w-xl pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl">
         <div className="border-b px-4 py-3 pr-12">
-          <SheetTitle>Save as combo</SheetTitle>
-          <SheetDescription>The foods of {props.meal?.name} with their amounts, to log them again with one tap. Quick adds are left out.</SheetDescription>
+          <SheetTitle>{t.diary.saveCombo.title}</SheetTitle>
+          <SheetDescription>{t.diary.saveCombo.description(props.meal?.name ?? '')}</SheetDescription>
         </div>
-        <form className="flex flex-col gap-3 px-4 pb-4" onSubmit={submit} aria-label="Save as combo">
+        <form className="flex flex-col gap-3 px-4 pb-4" onSubmit={submit} aria-label={t.diary.saveCombo.title}>
           <label className="flex flex-col gap-1 text-sm">
-            <span className="font-medium">Name</span>
+            <span className="font-medium">{t.common.name}</span>
             <Input value={name} onChange={(e) => setName(e.target.value)} required />
           </label>
           {problem && (
@@ -287,7 +294,7 @@ function SaveComboSheet(props: { meal?: Meal; onClose: () => void; onSave: (name
             </p>
           )}
           <Button type="submit" size="lg" className="h-11 text-base">
-            Save combo
+            {t.diary.saveCombo.submit}
           </Button>
         </form>
       </SheetContent>
