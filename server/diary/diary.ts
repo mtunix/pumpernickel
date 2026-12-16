@@ -4,6 +4,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
 import { addDays, isDate, localDate } from '../dates.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
+import { requestEm } from '../request-em.ts'
 import { copyOfRef, Food, foodById, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from './rules.ts'
@@ -243,7 +244,7 @@ export type DiaryOptions = {
 
 export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: DiaryOptions) {
   registerMealRoutes(app, db)
-  registerFoodListRoutes(app, db)
+  registerFoodListRoutes(app)
 
   app.get('/api/days/:date/diary', (req, res) => {
     res.json(diaryDay(db, req.params.date))
@@ -265,13 +266,14 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
         const { name, nutrients } = quickFrom(body.quick)
         entry = { date, meal: body.meal, foodId: null, name, brand: null, amount: null, unit: null, portionName: null, portionCount: null, nutrients }
       } else {
+        const em = requestEm()
         let foodId = Number(body.foodId)
         if (typeof body.refId === 'string') {
           const ref = await options.refFood(body.refId)
           if (!ref) return res.status(404).json({ error: t().diary.thisFoodNotFound })
-          foodId = copyOfRef(db, ref)
+          foodId = await copyOfRef(em, ref)
         }
-        const food = foodById(db, foodId)
+        const food = await foodById(em, foodId)
         if (!food) return res.status(404).json({ error: t().diary.noSuchFood })
         const amount = amountFrom(body, food.portions)
         const nutrients = scale(food.nutrients, amount.amount / 100)
@@ -344,11 +346,11 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
   })
 
   // Before anything is typed in the add sheet: favourites, and foods logged recently (in ?meal first) up to ?date.
-  app.get('/api/diary/suggestions', (req, res) => {
+  app.get('/api/diary/suggestions', async (req, res) => {
     const meal = String(req.query.meal ?? '')
     const date = String(req.query.date ?? '')
     if (!isMeal(meal) || !isDate(date)) return res.status(400).json({ error: 'Send ?meal= and ?date=.' })
-    res.json(suggestions(db, meal, date))
+    res.json(await suggestions(requestEm(), meal, date))
   })
 
   // One row per entry, for spreadsheets.

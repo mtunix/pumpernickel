@@ -1,7 +1,11 @@
-// Lists of foods with amounts, as recipes (recipe_ingredients) and combos (combo_items) keep them.
-import type { DatabaseSync } from 'node:sqlite'
+// Lists of foods with amounts, as recipes (recipe_ingredients) and combos (combo_items) keep them. Through the ORM
+// (orm.ts), as foods.ts: written natively, read as plain rows.
+import type { EntityManager } from '@mikro-orm/core'
 import { round, type FoodItem, type Nutrients } from '../foods/item.ts'
-import { copyOfRef, foodById, type YourFood } from './foods.ts'
+import { plainRows } from '../orm-types.ts'
+import { ComboItem } from './combos.ts'
+import { copyOfRef, foodById, foodsByIds, type YourFood } from './foods.ts'
+import { RecipeIngredient } from './recipes.ts'
 import { InputError, positive, scale } from './rules.ts'
 import { t } from '../i18n/index.ts'
 
@@ -11,7 +15,8 @@ export type ItemInput = { foodId: number; amount: number; portionName: string | 
 /** An item as the API returns it: the food as it is now, the amount and the nutrients of that amount. */
 export type Item = ItemInput & { food: YourFood; nutrients: Nutrients }
 
-type ItemTable = { table: 'recipe_ingredients'; owner: 'recipe_id' } | { table: 'combo_items'; owner: 'combo_id' }
+/** Where the items are: a recipe's ingredients (recipe_ingredients) or a combo's items (combo_items). */
+export type ItemTable = 'ingredients' | 'comboItems'
 
 export type RefFood = (id: string) => Promise<FoodItem | null>
 
@@ -19,7 +24,7 @@ export type RefFood = (id: string) => Promise<FoodItem | null>
  * Checks the items of a body: [{ foodId | refId, amount | portionName + portionCount }]. A reference food is copied
  * into your foods (as when logging it). noRecipes: for recipe ingredients (a recipe can't contain a recipe).
  */
-export async function checkItems(db: DatabaseSync, items: unknown, refFood: RefFood, options: { noRecipes?: boolean } = {}) {
+export async function checkItems(em: EntityManager, items: unknown, refFood: RefFood, options: { noRecipes?: boolean } = {}) {
   if (!Array.isArray(items) || !items.length) throw new InputError(options.noRecipes ? t().diary.addIngredient : t().diary.addFood)
   const checked: ItemInput[] = []
   for (const item of items as Record<string, unknown>[]) {
@@ -27,9 +32,9 @@ export async function checkItems(db: DatabaseSync, items: unknown, refFood: RefF
     if (typeof item.refId === 'string') {
       const ref = await refFood(item.refId)
       if (!ref) throw new InputError(t().diary.aFoodNotFound)
-      foodId = copyOfRef(db, ref)
+      foodId = await copyOfRef(em, ref)
     }
-    const food = foodById(db, foodId)
+    const food = await foodById(em, foodId)
     if (!food) throw new InputError(t().diary.aFoodNotFound)
     if (options.noRecipes && food.kind === 'recipe') throw new InputError(t().diary.recipeAsIngredient(food.name))
     checked.push({ foodId, ...itemAmount(item, food) })
@@ -51,30 +56,38 @@ function itemAmount(item: Record<string, unknown>, food: YourFood) {
 }
 
 /** Replaces the items of a recipe or combo (call inside a transaction). */
-export function saveItems(db: DatabaseSync, { table, owner }: ItemTable, ownerId: number, items: ItemInput[]) {
-  db.prepare(`DELETE FROM ${table} WHERE ${owner} = ?`).run(ownerId)
-  const insert = db.prepare(`INSERT INTO ${table} (${owner}, food_id, amount, portion_name, portion_count, position) VALUES (?, ?, ?, ?, ?, ?)`)
-  items.forEach((item, i) => insert.run(ownerId, item.foodId, item.amount, item.portionName, item.portionCount, i))
+export async function saveItems(em: EntityManager, table: ItemTable, ownerId: number, items: ItemInput[]) {
+  const rows = items.map(({ foodId, amount, portionName, portionCount }, position) => ({ foodId, amount, portionName, portionCount, position }))
+  if (table === 'ingredients') {
+    await em.nativeDelete(RecipeIngredient, { recipeId: ownerId })
+    for (const row of rows) await em.insert(RecipeIngredient, { recipeId: ownerId, ...row })
+  } else {
+    await em.nativeDelete(ComboItem, { comboId: ownerId })
+    for (const row of rows) await em.insert(ComboItem, { comboId: ownerId, ...row })
+  }
 }
 
 /** The items of a recipe or combo, in order. */
-export function itemsOf(db: DatabaseSync, { table, owner }: ItemTable, ownerId: number): Item[] {
-  return db
-    .prepare(`SELECT * FROM ${table} WHERE ${owner} = ? ORDER BY position, id`)
-    .all(ownerId)
-    .map((row) => {
-      const food = foodById(db, Number(row.food_id))!
-      const amount = Number(row.amount)
-      const nutrients = scale(food.nutrients, amount / 100)
-      return {
-        foodId: food.foodId,
-        amount: round(amount),
-        portionName: (row.portion_name as string | null) ?? null,
-        portionCount: (row.portion_count as number | null) ?? null,
-        food,
-        nutrients: roundAll(nutrients),
-      }
-    })
+export async function itemsOf(em: EntityManager, table: ItemTable, ownerId: number): Promise<Item[]> {
+  const order = { orderBy: { position: 'asc', id: 'asc' } } as const
+  const rows =
+    table === 'ingredients'
+      ? await plainRows(em, RecipeIngredient, { recipeId: ownerId }, order)
+      : await plainRows(em, ComboItem, { comboId: ownerId }, order)
+  const foods = await foodsByIds(em, rows.map((row) => row.foodId))
+  return rows.map((row) => {
+    const food = foods.get(row.foodId)!
+    const amount = row.amount
+    const nutrients = scale(food.nutrients, amount / 100)
+    return {
+      foodId: food.foodId,
+      amount: round(amount),
+      portionName: row.portionName ?? null,
+      portionCount: row.portionCount ?? null,
+      food,
+      nutrients: roundAll(nutrients),
+    }
+  })
 }
 
 export function roundAll(nutrients: Nutrients): Nutrients {

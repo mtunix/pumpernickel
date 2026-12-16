@@ -2,17 +2,18 @@
 // optional number of portions. Its nutrients per 100 g are stored on the foods row (recipe-nutrients.ts), so it is
 // searched, suggested and logged like any food; logged entries keep their snapshot when the recipe changes.
 // /api/recipes; archiving and deleting go through /api/your-foods/:id like other foods.
+// Through the ORM (orm.ts), as foods.ts.
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
+import type { EntityManager } from '@mikro-orm/core'
 import { nutrientKeys, type Nutrients } from '../foods/item.ts'
-import { inTransaction } from '../transaction.ts'
+import { requestEm } from '../request-em.ts'
 import { createFood, Food, foodById, searchYourFoods, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type RefFood } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
 import { InputError } from './rules.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { RealType } from '../orm-types.ts'
+import { plainRows, RealType } from '../orm-types.ts'
 
 /**
  * The ingredients of a recipe (foods.kind = 'recipe'). An ingredient is never a recipe itself. A food that is an
@@ -40,18 +41,16 @@ export const RecipeIngredient = defineEntity({
 // On foods (see addedColumns in db.ts): recipe_weight (cooked weight in g) and recipe_portions, both optional.
 export const recipeTables = ['recipe_ingredients']
 
-const ingredientTable = { table: 'recipe_ingredients', owner: 'recipe_id' } as const
-
 /** A recipe as the API returns it: the food (its portions hold "Portion"), cooked weight, servings, raw weight, ingredients. */
-export function recipeById(db: DatabaseSync, id: number) {
-  const food = foodById(db, id)
+export async function recipeById(em: EntityManager, id: number) {
+  const food = await foodById(em, id)
   if (!food || food.kind !== 'recipe') return undefined
-  const row = db.prepare('SELECT recipe_weight, recipe_portions FROM foods WHERE id = ?').get(id)!
-  const ingredients = itemsOf(db, ingredientTable, id)
+  const [row] = await plainRows(em, Food, { id: food.foodId }, { fields: ['recipeWeight', 'recipePortions'] })
+  const ingredients = await itemsOf(em, 'ingredients', food.foodId)
   return {
     ...food,
-    cookedWeight: (row.recipe_weight as number | null) ?? null, // g; null = the raw weight
-    servings: (row.recipe_portions as number | null) ?? null, // number of portions; null = none
+    cookedWeight: row.recipeWeight ?? null, // g; null = the raw weight
+    servings: row.recipePortions ?? null, // number of portions; null = none
     rawWeight: ingredients.reduce((total, ingredient) => total + ingredient.amount, 0),
     ingredients,
   }
@@ -77,37 +76,41 @@ function checkRecipe(body: Record<string, unknown>, current?: { name: string; co
 const flag = (value: unknown, current = false) => (value === undefined ? current : value === true)
 const noNutrients = Object.fromEntries(nutrientKeys.map((key) => [key, null])) as Nutrients
 
-export function registerRecipeRoutes(app: Express, db: DatabaseSync, options: { refFood: RefFood }) {
+export function registerRecipeRoutes(app: Express, options: { refFood: RefFood }) {
   // ?q= filters like /api/your-foods, ?archived=1 lists the archived ones.
-  app.get('/api/recipes', (req, res) => {
-    const foods = searchYourFoods(db, String(req.query.q ?? ''), { archived: req.query.archived === '1' })
-    res.json(foods.filter((food) => food.kind === 'recipe').map((food) => recipeById(db, food.foodId)))
+  app.get('/api/recipes', async (req, res) => {
+    const em = requestEm()
+    const foods = await searchYourFoods(em, String(req.query.q ?? ''), { archived: req.query.archived === '1' })
+    const recipes = []
+    for (const food of foods) if (food.kind === 'recipe') recipes.push(await recipeById(em, food.foodId))
+    res.json(recipes)
   })
 
-  app.get('/api/recipes/:id', (req, res) => {
-    const recipe = recipeById(db, Number(req.params.id))
+  app.get('/api/recipes/:id', async (req, res) => {
+    const recipe = await recipeById(requestEm(), Number(req.params.id))
     if (recipe) res.json(recipe)
     else res.status(404).json({ error: t().diary.noSuchRecipe })
   })
 
   /** { name, cookedWeight?, servings?, favourite?, ingredients: [{ foodId | refId, amount | portionName + portionCount }] } */
   app.post('/api/recipes', async (req, res) => {
+    const em = requestEm()
     const body = req.body ?? {}
     try {
       const recipe = checkRecipe(body)
-      const ingredients = await checkItems(db, body.ingredients, options.refFood, { noRecipes: true })
-      const id = inTransaction(db, () => {
+      const ingredients = await checkItems(em, body.ingredients, options.refFood, { noRecipes: true })
+      const id = await em.transactional(async (em) => {
         // A food of kind 'recipe' with no nutrients yet: storeRecipeNutrients works them out from the ingredients.
         const nutrients = { ...noNutrients, kcal: 0 }
         const food = { name: recipe.name, brand: null, unit: 'g' as const, nutrients, portions: [], barcodes: [], favourite: flag(body.favourite), archived: false }
-        const id = createFood(db, food, { kind: 'recipe' })
+        const id = await createFood(em, food, { kind: 'recipe' })
         // recipe_weight and recipe_portions are this module's columns on foods.
-        db.prepare('UPDATE foods SET recipe_weight = ?, recipe_portions = ? WHERE id = ?').run(recipe.weight, recipe.servings, id)
-        saveItems(db, ingredientTable, id, ingredients)
-        storeRecipeNutrients(db, id)
+        await em.nativeUpdate(Food, { id }, { recipeWeight: recipe.weight, recipePortions: recipe.servings })
+        await saveItems(em, 'ingredients', id, ingredients)
+        await storeRecipeNutrients(em, id)
         return id
       })
-      res.status(201).json(recipeById(db, id))
+      res.status(201).json(await recipeById(em, id))
     } catch (error) {
       sendInputError(res, error)
     }
@@ -115,27 +118,31 @@ export function registerRecipeRoutes(app: Express, db: DatabaseSync, options: { 
 
   // Takes the whole recipe or only the fields to change; the nutrients are worked out again either way.
   app.put('/api/recipes/:id', async (req, res) => {
-    const id = Number(req.params.id)
+    const em = requestEm()
     const body = req.body ?? {}
-    const current = recipeById(db, id)
+    const current = await recipeById(em, Number(req.params.id))
     if (!current) return res.status(404).json({ error: t().diary.noSuchRecipe })
+    const id = current.foodId
     try {
       const recipe = checkRecipe(body, current)
-      const ingredients = body.ingredients === undefined ? undefined : await checkItems(db, body.ingredients, options.refFood, { noRecipes: true })
+      const ingredients = body.ingredients === undefined ? undefined : await checkItems(em, body.ingredients, options.refFood, { noRecipes: true })
       if (ingredients?.some((ingredient) => ingredient.foodId === id)) throw new InputError(t().diary.recipeInItself)
-      inTransaction(db, () => {
-        db.prepare('UPDATE foods SET name = ?, recipe_weight = ?, recipe_portions = ?, favourite = ?, archived = ? WHERE id = ?').run(
-          recipe.name,
-          recipe.weight,
-          recipe.servings,
-          flag(body.favourite, current.favourite) ? 1 : 0,
-          flag(body.archived, current.archived) ? 1 : 0,
-          id,
+      await em.transactional(async (em) => {
+        await em.nativeUpdate(
+          Food,
+          { id },
+          {
+            name: recipe.name,
+            recipeWeight: recipe.weight,
+            recipePortions: recipe.servings,
+            favourite: flag(body.favourite, current.favourite) ? 1 : 0,
+            archived: flag(body.archived, current.archived) ? 1 : 0,
+          },
         )
-        if (ingredients) saveItems(db, ingredientTable, id, ingredients)
-        storeRecipeNutrients(db, id)
+        if (ingredients) await saveItems(em, 'ingredients', id, ingredients)
+        await storeRecipeNutrients(em, id)
       })
-      res.json(recipeById(db, id))
+      res.json(await recipeById(em, id))
     } catch (error) {
       sendInputError(res, error)
     }

@@ -115,10 +115,10 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   const countryDefault = envFoodCountry(foods.envCountry)
   registerFoodCountryRoutes(app, countryDefault)
   const country = async () => (await currentFoodCountry(requestEm(), countryDefault)).country
-  const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(db), country, ...foods })
+  const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(), country, ...foods })
   registerFoodImportRoutes(app, foods.importRunner, country)
   registerDiaryRoutes(app, db, { refFood })
-  registerRecipeRoutes(app, db, { refFood })
+  registerRecipeRoutes(app, { refFood })
   registerComboRoutes(app, db, { refFood })
   registerAdaptiveRoutes(app, db)
   registerNutritionHistoryRoutes(app, db)

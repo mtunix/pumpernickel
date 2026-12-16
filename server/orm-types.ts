@@ -1,7 +1,7 @@
 // Column types of the ORM's entities that keep the tables exactly as node:sqlite made them, so an existing SQLite file
 // fits the entities as it is (orm.ts adopts it), while Postgres gets its own proper types.
-import { DateType, raw, Type, type EntityProperty, type Platform } from '@mikro-orm/core'
-import { SqlitePlatform } from '@mikro-orm/sql'
+import { DateType, raw, Type, type EntityManager, type EntityName, type EntityProperty, type FilterQuery, type Platform, type QueryOrderMap } from '@mikro-orm/core'
+import { SqlitePlatform, type SqlEntityManager } from '@mikro-orm/sql'
 
 /**
  * A calendar day, the string YYYY-MM-DD in code as everywhere in the app: TEXT in SQLite, date in Postgres. Postgres
@@ -108,4 +108,24 @@ export function compareText(a: string, b: string) {
     const difference = x.value.codePointAt(0)! - y.value.codePointAt(0)!
     if (difference) return difference < 0 ? -1 : 1
   }
+}
+
+/**
+ * The rows of entity that match where, as plain objects with the entity's property names (only fields, when given).
+ * No entities: nothing is merged into the EntityManager's identity map, where a row read again after it changed can
+ * keep values that have since become NULL (MikroORM merges only what isn't NULL), and nothing is hydrated, which
+ * counts on long lists (the diary). Through the query builder, with its filters applied (orm.ts).
+ */
+export async function plainRows<T extends object, F extends keyof T & string = keyof T & string>(
+  em: EntityManager,
+  entity: EntityName<T>,
+  where: FilterQuery<T>,
+  options: { fields?: F[]; orderBy?: QueryOrderMap<T>; limit?: number } = {},
+): Promise<Pick<T, F>[]> {
+  // (The builder's types want the fields and the condition of one known entity; these are any entity's.)
+  const qb = (em as SqlEntityManager).createQueryBuilder(entity).select((options.fields ?? '*') as never).where(where as never)
+  if (options.orderBy) qb.orderBy(options.orderBy)
+  if (options.limit !== undefined) qb.limit(options.limit)
+  await qb.applyFilters()
+  return (await qb.execute('all')) as Pick<T, F>[]
 }

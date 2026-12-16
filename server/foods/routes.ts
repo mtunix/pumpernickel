@@ -11,14 +11,15 @@ import { t } from '../i18n/index.ts'
 
 /**
  * Hook for the user's own foods (they live in training.db, outside this module). When given, search answers
- * start with a `yours` group from search(), and the barcode lookup asks byBarcode() before foods.db.
+ * start with a `yours` group from search(), and the barcode lookup asks byBarcode() before foods.db (each answers at
+ * once or as a promise).
  * A "yours" item that is a copy of a reference food sets refId to that food's id ("bls:C133000"); the
  * reference food is then left out of the generic/products groups so it isn't listed twice.
  */
 export type YourFoods = {
   // context: the add sheet's meal and date (?meal=&date=), to rank your foods for that meal
-  search(query: string, limit: number, context?: { meal: string; date: string }): FoodItem[]
-  byBarcode?(code: string): FoodItem | null
+  search(query: string, limit: number, context?: { meal: string; date: string }): FoodItem[] | Promise<FoodItem[]>
+  byBarcode?(code: string): FoodItem | null | Promise<FoodItem | null>
 }
 
 export type FoodOptions = {
@@ -81,7 +82,7 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
       return
     }
     const context = req.query.meal && req.query.date ? { meal: String(req.query.meal), date: String(req.query.date) } : undefined
-    const yours = options.yours?.search(query, limit, context) ?? []
+    const yours = (await options.yours?.search(query, limit, context)) ?? []
     const copied = new Set(yours.map((item) => item.refId))
     const search = (source: RefSource) =>
       db ? searchFoods(db, words, source, limit + copied.size).filter((item) => !copied.has(item.id)).slice(0, limit) : []
@@ -108,7 +109,7 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
       return
     }
     const { db, databaseMissing } = await foods() // a foods.db for another country isn't asked: live OFF instead
-    const known = options.yours?.byBarcode?.(code) ?? (db && findByBarcode(db, code))
+    const known = (await options.yours?.byBarcode?.(code)) ?? (db && findByBarcode(db, code))
     if (known) {
       res.json(known)
       return

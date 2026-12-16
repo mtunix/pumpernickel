@@ -1,18 +1,28 @@
 // Your foods in training.db: own foods, copies of reference foods and recipes, with portions and barcodes.
 // /api/your-foods (list, create, change, archive, delete) and the "yours" hook of the food search.
+//
+// Through the ORM (orm.ts). Rows are written with insert, nativeUpdate and nativeDelete and read as plain rows
+// (plainRows in orm-types.ts: never merged with rows the EntityManager read before, so a food read again after it
+// changed is read as it is now). How often and when a food was logged is worked out in TypeScript from its entries
+// (no counts as strings, no dates as Postgres types). Text is ordered by the database or by compareText, as SQL did.
 import type { Express, Response } from 'express'
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import { isDate } from '../dates.ts'
+import type { DatabaseSync } from 'node:sqlite'
+import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
+import { addDays, isDate } from '../dates.ts'
 import { barcodeKey } from '../foods/database.ts'
 import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../foods/item.ts'
 import type { YourFoods } from '../foods/routes.ts'
+import { requestEm } from '../request-em.ts'
 import { inTransaction } from '../transaction.ts'
+import { ComboItem } from './combos.ts'
+import { DiaryEntry } from './diary.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
+import { RecipeIngredient } from './recipes.ts'
 import { findFoods, InputError } from './rules.ts'
 import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Logged } from './suggest.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { FlagType, RealType } from '../orm-types.ts'
+import { compareText, FlagType, plainRows, RealType, rowId } from '../orm-types.ts'
 
 /**
  * Your foods: own ones (from a label), copies of reference foods (made the first time one is logged; editing a copy is
@@ -106,75 +116,98 @@ export type YourFood = FoodItem & {
 const snake = (name: string) => name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)
 export const nutrientColumns = nutrientKeys.map(snake) // kcal, protein, …, saturated_fat, fibre, salt
 
-// Per food: how often and when it was last logged, and the amount of that last entry. Subqueries per food (index
-// diary_entries_food_date), so one food costs only its own entries, not a pass over the whole diary.
-export const foodQuery = `
-  SELECT f.*, (SELECT count(*) FROM diary_entries WHERE food_id = f.id) AS uses,
-         (SELECT max(date) FROM diary_entries WHERE food_id = f.id) AS last_used,
-         (SELECT count(DISTINCT recipe_id) FROM recipe_ingredients WHERE food_id = f.id) +
-         (SELECT count(DISTINCT combo_id) FROM combo_items WHERE food_id = f.id) AS used_in,
-         l.amount AS last_amount, l.portion_name AS last_portion_name, l.portion_count AS last_portion_count
-  FROM foods f
-  LEFT JOIN diary_entries l ON l.id = (SELECT id FROM diary_entries WHERE food_id = f.id AND amount IS NOT NULL
-                                       ORDER BY date DESC, id DESC LIMIT 1)`
+export type FoodRow = InferEntity<typeof Food>
 
-type FoodRow = Record<string, SQLInputValue>
+/** How a food was used: its diary entries, the date of the last one, the last one with an amount, recipes and combos. */
+type Use = { uses: number; lastUsed: string | null; usedIn: number; last: YourFood['last'] }
+
+/**
+ * The uses of the foods ids, from their own entries (index diary_entries_food_date), so a food costs only its own
+ * entries. last: of the entries with an amount, the one of the latest date, of those the latest id.
+ */
+async function usesOf(em: EntityManager, ids: number[]): Promise<Map<number, Use>> {
+  const uses = new Map<number, Use>(ids.map((id) => [id, { uses: 0, lastUsed: null, usedIn: 0, last: null }]))
+  if (!ids.length) return uses
+  const entries = await plainRows(em, DiaryEntry, { foodId: { $in: ids } }, { fields: ['id', 'foodId', 'date', 'amount', 'portionName', 'portionCount'] })
+  const lastOf = new Map<number, (typeof entries)[number]>()
+  for (const entry of entries) {
+    const use = uses.get(entry.foodId!)!
+    use.uses++
+    if (use.lastUsed === null || compareText(entry.date, use.lastUsed) > 0) use.lastUsed = entry.date
+    if (entry.amount === null || entry.amount === undefined) continue
+    const last = lastOf.get(entry.foodId!)
+    if (!last || compareText(entry.date, last.date) > 0 || (entry.date === last.date && entry.id > last.id)) lastOf.set(entry.foodId!, entry)
+  }
+  for (const [id, entry] of lastOf)
+    uses.get(id)!.last = { amount: Number(entry.amount), portionName: entry.portionName ?? null, portionCount: entry.portionCount ?? null }
+  // The recipes and the combos each food is in, each counted once.
+  const ingredients = await plainRows(em, RecipeIngredient, { foodId: { $in: ids } }, { fields: ['recipeId', 'foodId'] })
+  const items = await plainRows(em, ComboItem, { foodId: { $in: ids } }, { fields: ['comboId', 'foodId'] })
+  const partOf = new Set([...ingredients.map((row) => `${row.foodId} r${row.recipeId}`), ...items.map((row) => `${row.foodId} c${row.comboId}`)])
+  for (const key of partOf) uses.get(Number(key.split(' ')[0]))!.usedIn++
+  return uses
+}
 
 function nutrientsOf(row: FoodRow): Nutrients {
-  return Object.fromEntries(nutrientKeys.map((key, i) => [key, row[nutrientColumns[i]] as number | null])) as Nutrients
+  return Object.fromEntries(nutrientKeys.map((key) => [key, row[key] ?? null])) as Nutrients
 }
 
-function toItem(db: DatabaseSync, row: FoodRow): YourFood {
-  const id = Number(row.id)
-  const nutrients = nutrientsOf(row)
-  const portions = db
-    .prepare('SELECT name, amount FROM food_portions WHERE food_id = ? ORDER BY position, id')
-    .all(id) as Portion[]
-  const barcodes = db
-    .prepare('SELECT barcode FROM food_barcodes WHERE food_id = ? ORDER BY position, barcode')
-    .all(id)
-    .map((b) => String(b.barcode))
-  return {
-    id: `food:${id}`,
-    source: String(row.kind),
-    ...(row.ref_id ? { refId: String(row.ref_id) } : {}),
-    name: String(row.name),
-    brand: (row.brand as string | null) ?? null,
-    barcodes,
-    unit: row.unit as Unit,
-    nutrients,
-    portions,
-    quantity: null,
-    nutriscore: null,
-    countries: [],
-    popularity: Number(row.uses),
-    kcalMismatch: kcalMismatch(nutrients, null),
-    foodId: id,
-    kind: row.kind as FoodKind,
-    favourite: row.favourite === 1,
-    archived: row.archived === 1,
-    uses: Number(row.uses),
-    usedIn: Number(row.used_in),
-    lastUsed: (row.last_used as string | null) ?? null,
-    last:
-      row.last_amount === null
-        ? null
-        : {
-            amount: Number(row.last_amount),
-            portionName: (row.last_portion_name as string | null) ?? null,
-            portionCount: (row.last_portion_count as number | null) ?? null,
-          },
-  }
+/** The foods as the API returns them, in the order of rows; their portions and barcodes read for all of them at once. */
+async function toItems(em: EntityManager, rows: FoodRow[], uses: Map<number, Use>): Promise<YourFood[]> {
+  if (!rows.length) return []
+  const ids = rows.map((row) => row.id)
+  const portions = await plainRows(em, FoodPortion, { foodId: { $in: ids } }, { fields: ['foodId', 'name', 'amount'], orderBy: { position: 'asc', id: 'asc' } })
+  const barcodes = await plainRows(em, FoodBarcode, { foodId: { $in: ids } }, { fields: ['foodId', 'barcode'], orderBy: { position: 'asc', barcode: 'asc' } })
+  return rows.map((row) => {
+    const id = row.id
+    const use = uses.get(id)!
+    const nutrients = nutrientsOf(row)
+    return {
+      id: `food:${id}`,
+      source: row.kind,
+      ...(row.refId ? { refId: row.refId } : {}),
+      name: row.name,
+      brand: row.brand ?? null,
+      barcodes: barcodes.filter((barcode) => barcode.foodId === id).map((barcode) => barcode.barcode),
+      unit: row.unit as Unit,
+      nutrients,
+      portions: portions.filter((portion) => portion.foodId === id).map(({ name, amount }) => ({ name, amount })),
+      quantity: null,
+      nutriscore: null,
+      countries: [],
+      popularity: use.uses,
+      kcalMismatch: kcalMismatch(nutrients, null),
+      foodId: id,
+      kind: row.kind as FoodKind,
+      favourite: row.favourite === 1,
+      archived: row.archived === 1,
+      uses: use.uses,
+      usedIn: use.usedIn,
+      lastUsed: use.lastUsed,
+      last: use.last,
+    }
+  })
 }
 
-export function foodById(db: DatabaseSync, id: number) {
-  const row = db.prepare(`${foodQuery} WHERE f.id = ?`).get(id)
-  return row ? toItem(db, row) : undefined
+/** The foods that match where, by id (the order SQLite read them in before). */
+const foodRows = (em: EntityManager, where: FilterQuery<FoodRow>) => plainRows(em, Food, where, { orderBy: { id: 'asc' } })
+
+/** The foods ids (a food that doesn't exist left out), by id. */
+export async function foodsByIds(em: EntityManager, ids: number[]): Promise<Map<number, YourFood>> {
+  const rows = ids.length ? await foodRows(em, { id: { $in: [...new Set(ids)] } }) : []
+  const items = await toItems(em, rows, await usesOf(em, rows.map((row) => row.id)))
+  return new Map(items.map((item) => [item.foodId, item]))
 }
 
-/** Rows of foodQuery as the search ranks them (rules.ts findFoods), each with its row. */
-const usesOf = (rows: FoodRow[]) =>
-  rows.map((row) => ({ row, name: String(row.name), brand: (row.brand as string | null) ?? null, uses: Number(row.uses), lastUsed: (row.last_used as string | null) ?? null }))
+/** One of your foods; undefined for an id no food has (also 'abc' or 1.5 from a request, as SQLite found nothing). */
+export async function foodById(em: EntityManager, id: number) {
+  const key = rowId(id)
+  return key === undefined ? undefined : (await foodsByIds(em, [key])).get(key)
+}
+
+/** Foods as the search ranks them (rules.ts findFoods), each with its row. */
+const usesFor = (rows: FoodRow[], uses: Map<number, Use>) =>
+  rows.map((row) => ({ row, name: row.name, brand: row.brand ?? null, uses: uses.get(row.id)!.uses, lastUsed: uses.get(row.id)!.lastUsed }))
 
 /** For a meal on a date: the search ranks your foods as the suggestions do, and takes the amount last logged in that meal. */
 export type MealContext = { meal: string; date: string }
@@ -183,30 +216,31 @@ export type MealContext = { meal: string; date: string }
  * Your foods matching query (all when it is empty), ranked by use; with forMeal by how likely they are in that meal
  * (suggest.ts mealScores; foods not logged lately keep the order by use, after the others). Archived ones only with archived.
  */
-export function searchYourFoods(db: DatabaseSync, query: string, options: { limit?: number; archived?: boolean; forMeal?: MealContext } = {}) {
-  const rows = db.prepare(`${foodQuery} WHERE f.archived = ?`).all(options.archived ? 1 : 0)
-  const found = findFoods(usesOf(rows), query)
-  if (!options.forMeal) return found.slice(0, options.limit ?? rows.length).map(({ row }) => toItem(db, row))
+export async function searchYourFoods(em: EntityManager, query: string, options: { limit?: number; archived?: boolean; forMeal?: MealContext } = {}) {
+  const rows = await foodRows(em, { archived: options.archived ? 1 : 0 })
+  const uses = await usesOf(em, rows.map((row) => row.id))
+  const found = findFoods(usesFor(rows, uses), query)
+  if (!options.forMeal) return toItems(em, found.slice(0, options.limit ?? rows.length).map(({ row }) => row), uses)
   const { meal, date } = options.forMeal
-  const entries = loggedBefore(db, date)
+  const entries = await loggedBefore(em, date)
   const scores = mealScores(entries, meal, date)
   const amounts = mealAmounts(entries, meal, date)
-  const score = (row: FoodRow) => scores.get(Number(row.id)) ?? 0
-  return found
+  const score = (row: FoodRow) => scores.get(row.id) ?? 0
+  const best = found
     .sort((a, b) => score(b.row) - score(a.row)) // stable: equal scores keep the order by use
     .slice(0, options.limit ?? rows.length)
-    .map(({ row }) => inMeal(toItem(db, row), amounts))
+  return (await toItems(em, best.map(({ row }) => row), uses)).map((food) => inMeal(food, amounts))
 }
 
 /** The hook for the food search (server/foods/routes.ts): your foods first, by use; barcodes of your foods first. */
-export function yourFoodsHook(db: DatabaseSync): YourFoods {
+export function yourFoodsHook(): YourFoods {
   return {
-    search: (query, limit, context) => searchYourFoods(db, query, { limit, forMeal: context && isDate(context.date) ? context : undefined }),
-    byBarcode(code) {
-      const row = db
-        .prepare(`${foodQuery} JOIN food_barcodes b ON b.food_id = f.id WHERE b.barcode_key = ? AND f.archived = 0`)
-        .get(barcodeKey(code))
-      return row ? toItem(db, row) : null
+    search: (query, limit, context) => searchYourFoods(requestEm(), query, { limit, forMeal: context && isDate(context.date) ? context : undefined }),
+    async byBarcode(code) {
+      const em = requestEm()
+      const [barcode] = await plainRows(em, FoodBarcode, { barcodeKey: barcodeKey(code) }, { fields: ['foodId'] })
+      const food = barcode && (await foodById(em, barcode.foodId))
+      return food && !food.archived ? food : null
     },
   }
 }
@@ -214,25 +248,26 @@ export function yourFoodsHook(db: DatabaseSync): YourFoods {
 /** A suggested food: last is how it was logged in the meal (else anywhere); steady = the same amount the last 3 times there. */
 export type SuggestedFood = YourFood & { steady: boolean }
 
-/** The diary entries of the window before date (suggest.ts); a food that is archived counts like a quick add. */
-function loggedBefore(db: DatabaseSync, date: string): Logged[] {
-  return db
-    .prepare(
-      `SELECT e.id, e.date, e.meal, CASE WHEN f.archived = 0 THEN e.food_id END AS food_id, e.amount, e.portion_name, e.portion_count
-       FROM diary_entries e LEFT JOIN foods f ON f.id = e.food_id
-       WHERE e.date BETWEEN date(?1, '-${windowDays} days') AND ?1
-       ORDER BY e.date, e.id`,
-    )
-    .all(date)
-    .map((row) => ({
-      id: Number(row.id),
-      date: String(row.date),
-      meal: String(row.meal),
-      foodId: row.food_id === null ? null : Number(row.food_id),
-      amount: row.amount === null ? null : Number(row.amount),
-      portionName: (row.portion_name as string | null) ?? null,
-      portionCount: row.portion_count === null ? null : Number(row.portion_count),
-    }))
+/**
+ * The diary entries of the window before date (suggest.ts), by date and id; an entry counts with its food only while
+ * the food is not archived (else like a quick add).
+ */
+async function loggedBefore(em: EntityManager, date: string): Promise<Logged[]> {
+  const window = { $gte: addDays(date, -windowDays), $lte: date } // as SQLite's date(date, '-60 days') for a real date
+  const fields = ['id', 'date', 'meal', 'foodId', 'amount', 'portionName', 'portionCount'] as const
+  const rows = await plainRows(em, DiaryEntry, { date: window }, { fields: [...fields], orderBy: { date: 'asc', id: 'asc' } })
+  const foodIds = [...new Set(rows.flatMap((row) => (row.foodId === null || row.foodId === undefined ? [] : [row.foodId])))]
+  const kept = foodIds.length ? await plainRows(em, Food, { id: { $in: foodIds }, archived: 0 }, { fields: ['id'] }) : []
+  const active = new Set(kept.map((row) => row.id))
+  return rows.map((row) => ({
+    id: row.id,
+    date: row.date,
+    meal: row.meal,
+    foodId: row.foodId !== null && row.foodId !== undefined && active.has(row.foodId) ? row.foodId : null,
+    amount: row.amount ?? null,
+    portionName: row.portionName ?? null,
+    portionCount: row.portionCount ?? null,
+  }))
 }
 
 function inMeal(food: YourFood, amounts: ReturnType<typeof mealAmounts>): SuggestedFood {
@@ -245,14 +280,17 @@ function inMeal(food: YourFood, amounts: ReturnType<typeof mealAmounts>): Sugges
  * ones already in the meal that day left out), each with the amount last logged in that meal; and the meal's usual
  * foods with their usual amounts.
  */
-export function suggestions(db: DatabaseSync, meal: string, date: string, limit = 10) {
-  const entries = loggedBefore(db, date)
+export async function suggestions(em: EntityManager, meal: string, date: string, limit = 10) {
+  const entries = await loggedBefore(em, date)
   const amounts = mealAmounts(entries, meal, date)
-  const recent = ranked(mealScores(entries, meal, date), entries)
-    .slice(0, limit)
-    .map((id) => inMeal(foodById(db, id)!, amounts))
-  const usual = usualFoods(entries, meal, date).map(({ foodId, amount }) => ({ food: foodById(db, foodId)!, amount }))
-  const favourites = findFoods(usesOf(db.prepare(`${foodQuery} WHERE f.favourite = 1 AND f.archived = 0`).all()), '').map(({ row }) => toItem(db, row))
+  const recentIds = ranked(mealScores(entries, meal, date), entries).slice(0, limit)
+  const usualOnes = usualFoods(entries, meal, date)
+  const foods = await foodsByIds(em, [...recentIds, ...usualOnes.map(({ foodId }) => foodId)])
+  const recent = recentIds.map((id) => inMeal(foods.get(id)!, amounts))
+  const usual = usualOnes.map(({ foodId, amount }) => ({ food: foods.get(foodId)!, amount }))
+  const rows = await foodRows(em, { favourite: 1, archived: 0 })
+  const uses = await usesOf(em, rows.map((row) => row.id))
+  const favourites = await toItems(em, findFoods(usesFor(rows, uses), '').map(({ row }) => row), uses)
   return { favourites, recent, usual }
 }
 
@@ -297,8 +335,83 @@ export function checkFood(body: Partial<FoodInput>): FoodInput {
 /** What to do with a barcode another food already has: refuse it (the food form), or leave it with that food. */
 type TakenBarcodes = 'refuse' | 'skip'
 
-/** Replaces a food's portions and barcodes. A barcode of another food (same digits without leading zeros) is refused or skipped. */
-function setPortionsAndBarcodes(db: DatabaseSync, id: number, food: Pick<FoodInput, 'portions' | 'barcodes'>, taken: TakenBarcodes = 'refuse') {
+/**
+ * Replaces a food's portions and barcodes (call inside a transaction). A barcode of another food (same digits without
+ * leading zeros) is refused or skipped; the barcodes keep their order (position).
+ */
+async function setPortionsAndBarcodes(em: EntityManager, id: number, food: Pick<FoodInput, 'portions' | 'barcodes'>, taken: TakenBarcodes = 'refuse') {
+  await em.nativeDelete(FoodPortion, { foodId: id })
+  for (const [i, portion] of food.portions.entries()) await em.insert(FoodPortion, { foodId: id, name: portion.name, amount: portion.amount, position: i })
+  await em.nativeDelete(FoodBarcode, { foodId: id })
+  let position = 0
+  for (const code of food.barcodes) {
+    const [owner] = await plainRows(em, FoodBarcode, { barcodeKey: barcodeKey(code) }, { fields: ['foodId'] })
+    if (owner && taken === 'skip') continue
+    if (owner) {
+      const [{ name }] = await plainRows(em, Food, { id: owner.foodId }, { fields: ['name'] })
+      throw new InputError(t().diary.barcodeTaken(code, name))
+    }
+    await em.insert(FoodBarcode, { barcode: code, foodId: id, barcodeKey: barcodeKey(code), position: position++ })
+  }
+}
+
+const now = () => new Date().toISOString()
+
+export type NewFoodOptions = {
+  kind?: FoodKind // default 'own'
+  refId?: string | null // copies: the reference food
+  takenBarcodes?: TakenBarcodes // default: skipped for copies, refused otherwise
+}
+
+/**
+ * Creates a food with its portions and barcodes; returns its id. Its own transaction, or a savepoint in the one em is
+ * in (a recipe). food is not checked here: the routes pass it through checkFood first.
+ */
+export async function createFood(em: EntityManager, food: FoodInput, options: NewFoodOptions = {}) {
+  const { kind = 'own', refId = null } = options
+  return em.transactional(async (em) => {
+    const time = now()
+    const id = await em.insert(Food, {
+      kind,
+      refId,
+      name: food.name,
+      brand: food.brand,
+      unit: food.unit,
+      ...food.nutrients,
+      kcal: food.nutrients.kcal!, // checked by checkFood (a recipe starts with 0)
+      favourite: food.favourite ? 1 : 0,
+      archived: food.archived ? 1 : 0,
+      createdAt: time,
+      updatedAt: time,
+    })
+    await setPortionsAndBarcodes(em, id, food, options.takenBarcodes ?? (kind === 'copy' ? 'skip' : 'refuse'))
+    return id
+  })
+}
+
+export async function updateFood(em: EntityManager, id: number, food: FoodInput) {
+  await em.transactional(async (em) => {
+    const { name, brand, unit, nutrients } = food
+    await em.nativeUpdate(Food, { id }, { name, brand, unit, ...nutrients, kcal: nutrients.kcal!, favourite: food.favourite ? 1 : 0, archived: food.archived ? 1 : 0, updatedAt: now() })
+    await setPortionsAndBarcodes(em, id, food)
+  })
+}
+
+/** Your copy of a reference food, made now if there is none yet (an archived copy is restored). */
+export async function copyOfRef(em: EntityManager, item: FoodItem) {
+  const [existing] = await plainRows(em, Food, { refId: item.id }, { fields: ['id'] })
+  if (existing) {
+    await em.nativeUpdate(Food, { id: existing.id }, { archived: 0 })
+    return existing.id
+  }
+  const portions = item.portions.filter((portion, i) => item.portions.findIndex((p) => p.name === portion.name) === i)
+  const food = checkFood({ ...item, portions, favourite: false, archived: false })
+  return createFood(em, food, { kind: 'copy', refId: item.id })
+}
+
+// TEMP(orm-port 1e): sync variants for import-ont/import.ts (createOntFood), remove when it is ported
+/** As setPortionsAndBarcodes, on node:sqlite. */
+function setPortionsAndBarcodesSync(db: DatabaseSync, id: number, food: Pick<FoodInput, 'portions' | 'barcodes'>, taken: TakenBarcodes) {
   db.prepare('DELETE FROM food_portions WHERE food_id = ?').run(id)
   const insertPortion = db.prepare('INSERT INTO food_portions (food_id, name, amount, position) VALUES (?, ?, ?, ?)')
   food.portions.forEach((portion, i) => insertPortion.run(id, portion.name, portion.amount, i))
@@ -314,20 +427,11 @@ function setPortionsAndBarcodes(db: DatabaseSync, id: number, food: Pick<FoodInp
   }
 }
 
-const now = () => new Date().toISOString()
-
-export type NewFoodOptions = {
-  kind?: FoodKind // default 'own'
-  refId?: string | null // copies: the reference food
-  takenBarcodes?: TakenBarcodes // default: skipped for copies, refused otherwise
-}
-
 /**
- * Creates a food with its portions and barcodes; returns its id. Its own transaction, or part of the one open (a
- * recipe, the ONT import). food is not checked here: the routes pass it through checkFood first; the ONT import
- * builds it from the export (see import-ont/import.ts), which can hold values checkFood refuses (a negative nutrient).
+ * As createFood, on node:sqlite, as part of the ONT import's transaction. food is not checked: the import builds it
+ * from the export (see import-ont/import.ts), which can hold values checkFood refuses (a negative nutrient).
  */
-export function createFood(db: DatabaseSync, food: FoodInput, options: NewFoodOptions = {}) {
+export function createFoodSync(db: DatabaseSync, food: FoodInput, options: NewFoodOptions = {}) {
   const { kind = 'own', refId = null } = options
   return inTransaction(db, () => {
     const time = now()
@@ -338,31 +442,9 @@ export function createFood(db: DatabaseSync, food: FoodInput, options: NewFoodOp
       )
       .run(kind, refId, food.name, food.brand, food.unit, ...nutrientKeys.map((key) => food.nutrients[key]), food.favourite ? 1 : 0, food.archived ? 1 : 0, time, time)
     const id = Number(lastInsertRowid)
-    setPortionsAndBarcodes(db, id, food, options.takenBarcodes ?? (kind === 'copy' ? 'skip' : 'refuse'))
+    setPortionsAndBarcodesSync(db, id, food, options.takenBarcodes ?? (kind === 'copy' ? 'skip' : 'refuse'))
     return id
   })
-}
-
-export function updateFood(db: DatabaseSync, id: number, food: FoodInput) {
-  inTransaction(db, () => {
-    db.prepare(
-      `UPDATE foods SET name = ?, brand = ?, unit = ?, ${nutrientColumns.map((column) => `${column} = ?`).join(', ')},
-                        favourite = ?, archived = ?, updated_at = ? WHERE id = ?`,
-    ).run(food.name, food.brand, food.unit, ...nutrientKeys.map((key) => food.nutrients[key]), food.favourite ? 1 : 0, food.archived ? 1 : 0, now(), id)
-    setPortionsAndBarcodes(db, id, food)
-  })
-}
-
-/** Your copy of a reference food, made now if there is none yet (an archived copy is restored). */
-export function copyOfRef(db: DatabaseSync, item: FoodItem) {
-  const existing = db.prepare('SELECT id FROM foods WHERE ref_id = ?').get(item.id)
-  if (existing) {
-    db.prepare('UPDATE foods SET archived = 0 WHERE id = ?').run(existing.id)
-    return Number(existing.id)
-  }
-  const portions = item.portions.filter((portion, i) => item.portions.findIndex((p) => p.name === portion.name) === i)
-  const food = checkFood({ ...item, portions, favourite: false, archived: false })
-  return createFood(db, food, { kind: 'copy', refId: item.id })
 }
 
 export function sendInputError(res: Response, error: unknown) {
@@ -370,36 +452,42 @@ export function sendInputError(res: Response, error: unknown) {
   res.status(400).json({ error: error.message })
 }
 
-export function registerFoodListRoutes(app: Express, db: DatabaseSync) {
+/** Whether any row of entity matches where. */
+const anyOf = async <T extends object>(em: EntityManager, entity: Parameters<typeof plainRows<T>>[1], where: FilterQuery<T>) =>
+  (await plainRows(em, entity, where, { limit: 1 })).length > 0
+
+export function registerFoodListRoutes(app: Express) {
   // ?q= filters (folded like the food search), ?archived=1 lists the archived ones instead.
-  app.get('/api/your-foods', (req, res) => {
-    res.json(searchYourFoods(db, String(req.query.q ?? ''), { archived: req.query.archived === '1' }))
+  app.get('/api/your-foods', async (req, res) => {
+    res.json(await searchYourFoods(requestEm(), String(req.query.q ?? ''), { archived: req.query.archived === '1' }))
   })
 
-  app.get('/api/your-foods/:id', (req, res) => {
-    const food = foodById(db, Number(req.params.id))
+  app.get('/api/your-foods/:id', async (req, res) => {
+    const food = await foodById(requestEm(), Number(req.params.id))
     if (food) res.json(food)
     else res.status(404).json({ error: t().diary.noSuchFood })
   })
 
-  app.post('/api/your-foods', (req, res) => {
+  app.post('/api/your-foods', async (req, res) => {
+    const em = requestEm()
     try {
-      const id = createFood(db, checkFood(req.body))
-      res.status(201).json(foodById(db, id))
+      const id = await createFood(em, checkFood(req.body))
+      res.status(201).json(await foodById(em, id))
     } catch (error) {
       sendInputError(res, error)
     }
   })
 
   // Takes the whole food or just the fields to change (e.g. { favourite: true } or { archived: false }).
-  app.put('/api/your-foods/:id', (req, res) => {
-    const id = Number(req.params.id)
-    const current = foodById(db, id)
+  app.put('/api/your-foods/:id', async (req, res) => {
+    const em = requestEm()
+    const current = await foodById(em, Number(req.params.id))
     if (!current) return res.status(404).json({ error: t().diary.noSuchFood })
+    const id = current.foodId
     try {
-      updateFood(db, id, checkFood({ ...current, ...req.body }))
-      updateRecipesWith(db, id) // a recipe's nutrients always come from its ingredients
-      res.json(foodById(db, id))
+      await updateFood(em, id, checkFood({ ...current, ...req.body }))
+      await updateRecipesWith(em, id) // a recipe's nutrients always come from its ingredients
+      res.json(await foodById(em, id))
     } catch (error) {
       sendInputError(res, error)
     }
@@ -407,19 +495,16 @@ export function registerFoodListRoutes(app: Express, db: DatabaseSync) {
 
   // A food that was logged, or is part of a recipe or combo, is archived instead (entries keep their snapshot
   // anyway, but stay linked; recipes and combos keep working with it).
-  app.delete('/api/your-foods/:id', (req, res) => {
-    const id = Number(req.params.id)
-    const used = db
-      .prepare(
-        `SELECT EXISTS (SELECT 1 FROM diary_entries WHERE food_id = ?1) OR EXISTS (SELECT 1 FROM recipe_ingredients WHERE food_id = ?1)
-                OR EXISTS (SELECT 1 FROM combo_items WHERE food_id = ?1) AS used`,
-      )
-      .get(id)!.used
+  app.delete('/api/your-foods/:id', async (req, res) => {
+    const em = requestEm()
+    const id = rowId(Number(req.params.id))
+    if (id === undefined) return res.status(204).end() // no food has it: nothing to delete, as SQLite found nothing
+    const used = (await anyOf(em, DiaryEntry, { foodId: id })) || (await anyOf(em, RecipeIngredient, { foodId: id })) || (await anyOf(em, ComboItem, { foodId: id }))
     if (used) {
-      db.prepare('UPDATE foods SET archived = 1, updated_at = ? WHERE id = ?').run(now(), id)
+      await em.nativeUpdate(Food, { id }, { archived: 1, updatedAt: now() })
       return res.json({ archived: true })
     }
-    db.prepare('DELETE FROM foods WHERE id = ?').run(id)
+    await em.nativeDelete(Food, { id })
     res.status(204).end()
   })
 }

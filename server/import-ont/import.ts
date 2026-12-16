@@ -5,7 +5,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { compendium, compendiumActivity, deleteActivitySync, insertActivitySync } from '../activities/activities.ts'
 import { deleteEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
-import { createFood, type FoodInput } from '../diary/foods.ts'
+import { createFoodSync, type FoodInput } from '../diary/foods.ts'
 import type { Nutrients } from '../foods/item.ts'
 import { inTransaction } from '../transaction.ts'
 import { saveWeighInSync } from '../weight.ts'
@@ -135,7 +135,7 @@ function createOntFood(db: DatabaseSync, food: NewFood) {
     favourite: false,
     archived: false,
   }
-  return createFood(db, input, { takenBarcodes: 'skip' })
+  return createFoodSync(db, input, { takenBarcodes: 'skip' })
 }
 
 /** The diary entry of an intake: a snapshot of ONT's nutrients. */

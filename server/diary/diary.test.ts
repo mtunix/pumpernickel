@@ -5,9 +5,10 @@ import request from 'supertest'
 import { completePastDays, diaryTotals, setDayComplete } from './diary.ts'
 import { importFoods } from '../foods/import.ts'
 import type { FoodOptions } from '../foods/routes.ts'
-import { comboQuery } from './combos.ts'
-import { foodQuery } from './foods.ts'
-import { testApp, testDatabase } from '../test-databases.ts'
+import { createApp } from '../app.ts'
+import { comboById } from './combos.ts'
+import { foodById } from './foods.ts'
+import { captureQueries, testApp, testDatabases } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
 let dir: string
@@ -444,9 +445,18 @@ describe('copying, day complete, suggestions', () => {
 })
 
 test('one food or combo is read from its own entries, not by a pass over the whole diary', async () => {
-  const db = (await testDatabase()).db
+  // The SQL the ORM sends to read one food and one combo (on SQLite, whose query plans these are), the values in it.
+  const { db, orm } = await testDatabases[0].open()
+  const app = createApp(db, {}, { orm })
+  await request(app).post('/api/your-foods').send(skyr).expect(201)
+  await request(app).post('/api/combos').send({ name: 'Skyr', items: [{ foodId: 1, amount: 150 }] }).expect(201)
+  const queries = captureQueries(orm)
+  await foodById(orm.em.fork(), 1)
+  await comboById(orm.em.fork(), 1)
+  const read = queries.map((query) => query.replace(/\x1b\[\d+m/g, '').replace(/^\[query\] /, '').replace(/ \[took .*$/, ''))
+  expect(read.filter((sql) => /diary_entries/.test(sql))).toHaveLength(3) // the food's, the combo's, its item's food's
   const plan = (sql: string) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((row) => String(row.detail))
-  for (const sql of [`${foodQuery} WHERE f.id = 1`, `${comboQuery} WHERE c.id = 1`]) {
+  for (const sql of read) {
     const steps = plan(sql)
     expect(steps.filter((step) => /diary_entries/.test(step) && !/USING (COVERING )?INDEX|INTEGER PRIMARY KEY/.test(step))).toEqual([])
     expect(steps.some((step) => step.startsWith('MATERIALIZE'))).toBe(false)

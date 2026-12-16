@@ -1,10 +1,11 @@
 // A recipe's nutrients per 100 g, worked out from its ingredients and stored on its foods row, so the search,
 // suggestions and logging treat a recipe like any other food. Kept apart from recipes.ts so foods.ts can call it
-// when an ingredient changes (without importing the recipe routes).
-import type { DatabaseSync } from 'node:sqlite'
+// when an ingredient changes (without importing the recipe routes). Through the ORM (orm.ts), as foods.ts.
+import type { EntityManager } from '@mikro-orm/core'
 import { nutrientKeys, round, type Nutrients } from '../foods/item.ts'
-
-const columns = nutrientKeys.map((key) => key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`))
+import { plainRows } from '../orm-types.ts'
+import { Food, FoodPortion } from './foods.ts'
+import { RecipeIngredient } from './recipes.ts'
 
 export type Ingredient = { amount: number; nutrients: Nutrients } // amount in the ingredient's unit, nutrients per 100
 
@@ -25,31 +26,28 @@ export function recipeNutrients(ingredients: Ingredient[], cookedWeight: number 
   return { per100, weight, portion: portions && weight > 0 ? round(weight / portions, 1) : null }
 }
 
-/** Works out a recipe's nutrients from its ingredients as they are now and stores them, with its "Portion". */
-export function storeRecipeNutrients(db: DatabaseSync, recipeId: number) {
-  const recipe = db.prepare("SELECT recipe_weight, recipe_portions FROM foods WHERE id = ? AND kind = 'recipe'").get(recipeId)
+/**
+ * Works out a recipe's nutrients from its ingredients as they are now and stores them, with its "Portion". The
+ * ingredients are added up in their order (position, then id), as SQLite read them through recipe_ingredients_recipe.
+ */
+export async function storeRecipeNutrients(em: EntityManager, recipeId: number) {
+  const [recipe] = await plainRows(em, Food, { id: recipeId, kind: 'recipe' }, { fields: ['recipeWeight', 'recipePortions'] })
   if (!recipe) return
-  const ingredients = db
-    .prepare(`SELECT i.amount, ${columns.map((column) => `f.${column}`).join(', ')} FROM recipe_ingredients i JOIN foods f ON f.id = i.food_id WHERE i.recipe_id = ?`)
-    .all(recipeId)
-    .map((row) => ({
-      amount: Number(row.amount),
-      nutrients: Object.fromEntries(nutrientKeys.map((key, i) => [key, row[columns[i]] as number | null])) as Nutrients,
-    }))
-  const { per100, portion } = recipeNutrients(ingredients, recipe.recipe_weight as number | null, recipe.recipe_portions as number | null)
-  db.prepare(`UPDATE foods SET unit = 'g', ${columns.map((column) => `${column} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(
-    ...nutrientKeys.map((key) => per100[key]),
-    new Date().toISOString(),
-    recipeId,
-  )
-  db.prepare('DELETE FROM food_portions WHERE food_id = ?').run(recipeId)
-  if (portion) db.prepare("INSERT INTO food_portions (food_id, name, amount, position) VALUES (?, 'Portion', ?, 0)").run(recipeId, portion)
+  const rows = await plainRows(em, RecipeIngredient, { recipeId }, { fields: ['foodId', 'amount'], orderBy: { position: 'asc', id: 'asc' } })
+  const foods = new Map((await plainRows(em, Food, { id: { $in: rows.map((row) => row.foodId) } })).map((food) => [food.id, food]))
+  const ingredients = rows.map((row) => {
+    const food = foods.get(row.foodId)!
+    return { amount: row.amount, nutrients: Object.fromEntries(nutrientKeys.map((key) => [key, food[key] ?? null])) as Nutrients }
+  })
+  const { per100, portion } = recipeNutrients(ingredients, recipe.recipeWeight ?? null, recipe.recipePortions ?? null)
+  await em.nativeUpdate(Food, { id: recipeId }, { unit: 'g', ...per100, kcal: per100.kcal!, updatedAt: new Date().toISOString() })
+  await em.nativeDelete(FoodPortion, { foodId: recipeId })
+  if (portion) await em.insert(FoodPortion, { foodId: recipeId, name: 'Portion', amount: portion, position: 0 })
 }
 
 /** After a food was changed: the food itself if it is a recipe, and every recipe it is an ingredient of. */
-export function updateRecipesWith(db: DatabaseSync, foodId: number) {
-  storeRecipeNutrients(db, foodId)
-  for (const row of db.prepare('SELECT DISTINCT recipe_id FROM recipe_ingredients WHERE food_id = ?').all(foodId)) {
-    storeRecipeNutrients(db, Number(row.recipe_id))
-  }
+export async function updateRecipesWith(em: EntityManager, foodId: number) {
+  await storeRecipeNutrients(em, foodId)
+  const recipes = await plainRows(em, RecipeIngredient, { foodId }, { fields: ['recipeId'], orderBy: { recipeId: 'asc' } })
+  for (const recipeId of new Set(recipes.map((row) => row.recipeId))) await storeRecipeNutrients(em, recipeId)
 }
