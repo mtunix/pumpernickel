@@ -28,3 +28,23 @@ export class RealType extends Type<number, number> {
     return 'number'
   }
 }
+
+/**
+ * A yes/no flag stored as 0 or 1 (favourite, archived, optional, …): INTEGER in SQLite, as node:sqlite made them, and
+ * smallint in Postgres, not boolean. Code and answers see the number 0 or 1 on both (pg hands smallint back as a
+ * number), so a row read through the ORM is the row node:sqlite gave, `archived = 0` in SQL works on both, and the
+ * defaults (DEFAULT 0) are the same text. A Postgres boolean would hand back true/false and refuse `= 0` and sum().
+ */
+export class FlagType extends Type<number, number> {
+  override getColumnType(_prop: EntityProperty, platform: Platform) {
+    return platform instanceof SqlitePlatform ? 'integer' : 'smallint'
+  }
+
+  override convertToJSValue(value: number) {
+    return value === null || value === undefined ? value : Number(value)
+  }
+
+  override compareAsType() {
+    return 'number'
+  }
+}
