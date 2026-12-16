@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
+import { ontFixtureZip } from './import-ont/fixture-zip.ts'
 import { tablesIn } from './legacy-schema.ts'
 import type { Migrator } from '@mikro-orm/migrations'
 import { entities, ormOn } from './orm.ts'
@@ -118,11 +119,17 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   const db = await openDatabase(path, (message) => log.push(message))
   expect(log).toEqual([
     `${path}: adopted the tables made before the migrations: made again as the baseline makes them, rows kept`,
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)), // the one after the baseline
+    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)), // the ones after the baseline
+    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_imported_weight_key$`)),
   ])
-  expect(rowsOf(db)).toEqual(before)
-  expect(db.prepare("SELECT w.date FROM imported_items i JOIN weights w ON w.rowid = i.row_id WHERE i.kind = 'weight'").get()).toEqual({ date: '2026-01-05' })
-  expect(migrationsOf(db)).toEqual([expect.stringMatching(/^Migration\d+_baseline$/), expect.stringMatching(/^Migration\d+_barcode_position$/)])
+  // Every row kept, but the imported weigh-in's rowid: its key, the date, says which it is.
+  const importedWeight = { ...before.imported_items[0], row_id: null }
+  expect(rowsOf(db)).toEqual({ ...before, imported_items: [importedWeight] })
+  expect(migrationsOf(db)).toEqual([
+    expect.stringMatching(/^Migration\d+_baseline$/),
+    expect.stringMatching(/^Migration\d+_barcode_position$/),
+    expect.stringMatching(/^Migration\d+_imported_weight_key$/),
+  ])
   expect(schemaOf(db)).toEqual(await freshSchema())
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   expect(db.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
@@ -147,8 +154,8 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
 
   // Opened again: nothing left to do.
   const again = await openDatabase(path, (message) => log.push(message))
-  expect(log).toHaveLength(2)
-  expect(migrationsOf(again)).toHaveLength(2)
+  expect(log).toHaveLength(3)
+  expect(migrationsOf(again)).toHaveLength(3)
   expect(rowsOf(again)).toEqual(written)
   again.close()
 })
@@ -184,6 +191,46 @@ test("a food's barcodes keep the order they were entered in (their rowids' befor
   }
 })
 
+test("an ONT import's weigh-ins, remembered by their rowid before: by their date now, in an old file and in one the ORM made before", async () => {
+  const oldPath = join(dir, 'old.db')
+  const old = legacyDatabase(oldPath)
+  const ormPath = join(dir, 'orm.db')
+  const made = new DatabaseSync(ormPath)
+  const migrator = ormOn(made).migrator as Migrator
+  await migrator.up({ to: (await migrator.getPending())[1].name }) // the baseline and the barcodes' positions
+  for (const db of [old, made]) {
+    // As the import wrote them: the weigh-ins (not in the order of their dates; one corrected by hand since), and per
+    // weigh-in its rowid; an entry with its id.
+    db.exec(`
+      INSERT INTO weights VALUES ('2026-10-07', 82.6), ('2026-10-05', 82.4), ('2026-10-06', 81);
+      INSERT INTO imported_items VALUES ('ont', 'food', 'gone', 3, ''), ('ont', 'intake', 'some-intake', 7, '2026-10-08T08:00:00.000Z');
+      DELETE FROM imported_items WHERE key = 'gone'; -- a gap in the rowids, which stay
+      INSERT INTO imported_items SELECT 'ont', 'weight', date, rowid, '2026-10-08T08:00:00.000Z' FROM weights ORDER BY date;
+    `)
+    db.close()
+  }
+  for (const path of [oldPath, ormPath]) {
+    const db = await openDatabase(path)
+    expect(db.prepare('SELECT rowid, kind, key, row_id FROM imported_items ORDER BY rowid').all(), path).toEqual([
+      { rowid: 2, kind: 'intake', key: 'some-intake', row_id: 7 },
+      { rowid: 3, kind: 'weight', key: '2026-10-05', row_id: null },
+      { rowid: 4, kind: 'weight', key: '2026-10-06', row_id: null },
+      { rowid: 5, kind: 'weight', key: '2026-10-07', row_id: null },
+    ])
+    // Importing the export again: the weigh-ins count as imported, so the one corrected by hand stays, also with replace.
+    const app = createApp(db)
+    const upload = (query: string) => request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').send(ontFixtureZip())
+    expect((await upload('?dryRun=1').expect(200)).body.weights, path).toMatchObject({ new: 0, alreadyImported: 3, conflictDates: [] })
+    expect((await upload('?weights=replace').expect(200)).body.weights, path).toBe(0)
+    expect((await request(app).get('/api/weights?from=2026-10-05&to=2026-10-07')).body.weighIns, path).toEqual([
+      { date: '2026-10-05', kg: 82.4 },
+      { date: '2026-10-06', kg: 81 },
+      { date: '2026-10-07', kg: 82.6 },
+    ])
+    db.close()
+  }
+})
+
 test('a file made by an older version (tables of an older shape, built by hand): adopted, what they lacked added and said', async () => {
   const path = join(dir, 'training.db')
   const old = new DatabaseSync(path)
@@ -209,9 +256,10 @@ test('a file made by an older version (tables of an older shape, built by hand):
       'plan_entries checks: none, expected weekday BETWEEN 1 AND 7; ' +
       'set_logs foreign keys: none, expected (exercise_id) → exercises (id) on delete cascade on update no action',
   )
-  expect(log[2]).toMatch(/: applied migration Migration\d+_barcode_position$/) // the one after the baseline
-  expect(log).toHaveLength(3)
-  expect(migrationsOf(db)).toHaveLength(2)
+  expect(log[2]).toMatch(/: applied migration Migration\d+_barcode_position$/) // the ones after the baseline
+  expect(log[3]).toMatch(/: applied migration Migration\d+_imported_weight_key$/)
+  expect(log).toHaveLength(4)
+  expect(migrationsOf(db)).toHaveLength(3)
   // The rows, with the columns added since and their one-time defaults (Dips push the body plus kg).
   expect(db.prepare('SELECT id, name, bodyweight, track FROM exercises').all()).toEqual([
     { id: 1, name: 'Dips', bodyweight: 1, track: 'sets' },
@@ -260,6 +308,7 @@ test('a fresh file: the baseline makes the tables, nothing is adopted', async ()
   expect(log).toEqual([
     expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_baseline$`)),
     expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)),
+    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_imported_weight_key$`)),
   ])
   expect(tablesIn(db)).toEqual(new Set([...entities.map((entity) => entity.meta.tableName), 'mikro_orm_migrations']))
   db.close()

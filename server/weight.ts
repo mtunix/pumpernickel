@@ -35,10 +35,9 @@ export async function deleteWeighIn(em: EntityManager, date: string) {
 }
 
 // TEMP(orm-port 1e): sync variant for import-ont/import.ts, remove when it is ported
-/** As putWeighIn, synchronously for the ONT import; returns the row's rowid, which the import remembers. */
+/** As putWeighIn, synchronously for the ONT import. */
 export function saveWeighInSync(db: DatabaseSync, date: string, kg: number) {
   db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg').run(date, kg)
-  return Number(db.prepare('SELECT rowid FROM weights WHERE date = ?').get(date)!.rowid)
 }
 
 export type WeightInfo = {

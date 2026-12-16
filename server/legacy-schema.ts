@@ -584,8 +584,8 @@ const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`
  * Every table of the baseline made again exactly as the baseline makes it, with the file's rows: SQLite's way of
  * changing a table (sqlite.org/lang_altertable.html, "other kinds of table schema changes"): a new table, the rows
  * copied column by column, the old one dropped, the new one renamed, its indexes made. The rowids stay as they were
- * (imported_items.row_id holds a weigh-in's; the food_barcodes' rowids give the migration after the baseline their
- * order). The file's tables were checked against the baseline's before
+ * (imported_items.row_id held a weigh-in's until a later migration; the food_barcodes' rowids give the migration after
+ * the baseline their order). The file's tables were checked against the baseline's before
  * (differences), so they have all the columns. What the new tables add (NOT NULL keys, CHECKs, foreign keys an older
  * version didn't make) is checked on the rows first: a file with rows that break it is refused, naming the table, the
  * constraint and how many rows.

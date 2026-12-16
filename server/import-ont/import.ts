@@ -21,7 +21,8 @@ export const ImportedItem = defineEntity({
     kind: p.text().primary(), // 'intake', 'activity', 'food' or 'weight'
     // The source's id (intake/activity id; custom:<code or name>, recipe:<id> for foods; the date for weights).
     key: p.text().primary(),
-    rowId: p.integer(), // diary_entries.id, activities.id, foods.id or weights.rowid
+    // The row it made: diary_entries.id, activities.id or foods.id; NULL for a weigh-in, whose key is its date.
+    rowId: p.integer().nullable(),
     importedAt: p.text(), // ISO timestamp
   },
   checks: [{ name: 'imported_items_kind_check', expression: "kind IN ('intake', 'activity', 'food', 'weight')" }],
@@ -49,7 +50,7 @@ function importedRows(db: DatabaseSync, kind: keyof typeof table, existing = fal
   return new Map(rows.map((row) => [String(row.key), Number(row.row_id)]))
 }
 
-function remember(db: DatabaseSync, kind: keyof typeof table, key: string, rowId: number) {
+function remember(db: DatabaseSync, kind: keyof typeof table, key: string, rowId: number | null) {
   db.prepare(
     `INSERT INTO imported_items (source, kind, key, row_id, imported_at) VALUES ('ont', ?, ?, ?, ?)
      ON CONFLICT (source, kind, key) DO UPDATE SET row_id = excluded.row_id, imported_at = excluded.imported_at`,
@@ -278,7 +279,8 @@ export function runImport(db: DatabaseSync, data: OntExport, options: ImportOpti
       if (weightKeys.has(weight.date)) continue
       const exists = db.prepare('SELECT kg FROM weights WHERE date = ?').get(weight.date)
       if (exists && (!changed.has(weight.date) || options.weights === 'skip')) continue
-      remember(db, 'weight', weight.date, saveWeighInSync(db, weight.date, weight.kg))
+      saveWeighInSync(db, weight.date, weight.kg)
+      remember(db, 'weight', weight.date, null) // the weigh-in is the one on its date
       result.weights++
     }
 
