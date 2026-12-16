@@ -7,6 +7,7 @@ import type { FoodImportRunner } from './import-runner.ts'
 import { createOffClient, type OffClient } from './live.ts'
 import { queryWords } from './normalize.ts'
 import { openFoodsStore, type FoodsStore } from './store.ts'
+import { t } from '../i18n/index.ts'
 
 /**
  * Hook for the user's own foods (they live in training.db, outside this module). When given, search answers
@@ -96,14 +97,14 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
   app.get('/api/foods/ref/:id', async (req, res) => {
     const item = await refFood(req.params.id)
     if (item) res.json(item)
-    else res.status(404).json({ error: 'No such food.', databaseMissing: foods().databaseMissing })
+    else res.status(404).json({ error: t().diary.noSuchFood, databaseMissing: foods().databaseMissing })
   })
 
   // Own foods, then foods.db, then the live OFF API (source 'off-live').
   app.get('/api/foods/barcode/:code', async (req, res) => {
     const { code } = req.params
     if (!/^\d{4,14}$/.test(code)) {
-      res.status(400).json({ error: 'A barcode has 4 to 14 digits.' })
+      res.status(400).json({ error: t().foods.barcode })
       return
     }
     const { db, databaseMissing } = foods() // a foods.db for another country isn't asked: live OFF instead
@@ -114,7 +115,7 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
     }
     const { item, error } = await off.product(code)
     if (item) res.json(item)
-    else res.status(404).json({ error: 'No product with this barcode.', databaseMissing, liveError: error ?? null })
+    else res.status(404).json({ error: t().foods.noProduct, databaseMissing, liveError: error ?? null })
   })
 
   // "Other countries": live OFF search for products not sold in the food country.

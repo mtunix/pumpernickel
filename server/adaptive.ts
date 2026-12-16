@@ -10,6 +10,7 @@ import { energyDay } from './day-energy.ts'
 import { completeDates, diaryTotals } from './diary/diary.ts'
 import { adaptiveBase, adaptiveRules, adaptiveTdee } from './energy.ts'
 import { weightLog } from './weight.ts'
+import { t } from './i18n/index.ts'
 
 export const windowDays = 28
 
@@ -137,7 +138,7 @@ export function registerAdaptiveRoutes(app: Express, db: DatabaseSync) {
   /** Saves a copy of the settings in force on :date as a new version from :date, with the changes given. */
   function newVersion(date: string, changes: Record<string, unknown>) {
     const profile = profileOn(db, date)
-    if (!profile) return { error: 'Set up your profile first.' }
+    if (!profile) return { error: t().adaptive.profileFirst }
     return saveProfile(db, { ...profile, ...changes, validFrom: date })
   }
 
@@ -146,7 +147,7 @@ export function registerAdaptiveRoutes(app: Express, db: DatabaseSync) {
   app.post('/api/adaptive-tdee/:date/accept', (req, res) => {
     const { date } = req.params
     const { estimate } = adaptiveSummary(db, date)
-    if (estimate.tdee === null) return res.status(400).json({ error: 'There is no estimate yet.' })
+    if (estimate.tdee === null) return res.status(400).json({ error: t().adaptive.noEstimate })
     const saved = newVersion(date, { tdeeMode: 'adaptive', adaptiveBaseKcal: estimate.tdee, adaptiveActivityKcal: estimate.meanActivityKcal })
     if ('error' in saved) return res.status(400).json(saved)
     res.json(adaptiveSummary(db, date))

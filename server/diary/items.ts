@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { round, type FoodItem, type Nutrients } from '../foods/item.ts'
 import { copyOfRef, foodById, type YourFood } from './foods.ts'
 import { InputError, positive, scale } from './rules.ts'
+import { t } from '../i18n/index.ts'
 
 /** One item as stored: amount in the food's unit; a portion name + count only says how it was entered. */
 export type ItemInput = { foodId: number; amount: number; portionName: string | null; portionCount: number | null }
@@ -19,18 +20,18 @@ export type RefFood = (id: string) => Promise<FoodItem | null>
  * into your foods (as when logging it). noRecipes: for recipe ingredients (a recipe can't contain a recipe).
  */
 export async function checkItems(db: DatabaseSync, items: unknown, refFood: RefFood, options: { noRecipes?: boolean } = {}) {
-  if (!Array.isArray(items) || !items.length) throw new InputError(options.noRecipes ? 'Add at least one ingredient.' : 'Add at least one food.')
+  if (!Array.isArray(items) || !items.length) throw new InputError(options.noRecipes ? t().diary.addIngredient : t().diary.addFood)
   const checked: ItemInput[] = []
   for (const item of items as Record<string, unknown>[]) {
     let foodId = Number(item.foodId)
     if (typeof item.refId === 'string') {
       const ref = await refFood(item.refId)
-      if (!ref) throw new InputError('A food could not be found.')
+      if (!ref) throw new InputError(t().diary.aFoodNotFound)
       foodId = copyOfRef(db, ref)
     }
     const food = foodById(db, foodId)
-    if (!food) throw new InputError('A food could not be found.')
-    if (options.noRecipes && food.kind === 'recipe') throw new InputError(`${food.name} is a recipe; a recipe can't be an ingredient.`)
+    if (!food) throw new InputError(t().diary.aFoodNotFound)
+    if (options.noRecipes && food.kind === 'recipe') throw new InputError(t().diary.recipeAsIngredient(food.name))
     checked.push({ foodId, ...itemAmount(item, food) })
   }
   return checked
@@ -40,11 +41,11 @@ export async function checkItems(db: DatabaseSync, items: unknown, refFood: RefF
 function itemAmount(item: Record<string, unknown>, food: YourFood) {
   const label = typeof item.portionName === 'string' && item.portionName && positive(item.portionCount ?? 1)
   if (item.amount !== undefined) {
-    if (!positive(item.amount)) throw new InputError(`Enter the amount of ${food.name}.`)
+    if (!positive(item.amount)) throw new InputError(t().diary.amountOf(food.name))
     return { amount: item.amount, portionName: label ? String(item.portionName) : null, portionCount: label ? Number(item.portionCount ?? 1) : null }
   }
   const portion = food.portions.find((p) => p.name === item.portionName)
-  if (!portion || !label) throw new InputError(`Enter the amount of ${food.name}.`)
+  if (!portion || !label) throw new InputError(t().diary.amountOf(food.name))
   const count = Number(item.portionCount ?? 1)
   return { amount: portion.amount * count, portionName: portion.name, portionCount: count }
 }

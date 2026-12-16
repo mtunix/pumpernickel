@@ -7,6 +7,7 @@ import { addDays, isDate, localDate } from '../dates.ts'
 import { inTransaction } from '../transaction.ts'
 import { isSetting, isTimer, type Setting, type Timer } from './rules.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
+import { t } from '../i18n/index.ts'
 
 export const planSchema = `
   CREATE TABLE IF NOT EXISTS muscle_groups (
@@ -169,8 +170,8 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
   app.post('/api/exercises/:id/copy', (req, res) => {
     const from = Number(req.params.id)
     const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
-    if (!name) return res.status(400).json({ error: 'Give the copy a name.' })
-    if (!db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(from)) return res.status(404).json({ error: 'There is no such exercise.' })
+    if (!name) return res.status(400).json({ error: t().training.copyName })
+    if (!db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(from)) return res.status(404).json({ error: t().training.noSuchExercise })
     const id = inTransaction(db, () => {
       const id = Number(
         db
@@ -197,9 +198,9 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
     for (const flag of ['bodyweight', 'ownEffort', 'countsReps'])
       if (req.body[flag] !== undefined && typeof req.body[flag] !== 'boolean') return res.status(400).json({ error: `${flag} is true or false.` })
     if (req.body.timer !== undefined && req.body.timer !== null && !isTimer(req.body.timer))
-      return res.status(400).json({ error: 'The timer has hang seconds (or none: count up), reps, and rests in seconds.' })
+      return res.status(400).json({ error: t().training.timer })
     if (req.body.setting !== undefined && req.body.setting !== null && !isSetting(req.body.setting))
-      return res.status(400).json({ error: 'The setting has a name (up to 40 characters), a unit (up to 12) and harder: less or more.' })
+      return res.status(400).json({ error: t().training.setting })
     // Left out: stays as it is. A blank easier variation is none.
     const given = (field: string) => (req.body[field] !== undefined ? 1 : 0)
     const flag = (field: string) => (req.body[field] === undefined ? null : req.body[field] ? 1 : 0)
@@ -229,7 +230,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
         flag('countsReps'),
         id,
       )
-    if (!row) return res.status(404).json({ error: 'There is no such exercise.' })
+    if (!row) return res.status(404).json({ error: t().training.noSuchExercise })
     setExerciseGroups(id, groupIds)
     if (req.body.setting !== undefined) syncLevelUps(db, id) // renamed, turned around or removed: its level-ups follow
     // An archived exercise leaves the plan of today and later ones; earlier plans and its logged sets keep it.
@@ -269,12 +270,12 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
   app.post('/api/plans', (req, res) => {
     const { startsOn } = req.body ?? {}
     const note = typeof req.body?.note === 'string' ? req.body.note.trim() : ''
-    if (!isDate(startsOn)) return res.status(400).json({ error: 'A plan needs the date it starts on.' })
+    if (!isDate(startsOn)) return res.status(400).json({ error: t().training.planStart })
     const plans = plansOf(db)
     const last = plans[plans.length - 1]
     if (startsOn <= last.startsOn)
       return res.status(409).json({
-        error: `A new plan starts after the last one (${last.startsOn}).`,
+        error: t().training.planAfterLast(last.startsOn),
       })
     const id = inTransaction(db, () => {
       const id = Number(
@@ -293,16 +294,16 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/plans/:id', (req, res) => {
     const plans = plansOf(db)
     const index = plans.findIndex((plan) => plan.id === Number(req.params.id))
-    if (index < 0) return res.status(404).json({ error: 'There is no such plan.' })
+    if (index < 0) return res.status(404).json({ error: t().training.noSuchPlan })
     const plan = plans[index]
     const startsOn = req.body?.startsOn ?? plan.startsOn
     const note = typeof req.body?.note === 'string' ? req.body.note.trim() : plan.note
-    if (!isDate(startsOn)) return res.status(400).json({ error: 'A plan needs the date it starts on.' })
+    if (!isDate(startsOn)) return res.status(400).json({ error: t().training.planStart })
     const before = plans[index - 1]
     const after = plans[index + 1]
     if ((before && startsOn <= before.startsOn) || (after && startsOn >= after.startsOn))
       return res.status(409).json({
-        error: 'A plan starts after the one before it and before the one after it.',
+        error: t().training.planBetween,
       })
     db.prepare('UPDATE plans SET starts_on = ?, note = ? WHERE id = ?').run(startsOn, note, plan.id)
     res.json(plansOf(db)[index])
@@ -313,10 +314,10 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
     const plans = plansOf(db)
     const last = plans[plans.length - 1]
     if (!plans.some((plan) => plan.id === Number(req.params.id)))
-      return res.status(404).json({ error: 'There is no such plan.' })
+      return res.status(404).json({ error: t().training.noSuchPlan })
     if (plans.length === 1 || last.id !== Number(req.params.id))
       return res.status(409).json({
-        error: 'Only the last plan can be deleted, and not the only one.',
+        error: t().training.onlyLastPlan,
       })
     inTransaction(db, () => {
       db.prepare('DELETE FROM plan_entries WHERE plan_id = ?').run(last.id)
@@ -328,7 +329,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
   // The entries of ?plan, else of the plan that applies today.
   app.get('/api/plan', (req, res) => {
     if (req.query.plan !== undefined && !planExists(req.query.plan))
-      return res.status(404).json({ error: 'There is no such plan.' })
+      return res.status(404).json({ error: t().training.noSuchPlan })
     const planId = req.query.plan !== undefined ? Number(req.query.plan) : planIdOn(db, localDate())
     const rows = db
       .prepare(`SELECT ${planColumns} FROM plan_entries WHERE plan_id = ? ORDER BY weekday, position, id`)
@@ -348,7 +349,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
   app.post('/api/plan', (req, res) => {
     const { weekday, exerciseId, sets, reps, notes, optional } = req.body
     if (req.body.planId !== undefined && !planExists(req.body.planId))
-      return res.status(404).json({ error: 'There is no such plan.' })
+      return res.status(404).json({ error: t().training.noSuchPlan })
     const planId = req.body.planId ?? planIdOn(db, localDate())
     const { lastInsertRowid } = db
       .prepare(
@@ -384,7 +385,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/plans/:id/days/:weekday/order', (req, res) => {
     const planId = Number(req.params.id)
     const weekday = Number(req.params.weekday)
-    if (!planExists(planId)) return res.status(404).json({ error: 'There is no such plan.' })
+    if (!planExists(planId)) return res.status(404).json({ error: t().training.noSuchPlan })
     const ids: unknown = req.body?.entryIds
     const day = db
       .prepare('SELECT id FROM plan_entries WHERE plan_id = ? AND weekday = ?')
@@ -396,7 +397,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
       new Set(ids).size !== ids.length ||
       !ids.every((id) => day.includes(id))
     )
-      return res.status(400).json({ error: "The order needs each of the day's entries once." })
+      return res.status(400).json({ error: t().training.order })
     inTransaction(db, () => {
       const update = db.prepare('UPDATE plan_entries SET position = ? WHERE id = ?')
       ids.forEach((id, index) => update.run(index + 1, id))

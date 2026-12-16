@@ -25,6 +25,7 @@ import { planTables, registerPlanRoutes } from './training/plan.ts'
 import { recordTables, registerRecordRoutes } from './training/records.ts'
 import { registerSettingRoutes, settingTables } from './training/setting.ts'
 import { registerWaistRoutes, waistTables } from './waist.ts'
+import { t } from './i18n/index.ts'
 
 export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   const app = express()
@@ -87,7 +88,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {
     if (error.code !== 'ERR_SQLITE_ERROR') return next(error)
-    const message = error.message.startsWith('UNIQUE') ? 'This name is already taken.' : error.message
+    const message = error.message.startsWith('UNIQUE') ? t().nameTaken : error.message
     res.status(400).json({ error: message })
   })
 

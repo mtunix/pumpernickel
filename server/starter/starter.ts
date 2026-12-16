@@ -1,13 +1,15 @@
 // Adds starter content (groups.ts, exercises.ts, templates.ts) as ordinary rows: by name, never changing a row that is
 // there already (a same-named exercise keeps its settings and groups), so adding twice changes nothing the second time.
 // Used by the wizard (a template), an empty Plan (a template) and Exercises (from the library, the standard groups).
+// All in the language now (localStarter): the request's, so the names the client sends are the ones it shows, and a
+// German setup adds German rows (ordinary data afterwards, never translated again).
 import type { DatabaseSync } from 'node:sqlite'
 import { localDate } from '../dates.ts'
 import { inTransaction } from '../transaction.ts'
 import { planIdOn } from '../training/plan.ts'
-import { starterExercises, type StarterExercise } from './exercises.ts'
-import { starterGroups } from './groups.ts'
-import { starterTemplates, type TemplateId } from './templates.ts'
+import { t } from '../i18n/index.ts'
+import { localStarter, type LocalStarterExercise } from './localized.ts'
+import type { TemplateId } from './templates.ts'
 
 export type StarterRequest = {
   template?: TemplateId // all groups, its exercises, and its days into today's plan
@@ -20,15 +22,18 @@ export type StarterResult = { groups: number; exercises: number; entries: number
 
 export class PlanNotEmpty extends Error {}
 
-const libraryByName = new Map(starterExercises.map((exercise) => [exercise.name, exercise]))
+/** The library in the language now, by name. */
+const libraryByName = () => new Map(localStarter().exercises.map((exercise) => [exercise.name, exercise]))
 
-export const isLibraryExercise = (name: unknown) => typeof name === 'string' && libraryByName.has(name)
+/** Whether name is a library exercise as named in the language now. */
+export const isLibraryExercise = (name: unknown) => typeof name === 'string' && libraryByName().has(name)
 
-/** The exercises a template's days use, each once, in order of first use. */
-export function templateExercises(id: TemplateId): StarterExercise[] {
-  const template = starterTemplates.find((t) => t.id === id)!
+/** The exercises a template's days use, each once, in order of first use (in the language now). */
+export function templateExercises(id: TemplateId): LocalStarterExercise[] {
+  const template = localStarter().templates.find((t) => t.id === id)!
+  const library = libraryByName()
   const names = new Set(template.days.flatMap((day) => day.entries.map((entry) => entry.exercise)))
-  return [...names].map((name) => libraryByName.get(name)!)
+  return [...names].map((name) => library.get(name)!)
 }
 
 /**
@@ -36,18 +41,20 @@ export function templateExercises(id: TemplateId): StarterExercise[] {
  * has none: otherwise PlanNotEmpty is thrown before anything is added.
  */
 export function addStarter(db: DatabaseSync, request: StarterRequest): StarterResult {
-  const template = request.template ? starterTemplates.find((t) => t.id === request.template)! : undefined
-  const exercises = new Map<string, StarterExercise>()
+  const starter = localStarter()
+  const library = libraryByName()
+  const template = request.template ? starter.templates.find((t) => t.id === request.template)! : undefined
+  const exercises = new Map<string, LocalStarterExercise>()
   for (const exercise of template ? templateExercises(template.id) : []) exercises.set(exercise.name, exercise)
-  for (const exercise of request.library ? starterExercises : []) exercises.set(exercise.name, exercise)
-  for (const name of request.exercises ?? []) exercises.set(name, libraryByName.get(name)!)
+  for (const exercise of request.library ? starter.exercises : []) exercises.set(exercise.name, exercise)
+  for (const name of request.exercises ?? []) exercises.set(name, library.get(name)!)
   const allGroups = !!(template || request.library || request.groups)
-  const groups = allGroups ? [...starterGroups] : [...new Set([...exercises.values()].flatMap((e) => e.groups))]
+  const groups = allGroups ? [...starter.groups] : [...new Set([...exercises.values()].flatMap((e) => e.groups))]
 
   return inTransaction(db, () => {
     const planId = planIdOn(db, localDate())
     if (template?.days.length && db.prepare('SELECT 1 FROM plan_entries WHERE plan_id = ?').get(planId))
-      throw new PlanNotEmpty("Today's plan has entries already. A starter plan only goes into an empty one.")
+      throw new PlanNotEmpty(t().setup.planNotEmpty)
 
     const insertGroup = db.prepare('INSERT INTO muscle_groups (name) VALUES (?) ON CONFLICT (name) DO NOTHING')
     const result: StarterResult = { groups: 0, exercises: 0, entries: 0 }

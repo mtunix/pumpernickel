@@ -7,6 +7,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { isDate } from '../dates.ts'
 import { inTransaction } from '../transaction.ts'
 import { isHarder, isSetting, isSettingValue, settingValueText, type Setting } from './rules.ts'
+import { t } from '../i18n/index.ts'
 
 export const settingSchema = `
   CREATE TABLE IF NOT EXISTS setting_changes (
@@ -64,7 +65,7 @@ function syncLevelUp(db: DatabaseSync, exerciseId: number, date: string) {
   const before = valueBefore(db, exerciseId, date)
   const existing = db.prepare('SELECT id FROM milestones WHERE exercise_id = ? AND date = ? AND level_up = 1').get(exerciseId, date)
   if (setting && value !== null && before !== null && isHarder(value, before, setting.harder)) {
-    const note = `Harder: ${setting.name.toLowerCase()} ${settingValueText(value, setting)} (was ${settingValueText(before, setting)})`
+    const note = t().training.levelUp(setting.name, settingValueText(value, setting), settingValueText(before, setting))
     if (existing) db.prepare('UPDATE milestones SET note = ? WHERE id = ?').run(note, existing.id)
     else db.prepare('INSERT INTO milestones (date, exercise_id, note, level_up) VALUES (?, ?, ?, 1)').run(date, exerciseId, note)
   } else if (existing) db.prepare('DELETE FROM milestones WHERE id = ?').run(existing.id)
@@ -114,8 +115,8 @@ export function registerSettingRoutes(app: Express, db: DatabaseSync) {
     const before = req.body?.before ?? null
     if (!isDate(date)) return res.status(400).json({ error: 'The date is YYYY-MM-DD.' })
     if ((value !== null && !isSettingValue(value)) || (before !== null && !isSettingValue(before)))
-      return res.status(400).json({ error: 'The setting is a number.' })
-    if (!db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(exerciseId)) return res.status(404).json({ error: 'There is no such exercise.' })
+      return res.status(400).json({ error: t().training.settingValue })
+    if (!db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(exerciseId)) return res.status(404).json({ error: t().training.noSuchExercise })
     inTransaction(db, () => {
       changeSetting(db, exerciseId, date, value)
       if (before !== null) settingBefore(db, exerciseId, date, before)

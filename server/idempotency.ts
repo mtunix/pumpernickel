@@ -2,6 +2,7 @@
 // instead of being run twice (the phone's offline queue resends a change when it never saw the answer).
 import type { NextFunction, Request, Response } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
+import { t } from './i18n/index.ts'
 
 export const idempotencySchema = `
   -- Successful answers to writes sent with an Idempotency-Key, kept 7 days. A cache: not part of the export.
@@ -45,7 +46,7 @@ export function idempotency(db: DatabaseSync) {
       res.set('Idempotent-Replay', 'true').status(Number(known.status))
       return known.body === null ? res.end() : res.type('json').send(String(known.body))
     }
-    if (running.has(key)) return res.status(409).json({ error: 'This change is still being saved.' })
+    if (running.has(key)) return res.status(409).json({ error: t().stillSaving })
     running.add(key)
 
     // Store the answer before it goes out, so a resend right after it finds it (res.json ends in res.send, that in res.end).

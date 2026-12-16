@@ -1,5 +1,6 @@
 // The rules of the training log as pure functions, used by the server (training/log.ts) and the client (the Today
 // page and the offline overlay), so a set means the same thing on both sides.
+import { formatNumber } from '../units.ts'
 
 /**
  * Reps (or seconds) and kg of one done set, the reps of the easier variation it ended with (exercises with one, like
@@ -92,7 +93,7 @@ export function nextHarder(value: number, setting: Setting) {
 
 /** A setting value in short: "55 cm" with a unit, else "Level 3" (its name and the value). */
 export function settingValueText(value: number, setting: Setting) {
-  const number = String(Math.round(value * 100) / 100)
+  const number = formatNumber(value, { digits: 2 })
   return setting.unit ? `${number} ${setting.unit}` : `${setting.name} ${number}`
 }
 

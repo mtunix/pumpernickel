@@ -9,6 +9,7 @@ import { trainingSources } from '../training/log.ts'
 import { weightLog } from '../weight.ts'
 import { curatedCodes } from './curated.ts'
 import { fromTraining, type TrainingInputs } from './from-training.ts'
+import { t } from '../i18n/index.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
 
@@ -146,10 +147,10 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     if (typeof note !== 'string') return res.status(400).json({ error: 'The note is text.' })
     const activity = byCode.get(code)
-    if (!activity) return res.status(400).json({ error: 'Unknown activity.' })
-    if (typeof minutes !== 'number' || minutes <= 0) return res.status(400).json({ error: 'Enter the minutes.' })
+    if (!activity) return res.status(400).json({ error: t().activities.unknown })
+    if (typeof minutes !== 'number' || minutes <= 0) return res.status(400).json({ error: t().activities.minutes })
     const kg = weightLog(db).current(date)?.kg
-    if (kg === undefined) return res.status(400).json({ error: 'Enter your weight first: activity kcal depend on it.' })
+    if (kg === undefined) return res.status(400).json({ error: t().activities.weightFirst })
     const kcal = activityKcal(activity.met, kg, minutes)
     const id = insertActivity(db, { date, code, minutes, kcal, note })
     res.status(201).json({ id, date, code, minutes, kcal, note })
@@ -163,8 +164,8 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/days/:date/training-minutes/:code', (req, res) => {
     const { minutes } = req.body
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    if (!byCode.has(req.params.code)) return res.status(400).json({ error: 'Unknown activity.' })
-    if (typeof minutes !== 'number' || minutes < 0) return res.status(400).json({ error: 'Enter the minutes.' })
+    if (!byCode.has(req.params.code)) return res.status(400).json({ error: t().activities.unknown })
+    if (typeof minutes !== 'number' || minutes < 0) return res.status(400).json({ error: t().activities.minutes })
     db.prepare(
       `INSERT INTO training_minutes (date, activity_code, minutes) VALUES (?, ?, ?)
        ON CONFLICT (date, activity_code) DO UPDATE SET minutes = excluded.minutes`,
@@ -190,9 +191,9 @@ export function registerActivityRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/training-activities/:exerciseId', (req, res) => {
     const exerciseId = Number(req.params.exerciseId)
     const { activityCode, minutesPerSet } = req.body
-    if (activityCode !== null && !byCode.has(activityCode)) return res.status(400).json({ error: 'Unknown activity.' })
+    if (activityCode !== null && !byCode.has(activityCode)) return res.status(400).json({ error: t().activities.unknown })
     if (typeof minutesPerSet !== 'number' || minutesPerSet < 0)
-      return res.status(400).json({ error: 'Enter the minutes per set.' })
+      return res.status(400).json({ error: t().activities.minutesPerSet })
     db.prepare('UPDATE exercises SET activity_code = ?, minutes_per_set = ? WHERE id = ?').run(
       activityCode,
       minutesPerSet,

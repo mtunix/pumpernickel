@@ -11,6 +11,7 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { planImport, runImport, type Choice } from './import.ts'
 import { OntFormatError, parseOntExport, readZip } from './ont.ts'
+import { t } from '../i18n/index.ts'
 
 export const uploadLimit = 64 * 1024 * 1024 // ONT exports are small; photos (JSON bundle) can make them bigger (only on disk)
 const zipTypes = ['application/zip', 'application/x-zip-compressed', 'application/octet-stream']
@@ -35,13 +36,13 @@ async function saveBody(req: Request, path: string) {
 export function registerOntImportRoutes(app: Express, db: DatabaseSync) {
   app.post('/api/import/ont', async (req, res) => {
     const type = (req.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
-    if (!zipTypes.includes(type)) return res.status(400).json({ error: 'Send the export zip as the body.' })
+    if (!zipTypes.includes(type)) return res.status(400).json({ error: t().ont.sendZip })
     if (Number(req.get('Content-Length') ?? 0) > uploadLimit)
-      return res.status(413).json({ error: `The file is larger than ${uploadLimit / 1024 / 1024} MB.` })
+      return res.status(413).json({ error: t().ont.tooLarge(uploadLimit / 1024 / 1024) })
     const dir = await mkdtemp(join(tmpdir(), 'ont-import-'))
     try {
       const path = join(dir, 'export.zip')
-      if ((await saveBody(req, path)) === 0) return res.status(400).json({ error: 'Send the export zip as the body.' })
+      if ((await saveBody(req, path)) === 0) return res.status(400).json({ error: t().ont.sendZip })
       const data = parseOntExport(await readZip(path))
       if (req.query.dryRun) return res.json(planImport(db, data))
       const options = {
@@ -53,7 +54,7 @@ export function registerOntImportRoutes(app: Express, db: DatabaseSync) {
       res.json({ ...runImport(db, data, options), plan: planImport(db, data) })
     } catch (error) {
       if (error instanceof OntFormatError) return res.status(400).json({ error: error.message })
-      if (error instanceof TooLarge) return res.status(413).json({ error: `The file is larger than ${uploadLimit / 1024 / 1024} MB.` })
+      if (error instanceof TooLarge) return res.status(413).json({ error: t().ont.tooLarge(uploadLimit / 1024 / 1024) })
       throw error
     } finally {
       await rm(dir, { recursive: true, force: true })

@@ -1,5 +1,10 @@
 // The server's messages in English (en-GB and en-US): the source of truth for their shape (de.ts must match it).
 // Plain strings, or small functions for numbers and names. Grouped by the module that uses them.
+//
+// Not here (they stay English): messages about the shape of a request that only a broken client can cause, which
+// name API fields, query parameters or wire formats ("done can only be true.", "Send ?from= and ?to= (YYYY-MM-DD).",
+// "The date must be YYYY-MM-DD.", "Times are HH:MM, e.g. 10:00."); log lines; the food import's own technical errors
+// (download, file layout); SQLite's messages other than a taken name.
 
 export const en = {
   units: {
@@ -7,6 +12,184 @@ export const en = {
     and: 'and',
     /** "kg/week" */
     perWeek: (unit: string) => `${unit}/week`,
+  },
+
+  /** app.ts: a UNIQUE constraint broken by a name typed. */
+  nameTaken: 'This name is already taken.',
+  /** idempotency.ts: the same change sent again while the first is still running. */
+  stillSaving: 'This change is still being saved.',
+
+  body: {
+    /** heightCm, pal, ratePct, fixedKcal, activityShare: limits already formatted. */
+    height: (limits: string) => `The height must be between ${limits}.`,
+    pal: (min: string, max: string) => `The activity level (PAL) must be between ${min} and ${max}.`,
+    pace: (min: string, max: string) => `The pace must be between ${min} and ${max} % body weight per week.`,
+    deficit: (min: string, max: string) => `The deficit or surplus must be between ${min} and ${max} kcal a day.`,
+    activityShare: (min: string, max: string) => `The activity kcal added must be between ${min} and ${max} %.`,
+    macrosSum: 'Protein, carbs and fat must add up to 100 %.',
+    goalWeight: (limits: string) => `The goal weight must be between ${limits}, or empty.`,
+    weight: (limits: string) => `Enter a weight between ${limits}.`,
+  },
+
+  waist: {
+    /** The unit in "Enter the waist in …" for imperial ("in in" would read oddly). */
+    inches: 'inches',
+    waist: (unit: string, limits: string) => `Enter the waist in ${unit} (${limits}).`,
+    neck: (unit: string, limits: string) => `Enter the neck in ${unit} (${limits}), or leave it empty.`,
+  },
+
+  adaptive: {
+    profileFirst: 'Set up your profile first.',
+    noEstimate: 'There is no estimate yet.',
+  },
+
+  activities: {
+    unknown: 'Unknown activity.',
+    minutes: 'Enter the minutes.',
+    weightFirst: 'Enter your weight first: activity kcal depend on it.',
+    minutesPerSet: 'Enter the minutes per set.',
+  },
+
+  nutritionHistory: {
+    atMostAYear: 'At most a year at a time.',
+  },
+
+  supplements: {
+    enterName: 'Enter a name.',
+    nameTooLong: 'Keep the name under 60 characters.',
+    dose: 'Enter the usual dose as a number above 0.',
+    unit: (units: string) => `The unit must be one of ${units}.`,
+    water: (limits: string) => `The water held must be between ${limits}.`,
+    creatineInGrams: 'Creatine is counted in grams: set the unit to g.',
+    step: 'Enter the amount per tap as a number above 0, or leave it empty.',
+    stepAtMostDose: 'The amount per tap can be at most the dose.',
+    amount: 'Enter the amount as a number above 0.',
+    nameTaken: 'There is already a supplement with this name.',
+    notFound: 'No such supplement.',
+    period: 'Enter a start date on or before the end date.',
+    periodDays: (days: number) => `At most ${days} days at a time.`,
+  },
+
+  reminders: {
+    weighIn: { title: 'Weigh-in', text: 'No weigh-in today yet.' },
+    logged: { title: 'Food diary', text: 'Nothing logged today yet.' },
+    /** Title of a message with several supplements. */
+    supplements: 'Supplements',
+    notTaken: (name: string) => `${name}: not taken yet`,
+    /** "Omega-3: 1 of 2 capsules so far"; unit as supplementUnit gives it. */
+    soFar: (name: string, amount: string, dose: string, unit: string) => `${name}: ${amount} of ${dose} ${unit} so far`,
+    /** A supplement's unit after a number: the counted ones (capsule, tablet, drop, scoop) in the plural unless 1. */
+    unit: (unit: string, count: number) =>
+      ['capsule', 'tablet', 'drop', 'scoop'].includes(unit) && count !== 1 ? `${unit}s` : unit,
+    test: 'Test message: reminders reach this phone.',
+    serverUrl: 'The ntfy server is a URL like http://localhost:8080.',
+    topic: 'The topic has 1–64 letters, digits, - or _.',
+    serverFirst: 'Enter the ntfy server first.',
+    unreachable: (url: string, reason: string) => `Could not reach ntfy at ${url}: ${reason}`,
+  },
+
+  setup: {
+    noSuchTemplate: 'There is no such starter plan.',
+    planNotEmpty: "Today's plan has entries already. A starter plan only goes into an empty one.",
+  },
+
+  training: {
+    noSuchExercise: 'There is no such exercise.',
+    noSuchPlan: 'There is no such plan.',
+    noSuchMilestone: 'There is no such milestone.',
+    copyName: 'Give the copy a name.',
+    timer: 'The timer has hang seconds (or none: count up), reps, and rests in seconds.',
+    setting: 'The setting has a name (up to 40 characters), a unit (up to 12) and harder: less or more.',
+    settingValue: 'The setting is a number.',
+    planStart: 'A plan needs the date it starts on.',
+    /** date: YYYY-MM-DD */
+    planAfterLast: (date: string) => `A new plan starts after the last one (${date}).`,
+    planBetween: 'A plan starts after the one before it and before the one after it.',
+    onlyLastPlan: 'Only the last plan can be deleted, and not the only one.',
+    order: "The order needs each of the day's entries once.",
+    /** unit: kg or lb */
+    reps: (unit: string) => `Reps are whole numbers, ${unit} a number.`,
+    rpe: 'RPE is a whole number from 1 to 10.',
+    milestone: 'Choose an exercise or say what you reached.',
+    /** The note of a level-up milestone (stored): the setting's name, its new and old value ("55 cm"). */
+    levelUp: (setting: string, value: string, before: string) => `Harder: ${setting.toLowerCase()} ${value} (was ${before})`,
+  },
+
+  diary: {
+    /** The name of a quick add left without one (stored as typed). */
+    quickAdd: 'Quick add',
+    /** The default names of the meals (a name changed is stored as typed). */
+    meals: { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snacks: 'Snacks' },
+    chooseMeal: 'Choose a meal.',
+    noSuchFood: 'No such food.',
+    noSuchEntry: 'No such entry.',
+    noSuchRecipe: 'No such recipe.',
+    noSuchCombo: 'No such combo.',
+    thisFoodNotFound: 'This food could not be found.',
+    aFoodNotFound: 'A food could not be found.',
+    portions: 'Enter how many portions.',
+    noPortion: (portion: string) => `The food has no portion "${portion}".`,
+    amount: 'Enter the amount.',
+    amountOf: (food: string) => `Enter the amount of ${food}.`,
+    kcalOrMacros: 'Enter the kcal or the macros.',
+    enterName: 'Enter a name.',
+    // Your foods
+    unit: 'The unit is g or ml.',
+    kcalPer100: 'Enter the kcal per 100.',
+    portionName: 'Every portion needs a name.',
+    portionAmount: (portion: string) => `Enter the amount of "${portion}".`,
+    samePortionNames: 'Two portions have the same name.',
+    notABarcode: (code: string) => `"${code}" is not a barcode (4 to 14 digits).`,
+    barcodeTaken: (code: string, food: string) => `Barcode ${code} already belongs to ${food}.`,
+    // Recipes
+    recipeInItself: "A recipe can't contain itself.",
+    cookedWeight: 'The cooked weight must be more than 0 g.',
+    servings: 'The number of portions must be more than 0.',
+    addIngredient: 'Add at least one ingredient.',
+    addFood: 'Add at least one food.',
+    recipeAsIngredient: (food: string) => `${food} is a recipe; a recipe can't be an ingredient.`,
+    // Combos
+    comboNoFoods: "This meal has no foods to save (quick adds can't be part of a combo).",
+    chooseFood: 'Choose at least one food.',
+    comboFoodNotFound: 'A food of this combo could not be found.',
+  },
+
+  foods: {
+    barcode: 'A barcode has 4 to 14 digits.',
+    noProduct: 'No product with this barcode.',
+  },
+
+  foodImport: {
+    off: 'The food import is switched off in the app (FOOD_IMPORT=off); it is run on the server.',
+    running: 'A food import is running already.',
+    interrupted: 'Interrupted: the server stopped during the import.',
+    notStarted: (reason: string) => `The import could not be started: ${reason}`,
+    timedOut: (minutes: number) => `Stopped: no result after ${minutes} minutes.`,
+    /** signal: SIGKILL, SIGTERM … */
+    stopped: (signal: string, outOfMemory: boolean) => `The import was stopped (${signal}${outOfMemory ? ', perhaps out of memory' : ''}).`,
+    exitCode: (code: number | null) => `The import ended with exit code ${code}.`,
+    /** ntfy, after an automatic import failed: the error, then that it is tried again. */
+    failedTitle: 'Food import failed',
+    failedText: (error: string) => `${error} It is tried again tomorrow night.`,
+  },
+
+  ont: {
+    sendZip: 'Send the export zip as the body.',
+    tooLarge: (mb: number) => `The file is larger than ${mb} MB.`,
+    notZip: 'This is not a zip file.',
+    tooBig: (mb: number) => `The export is too big to import here (more than ${mb} MB of data).`,
+    notUnpacked: (file: string) => `${file} could not be unpacked, or the export is too big to import here.`,
+    notADate: (text: string) => `Not a date: ${text}`,
+    intakeLacks: 'A diary item lacks its amount, meal type or date.',
+    activityLacks: 'An activity lacks its date, duration or kcal.',
+    missingFile: (file: string) => `The export has no ${file}. Export from ONT with Settings → Export / Import App Data.`,
+    notJson: (file: string) => `${file} is not valid JSON.`,
+    notAList: (file: string) => `${file} is not a list.`,
+    notOnt: 'This zip is not an OpenNutriTracker export (no user_intake.json or user_intake.csv).',
+    dayBoundary: 'The day boundary is outside 0–1439 minutes.',
+    /** Names of imported entries without one. */
+    quickAdd: 'Quick add',
+    unnamedFood: 'Unnamed food',
   },
 }
 

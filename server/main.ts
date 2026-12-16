@@ -7,6 +7,7 @@ import { createFoodImportRunner } from './foods/import-runner.ts'
 import { foodImportMode, startFoodImportSchedule } from './foods/import-schedule.ts'
 import { defaultFoodsDbPath } from './foods/store.ts'
 import { notify, startReminders } from './reminders.ts'
+import { storedLocale } from './request-locale.ts'
 
 // FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (README "Food data").
 // A typo stops the start, with what to pick from.
@@ -24,7 +25,12 @@ const port = Number(process.env.PORT ?? 3000)
 const db = openDatabase(process.env.DB_PATH ?? 'data/training.db')
 const foodsDbPath = defaultFoodsDbPath()
 // The food import runs in a child process (import-child.ts); a failed automatic one is sent to ntfy with the reminders.
-const importRunner = createFoodImportRunner({ out: foodsDbPath, mode: importMode, notify: (message) => notify(db, message) })
+const importRunner = createFoodImportRunner({
+  out: foodsDbPath,
+  mode: importMode,
+  notify: (message) => notify(db, message),
+  locale: () => storedLocale(db), // the failure texts in the language set in the app
+})
 const app = createApp(db, { dbPath: foodsDbPath, envCountry: process.env.FOOD_COUNTRY, importRunner })
 serveClient(app, 'dist') // the built React app (npm run build), index.html for its pages' addresses
 startReminders(db) // ntfy reminders, if switched on (see README)

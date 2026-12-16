@@ -7,6 +7,7 @@ import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from
 import { copyOfRef, foodById, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from './rules.ts'
+import { t } from '../i18n/index.ts'
 
 export const diarySchema = `
   -- What was eaten. Each entry keeps a snapshot of the nutrients of the eaten amount, so changing or archiving
@@ -235,7 +236,7 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
     const { date } = req.params
     const body = req.body ?? {}
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    if (!isMeal(body.meal)) return res.status(400).json({ error: 'Choose a meal.' })
+    if (!isMeal(body.meal)) return res.status(400).json({ error: t().diary.chooseMeal })
     try {
       let entry: NewEntry
       if (body.quick) {
@@ -245,11 +246,11 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
         let foodId = Number(body.foodId)
         if (typeof body.refId === 'string') {
           const ref = await options.refFood(body.refId)
-          if (!ref) return res.status(404).json({ error: 'This food could not be found.' })
+          if (!ref) return res.status(404).json({ error: t().diary.thisFoodNotFound })
           foodId = copyOfRef(db, ref)
         }
         const food = foodById(db, foodId)
-        if (!food) return res.status(404).json({ error: 'No such food.' })
+        if (!food) return res.status(404).json({ error: t().diary.noSuchFood })
         const amount = amountFrom(body, food.portions)
         const nutrients = scale(food.nutrients, amount.amount / 100)
         entry = { date, meal: body.meal, foodId, name: food.name, brand: food.brand, unit: food.unit, ...amount, nutrients }
@@ -268,8 +269,8 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
     const id = Number(req.params.id)
     const body = req.body ?? {}
     const row = db.prepare('SELECT * FROM diary_entries WHERE id = ?').get(id)
-    if (!row) return res.status(404).json({ error: 'No such entry.' })
-    if (body.meal !== undefined && !isMeal(body.meal)) return res.status(400).json({ error: 'Choose a meal.' })
+    if (!row) return res.status(404).json({ error: t().diary.noSuchEntry })
+    if (body.meal !== undefined && !isMeal(body.meal)) return res.status(400).json({ error: t().diary.chooseMeal })
     const entry = toEntry(db, row)
     try {
       // from the stored amount and nutrients, not the rounded ones of entry
@@ -297,7 +298,7 @@ export function registerDiaryRoutes(app: Express, db: DatabaseSync, options: Dia
     const { from, meal, toMeal = meal } = req.body ?? {}
     if (!isDate(date) || !isDate(from)) return res.status(400).json({ error: 'The dates must be YYYY-MM-DD.' })
     if ((meal !== undefined && !isMeal(meal)) || (toMeal !== undefined && !isMeal(toMeal)))
-      return res.status(400).json({ error: 'Choose a meal.' })
+      return res.status(400).json({ error: t().diary.chooseMeal })
     const rows = db
       .prepare(`SELECT * FROM diary_entries WHERE date = ? ${meal ? 'AND meal = ?' : ''} ORDER BY meal, sort, id`)
       .all(...(meal ? [from, meal] : [from]))
