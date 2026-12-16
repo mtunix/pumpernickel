@@ -1,0 +1,479 @@
+// Isolation between people, through every route of the app, on every database: two people, A and B, each with a full
+// set of data made through the API (every table of someone's data). Acting as B:
+// - every GET answers byte for byte what it answers when B is the only person (B's rows are made first, so their ids
+//   are the same in both), and nothing of A's is in it (A's names all start with "Ann");
+// - every route given an id of A's (in its path or its body) answers as for an id no row has (the same request where
+//   B is alone, and that id is no row's), and A's data is as it was (A's export and A's answers);
+// - B's writes under keys A uses too (the same date, name, barcode, meal, setting, idempotency key) work as where B is
+//   alone (answers alike but for the ids of new rows), and leave A's rows alone.
+// The routes are read from the app itself: one that is in none of the lists below (or exempt, with the reason) fails.
+import type { Express } from 'express'
+import request from 'supertest'
+import { createApp } from './app.ts'
+import { startUser } from './db.ts'
+import { ontFixtureZip } from './import-ont/fixture-zip.ts'
+import { sqliteOrm, type Orm } from './orm.ts'
+import { userEm } from './owner.ts'
+import { testDatabases, type TestDatabase } from './test-databases.ts'
+import { createUser, firstUserId } from './users.ts'
+
+type Method = 'get' | 'put' | 'post' | 'delete'
+/** A request: method, path (with its query), body; zip: the ONT export as the body. */
+type Call = { method: Method; path: string; body?: unknown; key?: string; zip?: boolean }
+
+const call = (method: Method, path: string, body?: unknown, key?: string): Call => ({ method, path, body, key })
+
+/** The ids of one person's rows, as their seed made them. */
+type Ids = Awaited<ReturnType<typeof seed>>
+
+/** A client of the app acting as one person (X-Test-User). */
+type Client = (c: Call) => Promise<{ status: number; text: string; body: any; type: string; disposition: string }>
+
+function client(app: Express, userId: string): Client {
+  return async ({ method, path, body, key, zip }) => {
+    let r = request(app)[method](path).set('X-Test-User', userId)
+    if (key) r = r.set('Idempotency-Key', key)
+    if (zip) r = r.set('Content-Type', 'application/zip')
+    const answer = zip ? await r.send(ontFixtureZip()) : body === undefined ? await r : await r.send(body as object)
+    return {
+      status: answer.status,
+      text: answer.text,
+      body: answer.body,
+      type: String(answer.headers['content-type'] ?? ''),
+      disposition: String(answer.headers['content-disposition'] ?? ''),
+    }
+  }
+}
+
+/** An answer as text: status, content type and disposition, body. */
+const shown = (c: Call, a: Awaited<ReturnType<Client>>) => `${c.method.toUpperCase()} ${c.path} -> ${a.status} [${a.type}; ${a.disposition}] ${a.text}`
+
+/**
+ * A full set of data of one person, through the API: every table of someone's data gets rows. who's names start
+ * with "Ann" (A) or "Bea" (B); numbers differ by n. Keys both use: the same dates, the standard muscle groups, a
+ * barcode, the ONT import (its keys in imported_items), an idempotency key.
+ */
+async function seed(as: Client, who: 'A' | 'B') {
+  const M = who === 'A' ? 'Ann' : 'Bea'
+  const n = who === 'A' ? 13 : 0
+  async function ok(c: Call) {
+    const answer = await as(c)
+    expect(answer.status, shown(c, answer)).toBeLessThan(300)
+    return answer.body
+  }
+  const day = (offset: number) => new Date(Date.UTC(2026, 9, 29 + offset)).toISOString().slice(0, 10) // from 2026-10-29
+
+  await ok(call('put', '/api/settings', { units: who === 'A' ? 'imperial' : 'metric', language: who === 'A' ? 'de-DE' : 'en-US', theme: who === 'A' ? 'rye-field' : 'pumpernickel' }))
+  await ok(call('put', '/api/setup', { uses: { training: true, nutrition: true }, done: true }))
+  await ok(call('post', '/api/setup/starter', { groups: true })) // the standard groups: the same names for both
+
+  // Training
+  const back = (await ok(call('post', '/api/groups', { name: `${M} Back` }))).id
+  const legs = (await ok(call('post', '/api/groups', { name: `${M} Legs` }))).id
+  const pull = (await ok(call('post', '/api/exercises', { name: `${M} Pull-ups`, groupIds: [back] }))).id
+  const squat = (await ok(call('post', '/api/exercises', { name: `${M} Squat`, groupIds: [legs, back] }))).id
+  const full = { name: `${M} Pull-ups`, groupIds: [back], measure: 'reps', track: 'weighted', archived: false }
+  await ok(call('put', `/api/exercises/${pull}`, { ...full, easier: `${M} negatives`, setting: { name: `${M} band`, unit: 'kg', harder: 'less' } }))
+  const copy = (await ok(call('post', `/api/exercises/${squat}/copy`, { name: `${M} Front squat` }))).id
+  await ok(call('put', `/api/training-activities/${pull}`, { activityCode: '02022', minutesPerSet: 3.5 }))
+  const [plan] = await ok(call('get', '/api/plans'))
+  const entry = (await ok(call('post', '/api/plan', { weekday: 1, exerciseId: pull, sets: '3', reps: '5', notes: `${M} slow`, optional: false }))).id
+  const other = (await ok(call('post', '/api/plan', { weekday: 1, exerciseId: squat, sets: '4', reps: '8', notes: '', optional: true }))).id
+  await ok(call('post', '/api/plan', { weekday: 3, exerciseId: copy, sets: '2', reps: '10', notes: '', optional: false }))
+  await ok(call('put', `/api/plans/${plan.id}/days/1/order`, { entryIds: [other, entry] }))
+  const plan2 = (await ok(call('post', '/api/plans', { startsOn: '2026-12-14', note: `${M} next block` }))).id
+  for (const [date, kg] of [['2026-11-30', 10], ['2026-12-07', 12.5]] as const) {
+    await ok(call('put', `/api/days/${date}/exercises/${pull}`, { setsDone: 2 }))
+    await ok(call('put', `/api/days/${date}/exercises/${pull}/sets/1`, { reps: 5, weightKg: kg + n }))
+    await ok(call('put', `/api/days/${date}/exercises/${pull}/sets/2`, { reps: 4, weightKg: kg + n, easierReps: 2 }))
+  }
+  await ok(call('put', `/api/days/2026-12-07/exercises/${copy}`, { setsDone: 1 })) // an extra
+  await ok(call('put', `/api/days/2026-11-30/exercises/${squat}/skip`))
+  await ok(call('put', '/api/days/2026-11-30/note', { note: `${M} felt strong` }))
+  await ok(call('put', '/api/days/2026-11-30/efforts/0', { rpe: 7 }))
+  await ok(call('put', `/api/days/2026-12-07/exercises/${pull}/setting`, { value: 30 + n, before: 40 + n })) // a level-up
+  const milestone = (await ok(call('post', '/api/milestones', { date: '2026-12-01', exerciseId: pull, reps: 1, weightKg: 30 + n, note: `${M} max` }))).id
+  await ok(call('post', '/api/milestones', { date: '2026-11-01', note: `${M} first climb` }))
+  await ok(call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 25 + n }))
+
+  // Body
+  const person = { sex: who === 'A' ? 'female' : 'male', birthDate: '1990-01-01', heightCm: 170 + n, pal: 1.5, goal: 'cut', goalMode: 'rate', ratePct: 0.5, goalWeightKg: 60 + n }
+  await ok(call('put', '/api/profile', { validFrom: '2026-10-01', ...person }))
+  await ok(call('put', '/api/profile', { validFrom: '2026-11-20', ...person, pal: 1.6 }))
+  for (let i = 0; i < 39; i++) await ok(call('put', `/api/weights/${day(i)}`, { kg: Math.round((70 + n - i * 0.05 + (i % 3) * 0.2) * 100) / 100 }))
+  await ok(call('put', '/api/weights/2026-12-07', { kg: 69 + n }, 'weigh-in-1')) // the same idempotency key for both
+  if (who === 'A') await ok(call('put', '/api/weights/2026-12-08', { kg: 82 }, 'Ann-key')) // one of A's alone
+  await ok(call('put', '/api/waist/2026-11-02', { cm: 80 + n, neckCm: 35 }))
+  await ok(call('put', '/api/waist/2026-11-23', { cm: 79 + n }))
+  const activity = (await ok(call('post', '/api/days/2026-11-10/activities', { code: '17200', minutes: 45, note: `${M} walk` }))).id
+  await ok(call('post', '/api/days/2026-12-01/activities', { code: '01015', minutes: 30 + n }))
+  await ok(call('post', '/api/adaptive-tdee/2026-12-07/formula'))
+
+  // Food
+  const barcodes = ['4056489000000', who === 'A' ? '11112222' : '33334444']
+  const skyr = (await ok(call('post', '/api/your-foods', { name: `${M} Skyr`, brand: `${M} Dairy`, unit: 'g', nutrients: { kcal: 63 + n, protein: 11, carbs: 4, fat: 0.2 }, portions: [{ name: `${M} cup`, amount: 150 }], barcodes }))).foodId
+  const oats = (await ok(call('post', '/api/your-foods', { name: `${M} Oats`, unit: 'g', nutrients: { kcal: 370 + n, protein: 13, carbs: 59, fat: 7 }, portions: [{ name: 'Tasse', amount: 80 }] }))).foodId
+  const spare = (await ok(call('post', '/api/your-foods', { name: `${M} Spare`, unit: 'ml', nutrients: { kcal: 40 + n }, favourite: true }))).foodId
+  const recipe = (await ok(call('post', '/api/recipes', { name: `${M} Porridge`, servings: 2, ingredients: [{ foodId: oats, amount: 80 }, { foodId: skyr, portionName: `${M} cup`, portionCount: 1 }] }))).foodId
+  const combo = (await ok(call('post', '/api/combos', { name: `${M} Breakfast`, favourite: true, items: [{ foodId: skyr, amount: 150 }, { foodId: oats, amount: 60 + n }] }))).id
+  const entries: number[] = []
+  for (const date of ['2026-12-01', '2026-12-02', '2026-12-03']) {
+    entries.push((await ok(call('post', `/api/days/${date}/diary`, { meal: 'breakfast', foodId: oats, amount: 60 + n }))).id)
+    await ok(call('post', `/api/days/${date}/diary`, { meal: 'lunch', foodId: skyr, portionName: `${M} cup`, portionCount: 2 }))
+  }
+  const quick = (await ok(call('post', '/api/days/2026-12-04/diary', { meal: 'snacks', quick: { name: `${M} cake`, nutrients: { kcal: 300 + n } } }))).id
+  await ok(call('put', `/api/diary/${quick}`, { name: `${M} cheesecake` }))
+  await ok(call('post', '/api/days/2026-12-04/diary/combo', { comboId: combo, meal: 'breakfast' }))
+  await ok(call('post', '/api/days/2026-12-05/diary', { meal: 'dinner', foodId: recipe, portionName: 'Portion' }))
+  await ok(call('post', '/api/days/2026-12-06/diary/copy', { from: '2026-12-01' }))
+  await ok(call('put', '/api/days/2026-12-01/status', { complete: true }))
+  await ok(call('put', '/api/meals', [{ key: 'breakfast', name: `${M} morning` }]))
+  await ok(call('post', '/api/combos', { name: `${M} Lunch`, from: { date: '2026-12-01', meal: 'lunch' } }))
+  await ok({ method: 'post', path: '/api/import/ont?markComplete=1', zip: true }) // imported_items: the same keys for both
+
+  // Supplements, reminders
+  const creatine = (await ok(call('post', '/api/supplements', { name: `${M} Creatine`, dose: 5, unit: 'g', waterKg: 1 }, 'supplement-1'))).id
+  const omega = (await ok(call('post', '/api/supplements', { name: `${M} Omega-3`, dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' }))).id
+  for (let d = 1; d <= 7; d++) await ok(call('put', `/api/supplements/${creatine}/intake/2026-12-0${d}`, d < 3 ? { amount: 20 } : {}))
+  await ok(call('post', `/api/supplements/${omega}/period`, { from: '2026-11-20', to: '2026-11-30', amount: 1 }))
+  await ok(call('put', '/api/reminders', { enabled: true, serverUrl: 'http://ntfy.test', topic: `${M}-topic`, weighInBy: '09:00' }))
+
+  return { groups: [back, legs], exercises: [pull, squat, copy], plans: [plan.id, plan2], entries: [entry, other], milestone, activity, foods: [skyr, oats, spare], recipe, combo, diary: entries, supplements: [creatine, omega], barcodes }
+}
+
+/** Every GET of the app, for the person with ids. */
+function reads(ids: Ids): Call[] {
+  const [pull] = ids.exercises
+  const [skyr] = ids.foods
+  const [creatine, omega] = ids.supplements
+  return [
+    '/api/health',
+    '/api/settings',
+    '/api/setup',
+    '/api/groups',
+    '/api/exercises',
+    `/api/exercises/${pull}/sessions`,
+    '/api/plans',
+    '/api/plan',
+    `/api/plan?plan=${ids.plans[1]}`,
+    '/api/days/2026-11-30',
+    '/api/days/2026-12-07',
+    '/api/weeks/2026-12-07',
+    '/api/weeks/2026-12-07?from=2026-12-09',
+    '/api/history/2026-12-07?weeks=8',
+    '/api/milestones',
+    '/api/records',
+    '/api/export.csv',
+    '/api/profile',
+    '/api/profile?date=2026-11-15',
+    '/api/profile/versions',
+    '/api/profile/defaults',
+    '/api/weights?from=2026-10-01&to=2026-12-31',
+    '/api/weight/2026-11-14',
+    '/api/waist',
+    '/api/waist/2026-11-12',
+    '/api/activities/search?q=yoga',
+    '/api/days/2026-11-10/activities',
+    '/api/days/2026-11-30/activities',
+    '/api/days/2026-12-07/activities',
+    '/api/training-activities',
+    '/api/energy/2026-12-01',
+    '/api/energy/2026-12-07',
+    '/api/adaptive-tdee/2026-12-07',
+    '/api/nutrition-history?from=2026-11-01&to=2026-12-07',
+    '/api/nutrition-history?from=2025-12-08&to=2026-12-07',
+    '/api/check-in/2026-12-07',
+    '/api/foods/country',
+    '/api/foods/status',
+    '/api/foods/import',
+    '/api/foods/search?q=skyr',
+    '/api/foods/search?q=skyr&meal=breakfast&date=2026-12-07',
+    '/api/foods/search?q=ann',
+    '/api/foods/ref/off:8001',
+    `/api/foods/barcode/${ids.barcodes[0]}`,
+    `/api/foods/barcode/${ids.barcodes[1]}`,
+    '/api/foods/barcode/11112222', // A's own barcode
+    '/api/foods/search-other?q=skyr',
+    '/api/your-foods',
+    '/api/your-foods?archived=1',
+    '/api/your-foods?q=ann',
+    `/api/your-foods/${skyr}`,
+    '/api/recipes',
+    `/api/recipes/${ids.recipe}`,
+    '/api/combos',
+    '/api/combos?q=ann',
+    '/api/combos/suggestions?meal=breakfast&date=2026-12-07',
+    `/api/combos/${ids.combo}`,
+    '/api/meals',
+    '/api/days/2026-12-01/diary',
+    '/api/days/2026-12-06/diary',
+    '/api/days/2026-10-05/diary', // the ONT import's
+    '/api/days/2026-12-01/status',
+    '/api/days/2026-12-03/status',
+    '/api/diary/suggestions?meal=breakfast&date=2026-12-07',
+    '/api/diary/suggestions?meal=lunch&date=2026-12-07',
+    '/api/export-diary.csv',
+    '/api/supplements',
+    '/api/supplements?archived=1',
+    '/api/supplements/day/2026-12-02',
+    `/api/supplements/${creatine}/intake?from=2026-11-01&to=2026-12-07`,
+    `/api/supplements/${omega}/intake?from=2026-11-01&to=2026-12-07`,
+    '/api/reminders',
+    '/api/export.json',
+  ].map((path) => call('get', path))
+}
+
+/**
+ * As B, A's ids (a) in every path and body that takes one; b: B's own (for the routes that change one of B's rows to
+ * name one of A's). Those that may make a row of B's (and so take an id) come last, so the ids B's rows get meanwhile
+ * are the same in both worlds.
+ */
+function foreignIds(a: Ids, b: Ids): Call[] {
+  const [aPull, aSquat] = a.exercises
+  const [aSkyr, aOats] = a.foods
+  const [aCreatine] = a.supplements
+  const [bPull] = b.exercises
+  const [bSkyr] = b.foods
+  const date = '2026-12-07'
+  const full = { name: 'Bea renamed', groupIds: [b.groups[0]], measure: 'reps', archived: false }
+  const entry = { weekday: 1, exerciseId: aPull, sets: '3', reps: '5', notes: '', optional: false }
+  return [
+    // training
+    call('put', `/api/groups/${a.groups[0]}`, { name: 'Bea took it' }),
+    call('delete', `/api/groups/${a.groups[1]}`),
+    call('put', `/api/exercises/${aPull}`, full),
+    call('put', `/api/exercises/${bPull}`, { ...full, groupIds: [b.groups[0], a.groups[0]] }),
+    call('delete', `/api/exercises/${aSquat}`),
+    call('post', `/api/exercises/${aPull}/copy`, { name: 'Bea copy' }),
+    call('get', `/api/exercises/${aPull}/sessions`),
+    call('put', `/api/training-activities/${aPull}`, { activityCode: '15534', minutesPerSet: 1 }),
+    call('get', `/api/plan?plan=${a.plans[0]}`),
+    call('put', `/api/plans/${a.plans[1]}`, { note: 'Bea took it' }),
+    call('delete', `/api/plans/${a.plans[1]}`),
+    call('put', `/api/plans/${a.plans[0]}/days/1/order`, { entryIds: a.entries }),
+    call('put', `/api/plans/${b.plans[0]}/days/1/order`, { entryIds: [...b.entries, a.entries[0]] }),
+    call('post', '/api/plan', { ...entry, planId: a.plans[0] }),
+    call('post', '/api/plan', entry),
+    call('put', `/api/plan/${a.entries[0]}`, { ...entry, exerciseId: bPull }),
+    call('put', `/api/plan/${b.entries[0]}`, entry),
+    call('delete', `/api/plan/${a.entries[1]}`),
+    call('put', `/api/days/${date}/exercises/${aPull}`, { setsDone: 3 }),
+    call('put', `/api/days/${date}/exercises/${aPull}/sets/1`, { reps: 9 }),
+    call('put', `/api/days/${date}/exercises/${aPull}/skip`),
+    call('delete', `/api/days/2026-11-30/exercises/${aSquat}/skip`),
+    call('put', `/api/days/${date}/efforts/${aPull}`, { rpe: 3 }),
+    call('delete', `/api/days/${date}/efforts/${aPull}`),
+    call('put', `/api/days/${date}/exercises/${aPull}/setting`, { value: 5 }),
+    call('delete', `/api/days/${date}/exercises/${aPull}`),
+    call('post', '/api/milestones', { date, exerciseId: aPull, reps: 1, note: 'Bea' }),
+    call('put', `/api/milestones/${a.milestone}`, { date, note: 'Bea took it' }),
+    call('put', `/api/milestones/${b.milestone}`, { date, exerciseId: aPull, reps: 1 }),
+    call('delete', `/api/milestones/${a.milestone}`),
+    call('delete', `/api/activities/${a.activity}`),
+    // food
+    call('get', `/api/your-foods/${aSkyr}`),
+    call('put', `/api/your-foods/${aSkyr}`, { favourite: true }),
+    call('delete', `/api/your-foods/${a.foods[2]}`),
+    call('post', `/api/days/${date}/diary`, { meal: 'lunch', foodId: aSkyr, amount: 100 }),
+    call('put', `/api/diary/${a.diary[0]}`, { amount: 1 }),
+    call('delete', `/api/diary/${a.diary[1]}`),
+    call('get', `/api/recipes/${a.recipe}`),
+    call('put', `/api/recipes/${a.recipe}`, { name: 'Bea took it' }),
+    call('post', '/api/recipes', { name: 'Bea soup', ingredients: [{ foodId: aOats, amount: 100 }] }),
+    call('put', `/api/recipes/${b.recipe}`, { ingredients: [{ foodId: aOats, amount: 100 }] }),
+    call('get', `/api/combos/${a.combo}`),
+    call('put', `/api/combos/${a.combo}`, { favourite: false }),
+    call('delete', `/api/combos/${a.combo}`),
+    call('post', '/api/combos', { name: 'Bea combo', items: [{ foodId: aSkyr, amount: 100 }] }),
+    call('put', `/api/combos/${b.combo}`, { items: [{ foodId: bSkyr, amount: 10 }, { foodId: aSkyr, amount: 100 }] }),
+    call('post', `/api/days/${date}/diary/combo`, { comboId: a.combo, meal: 'lunch' }),
+    call('post', `/api/days/${date}/diary/combo`, { comboId: b.combo, meal: 'lunch', items: [{ foodId: aSkyr, amount: 100 }] }),
+    // supplements
+    call('put', `/api/supplements/${aCreatine}`, { name: 'Bea took it' }),
+    call('delete', `/api/supplements/${a.supplements[1]}`),
+    call('put', `/api/supplements/${aCreatine}/intake/${date}`, { amount: 3 }),
+    call('delete', `/api/supplements/${aCreatine}/intake/2026-12-01`),
+    call('post', `/api/supplements/${aCreatine}/period`, { from: '2026-11-01', to: '2026-11-05', amount: null }),
+    call('get', `/api/supplements/${aCreatine}/intake`),
+    // last: these may add a row of B's (the exercise is made before its groups are refused)
+    call('post', '/api/exercises', { name: 'Bea new', groupIds: [a.groups[0]] }),
+  ]
+}
+
+/** As B, writes under keys A uses too: A's dates, names, barcode, meal name, setting values, idempotency key. */
+function sameKeys(a: Ids, b: Ids): Call[] {
+  const date = '2026-12-07'
+  return [
+    call('put', '/api/settings', { units: 'imperial', theme: 'rye-field' }),
+    call('put', '/api/setup', { uses: { training: true, nutrition: false } }),
+    call('post', '/api/setup/starter', { groups: true }),
+    call('post', '/api/groups', { name: 'Ann Back' }),
+    call('post', '/api/exercises', { name: 'Ann Pull-ups', groupIds: [b.groups[0]] }),
+    call('post', `/api/exercises/${b.exercises[0]}/copy`, { name: 'Ann Squat' }),
+    call('post', '/api/plans', { startsOn: '2026-12-21', note: 'Ann next block' }),
+    call('put', `/api/plans/${b.plans[1]}`, { note: 'Ann next block' }),
+    call('put', `/api/days/2026-11-30/exercises/${b.exercises[1]}`, { setsDone: 1 }),
+    call('put', '/api/days/2026-11-30/note', { note: 'Ann felt strong' }),
+    call('put', '/api/days/2026-11-30/efforts/0', { rpe: 9 }),
+    call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 38 }),
+    call('delete', '/api/days/2026-11-30/training-minutes/02054'),
+    call('post', '/api/milestones', { date: '2026-11-01', note: 'Ann first climb' }),
+    call('put', '/api/profile', { validFrom: '2026-11-20', sex: 'female', birthDate: '1990-01-01', heightCm: 183 }),
+    call('post', `/api/adaptive-tdee/${date}/accept`),
+    call('post', '/api/adaptive-tdee/2026-12-01/formula'),
+    call('put', '/api/weights/2026-11-14', { kg: 50 }),
+    call('delete', '/api/weights/2026-11-15'),
+    call('put', '/api/weights/2026-12-08', { kg: 51 }, 'weigh-in-1'), // both used it: B's own (another path: 422)
+    call('put', '/api/weights/2026-12-08', { kg: 52 }, 'Ann-key'), // only A used it: a new key for B
+    call('put', '/api/waist/2026-11-02', { cm: 70 }),
+    call('delete', '/api/waist/2026-11-23'),
+    call('post', '/api/days/2026-11-10/activities', { code: '17200', minutes: 20, note: 'Ann walk' }),
+    call('post', '/api/your-foods', { name: 'Ann Skyr', unit: 'g', nutrients: { kcal: 76 }, barcodes: ['11112222'] }),
+    call('post', '/api/days/2026-12-01/diary', { meal: 'snacks', quick: { name: 'Ann cake', nutrients: { kcal: 313 } } }),
+    call('post', '/api/days/2026-12-08/diary/copy', { from: '2026-12-02' }),
+    call('put', '/api/days/2026-12-02/status', { complete: true }),
+    call('put', '/api/meals', [{ key: 'breakfast', name: 'Ann morning' }, { key: 'lunch', name: 'Ann noon' }]),
+    call('post', '/api/supplements', { name: 'Ann Creatine', dose: 5, unit: 'g' }, 'supplement-1'), // B's replay
+    call('post', '/api/supplements', { name: 'Ann Omega-3', dose: 2, unit: 'capsule' }),
+    call('put', '/api/reminders', { topic: 'Ann-topic' }),
+    call('post', '/api/reminders/test'),
+    { method: 'post', path: '/api/import/ont?diary=replace&weights=replace&activities=replace', zip: true },
+  ]
+}
+
+/**
+ * The routes not in the lists above, each with the reason. Their isolation is shown elsewhere (named), or they read
+ * or write nothing of anyone's.
+ */
+const exempt: Record<string, string> = {
+  'PUT /api/foods/country': "the instance's food country: admins only (admin.test.ts), nobody's data",
+  'POST /api/foods/import': "starts the instance's food import (foods.db, nobody's): admins only (admin.test.ts)",
+}
+
+/** Numbers that are ids of rows (id, food_id, foodId, groupIds, …) as #: for answers that show new rows. */
+function withoutIds(text: string): string {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return text
+  }
+  const isIdKey = (key: string) => /^(id|.+_id|.+Id|.+Ids|entryIds)$/.test(key)
+  const strip = (v: unknown, idKey = false): unknown => {
+    if (Array.isArray(v)) return v.map((item) => strip(item, idKey))
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, strip(x, isIdKey(k))]))
+    if (idKey && typeof v === 'number') return '#'
+    return idKey && typeof v === 'string' ? v.replace(/\d+/g, '#') : v // "food:7"
+  }
+  return JSON.stringify(strip(value))
+}
+
+/** The route of the app a request goes to (the first that matches, as Express takes it): "PUT /api/plan/:id". */
+function routesOf(app: Express) {
+  const stack = (app as unknown as { router: { stack: { route?: { path: unknown; methods: Record<string, boolean> } }[] } }).router.stack
+  return stack.flatMap((layer) =>
+    layer.route
+      ? [layer.route.path].flat().flatMap((path) =>
+          Object.keys(layer.route!.methods).map((method) => ({
+            name: `${method.toUpperCase()} ${String(path)}`,
+            method,
+            regexp: path instanceof RegExp,
+            pattern: path instanceof RegExp ? path : new RegExp(`^${String(path).replace(/:\w+/g, '[^/]+')}$`),
+          })),
+        )
+      : [],
+  )
+}
+
+/** Fake fetch for the live OFF lookups and ntfy: nothing found, every message taken. */
+const offline = (async (url: string) => new Response(String(url).includes('ntfy') ? '' : '{}', { status: String(url).includes('ntfy') ? 200 : 404 })) as unknown as typeof fetch
+
+/** A database with the people in order (B first, so B's ids are the same with and without A), each seeded. */
+async function world(database: TestDatabase, people: ('A' | 'B')[]) {
+  const { orm } = await database.open()
+  const app = createApp(orm, { fetch: offline }, { rateLimit: { scale: 0 }, user: async (req, em) => req.get('X-Test-User') ?? firstUserId(em) })
+  const as: Record<string, Client> = {}
+  const ids: Partial<Record<'A' | 'B', Ids>> = {}
+  for (const who of people) {
+    const id = await createUser(orm.em.fork(), { username: who.toLowerCase(), displayName: who, role: 'member' })
+    await startUser(userEm(orm, id))
+    as[who] = client(app, id)
+    ids[who] = await seed(as[who], who)
+  }
+  return { orm, app, as, ids }
+}
+
+/** The answers to calls, in order, as text. */
+async function answers(as: Client, calls: Call[], show = shown) {
+  const texts: string[] = []
+  for (const c of calls) texts.push(show(c, await as(c)))
+  return texts
+}
+
+describe.each(testDatabases)('on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // a Monday
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // A real Postgres server answers each query later than SQLite or PGlite in this process: more time there.
+  const timeout = database.kind === 'postgres' ? 900_000 : 180_000
+
+  test("as B, every route answers as if B were alone: nothing of A's, A's ids are no rows, A's keys B's own", async () => {
+    // With A: B's answers, then A's ids, then B's writes under A's keys; A's data before and after.
+    const both = await world(database, ['B', 'A'])
+    const a = both.ids.A!
+    const b = both.ids.B!
+    const readsOfA = reads(a)
+    const aBefore = await answers(both.as.A, readsOfA)
+    const withA = {
+      reads: await answers(both.as.B, reads(b)),
+      foreign: await answers(both.as.B, foreignIds(a, b)),
+      same: await answers(both.as.B, sameKeys(a, b), (c, answer) => shown(c, { ...answer, text: withoutIds(answer.text) })),
+      after: await answers(both.as.B, reads(b), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
+    }
+    expect(await answers(both.as.A, readsOfA), "A's answers after B's requests").toEqual(aBefore)
+    for (const text of withA.reads) expect(text, "an answer to B with A's data in it").not.toMatch(/Ann/)
+
+    // Without A: B alone, the same data, the same requests (A's ids are no row's here).
+    const alone = await world(database, ['B'])
+    expect(alone.ids.B).toEqual(b)
+    const withoutA = {
+      reads: await answers(alone.as.B, reads(b)),
+      foreign: await answers(alone.as.B, foreignIds(a, b)),
+      same: await answers(alone.as.B, sameKeys(a, b), (c, answer) => shown(c, { ...answer, text: withoutIds(answer.text) })),
+      after: await answers(alone.as.B, reads(b), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
+    }
+    expect(withA.reads).toEqual(withoutA.reads)
+    expect(withA.foreign).toEqual(withoutA.foreign)
+    expect(withA.same).toEqual(withoutA.same)
+    expect(withA.after).toEqual(withoutA.after)
+  }, timeout)
+})
+
+test('every route of the app is in the isolation suite, or exempt with the reason', async () => {
+  const orm = sqliteOrm(':memory:') as Orm
+  onTestFinished(() => orm.close())
+  const routes = routesOf(createApp(orm)) // (no query: the routes only)
+  const ids: Ids = { groups: [1, 2], exercises: [1, 2, 3], plans: [1, 2], entries: [1, 2], milestone: 1, activity: 1, foods: [1, 2, 3], recipe: 4, combo: 1, diary: [1, 2, 3], supplements: [1, 2], barcodes: ['1234', '5678'] }
+  const hit = new Set<string>()
+  for (const c of [...reads(ids), ...foreignIds(ids, ids), ...sameKeys(ids, ids)]) {
+    const path = c.path.split('?')[0]
+    const route = routes.find((r) => r.method === c.method && r.pattern.test(path) && !r.regexp)
+    expect(route, `${c.method} ${c.path}: no such route`).toBeDefined()
+    hit.add(route!.name)
+  }
+  // Routes taking a row's id (:id, :exerciseId) must be tried with A's (foreignIds); so must those taking ids in the body.
+  const withIds = new Set(foreignIds(ids, ids).map((c) => routes.find((r) => r.method === c.method && r.pattern.test(c.path.split('?')[0]) && !r.regexp)!.name))
+  const notRows = ['GET /api/foods/ref/:id'] // a reference food's id ("bls:C133000"): foods.db, nobody's
+  const takeIds = routes.filter((r) => /:(id|exerciseId)\b/.test(r.name) && !notRows.includes(r.name)).map((r) => r.name)
+  const bodyIds = ['POST /api/exercises', 'PUT /api/exercises/:id', 'POST /api/plan', 'PUT /api/plan/:id', 'PUT /api/plans/:id/days/:weekday/order', 'POST /api/milestones', 'PUT /api/milestones/:id', 'POST /api/days/:date/diary', 'POST /api/recipes', 'PUT /api/recipes/:id', 'POST /api/combos', 'PUT /api/combos/:id', 'POST /api/days/:date/diary/combo']
+  expect([...takeIds, ...bodyIds].filter((name) => !withIds.has(name)), "routes with ids not tried with A's").toEqual([])
+  // Besides the exempt ones, only the rate limit on every export (its path a pattern; createApp) is in no list.
+  const missing = routes.filter((r) => !hit.has(r.name) && !(r.name in exempt) && !r.regexp)
+  expect(missing.map((r) => r.name), 'routes in no list of the isolation suite').toEqual([])
+  expect(Object.keys(exempt).filter((name) => !routes.some((r) => r.name === name))).toEqual([])
+})
