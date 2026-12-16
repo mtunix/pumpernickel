@@ -89,17 +89,18 @@ export function registerFoodRoutes(app: Express, options: FoodOptions = {}) {
     res.json({ items, error: error ?? null })
   })
 
-  // When and from what foods.db was built.
-  app.get('/api/foods/status', (_req, res) => {
+  /** When and from what foods.db was built; { databaseMissing: true } before the first import. */
+  function foodsStatus() {
     const db = store.get()
-    if (!db) {
-      res.json({ databaseMissing: true })
-      return
-    }
+    if (!db) return { databaseMissing: true }
     const meta = readMeta(db)
     const source = (name: string) => ({ version: meta[`${name}_version`] ?? null, rows: Number(meta[`${name}_rows`] ?? 0) })
-    res.json({ databaseMissing: false, importedAt: meta.imported_at ?? null, bls: source('bls'), off: source('off') })
+    return { databaseMissing: false, importedAt: meta.imported_at ?? null, bls: source('bls'), off: source('off') }
+  }
+
+  app.get('/api/foods/status', (_req, res) => {
+    res.json(foodsStatus())
   })
 
-  return { refFood }
+  return { refFood, foodsStatus }
 }

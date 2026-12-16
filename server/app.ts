@@ -14,6 +14,8 @@ import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes, reminderTables } from './reminders.ts'
+import { settingsTables } from './settings.ts'
+import { registerSetupRoutes } from './setup.ts'
 import { registerSupplementRoutes, supplementTables } from './supplements.ts'
 import { logTables, registerLogRoutes } from './training/log.ts'
 import { planTables, registerPlanRoutes } from './training/plan.ts'
@@ -46,6 +48,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
       ...waistTables,
       ...reminderTables,
       ...supplementTables,
+      ...settingsTables,
       ...importTables, // keeps a re-import after a restore from adding everything again
     ]
     const data = Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]))
@@ -59,7 +62,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerBodyRoutes(app, db)
   registerActivityRoutes(app, db)
   registerEnergyRoutes(app, db)
-  const { refFood } = registerFoodRoutes(app, { yours: yourFoodsHook(db), ...foods })
+  const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(db), ...foods })
   registerDiaryRoutes(app, db, { refFood })
   registerRecipeRoutes(app, db, { refFood })
   registerComboRoutes(app, db, { refFood })
@@ -69,6 +72,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerWaistRoutes(app, db)
   registerSupplementRoutes(app, db)
   registerReminderRoutes(app, db, { fetch: foods.fetch })
+  registerSetupRoutes(app, db, { foodsStatus })
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {

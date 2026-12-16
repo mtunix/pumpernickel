@@ -9,6 +9,8 @@ import { recipeSchema } from './diary/recipes.ts'
 import { importSchema } from './import-ont/import.ts'
 import { idempotencySchema } from './idempotency.ts'
 import { reminderSchema } from './reminders.ts'
+import { settingsSchema } from './settings.ts'
+import { markSetupDoneIfUsed } from './setup.ts'
 import { supplementSchema } from './supplements.ts'
 import { inTransaction } from './transaction.ts'
 import { logSchema } from './training/log.ts'
@@ -76,8 +78,9 @@ export function openDatabase(path: string) {
   // All or nothing: a crash half-way would otherwise leave added columns without their one-time defaults.
   try {
     inTransaction(db, () => {
+      const hadSettings = !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'app_settings'").get()
       for (const moduleSchema of [planSchema, logSchema, bodySchema, weightSchema, activitySchema, foodSchema, mealSchema, diarySchema, recipeSchema, comboSchema, importSchema]) db.exec(moduleSchema)
-      for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema, supplementSchema, recordSchema, settingSchema]) db.exec(moduleSchema)
+      for (const moduleSchema of [idempotencySchema, waistSchema, reminderSchema, supplementSchema, recordSchema, settingSchema, settingsSchema]) db.exec(moduleSchema)
       const added = []
       for (const [table, column, definition] of addedColumns) {
         const exists = db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)
@@ -93,6 +96,7 @@ export function openDatabase(path: string) {
       db.exec('CREATE INDEX IF NOT EXISTS diary_entries_combo ON diary_entries (combo_id)') // after combo_id was added
       db.exec('CREATE INDEX IF NOT EXISTS plan_entries_plan ON plan_entries (plan_id, weekday)') // after plan_id was added
       ensurePlan(db)
+      if (!hadSettings) markSetupDoneIfUsed(db) // once: a database in use before the wizard existed skips it
     })
   } catch (error) {
     db.close()

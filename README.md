@@ -132,6 +132,34 @@ new history entry; another day or Foods tab replaces it (back leaves the page in
 in the header steps back to More when you came from there. The server (`server/client.ts`) and the service worker answer
 every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.
 
+## First run
+
+A new database starts empty. `GET /api/setup` says whether the first-run setup is still to come (`needed`), what the
+app is used for (`uses`: `{ training, nutrition }`, picked in the setup; null before) and the food data's state (as
+`/api/foods/status`). `PUT /api/setup` takes `{ uses }` and `{ done: true }` (the setup finished or skipped); both are
+kept in `app_settings` (`uses`, `setup_done`). When `app_settings` is first created on a database that already has a
+profile, an exercise, a logged set, a weigh-in or a diary entry, `setup_done` is written at once: an install from
+before the setup existed never sees it. Data added later does not end an open setup; only finishing or skipping it does.
+
+Starter content (`server/starter/`) is ordinary data, edited, archived or deleted like anything typed in by hand:
+
+- 12 muscle groups: Chest, Shoulders, Triceps, Back & lats, Biceps, Quads, Glutes, Hamstrings, Calves, Core,
+  Fingers & forearms, Rotator cuff.
+- A library of 46 exercises with their groups, what Today asks per set, easier variations (push-up → knee push-ups,
+  pull-up → negative pull-ups), % of body weight (dips, max hangs) and the activity a set counts as: weights `02054`
+  (3–4 min a set), bodyweight `02022` (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set =
+  a 90 min session, own effort).
+- Five starter plans: **Full body** (Mon, Wed, Fri, gym), **Upper / lower** (Mon, Tue, Thu, Fri, gym),
+  **Bodyweight at home** (Mon, Wed, Fri, a pull-up bar), **Climber** (bouldering Mon and Fri, fingers and push on Wed,
+  legs, push and core on Sat) and **Build my own** (only the groups). Mostly 2–3 sets in a range of reps.
+
+`POST /api/setup/starter` adds them in one transaction: `{ template, library }` the 12 groups, the template's
+exercises (the whole library with `library: true`) and the template's days into the plan that applies today, but only
+while that plan has no entries (else 409, and nothing is added); `{ exercises: [names] }` those library exercises
+and the groups they train; `{ groups: true }` the 12 groups. Everything is added by name: a group or exercise of
+the same name is left exactly as it is (its groups and settings too) and the plan uses it, an archived one stays out
+of the plan, and asking twice changes nothing the second time.
+
 ## Body & energy
 
 - **Profile & targets** (More): sex, birth date, height, PAL, goal, macros, nutrient targets, daily base. Saving stores a
@@ -632,6 +660,11 @@ to the topic (default `training`) in the ntfy app.
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
 - Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy).
+- Server, first run (see First run): `settings.ts` (`app_settings`, app-wide key/value settings as JSON), `setup.ts`
+  (`setup_done` and `uses`, `GET/PUT /api/setup`, `POST /api/setup/starter`, and the one-time `setup_done` for a
+  database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
+  muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as
+  ordinary rows).
 - `server/foods/` — food data: `import.ts` (import job), `bls.ts`/`off.ts` (the two sources), `zip.ts`/`xlsx.ts`
   (readers for the BLS download), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
   `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of both sources).

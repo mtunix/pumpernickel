@@ -1,0 +1,190 @@
+// The first run: setup_done for new and existing databases, GET/PUT /api/setup and adding starter content.
+import { rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import request from 'supertest'
+import { createApp } from './app.ts'
+import { openDatabase } from './db.ts'
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T12:00:00') }) // Wednesday 16 December
+})
+afterEach(() => vi.useRealTimers())
+
+const newApp = () => createApp(openDatabase(':memory:'))
+
+/** Every row of the tables starter content writes to, to compare before and after. */
+async function snapshot(app: ReturnType<typeof createApp>) {
+  const { body } = await request(app).get('/api/export.json')
+  return JSON.stringify([body.muscle_groups, body.exercises, body.exercise_groups, body.plans, body.plan_entries])
+}
+
+describe('setup', () => {
+  test('a new database needs the setup until it is done; uses are kept', async () => {
+    const app = newApp()
+    await request(app).get('/api/setup').expect(200, { needed: true, uses: null, foods: { databaseMissing: true } })
+
+    await request(app)
+      .put('/api/setup')
+      .send({ uses: { training: true, nutrition: false } })
+      .expect(200, { needed: true, uses: { training: true, nutrition: false }, foods: { databaseMissing: true } })
+    await request(app).put('/api/setup').send({ done: true }).expect(200)
+    await request(app).get('/api/setup').expect(200, { needed: false, uses: { training: true, nutrition: false }, foods: { databaseMissing: true } })
+  })
+
+  test('refuses what it does not understand', async () => {
+    const app = newApp()
+    await request(app).put('/api/setup').send({ done: false }).expect(400)
+    await request(app).put('/api/setup').send({ uses: { training: 'yes' } }).expect(400)
+    expect((await request(app).get('/api/setup')).body.needed).toBe(true)
+  })
+
+  test.each([
+    ['a profile', "INSERT INTO profile (valid_from, sex, birth_date, height_cm, pal, goal, goal_mode, rate_pct, fixed_kcal, macro_mode, protein_per_kg, fat_per_kg, protein_pct, carbs_pct, fat_pct, activity_share, fibre_min_g, salt_max_g, sugar_max_pct, saturated_fat_max_pct, tdee_mode) VALUES ('2026-01-01', 'female', '1990-01-01', 170, 1.4, 'maintain', 'rate', 0, 0, 'perKg', 2, 0.8, 30, 40, 30, 0.5, 30, 6, 10, 10, 'formula')"],
+    ['an exercise', "INSERT INTO exercises (name) VALUES ('Squat')"],
+    ['a logged set', "INSERT INTO exercises (name) VALUES ('Squat'); INSERT INTO set_logs VALUES ('2026-01-01', 1, 1)"],
+    ['a weigh-in', "INSERT INTO weights (date, kg) VALUES ('2026-01-01', 70)"],
+    ['a diary entry', "INSERT INTO diary_entries (date, meal, name, kcal, created_at, sort) VALUES ('2026-01-01', 'breakfast', 'Quick add', 300, '2026-01-01T08:00:00Z', 1)"],
+  ])('an existing database with %s skips the setup', async (_what, sql) => {
+    const path = join(tmpdir(), `training-setup-test-${process.pid}.db`)
+    rmSync(path, { force: true })
+    const old = openDatabase(path)
+    old.exec(`DROP TABLE app_settings; ${sql}`) // as before app_settings existed
+    old.close()
+
+    const app = createApp(openDatabase(path))
+    expect((await request(app).get('/api/setup')).body.needed).toBe(false)
+    rmSync(path)
+  })
+
+  test('an existing but unused database still gets the setup', async () => {
+    const path = join(tmpdir(), `training-setup-empty-test-${process.pid}.db`)
+    rmSync(path, { force: true })
+    const old = openDatabase(path)
+    old.exec('DROP TABLE app_settings')
+    old.close()
+    expect((await request(createApp(openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
+    rmSync(path)
+  })
+
+  test('data added later does not end a setup that is still open (only the wizard does)', async () => {
+    const path = join(tmpdir(), `training-setup-later-test-${process.pid}.db`)
+    rmSync(path, { force: true })
+    const first = openDatabase(path)
+    first.exec("INSERT INTO exercises (name) VALUES ('Squat')")
+    first.close()
+    expect((await request(createApp(openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
+    rmSync(path)
+  })
+})
+
+describe('starter content', () => {
+  test('a template adds the groups, its exercises and its days to the plan of today', async () => {
+    const app = newApp()
+    const { body } = await request(app).post('/api/setup/starter').send({ template: 'full-body' }).expect(200)
+    expect(body).toEqual({ groups: 12, exercises: 16, entries: 16 })
+
+    const groups = (await request(app).get('/api/groups')).body.map((g: { name: string }) => g.name)
+    expect(groups).toEqual(['Chest', 'Shoulders', 'Triceps', 'Back & lats', 'Biceps', 'Quads', 'Glutes', 'Hamstrings', 'Calves', 'Core', 'Fingers & forearms', 'Rotator cuff'])
+    const exercises = (await request(app).get('/api/exercises')).body
+    const squat = exercises.find((e: { name: string }) => e.name === 'Back squat')
+    expect(squat).toMatchObject({ groupIds: [6, 7], track: 'weighted', measure: 'reps', archived: false })
+    const plank = exercises.find((e: { name: string }) => e.name === 'Plank')
+    expect(plank).toMatchObject({ groupIds: [10], track: 'amount', measure: 'seconds' })
+
+    // Monday, in the template's order.
+    const plan = (await request(app).get('/api/plan')).body
+    const monday = plan.filter((e: { weekday: number }) => e.weekday === 1)
+    const name = (id: number) => exercises.find((e: { id: number }) => e.id === id).name
+    expect(monday.map((e: { exerciseId: number; sets: string; reps: string }) => `${name(e.exerciseId)} ${e.sets} × ${e.reps}`)).toEqual([
+      'Back squat 3 × 6–10',
+      'Bench press 3 × 6–10',
+      'Barbell row 3 × 8–12',
+      'Lateral raise 2 × 12–15',
+      'Plank 2 × 30–45 s',
+    ])
+    expect(new Set(plan.map((e: { weekday: number }) => e.weekday))).toEqual(new Set([1, 3, 5]))
+
+    // The minutes and activity a set counts as.
+    const activities = (await request(app).get('/api/training-activities')).body
+    expect(activities.find((e: { exerciseId: number }) => e.exerciseId === squat.id)).toMatchObject({ activityCode: '02054', minutesPerSet: 4 })
+  })
+
+  test('the library adds every exercise; asking twice changes nothing the second time', async () => {
+    const app = newApp()
+    const first = (await request(app).post('/api/setup/starter').send({ template: 'own', library: true }).expect(200)).body
+    expect(first.groups).toBe(12)
+    expect(first.exercises).toBeGreaterThanOrEqual(40)
+    expect(first.entries).toBe(0)
+    const before = await snapshot(app)
+    await request(app).post('/api/setup/starter').send({ template: 'own', library: true }).expect(200, { groups: 0, exercises: 0, entries: 0 })
+    expect(await snapshot(app)).toBe(before)
+  })
+
+  test('a template into a plan with entries is refused and changes nothing', async () => {
+    const app = newApp()
+    await request(app).post('/api/setup/starter').send({ template: 'bodyweight' }).expect(200)
+    const before = await snapshot(app)
+    const { body } = await request(app).post('/api/setup/starter').send({ template: 'climber', library: true }).expect(409)
+    expect(body.error).toMatch(/has entries/)
+    expect(await snapshot(app)).toBe(before)
+    // The same template again: refused as well, nothing doubled.
+    await request(app).post('/api/setup/starter').send({ template: 'bodyweight' }).expect(409)
+    expect(await snapshot(app)).toBe(before)
+  })
+
+  test('an exercise of the same name is left as it is, and the plan uses it', async () => {
+    const app = newApp()
+    await request(app).post('/api/groups').send({ name: 'Arms' })
+    await request(app).post('/api/exercises').send({ name: 'Push-up', groupIds: [1] }).expect(201)
+    await request(app).put('/api/exercises/1').send({ name: 'Push-up', groupIds: [1], measure: 'reps', archived: false, track: 'sets' })
+
+    await request(app).post('/api/setup/starter').send({ template: 'bodyweight' }).expect(200)
+    const pushUp = (await request(app).get('/api/exercises')).body.find((e: { name: string }) => e.name === 'Push-up')
+    expect(pushUp).toMatchObject({ id: 1, groupIds: [1], track: 'sets', easier: null })
+    const groups = (await request(app).get('/api/groups')).body
+    expect(groups[0]).toEqual({ id: 1, name: 'Arms' })
+    const plan = (await request(app).get('/api/plan')).body
+    expect(plan.filter((e: { exerciseId: number }) => e.exerciseId === 1).map((e: { weekday: number }) => e.weekday)).toEqual([1, 5])
+  })
+
+  test('an archived exercise of the same name stays out of the plan', async () => {
+    const app = newApp()
+    await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+    await request(app).put('/api/exercises/1').send({ name: 'Bouldering', groupIds: [], measure: 'reps', archived: true })
+    const { body } = await request(app).post('/api/setup/starter').send({ template: 'climber' }).expect(200)
+    const plan = (await request(app).get('/api/plan')).body
+    expect(plan.some((e: { exerciseId: number }) => e.exerciseId === 1)).toBe(false)
+    expect(body.entries).toBe(plan.length)
+  })
+
+  test('single library exercises bring only the groups they train', async () => {
+    const app = newApp()
+    await request(app).post('/api/setup/starter').send({ exercises: ['Goblet squat', 'Plank'] }).expect(200, { groups: 3, exercises: 2, entries: 0 })
+    expect((await request(app).get('/api/groups')).body.map((g: { name: string }) => g.name)).toEqual(['Quads', 'Glutes', 'Core'])
+    await request(app).post('/api/setup/starter').send({ groups: true }).expect(200, { groups: 9, exercises: 0, entries: 0 })
+  })
+
+  test('a template goes into the plan that applies today, not a later or earlier one', async () => {
+    const app = newApp()
+    await request(app).put('/api/plans/1').send({ startsOn: '2026-12-01' })
+    await request(app).post('/api/plans').send({ startsOn: '2027-01-04' }).expect(201)
+    await request(app).post('/api/setup/starter').send({ template: 'upper-lower' }).expect(200)
+    expect((await request(app).get('/api/plan?plan=1')).body.length).toBe(22)
+    expect((await request(app).get('/api/plan?plan=2')).body).toEqual([])
+  })
+
+  test('refuses unknown templates and exercises', async () => {
+    const app = newApp()
+    await request(app).post('/api/setup/starter').send({ template: 'marathon' }).expect(400)
+    await request(app).post('/api/setup/starter').send({ exercises: ['Not an exercise'] }).expect(400)
+    await request(app).post('/api/setup/starter').send({ library: 'yes' }).expect(400)
+    await request(app).get('/api/exercises').expect(200, [])
+  })
+
+  test('starter content does not end the setup', async () => {
+    const app = newApp()
+    await request(app).post('/api/setup/starter').send({ template: 'full-body' }).expect(200)
+    expect((await request(app).get('/api/setup')).body.needed).toBe(true)
+  })
+})

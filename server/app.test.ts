@@ -560,6 +560,7 @@ describe('export', () => {
       'supplements',
       'supplement_intake',
       'supplement_reminders_sent',
+      'app_settings',
       'imported_items',
     ])
     // Every table of yours: all but the idempotency cache.
