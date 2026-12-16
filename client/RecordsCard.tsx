@@ -20,7 +20,8 @@ import { api } from './api.ts'
 import { percentOfBody } from './progression.ts'
 import { fieldText, loadText, parseAmount, parseKg, recordGain, setLabel, settingText } from './sets.ts'
 import { formatShortDayOrDate } from './dates.ts'
-import { useUnits, weightUnit } from './units.ts'
+import { useT } from './i18n/index.ts'
+import { formatNumber, useUnits, weightUnit } from './units.ts'
 import type { Exercise, ExerciseRecord, Milestone } from './types.ts'
 
 /** Records shown before "Show all". */
@@ -40,6 +41,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
   const [showAll, setShowAll] = useState(false)
   const [error, setError] = useState('')
   const units = useUnits()
+  const t = useT()
 
   function reload() {
     api.get<ExerciseRecord[]>('/api/records').then(setRecords, () => {})
@@ -78,11 +80,8 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Records & milestones</h2>
-        <CardDescription>
-          Best set per exercise: the harder setting first (feet closer), then heaviest, then most reps or seconds.
-          Milestones count too.
-        </CardDescription>
+        <h2 className="font-heading text-base font-semibold">{t.records.title}</h2>
+        <CardDescription>{t.records.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {error && (
@@ -90,9 +89,9 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        {records?.length === 0 && <p className="text-muted-foreground">No reps or {weightUnit(units)} noted yet.</p>}
+        {records?.length === 0 && <p className="text-muted-foreground">{t.records.noneYet(weightUnit(units))}</p>}
         {listed && listed.length > 0 && (
-          <ul aria-label="Personal records" className="flex flex-col">
+          <ul aria-label={t.records.listLabel} className="flex flex-col">
             {listed.map((record) => {
               const best = record.steps.at(-1)!
               const before = record.steps.at(-2)
@@ -106,12 +105,12 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                     <div className="font-medium">{record.name}</div>
                     <div className="text-xs text-muted-foreground">
                       {formatDate(best.date, today)}
-                      {before && ` · ${recordGain(best, before, measure, setting, units)} since ${formatDate(before.date, today)}`}
+                      {before && ` · ${t.records.since(recordGain(best, before, measure, setting, units), formatDate(before.date, today))}`}
                     </div>
                   </div>
                   <span className="flex shrink-0 flex-col items-end">
                     <span className="font-semibold tabular-nums">{setLabel(best, measure, units)}</span>
-                    {percent !== null && <span className="text-xs text-muted-foreground tabular-nums">{percent} % BW</span>}
+                    {percent !== null && <span className="text-xs text-muted-foreground tabular-nums">{t.records.percentOfBody(formatNumber(percent, { digits: 0 }))}</span>}
                     {settingText(best.setting, setting) && (
                       <span className="text-xs text-muted-foreground tabular-nums">{settingText(best.setting, setting)}</span>
                     )}
@@ -123,15 +122,15 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
         )}
         {records && records.length > shownRecords && (
           <Button variant="ghost" size="sm" className="self-center text-muted-foreground" onClick={() => setShowAll(!showAll)}>
-            {showAll ? 'Show fewer' : `Show all ${records.length}`}
+            {showAll ? t.records.showFewer : t.records.showAll(records.length)}
           </Button>
         )}
 
         <div className="flex items-center justify-between border-t pt-4">
-          <h3 className="font-heading text-sm font-semibold">Milestones</h3>
+          <h3 className="font-heading text-sm font-semibold">{t.records.milestones}</h3>
           {editing !== 'new' && (
             <Button variant="outline" size="sm" onClick={() => setEditing('new')}>
-              <Plus /> Add milestone
+              <Plus /> {t.records.addMilestone}
             </Button>
           )}
         </div>
@@ -139,13 +138,10 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
           <MilestoneForm exercises={exercises} today={today} onSave={save} onCancel={() => setEditing(undefined)} />
         )}
         {milestones?.length === 0 && editing !== 'new' && (
-          <p className="text-sm text-muted-foreground">
-            A max you hit, a first muscle-up, a boulder grade: add it with its date. Sets from before the app count for the
-            records above.
-          </p>
+          <p className="text-sm text-muted-foreground">{t.records.milestonesEmpty}</p>
         )}
         {milestones && milestones.length > 0 && (
-          <ul aria-label="Milestones" className="flex flex-col">
+          <ul aria-label={t.records.milestones} className="flex flex-col">
             {milestones.map((milestone) =>
               editing !== 'new' && editing?.id === milestone.id ? (
                 <li key={milestone.id} className="border-t py-2 first:border-t-0">
@@ -192,10 +188,11 @@ function MilestoneRow({
   onDelete: () => void
 }) {
   const units = useUnits()
+  const t = useT()
   const value = milestone.reps !== null || milestone.weightKg !== null ? setLabel(milestone, measure, units) : ''
   const title = exerciseName ?? milestone.note
   return (
-    <li aria-label={`${title}, ${formatDate(milestone.date, today)}`} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
+    <li aria-label={t.records.rowLabel(title, formatDate(milestone.date, today))} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
       <Flag aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         <div className="font-medium">
@@ -207,27 +204,24 @@ function MilestoneRow({
           {exerciseName && milestone.note && ` · ${milestone.note}`}
         </div>
       </div>
-      <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={`Edit ${title}`} onClick={onEdit}>
+      <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={t.records.edit(title)} onClick={onEdit}>
         <Pencil />
       </Button>
       <AlertDialog>
         <AlertDialogTrigger asChild>
-          <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={`Delete ${title}`}>
+          <Button variant="ghost" size="icon-sm" className="-my-1 text-muted-foreground" aria-label={t.records.delete(title)}>
             <Trash2 />
           </Button>
         </AlertDialogTrigger>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this milestone?</AlertDialogTitle>
-            <AlertDialogDescription>
-              {title}
-              {value && `, ${value}`} on {formatDate(milestone.date, today)}.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{t.records.deleteTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{t.records.deleteText(title, value, formatDate(milestone.date, today))}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep</AlertDialogCancel>
+            <AlertDialogCancel>{t.records.keep}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={onDelete}>
-              Delete
+              {t.common.delete}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -253,6 +247,7 @@ function MilestoneForm({
   const [exerciseId, setExerciseId] = useState(milestone?.exerciseId ? String(milestone.exerciseId) : '')
   const [reps, setReps] = useState(fieldText(milestone?.reps ?? null))
   const units = useUnits()
+  const t = useT()
   const unit = weightUnit(units)
   const [kg, setKg] = useState(loadText(milestone?.weightKg ?? null, units))
   const [note, setNote] = useState(milestone?.note ?? '')
@@ -276,11 +271,11 @@ function MilestoneForm({
 
   const field = 'h-9 bg-background tabular-nums'
   return (
-    <form aria-label={milestone ? 'Edit milestone' : 'New milestone'} className="flex flex-col gap-2 rounded-lg bg-muted p-3" onSubmit={submit}>
+    <form aria-label={milestone ? t.records.form.edit : t.records.form.new} className="flex flex-col gap-2 rounded-lg bg-muted p-3" onSubmit={submit}>
       <div className="flex gap-2">
-        <Input type="date" aria-label="Date" className={`${field} w-40`} value={date} max={today} onChange={(e) => setDate(e.target.value)} required />
-        <NativeSelect className="flex-1 rounded-lg bg-background" aria-label="Exercise" value={exerciseId} onChange={(e) => setExerciseId(e.target.value)}>
-          <NativeSelectOption value="">No exercise</NativeSelectOption>
+        <Input type="date" aria-label={t.common.date} className={`${field} w-40`} value={date} max={today} onChange={(e) => setDate(e.target.value)} required />
+        <NativeSelect className="flex-1 rounded-lg bg-background" aria-label={t.records.form.exercise} value={exerciseId} onChange={(e) => setExerciseId(e.target.value)}>
+          <NativeSelectOption value="">{t.records.form.noExercise}</NativeSelectOption>
           {choices.map((exercise) => (
             <NativeSelectOption key={exercise.id} value={exercise.id}>
               {exercise.name}
@@ -293,13 +288,13 @@ function MilestoneForm({
           <Input
             inputMode="numeric"
             autoComplete="off"
-            aria-label={seconds ? 'Seconds' : 'Reps'}
+            aria-label={seconds ? t.records.form.seconds : t.records.form.reps}
             aria-invalid={parseAmount(reps) === undefined}
             className={`${field} w-16 text-center`}
             value={reps}
             onChange={(e) => setReps(e.target.value)}
           />
-          <span className="w-7 text-xs text-muted-foreground">{seconds ? 's' : 'reps'}</span>
+          <span className="w-7 text-xs text-muted-foreground">{seconds ? t.records.form.secondsUnit : t.records.form.repsUnit}</span>
           <Input
             inputMode="decimal"
             autoComplete="off"
@@ -313,19 +308,19 @@ function MilestoneForm({
         </div>
       )}
       <Input
-        aria-label="Note"
+        aria-label={t.common.note}
         autoComplete="off"
         className={field}
-        placeholder={chosen ? 'Note, e.g. max pull' : 'What you reached, e.g. first 7A boulder'}
+        placeholder={chosen ? t.records.form.notePlaceholder : t.records.form.whatPlaceholder}
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
       <div className="flex justify-end gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
+          {t.common.cancel}
         </Button>
         <Button type="submit" size="sm" disabled={!valid}>
-          Save
+          {t.common.save}
         </Button>
       </div>
     </form>
