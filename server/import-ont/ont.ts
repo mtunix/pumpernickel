@@ -6,6 +6,7 @@ import { basename } from 'node:path'
 import type { MealKey } from '../diary/meals.ts'
 import type { Nutrients, Unit } from '../foods/item.ts'
 import { readZipEntries, readZipText } from '../foods/zip.ts'
+import { t } from '../i18n/index.ts'
 
 export class OntFormatError extends Error {}
 
@@ -65,19 +66,19 @@ export async function readZip(path: string) {
   try {
     entries = await readZipEntries(path)
   } catch {
-    throw new OntFormatError('This is not a zip file.')
+    throw new OntFormatError(t().ont.notZip)
   }
   const files = new Map<string, string>()
   let left = maxTextBytes
   for (const entry of entries) {
     const name = basename(entry.name)
     if (!/\.(json|csv)$/.test(name)) continue
-    if (entry.size > left) throw new OntFormatError(`The export is too big to import here (more than ${maxTextBytes / 1024 / 1024} MB of data).`)
+    if (entry.size > left) throw new OntFormatError(t().ont.tooBig(maxTextBytes / 1024 / 1024))
     let content
     try {
       content = await readZipText(path, entry, left)
     } catch {
-      throw new OntFormatError(`${name} could not be unpacked, or the export is too big to import here.`)
+      throw new OntFormatError(t().ont.notUnpacked(name))
     }
     left -= Buffer.byteLength(content)
     files.set(name, content)
@@ -92,7 +93,7 @@ export async function readZip(path: string) {
  */
 export function ontDay(timestamp: string, dayStartMinutes: number) {
   const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?/.exec(timestamp.trim())
-  if (!match) throw new OntFormatError(`Not a date: ${timestamp}`)
+  if (!match) throw new OntFormatError(t().ont.notADate(timestamp))
   const [, date, hours = '0', minutes = '0', seconds = '0', fraction = '0'] = match
   const minuteOfDay = Number(hours) * 60 + Number(minutes)
   const midnight = minuteOfDay === 0 && Number(seconds) === 0 && Number(fraction) === 0
@@ -148,7 +149,7 @@ function toIntake(raw: Record<string, unknown>, dayStartMinutes: number): OntInt
   const amount = num(raw.amount)
   const type = meals[String(raw.type)]
   const dateTime = text(raw.dateTime)
-  if (amount === null || !type || !dateTime) throw new OntFormatError('A diary item lacks its amount, meal type or date.')
+  if (amount === null || !type || !dateTime) throw new OntFormatError(t().ont.intakeLacks)
   const per100 = per100Of(meal)
   const servingAmount = num(meal.servingQuantity)
   const servings = loggedUnit.startsWith('serving') && servingAmount ? amount / servingAmount : null
@@ -158,7 +159,7 @@ function toIntake(raw: Record<string, unknown>, dayStartMinutes: number): OntInt
     key: text(raw.id) ?? derivedKey([dateTime, raw.type, amount, loggedUnit, source, code, meal.name, meal.brands]),
     date: ontDay(dateTime, dayStartMinutes),
     meal: type,
-    name: text(meal.name) ?? (source === 'custom' ? 'Quick add' : 'Unnamed food'),
+    name: text(meal.name) ?? (source === 'custom' ? t().ont.quickAdd : t().ont.unnamedFood),
     brand: text(meal.brands),
     code,
     source,
@@ -177,7 +178,7 @@ function toActivity(raw: Record<string, unknown>, dayStartMinutes: number): OntA
   const date = text(raw.date)
   const minutes = num(raw.duration)
   const kcal = num(raw.userKcal) ?? num(raw.burnedKcal)
-  if (!date || minutes === null || kcal === null) throw new OntFormatError('An activity lacks its date, duration or kcal.')
+  if (!date || minutes === null || kcal === null) throw new OntFormatError(t().ont.activityLacks)
   const code = text(activity.code) ?? ''
   return {
     key: text(raw.id) ?? derivedKey([date, code, activity.specificActivity, minutes, kcal]),
@@ -294,23 +295,23 @@ function trackedDayFromCsv(row: Record<string, string>) {
 function jsonArray(files: Map<string, string>, name: string, required: boolean): Record<string, unknown>[] {
   const content = files.get(name)
   if (content === undefined) {
-    if (required) throw new OntFormatError(`The export has no ${name}. Export from ONT with Settings → Export / Import App Data.`)
+    if (required) throw new OntFormatError(t().ont.missingFile(name))
     return []
   }
   let parsed
   try {
     parsed = JSON.parse(content)
   } catch {
-    throw new OntFormatError(`${name} is not valid JSON.`)
+    throw new OntFormatError(t().ont.notJson(name))
   }
-  if (!Array.isArray(parsed)) throw new OntFormatError(`${name} is not a list.`)
+  if (!Array.isArray(parsed)) throw new OntFormatError(t().ont.notAList(name))
   return parsed
 }
 
 /** Parses the files of an ONT export zip (JSON or CSV bundle). */
 export function parseOntExport(files: Map<string, string>): OntExport {
   const format = files.has('user_intake.json') ? 'json' : files.has('user_intake.csv') ? 'csv' : null
-  if (!format) throw new OntFormatError('This zip is not an OpenNutriTracker export (no user_intake.json or user_intake.csv).')
+  if (!format) throw new OntFormatError(t().ont.notOnt)
 
   let dayStartMinutes = 0
   if (format === 'json' && files.has('tracked_day_boundary.json')) {
@@ -319,7 +320,7 @@ export function parseOntExport(files: Map<string, string>): OntExport {
   } else if (format === 'csv' && files.has('tracked_day_boundary.csv')) {
     dayStartMinutes = num(parseCsv(files.get('tracked_day_boundary.csv')!)[0]?.day_start_offset_minutes) ?? 0
   }
-  if (dayStartMinutes < 0 || dayStartMinutes > 1439) throw new OntFormatError('The day boundary is outside 0–1439 minutes.')
+  if (dayStartMinutes < 0 || dayStartMinutes > 1439) throw new OntFormatError(t().ont.dayBoundary)
 
   const csv = (name: string) => (files.has(name) ? parseCsv(files.get(name)!) : [])
   const rawIntakes = format === 'json' ? jsonArray(files, 'user_intake.json', true) : csv('user_intake.csv').map(intakeFromCsv)
@@ -351,7 +352,7 @@ export function parseOntExport(files: Map<string, string>): OntExport {
     try {
       goalSettings = JSON.parse(files.get('goal_settings.json')!)
     } catch {
-      throw new OntFormatError('goal_settings.json is not valid JSON.')
+      throw new OntFormatError(t().ont.notJson('goal_settings.json'))
     }
   }
 

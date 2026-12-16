@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { getSetting, setSetting } from './settings.ts'
 import { addStarter, isLibraryExercise, PlanNotEmpty, type StarterRequest } from './starter/starter.ts'
 import { isTemplateId } from './starter/templates.ts'
+import { t } from './i18n/index.ts'
 
 /** What the app is used for, as picked in the wizard; it decides which steps follow and which tab opens first. */
 export type Uses = { training: boolean; nutrition: boolean }
@@ -51,7 +52,7 @@ export function registerSetupRoutes(app: Express, db: DatabaseSync, options: { f
   // { groups: true } (the standard groups). 409 when a template's days would go into a plan that has entries.
   app.post('/api/setup/starter', (req, res) => {
     const { template, library, exercises, groups } = (req.body ?? {}) as Record<string, unknown>
-    if (template !== undefined && !isTemplateId(template)) return res.status(400).json({ error: 'There is no such starter plan.' })
+    if (template !== undefined && !isTemplateId(template)) return res.status(400).json({ error: t().setup.noSuchTemplate })
     if (library !== undefined && typeof library !== 'boolean') return res.status(400).json({ error: 'library is true or false.' })
     if (groups !== undefined && typeof groups !== 'boolean') return res.status(400).json({ error: 'groups is true or false.' })
     if (exercises !== undefined && !(Array.isArray(exercises) && exercises.every(isLibraryExercise)))

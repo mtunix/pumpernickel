@@ -13,6 +13,9 @@ import { countryNameOf, type FoodCountry } from './countries.ts'
 import { countryOfMeta, readMeta } from './database.ts'
 import type { ImportProgress } from './import.ts'
 import { openFoodsStore } from './store.ts'
+import { t } from '../i18n/index.ts'
+import type { Locale } from '../locale.ts'
+import { withLocale } from '../request-locale.ts'
 
 export type ImportTrigger = 'first-start' | 'schedule' | 'country' | 'manual'
 
@@ -92,6 +95,7 @@ export type RunnerOptions = {
   database?: () => FoodsDbInfo | null // default: the meta data of `out`
   log?: (message: string) => void
   notify?: (message: { title: string; text: string }) => unknown // ntfy, for failures nobody was watching
+  locale?: () => Locale // of the failure texts (status and ntfy): the stored language; default en-GB
   now?: () => Date
   timeoutMs?: number
 }
@@ -125,6 +129,8 @@ export function createFoodImportRunner(options: RunnerOptions) {
   const { out, mode = 'auto', launch = forkImport, log = console.log, now = () => new Date() } = options
   const database = options.database ?? foodsDbInfo(out)
   const recordPath = `${out}.import.json`
+  // The texts of a failure are made without a request: in the stored language (they are kept in the record as made).
+  const inLocale = <T>(fn: () => T) => withLocale(options.locale?.() ?? 'en-GB', fn)
   let status: Omit<ImportStatus, 'mode' | 'lastSuccessAt'> = restore()
   let child: ImportChild | null = null
   let next: { trigger: ImportTrigger; country: FoodCountry } | null = null
@@ -138,7 +144,7 @@ export function createFoodImportRunner(options: RunnerOptions) {
     }
     const country = { code: record.country, name: countryNameOf(record.country) }
     if (!record.finishedAt) {
-      record = { ...record, finishedAt: now().toISOString(), error: 'Interrupted: the server stopped during the import.' }
+      record = { ...record, finishedAt: now().toISOString(), error: inLocale(() => t().foodImport.interrupted) }
       removeLeftovers()
       save(record)
     }
@@ -188,13 +194,15 @@ export function createFoodImportRunner(options: RunnerOptions) {
       else if (message.type === 'done') done = message
       else if (message.type === 'failed') failure = message.error
     })
-    current.on('error', (error: Error) => end(`The import could not be started: ${error.message}`))
-    current.on('exit', (code: number | null, signal: string | null) => {
-      if (done && code === 0) return end(null)
-      if (failure) return end(failure)
-      if (timedOut) return end(`Stopped: no result after ${Math.round(timeoutMs / 60_000)} minutes.`)
-      end(signal ? `The import was stopped (${signal}${signal === 'SIGKILL' ? ', perhaps out of memory' : ''}).` : `The import ended with exit code ${code}.`)
-    })
+    current.on('error', (error: Error) => inLocale(() => end(t().foodImport.notStarted(error.message))))
+    current.on('exit', (code: number | null, signal: string | null) =>
+      inLocale(() => {
+        if (done && code === 0) return end(null)
+        if (failure) return end(failure)
+        if (timedOut) return end(t().foodImport.timedOut(Math.round(timeoutMs / 60_000)))
+        end(signal ? t().foodImport.stopped(signal, signal === 'SIGKILL') : t().foodImport.exitCode(code))
+      }),
+    )
 
     function end(error: string | null) {
       if (ended) return
@@ -223,7 +231,7 @@ export function createFoodImportRunner(options: RunnerOptions) {
       // Nobody watched an automatic one: tell them (ntfy, when the reminders are on). It is tried again the next night.
       if (options.notify && (trigger === 'schedule' || trigger === 'first-start')) {
         Promise.resolve()
-          .then(() => options.notify!({ title: 'Food import failed', text: `${error} It is tried again tomorrow night.` }))
+          .then(() => options.notify!(inLocale(() => ({ title: t().foodImport.failedTitle, text: t().foodImport.failedText(error) }))))
           .catch((sendError) => log(`food import: could not send the failure notification: ${(sendError as Error).message}`))
       }
     }
@@ -285,8 +293,8 @@ export function registerFoodImportRoutes(app: Express, runner: FoodImportRunner 
     if (result.started) return res.status(202).json(runner!.status())
     const error =
       result.reason === 'off'
-        ? 'The food import is switched off in the app (FOOD_IMPORT=off); it is run on the server.'
-        : 'A food import is running already.'
+        ? t().foodImport.off
+        : t().foodImport.running
     res.status(409).json({ error, ...(runner?.status() ?? { state: 'idle', mode: 'off' }) })
   })
 }
