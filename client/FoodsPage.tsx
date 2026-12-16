@@ -12,16 +12,17 @@ import { CombosPanel } from './CombosPanel.tsx'
 import type { FoodInput, YourFood } from './diary-types.ts'
 import { FoodForm } from './FoodForm.tsx'
 import { useDebounced } from './FoodSearch.tsx'
+import { useT } from './i18n/index.ts'
 import { RecipesPanel } from './RecipesPanel.tsx'
 import { foodsTabNames, type FoodsTab } from './router.ts'
-
-const kindLabels = { own: 'Own', copy: 'Copy', recipe: 'Recipe' }
+import { formatKcal } from './units.ts'
 
 /** What a copy was copied from, by its reference id ("bls:…", "usda:…", "off:…"). */
-const copyOf = (refId?: string) => (refId?.startsWith('bls:') ? 'BLS food' : refId?.startsWith('usda:') ? 'USDA food' : 'product')
+const copyOf = (refId?: string) => (refId?.startsWith('bls:') ? 'bls' : refId?.startsWith('usda:') ? 'usda' : 'product')
 
 /** More → Foods: tabs for your foods, recipes and combos. The tab is `tab` with `onTabChange` (the app keeps it in the URL), else its own. */
 export function FoodsPage(props: { tab?: FoodsTab; onTabChange?: (tab: FoodsTab) => void }) {
+  const t = useT()
   const [ownTab, setOwnTab] = useState<FoodsTab>('foods')
   const tab = props.tab ?? ownTab
   const setTab = props.onTabChange ?? setOwnTab
@@ -35,9 +36,9 @@ export function FoodsPage(props: { tab?: FoodsTab; onTabChange?: (tab: FoodsTab)
       }}
     >
       <TabsList className="w-full">
-        <TabsTrigger value="foods">Foods</TabsTrigger>
-        <TabsTrigger value="recipes">Recipes</TabsTrigger>
-        <TabsTrigger value="combos">Combos</TabsTrigger>
+        <TabsTrigger value="foods">{t.foods.tabs.foods}</TabsTrigger>
+        <TabsTrigger value="recipes">{t.foods.tabs.recipes}</TabsTrigger>
+        <TabsTrigger value="combos">{t.foods.tabs.combos}</TabsTrigger>
       </TabsList>
       <TabsContent value="foods">
         <YourFoodsPanel onOpenRecipe={(id) => (setRecipeId(id), setTab('recipes'))} />
@@ -54,6 +55,7 @@ export function FoodsPage(props: { tab?: FoodsTab; onTabChange?: (tab: FoodsTab)
 
 /** Your own foods, your copies of reference foods and your recipes; edit, favourite, archive, restore. */
 function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
+  const t = useT()
   const [query, setQuery] = useState('')
   const [archived, setArchived] = useState(false)
   const [foods, setFoods] = useState<YourFood[]>()
@@ -90,38 +92,35 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
     return (
       <div className="flex flex-col gap-4">
         <Button variant="ghost" className="self-start" onClick={() => (setEditing(undefined), setError(''))}>
-          <ChevronLeft /> All foods
+          <ChevronLeft /> {t.foods.yours.allFoods}
         </Button>
         {errorAlert}
         <Card>
           <CardHeader>
-            <h2 className="font-heading text-base font-semibold">{food ? food.name : 'New food'}</h2>
+            <h2 className="font-heading text-base font-semibold">{food ? food.name : t.foods.yours.newFood}</h2>
             {food?.kind === 'copy' && (
-              <p className="text-sm text-muted-foreground">
-                Your copy of a {copyOf(food.refId)}. Changes are your correction; imports
-                never overwrite them. Logged days keep the values they were logged with.
-              </p>
+              <p className="text-sm text-muted-foreground">{t.foods.yours.copyNote(t.foods.yours.copyOf[copyOf(food.refId)])}</p>
             )}
           </CardHeader>
           <CardContent>
             <FoodForm
               initial={food}
-              submitLabel={food ? 'Save' : 'Create'}
+              submitLabel={food ? t.common.save : t.foods.yours.create}
               onSubmit={(input: FoodInput) => save(food ? api.put(`/api/your-foods/${food.foodId}`, input) : api.post('/api/your-foods', input))}
             >
               {food && !food.archived && (
                 <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => save(api.put(`/api/your-foods/${food.foodId}`, { archived: true }))}>
-                  <Archive /> Archive
+                  <Archive /> {t.common.archive}
                 </Button>
               )}
               {food?.archived && (
                 <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => save(api.put(`/api/your-foods/${food.foodId}`, { archived: false }))}>
-                  <ArchiveRestore /> Restore
+                  <ArchiveRestore /> {t.foods.restore}
                 </Button>
               )}
               {food && food.uses === 0 && food.usedIn === 0 && (
                 <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => save(api.delete(`/api/your-foods/${food.foodId}`))}>
-                  <Trash2 /> Delete
+                  <Trash2 /> {t.common.delete}
                 </Button>
               )}
             </FoodForm>
@@ -137,41 +136,41 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input type="search" aria-label="Search your foods" placeholder="Search your foods" className="h-10 bg-background pl-9" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Input type="search" aria-label={t.foods.yours.search} placeholder={t.foods.yours.search} className="h-10 bg-background pl-9" value={query} onChange={(e) => setQuery(e.target.value)} />
         </div>
         <Button size="lg" className="h-10" onClick={() => setEditing('new')}>
-          <Plus /> New food
+          <Plus /> {t.foods.yours.newFood}
         </Button>
       </div>
       <ArchivedToggle value={archived} onChange={setArchived} />
       {foods && foods.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          {archived ? 'No archived foods.' : query ? 'Nothing found.' : 'No foods yet. Foods you log and foods you create show up here.'}
+          {archived ? t.foods.yours.noArchived : query ? t.foods.yours.nothingFound : t.foods.yours.empty}
         </p>
       )}
       {foods && foods.length > 0 && (
         <Card className="gap-0 py-0">
-          <ul aria-label="Your foods" className="divide-y">
+          <ul aria-label={t.foods.yours.list} className="divide-y">
             {foods.map((food) => (
               <li key={food.id}>
                 <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => (food.kind === 'recipe' ? props.onOpenRecipe(food.foodId) : setEditing(food))}>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex items-center gap-1.5 font-medium">
                       <span className="truncate">{food.name}</span>
-                      {food.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label="Favourite" />}
+                      {food.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.foods.favourite} />}
                     </span>
                     <span className="truncate text-sm text-muted-foreground">
                       {[
                         food.brand,
-                        `${Math.round(food.nutrients.kcal ?? 0)} kcal / 100 ${food.unit}`,
-                        food.uses ? `logged ${food.uses}×` : null,
-                        food.usedIn ? `in ${food.usedIn} ${food.usedIn === 1 ? 'recipe/combo' : 'recipes/combos'}` : null,
+                        t.foods.kcalPer100(formatKcal(food.nutrients.kcal ?? 0), food.unit),
+                        food.uses ? t.foods.logged(food.uses) : null,
+                        food.usedIn ? t.foods.yours.usedIn(food.usedIn) : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
                   </span>
-                  <Badge variant="secondary">{kindLabels[food.kind]}</Badge>
+                  <Badge variant="secondary">{t.foods.kinds[food.kind]}</Badge>
                 </button>
               </li>
             ))}

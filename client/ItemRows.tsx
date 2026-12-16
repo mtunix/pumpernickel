@@ -6,7 +6,8 @@ import { cn } from '@/lib/utils'
 import { AmountStep, defaultAmount, scaleNutrients } from './AmountStep.tsx'
 import { isYourFood, nutrientKeys, type FoodItem, type FoodNutrients, type Item, type Portion } from './diary-types.ts'
 import { FoodSearch } from './FoodSearch.tsx'
-import { foodAmountUnit, formatFoodAmount, getUnits, inputNumber, parseNumber, type UnitSystem, useUnits } from './units.ts'
+import { useT } from './i18n/index.ts'
+import { foodAmountUnit, formatFoodAmount, formatKcal, getUnits, inputNumber, parseNumber, type UnitSystem, useUnits } from './units.ts'
 
 /**
  * A recipe ingredient or combo item being edited: text is the count of `portion`, else the amount in `unit` (the
@@ -72,6 +73,7 @@ export function ItemRow(props: {
   dimmed?: boolean
 }) {
   const { draft } = props
+  const t = useT()
   const units = useUnits()
   const amount = amountOf(draft)
   const kcal = draft.food.nutrients.kcal
@@ -81,13 +83,13 @@ export function ItemRow(props: {
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{draft.food.name}</span>
         <span className="text-xs text-muted-foreground tabular-nums">
-          {amount > 0 && kcal !== null ? `${Math.round((kcal * amount) / 100)} kcal` : '–'}
+          {amount > 0 && kcal !== null ? t.foods.kcal(formatKcal((kcal * amount) / 100)) : t.common.unknown}
           {draft.portion && amount > 0 ? ` · ${formatFoodAmount(amount, draft.food.unit, units)}` : ''}
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-1.5">
         <Input
-          aria-label={`Amount of ${draft.food.name}`}
+          aria-label={t.foods.item.amountOf(draft.food.name)}
           inputMode="decimal"
           className="h-9 w-20 text-right tabular-nums"
           value={draft.text}
@@ -105,6 +107,7 @@ export function ItemRow(props: {
 
 /** Search a food and choose its amount (no meal), for adding it to a recipe or combo. */
 export function ItemPicker(props: { title: string; onAdd: (draft: ItemDraft) => void; onCancel: () => void; check?: (food: FoodItem) => string | null }) {
+  const t = useT()
   const [query, setQuery] = useState('')
   const [food, setFood] = useState<FoodItem>()
   const [problem, setProblem] = useState('')
@@ -118,7 +121,7 @@ export function ItemPicker(props: { title: string; onAdd: (draft: ItemDraft) => 
   return (
     <section aria-label={props.title} className="flex flex-col gap-3 rounded-lg border bg-background p-3">
       <div className="flex items-center gap-1">
-        <Button type="button" variant="ghost" size="icon" aria-label="Back" onClick={food ? () => setFood(undefined) : props.onCancel}>
+        <Button type="button" variant="ghost" size="icon" aria-label={t.common.back} onClick={food ? () => setFood(undefined) : props.onCancel}>
           <ChevronLeft />
         </Button>
         <h3 className="font-medium">{props.title}</h3>
@@ -133,7 +136,7 @@ export function ItemPicker(props: { title: string; onAdd: (draft: ItemDraft) => 
           food={food}
           meals={[]}
           initial={{ meal: 'breakfast', ...defaultAmount({ portions: food.portions }) }}
-          submitLabel="Add"
+          submitLabel={t.common.add}
           onSubmit={(choice) => {
             const portion = choice.portionName ? (food.portions.find((p) => p.name === choice.portionName) ?? null) : null
             props.onAdd(newDraft(food, portion, choice.portionCount ?? 1, choice.amount, getUnits()))

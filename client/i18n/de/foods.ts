@@ -1,3 +1,96 @@
 import type { Messages } from '../en/index.ts'
 
-export const foods: Messages['foods'] = {}
+export const foods: Messages['foods'] = {
+  tabs: { foods: 'Lebensmittel', recipes: 'Rezepte', combos: 'Kombis' },
+  kinds: { own: 'Eigenes', copy: 'Kopie', recipe: 'Rezept' },
+  favourite: 'Favorit',
+  restore: 'Wiederherstellen',
+  logged: (n) => `${n}× eingetragen`,
+  kcalPer100: (kcal, unit) => `${kcal} kcal / 100 ${unit}`,
+  kcal: (kcal) => `${kcal} kcal`,
+
+  yours: {
+    allFoods: 'Alle Lebensmittel',
+    newFood: 'Neues Lebensmittel',
+    create: 'Anlegen',
+    search: 'Deine Lebensmittel durchsuchen',
+    list: 'Deine Lebensmittel',
+    noArchived: 'Keine archivierten Lebensmittel.',
+    nothingFound: 'Nichts gefunden.',
+    empty: 'Noch keine Lebensmittel. Was du einträgst und was du anlegst, erscheint hier.',
+    usedIn: (n) => (n === 1 ? 'in 1 Rezept/Kombi' : `in ${n} Rezepten/Kombis`),
+    copyOf: { bls: 'eines BLS-Lebensmittels', usda: 'eines USDA-Lebensmittels', product: 'eines Produkts' },
+    copyNote: (of) =>
+      `Deine Kopie ${of}. Änderungen sind deine Korrektur; Importe überschreiben sie nie. Eingetragene Tage behalten die Werte, mit denen sie eingetragen wurden.`,
+  },
+
+  form: {
+    label: 'Lebensmittel',
+    unit: 'Einheit',
+    brand: 'Marke (optional)',
+    per100: (unit) => `Pro 100 ${unit}`,
+    grams: (nutrient) => `${nutrient} (g)`,
+    ofWhichSugar: 'davon Zucker',
+    ofWhichSaturated: 'davon gesättigte',
+    enterNumber: (label) => `${label}: Gib eine Zahl ein.`,
+    unknown: 'unbekannt',
+    portions: 'Portionen',
+    portionName: (i) => `Name von Portion ${i}`,
+    portionExample: 'z. B. 1 Scheibe',
+    portionAmount: (i, unit) => `Menge von Portion ${i} (${unit})`,
+    removePortion: (i) => `Portion ${i} entfernen`,
+    addPortion: 'Portion hinzufügen',
+    barcodes: 'Barcodes',
+    barcode: (i) => `Barcode ${i}`,
+    removeBarcode: (i) => `Barcode ${i} entfernen`,
+    addBarcode: 'Barcode hinzufügen',
+  },
+
+  recipes: {
+    newRecipe: 'Neues Rezept',
+    allRecipes: 'Alle Rezepte',
+    list: 'Rezepte',
+    noArchived: 'Keine archivierten Rezepte.',
+    empty: 'Noch keine Rezepte. Ein Rezept zählt seine Zutaten zusammen; trag es nach Gramm oder nach Portion ein.',
+    ingredientCount: (n) => (n === 1 ? '1 Zutat' : `${n} Zutaten`),
+    portion: (weight) => `Portion ${weight}`,
+    loggedKeep: 'Eingetragene Tage behalten die Werte, mit denen sie eingetragen wurden.',
+    form: 'Rezept',
+    ingredients: 'Zutaten',
+    ingredientsRaw: 'Zutaten (roh)',
+    addIngredient: 'Zutat hinzufügen',
+    noRecipeInRecipe: 'Ein Rezept kann keine Zutat sein.',
+    remove: (name) => `${name} entfernen`,
+    enterEveryAmount: 'Gib die Menge jeder Zutat ein.',
+    numbersOrEmpty: 'Gewicht gekocht und Portionen müssen Zahlen sein (oder leer).',
+    cookedWeight: (unit) => `Gewicht gekocht (${unit})`,
+    raw: (weight) => `roh ${weight}`,
+    portions: 'Portionen',
+    weighHint:
+      'Wiege den Topf nach dem Kochen für das Gewicht gekocht (Wasser verkocht oder wird aufgesogen); ohne es werden die Rohgewichte zusammengezählt (ml zählen als g).',
+    per100Label: 'Pro 100 g',
+    per100: 'pro 100 g',
+    perPortionLabel: 'Pro Portion',
+    perPortion: (weight) => `pro Portion (${weight})`,
+    create: 'Rezept anlegen',
+  },
+
+  combos: {
+    newCombo: 'Neue Kombi',
+    allCombos: 'Alle Kombis',
+    list: 'Kombis',
+    noArchived: 'Keine archivierten Kombis.',
+    empty:
+      'Noch keine Kombis. Eine Kombi trägt mehrere Lebensmittel mit einem Tippen ein; speichere eine Mahlzeit unter Heute als Kombi oder leg hier eine an.',
+    form: 'Kombi',
+    foods: 'Lebensmittel',
+    addFood: 'Lebensmittel hinzufügen',
+    enterEveryAmount: 'Gib die Menge jedes Lebensmittels ein.',
+    total: 'Gesamt',
+    create: 'Kombi anlegen',
+  },
+
+  item: {
+    amountOf: (name) => `Menge von ${name}`,
+  },
+}

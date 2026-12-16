@@ -10,8 +10,9 @@ import { useBusy } from './use-busy.ts'
 import { NutrientPreview } from './AmountStep.tsx'
 import type { FoodNutrients, Recipe } from './diary-types.ts'
 import { ArchivedToggle } from './ArchivedToggle.tsx'
+import { useT } from './i18n/index.ts'
 import { amountOf, draftOf, draftTotals, itemBody, ItemPicker, ItemRow, type ItemDraft } from './ItemRows.tsx'
-import { foodAmountUnit, formatFoodAmount, formatNumber, inputNumber, parseNumber, useUnits } from './units.ts'
+import { foodAmountUnit, formatFoodAmount, formatKcal, formatNumber, inputNumber, parseNumber, type UnitSystem, useUnits } from './units.ts'
 
 /** "500" → 500, "" → null (not given), anything else → NaN. */
 const optionalNumber = (text: string) => (text.trim() === '' ? null : parseNumber(text))
@@ -26,13 +27,17 @@ export function recipePreview(drafts: ItemDraft[], cookedWeight: number | null, 
   return { raw, weight, per100: scaled(weight > 0 ? 100 / weight : 0), portion: servings ? { amount: weight / servings, nutrients: scaled(1 / servings) } : null }
 }
 
+/** A portion's weight: whole grams, "250 g" (oz to 2 decimals with imperial). */
+const portionWeight = (grams: number, units: UnitSystem) =>
+  units === 'metric' ? `${formatNumber(grams, { digits: 0 })} g` : formatFoodAmount(grams, 'g', units)
+
 /** More → Foods → Recipes: the list (active / archived) and the editor. openId opens that recipe straight away. */
 export function RecipesPanel(props: { openId?: number }) {
+  const t = useT()
   const [archived, setArchived] = useState(false)
   const [recipes, setRecipes] = useState<Recipe[]>()
   const [editing, setEditing] = useState<Recipe | 'new'>()
   const units = useUnits()
-  const portionWeight = (grams: number) => (units === 'metric' ? `${formatNumber(grams, { digits: 0 })} g` : formatFoodAmount(grams, 'g', units))
 
   function load() {
     api.get<Recipe[]>(`/api/recipes${archived ? '?archived=1' : ''}`).then(setRecipes)
@@ -57,30 +62,30 @@ export function RecipesPanel(props: { openId?: number }) {
       <div className="flex items-center justify-between gap-2">
         <ArchivedToggle value={archived} onChange={setArchived} />
         <Button size="lg" className="h-10" onClick={() => setEditing('new')}>
-          <Plus /> New recipe
+          <Plus /> {t.foods.recipes.newRecipe}
         </Button>
       </div>
       {recipes && recipes.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          {archived ? 'No archived recipes.' : 'No recipes yet. A recipe adds up its ingredients; log it by the gram or by the portion.'}
+          {archived ? t.foods.recipes.noArchived : t.foods.recipes.empty}
         </p>
       )}
       {recipes && recipes.length > 0 && (
         <Card className="gap-0 py-0">
-          <ul aria-label="Recipes" className="divide-y">
+          <ul aria-label={t.foods.recipes.list} className="divide-y">
             {recipes.map((recipe) => (
               <li key={recipe.id}>
                 <button type="button" className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => setEditing(recipe)}>
                   <span className="flex items-center gap-1.5 font-medium">
                     <span className="truncate">{recipe.name}</span>
-                    {recipe.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label="Favourite" />}
+                    {recipe.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.foods.favourite} />}
                   </span>
                   <span className="truncate text-sm text-muted-foreground">
                     {[
-                      `${recipe.ingredients.length} ${recipe.ingredients.length === 1 ? 'ingredient' : 'ingredients'}`,
-                      `${Math.round(recipe.nutrients.kcal ?? 0)} kcal / 100 g`,
-                      recipe.portions[0] && `portion ${portionWeight(recipe.portions[0].amount)}`,
-                      recipe.uses ? `logged ${recipe.uses}×` : null,
+                      t.foods.recipes.ingredientCount(recipe.ingredients.length),
+                      t.foods.kcalPer100(formatKcal(recipe.nutrients.kcal ?? 0), 'g'),
+                      recipe.portions[0] && t.foods.recipes.portion(portionWeight(recipe.portions[0].amount, units)),
+                      recipe.uses ? t.foods.logged(recipe.uses) : null,
                     ]
                       .filter(Boolean)
                       .join(' · ')}
@@ -98,6 +103,7 @@ export function RecipesPanel(props: { openId?: number }) {
 /** Name, ingredients with amounts, cooked weight and portions (both optional), with the result per 100 g and per portion. */
 function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
   const { recipe } = props
+  const t = useT()
   const units = useUnits()
   const weightUnit = foodAmountUnit('g', units) // a recipe is weighed in g (or oz)
   const [name, setName] = useState(recipe?.name ?? '')
@@ -127,8 +133,8 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (drafts.some((draft) => !(amountOf(draft) > 0))) return setError('Enter the amount of every ingredient.')
-    if (Number.isNaN(cookedWeight) || Number.isNaN(servingCount)) return setError('Cooked weight and portions must be numbers (or empty).')
+    if (drafts.some((draft) => !(amountOf(draft) > 0))) return setError(t.foods.recipes.enterEveryAmount)
+    if (Number.isNaN(cookedWeight) || Number.isNaN(servingCount)) return setError(t.foods.recipes.numbersOrEmpty)
     const body = { name, cookedWeight, servings: servingCount, favourite, ingredients: drafts.map(itemBody) }
     void run(() => send(recipe ? api.put(`/api/recipes/${recipe.foodId}`, body) : api.post('/api/recipes', body)))
   }
@@ -136,8 +142,8 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
   if (picking)
     return (
       <ItemPicker
-        title="Add ingredient"
-        check={(food) => (food.source === 'recipe' ? "A recipe can't be an ingredient." : null)}
+        title={t.foods.recipes.addIngredient}
+        check={(food) => (food.source === 'recipe' ? t.foods.recipes.noRecipeInRecipe : null)}
         onCancel={() => setPicking(false)}
         onAdd={(draft) => (setDrafts([...drafts, draft]), setPicking(false))}
       />
@@ -146,7 +152,7 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
   return (
     <div className="flex flex-col gap-4">
       <Button variant="ghost" className="self-start" onClick={props.onDone}>
-        <ChevronLeft /> All recipes
+        <ChevronLeft /> {t.foods.recipes.allRecipes}
       </Button>
       {error && (
         <Alert variant="destructive">
@@ -156,18 +162,18 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
       )}
       <Card>
         <CardHeader>
-          <h2 className="font-heading text-base font-semibold">{recipe ? recipe.name : 'New recipe'}</h2>
-          {recipe && recipe.uses > 0 && <p className="text-sm text-muted-foreground">Logged days keep the values they were logged with.</p>}
+          <h2 className="font-heading text-base font-semibold">{recipe ? recipe.name : t.foods.recipes.newRecipe}</h2>
+          {recipe && recipe.uses > 0 && <p className="text-sm text-muted-foreground">{t.foods.recipes.loggedKeep}</p>}
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Recipe">
+          <form className="flex flex-col gap-4" onSubmit={submit} aria-label={t.foods.recipes.form}>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">Name</span>
+              <span className="font-medium">{t.common.name}</span>
               <Input value={name} onChange={(e) => setName(e.target.value)} required />
             </label>
 
-            <section aria-label="Ingredients" className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium">Ingredients (raw)</h3>
+            <section aria-label={t.foods.recipes.ingredients} className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">{t.foods.recipes.ingredientsRaw}</h3>
               {drafts.length > 0 && (
                 <ul className="flex flex-col divide-y rounded-lg border px-3">
                   {drafts.map((draft) => (
@@ -176,7 +182,7 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                       draft={draft}
                       onChange={(changed) => setDrafts(drafts.map((d) => (d.key === changed.key ? changed : d)))}
                       trailing={
-                        <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${draft.food.name}`} onClick={() => setDrafts(drafts.filter((d) => d !== draft))}>
+                        <Button type="button" variant="ghost" size="icon" aria-label={t.foods.recipes.remove(draft.food.name)} onClick={() => setDrafts(drafts.filter((d) => d !== draft))}>
                           <X />
                         </Button>
                       }
@@ -185,65 +191,64 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                 </ul>
               )}
               <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setPicking(true)}>
-                <Plus /> Add ingredient
+                <Plus /> {t.foods.recipes.addIngredient}
               </Button>
             </section>
 
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Cooked weight ({weightUnit.label})</span>
+                <span className="font-medium">{t.foods.recipes.cookedWeight(weightUnit.label)}</span>
                 <Input
                   inputMode="decimal"
                   value={cooked}
                   onChange={(e) => setCooked(e.target.value)}
-                  placeholder={preview.raw ? `raw ${formatNumber(preview.raw / weightUnit.per, { digits: weightUnit.per === 1 ? 0 : 1 })}` : 'optional'}
+                  placeholder={preview.raw ? t.foods.recipes.raw(formatNumber(preview.raw / weightUnit.per, { digits: weightUnit.per === 1 ? 0 : 1 })) : t.common.optional}
                 />
               </label>
               <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Portions</span>
-                <Input inputMode="decimal" value={servings} onChange={(e) => setServings(e.target.value)} placeholder="optional" />
+                <span className="font-medium">{t.foods.recipes.portions}</span>
+                <Input inputMode="decimal" value={servings} onChange={(e) => setServings(e.target.value)} placeholder={t.common.optional} />
               </label>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Weigh the pot after cooking for the cooked weight (water boils off or is soaked up); without it the raw weights are
-              added up (ml count as g).
-            </p>
+            <p className="text-xs text-muted-foreground">{t.foods.recipes.weighHint}</p>
 
             {drafts.length > 0 && (
               <div className="flex flex-col gap-2">
-                <NutrientPreview nutrients={preview.per100} label="Per 100 g" />
-                <p className="text-center text-xs text-muted-foreground">per 100 g</p>
+                <NutrientPreview nutrients={preview.per100} label={t.foods.recipes.per100Label} />
+                <p className="text-center text-xs text-muted-foreground">{t.foods.recipes.per100}</p>
                 {preview.portion && (
                   <>
-                    <NutrientPreview nutrients={preview.portion.nutrients} label="Per portion" />
-                    <p className="text-center text-xs text-muted-foreground">per portion ({units === 'metric' ? `${formatNumber(preview.portion.amount, { digits: 0 })} g` : formatFoodAmount(preview.portion.amount, 'g', units)})</p>
+                    <NutrientPreview nutrients={preview.portion.nutrients} label={t.foods.recipes.perPortionLabel} />
+                    <p className="text-center text-xs text-muted-foreground">
+                      {t.foods.recipes.perPortion(portionWeight(preview.portion.amount, units))}
+                    </p>
                   </>
                 )}
               </div>
             )}
 
             <label className="flex items-center justify-between gap-3 text-sm font-medium">
-              Favourite
-              <Switch checked={favourite} onCheckedChange={setFavourite} aria-label="Favourite" />
+              {t.foods.favourite}
+              <Switch checked={favourite} onCheckedChange={setFavourite} aria-label={t.foods.favourite} />
             </label>
 
             <div className="flex flex-wrap gap-2">
               <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!drafts.length || busy}>
-                {recipe ? 'Save' : 'Create recipe'}
+                {recipe ? t.common.save : t.foods.recipes.create}
               </Button>
               {recipe && !recipe.archived && (
                 <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => send(api.put(`/api/recipes/${recipe.foodId}`, { archived: true }))}>
-                  <Archive /> Archive
+                  <Archive /> {t.common.archive}
                 </Button>
               )}
               {recipe?.archived && (
                 <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => send(api.put(`/api/recipes/${recipe.foodId}`, { archived: false }))}>
-                  <ArchiveRestore /> Restore
+                  <ArchiveRestore /> {t.foods.restore}
                 </Button>
               )}
               {recipe && recipe.uses === 0 && recipe.usedIn === 0 && (
                 <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => send(api.delete(`/api/your-foods/${recipe.foodId}`))}>
-                  <Trash2 /> Delete
+                  <Trash2 /> {t.common.delete}
                 </Button>
               )}
             </div>
