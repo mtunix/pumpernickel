@@ -115,10 +115,11 @@ export function TodayPage({ today }: { today: string }) {
     pendingDetails.current.set(key, { timer: setTimeout(run, 800), run })
   }
 
-  // An extra is a log entry for this date only: it never touches the plan.
+  // An extra is a log entry for this date only: it never touches the plan. It comes up on top: added to be done now.
   function addExtra(exerciseId: number) {
     const optimistic = { name: exercises.find((exercise) => exercise.id === exerciseId)?.name } // its name while offline
     send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone: 0 }, { optimistic }), day.reload)
+    open(exerciseId)
   }
 
   function removeExtra(exerciseId: number) {

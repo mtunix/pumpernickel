@@ -195,10 +195,12 @@ test('adds an extra exercise to just this day, without changing the plan', async
   await userEvent.click(within(sheet).getByRole('button', { name: 'Dips' })) // one tap adds it and closes
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add an extra' })).not.toBeInTheDocument())
 
-  // Waiting under Later today; without reps to note, its row logs a set.
+  // It comes up on top, ahead of the planned push-ups: added to be logged now.
   const dips = await screen.findByRole('listitem', { name: 'Dips' })
+  expect(within(screen.getAllByRole('list')[0]).getByRole('listitem', { name: 'Dips' })).toBeInTheDocument() // Up next
+  expect(screen.getByRole('heading', { name: 'Up next' })).toBeInTheDocument()
   expect(within(dips).getByText('extra')).toBeInTheDocument()
-  await userEvent.click(within(dips).getByRole('button', { name: 'Log set 1 of Dips' }))
+  await userEvent.click(within(dips).getByRole('button', { name: logSet }))
   expect(await screen.findByRole('row', { name: 'Chest 1 / 8 +4 planned' })).toBeInTheDocument()
   expect(within(screen.getByRole('listitem', { name: 'Dips' })).getByText('1 set')).toBeInTheDocument() // done now
 
