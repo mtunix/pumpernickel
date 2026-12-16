@@ -69,9 +69,7 @@ export function App() {
               <ChevronLeft />
             </Button>
           ) : (
-            <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <Dumbbell className="size-4" />
-            </span>
+            <img src="/icons/icon.svg" alt="" className="size-8 shrink-0" />
           )}
           <h1 className="font-semibold">{title}</h1>
         </div>

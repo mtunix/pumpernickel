@@ -1,3 +1,5 @@
+<img src="client/public/icons/icon.svg" alt="" width="96" align="right">
+
 # Pumpernickel
 
 [![CI](https://github.com/mtunix/pumpernickel/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mtunix/pumpernickel/actions/workflows/ci.yml)

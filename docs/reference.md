@@ -837,10 +837,14 @@ to the topic (default `training`) in the ntfy app.
   by `npx shadcn@latest add <name>`. They are ours to change: `progress.tsx` passes `value` on for screen readers.
   The theme is in `client/styles.css` (shadcn's neutral colours with an emerald accent, plus the validated `--zone-*`
   ramp of the History grid); dark mode follows the phone.
-- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (the Pumpernickel mark, "ear grip": a dumbbell
-  whose grip is a rye ear, white on emerald `#047857`; the manifest's theme and background colour stay the near-black dark background `#0a0a0a`, so the
-  Android gesture bar and the splash screen match the bottom bar; PNGs made from the SVGs with
-  `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc., `apple-touch-icon.png` (180) from `icon-maskable.svg`). Service worker: `client/sw.js`,
+- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (the Pumpernickel mark: an isometric dumbbell
+  whose plates are pumpernickel slices with seeds on the cut faces, on kraft-paper brown `#C9A77C`; plates `#6B4528` /
+  `#2E1C10` / `#4A2E1A`, bar cream `#F6EBD6`; all of it is drawn by
+  `scripts/icons.ts` (`node scripts/icons.ts` writes both SVGs and, with Inkscape installed, the PNGs: 192 and 512
+  from `icon.svg`, maskable 512 from `icon-maskable.svg`, `apple-touch-icon.png` (180) from the tile without its rounded
+  corners, as iOS rounds them itself), so change the colours there, not in the SVGs; the welcome screen and
+  More → About show `icon.svg` too; the manifest's theme and background colour stay the near-black dark background
+  `#0a0a0a`, so the Android gesture bar and the splash screen match the bottom bar). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
   `licenses-plugin.ts` (Vite plugin) writes `dist/third-party-licenses.txt`: the licence of each npm package with code
   in the bundle, plus zxing-cpp's (`licenses/zxing-cpp.txt`); the service worker caches it on first open only.
