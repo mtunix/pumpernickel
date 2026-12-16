@@ -1,0 +1,82 @@
+import { act, renderHook } from '@testing-library/react'
+import { navigate, navigateUp, parseRoute, routeUrl, useRoute, type Route } from './router.ts'
+
+const parse = (url: string) => parseRoute(new URL(url, 'https://app.test'))
+
+test('every route has its own URL and comes back from it', () => {
+  const routes: [Route, string][] = [
+    [{ tab: 'today' }, '/'],
+    [{ tab: 'today', date: '2026-12-14' }, '/?date=2026-12-14'],
+    [{ tab: 'training' }, '/training'],
+    [{ tab: 'training', date: '2026-12-14' }, '/training?date=2026-12-14'],
+    [{ tab: 'history' }, '/history'],
+    [{ tab: 'more' }, '/more'],
+    [{ tab: 'more', page: 'profile' }, '/more/profile'],
+    [{ tab: 'more', page: 'foods' }, '/more/foods'],
+    [{ tab: 'more', page: 'foods', foodsTab: 'recipes' }, '/more/foods/recipes'],
+    [{ tab: 'more', page: 'foods', foodsTab: 'combos' }, '/more/foods/combos'],
+  ]
+  for (const [route, url] of routes) {
+    expect(routeUrl(route)).toBe(url)
+    expect(parse(url)).toEqual(route)
+  }
+})
+
+test('unknown or broken URLs fall back to the nearest page', () => {
+  expect(parse('/nothing/here')).toEqual({ tab: 'today' })
+  expect(parse('/index.html')).toEqual({ tab: 'today' })
+  expect(parse('/?date=yesterday')).toEqual({ tab: 'today' })
+  expect(parse('/history?date=2026-12-14')).toEqual({ tab: 'history' })
+  expect(parse('/more/nothing')).toEqual({ tab: 'more' })
+  expect(parse('/more/plan/extra')).toEqual({ tab: 'more', page: 'plan' })
+  expect(parse('/more/foods/foods')).toEqual({ tab: 'more', page: 'foods' })
+  expect(parse('/training/')).toEqual({ tab: 'training' })
+  // A date only belongs to Today and Training.
+  expect(routeUrl({ tab: 'history', date: '2026-12-14' })).toBe('/history')
+})
+
+test('navigate adds a history entry or replaces it; the hook follows, back and forward too', async () => {
+  const { result } = renderHook(() => useRoute())
+  expect(result.current).toEqual({ tab: 'today' })
+  const length = window.history.length
+
+  act(() => navigate({ tab: 'more', page: 'plan' }))
+  expect(result.current).toEqual({ tab: 'more', page: 'plan' })
+  expect(window.location.pathname).toBe('/more/plan')
+  expect(window.history.length).toBe(length + 1)
+
+  act(() => navigate({ tab: 'more', page: 'plan' })) // the same page again: nothing
+  expect(window.history.length).toBe(length + 1)
+
+  act(() => navigate({ tab: 'training', date: '2026-12-14' }, { replace: true }))
+  expect(window.location.pathname + window.location.search).toBe('/training?date=2026-12-14')
+  expect(window.history.length).toBe(length + 1)
+
+  await act(async () => {
+    const popped = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    window.history.back()
+    await popped
+  })
+  expect(result.current).toEqual({ tab: 'today' })
+})
+
+test('navigateUp steps back when the page was opened from there, else replaces the entry', async () => {
+  const { result } = renderHook(() => useRoute())
+  act(() => navigate({ tab: 'more' }))
+  act(() => navigate({ tab: 'more', page: 'data' }))
+  await act(async () => {
+    const popped = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }))
+    navigateUp({ tab: 'more' })
+    await popped
+  })
+  expect(result.current).toEqual({ tab: 'more' })
+  expect(window.location.pathname).toBe('/more')
+
+  // Opened straight from Today (or by a reload): Up goes to More without going back to Today.
+  act(() => navigate({ tab: 'today' }))
+  act(() => navigate({ tab: 'more', page: 'profile' }))
+  const before = window.history.length
+  act(() => navigateUp({ tab: 'more' }))
+  expect(result.current).toEqual({ tab: 'more' })
+  expect(window.history.length).toBe(before)
+})

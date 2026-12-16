@@ -1,8 +1,9 @@
 import { Apple, CalendarDays, ChevronRight, HardDriveDownload, ListChecks, Pill, UserRound } from 'lucide-react'
 import { Card } from '@/components/ui/card'
+import type { MorePageName } from './router.ts'
 
 // The pages behind "More".
-export const morePageTitles = {
+export const morePageTitles: Record<MorePageName, string> = {
   plan: 'Plan',
   exercises: 'Exercises',
   foods: 'Foods',
@@ -10,8 +11,6 @@ export const morePageTitles = {
   supplements: 'Supplements',
   data: 'Data',
 }
-
-export type MorePageName = keyof typeof morePageTitles
 
 const entries: { page: MorePageName; icon: typeof ListChecks; description: string }[] = [
   { page: 'plan', icon: CalendarDays, description: 'The weekly training plan' },

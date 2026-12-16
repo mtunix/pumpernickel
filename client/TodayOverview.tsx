@@ -19,9 +19,21 @@ import { WeightCard } from './WeightCard.tsx'
 
 export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-GB')
 
-/** The Today screen: kcal left with macros and week, supplements, weight, meals, activities and a link to the training. */
-export function TodayOverview(props: { today: string; onOpenProfile: () => void; onOpenSupplements?: () => void; onOpenTraining: () => void }) {
-  const [date, setDate] = useState(props.today)
+/**
+ * The Today screen: kcal left with macros and week, supplements, weight, meals, activities and a link to the training.
+ * The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at today.
+ */
+export function TodayOverview(props: {
+  today: string
+  date?: string
+  onDateChange?: (date: string) => void
+  onOpenProfile: () => void
+  onOpenSupplements?: () => void
+  onOpenTraining: () => void
+}) {
+  const [ownDate, setOwnDate] = useState(props.today)
+  const date = props.date ?? ownDate
+  const setDate = props.onDateChange ?? setOwnDate
   // save: a refused change says why at the top; after any change the numbers load again.
   const { data: shown, failed, error, save, reload } = useDayData<Energy>(`/api/energy/${date}`)
   // The waist of the shown date, as the waist entry loaded it: the weight card folds once weighed in and measured lately.

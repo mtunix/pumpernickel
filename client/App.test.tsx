@@ -61,3 +61,50 @@ test('the profile prompt on Today opens the profile, and the training link the T
   await userEvent.click(screen.getByRole('button', { name: "Today's training" }))
   expect(nav().getByRole('button', { name: 'Training' })).toHaveAttribute('aria-current', 'page')
 })
+
+test('the open page is in the URL: a reload opens it again, and the back button goes back', async () => {
+  startTestApi()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 4, 12, 0))
+  const first = render(<App />)
+
+  await userEvent.click(nav().getByRole('button', { name: 'More' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Profile/ }))
+  expect(window.location.pathname).toBe('/more/profile')
+  first.unmount()
+
+  render(<App />) // a reload
+  expect(screen.getByRole('heading', { level: 1, name: 'Profile & targets' })).toBeInTheDocument()
+  expect(nav().getByRole('button', { name: 'More' })).toHaveAttribute('aria-current', 'page')
+
+  // Back in the header goes back to More, the way it came (the phone's back button would not return to the profile).
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(await screen.findByRole('button', { name: /^Plan/ })).toBeInTheDocument()
+  expect(window.location.pathname).toBe('/more')
+
+  await userEvent.click(nav().getByRole('button', { name: 'Training' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  expect(screen.getByRole('heading', { name: 'Tue 3 Nov' })).toBeInTheDocument()
+  expect(window.location.pathname + window.location.search).toBe('/training?date=2026-11-03')
+})
+
+test('a URL opens its page: the day on Today and Training, the tab of Foods', async () => {
+  startTestApi()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 4, 12, 0))
+
+  window.history.replaceState(null, '', '/?date=2026-11-02')
+  const today = render(<App />)
+  expect(screen.getByRole('heading', { name: 'Monday 2 November' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+  expect(window.location.search).toBe('?date=2026-11-03')
+  await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Today' }))
+  expect(window.location.pathname + window.location.search).toBe('/')
+  today.unmount()
+
+  window.history.replaceState(null, '', '/more/foods/combos')
+  render(<App />)
+  expect(screen.getByRole('tab', { name: 'Combos' })).toHaveAttribute('aria-selected', 'true')
+  await userEvent.click(screen.getByRole('tab', { name: 'Recipes' }))
+  expect(window.location.pathname).toBe('/more/foods/recipes')
+})

@@ -1,0 +1,97 @@
+// The open page lives in the URL, so a reload (or a link, or the phone's back button) shows the same page.
+//   /                     Today            ?date=2026-12-14 for another day than today
+//   /training             Training         ?date= as above
+//   /history              History
+//   /more                 More
+//   /more/<page>          a page behind More (plan, exercises, foods, profile, supplements, data)
+//   /more/foods/<tab>     Foods on its Recipes or Combos tab
+// Opening a page adds a history entry; another day or another Foods tab replaces it (back leaves the page, not the day).
+// The server and the service worker answer every such path with index.html (server/client.ts, client/sw.js).
+import { useSyncExternalStore } from 'react'
+
+export const tabNames = ['today', 'training', 'history', 'more'] as const
+export type Tab = (typeof tabNames)[number]
+
+export const morePageNames = ['plan', 'exercises', 'foods', 'profile', 'supplements', 'data'] as const
+export type MorePageName = (typeof morePageNames)[number]
+
+export const foodsTabNames = ['foods', 'recipes', 'combos'] as const
+export type FoodsTab = (typeof foodsTabNames)[number]
+
+export type Route = {
+  tab: Tab
+  /** The day shown on Today or Training; none: today. */
+  date?: string
+  /** The page behind More. */
+  page?: MorePageName
+  /** The tab of More → Foods; none: its first. */
+  foodsTab?: FoodsTab
+}
+
+const isDate = (value: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value)
+const oneOf = <T extends string>(names: readonly T[], value: string | undefined) => names.find((name) => name === value)
+
+/** The route of a URL; an unknown path is Today. */
+export function parseRoute(url: { pathname: string; search: string }): Route {
+  const [first, second, third] = url.pathname.split('/').filter(Boolean)
+  const date = new URLSearchParams(url.search).get('date')
+  if (!first || first === 'today' || first === 'index.html') return isDate(date) ? { tab: 'today', date } : { tab: 'today' }
+  if (first === 'training') return isDate(date) ? { tab: 'training', date } : { tab: 'training' }
+  if (first === 'history') return { tab: 'history' }
+  if (first !== 'more') return { tab: 'today' }
+  const page = oneOf(morePageNames, second)
+  if (!page) return { tab: 'more' }
+  const foodsTab = page === 'foods' ? oneOf(foodsTabNames, third) : undefined
+  return foodsTab && foodsTab !== 'foods' ? { tab: 'more', page, foodsTab } : { tab: 'more', page }
+}
+
+/** The URL of a route (path and query): the inverse of parseRoute. */
+export function routeUrl(route: Route): string {
+  const query = route.date && (route.tab === 'today' || route.tab === 'training') ? `?date=${route.date}` : ''
+  if (route.tab === 'today') return `/${query}`
+  if (route.tab !== 'more') return `/${route.tab}${query}`
+  if (!route.page) return '/more'
+  if (route.page === 'foods' && route.foodsTab && route.foodsTab !== 'foods') return `/more/foods/${route.foodsTab}`
+  return `/more/${route.page}`
+}
+
+const changed = 'routechange'
+
+function subscribe(onChange: () => void) {
+  window.addEventListener('popstate', onChange)
+  window.addEventListener(changed, onChange)
+  return () => {
+    window.removeEventListener('popstate', onChange)
+    window.removeEventListener(changed, onChange)
+  }
+}
+
+const currentUrl = () => window.location.pathname + window.location.search
+
+/** History entries made by navigate remember the URL before them, so "Back" in the header can step back to it. */
+type EntryState = { previous?: string } | null
+
+/** Opens a route: a new history entry, or with replace the current one changed. The same URL again does nothing. */
+export function navigate(route: Route, options: { replace?: boolean } = {}) {
+  const url = routeUrl(route)
+  const from = currentUrl()
+  if (url === from) return
+  if (options.replace) window.history.replaceState(window.history.state, '', url)
+  else window.history.pushState({ previous: from } satisfies EntryState, '', url)
+  window.dispatchEvent(new Event(changed))
+}
+
+/**
+ * Goes up to a route, e.g. from a page behind More to More: back in the history when that is where the user came
+ * from (so the phone's back button does not return to the page), else in place of the current entry.
+ */
+export function navigateUp(route: Route) {
+  if ((window.history.state as EntryState)?.previous === routeUrl(route)) window.history.back()
+  else navigate(route, { replace: true })
+}
+
+/** The route of the current URL; the component renders again when it changes. */
+export function useRoute(): Route {
+  const url = useSyncExternalStore(subscribe, currentUrl)
+  return parseRoute(new URL(url, window.location.origin))
+}

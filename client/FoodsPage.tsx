@@ -13,15 +13,24 @@ import type { FoodInput, YourFood } from './diary-types.ts'
 import { FoodForm } from './FoodForm.tsx'
 import { useDebounced } from './FoodSearch.tsx'
 import { RecipesPanel } from './RecipesPanel.tsx'
+import { foodsTabNames, type FoodsTab } from './router.ts'
 
 const kindLabels = { own: 'Own', copy: 'Copy', recipe: 'Recipe' }
 
-/** More → Foods: tabs for your foods, recipes and combos. */
-export function FoodsPage() {
-  const [tab, setTab] = useState('foods')
+/** More → Foods: tabs for your foods, recipes and combos. The tab is `tab` with `onTabChange` (the app keeps it in the URL), else its own. */
+export function FoodsPage(props: { tab?: FoodsTab; onTabChange?: (tab: FoodsTab) => void }) {
+  const [ownTab, setOwnTab] = useState<FoodsTab>('foods')
+  const tab = props.tab ?? ownTab
+  const setTab = props.onTabChange ?? setOwnTab
   const [recipeId, setRecipeId] = useState<number>()
   return (
-    <Tabs value={tab} onValueChange={(value) => (setTab(value), setRecipeId(undefined))}>
+    <Tabs
+      value={tab}
+      onValueChange={(value) => {
+        const next = foodsTabNames.find((name) => name === value)
+        if (next) (setTab(next), setRecipeId(undefined))
+      }}
+    >
       <TabsList className="w-full">
         <TabsTrigger value="foods">Foods</TabsTrigger>
         <TabsTrigger value="recipes">Recipes</TabsTrigger>

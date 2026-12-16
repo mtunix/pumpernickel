@@ -15,3 +15,6 @@ globalThis.ResizeObserver ??= class {
 
 // Answers still on their way when a test ends must not reach a page after the test file's DOM is gone.
 afterEach(settleRequests)
+
+// The app keeps the open page in the URL (router.ts): each test starts on Today.
+afterEach(() => window.history.replaceState(null, '', '/'))

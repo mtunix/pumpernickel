@@ -101,6 +101,8 @@ test('install caches the app shell; the page is served from it, offline too', as
   const shell = [...caches.stores.keys()].find((name) => name.startsWith('shell-'))!
   expect([...caches.stores.get(shell)!.keys()]).toEqual([`${origin}/assets/index-abc.js`, `${origin}/icons/icon.svg`, `${origin}/index.html`])
   expect(await (await worker.request('/', { mode: 'navigate' }))!.text()).toBe('cached /index.html')
+  for (const page of ['/training?date=2026-12-14', '/more/profile', '/more/foods/recipes'])
+    expect(await (await worker.request(page, { mode: 'navigate' }))!.text(), page).toBe('cached /index.html')
   expect(await (await worker.request('/assets/index-abc.js'))!.text()).toBe('cached /assets/index-abc.js')
 })
 

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { ChartLine, ChevronLeft, Dumbbell, Ellipsis, House } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -8,11 +7,12 @@ import { FoodsPage } from './FoodsPage.tsx'
 import { localToday } from './dates.ts'
 import { HistoryPage } from './HistoryPage.tsx'
 import { MealNamesCard } from './MealNamesCard.tsx'
-import { MorePage, type MorePageName, morePageTitles } from './MorePage.tsx'
+import { MorePage, morePageTitles } from './MorePage.tsx'
 import { PlanPage } from './PlanPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
 import { SupplementsPage } from './SupplementsPage.tsx'
 import { RemindersCard } from './RemindersCard.tsx'
+import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute } from './router.ts'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
 import { TodayPage } from './TodayPage.tsx'
@@ -24,18 +24,21 @@ const tabs = [
   { name: 'more', label: 'More', icon: Ellipsis },
 ] as const
 
-type Tab = (typeof tabs)[number]['name']
-
 export function App() {
-  const [tab, setTab] = useState<Tab>('today')
-  const [morePage, setMorePage] = useState<MorePageName>()
+  // The open page is in the URL (router.ts), so a reload shows it again.
+  const route = useRoute()
+  const { tab, page: morePage } = route
   const title = tab === 'more' && morePage ? morePageTitles[morePage] : tabs.find((t) => t.name === tab)!.label
+  const today = localToday()
 
   function open(next: Tab, page?: MorePageName) {
-    setTab(next)
-    setMorePage(page)
+    navigate({ tab: next, page })
     window.scrollTo?.({ top: 0 })
   }
+
+  /** The same page with something else shown (another day, another tab): no new history entry. */
+  const change = (next: Partial<Route>) => navigate({ ...route, ...next }, { replace: true })
+  const changeDate = (date: string) => change({ date: date === today ? undefined : date })
 
   // Only the open page is mounted, so each page loads fresh when opened.
   return (
@@ -43,7 +46,7 @@ export function App() {
       <header className="sticky top-0 z-10 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-3">
           {tab === 'more' && morePage ? (
-            <Button variant="ghost" size="icon" className="-ml-2" aria-label="Back" onClick={() => setMorePage(undefined)}>
+            <Button variant="ghost" size="icon" className="-ml-2" aria-label="Back" onClick={() => navigateUp({ tab: 'more' })}>
               <ChevronLeft />
             </Button>
           ) : (
@@ -58,21 +61,23 @@ export function App() {
       <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
         {tab === 'today' && (
           <TodayOverview
-            today={localToday()}
+            today={today}
+            date={route.date ?? today}
+            onDateChange={changeDate}
             onOpenProfile={() => open('more', 'profile')}
             onOpenSupplements={() => open('more', 'supplements')}
             onOpenTraining={() => open('training')}
           />
         )}
-        {tab === 'training' && <TodayPage today={localToday()} />}
-        {tab === 'history' && <HistoryPage today={localToday()} />}
+        {tab === 'training' && <TodayPage today={today} date={route.date ?? today} onDateChange={changeDate} />}
+        {tab === 'history' && <HistoryPage today={today} />}
         {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
         {tab === 'more' && morePage === 'plan' && <PlanPage />}
         {tab === 'more' && morePage === 'exercises' && <ExercisesPage />}
-        {tab === 'more' && morePage === 'foods' && <FoodsPage />}
+        {tab === 'more' && morePage === 'foods' && <FoodsPage tab={route.foodsTab ?? 'foods'} onTabChange={(foodsTab) => change({ foodsTab })} />}
         {tab === 'more' && morePage === 'profile' && (
           <div className="flex flex-col gap-4">
-            <ProfilePage today={localToday()} />
+            <ProfilePage today={today} />
             <MealNamesCard />
             <RemindersCard />
           </div>

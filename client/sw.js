@@ -1,6 +1,7 @@
 // Service worker (plain JS, not bundled): the app works offline with the data last seen.
 // sw-plugin.ts fills in the version and the file lists at build time and writes it to dist/sw.js.
 // - The app shell (HTML, JS, CSS, fonts, icons, manifest) is cached on install, one cache per version.
+//   Opening any page's address (client/router.ts) gets index.html from it.
 // - The barcode reader's chunk and wasm (~1 MB) are cached the first time they are used and kept while still current.
 // - GET /api/* goes to the network first; without one, the last answer is served, marked X-Served-From: cache.
 //   Writes are never touched here: the page queues them (client/offline/queue.ts).
@@ -49,7 +50,8 @@ self.addEventListener('fetch', (event) => {
     if (savable(url)) event.respondWith(networkFirst(request))
     return
   }
-  if (request.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')) event.respondWith(fromShell('/index.html', request))
+  // Every page's address (/, /training, /more/profile, see router.ts) is the app: index.html, offline too.
+  if (request.mode === 'navigate' && !PRECACHE.includes(url.pathname) && !LAZY.includes(url.pathname)) event.respondWith(fromShell('/index.html', request))
   else if (PRECACHE.includes(url.pathname)) event.respondWith(fromShell(url.pathname, request))
   else if (LAZY.includes(url.pathname)) event.respondWith(cacheFirst(request))
 })

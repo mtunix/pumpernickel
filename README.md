@@ -125,6 +125,13 @@ meals, activities, link to the training; on Mondays the weekly check-in), **Trai
 Profile & targets with the meal names and reminders, Supplements, Data). The app is installable (PWA, see Code) and works offline
 (see Offline).
 
+The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
+`/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data>`,
+`/more/foods/<recipes|combos>`; another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
+new history entry; another day or Foods tab replaces it (back leaves the page instead of stepping through days). "Back"
+in the header steps back to More when you came from there. The server (`server/client.ts`) and the service worker answer
+every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.
+
 ## Body & energy
 
 - **Profile & targets** (More): sex, birth date, height, PAL, goal, macros, nutrient targets, daily base. Saving stores a
@@ -592,7 +599,7 @@ to the topic (default `training`) in the ntfy app.
     `csv.ts`: CSV quoting for both exports.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `progression.ts` (next-step hint, % of body weight),
   `timer.ts` + `HangTimer.tsx` (hang timer), `plan-volume.ts` (Plan's weekly volume); `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
-  `ActivitiesCard`), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
+  `ActivitiesCard`), `router.ts` (the open page in the URL, see Screens), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
   Training screen (Up next card, Later today and Done lines, finish the day, week totals),
   `PlanPage`, `ExercisesPage` (exercises, muscle groups and which belongs to which), `HistoryPage` (+ `LineChart`).
   `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet; its `toolbar` holds

@@ -1,0 +1,35 @@
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import express from 'express'
+import request from 'supertest'
+import { serveClient } from './client.ts'
+
+function appWithClient() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'client-'))
+  writeFileSync(path.join(dir, 'index.html'), '<html>app</html>')
+  mkdirSync(path.join(dir, 'assets'))
+  writeFileSync(path.join(dir, 'assets', 'index-abc.js'), 'code')
+  const app = express()
+  app.get('/api/health', (_req, res) => res.json({ ok: true }))
+  serveClient(app, dir)
+  return app
+}
+
+test("a page's own address gets the app, so a reload shows that page", async () => {
+  const app = appWithClient()
+  for (const url of ['/', '/training?date=2026-12-14', '/history', '/more', '/more/profile', '/more/foods/recipes']) {
+    const response = await request(app).get(url)
+    expect(response.status, url).toBe(200)
+    expect(response.text, url).toBe('<html>app</html>')
+  }
+  expect((await request(app).get('/assets/index-abc.js')).text).toBe('code')
+  expect((await request(app).get('/api/health')).body).toEqual({ ok: true })
+})
+
+test('missing files and unknown API paths stay 404', async () => {
+  const app = appWithClient()
+  expect((await request(app).get('/assets/index-old.js')).status).toBe(404)
+  expect((await request(app).get('/api/nothing')).status).toBe(404)
+  expect((await request(app).post('/more/profile')).status).toBe(404)
+})
