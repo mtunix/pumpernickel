@@ -238,8 +238,8 @@ test('the real child builds foods.db from the fixtures in its own process', asyn
 describe('GET/POST /api/foods/import', () => {
   async function appWith(options: Partial<RunnerOptions> = {}) {
     const imports = setup(options)
-    const { app, db } = await testApp({ dbPath: imports.out, importRunner: imports.runner, fetch: async () => Response.error() })
-    return { ...imports, db, app }
+    const { app, db, orm } = await testApp({ dbPath: imports.out, importRunner: imports.runner, fetch: async () => Response.error() })
+    return { ...imports, db, orm, app }
   }
 
   test('starts one (202), 409 while it runs; the state as it goes', async () => {
@@ -257,8 +257,8 @@ describe('GET/POST /api/foods/import', () => {
   })
 
   test('after a country change: the stored food country, trigger country', async () => {
-    const { app, db, fake } = await appWith()
-    setSetting(db, 'food_country', 'FR')
+    const { app, orm, fake } = await appWith()
+    await setSetting(orm.em.fork(), 'food_country', 'FR')
     await request(app).post('/api/foods/import').send({ trigger: 'country' }).expect(202)
     expect(fake.last().job.country).toBe('FR')
     expect((await request(app).get('/api/foods/import')).body).toMatchObject({ trigger: 'country', country: { code: 'FR', name: 'France' } })

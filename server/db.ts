@@ -2,7 +2,7 @@
 // what every start checks. node:sqlite and the ORM share this one connection until all modules have moved to the ORM.
 import { DatabaseSync } from 'node:sqlite'
 import { migrate, ormOn } from './orm.ts'
-import { getSetting, setSetting } from './settings.ts'
+import { getSettingSync as getSetting, setSettingSync as setSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { inTransaction } from './transaction.ts'
 import { ensurePlan } from './training/plan.ts'

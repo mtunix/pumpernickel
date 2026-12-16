@@ -6,7 +6,7 @@ import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { localDate } from './dates.ts'
 import { t } from './i18n/index.ts'
-import { storedLocale, withLocale } from './request-locale.ts'
+import { storedLocaleSync, withLocale } from './request-locale.ts'
 import { dueSupplementReminders, markSupplementRemindersSent, type DueSupplement } from './supplements.ts'
 import { formatNumber } from './units.ts'
 import { defineEntity, p } from '@mikro-orm/core'
@@ -142,7 +142,7 @@ export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {})
     busy = true
     try {
       // The messages in the stored language; the locale follows the awaits in send().
-      await withLocale(storedLocale(db), () => send(now))
+      await withLocale(storedLocaleSync(db), () => send(now))
     } catch (error) {
       log(`reminders: check failed: ${(error as Error).message}`)
     } finally {
@@ -242,7 +242,7 @@ export function registerReminderRoutes(app: Express, db: DatabaseSync, options: 
     if (!url) return res.status(400).json({ error: t().reminders.serverFirst })
     try {
       // in the language the reminders will come in (the stored one), not the request's
-      const text = withLocale(storedLocale(db), () => t().reminders.test)
+      const text = withLocale(storedLocaleSync(db), () => t().reminders.test)
       await sendNtfy(options.fetch ?? fetch, env(), url, settings.topic, { title: 'Pumpernickel', text, tags: 'white_check_mark' })
       res.json({ ok: true })
     } catch (error) {

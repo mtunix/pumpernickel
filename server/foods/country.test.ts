@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
+import { ormOn } from '../orm.ts'
 import { setSetting } from '../settings.ts'
 import { foodCountries, foodCountry } from './countries.ts'
 import { importFoodCountry } from './country-setting.ts'
@@ -208,7 +209,7 @@ describe('food country setting', () => {
     expect(importFoodCountry({ trainingDbPath, env: 'at' })).toMatchObject({ country: { code: 'AT' }, from: 'env' })
     const db = await openDatabase(trainingDbPath)
     expect(importFoodCountry({ trainingDbPath, env: 'AT' })).toMatchObject({ from: 'env' }) // no setting yet
-    setSetting(db, 'food_country', 'NL')
+    await setSetting(ormOn(db).em.fork(), 'food_country', 'NL')
     db.close()
     expect(importFoodCountry({ trainingDbPath, env: 'AT' })).toMatchObject({ country: { code: 'NL' }, from: 'stored' })
     expect(importFoodCountry({ flag: 'be', trainingDbPath, env: 'AT' })).toMatchObject({ country: { code: 'BE' }, from: 'flag' })

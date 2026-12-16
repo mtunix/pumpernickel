@@ -5,6 +5,7 @@
 import type { Express, Response } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
+import { requestEm } from '../request-em.ts'
 import { unitsOf } from '../settings.ts'
 import { weightUnit, type UnitSystem } from '../units.ts'
 import { weightLog } from '../weight.ts'
@@ -98,8 +99,8 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
   const exerciseExists = db.prepare('SELECT 1 FROM exercises WHERE id = ?')
 
   /** Sends 400 for a body that is no milestone; else the milestone to store. */
-  function parse(body: Record<string, unknown> | undefined, res: Response) {
-    const { milestone, error } = milestoneFrom(body, unitsOf(db))
+  async function parse(body: Record<string, unknown> | undefined, res: Response) {
+    const { milestone, error } = milestoneFrom(body, await unitsOf(requestEm()))
     if (milestone && milestone.exerciseId !== null && !exerciseExists.get(milestone.exerciseId)) {
       res.status(400).json({ error: t().training.noSuchExercise })
       return null
@@ -113,8 +114,8 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
     res.json(db.prepare(`SELECT ${milestoneColumns} FROM milestones ORDER BY date DESC, id DESC`).all())
   })
 
-  app.post('/api/milestones', (req, res) => {
-    const m = parse(req.body, res)
+  app.post('/api/milestones', async (req, res) => {
+    const m = await parse(req.body, res)
     if (!m) return
     const row = db
       .prepare(`INSERT INTO milestones (date, exercise_id, reps, weight_kg, note) VALUES (?, ?, ?, ?, ?) RETURNING ${milestoneColumns}`)
@@ -122,8 +123,8 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
     res.status(201).json(row)
   })
 
-  app.put('/api/milestones/:id', (req, res) => {
-    const m = parse(req.body, res)
+  app.put('/api/milestones/:id', async (req, res) => {
+    const m = await parse(req.body, res)
     if (!m) return
     const row = db
       .prepare(

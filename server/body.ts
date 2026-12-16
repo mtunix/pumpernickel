@@ -3,7 +3,7 @@
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { addDays, isDate } from './dates.ts'
-import { unitsOf } from './settings.ts'
+import { unitsOf, unitsOfSync } from './settings.ts'
 import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from './units.ts'
 import { requestEm } from './request-em.ts'
 import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'
@@ -161,7 +161,7 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
   if (!isDate(profile.validFrom) || !isDate(profile.birthDate))
     return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
   const outside = ranges.find(({ field, min, max }) => !((profile[field] as number) >= min && (profile[field] as number) <= max))
-  if (outside) return { error: outside.error(unitsOf(db)) }
+  if (outside) return { error: outside.error(unitsOfSync(db)) }
   if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01)
     return { error: t().body.macrosSum }
   if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
@@ -171,7 +171,7 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
     return { error: 'adaptiveActivityKcal must be a number of 0 or more, or null.' }
   const goalKg = profile.goalWeightKg
   if (goalKg !== null && (typeof goalKg !== 'number' || !(goalKg >= weightRange.min && goalKg <= weightRange.max)))
-    return { error: t().body.goalWeight(weightLimits(weightRange.min, weightRange.max, unitsOf(db))) }
+    return { error: t().body.goalWeight(weightLimits(weightRange.min, weightRange.max, unitsOfSync(db))) }
   db.prepare(
     `INSERT OR REPLACE INTO profile (${fields.map(snake).join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`,
   ).run(...fields.map((field) => profile[field] as SQLInputValue))
@@ -216,7 +216,7 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
     const { date } = req.params
     const { kg } = req.body
     if (!isDate(date) || typeof kg !== 'number' || !(kg >= weightRange.min && kg <= weightRange.max))
-      return res.status(400).json({ error: t().body.weight(weightLimits(weightRange.min, weightRange.max, unitsOf(db))) })
+      return res.status(400).json({ error: t().body.weight(weightLimits(weightRange.min, weightRange.max, await unitsOf(requestEm()))) })
     await putWeighIn(requestEm(), date, kg)
     res.json({ date, kg })
   })

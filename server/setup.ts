@@ -2,7 +2,7 @@
 // and adding starter content (starter/). GET/PUT /api/setup, POST /api/setup/starter.
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
-import { getSetting, setSetting } from './settings.ts'
+import { getSettingSync as getSetting, setSettingSync as setSetting } from './settings.ts'
 import { addStarter, isLibraryExercise, PlanNotEmpty, type StarterRequest } from './starter/starter.ts'
 import { isTemplateId } from './starter/templates.ts'
 import { t } from './i18n/index.ts'

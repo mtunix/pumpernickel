@@ -3,7 +3,7 @@
 import type { Express } from 'express'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { getSetting, setSetting } from '../settings.ts'
+import { getSettingSync as getSetting, setSettingSync as setSetting } from '../settings.ts'
 import { foodCountries, foodCountry, type FoodCountry } from './countries.ts'
 
 export const foodCountryKey = 'food_country'

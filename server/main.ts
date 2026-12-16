@@ -9,7 +9,7 @@ import { defaultFoodsDbPath } from './foods/store.ts'
 import { databaseConfig, openPostgres, ormOn, type Orm } from './orm.ts'
 import { rateLimitScale, trustProxySetting } from './rate-limit.ts'
 import { notify, startReminders } from './reminders.ts'
-import { storedLocale } from './request-locale.ts'
+import { storedLocaleSync } from './request-locale.ts'
 
 // FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference.md, "Food data").
 // RATE_LIMIT: off or a scale of the rate limits; TRUST_PROXY: the reverse proxy in front (docs/reference.md, "Rate limits").
@@ -56,7 +56,7 @@ const importRunner = createFoodImportRunner({
   out: foodsDbPath,
   mode: importMode,
   notify: (message) => notify(db, message),
-  locale: () => storedLocale(db), // the failure texts in the language set in the app
+  locale: () => storedLocaleSync(db), // the failure texts in the language set in the app
 })
 const app = createApp(
   db,

@@ -6,6 +6,7 @@
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
+import { requestEm } from '../request-em.ts'
 import { unitsOf } from '../settings.ts'
 import { weightUnit } from '../units.ts'
 import { addDays, isDate, weekdayOf, weekOf } from '../dates.ts'
@@ -336,10 +337,10 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
     res.status(204).end()
   })
 
-  app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', (req, res) => {
+  app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', async (req, res) => {
     const { date, exerciseId, setNumber } = req.params
     if (!noteSet(db, date, Number(exerciseId), Number(setNumber), req.body ?? {}))
-      return res.status(400).json({ error: t().training.reps(weightUnit(unitsOf(db))) })
+      return res.status(400).json({ error: t().training.reps(weightUnit(await unitsOf(requestEm()))) })
     res.status(204).end()
   })
 

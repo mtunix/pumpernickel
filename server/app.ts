@@ -44,12 +44,14 @@ export type AppOptions = {
 export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: AppOptions = {}) {
   const app = express()
   app.set('trust proxy', options.trustProxy ?? false)
+  const orm = options.orm ?? ormOn(db)
 
   // Rate limits first, before anything reads a body or the database (docs/reference.md, "Rate limits"). The general
   // one covers every request, also the built app that main.ts adds after the API (client.ts); the stricter ones
   // count only their routes, on top. A 429 is in the request's language like the other errors.
-  const limits = rateLimitOptions(options.rateLimit ?? {}, (req, minutes) =>
-    withLocale(localeOf(db, req), () => t().tooManyRequests(minutes)),
+  // (Before the request's own EntityManager exists, ormContext below: so the 429 reads the language on a fork of its own.)
+  const limits = rateLimitOptions(options.rateLimit ?? {}, async (req, minutes) =>
+    withLocale(await localeOf(orm.em.fork(), req), () => t().tooManyRequests(minutes)),
   )
   app.use(rateLimit(limits.general))
   app.post('/api/import/ont', rateLimit(limits.ontImport))
@@ -60,9 +62,10 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   app.post('/api/reminders/test', live)
 
   app.use(express.json())
-  app.use(localeMiddleware(db)) // the request's language & format for its messages (request-locale.ts)
+  // Each request its own EntityManager (request-em.ts); after express.json, whose callback would leave its context.
+  app.use(ormContext(orm))
+  app.use(localeMiddleware()) // the request's language & format for its messages (request-locale.ts)
   app.use(idempotency(db)) // replayed offline writes are answered from the table instead of run twice
-  app.use(ormContext(options.orm ?? ormOn(db))) // each request its own EntityManager (request-em.ts)
 
   // The Docker healthcheck asks only for a 200; More → About shows the version (server/version.ts).
   app.get('/api/health', (_req, res) => {
@@ -118,7 +121,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   registerSupplementRoutes(app, db)
   registerReminderRoutes(app, db, { fetch: foods.fetch })
   registerSetupRoutes(app, db, { foodsStatus })
-  registerAppSettingsRoutes(app, db)
+  registerAppSettingsRoutes(app)
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {

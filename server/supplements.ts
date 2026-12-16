@@ -7,7 +7,7 @@
 // dose, partial below it. A supplement can have a reminder time (sent by reminders.ts when the dose isn't complete).
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
-import { unitsOf } from './settings.ts'
+import { unitsOfSync } from './settings.ts'
 import { weightLimits, type UnitSystem } from './units.ts'
 import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from './dates.ts'
@@ -147,7 +147,7 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
 
   app.post('/api/supplements', (req, res) => {
     try {
-      const s = checkSupplement(req.body ?? {}, unitsOf(db))
+      const s = checkSupplement(req.body ?? {}, unitsOfSync(db))
       const position = Number(db.prepare('SELECT coalesce(max(position), 0) + 1 AS next FROM supplements').get()!.next)
       const { lastInsertRowid } = db
         .prepare('INSERT INTO supplements (name, dose, unit, water_kg, step, remind_at, archived, position) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -163,7 +163,7 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
     const old = byId(req.params.id)
     if (!old) return res.status(404).json({ error: t().supplements.notFound })
     try {
-      const s = checkSupplement(req.body ?? {}, unitsOf(db), old)
+      const s = checkSupplement(req.body ?? {}, unitsOfSync(db), old)
       db.prepare('UPDATE supplements SET name = ?, dose = ?, unit = ?, water_kg = ?, step = ?, remind_at = ?, archived = ? WHERE id = ?').run(
         s.name,
         s.dose,

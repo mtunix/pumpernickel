@@ -1,6 +1,6 @@
 // Waist and neck measurements (optional, about weekly): GET /api/waist, GET/PUT/DELETE /api/waist/:date.
 // With both and the profile's height, the US Navy method estimates body fat (men only: for women it needs the hip too).
-// The table is the ORM's (orm.ts); the profile and the units it needs are still node:sqlite's (db).
+// The table is the ORM's (orm.ts), as are the units; the profile it needs is still node:sqlite's (db).
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
@@ -97,7 +97,7 @@ export function registerWaistRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/waist/:date', async (req, res) => {
     const { date } = req.params
     const { cm, neckCm = null } = req.body ?? {}
-    const units = unitsOf(db)
+    const units = await unitsOf(requestEm())
     const unit = units === 'imperial' ? t().waist.inches : lengthUnit(units) // "in in" would read oddly
     if (!isDate(date) || typeof cm !== 'number' || !(cm >= 30 && cm <= 250))
       return res.status(400).json({ error: t().waist.waist(unit, lengthLimits(30, 250, units)) })
