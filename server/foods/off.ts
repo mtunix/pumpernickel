@@ -1,5 +1,6 @@
 import type { Readable } from 'node:stream'
 import { createGunzip } from 'node:zlib'
+import type { FoodCountry } from './countries.ts'
 import { round, type RefFood, type Unit } from './item.ts'
 
 /** The full Open Food Facts export (ODbL), tab-separated and gzipped, rebuilt daily. */
@@ -43,13 +44,23 @@ export function countryName(tag: string) {
     .join(' ')
 }
 
+/** The first of these fields that has text. */
+function firstText(product: Record<string, unknown>, fields: string[]) {
+  for (const field of fields) {
+    const value = text(product[field])
+    if (value) return value
+  }
+  return null
+}
+
 /**
  * An Open Food Facts product (a CSV row or an API product, same field names) as a reference food.
- * The name prefers the German name the API offers (product_name_de); the CSV only has product_name, the name
- * in the product's main language, which for products sold in Germany is mostly German.
+ * The name prefers the food country's languages (product_name_fr, … as the API offers them, in the order of
+ * `languages`); the CSV only has product_name, the name in the product's main language, which for products sold
+ * in a country is mostly its language.
  * Returns null without a usable barcode; kcal is null when the product has no energy value.
  */
-export function offToRef(product: Record<string, unknown>, countries: string[]): RefFood | null {
+export function offToRef(product: Record<string, unknown>, countries: string[], languages: string[] = []): RefFood | null {
   const code = String(product.code ?? '').trim()
   if (!/^\d{4,14}$/.test(code)) return null
   const kj = number(product['energy-kj_100g']) ?? number(product['energy_100g'])
@@ -65,11 +76,13 @@ export function offToRef(product: Record<string, unknown>, countries: string[]):
     source: 'off',
     refId: code,
     name:
-      text(product.product_name_de) ??
-      text(product.product_name) ??
-      text(product.generic_name_de) ??
-      text(product.generic_name) ??
-      text(product.abbreviated_product_name) ??
+      firstText(product, [
+        ...languages.map((lang) => `product_name_${lang}`),
+        'product_name',
+        ...languages.map((lang) => `generic_name_${lang}`),
+        'generic_name',
+        'abbreviated_product_name',
+      ]) ??
       brand ??
       code,
     brand,
@@ -123,16 +136,20 @@ const csvColumns = [
   'alcohol_100g',
 ]
 
-export type OffStats = { bytes: number; lines: number; germany: number; kept: number; malformed: number; truncated: boolean }
+// inCountry: products sold in the food country (with or without kcal)
+export type OffStats = { bytes: number; lines: number; inCountry: number; kept: number; malformed: number; truncated: boolean }
+
+export const emptyOffStats = (): OffStats => ({ bytes: 0, lines: 0, inCountry: 0, kept: 0, malformed: 0, truncated: false })
 
 /**
- * Streams the gzipped OFF export and yields the products sold in Germany that have an energy value.
+ * Streams the gzipped OFF export and yields the products sold in the country that have an energy value.
  * Never holds more than a chunk in memory. allowTruncated (development only) accepts a file that was cut off,
  * e.g. the first few hundred MB of the export, and drops its incomplete last line.
  */
 export async function* readOffCsv(
   input: Readable,
-  stats: OffStats = { bytes: 0, lines: 0, germany: 0, kept: 0, malformed: 0, truncated: false },
+  country: FoodCountry,
+  stats: OffStats = emptyOffStats(),
   allowTruncated = false,
 ): AsyncGenerator<RefFood> {
   const gunzip = createGunzip()
@@ -153,16 +170,16 @@ export async function* readOffCsv(
       return null
     }
     stats.lines++
-    if (!line.includes('en:germany')) return null // cheap test before splitting the 200 columns
+    if (!line.includes(country.tag)) return null // cheap test before splitting the 200 columns
     const fields = line.split('\t')
     if (fields.length !== columnCount) {
       stats.malformed++
       return null
     }
-    if (!fields[index.countries_tags].split(',').includes('en:germany')) return null
-    stats.germany++
+    if (!fields[index.countries_tags].split(',').includes(country.tag)) return null // the tag itself, not one containing it
+    stats.inCountry++
     const product = Object.fromEntries(csvColumns.map((column) => [column, fields[index![column]]]))
-    const food = offToRef(product, product.countries_en.split(',').filter(Boolean))
+    const food = offToRef(product, product.countries_en.split(',').filter(Boolean), country.languages)
     if (!food || food.nutrients.kcal === null) return null
     stats.kept++
     return food

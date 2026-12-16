@@ -165,7 +165,7 @@ describe('diary entries', () => {
 
     const search = (await request(app).get('/api/foods/search?q=kernige').expect(200)).body
     expect(search.yours.map((food: { id: string }) => food.id)).toEqual(['food:1'])
-    expect(search.germany).toEqual([])
+    expect(search.products).toEqual([])
   })
 
   test('correcting a food changes later logs, never logged ones', async () => {

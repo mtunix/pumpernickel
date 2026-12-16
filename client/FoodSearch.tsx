@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { amountText, formatNumber } from './AmountStep.tsx'
 import type { Combo, FoodItem, FoodSearch as SearchResult, MealKey, OtherSearch, SuggestedFood, Suggestions, UsualFood } from './diary-types.ts'
+import { mismatchText } from './FoodDatabaseCard.tsx'
 import { UsualCard } from './UsualCard.tsx'
 
 /** Waits until typing pauses before searching. */
@@ -27,7 +28,8 @@ const liveErrors = {
 }
 
 /**
- * The food search of the add sheet: groups Yours, Generic (BLS) and Products in Germany, a collapsed
+ * The food search of the add sheet: groups Yours, Generic (BLS, only for Germany) and Products in <the food
+ * country> (e.g. "Products in Germany"; just "Products" for an answer without the country, e.g. offline), a collapsed
  * "Other countries" list (live, only asked when opened) and, before anything is typed, the suggestions.
  * With onPickCombo, matching combos come right after Yours (and comboSuggestions before typing).
  * `toolbar` sits next to the search field (for a scan button). With forMeal (the add sheet), your foods are ranked
@@ -61,7 +63,8 @@ export function FoodSearch(props: {
     let current = true // an older, slower answer must not replace a newer one
     api
       .get<SearchResult>(`/api/foods/search?q=${encodeURIComponent(query)}${mealParams}`)
-      .then((found) => current && (setResult({ ...found, query }), setFailed(false)))
+      // products ?? []: an answer from before the group was renamed (it was "germany")
+      .then((found) => current && (setResult({ ...found, products: found.products ?? [], query }), setFailed(false)))
       .catch(() => current && setFailed(true))
     return () => {
       current = false
@@ -94,7 +97,9 @@ export function FoodSearch(props: {
 
   const shown = searchable(props.query) && result ? result : undefined
   const shownCombos = shown && combos?.query === shown.query ? combos.items : []
-  const empty = shown && !shown.yours.length && !shownCombos.length && !shown.generic.length && !shown.germany.length
+  const empty = shown && !shown.yours.length && !shownCombos.length && !shown.generic.length && !shown.products.length
+  const countryName = shown?.country?.name
+  const mismatch = shown && mismatchText(shown.country, shown.databaseCountry)
 
   return (
     <div className="flex flex-col gap-4">
@@ -129,14 +134,19 @@ export function FoodSearch(props: {
 
       {failed && searchable(props.query) && <Hint>The search didn't answer. Check the connection and try again.</Hint>}
       {shown?.databaseMissing && <Hint>The food database isn't there yet, so only your own foods are searched.</Hint>}
+      {mismatch && <Hint>Only your own foods are searched. {mismatch}</Hint>}
       {shown?.offline && <Hint>Offline: only your foods are searched. Generic foods and products: search needs a connection.</Hint>}
       {shown && (
         <>
           <Group title="Yours" foods={shown.yours} onPick={props.onPick} />
           {props.onPickCombo && <ComboGroup combos={shownCombos} onPick={props.onPickCombo} />}
           <Group title="Generic (BLS)" foods={shown.generic} onPick={props.onPick} />
-          <Group title="Products in Germany" foods={shown.germany} onPick={props.onPick} />
-          {empty && !shown.offline && <p className="text-sm text-muted-foreground">Nothing found in Germany. Try other words or the other countries.</p>}
+          <Group title={countryName ? `Products in ${countryName}` : 'Products'} foods={shown.products} onPick={props.onPick} />
+          {empty && !shown.offline && (
+            <p className="text-sm text-muted-foreground">
+              {countryName ? `Nothing found in ${countryName}.` : 'Nothing found.'} Try other words or the other countries.
+            </p>
+          )}
           {empty && shown.offline && <p className="text-sm text-muted-foreground">Nothing found in your foods.</p>}
         </>
       )}
@@ -163,9 +173,12 @@ export function FoodSearch(props: {
         </section>
       )}
 
-      {searchable(props.query) && (
+      {shown && (
+        // with the results, only the sources in use: BLS only when it is the food country's generic foods (Germany)
         <p className="text-xs text-muted-foreground">
-          Food data: BLS 4.0 © Max Rubner-Institut (CC BY 4.0) and the Open Food Facts contributors (ODbL). More → About.
+          {shown.country?.generic === 'bls'
+            ? 'Food data: BLS 4.0 © Max Rubner-Institut (CC BY 4.0) and the Open Food Facts contributors (ODbL). More → About.'
+            : 'Food data: the Open Food Facts contributors (ODbL). More → About.'}
         </p>
       )}
     </div>

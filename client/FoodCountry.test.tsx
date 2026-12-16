@@ -1,0 +1,104 @@
+import { render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { FoodDatabaseCard } from './FoodDatabaseCard.tsx'
+import { FoodSearch } from './FoodSearch.tsx'
+import { buildTestFoodsDb } from './test-foods.ts'
+import { startTestApi } from './test-api.ts'
+
+let germanDb: string
+let britishDb: string
+beforeAll(async () => {
+  germanDb = await buildTestFoodsDb()
+  britishDb = await buildTestFoodsDb('GB')
+})
+
+function renderSearch(query: string) {
+  render(<FoodSearch query={query} onQueryChange={() => {}} onPick={() => {}} />)
+}
+
+/** Answers every request with this JSON, e.g. a search answer without the country (offline, or an old one). */
+function answerWith(body: unknown) {
+  vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } }))
+}
+
+describe('food search by country', () => {
+  test('the products group and the credits name the food country', async () => {
+    startTestApi({ dbPath: britishDb, envCountry: 'GB' })
+    renderSearch('roggen')
+    const products = within(await screen.findByRole('region', { name: 'Products in the United Kingdom' }))
+    expect(products.getByRole('button', { name: /Roggenvollkornbrot/ })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Generic (BLS)' })).not.toBeInTheDocument()
+    expect(screen.getByText('Food data: the Open Food Facts contributors (ODbL). More → About.')).toBeInTheDocument()
+  })
+
+  test('in Germany as before: Generic (BLS), Products in Germany, both credits', async () => {
+    startTestApi({ dbPath: germanDb })
+    renderSearch('apfel')
+    expect(await screen.findByRole('region', { name: 'Generic (BLS)' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Products in Germany' })).toBeInTheDocument()
+    expect(screen.getByText(/^Food data: BLS 4\.0 © Max Rubner-Institut \(CC BY 4\.0\) and the Open Food Facts/)).toBeInTheDocument()
+  })
+
+  test('nothing found names the country', async () => {
+    startTestApi({ dbPath: britishDb, envCountry: 'GB' })
+    renderSearch('xyzzy')
+    expect(await screen.findByText('Nothing found in the United Kingdom. Try other words or the other countries.')).toBeInTheDocument()
+  })
+
+  test('an answer without the country has neutral words', async () => {
+    const product = { id: 'off:20283360', source: 'off', name: 'Kernige Haferflocken', brand: null, barcodes: [], unit: 'g', nutrients: { kcal: 372, protein: 13.5 }, portions: [], countries: [] }
+    answerWith({ yours: [], generic: [], products: [product], databaseMissing: false })
+    renderSearch('kern')
+    expect(await screen.findByRole('region', { name: 'Products' })).toHaveTextContent('Kernige Haferflocken')
+  })
+
+  test('an old answer without products or country: nothing found, in neutral words', async () => {
+    answerWith({ yours: [], generic: [], germany: [], databaseMissing: false })
+    renderSearch('kern')
+    expect(await screen.findByText('Nothing found. Try other words or the other countries.')).toBeInTheDocument()
+  })
+
+  test('a food database for another country: only your foods, and what to do', async () => {
+    startTestApi({ dbPath: germanDb, envCountry: 'FR' })
+    renderSearch('apfel')
+    expect(
+      await screen.findByText('Only your own foods are searched. The food database is for Germany. Run the food import again for France.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Generic (BLS)' })).not.toBeInTheDocument()
+  })
+})
+
+describe('More → Data: food database', () => {
+  test('which country it is for, when it was imported and what it holds', async () => {
+    startTestApi({ dbPath: germanDb })
+    render(<FoodDatabaseCard />)
+    expect(await screen.findByText(/^For Germany, imported \d{1,2} \w+ \d{4}\.$/)).toBeInTheDocument()
+    expect(screen.getByText('BLS 4.0: 11 generic foods')).toBeInTheDocument()
+    expect(screen.getByText('Open Food Facts: 10 products')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Food country' })).toHaveValue('DE')
+  })
+
+  test('without a food database: run the import', async () => {
+    startTestApi({ envCountry: 'AT' })
+    render(<FoodDatabaseCard />)
+    expect(
+      await screen.findByText('There is no food database yet, so the search finds only your own foods. Run the food import for Austria.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Food country' })).toHaveValue('AT')
+  })
+
+  test('picking another country saves it; the database then is for the wrong one', async () => {
+    const api = startTestApi({ dbPath: britishDb, envCountry: 'GB' })
+    render(<FoodDatabaseCard />)
+    expect(await screen.findByText('Open Food Facts: 1 product')).toBeInTheDocument()
+    const picker = screen.getByRole('combobox', { name: 'Food country' })
+    // listed by name without "the": United Kingdom under U
+    const options = within(picker).getAllByRole('option').map((option) => option.textContent)
+    expect(options.indexOf('United Kingdom')).toBeGreaterThan(options.indexOf('Switzerland'))
+
+    await userEvent.selectOptions(picker, 'FR')
+    expect(await screen.findByText('The food database is for the United Kingdom. Run the food import again for France.')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Saved.')
+    expect((await api.get('/api/foods/country')).body).toMatchObject({ code: 'FR', from: 'stored' })
+  })
+})

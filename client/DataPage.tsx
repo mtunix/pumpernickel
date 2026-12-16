@@ -1,9 +1,13 @@
 import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
+import { FoodDatabaseCard } from './FoodDatabaseCard.tsx'
 import { OntImportCard } from './OntImportCard.tsx'
 
-/** More → Data: download everything, e.g. as an extra backup or for a spreadsheet; import from OpenNutriTracker. */
+/**
+ * More → Data: download everything, e.g. as an extra backup or for a spreadsheet; import from OpenNutriTracker; which
+ * country the food database is for.
+ */
 export function DataPage() {
   return (
     <div className="flex flex-col gap-4">
@@ -34,6 +38,7 @@ export function DataPage() {
         </CardContent>
       </Card>
       <OntImportCard />
+      <FoodDatabaseCard />
     </div>
   )
 }

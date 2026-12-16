@@ -11,7 +11,8 @@ import { importFoods } from './import.ts'
 import { kcalMismatch, type FoodItem, type RefFood } from './item.ts'
 import { createOffClient } from './live.ts'
 import { queryWords, searchText } from './normalize.ts'
-import { readOffCsv, type OffStats } from './off.ts'
+import { foodCountry } from './countries.ts'
+import { emptyOffStats, offToRef, readOffCsv } from './off.ts'
 import type { FoodOptions } from './routes.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
@@ -39,6 +40,10 @@ async function collect<T>(foods: AsyncIterable<T>) {
 function newApp(options: FoodOptions = {}) {
   return createApp(openDatabase(':memory:'), { dbPath: foodsDb, fetch: offline, ...options })
 }
+
+// the food country in answers, and the country foods.db was built for
+const germany = { code: 'DE', name: 'Germany', generic: 'bls' }
+const builtForGermany = { code: 'DE', name: 'Germany' }
 
 const offline = (async () => {
   throw new Error('no network in tests')
@@ -142,15 +147,15 @@ describe('BLS import', () => {
 })
 
 describe('Open Food Facts import', () => {
-  async function readSample(stream: Readable, allowTruncated = false) {
-    const stats: OffStats = { bytes: 0, lines: 0, germany: 0, kept: 0, malformed: 0, truncated: false }
-    const foods = await collect(readOffCsv(stream, stats, allowTruncated))
+  async function readSample(stream: Readable, allowTruncated = false, country = foodCountry('DE')) {
+    const stats = emptyOffStats()
+    const foods = await collect(readOffCsv(stream, country, stats, allowTruncated))
     return { foods, stats }
   }
 
   test('keeps products sold in Germany that have kcal (or kJ)', async () => {
     const { foods, stats } = await readSample(createReadStream(offSample))
-    expect(stats).toEqual({ bytes: 12796, lines: 13, germany: 12, kept: 10, malformed: 0, truncated: false })
+    expect(stats).toEqual({ bytes: 12796, lines: 13, inCountry: 12, kept: 10, malformed: 0, truncated: false })
     const codes = foods.map((food) => food.refId)
     expect(codes).not.toContain('20126964') // France only
     expect(codes).not.toContain('20223360') // no energy value
@@ -225,7 +230,7 @@ describe('food search', () => {
       'Haferflockenplätzchen',
     ])
     // Names starting with the word before the more popular "Kernige Haferflocken"; among them by scans
-    expect(body.germany.map((item: FoodItem) => `${item.name} (${item.popularity})`)).toEqual([
+    expect(body.products.map((item: FoodItem) => `${item.name} (${item.popularity})`)).toEqual([
       'Haferflocken zart (7)',
       'Haferflocken (1)',
       'Kernige Haferflocken (215)',
@@ -234,7 +239,7 @@ describe('food search', () => {
 
   test('items have a stable id, nutrients per 100, portions and the kcal check', async () => {
     const { body } = await request(newApp()).get('/api/foods/search?q=kernige').expect(200)
-    expect(body.germany).toEqual([
+    expect(body.products).toEqual([
       {
         id: 'off:20283360',
         source: 'off',
@@ -260,7 +265,7 @@ describe('food search', () => {
     for (const q of ['müsli', 'muesli', 'musli', 'MÜSLI']) {
       const { body } = await request(newApp()).get('/api/foods/search').query({ q }).expect(200)
       expect(body.generic.map((item: FoodItem) => item.id)).toContain('bls:C512600')
-      expect(body.germany.map((item: FoodItem) => item.id)).toEqual(['off:20774998'])
+      expect(body.products.map((item: FoodItem) => item.id)).toEqual(['off:20774998'])
     }
   })
 
@@ -268,12 +273,12 @@ describe('food search', () => {
     const app = newApp()
     const brot = await request(app).get('/api/foods/search?q=brot').expect(200)
     expect(brot.body.generic.map((item: FoodItem) => item.name)).toEqual(['Vollkornbrötchen'])
-    expect(brot.body.germany.map((item: FoodItem) => item.name)).toEqual(['Roggenvollkornbrot'])
+    expect(brot.body.products.map((item: FoodItem) => item.name)).toEqual(['Roggenvollkornbrot'])
     const brand = await request(app).get('/api/foods/search?q=penny hafer').expect(200)
-    expect(brand.body.germany).toHaveLength(2)
+    expect(brand.body.products).toHaveLength(2)
     const short = await request(app).get('/api/foods/search?q=ap').expect(200)
     expect(short.body.generic.map((item: FoodItem) => item.name)).toEqual(['Apfel roh', 'Apfelsaft', 'Apfelkuchen (Sandmasse)'])
-    expect(short.body.germany.map((item: FoodItem) => item.name)).toEqual(['Apfelsaft'])
+    expect(short.body.products.map((item: FoodItem) => item.name)).toEqual(['Apfelsaft'])
   })
 
   test('limits the groups and ignores queries under 2 letters', async () => {
@@ -282,7 +287,7 @@ describe('food search', () => {
     expect(body.generic).toHaveLength(1)
     await request(app)
       .get('/api/foods/search?q=a')
-      .expect(200, { yours: [], generic: [], germany: [], databaseMissing: false })
+      .expect(200, { yours: [], generic: [], products: [], databaseMissing: false, country: germany, databaseCountry: builtForGermany })
   })
 
   test('puts your foods first and leaves out reference foods you copied', async () => {
@@ -312,8 +317,8 @@ describe('food search', () => {
     const app = createApp(openDatabase(':memory:'), { dbPath: join(dir, 'missing.db'), fetch: offline })
     await request(app)
       .get('/api/foods/search?q=haferflocken')
-      .expect(200, { yours: [], generic: [], germany: [], databaseMissing: true })
-    await request(app).get('/api/foods/status').expect(200, { databaseMissing: true })
+      .expect(200, { yours: [], generic: [], products: [], databaseMissing: true, country: germany, databaseCountry: null })
+    await request(app).get('/api/foods/status').expect(200, { databaseMissing: true, country: germany, databaseCountry: null })
     await request(app).get('/api/foods/ref/bls:C133000').expect(404)
   })
 
@@ -321,7 +326,9 @@ describe('food search', () => {
     const path = join(dir, 'swap.db')
     copyFileSync(foodsDb, path)
     const app = newApp({ dbPath: path })
-    await request(app).get('/api/foods/search?q=skyr').expect(200, { yours: [], generic: [], germany: [], databaseMissing: false })
+    await request(app)
+      .get('/api/foods/search?q=skyr')
+      .expect(200, { yours: [], generic: [], products: [], databaseMissing: false, country: germany, databaseCountry: builtForGermany })
 
     const writer = createFoodsWriter(`${path}.new`)
     const skyr: RefFood = {

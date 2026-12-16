@@ -18,6 +18,7 @@ services:
     environment:
       - DB_PATH=/data/training.db
       - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by food-import (excluded from pi-backup)
+      - FOOD_COUNTRY=DE # food country until one is picked in the app (More → Data); ISO code, README "Food data"
       - TZ=Europe/Berlin # the reminders check the local time
       - NODE_OPTIONS=--max-old-space-size=160 # below mem_limit, so V8 collects garbage before the container runs out
       - NTFY_URL=http://ntfy:8090 # reminders go to ntfy in ~/stacks/monitoring, reached over its network (README "Reminders")
@@ -33,7 +34,7 @@ services:
       timeout: 10s
       retries: 3
 
-  # Rebuilds /data/foods.db from BLS 4.0 and Open Food Facts (Germany), see README "Food data".
+  # Rebuilds /data/foods.db for the food country: Open Food Facts products sold there (+ BLS 4.0 for Germany), see README "Food data".
   # One-off: started monthly by deploy/training-food-import.timer via `docker compose run --rm food-import`.
   food-import:
     image: training:local # built by the training service
@@ -45,6 +46,8 @@ services:
     cpus: 1.0 # one core, so Pi-hole and the rest stay responsive during the ~10 min import
     environment:
       - FOODS_DB_PATH=/data/foods.db
+      - DB_PATH=/data/training.db # read-only: the food country picked in the app
+      - FOOD_COUNTRY=DE # food country when none is picked in the app; keep it the same as for the training service
       - NODE_OPTIONS=--max-old-space-size=256
     volumes:
       - ./data:/data

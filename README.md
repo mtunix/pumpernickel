@@ -8,7 +8,7 @@ sets were done per muscle group in a week. It is growing into a nutrition tracke
 Free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`). Running a
 changed version for other people means offering them its source; the app links it in More → About
 (`repository.url` in `package.json`). Food and activity data keep their own licences and need credit: BLS 4.0
-(Max Rubner-Institut, CC BY 4.0), Open Food Facts (ODbL; the food database is downloaded by each server, not shipped)
+(Max Rubner-Institut, CC BY 4.0; used when the food country is Germany), Open Food Facts (ODbL; the food database is downloaded by each server, not shipped)
 and the 2024 Adult Compendium of Physical Activities (cited, MET values unchanged). Full attributions, what was
 changed and the third-party software: [NOTICE.md](NOTICE.md).
 
@@ -336,9 +336,30 @@ Reference foods for the nutrition part live in their own SQLite file, `foods.db`
 `foods.db` next to the training database; `/data/foods.db` in the container). It holds no data of yours and is
 rebuilt monthly, so it is left out of the backup.
 
+**Food country.** `foods.db` holds the foods of one country: the Open Food Facts products sold there, plus generic
+foods where there is a source for them (so far only BLS, for Germany).
+
+- The country is a setting: More → Data → Food database → Food country (stored in `training.db`, `app_settings` key
+  `food_country`, the ISO code; `GET/PUT /api/foods/country`, see `server/foods/country-setting.ts`). Until one is
+  picked there it is `FOOD_COUNTRY` from the environment (an ISO 3166-1 alpha-2 code, any case), else `DE`. An unknown
+  `FOOD_COUNTRY` stops the server and the import at the start, with the list of codes.
+- The countries are a table in `server/foods/countries.ts`: code, OFF countries tag (`en:united-kingdom`, as in OFF's
+  taxonomy), English name as it reads after "in" ("the United Kingdom"), languages (OFF codes, most used first) and,
+  for Germany, `generic: 'bls'`. 38 countries: the EU, UK, CH, NO, US, CA, AU, NZ, MX, BR, IN, JP. Adding one is a
+  line there. A generic source for another country (e.g. USDA FoodData Central for the US) would be a new `generic`
+  value, a reader like `bls.ts` and its case in `import.ts`.
+- `foods.db` records the country it was built for (meta `country`; a file without it is from before the setting and
+  counts as `DE`). When it isn't the food country, the server doesn't use it: the search answers only your foods, the
+  barcode lookup goes to live OFF, and the search and `/api/foods/status` say so (`databaseCountry`), so the app shows
+  "The food database is for Germany. Run the food import again for France." `--bls keep`/`--off keep` refuse a
+  `foods.db` of another country.
+- To change the country: pick it in the app (or set `FOOD_COUNTRY` when none is picked), then run the food import
+  again. Until then the search has only your foods (the old `foods.db` isn't used).
+
 Sources:
 
-- **BLS 4.0** (Bundeslebensmittelschlüssel, Max Rubner-Institut): 7,140 generic German foods and dishes.
+- **BLS 4.0** (Bundeslebensmittelschlüssel, Max Rubner-Institut): 7,140 generic German foods and dishes. Only when
+  the food country is Germany; otherwise the import doesn't download it and the search has no generic group.
   Open Data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de), download at
   https://blsdb.de → BLS-Daten → Download (`BLS_4_0_2025_DE.zip`, 14 MB, one .xlsx with 418 columns).
   Attribution: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche
@@ -347,29 +368,37 @@ Sources:
   Used columns: ENERCC (kcal), PROT625, CHO (available carbs), SUGAR, FAT, FASAT, FIBT, NACL (salt; if missing,
   sodium NA × 2.5), ALC (only for the kcal check). Values are per 100 g edible portion, drinks too, so BLS foods
   are always in g. "-" is a gap (null); "<LOD", "<LOQ" and "TR" (traces) count as 0. BLS 4.0 has no portion sizes.
-- **Open Food Facts** (ODbL, © the OFF contributors): products whose `countries_tags` contain `en:germany` and
-  that have kcal (or kJ ÷ 4.184) per 100, from the daily full export
+- **Open Food Facts** (ODbL, © the OFF contributors): products whose `countries_tags` contain the food country's tag
+  (`en:germany`) and that have kcal (or kJ ÷ 4.184) per 100, from the daily full export
   (`en.openfoodfacts.org.products.csv.gz`, about 1.5 GB gzipped, 15 GB unpacked, ~4 million products, tab-separated).
   Kept: barcode, name (`product_name`, else `generic_name`, else `abbreviated_product_name`; the export has no
-  German-specific name column), first brand, quantity, package size, serving size + amount, unit (ml when the
+  per-language name columns, `product_name` is in the product's main language), first brand, quantity, package size, serving size + amount, unit (ml when the
   quantity or serving names l/cl/ml, else g), the eight nutrients per 100 (salt from sodium × 2.5 if missing,
   values outside 0–100 g dropped), Nutri-Score, scans (`unique_scans_n`) as popularity, countries.
   The fixture is 13 real rows of the export.
 - **Open Food Facts, live**: barcodes not in `foods.db` (v2 product API) and the "other countries" list
-  (search-a-licious, `search.openfoodfacts.org`, query `… -countries_tags:"en:germany"`). Sent with the
+  (search-a-licious, `search.openfoodfacts.org`, query `… -countries_tags:"en:germany"` with the food country's tag,
+  `langs` its languages plus `en`). Names in the country's languages are asked for (`product_name_de`, …) and
+  preferred, in its order (Switzerland: de, fr, it), then `product_name`. Sent with the
   User-Agent `TrainingLog/1.0 (self-hosted personal app)`; at most 60 product and 8 search calls per minute
   (OFF allows 100 and 10), answers kept 10 minutes, 5 s timeout. Problems come back as an error value
   (`rateLimited`, `timeout`, `unavailable`), never as a crash.
 
-How the import works (`node server/foods/import.ts [--bls path|url|keep] [--off path|url|keep] [--out path] [--force]`):
+How the import works (`node server/foods/import.ts [--country XX] [--bls path|url|keep] [--off path|url|keep] [--out path] [--force]`):
 
-- Without arguments it downloads both sources. The OFF export is streamed (download → gunzip → line by line),
-  never held in memory; only lines containing `en:germany` are split into columns. The BLS zip is saved, its
+- The country: `--country`, else the one picked in the app (read from `training.db` at `DB_PATH`, if it is there),
+  else `FOOD_COUNTRY`, else `DE`.
+- Without arguments it downloads the sources of that country (BLS only for Germany; `--bls` for another country is
+  an error). The OFF export is streamed (download → gunzip → line by line),
+  never held in memory; only lines containing the country's tag are split into columns. The BLS zip is saved, its
   .xlsx unpacked next to the output and its 100 MB sheet XML read in chunks (no xlsx library: `zip.ts` and
   `xlsx.ts` are small readers on `node:zlib`). `keep` copies that source from the current `foods.db`.
-- It writes `foods.db.new` and renames it over `foods.db` only when both sources have enough rows (at least
-  5,000 BLS and 50,000 OFF, and not under 80 % of the last import unless `--force`). Otherwise it exits with
-  an error and the old file stays.
+- It writes `foods.db.new` and renames it over `foods.db` only when its sources have enough rows (at least
+  5,000 BLS and 50,000 OFF (`--min-bls`, `--min-off`), and not under 80 % of the last import for the same country
+  unless `--force`). Otherwise it exits with an error and the old file stays. 50,000 suits Germany and France; for a
+  country with fewer OFF products set `--min-off` lower.
+- `importFoods()` takes the country as a parameter and reports `log` lines and `progress` (stage, bytes of the
+  download read, products) for a caller that shows them.
 - The server keeps `foods.db` open read-only and checks it with one `stat()` per request; when the import has
   renamed a new file into place (other inode/size/mtime) it reopens it, so no restart is needed. Without the
   file, the endpoints answer empty results with `databaseMissing: true`.
@@ -379,7 +408,8 @@ How the import works (`node server/foods/import.ts [--bls path|url|keep] [--off 
 - For development, `--allow-truncated` accepts a cut-off export, e.g.
   `curl -r 0-209715199 -o .cache/off/partial.csv.gz <export url>` (`.cache/` is not committed).
 
-How search works (`GET /api/foods/search?q=…&limit=20` → `{ yours, generic, germany, databaseMissing }`):
+How search works (`GET /api/foods/search?q=…&limit=20` → `{ yours, generic, products, databaseMissing, country,
+databaseCountry }`; `products` are the OFF products of the food country, `country` `{ code, name, generic }`):
 
 - Names (and OFF brands) are folded: lower case, punctuation to spaces, umlauts spelled out (ä → ae, ß → ss),
   plus the words with umlauts just stripped and neighbouring words joined. The query is folded the spelled-out
@@ -401,8 +431,13 @@ How search works (`GET /api/foods/search?q=…&limit=20` → `{ yours, generic, 
 
 Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` are looked up live),
 `GET /api/foods/barcode/:code` (your foods via the hook → `foods.db` → live OFF, else 404 with `liveError`),
-`GET /api/foods/search-other?q=` (`{ items, error }`, live, products not sold in Germany),
-`GET /api/foods/status` (import date, source versions, row counts).
+`GET /api/foods/search-other?q=` (`{ items, error }`, live, products not sold in the food country),
+`GET /api/foods/status` (food country, the country of `foods.db`, import date, source versions, row counts; BLS
+without a version and 0 rows when not used), `GET/PUT /api/foods/country` (`{ code, name, generic, from:
+stored|env|default, countries }`; PUT `{ code }`, 400 for a code not in the table).
+
+More → Data → Food database: the food country picker, which country `foods.db` is for, when it was imported, its rows
+per source, and the message when it is missing or for another country (`client/FoodDatabaseCard.tsx`).
 
 ## Diary
 
@@ -446,7 +481,8 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
 - Today: each meal with its entries (amount, kcal, "P · C · F g"), meal kcal and macros and "+" (opens the add sheet), tap an entry to
   change amount/portion/meal or delete it, "Copy from yesterday" on an empty meal, "Copy whole day from yesterday" on an
   empty day, the "Day complete" switch. The numbers above reload after every change.
-- The add sheet (full screen): search (250 ms debounce) with Yours, Generic (BLS), Products in Germany, and a collapsed
+- The add sheet (full screen): search (250 ms debounce) with Yours, Generic (BLS, Germany only), Products in <food
+  country> (e.g. "Products in Germany"), and a collapsed
   "Other countries" list that asks the live OFF search only when opened; then the amount (g/ml or a portion, live kcal
   and macros, meal preselected, a warning when kcal don't fit the macros). Also Quick add (name + kcal, macros optional)
   and Create food. The common path: + on a meal → 3 letters → tap the food → Add.
@@ -644,7 +680,8 @@ to the topic (default `training`) in the ntfy app.
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
 - Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy).
-- `server/foods/` — food data: `import.ts` (import job), `bls.ts`/`off.ts` (the two sources), `zip.ts`/`xlsx.ts`
+- `server/foods/` — food data: `import.ts` (import job), `countries.ts` (the food countries), `country-setting.ts`
+  (the food country setting and its API), `bls.ts`/`off.ts` (the two sources), `zip.ts`/`xlsx.ts`
   (readers for the BLS download), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
   `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of both sources).
 - Tests: `server/*.test.ts` (API and energy math), `server/foods/foods.test.ts` (food import and endpoints,
@@ -674,7 +711,8 @@ sudo docker compose build && sudo docker compose up -d   # the build runs the te
 
 Food database: the `food-import` service in `docker-compose.yml` (profile `import`, same image, 512 MB) builds
 `./data/foods.db`. The systemd units in `deploy/` run it monthly (2nd of the month, 04:30, after pi-backup, catching up
-after downtime) and report failures via `notify-failure@`:
+after downtime) and report failures via `notify-failure@`. It has `DB_PATH` too, to read the food country picked in the
+app from `training.db` (read-only), and `FOOD_COUNTRY` for when none is picked:
 
 ```sh
 sudo cp deploy/training-food-import.* /etc/systemd/system/ && sudo systemctl daemon-reload
@@ -687,7 +725,8 @@ sudo systemctl start training-food-import.service   # first import now (~10 min)
 Memory: the `training` service has `mem_limit: 256m` (the app takes ~105 MB at rest) and
 `NODE_OPTIONS=--max-old-space-size=160`, so V8 collects garbage before the container limit is reached.
 
-Environment of the `training` service: `TZ=Europe/Berlin` (the reminders use local time), `NTFY_URL` (default ntfy
+Environment of the `training` service: `FOOD_COUNTRY` (the food country until one is picked in the app, default
+`DE`; see Food data), `TZ=Europe/Berlin` (the reminders use local time), `NTFY_URL` (default ntfy
 server for the reminders, reachable from inside the container), optionally `NTFY_TOKEN` (if the topic needs a token)
 and `APP_URL` (opened when a reminder is tapped, e.g. https://pumpernickel.example.org).
 

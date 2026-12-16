@@ -29,6 +29,8 @@ Karlsruhe. DOI: [10.25826/Data20251217-134202-0](https://doi.org/10.25826/Data20
 Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source: <https://blsdb.de>.
 
 - Not shipped: the food import downloads it to each server and builds `foods.db` from it.
+- Used only when the food country is Germany (`FOOD_COUNTRY=DE` or Germany picked in the app, the default); for other
+  countries it is neither downloaded nor shown.
 - Changes: only energy and seven nutrients per 100 g are kept (protein, carbohydrate, sugar, fat, saturated fat,
   fibre, salt); "<LOD", "<LOQ" and traces count as 0; missing salt is sodium × 2.5.
 - `server/foods/fixtures/bls-sample.zip` holds 11 rows of it as a test fixture, under the same licence.

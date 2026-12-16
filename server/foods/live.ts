@@ -1,3 +1,4 @@
+import { foodCountry, type FoodCountry } from './countries.ts'
 import { itemFromRef, type FoodItem } from './item.ts'
 import { countryName, offToRef } from './off.ts'
 
@@ -6,12 +7,10 @@ export const userAgent = 'TrainingLog/1.0 (self-hosted personal app)'
 
 export type LiveError = 'rateLimited' | 'timeout' | 'unavailable'
 
-const productFields = [
+const baseFields = [
   'code',
   'product_name',
-  'product_name_de',
   'generic_name',
-  'generic_name_de',
   'abbreviated_product_name',
   'brands',
   'quantity',
@@ -23,13 +22,13 @@ const productFields = [
   'countries_tags',
   'unique_scans_n',
   'nutriments',
-].join(',')
+]
 
 type Product = Record<string, unknown> & { nutriments?: Record<string, unknown>; countries_tags?: string[] }
 
-function productToItem(product: Product) {
+function productToItem(product: Product, languages: string[]) {
   const countries = (product.countries_tags ?? []).flatMap((tag) => countryName(tag) ?? [])
-  const food = offToRef({ ...product.nutriments, ...product }, countries)
+  const food = offToRef({ ...product.nutriments, ...product }, countries, languages)
   return food && itemFromRef(food, 'off-live')
 }
 
@@ -48,9 +47,16 @@ function rateLimit(max: number, now: () => number) {
  * The live Open Food Facts API: product by barcode (v2 product API) and full-text search (search-a-licious).
  * OFF allows 100 product reads and 10 searches per minute; we stay below that, keep answers for 10 minutes,
  * give up after a few seconds and report problems as an error value instead of throwing.
+ * country: the food country in force (it can change while the server runs; default Germany): names in its
+ * languages are asked for and preferred, and "other countries" means all but it.
  */
-export function createOffClient(options: { fetch?: typeof fetch; now?: () => number; timeoutMs?: number } = {}) {
+export function createOffClient(
+  options: { fetch?: typeof fetch; now?: () => number; timeoutMs?: number; country?: () => FoodCountry } = {},
+) {
   const now = options.now ?? Date.now
+  const currentCountry = options.country ?? (() => foodCountry())
+  const fieldsFor = (languages: string[]) =>
+    [...baseFields, ...languages.flatMap((lang) => [`product_name_${lang}`, `generic_name_${lang}`])].join(',')
   const limits = { product: rateLimit(60, now), search: rateLimit(8, now) }
   const cache = new Map<string, { at: number; value: unknown }>() // oldest first
   const keepMs = 10 * 60_000
@@ -82,29 +88,32 @@ export function createOffClient(options: { fetch?: typeof fetch; now?: () => num
   /** The product with this barcode, or null; error when OFF could not be asked. */
   async function product(code: string): Promise<{ item: FoodItem | null; error?: LiveError }> {
     if (!/^\d{4,14}$/.test(code)) return { item: null } // e.g. GET /api/foods/ref/off:<anything>
-    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=${productFields}`
+    const { languages } = currentCountry()
+    const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}?fields=${fieldsFor(languages)}`
     const { data, error } = await getJson('product', url)
     if (error) return { item: null, error }
     const body = data as { status?: number; product?: Product }
-    return { item: body?.status === 1 && body.product ? productToItem(body.product) : null }
+    return { item: body?.status === 1 && body.product ? productToItem(body.product, languages) : null }
   }
 
-  /** Products matching the query that are not sold in Germany (the local copy has those) and have kcal. */
+  /** Products matching the query that are not sold in the food country (the local copy has those) and have kcal. */
   async function searchOther(query: string, limit = 20): Promise<{ items: FoodItem[]; error?: LiveError }> {
     const words = query.replace(/[+\-&|!(){}[\]^"~*?:\\/]/g, ' ').trim()
     if (words.length < 2) return { items: [] }
+    const country = currentCountry()
+    const { languages } = country
     const params = new URLSearchParams({
-      q: `${words} -countries_tags:"en:germany"`,
-      langs: 'de,en',
+      q: `${words} -countries_tags:"${country.tag}"`,
+      langs: [...new Set([...languages, 'en'])].join(','),
       page_size: String(limit),
-      fields: productFields,
+      fields: fieldsFor(languages),
     })
     const { data, error } = await getJson('search', `https://search.openfoodfacts.org/search?${params}`)
     if (error) return { items: [], error }
     const hits = ((data as { hits?: Product[] })?.hits ?? []).filter(
-      (hit) => !(hit.countries_tags ?? []).includes('en:germany'),
+      (hit) => !(hit.countries_tags ?? []).includes(country.tag),
     )
-    const items = hits.flatMap((hit) => productToItem(hit) ?? [])
+    const items = hits.flatMap((hit) => productToItem(hit, languages) ?? [])
     return { items: items.filter((item) => item.nutrients.kcal !== null) }
   }
 
