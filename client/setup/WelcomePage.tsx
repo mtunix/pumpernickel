@@ -9,7 +9,6 @@ import { api } from '../api.ts'
 import { FoodImportPanel, useFoodImport } from '../FoodImport.tsx'
 import { OntImportCard } from '../OntImportCard.tsx'
 import { navigate, type Route } from '../router.ts'
-import { formatKcal } from '../TodayOverview.tsx'
 import type { Energy, Profile } from '../nutrition-types.ts'
 import type { AppSettings } from '../app-settings.ts'
 import { type Locale, localeNames, setLanguage, useLocale, useT } from '../i18n/index.ts'
@@ -18,8 +17,12 @@ import {
   feetAndInches,
   feetAndInchesToCm,
   formatHeight,
+  formatKcal,
+  formatNumber,
   formatWeight,
   getUnits,
+  inputNumber,
+  parseNumber,
   setUnits,
   shownToKg,
   type UnitSystem,
@@ -50,6 +53,7 @@ export function stepsFor(uses: Uses): Step[] {
  * usual endpoints, so everything can be changed later under More.
  */
 export function WelcomePage({ today }: { today: string }) {
+  const t = useT().setup
   const [uses, setUses] = useState<Uses>({ training: true, nutrition: true })
   const [step, setStep] = useState<Step>('welcome')
   const [setup, setSetup] = useState<Setup>()
@@ -88,14 +92,14 @@ export function WelcomePage({ today }: { today: string }) {
           <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
             <Dumbbell className="size-4" />
           </span>
-          <ol aria-label={`Step ${index + 1} of ${steps.length}`} className="flex flex-1 justify-center gap-1.5">
+          <ol aria-label={t.stepOf(index + 1, steps.length)} className="flex flex-1 justify-center gap-1.5">
             {steps.map((s, i) => (
               <li key={s} className={cn('size-2 rounded-full bg-border', i <= index && 'bg-primary')} />
             ))}
           </ol>
           {step !== 'done' ? (
             <Button variant="ghost" className="-mr-2 h-11 text-muted-foreground" onClick={() => finish({ tab: 'today' })}>
-              Skip setup
+              {t.skipSetup}
             </Button>
           ) : (
             <span className="h-11 w-8" />
@@ -136,6 +140,7 @@ function StepCard(props: {
   action?: React.ReactNode
   onSkip?: () => void
 }) {
+  const t = useT().setup
   return (
     <Card role="region" aria-label={props.title}>
       <CardHeader>
@@ -148,7 +153,7 @@ function StepCard(props: {
           {props.action}
           {props.onSkip && (
             <Button variant="ghost" className="h-11 text-muted-foreground" onClick={props.onSkip}>
-              Skip this step
+              {t.skipStep}
             </Button>
           )}
         </CardFooter>
@@ -182,22 +187,23 @@ function LanguageChoice() {
 }
 
 function WelcomeStep({ onNext }: { onNext: () => void }) {
+  const t = useT().setup.welcome
   const [ont, setOnt] = useState(false)
   return (
     <>
       <StepCard
-        title="Welcome"
-        description="Plan your training and log it set by set, and track what you eat against a kcal target that follows your weight. A few questions to set it up; everything can be changed later under More."
+        title={t.title}
+        description={t.description}
         action={
           <Button className="h-11" onClick={onNext}>
-            Get started <ChevronRight />
+            {t.getStarted} <ChevronRight />
           </Button>
         }
       >
         <LanguageChoice />
         {!ont && (
           <Button variant="outline" className="h-11" onClick={() => setOnt(true)}>
-            <Upload /> I have OpenNutriTracker data
+            <Upload /> {t.ont}
           </Button>
         )}
       </StepCard>
@@ -241,15 +247,17 @@ function ChoiceRow(props: { checked: boolean; onChange: () => void; icon?: React
 export const unitsExample = (units: UnitSystem) => `${formatWeight(70, units, { digits: 0 })} · ${formatHeight(175, units)}`
 
 function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units?: UnitSystem) => void }) {
+  const all = useT()
+  const t = all.setup.uses
   const [uses, setUses] = useState(props.uses)
   const [units, setUnitsPicked] = useState(getUnits)
   return (
     <StepCard
-      title="What is it for?"
-      description="Pick one or both. The other stays there, just without setting it up now."
+      title={t.title}
+      description={t.description}
       action={
         <Button className="h-11" disabled={!uses.training && !uses.nutrition} onClick={() => props.onNext(uses, units)}>
-          Next <ChevronRight />
+          {all.common.next} <ChevronRight />
         </Button>
       }
       onSkip={() => props.onNext(props.uses)}
@@ -257,27 +265,27 @@ function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units?: UnitSystem) 
       <div className="flex flex-col gap-2">
         <ChoiceRow
           icon={<Dumbbell className="size-5 text-primary" aria-hidden />}
-          label="Training"
-          hint="A weekly plan, sets ticked off, volume per muscle group"
+          label={t.training}
+          hint={t.trainingHint}
           checked={uses.training}
           onChange={() => setUses({ ...uses, training: !uses.training })}
         />
         <ChoiceRow
           icon={<Apple className="size-5 text-primary" aria-hidden />}
-          label="Nutrition"
-          hint="Meals, kcal and macros against a target, weight trend"
+          label={t.nutrition}
+          hint={t.nutritionHint}
           checked={uses.nutrition}
           onChange={() => setUses({ ...uses, nutrition: !uses.nutrition })}
         />
       </div>
-      <div role="radiogroup" aria-label="Units" className="flex flex-col gap-2">
-        <span className="text-sm font-medium">Units</span>
+      <div role="radiogroup" aria-label={all.settings.units.title} className="flex flex-col gap-2">
+        <span className="text-sm font-medium">{all.settings.units.title}</span>
         <div className="grid grid-cols-2 gap-2">
           {(['metric', 'imperial'] as const).map((value) => (
             <ChoiceRow
               key={value}
               role="radio"
-              label={value === 'metric' ? 'Metric' : 'Imperial'}
+              label={all.settings.units[value]}
               hint={unitsExample(value)}
               checked={units === value}
               onChange={() => setUnitsPicked(value)}
@@ -289,26 +297,26 @@ function UsesStep(props: { uses: Uses; onNext: (uses: Uses, units?: UnitSystem) 
   )
 }
 
-// The activity level of a day without training (PAL), in plain words.
+// The activity level of a day without training (PAL), in plain words (setup.you.levels).
 const activityLevels = [
-  { pal: 1.4, label: 'Mostly sitting', hint: 'Desk job, little walking' },
-  { pal: 1.6, label: 'On your feet a fair bit', hint: 'Teaching, shop work, lots of walking' },
-  { pal: 1.8, label: 'Physical job', hint: 'Care, trades, warehouse' },
-  { pal: 2.0, label: 'Very physical', hint: 'Construction, farm work' },
-]
+  { pal: 1.4, level: 'sitting' },
+  { pal: 1.6, level: 'onFeet' },
+  { pal: 1.8, level: 'physical' },
+  { pal: 2.0, level: 'veryPhysical' },
+] as const
 
-// Paces as % of body weight a week.
+// Paces as % of body weight a week (setup.you.paces).
 const paces = {
   cut: [
-    { pct: 0.25, label: 'Gently' },
-    { pct: 0.5, label: 'Steady' },
-    { pct: 0.75, label: 'Faster' },
+    { pct: 0.25, pace: 'gently' },
+    { pct: 0.5, pace: 'steady' },
+    { pct: 0.75, pace: 'faster' },
   ],
   gain: [
-    { pct: 0.1, label: 'Gently' },
-    { pct: 0.25, label: 'Steady' },
+    { pct: 0.1, pace: 'gently' },
+    { pct: 0.25, pace: 'steady' },
   ],
-}
+} as const
 
 // as typed, in the units shown: with imperial the height in feet and inches, the weight in lb
 type You = {
@@ -323,10 +331,10 @@ type You = {
   ratePct: number | null
 }
 
-const number = (text: string) => Number(text.replace(',', '.'))
-
 /** Sex, birth date, height, today's weight, activity and goal: the profile and the first weigh-in, then the target. */
 function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
+  const all = useT()
+  const t = all.setup.you
   const units = useUnits()
   const imperial = units === 'imperial'
   const [you, setYou] = useState<You>({ sex: '', birthDate: '', heightCm: '', heightFt: '', heightIn: '', kg: '', pal: null, goal: '', ratePct: null })
@@ -343,9 +351,9 @@ function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
         ...last,
         sex: profile.sex,
         birthDate: profile.birthDate,
-        heightCm: String(profile.heightCm),
+        heightCm: inputNumber(profile.heightCm),
         heightFt: String(feetAndInches(profile.heightCm).feet),
-        heightIn: String(feetAndInches(profile.heightCm).inches),
+        heightIn: inputNumber(feetAndInches(profile.heightCm).inches),
         pal: profile.pal,
         goal: profile.goal,
         ratePct: profile.ratePct,
@@ -366,13 +374,13 @@ function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
         validFrom: today,
         sex: you.sex,
         birthDate: you.birthDate,
-        heightCm: imperial ? feetAndInchesToCm(number(you.heightFt), number(you.heightIn || '0')) : number(you.heightCm),
+        heightCm: imperial ? feetAndInchesToCm(parseNumber(you.heightFt), parseNumber(you.heightIn || '0')) : parseNumber(you.heightCm),
         pal: you.pal,
         goal: you.goal,
         goalMode: 'rate',
         ratePct: you.ratePct ?? 0,
       })
-      await api.put(`/api/weights/${today}`, { kg: shownToKg(number(you.kg), units) }) // 154 lb: the exact kg
+      await api.put(`/api/weights/${today}`, { kg: shownToKg(parseNumber(you.kg), units) }) // 154 lb: the exact kg
       setError('')
       const energy = await api.get<Energy>(`/api/energy/${today}`).catch(() => null)
       setTarget(energy?.ready ? energy.target : null)
@@ -386,61 +394,61 @@ function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
   if (target !== undefined)
     return (
       <StepCard
-        title="Your target"
+        title={all.setup.target.title}
         action={
           <Button className="h-11" onClick={onNext}>
-            Next <ChevronRight />
+            {all.common.next} <ChevronRight />
           </Button>
         }
       >
         <p className="text-sm text-muted-foreground">
           {target === null ? (
-            'Saved. Today shows your kcal target.'
+            all.setup.target.saved
           ) : (
             <>
               <span className="block text-3xl font-semibold text-foreground tabular-nums">{formatKcal(target)} kcal</span>
-              a day, before training and other activity (those add to it on the day).
+              {all.setup.target.perDay}
             </>
           )}
         </p>
-        <p className="text-sm text-muted-foreground">Change anything under More → Profile & targets.</p>
+        <p className="text-sm text-muted-foreground">{all.setup.target.changeLater}</p>
       </StepCard>
     )
 
   return (
     <form onSubmit={save} className="contents">
       <StepCard
-        title="About you"
-        description="For your daily kcal target (Mifflin-St Jeor). Today's weight becomes your first weigh-in."
+        title={t.title}
+        description={t.description}
         action={
           <Button type="submit" className="h-11" disabled={!complete || busy}>
-            Save <ChevronRight />
+            {all.common.save} <ChevronRight />
           </Button>
         }
         onSkip={onNext}
       >
         <Segmented
-          label="Sex"
+          label={t.sex}
           value={you.sex}
           options={[
-            { value: 'female', label: 'Female' },
-            { value: 'male', label: 'Male' },
+            { value: 'female', label: t.female },
+            { value: 'male', label: t.male },
           ]}
           onChange={(sex) => setYou({ ...you, sex })}
         />
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Birth date" className="col-span-2">
+          <Field label={t.birthDate} className="col-span-2">
             <Input type="date" className="h-11" value={you.birthDate} max={today} onChange={(e) => setYou({ ...you, birthDate: e.target.value })} required />
           </Field>
           {imperial ? (
             <div className="grid grid-cols-2 gap-2">
-              <Field label="Height (ft)">
+              <Field label={t.heightFt}>
                 <Input inputMode="numeric" className="h-11" value={you.heightFt} onChange={(e) => setYou({ ...you, heightFt: e.target.value })} required />
               </Field>
-              <Field label="(in)">
+              <Field label={t.inches}>
                 <Input
                   inputMode="decimal"
-                  aria-label="Height (in)"
+                  aria-label={t.heightIn}
                   className="h-11"
                   value={you.heightIn}
                   onChange={(e) => setYou({ ...you, heightIn: e.target.value })}
@@ -448,43 +456,47 @@ function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
               </Field>
             </div>
           ) : (
-            <Field label="Height (cm)">
+            <Field label={t.heightCm}>
               <Input inputMode="decimal" className="h-11" value={you.heightCm} onChange={(e) => setYou({ ...you, heightCm: e.target.value })} required />
             </Field>
           )}
-          <Field label={`Weight today (${weightUnit(units)})`}>
+          <Field label={t.weightToday(weightUnit(units))}>
             <Input inputMode="decimal" className="h-11" value={you.kg} onChange={(e) => setYou({ ...you, kg: e.target.value })} required />
           </Field>
         </div>
-        <div role="radiogroup" aria-label="Activity on a day without training" className="flex flex-col gap-2">
-          <span className="text-sm font-medium">On a day without training you are…</span>
+        <div role="radiogroup" aria-label={t.activity} className="flex flex-col gap-2">
+          <span className="text-sm font-medium">{t.activityQuestion}</span>
           {activityLevels.map((level) => (
             <ChoiceRow
               key={level.pal}
               role="radio"
-              label={level.label}
-              hint={level.hint}
+              label={t.levels[level.level].label}
+              hint={t.levels[level.level].hint}
               checked={you.pal === level.pal}
               onChange={() => setYou({ ...you, pal: level.pal })}
             />
           ))}
         </div>
         <Segmented
-          label="Goal"
+          label={t.goal}
           value={you.goal}
           options={[
-            { value: 'cut', label: 'Lose' },
-            { value: 'maintain', label: 'Keep' },
-            { value: 'gain', label: 'Gain' },
+            { value: 'cut', label: t.cut },
+            { value: 'maintain', label: t.maintain },
+            { value: 'gain', label: t.gain },
           ]}
           onChange={pickGoal}
         />
         {(you.goal === 'cut' || you.goal === 'gain') && (
           <Segmented
-            label="Pace"
+            label={t.pace}
             value={String(you.ratePct)}
-            options={paces[you.goal].map((pace) => ({ value: String(pace.pct), label: pace.label, detail: `${pace.pct} %` }))}
-            hint="% of body weight a week"
+            options={paces[you.goal].map((pace) => ({
+              value: String(pace.pct),
+              label: t.paces[pace.pace],
+              detail: `${formatNumber(pace.pct, { digits: 2 })} %`,
+            }))}
+            hint={t.paceHint}
             onChange={(pct) => setYou({ ...you, ratePct: Number(pct) })}
           />
         )}
@@ -544,28 +556,28 @@ function Segmented(props: {
 }
 
 function TrainingStep({ onNext }: { onNext: () => void }) {
+  const all = useT()
+  const t = all.setup.training
   const [added, setAdded] = useState<{ result: StarterResult; name: string }>()
   if (added)
     return (
       <StepCard
-        title="Your plan"
+        title={t.addedTitle}
         action={
           <Button className="h-11" onClick={onNext}>
-            Next <ChevronRight />
+            {all.common.next} <ChevronRight />
           </Button>
         }
       >
         <p className="text-sm text-muted-foreground">
-          {added.name}: {added.result.exercises} exercises and {added.result.entries} plan entries added
-          {added.result.groups > 0 && `, with ${added.result.groups} muscle groups`}. Change it under More → Plan; add
-          exercises under More → Exercises.
+          {t.added(added.name, added.result.exercises, added.result.entries, added.result.groups)}
         </p>
       </StepCard>
     )
   return (
     <StepCard
-      title="Your training"
-      description="Start from a plan and change it as you like: sets and reps are ranges, the exercises are ordinary ones."
+      title={t.title}
+      description={t.description}
       onSkip={onNext}
     >
       <StarterPlans withLibrary onAdded={(result, template) => setAdded({ result, name: template.name })} />
@@ -575,24 +587,24 @@ function TrainingStep({ onNext }: { onNext: () => void }) {
 
 /** What the food search finds, and the food import: started by the server at its first start, shown as it goes. */
 function FoodStep({ setup, onNext, onImported }: { setup?: Setup; onNext: () => void; onImported: () => void }) {
+  const all = useT()
+  const t = all.setup.food
   const imports = useFoodImport(onImported)
   const running = imports.status?.state === 'running'
   return (
     <StepCard
-      title="Food data"
-      description="What the food search finds besides your own foods."
+      title={t.title}
+      description={t.description}
       action={
         <Button className="h-11" onClick={onNext}>
-          Next <ChevronRight />
+          {all.common.next} <ChevronRight />
         </Button>
       }
     >
-      <p className="text-sm">{setup ? foodDataText(setup.foods) : 'The state of the food data needs a connection.'}</p>
+      <p className="text-sm">{setup ? foodDataText(setup.foods) : t.offline}</p>
       {setup?.foods.databaseMissing && (
         <p className="text-sm text-muted-foreground">
-          {running
-            ? 'You can go on: the import keeps running on the server, and the search finds the new foods once it is done.'
-            : 'The import downloads about 1.5 GB and then refreshes monthly. The food country is under More → Data → Food database.'}
+          {running ? t.running : t.notRunning(formatNumber(1.5))}
         </p>
       )}
       {(setup?.foods.databaseMissing || (imports.status && imports.status.state !== 'idle')) && (
@@ -603,15 +615,16 @@ function FoodStep({ setup, onNext, onImported }: { setup?: Setup; onNext: () => 
 }
 
 function DoneStep({ uses, onDone }: { uses: Uses; onDone: (route: Route) => void }) {
+  const t = useT().setup.done
   // Marked done on arrival: leaving from here in any way doesn't bring the setup back.
   useEffect(() => {
     api.put('/api/setup', { done: true }).catch(() => {})
   }, [])
-  const set = { label: 'Log your first set', route: { tab: 'training' } as Route, icon: <Dumbbell /> }
-  const meal = { label: 'Log your first meal', route: { tab: 'today' } as Route, icon: <Apple /> }
+  const set = { label: t.firstSet, route: { tab: 'training' } as Route, icon: <Dumbbell /> }
+  const meal = { label: t.firstMeal, route: { tab: 'today' } as Route, icon: <Apple /> }
   const [first, second] = uses.training ? [set, uses.nutrition ? meal : undefined] : [meal, undefined]
   return (
-    <StepCard title="All set" description="Everything you set up is under More, ready to change.">
+    <StepCard title={t.title} description={t.description}>
       <Button className="h-11" onClick={() => onDone(first.route)}>
         {first.icon} {first.label}
       </Button>
