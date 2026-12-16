@@ -8,7 +8,8 @@ import { createApp } from './app.ts'
 import { createFoodImportRunner, type ImportChild } from './foods/import-runner.ts'
 import { t } from './i18n/index.ts'
 import { reminderChecker } from './reminders.ts'
-import { withLocale } from './request-locale.ts'
+import { setSetting } from './settings.ts'
+import { localeWithoutRequest, storedLocale, withLocale } from './request-locale.ts'
 import { starterExercises } from './starter/exercises.ts'
 import { starterGroups } from './starter/groups.ts'
 import { localStarter } from './starter/localized.ts'
@@ -149,6 +150,36 @@ describe('the food import', () => {
       }),
     )
   })
+})
+
+test("as main.ts wires it: the language read at start, then each one stored in the app", async () => {
+  const exits: ((code: number | null, signal: string | null) => void)[] = []
+  const child: ImportChild = {
+    on(event, listener) {
+      if (event === 'exit') exits.push(listener)
+    },
+    kill: () => true,
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'i18n-de-import-'))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const { db, orm } = await testDatabase()
+  await setSetting(orm.em.fork(), 'language', 'de-DE')
+  let locale = await storedLocale(orm.em.fork())
+  const runner = createFoodImportRunner({ out: join(dir, 'foods.db'), launch: () => child, database: () => null, log: () => {}, locale: () => locale })
+  const app = createApp(db, {}, { orm, languageChanged: (setting) => (locale = localeWithoutRequest(setting)) })
+  const fail = () => {
+    runner.start('manual', { code: 'DE', name: 'Germany', tag: 'en:germany', languages: ['de'], generic: 'bls' })
+    exits.at(-1)!(1, null)
+    return runner.status().error
+  }
+  expect(fail()).toBe('Der Import endete mit dem Exit-Code 1.')
+  await request(app).put('/api/settings').send({ language: 'en-US' }).expect(200)
+  expect(fail()).toBe('The import ended with exit code 1.')
+  await request(app).put('/api/settings').send({ units: 'imperial' }).expect(200) // not the language
+  await request(app).put('/api/settings').send({ language: 'xx' }).expect(400)
+  expect(fail()).toBe('The import ended with exit code 1.')
+  await request(app).put('/api/settings').send({ language: 'auto' }).expect(200)
+  expect(locale).toBe('en-GB')
 })
 
 describe('default names', () => {

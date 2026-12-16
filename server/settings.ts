@@ -3,7 +3,6 @@
 // Settings). Also the
 // place for later switches such as the food region.
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
 import { isLanguageSetting, type LanguageSetting } from './locale.ts'
 import { requestEm } from './request-em.ts'
 import { defaultThemeId, isThemeId } from './theme.ts'
@@ -32,12 +31,6 @@ export async function setSetting(em: EntityManager, key: string, value: unknown)
   await em.upsert(AppSetting, { key, value: JSON.stringify(value) })
 }
 
-// TEMP(orm-port 1e): sync variant for request-locale.ts storedLocaleSync (main.ts's food import runner), remove with it
-export function getSettingSync<T>(db: DatabaseSync, key: string): T | undefined {
-  const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key)
-  return row ? (JSON.parse(String(row.value)) as T) : undefined
-}
-
 /** The unit system the app shows (stored values are always metric, see units.ts); 'metric' until changed. */
 export async function unitsOf(em: EntityManager): Promise<UnitSystem> {
   const units = await getSetting<unknown>(em, 'units')
@@ -59,7 +52,12 @@ export async function themeOf(em: EntityManager): Promise<string> {
 /** The settings of More → Settings, as GET/PUT /api/settings send them. */
 const settings = async (em: EntityManager) => ({ units: await unitsOf(em), language: await languageSettingOf(em), theme: await themeOf(em) })
 
-export function registerAppSettingsRoutes(app: Express) {
+export type SettingsOptions = {
+  /** Told the language & format whenever it is stored (main.ts keeps the food import's language with it). */
+  languageChanged?: (setting: LanguageSetting) => void
+}
+
+export function registerAppSettingsRoutes(app: Express, options: SettingsOptions = {}) {
   app.get('/api/settings', async (_req, res) => {
     res.json(await settings(requestEm()))
   })
@@ -75,7 +73,10 @@ export function registerAppSettingsRoutes(app: Express) {
       return res.status(400).json({ error: 'theme is a theme id: lower-case letters, digits and "-".' })
     const em = requestEm()
     if (units !== undefined) await setSetting(em, 'units', units)
-    if (language !== undefined) await setSetting(em, 'language', language)
+    if (language !== undefined) {
+      await setSetting(em, 'language', language)
+      options.languageChanged?.(language)
+    }
     if (theme !== undefined) await setSetting(em, 'theme', theme)
     res.json(await settings(em))
   })

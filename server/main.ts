@@ -9,7 +9,7 @@ import { defaultFoodsDbPath } from './foods/store.ts'
 import { databaseConfig, openPostgres, ormOn, type Orm } from './orm.ts'
 import { rateLimitScale, trustProxySetting } from './rate-limit.ts'
 import { notify, startReminders } from './reminders.ts'
-import { storedLocaleSync } from './request-locale.ts'
+import { localeWithoutRequest, storedLocale } from './request-locale.ts'
 
 // FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference.md, "Food data").
 // RATE_LIMIT: off or a scale of the rate limits; TRUST_PROXY: the reverse proxy in front (docs/reference.md, "Rate limits").
@@ -58,16 +58,20 @@ try {
 }
 const foodsDbPath = defaultFoodsDbPath(sqlitePath)
 // The food import runs in a child process (import-child.ts); a failed automatic one is sent to ntfy with the reminders.
+// Its failure texts are in the language set in the app. They are made in the child's events, which can't wait for the
+// database: so the language is read once here, and kept as it is changed (PUT /api/settings, the one place that
+// stores it).
+let importLocale = await storedLocale(orm.em.fork())
 const importRunner = createFoodImportRunner({
   out: foodsDbPath,
   mode: importMode,
   notify: (message) => notify(orm.em.fork(), message), // outside requests: a fork of its own
-  locale: () => storedLocaleSync(db), // the failure texts in the language set in the app
+  locale: () => importLocale,
 })
 const app = createApp(
   db,
   { dbPath: foodsDbPath, envCountry: process.env.FOOD_COUNTRY, importRunner },
-  { rateLimit: { scale: limitScale }, trustProxy, orm },
+  { rateLimit: { scale: limitScale }, trustProxy, orm, languageChanged: (setting) => (importLocale = localeWithoutRequest(setting)) },
 )
 // The built React app (npm run build), index.html for its pages' addresses; behind createApp's general rate limit.
 serveClient(app, 'dist')

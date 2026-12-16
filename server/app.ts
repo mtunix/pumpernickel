@@ -27,7 +27,7 @@ import { registerReminderRoutes } from './reminders.ts'
 import { ormContext, requestEm } from './request-em.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './request-locale.ts'
-import { registerAppSettingsRoutes } from './settings.ts'
+import { registerAppSettingsRoutes, type SettingsOptions } from './settings.ts'
 import { registerSetupRoutes } from './setup.ts'
 import { registerSupplementRoutes } from './supplements.ts'
 import { registerLogRoutes } from './training/log.ts'
@@ -45,6 +45,8 @@ export type AppOptions = {
   trustProxy?: TrustProxy
   /** The ORM for the tables that have moved to it (orm.ts): main.ts opens it. Default one on db's own connection. */
   orm?: Orm
+  /** Told the language setting whenever it is stored (PUT /api/settings). */
+  languageChanged?: SettingsOptions['languageChanged']
 }
 
 export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: AppOptions = {}) {
@@ -102,7 +104,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   registerSupplementRoutes(app)
   registerReminderRoutes(app, { fetch: foods.fetch })
   registerSetupRoutes(app, { foodsStatus })
-  registerAppSettingsRoutes(app)
+  registerAppSettingsRoutes(app, { languageChanged: options.languageChanged })
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
   app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {

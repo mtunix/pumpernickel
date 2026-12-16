@@ -5,10 +5,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
-import { acceptedLanguages, isLanguageSetting, type Locale, localeFromLanguages, setScopedLocale } from './locale.ts'
+import { acceptedLanguages, type LanguageSetting, type Locale, localeFromLanguages, setScopedLocale } from './locale.ts'
 import { requestEm } from './request-em.ts'
-import { getSettingSync, languageSettingOf } from './settings.ts'
+import { languageSettingOf } from './settings.ts'
 
 const requestLocale = new AsyncLocalStorage<Locale>()
 
@@ -17,16 +16,12 @@ setScopedLocale(() => requestLocale.getStore())
 /** Runs fn (and what it awaits) in this locale. */
 export const withLocale = <T>(locale: Locale, fn: () => T): T => requestLocale.run(locale, fn)
 
+/** The locale of messages without a request (ntfy, the food import) for the language setting: 'auto' is en-GB. */
+export const localeWithoutRequest = (setting: LanguageSetting): Locale => (setting === 'auto' ? 'en-GB' : setting)
+
 /** The stored language, 'auto' as en-GB: for messages without a request (ntfy). */
 export async function storedLocale(em: EntityManager): Promise<Locale> {
-  const setting = await languageSettingOf(em)
-  return setting === 'auto' ? 'en-GB' : setting
-}
-
-// TEMP(orm-port 1e): sync variant for main.ts (the food import runner's locale() is synchronous), remove when it is ported
-export function storedLocaleSync(db: DatabaseSync): Locale {
-  const setting = getSettingSync<unknown>(db, 'language')
-  return isLanguageSetting(setting) && setting !== 'auto' ? setting : 'en-GB'
+  return localeWithoutRequest(await languageSettingOf(em))
 }
 
 /** The locale of an answer to this request. */
