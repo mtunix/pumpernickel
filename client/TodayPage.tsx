@@ -15,6 +15,7 @@ import { useDayData } from './day-data.ts'
 import { EmptyDay } from './EmptyDay.tsx'
 import { NotLoaded } from './NotLoaded.tsx'
 import { HangTimer } from './HangTimer.tsx'
+import { getT, useT } from './i18n/index.ts'
 import { SettingInputs } from './SettingInputs.tsx'
 import { LibrarySheet } from './setup/LibrarySheet.tsx'
 import { percentOfBody, progressionHint } from './progression.ts'
@@ -22,7 +23,7 @@ import { offersTimer, timerFor } from './timer.ts'
 import { weekOf } from '../server/dates.ts'
 import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
 import { detailsLabel, fieldText, loadText, parseAmount, parseKg, parseLoad, parseSetting, setLabel, setsLabel, settingText, suggestedSet, weeklyZone } from './sets.ts'
-import { loadStep, type UnitSystem, useUnits, weightUnit } from './units.ts'
+import { formatNumber, loadStep, type UnitSystem, useUnits, weightUnit } from './units.ts'
 import type { Day, DayEntry, Effort, Exercise, SetDetail, Setting, Timer, Track, Week } from './types.ts'
 
 /** The entry with this set's reps/kg, kept as the server keeps them (server/training/rules.ts). */
@@ -45,6 +46,7 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
   const [error, setError] = useState('')
   const [focusId, setFocusId] = useState<number | null>(null) // picked, or being logged; null: the first still to do
   const [expanded, setExpanded] = useState<number[]>([]) // done exercises opened in their row
+  const t = useT()
 
   // Changes are sent one after another, so a quick second tap can never be overtaken by the first.
   // Without a connection api.put/delete queue them on the phone (offline/queue.ts) and answer at once, in the same order.
@@ -75,7 +77,7 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
         afterwards()
       },
       () => {
-        setError('Could not save. Showing what is saved.')
+        setError(t.training.saveFailed)
         day.reload()
         week.reload()
       },
@@ -257,16 +259,16 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
 
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon-lg" aria-label="Previous day" onClick={() => goTo(addDays(date, -1))}>
+          <Button variant="ghost" size="icon-lg" aria-label={t.common.previousDay} onClick={() => goTo(addDays(date, -1))}>
             <ChevronLeft />
           </Button>
           <div className="flex flex-1 items-baseline justify-center gap-1.5">
             <h2 className="text-base font-semibold">{formatWeekdayShort(date)}</h2>
             {date === today ? (
-              <span className="text-sm text-muted-foreground">· Today</span>
+              <span className="text-sm text-muted-foreground">· {t.common.today}</span>
             ) : (
               <Button variant="link" size="sm" className="h-auto px-0" onClick={() => goTo(today)}>
-                Today
+                {t.common.today}
               </Button>
             )}
           </div>
@@ -275,14 +277,14 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
               {counted.filter(isDone).length} / {counted.length}
             </span>
           )}
-          <Button variant="ghost" size="icon-lg" aria-label="Next day" onClick={() => goTo(addDays(date, 1))}>
+          <Button variant="ghost" size="icon-lg" aria-label={t.common.nextDay} onClick={() => goTo(addDays(date, 1))}>
             <ChevronRight />
           </Button>
         </div>
         {counted.length > 0 && <DaySegments entries={counted} />}
       </div>
 
-      {day.failed && <NotLoaded what="This day's training" onRetry={day.reload} />}
+      {day.failed && <NotLoaded what={t.training.thisDay} onRetry={day.reload} />}
       {shownDay?.entries.length === 0 && <EmptyDay date={date} exercises={exercises} />}
 
       {focus && <ul>{card(focus, 'focus')}</ul>}
@@ -291,7 +293,7 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
         <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
           {later.length > 0 && (
             <section>
-              <SectionTitle>{date === today ? 'Later today' : 'Still to do'}</SectionTitle>
+              <SectionTitle>{date === today ? t.training.laterToday : t.training.stillToDo}</SectionTitle>
               <ul className="divide-y">
                 {later.map((entry) => (
                   <LaterRow
@@ -307,7 +309,7 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
           )}
           {finished.length > 0 && (
             <section className={cn(later.length > 0 && 'border-t')}>
-              <SectionTitle>Done · {finished.length}</SectionTitle>
+              <SectionTitle>{t.training.doneSection(finished.length)}</SectionTitle>
               <ul className="divide-y">
                 {finished.map((entry) =>
                   entry.skipped ? (
@@ -358,10 +360,11 @@ function SectionTitle({ children, className }: { children: React.ReactNode; clas
 /** The day's progress: a segment per exercise that counts, filled once it is done. */
 function DaySegments({ entries }: { entries: DayEntry[] }) {
   const done = entries.filter(isDone).length
+  const t = useT()
   return (
     <div
       role="progressbar"
-      aria-label={`${done} of ${entries.length} done`}
+      aria-label={t.training.progress(done, entries.length)}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round((done / entries.length) * 100)}
@@ -386,7 +389,8 @@ function recordOf(entry: DayEntry, exercise: Exercise | undefined) {
 
 /** How far an exercise is: a check when done, an arc for the sets done so far, a dashed ring before the first. */
 function StatusRing({ entry }: { entry: DayEntry }) {
-  if (isDone(entry)) return <CircleCheck role="img" aria-label="Done" className="size-5 shrink-0 fill-primary text-primary-foreground" />
+  const t = useT()
+  if (isDone(entry)) return <CircleCheck role="img" aria-label={t.training.done} className="size-5 shrink-0 fill-primary text-primary-foreground" />
   const { min } = setRange(entry.sets)
   const share = Math.min(entry.setsDone / Math.max(min, 1), 1)
   const length = 2 * Math.PI * 8
@@ -401,13 +405,14 @@ function StatusRing({ entry }: { entry: DayEntry }) {
 }
 
 function NameBadges({ entry, record = false }: { entry: DayEntry; record?: boolean }) {
+  const t = useT()
   return (
     <>
-      {entry.optional && <Badge variant="outline">optional</Badge>}
-      {entry.extra && <Badge variant="secondary">extra</Badge>}
+      {entry.optional && <Badge variant="outline">{t.common.optional}</Badge>}
+      {entry.extra && <Badge variant="secondary">{t.training.badges.extra}</Badge>}
       {record && (
         <Badge>
-          <Trophy /> New best
+          <Trophy /> {t.training.badges.newBest}
         </Badge>
       )}
     </>
@@ -419,6 +424,7 @@ const rowButton = 'flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left out
 /** An exercise still to do in one line: tapping it brings it up; one without reps to note logs a set from here. */
 function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntry; exercise?: Exercise; onOpen: () => void; onLogSet: () => void }) {
   const quick = (exercise?.track ?? 'sets') === 'sets'
+  const t = useT()
   const setting = settingText(entry.setting?.value, exercise?.setting)
   const summary = [entry.setsDone ? setsLabel(entry.setsDone, entry.sets) : targetOf(entry), setting].filter(Boolean).join(' · ')
   return (
@@ -430,7 +436,7 @@ function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntry; exer
         {summary && <span className="truncate text-muted-foreground before:mr-1 before:content-['·']">{summary}</span>}
       </button>
       {quick ? (
-        <Button variant="outline" size="icon-lg" className="rounded-full text-primary" aria-label={`Log set ${entry.setsDone + 1} of ${entry.name}`} onClick={onLogSet}>
+        <Button variant="outline" size="icon-lg" className="rounded-full text-primary" aria-label={t.training.logSetOf(entry.setsDone + 1, entry.name)} onClick={onLogSet}>
           <Plus />
         </Button>
       ) : (
@@ -443,6 +449,7 @@ function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntry; exer
 /** A done exercise in one line, what was done on the right; tapping it opens it here, to correct or add a set. */
 function DoneRow({ entry, exercise, onOpen }: { entry: DayEntry; exercise?: Exercise; onOpen: () => void }) {
   const measure = exercise?.measure ?? 'reps'
+  const t = useT()
   const sets = detailsLabel(entry.details, measure) || setsLabel(entry.setsDone, entry.sets)
   const summary = [sets, settingText(entry.setting?.value, exercise?.setting)].filter(Boolean).join(' · ')
   return (
@@ -451,7 +458,7 @@ function DoneRow({ entry, exercise, onOpen }: { entry: DayEntry; exercise?: Exer
       <button type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
         <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
         <NameBadges entry={entry} />
-        {recordOf(entry, exercise) && <Trophy role="img" aria-label="New best" className="size-4 shrink-0 text-primary" />}
+        {recordOf(entry, exercise) && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-primary" />}
         <span className="min-w-0 flex-1 truncate text-right text-muted-foreground tabular-nums">{summary}</span>
       </button>
     </li>
@@ -459,13 +466,14 @@ function DoneRow({ entry, exercise, onOpen }: { entry: DayEntry; exercise?: Exer
 }
 
 function SkippedRow({ entry, onUndo }: { entry: DayEntry; onUndo: () => void }) {
+  const t = useT()
   return (
     <li aria-label={entry.name} className="flex min-h-11 items-center gap-2.5 pr-2 pl-3.5 text-muted-foreground">
       <X className="size-5 shrink-0 rounded-full border-2 border-dashed p-0.5" aria-hidden="true" />
       <span className="flex-1 truncate font-semibold">{entry.name}</span>
-      <Badge variant="outline">skipped</Badge>
+      <Badge variant="outline">{t.training.badges.skipped}</Badge>
       <Button variant="ghost" size="sm" onClick={onUndo}>
-        <Undo2 /> Undo skip
+        <Undo2 /> {t.training.undoSkip}
       </Button>
     </li>
   )
@@ -474,9 +482,16 @@ function SkippedRow({ entry, onUndo }: { entry: DayEntry; onUndo: () => void }) 
 /** A set in a tile: "12 × 20", "4+4", "45 s", "12 in 45 s"; "" for nothing noted. */
 function tileText(detail: SetDetail | undefined, measure: Exercise['measure'], units: UnitSystem) {
   if (!detail) return ''
+  const t = getT().sets
   const reps = detail.reps === null ? '' : detail.easierReps === null ? String(detail.reps) : `${detail.reps}+${detail.easierReps}`
   const amount =
-    detail.timedReps != null ? (reps ? `${detail.timedReps} in ${reps} s` : String(detail.timedReps)) : reps && measure === 'seconds' ? `${reps} s` : reps
+    detail.timedReps != null
+      ? reps
+        ? t.inTime(String(detail.timedReps), `${reps} ${t.secondsUnit}`)
+        : String(detail.timedReps)
+      : reps && measure === 'seconds'
+        ? `${reps} ${t.secondsUnit}`
+        : reps
   if (detail.weightKg === null) return amount
   return amount ? `${amount} × ${loadText(detail.weightKg, units)}` : `${loadText(detail.weightKg, units)} ${weightUnit(units)}`
 }
@@ -526,6 +541,9 @@ function EntryCard({
   const [hintOpen, setHintOpen] = useState(false) // the hint in full, not cut to one line
   const units = useUnits()
   const unit = weightUnit(units)
+  const t = useT()
+  const tt = t.training
+  const fields = tt.fields
 
   const measure = exercise?.measure ?? 'reps'
   const track: Track = exercise?.track ?? 'sets'
@@ -565,7 +583,7 @@ function EntryCard({
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
-    return percent === null ? '' : ` · ${percent} % BW`
+    return percent === null ? '' : ` · ${tt.percentOfBody(formatNumber(percent, { digits: 0 }))}`
   }
   const lastKg = entry.previous?.details.reduce<number | null>((max, d) => (d.weightKg !== null && (max === null || d.weightKg > max) ? d.weightKg : max), null) ?? null
   const timer = timerFor(exercise, entry.reps)
@@ -585,8 +603,8 @@ function EntryCard({
     ? [
         <Stepper
           key="reps"
-          label={seconds ? 'Seconds' : 'Reps'}
-          field={`${seconds ? 'Seconds' : 'Reps'} of next set`}
+          label={seconds ? fields.seconds : fields.repsShort}
+          field={fields.of(seconds ? fields.seconds : fields.reps, fields.nextSet)}
           text={nextText.reps}
           step={seconds ? 5 : 1}
           min={0}
@@ -597,7 +615,7 @@ function EntryCard({
           <Stepper
             key="easier"
             label={easier}
-            field={`${easier} ${seconds ? 'seconds' : 'reps'} of next set`}
+            field={fields.of(fields.easier(easier, seconds), fields.nextSet)}
             text={nextText.easier}
             step={seconds ? 5 : 1}
             min={0}
@@ -608,8 +626,8 @@ function EntryCard({
         countsReps && (
           <Stepper
             key="timed"
-            label="Reps in the time"
-            field="Reps in the time of next set"
+            label={fields.timedShort}
+            field={fields.of(fields.timed, fields.nextSet)}
             text={nextText.timed}
             step={1}
             min={0}
@@ -621,7 +639,7 @@ function EntryCard({
           <Stepper
             key="kg"
             label={unit}
-            field={`${unit} of next set`}
+            field={fields.of(unit, fields.nextSet)}
             text={nextText.kg}
             step={loadStep(parseLoad(nextText.kg, units) ?? 0, units)}
             parse={(text) => parseLoad(text, units)}
@@ -648,28 +666,28 @@ function EntryCard({
         <CardContent className="flex flex-col gap-2.5">
           <div className="flex items-start gap-1">
             <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
-              {focus && <h3 className="text-[11px] font-bold tracking-wider text-primary uppercase">{done ? 'Just done' : 'Up next'}</h3>}
+              {focus && <h3 className="text-[11px] font-bold tracking-wider text-primary uppercase">{done ? tt.justDone : tt.upNext}</h3>}
               <span className="text-base leading-snug font-semibold">{entry.name}</span>
               <NameBadges entry={entry} record={!!record} />
             </div>
             {hasTimer && (
               <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setTimerOpen(true)}>
-                <TimerIcon /> Timer
+                <TimerIcon /> {tt.timer}
               </Button>
             )}
             {canSkip && (
               <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onSkip(true)}>
-                Skip
+                {tt.skip}
               </Button>
             )}
-            {done && <CircleCheck role="img" aria-label="Done" className="mt-1 size-5 shrink-0 text-primary" />}
+            {done && <CircleCheck role="img" aria-label={tt.done} className="mt-1 size-5 shrink-0 text-primary" />}
             {entry.extra && (
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Remove extra" onClick={onRemove}>
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.removeExtra} onClick={onRemove}>
                 <X />
               </Button>
             )}
             {onFold && (
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Fold" onClick={onFold}>
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.fold} onClick={onFold}>
                 <ChevronUp />
               </Button>
             )}
@@ -698,7 +716,8 @@ function EntryCard({
               <span className="font-medium text-foreground tabular-nums">{setsLabel(entry.setsDone, entry.sets)}</span>
               {lastTime && (
                 <span>
-                  {' · '}Last time, {formatWeekdayShort(entry.previous!.date)}:{' '}
+                  {' · '}
+                  {tt.lastTime(formatWeekdayShort(entry.previous!.date))}
                   <span className="font-medium text-foreground tabular-nums">{lastTime}</span>
                   {ofBody(lastKg, entry.previous!.bodyKg)}
                   {entry.previous!.rpe != null && ` · RPE ${entry.previous!.rpe}`}
@@ -706,7 +725,8 @@ function EntryCard({
               )}
               {best && (
                 <span>
-                  {' · '}Best, {formatShortDay(best.date)}:{' '}
+                  {' · '}
+                  {tt.best(formatShortDay(best.date))}
                   <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure, units), best.setting)}</span>
                   {ofBody(best.weightKg, best.bodyKg)}
                 </span>
@@ -715,7 +735,7 @@ function EntryCard({
             <div className="grid grid-cols-4 gap-1.5">
               {tiles.map((n) => {
                 const doneSet = n <= entry.setsDone
-                const today = doneSet ? tileText(entry.details.find((d) => d.setNumber === n), measure, units) || '✓' : n === nextSet ? 'next' : '–'
+                const today = doneSet ? tileText(entry.details.find((d) => d.setNumber === n), measure, units) || '✓' : n === nextSet ? tt.tileNext : '–'
                 const was = tracked ? tileText(entry.previous?.details.find((d) => d.setNumber === n), measure, units) : ''
                 return (
                   <div
@@ -728,9 +748,9 @@ function EntryCard({
                   >
                     <span className={cn('flex items-center gap-1 text-[13px] font-semibold tabular-nums', !doneSet && 'font-medium text-muted-foreground')}>
                       {today}
-                      {doneSet && record?.setNumber === n && <Trophy role="img" aria-label="New best" className="size-3 text-primary" />}
+                      {doneSet && record?.setNumber === n && <Trophy role="img" aria-label={tt.badges.newBest} className="size-3 text-primary" />}
                     </span>
-                    {was && <span className="max-w-full truncate text-[11px] text-muted-foreground tabular-nums">was {was}</span>}
+                    {was && <span className="max-w-full truncate text-[11px] text-muted-foreground tabular-nums">{tt.tileWas(was)}</span>}
                   </div>
                 )
               })}
@@ -738,7 +758,7 @@ function EntryCard({
           </div>
 
           {hint && (
-            <div className="flex items-center gap-2 rounded-lg bg-primary/10 py-1.5 pr-2.5 pl-2 text-[13px]" aria-label="Next step">
+            <div className="flex items-center gap-2 rounded-lg bg-primary/10 py-1.5 pr-2.5 pl-2 text-[13px]" aria-label={tt.nextStep}>
               <TrendingUp className="size-3.5 shrink-0 text-primary" />
               <button
                 type="button"
@@ -747,29 +767,29 @@ function EntryCard({
                 onClick={() => setHintOpen(!hintOpen)}
               >
                 {hint.text}
-                {hint.kind === 'heavier' && exercise?.bodyweight && bodyKg ? ` (${percentOfBody(hint.kg, bodyKg)} % BW)` : ''}
+                {hint.kind === 'heavier' && exercise?.bodyweight && bodyKg ? ` (${tt.percentOfBody(formatNumber(percentOfBody(hint.kg, bodyKg) ?? 0, { digits: 0 }))})` : ''}
               </button>
               {hint.kind === 'setting' && (
                 <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => onSaveSetting(hint.value)}>
-                  Use {settingText(hint.value, setting)}
+                  {tt.use(settingText(hint.value, setting))}
                 </Button>
               )}
               {hint.kind === 'heavier' && (
                 <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => setTypedNext({ ...nextText, kg: loadText(hint.kg, units) })}>
-                  Use {loadText(hint.kg, units)} {unit}
+                  {tt.use(`${loadText(hint.kg, units)} ${unit}`)}
                 </Button>
               )}
             </div>
           )}
 
-          {easier && <div className="-mb-1 text-center text-xs text-muted-foreground">Each set: {entry.name} + {easier}</div>}
-          {countsReps && <div className="-mb-1 text-center text-xs text-muted-foreground">Each set: seconds held, reps in that time</div>}
+          {easier && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetEasier(entry.name, easier)}</div>}
+          {countsReps && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetTimed}</div>}
           {!beside && steppers.length > 0 && <div className="grid grid-cols-2 gap-2">{steppers}</div>}
           <div className="flex items-center gap-2">
             {beside && <div className="[&_.stepper-label]:sr-only">{steppers}</div>}
             <Button size="lg" variant={done ? 'outline' : 'default'} className="h-11 min-w-0 flex-1 text-[15px]" onClick={addSet}>
               <Check />
-              <span className="truncate">{nextLabel ? `Log set ${nextSet} · ${nextLabel}` : `Log set ${nextSet}`}</span>
+              <span className="truncate">{tt.logSet(nextSet, nextLabel)}</span>
             </Button>
           </div>
 
@@ -777,7 +797,7 @@ function EntryCard({
             <div className="-my-1 flex justify-center gap-1">
               {entry.setsDone > 0 && (
                 <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onChange(entry.setsDone - 1)}>
-                  <Undo2 /> Undo set {entry.setsDone}
+                  <Undo2 /> {tt.undoSet(entry.setsDone)}
                 </Button>
               )}
               {hasDetails && (
@@ -788,7 +808,7 @@ function EntryCard({
                   aria-expanded={showDetails}
                   onClick={() => setShowDetails(!showDetails)}
                 >
-                  Details {showDetails ? <ChevronUp /> : <ChevronDown />}
+                  {tt.details} {showDetails ? <ChevronUp /> : <ChevronDown />}
                 </Button>
               )}
             </div>
@@ -815,12 +835,12 @@ function EntryCard({
                   <div className="flex flex-col gap-1.5">
                     <SettingInputs setting={setting} onSave={onAddSetting} autoFocus />
                     <Button variant="ghost" size="sm" className="self-end text-muted-foreground" onClick={() => setAddingSetting(false)}>
-                      Done
+                      {t.common.done}
                     </Button>
                   </div>
                 ) : (
                   <Button variant="link" size="sm" className="h-auto self-start p-0 text-xs text-muted-foreground" onClick={() => setAddingSetting(true)}>
-                    Harder without {unit} (feet closer, a higher box)? Add a setting
+                    {tt.addSetting(unit)}
                   </Button>
                 )
               )}
@@ -829,7 +849,7 @@ function EntryCard({
 
           {done && next && (
             <Button variant="default" size="lg" className="h-11" onClick={next.onGo}>
-              Next: {next.name} <ChevronRight />
+              {tt.goNext(next.name)} <ChevronRight />
             </Button>
           )}
         </CardContent>
@@ -843,7 +863,7 @@ function EntryCard({
           onSaveTimer={onSaveTimer}
           setsDone={entry.setsDone}
           setsPlanned={entry.sets ? max : null}
-          load={weighted && tracked && parseKg(nextText.kg, units) ? `with ${nextText.kg.trim()} ${unit}` : ''}
+          load={weighted && tracked && parseKg(nextText.kg, units) ? tt.withLoad(`${nextText.kg.trim()} ${unit}`) : ''}
           onSetDone={(seconds) => {
             if (!tracked) return onChange(entry.setsDone + 1)
             onChange(entry.setsDone + 1, {
@@ -881,7 +901,7 @@ function Stepper({
 }) {
   const value = parse(text)
   const by = (delta: number) => onChange(fieldText(Math.round(((typeof value === 'number' ? value : 0) + delta) * 100) / 100))
-  const word = label === 'kg' ? 'kg' : label.toLowerCase()
+  const t = useT().training.fields
   return (
     <div className="flex min-w-0 flex-col items-center gap-0.5">
       <span className="stepper-label max-w-full truncate text-[11px] font-medium text-muted-foreground">{label}</span>
@@ -891,7 +911,7 @@ function Stepper({
           variant="outline"
           size="icon-lg"
           className="size-10 rounded-full"
-          aria-label={`Less ${word}`}
+          aria-label={t.less(label)}
           disabled={typeof value !== 'number' || (min !== undefined && value - step < min)}
           onClick={() => by(-step)}
         >
@@ -908,7 +928,7 @@ function Stepper({
           value={text}
           onChange={(e) => onChange(e.target.value)}
         />
-        <Button type="button" variant="outline" size="icon-lg" className="size-10 rounded-full" aria-label={`More ${word}`} onClick={() => by(step)}>
+        <Button type="button" variant="outline" size="icon-lg" className="size-10 rounded-full" aria-label={t.more(label)} onClick={() => by(step)}>
           <Plus />
         </Button>
       </div>
@@ -941,6 +961,8 @@ function SettingField({
   const before = parseSetting(beforeText)
   const parsed = parseSetting(text)
   const changedToday = current?.since === date
+  const t = useT()
+  const tt = t.training.setting
 
   function save() {
     if (parsed === undefined) return
@@ -954,7 +976,7 @@ function SettingField({
     <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <span className="shrink-0">{setting.name}</span>
       <Input
-        aria-label={`${setting.name} of ${name}`}
+        aria-label={tt.of(setting.name, name)}
         inputMode="decimal"
         enterKeyHint="done"
         className="h-7 w-14 bg-background text-center text-sm text-foreground tabular-nums"
@@ -967,9 +989,9 @@ function SettingField({
       />
       {setting.unit && <span>{setting.unit}</span>}
       <span>
-        {current === null ? 'not set yet' : changedToday ? 'changed today' : `since ${formatShortDay(current.since)}`}
+        {current === null ? tt.notSet : changedToday ? tt.changedToday : tt.since(formatShortDay(current.since))}
         {' · '}
-        {setting.harder === 'less' ? 'less' : 'more'} is harder
+        {tt.harder(setting.harder)}
       </span>
     </label>
     {changedToday && askBefore && current && (
@@ -980,9 +1002,9 @@ function SettingField({
           if (typeof before === 'number') onSave(current.value, before)
         }}
       >
-        <span className="shrink-0">Before today it was</span>
+        <span className="shrink-0">{tt.beforeToday}</span>
         <Input
-          aria-label={`${setting.name} of ${name} before today`}
+          aria-label={tt.beforeOf(setting.name, name)}
           inputMode="decimal"
           className="h-8 w-16 bg-background text-center text-sm text-foreground tabular-nums"
           placeholder="–"
@@ -992,17 +1014,14 @@ function SettingField({
         />
         {setting.unit && <span>{setting.unit}</span>}
         <Button type="submit" variant="outline" size="sm" className="h-8" disabled={typeof before !== 'number'}>
-          Save
+          {t.common.save}
         </Button>
-        <span className="basis-full">optional: your sets logged before count at it, for last time and records</span>
+        <span className="basis-full">{tt.beforeNote}</span>
       </form>
     )}
     </>
   )
 }
-
-/** CR10 words for the session RPE. */
-const effortWords = ['', 'Very easy', 'Easy', 'Moderate', 'Somewhat hard', 'Hard', 'Hard', 'Very hard', 'Very hard', 'Almost max', 'Max']
 
 /**
  * The end of the day: how hard it felt (session RPE 1–10), asked once sets are done: one row per exercise with its own
@@ -1020,13 +1039,14 @@ function FinishCard({
   onSaveNote: (note: string) => void
 }) {
   const efforts = day.efforts ?? []
+  const t = useT().training.effort
   const own = (exerciseId: number) => exercises.find((e) => e.id === exerciseId)?.ownEffort ?? false
   const given = (exerciseId: number) => efforts.some((e) => e.exerciseId === exerciseId)
   const rows: { exerciseId: number; label: string }[] = day.entries
     .filter((entry) => own(entry.exerciseId) && (entry.setsDone > 0 || given(entry.exerciseId)))
     .map((entry) => ({ exerciseId: entry.exerciseId, label: entry.name }))
   if (day.entries.some((entry) => !own(entry.exerciseId) && entry.setsDone > 0) || given(0))
-    rows.push({ exerciseId: 0, label: rows.length ? 'Rest of the training' : 'Training' })
+    rows.push({ exerciseId: 0, label: rows.length ? t.rest : t.training })
   return (
     <Card size="sm">
       <CardContent className="flex flex-col gap-2.5">
@@ -1035,7 +1055,7 @@ function FinishCard({
             key={row.exerciseId}
             // one row for all: just "Effort"
             label={row.label}
-            shown={rows.length === 1 && row.exerciseId === 0 ? 'Effort' : row.label}
+            shown={rows.length === 1 && row.exerciseId === 0 ? t.effort : row.label}
             effort={efforts.find((e) => e.exerciseId === row.exerciseId)}
             onSave={(rpe) => onSaveEffort(row.exerciseId, rpe)}
           />
@@ -1047,12 +1067,13 @@ function FinishCard({
 }
 
 function EffortRow({ label, shown, effort, onSave }: { label: string; shown: string; effort: Effort | undefined; onSave: (rpe: number | null) => void }) {
+  const t = useT().training.effort
   return (
-    <div role="group" aria-label={`Effort: ${label}`} className="flex flex-col gap-1.5">
+    <div role="group" aria-label={t.group(label)} className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="font-semibold">{shown}</span>
         <span className="text-xs text-muted-foreground">
-          {effort ? `RPE ${effort.rpe}, ${effortWords[effort.rpe].toLowerCase()}` : 'how hard? RPE 1 very easy – 10 max'}
+          {effort ? t.given(effort.rpe, t.words[effort.rpe]) : t.ask}
         </span>
       </div>
       <div className="grid grid-cols-10 gap-0.5">
@@ -1113,6 +1134,7 @@ function DoneSetRow({
     timed: fieldText(timedReps),
   })
   const typed = useRef({ reps, weightKg, easierReps, timedReps }) // the numbers the fields hold
+  const fields = useT().training.fields
 
   // Values that come from elsewhere (a reload, another phone) replace the fields; the user's own typing comes back
   // here as the same numbers and is left alone.
@@ -1140,8 +1162,8 @@ function DoneSetRow({
 
   return (
     <SetFields
-      label={`Set ${setNumber}`}
-      name={`set ${setNumber}`}
+      label={fields.setLabel(setNumber)}
+      name={fields.set(setNumber)}
       measure={measure}
       weighted={weighted}
       easier={easier}
@@ -1181,7 +1203,9 @@ function SetFields({
   // Opaque, so they show on a done card's green too; narrower when a set has two amounts, so a row still fits a phone.
   const field = cn('h-9 bg-background text-center tabular-nums', easier || countsReps ? 'w-12' : 'w-16')
   const units = useUnits()
-  const unit = measure === 'seconds' ? 's' : 'reps'
+  const t = useT().training.fields
+  const seconds = measure === 'seconds'
+  const unit = seconds ? t.secondsUnit : t.repsUnit
   return (
     <div className="flex items-center gap-2 text-sm">
       <span className="w-12 shrink-0 text-muted-foreground">{label}</span>
@@ -1190,7 +1214,7 @@ function SetFields({
         enterKeyHint="done"
         autoComplete="off"
         className={field}
-        aria-label={`${measure === 'seconds' ? 'Seconds' : 'Reps'} of ${name}`}
+        aria-label={t.of(seconds ? t.seconds : t.reps, name)}
         aria-invalid={parseAmount(text.reps) === undefined}
         value={text.reps}
         onChange={(e) => onChange({ ...text, reps: e.target.value })}
@@ -1204,7 +1228,7 @@ function SetFields({
             enterKeyHint="done"
             autoComplete="off"
             className={field}
-            aria-label={`${easier} ${measure === 'seconds' ? 'seconds' : 'reps'} of ${name}`}
+            aria-label={t.of(t.easier(easier, seconds), name)}
             aria-invalid={parseAmount(text.easier) === undefined}
             value={text.easier}
             onChange={(e) => onChange({ ...text, easier: e.target.value })}
@@ -1220,13 +1244,13 @@ function SetFields({
             enterKeyHint="done"
             autoComplete="off"
             className={field}
-            aria-label={`Reps in the time of ${name}`}
+            aria-label={t.of(t.timed, name)}
             aria-invalid={parseAmount(text.timed) === undefined}
             value={text.timed}
             onChange={(e) => onChange({ ...text, timed: e.target.value })}
             onBlur={onLeave}
           />
-          <span className="w-7 shrink-0 text-xs text-muted-foreground">reps</span>
+          <span className="w-7 shrink-0 text-xs text-muted-foreground">{t.repsUnit}</span>
         </>
       )}
       {weighted && (
@@ -1236,7 +1260,7 @@ function SetFields({
             enterKeyHint="done"
             autoComplete="off"
             className={field}
-            aria-label={`${weightUnit(units)} of ${name}`}
+            aria-label={t.of(weightUnit(units), name)}
             aria-invalid={parseKg(text.kg, units) === undefined}
             value={text.kg}
             onChange={(e) => onChange({ ...text, kg: e.target.value })}
@@ -1264,6 +1288,7 @@ function AddExtraForm(props: {
   const search = useRef<HTMLInputElement>(null)
   const wanted = query.trim().toLocaleLowerCase()
   const shown = props.exercises.filter((exercise) => exercise.name.toLocaleLowerCase().includes(wanted))
+  const t = useT().training.extra
 
   function show(next: boolean) {
     setOpen(next)
@@ -1278,7 +1303,7 @@ function AddExtraForm(props: {
         onClick={() => show(true)}
       >
         <Plus className="size-5 shrink-0 rounded-full border border-dashed p-0.5" aria-hidden="true" />
-        Add an extra
+        {t.add}
       </button>
       <Sheet open={open} onOpenChange={show}>
         <SheetContent
@@ -1291,14 +1316,14 @@ function AddExtraForm(props: {
           }}
         >
           <div className="flex flex-col gap-2 border-b px-4 pt-4 pb-3 pr-12">
-            <SheetTitle>Add an extra</SheetTitle>
-            <SheetDescription className="sr-only">An exercise for this day only; the plan stays as it is.</SheetDescription>
+            <SheetTitle>{t.add}</SheetTitle>
+            <SheetDescription className="sr-only">{t.description}</SheetDescription>
             {props.exercises.length > 0 && (
               <Input
                 ref={search}
                 type="search"
-                aria-label="Find an exercise"
-                placeholder="Find an exercise"
+                aria-label={t.find}
+                placeholder={t.find}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -1324,7 +1349,7 @@ function AddExtraForm(props: {
               </ul>
             ) : props.onOpenLibrary ? (
               <div className="flex flex-col items-center gap-3 px-4 py-6 text-center text-muted-foreground">
-                <p>No exercises yet. Add common ones from the library first.</p>
+                <p>{t.noExercises}</p>
                 <Button
                   variant="outline"
                   className="h-11 text-foreground"
@@ -1333,12 +1358,12 @@ function AddExtraForm(props: {
                     props.onOpenLibrary?.()
                   }}
                 >
-                  <Library /> Add from library
+                  <Library /> {t.fromLibrary}
                 </Button>
               </div>
             ) : (
               <p className="px-4 py-6 text-center text-muted-foreground">
-                {props.exercises.length ? `No exercise matches “${query}”.` : 'Every exercise is on this day already.'}
+                {props.exercises.length ? t.noMatch(query) : t.allOnDay}
               </p>
             )}
           </div>
@@ -1350,10 +1375,11 @@ function AddExtraForm(props: {
 
 function DayNote(props: { note: string; onSave: (note: string) => void }) {
   const [note, setNote] = useState(props.note)
+  const t = useT().training.note
   return (
     <Textarea
-      aria-label="Note for the day"
-      placeholder="Note for the day: how it felt, skin, fingers…"
+      aria-label={t.label}
+      placeholder={t.placeholder}
       rows={1}
       className="min-h-9 bg-background py-1.5"
       value={note}
@@ -1375,14 +1401,15 @@ function WeekTotals({ week }: { week: Week }) {
     .slice(0, behindShown)
   const shown = all ? week.groups : behind
   const count = week.groups.length
+  const t = useT().training.week
   return (
     <Card size="sm">
       <CardContent className="flex flex-col gap-2">
         <div>
           <div className="flex items-baseline gap-1.5">
-            <h3 className="text-sm font-semibold">This week</h3>
+            <h3 className="text-sm font-semibold">{t.title}</h3>
             <span className="flex-1 text-sm text-muted-foreground">
-              {count > 0 && `· ${reached} of ${count} ${count === 1 ? 'group' : 'groups'} at ${weeklyZone.min}+`}
+              {count > 0 && t.reached(reached, count, weeklyZone.min)}
             </span>
             {count > behind.length && (
               <Button
@@ -1390,16 +1417,15 @@ function WeekTotals({ week }: { week: Week }) {
                 size="sm"
                 className="h-auto p-0"
                 aria-expanded={all}
-                aria-label={all ? 'Only the ones furthest behind' : `All ${count} muscle groups`}
+                aria-label={all ? t.onlyBehind : t.allGroups(count)}
                 onClick={() => setAll(!all)}
               >
-                {all ? 'Fewer' : `All ${count}`}
+                {all ? t.fewer : t.all(count)}
               </Button>
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            {formatShortDay(week.start)} – {formatShortDay(week.end)} · aim for {weeklyZone.min}–{weeklyZone.max} sets per
-            muscle group
+            {t.aim(`${formatShortDay(week.start)} – ${formatShortDay(week.end)}`, weeklyZone.min, weeklyZone.max)}
           </p>
         </div>
         {shown.length > 0 && (
@@ -1426,7 +1452,7 @@ function WeekTotals({ week }: { week: Week }) {
                     <span className="font-semibold">{group.setsDone}</span> / {weeklyZone.min}
                   </td>
                   <td className="py-1 pl-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                    {group.setsPlanned > 0 && `+${group.setsPlanned} planned`}
+                    {group.setsPlanned > 0 && t.planned(group.setsPlanned)}
                   </td>
                   <td className="w-4 py-1 pl-1">
                     <ZoneIcon setsDone={group.setsDone} />
@@ -1440,19 +1466,19 @@ function WeekTotals({ week }: { week: Week }) {
           <div aria-hidden="true" className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-4 rounded-sm bg-primary" />
-              done
+              {t.legendDone}
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-4 rounded-sm" style={{ backgroundImage: plannedStripes }} />
-              planned
+              {t.legendPlanned}
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-2.5 w-4 rounded-sm bg-primary/20" />
-              {weeklyZone.min}–{weeklyZone.max} zone
+              {t.zone(weeklyZone.min, weeklyZone.max)}
             </span>
             <span className="flex items-center gap-1.5">
               <span className="h-3.5 w-0.5 rounded-full bg-foreground" />
-              goal {weeklyZone.min}
+              {t.goal(weeklyZone.min)}
             </span>
           </div>
         )}
@@ -1509,8 +1535,9 @@ function ZoneMeter({ setsDone, setsPlanned }: { setsDone: number; setsPlanned: n
 }
 
 function ZoneIcon({ setsDone }: { setsDone: number }) {
+  const t = useT().training.week
   if (setsDone > weeklyZone.max)
-    return <ArrowUp role="img" aria-label={`Above ${weeklyZone.max}`} className="size-4 text-muted-foreground" />
-  if (setsDone >= weeklyZone.min) return <CircleCheck role="img" aria-label="In zone" className="size-4 text-primary" />
+    return <ArrowUp role="img" aria-label={t.above(weeklyZone.max)} className="size-4 text-muted-foreground" />
+  if (setsDone >= weeklyZone.min) return <CircleCheck role="img" aria-label={t.inZone} className="size-4 text-primary" />
   return null
 }
