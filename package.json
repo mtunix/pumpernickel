@@ -19,14 +19,20 @@
     "start": "node server/main.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p scripts",
-    "licenses:check": "node scripts/check-licenses.ts"
+    "licenses:check": "node scripts/check-licenses.ts",
+    "migrations": "node scripts/migrations.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",
+    "@mikro-orm/core": "7.2.14",
+    "@mikro-orm/migrations": "7.2.14",
+    "@mikro-orm/postgresql": "7.2.14",
+    "@mikro-orm/sql": "7.2.14",
     "class-variance-authority": "0.7.1",
     "cn": "0.5.2",
     "express": "5.3.0",
     "express-rate-limit": "8.7.6",
+    "kysely": "0.29.9",
     "lucide-react": "1.68.0",
     "radix-ui": "1.8.1",
     "react": "19.3.1",
@@ -35,6 +41,7 @@
     "zxing-wasm": "3.1.6"
   },
   "devDependencies": {
+    "@mikro-orm/pglite": "7.2.14",
     "@tailwindcss/vite": "4.3.4",
     "@testing-library/jest-dom": "7.0.1",
     "@testing-library/react": "16.3.3",

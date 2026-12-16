@@ -4,11 +4,18 @@
 // activity kcal, the weight chart) is answered here, so the window rule lives in one place.
 // With creatine logged (creatine.ts) it also knows the water that holds: the scale's 7-day average stays what the
 // targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that water.
+// The table is the ORM's (orm.ts): the routes read and write it through it. Until all of the app has moved, the ONT
+// import and the modules that ask for the weight synchronously (Today, the adaptive TDEE, records, the training log,
+// activities) still use node:sqlite here (weightLog, saveWeighIn): the same table in SQLite; with Postgres they see
+// SQLite's, not the weigh-ins in Postgres.
+import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import type { DatabaseSync } from 'node:sqlite'
 import { waterLog, type WaterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import { slope } from './energy.ts'
+import { DayType, RealType } from './orm-types.ts'
 
+// db.ts still makes the table (CREATE TABLE IF NOT EXISTS) as before; the ORM adopts it (orm.ts, migrate).
 export const weightSchema = `
   -- One weigh-in per date; entering again replaces it.
   CREATE TABLE IF NOT EXISTS weights (
@@ -17,14 +24,30 @@ export const weightSchema = `
   );
 `
 
-/** Stores the weigh-in of date, replacing one there; returns its rowid (the ONT import remembers it). */
+/** One weigh-in per date; entering again replaces it. */
+export const Weight = defineEntity({
+  name: 'Weight',
+  tableName: 'weights',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    kg: p.type(RealType),
+  },
+  checks: [{ name: 'weights_kg_check', expression: 'kg BETWEEN 20 AND 400' }],
+})
+
+/** Stores the weigh-in of date, replacing one there. */
+export async function putWeighIn(em: EntityManager, date: string, kg: number) {
+  await em.upsert(Weight, { date, kg })
+}
+
+export async function deleteWeighIn(em: EntityManager, date: string) {
+  await em.nativeDelete(Weight, { date })
+}
+
+/** As putWeighIn, synchronously for the ONT import; returns the row's rowid, which the import remembers. */
 export function saveWeighIn(db: DatabaseSync, date: string, kg: number) {
   db.prepare('INSERT INTO weights (date, kg) VALUES (?, ?) ON CONFLICT (date) DO UPDATE SET kg = excluded.kg').run(date, kg)
   return Number(db.prepare('SELECT rowid FROM weights WHERE date = ?').get(date)!.rowid)
-}
-
-export function deleteWeighIn(db: DatabaseSync, date: string) {
-  db.prepare('DELETE FROM weights WHERE date = ?').run(date)
 }
 
 export type WeightInfo = {
@@ -66,17 +89,30 @@ export type WeightLog = {
   water: WaterLog
 }
 
-/** All weigh-ins, read once (one row per date, a few thousand at most); every answer after that is in memory. */
+/** All weigh-ins, read once (one row per date, a few thousand at most) through the ORM; see weightLogOf. */
+export async function loadWeightLog(em: EntityManager, db: DatabaseSync) {
+  const rows = await em.find(Weight, {}, { orderBy: { date: 'asc' } })
+  return weightLogOf(
+    rows.map(({ date, kg }) => ({ date, kg })),
+    waterLog(db),
+  )
+}
+
+/** As loadWeightLog, synchronously through node:sqlite: for the modules that haven't moved to the ORM yet. */
 export function weightLog(db: DatabaseSync): WeightLog {
   const rows = db.prepare('SELECT date, kg FROM weights ORDER BY date').all() as { date: string; kg: number }[]
+  return weightLogOf(rows, waterLog(db))
+}
+
+/** The answers from rows (all weigh-ins, oldest first) and the creatine water; every answer is worked out in memory. */
+function weightLogOf(rows: { date: string; kg: number }[], water: WaterLog): WeightLog {
   const kgOn = new Map(rows.map((row) => [row.date, row.kg]))
-  const water = waterLog(db)
   const means = new Map<string, { kg: number; count: number; water: number } | null>()
 
   function windowMean(date: string) {
     if (!means.has(date)) {
       // Compensated (Neumaier) sum, as SQLite's avg(): 80.3 + 80.2 + … gives 80.325 and not 80.32499999999999,
-      // which would round to 80.32 on the screen.
+      // which would round to 80.32 on the screen. Here, not in SQL, so every database gives the same numbers.
       let sum = 0
       let compensation = 0
       let count = 0

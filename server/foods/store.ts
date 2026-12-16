@@ -2,9 +2,9 @@ import { statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
-/** FOODS_DB_PATH, else foods.db next to the training database. */
-export function defaultFoodsDbPath() {
-  return process.env.FOODS_DB_PATH ?? join(dirname(process.env.DB_PATH ?? 'data/training.db'), 'foods.db')
+/** FOODS_DB_PATH, else foods.db next to the training database (main.ts: also when DATABASE_URL names it). */
+export function defaultFoodsDbPath(trainingDbPath = process.env.DB_PATH ?? 'data/training.db') {
+  return process.env.FOODS_DB_PATH ?? join(dirname(trainingDbPath), 'foods.db')
 }
 
 /**

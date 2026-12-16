@@ -6,6 +6,7 @@ import { currentFoodCountry, envFoodCountry } from './foods/country-setting.ts'
 import { createFoodImportRunner } from './foods/import-runner.ts'
 import { foodImportMode, startFoodImportSchedule } from './foods/import-schedule.ts'
 import { defaultFoodsDbPath } from './foods/store.ts'
+import { databaseConfig, openOrm } from './orm.ts'
 import { rateLimitScale, trustProxySetting } from './rate-limit.ts'
 import { notify, startReminders } from './reminders.ts'
 import { storedLocale } from './request-locale.ts'
@@ -17,7 +18,9 @@ let countryFallback: ReturnType<typeof envFoodCountry>
 let importMode: ReturnType<typeof foodImportMode>
 let limitScale: number
 let trustProxy: ReturnType<typeof trustProxySetting>
+let database: ReturnType<typeof databaseConfig>
 try {
+  database = databaseConfig(process.env) // DATABASE_URL, else DB_PATH (orm.ts)
   countryFallback = envFoodCountry(process.env.FOOD_COUNTRY)
   importMode = foodImportMode(process.env.FOOD_IMPORT)
   limitScale = rateLimitScale(process.env.RATE_LIMIT)
@@ -34,8 +37,11 @@ if (trustProxy === true)
 if (limitScale === 0) console.warn('RATE_LIMIT=off: no rate limits.')
 
 const port = Number(process.env.PORT ?? 3000)
-const db = openDatabase(process.env.DB_PATH ?? 'data/training.db')
-const foodsDbPath = defaultFoodsDbPath()
+// The tables not yet moved to the ORM stay in the SQLite file: DATABASE_URL's, or DB_PATH's with Postgres.
+const sqlitePath = database.kind === 'sqlite' ? database.path : (process.env.DB_PATH ?? 'data/training.db')
+const db = openDatabase(sqlitePath)
+const orm = await openOrm(database)
+const foodsDbPath = defaultFoodsDbPath(sqlitePath)
 // The food import runs in a child process (import-child.ts); a failed automatic one is sent to ntfy with the reminders.
 const importRunner = createFoodImportRunner({
   out: foodsDbPath,
@@ -46,7 +52,7 @@ const importRunner = createFoodImportRunner({
 const app = createApp(
   db,
   { dbPath: foodsDbPath, envCountry: process.env.FOOD_COUNTRY, importRunner },
-  { rateLimit: { scale: limitScale }, trustProxy },
+  { rateLimit: { scale: limitScale }, trustProxy, orm },
 )
 // The built React app (npm run build), index.html for its pages' addresses; behind createApp's general rate limit.
 serveClient(app, 'dist')
