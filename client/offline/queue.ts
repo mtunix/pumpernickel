@@ -4,6 +4,7 @@
 // server's answer maps them to the real ones, and later changes to them are sent with the real id.
 import * as idb from './idb.ts'
 import { HttpError, isNetworkError, json, send } from './http.ts'
+import { getT } from '../i18n/index.ts'
 import { getStatus, notifySynced, setStatus } from './status.ts'
 import { labelOf, type Method, type PendingWrite } from './writes.ts'
 
@@ -11,7 +12,7 @@ export type QueuedWrite = PendingWrite & {
   seq: number // order of sending
   method: Method
   key: string // Idempotency-Key
-  label: string // what it was, for the status bar
+  label: string // what it was, in the language when it was queued (the status bar makes it again: labelOf)
   createdAt: string
   tempIds: number[] // the temporary ids in optimistic, in the order the server's answer has the real ones
   error?: string // the server refused it; the queue waits until it is discarded or retried
@@ -53,7 +54,8 @@ export const queueLoaded = ready
 
 function publish() {
   const failed = items.find((item) => item.error)
-  setStatus({ pending: items.length, failed: failed ? { seq: failed.seq, label: failed.label, error: failed.error! } : null })
+  const label = failed && labelOf(failed.method, failed.url, failed.optimistic)
+  setStatus({ pending: items.length, failed: failed ? { seq: failed.seq, label: label || failed.label, error: failed.error! } : null })
 }
 
 /** The writes not sent yet, oldest first (the pages show them on top of what the server has). */
@@ -184,7 +186,7 @@ async function sendQueued() {
       setStatus({ syncing: true })
       const url = resolveUrl(item.url)
       if (tempIdsIn(url).length) {
-        await replaceItem(item, { ...item, error: 'It changes an entry that was never saved.' })
+        await replaceItem(item, { ...item, error: getT().offline.errors.neverSaved })
         break
       }
       try {

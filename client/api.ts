@@ -1,3 +1,4 @@
+import { getT } from './i18n/index.ts'
 import { isNetworkError, json, send } from './offline/http.ts'
 import { keepForOffline, offlineAnswer } from './offline/local-data.ts'
 import { pendingWrites, queueLoaded, realId, write } from './offline/queue.ts'
@@ -25,7 +26,7 @@ async function get<T>(url: string): Promise<T> {
     if (!isNetworkError(error)) throw error
     setStatus({ online: false, stale: true })
     data = (await offlineAnswer(url)) ?? seen.get(url)
-    if (data === undefined) throw new Error("No connection, and this wasn't loaded before.")
+    if (data === undefined) throw new Error(getT().offline.errors.notLoaded)
   }
   await queueLoaded() // just after a reload the saved queue may not be read yet
   const writes = pendingWrites()
@@ -48,7 +49,7 @@ async function change<T>(method: Method, url: string, body?: unknown, options?: 
   } catch (error) {
     if (isNetworkError(error)) {
       setStatus({ online: false })
-      throw new Error("You're offline. This needs a connection.")
+      throw new Error(getT().offline.errors.needsConnection)
     }
     throw error
   }

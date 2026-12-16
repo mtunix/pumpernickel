@@ -9,6 +9,7 @@ import { activityKcal, roundEaten } from '../../server/energy.ts'
 import { round } from '../../server/foods/item.ts'
 import { detailsWithin, withSetDetail } from '../../server/training/rules.ts'
 import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
+import { getT, type Messages } from '../i18n/index.ts'
 import type { DayActivity, Energy, Weights } from '../nutrition-types.ts'
 import type { SupplementDay } from '../supplement-types.ts'
 import type { Day, DayEntry } from '../types.ts'
@@ -44,7 +45,8 @@ type Effects = {
   supplements?: (day: SupplementDay, write: Write, date: string) => void // GET /api/supplements/day/:date
 }
 
-type Definition = { label: string; methods: Method[]; path: RegExp; effects: Effects }
+/** label: its name in the status bar (i18n offline.writes), looked up when shown. */
+type Definition = { label: Exclude<keyof Messages['offline']['writes'], 'quoted' | 'extra'>; methods: Method[]; path: RegExp; effects: Effects }
 
 const at = (pattern: string) =>
   new RegExp(
@@ -58,13 +60,13 @@ const at = (pattern: string) =>
 
 const definitions: Definition[] = [
   {
-    label: 'Log food',
+    label: 'logFood',
     methods: ['POST'],
     path: at('days/:date/diary'),
     effects: { diary: (day, write, date, context) => write.params.date === date && addEntry(day, write.optimistic as DiaryEntry, context) },
   },
   {
-    label: 'Log combo',
+    label: 'logCombo',
     methods: ['POST'],
     path: at('days/:date/diary/combo'),
     effects: {
@@ -75,25 +77,25 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Change entry',
+    label: 'changeEntry',
     methods: ['PUT'],
     path: at('diary/:id'),
     effects: { diary: (day, write, _date, context) => replaceEntry(day, Number(write.params.id), context, (entry) => changedEntry(entry, write.body)) },
   },
   {
-    label: 'Delete entry',
+    label: 'deleteEntry',
     methods: ['DELETE'],
     path: at('diary/:id'),
     effects: { diary: (day, write, _date, context) => replaceEntry(day, Number(write.params.id), context, () => undefined) },
   },
   {
-    label: 'Day complete',
+    label: 'dayComplete',
     methods: ['PUT'],
     path: at('days/:date/status'),
     effects: { diary: (day, write, date) => write.params.date === date && (day.complete = write.body.complete === true) },
   },
   {
-    label: 'Weigh-in',
+    label: 'weighIn',
     methods: ['PUT', 'DELETE'],
     path: at('weights/:date'),
     effects: {
@@ -115,7 +117,7 @@ const definitions: Definition[] = [
   },
   {
     // The tick (or the amount) on the day; creatine's stores and water need the server.
-    label: 'Supplement',
+    label: 'supplement',
     methods: ['PUT', 'DELETE'],
     path: at('supplements/:id/intake/:date'),
     effects: {
@@ -128,7 +130,7 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Waist',
+    label: 'waist',
     methods: ['PUT', 'DELETE'],
     path: at('waist/:date'),
     effects: {
@@ -158,7 +160,7 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Add activity',
+    label: 'addActivity',
     methods: ['POST'],
     path: at('days/:date/activities'),
     effects: {
@@ -173,7 +175,7 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Delete activity',
+    label: 'deleteActivity',
     methods: ['DELETE'],
     path: at('activities/:id'),
     effects: {
@@ -184,7 +186,7 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Training minutes',
+    label: 'trainingMinutes',
     methods: ['PUT', 'DELETE'],
     path: at('days/:date/training-minutes/:code'),
     effects: {
@@ -198,7 +200,7 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Sets',
+    label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: at('days/:date/exercises/:exerciseId'),
     effects: {
@@ -210,7 +212,7 @@ const definitions: Definition[] = [
           const setsDone = Number(write.body.setsDone)
           if (entry) Object.assign(entry, { setsDone, details: detailsWithin(entry.details, setsDone) })
           else {
-            const name = (write.optimistic as { name?: string } | undefined)?.name ?? 'Extra'
+            const name = (write.optimistic as { name?: string } | undefined)?.name ?? getT().offline.writes.extra
             const extra: DayEntry = { exerciseId, name, sets: '', reps: '', notes: '', optional: false, setsDone, extra: true, skipped: false, details: [], previous: null }
             day.entries.push(extra)
           }
@@ -224,7 +226,7 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Sets',
+    label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: at('days/:date/exercises/:exerciseId/skip'),
     effects: {
@@ -239,7 +241,7 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Sets',
+    label: 'sets',
     methods: ['PUT', 'DELETE'],
     path: at('days/:date/exercises/:exerciseId/sets/:setNumber'),
     effects: {
@@ -256,7 +258,7 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Setting',
+    label: 'setting',
     methods: ['PUT'],
     path: at('days/:date/exercises/:exerciseId/setting'),
     effects: {
@@ -276,13 +278,13 @@ const definitions: Definition[] = [
     },
   },
   {
-    label: 'Day note',
+    label: 'dayNote',
     methods: ['PUT'],
     path: at('days/:date/note'),
     effects: { training: (day, write, date) => write.params.date === date && (day.note = String(write.body.note ?? '')) },
   },
   {
-    label: 'Effort',
+    label: 'effort',
     methods: ['PUT', 'DELETE'],
     path: at('days/:date/efforts/:exerciseId'),
     effects: {
@@ -309,11 +311,13 @@ function parse(write: PendingWrite): (Write & { definition: Definition }) | unde
 /** True for the writes that can wait for a connection; everything else needs the network. */
 export const isQueueable = (method: string, url: string) => parse({ method, url }) !== undefined
 
-/** What the status bar calls a waiting write: "Log food · “Skyr” · 2026-11-10". */
+/** What the status bar calls a waiting write, in the language now: "Log food · “Skyr” · 2026-11-10". */
 export function labelOf(method: string, url: string, optimistic: unknown) {
+  const t = getT().offline.writes
   const name = (optimistic as { name?: unknown } | undefined)?.name
   const date = url.match(/\d{4}-\d{2}-\d{2}/)?.[0]
-  return [parse({ method, url })?.definition.label, typeof name === 'string' ? `“${name}”` : null, date].filter(Boolean).join(' · ')
+  const label = parse({ method, url })?.definition.label
+  return [label && t[label], typeof name === 'string' ? t.quoted(name) : null, date].filter(Boolean).join(' · ')
 }
 
 /** Runs the effect of one kind of every waiting write that has one, oldest first. */

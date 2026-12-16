@@ -1,5 +1,5 @@
 // The one place that calls fetch() for the API: JSON in and out, errors of the server as HttpError.
-import { getLocale } from '../i18n/index.ts'
+import { getLocale, getT } from '../i18n/index.ts'
 
 /**
  * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
@@ -22,7 +22,7 @@ export class HttpError extends Error {
  */
 export class ServerUnreachable extends Error {
   constructor(status: number) {
-    super(`The server is not reachable (${status}).`)
+    super(getT().offline.errors.unreachable(status))
     this.name = 'ServerUnreachable'
   }
 }
@@ -60,7 +60,7 @@ export async function send(method: string, url: string, body?: unknown, idempote
   if (!response.ok) {
     if (isGatewayError(response)) throw new ServerUnreachable(response.status)
     const { error } = await response.json().catch(() => ({}))
-    throw new HttpError(error ?? `Request failed (${response.status})`, response.status)
+    throw new HttpError(error ?? getT().offline.errors.requestFailed(response.status), response.status)
   }
   return response
 }
