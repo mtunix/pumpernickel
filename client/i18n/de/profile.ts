@@ -1,5 +1,8 @@
 import type { Messages } from '../en/index.ts'
 
+/** A sentence ending in a date: no second period after an abbreviated month ("ab 17. Nov."). */
+const sentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
+
 export const profile: Messages['profile'] = {
   body: {
     title: 'Körper',
@@ -70,8 +73,8 @@ export const profile: Messages['profile'] = {
   },
   appliesFrom: 'Gilt ab',
   appliesFromHint: 'Frühere Tage behalten ihre bisherigen Einstellungen.',
-  currentFrom: (date) => `Die aktuellen Einstellungen gelten ab ${date}.`,
-  savedFrom: (date) => `Gespeichert. Gilt ab ${date}.`,
+  currentFrom: (date) => sentence(`Die aktuellen Einstellungen gelten ab ${date}`),
+  savedFrom: (date) => sentence(`Gespeichert. Gilt ab ${date}`),
   chooseToSave: 'Wähle Geschlecht und Ziel, um zu speichern.',
 
   adaptive: {
