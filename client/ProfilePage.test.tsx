@@ -3,14 +3,50 @@ import { userEvent } from '@testing-library/user-event'
 import { paceHint, ProfilePage } from './ProfilePage.tsx'
 import { startTestApi } from './test-api.ts'
 
+/** A new profile has no sex and goal picked: Save waits for both. */
+async function chooseSexAndGoal(sex = 'male', goal = 'lose weight') {
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sex' }), sex)
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Goal' }), goal)
+}
+
+test('a new profile has sex and goal to choose; Save waits for both', async () => {
+  startTestApi()
+  render(<ProfilePage today="2026-11-17" />)
+
+  const sex = await screen.findByRole('combobox', { name: 'Sex' })
+  expect(sex).toHaveValue('')
+  expect(screen.getByRole('combobox', { name: 'Goal' })).toHaveValue('')
+  expect(screen.queryByRole('textbox', { name: '% body weight per week' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByText('Choose your sex and goal to save.')).toBeInTheDocument()
+
+  await userEvent.selectOptions(sex, 'female')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Goal' }), 'maintain')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  // Once chosen, the empty choice is gone.
+  expect(screen.queryByRole('option', { name: 'Choose…' })).not.toBeInTheDocument()
+})
+
+test('an existing profile shows its own sex and goal', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'female', birthDate: '1990-01-01', heightCm: 170, goal: 'gain' })
+  render(<ProfilePage today="2026-11-17" />)
+
+  expect(await screen.findByRole('combobox', { name: 'Sex' })).toHaveValue('female')
+  expect(screen.getByRole('combobox', { name: 'Goal' })).toHaveValue('gain')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+})
+
 test('fills in the profile with the defaults and saves it from today', async () => {
   const api = startTestApi()
   render(<ProfilePage today="2026-11-17" />)
 
   expect(await screen.findByRole('textbox', { name: 'Activity level (PAL)' })).toHaveValue('1.4')
   expect(screen.getByRole('textbox', { name: 'Protein (g/kg)' })).toHaveValue('2')
-  expect(screen.getByRole('textbox', { name: '% body weight per week' })).toHaveValue('0.5')
   expect(screen.getByRole('textbox', { name: 'Activity kcal added (%)' })).toHaveValue('50')
+  await chooseSexAndGoal()
+  expect(screen.getByRole('textbox', { name: '% body weight per week' })).toHaveValue('0.5')
   await userEvent.type(screen.getByLabelText('Birth date'), '1990-01-01')
   await userEvent.type(screen.getByRole('textbox', { name: 'Height (cm)' }), '182')
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -72,6 +108,7 @@ test('says why a profile is refused', async () => {
   render(<ProfilePage today="2026-11-17" />)
   await screen.findByRole('textbox', { name: 'Height (cm)' })
 
+  await chooseSexAndGoal()
   await userEvent.type(screen.getByLabelText('Birth date'), '1990-01-01')
   await userEvent.type(screen.getByRole('textbox', { name: 'Height (cm)' }), '18') // too short
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -114,6 +151,8 @@ test('the pace hint follows the typed value and uses the 7-day average weight', 
   for (const [date, kg] of [['2026-11-15', 80.2], ['2026-11-16', 80], ['2026-11-17', 79.8]] as const)
     await api.put(`/api/weights/${date}`).send({ kg })
   render(<ProfilePage today="2026-11-17" />)
+  await screen.findByRole('combobox', { name: 'Goal' })
+  await chooseSexAndGoal()
 
   expect(await screen.findByText(/= lose 0\.4 kg a week, about 440 kcal a day below your base/)).toHaveTextContent(
     'Based on 80 kg (7-day average).',

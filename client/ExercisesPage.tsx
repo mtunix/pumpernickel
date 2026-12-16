@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { Archive, ArchiveRestore, CircleAlert, Copy, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, CircleAlert, Copy, Library, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -13,13 +13,15 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import { SettingInputs } from './SettingInputs.tsx'
+import { LibrarySheet } from './setup/LibrarySheet.tsx'
+import { starterGroups } from '../server/starter/groups.ts'
 import type { Exercise, Group } from './types.ts'
 
 // What Today asks for per set, as one choice: track, for the tracked ones what the number counts, and for held ones
@@ -47,11 +49,16 @@ export function ExercisesPage() {
   const [groups, setGroups] = useState<Group[]>([])
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [error, setError] = useState('')
+  const [loaded, setLoaded] = useState(false) // groups and exercises read: their empty states may show
+  const [libraryOpen, setLibraryOpen] = useState(false)
   const training = useTrainingActivities(setError)
 
   function reload() {
-    api.get<Group[]>('/api/groups').then(setGroups)
-    api.get<Exercise[]>('/api/exercises').then(setExercises)
+    Promise.all([api.get<Group[]>('/api/groups'), api.get<Exercise[]>('/api/exercises')]).then(([groups, exercises]) => {
+      setGroups(groups)
+      setExercises(exercises)
+      setLoaded(true)
+    })
     training.reload()
   }
 
@@ -111,19 +118,32 @@ export function ExercisesPage() {
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">Exercises</h2>
-          <CardDescription>
-            Tick the muscle groups each exercise trains. A set counts for all of them. Below: what Today asks for per set
-            (reps, seconds, kg: it suggests the next set from the one before or last time; with an easier variation
-            each set is noted as reps + easier reps, like 4 pistols + 4 box pistols; "seconds + reps in that time" notes
-            both, like 12 hip dips in a 45 s side plank), the activity a done set counts
-            as, and its minutes incl. rest. "kg added to body weight" also shows sets as % of body weight (pull-ups,
-            hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest (bouldering). "Harder by"
-            names what makes it harder without kg, like feet to hands in cm on pike push-ups, and the step of one
-            level-up: Today keeps its value from the day you change it, and records count the harder setting first. Copy makes a new exercise with the
-            same settings.
-          </CardDescription>
+          <CardDescription className="col-span-2">Tick the muscle groups each exercise trains: a set counts for all of them.</CardDescription>
+          <CardAction className="row-span-1">
+            <Button variant="outline" size="sm" onClick={() => setLibraryOpen(true)}>
+              <Library /> Add from library
+            </Button>
+          </CardAction>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
+          <details className="text-sm text-muted-foreground">
+            <summary className="cursor-pointer font-medium text-foreground">How exercises work</summary>
+            <p className="mt-2">
+              Per set, log says what Today asks for per set (reps, seconds, kg: it suggests the next set from the one before
+              or last time). With an easier variation each set is noted as reps + easier reps, like 4 pistols + 4 box
+              pistols; "seconds + reps in that time" notes both, like 12 hip dips in a 45 s side plank. Below that: the
+              activity a done set counts as, and its minutes incl. rest. "kg added to body weight" also shows sets as % of
+              body weight (pull-ups, hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest
+              (bouldering). "Harder by" names what makes it harder without kg, like feet to hands in cm on pike push-ups,
+              and the step of one level-up: Today keeps its value from the day you change it, and records count the
+              harder setting first. Copy makes a new exercise with the same settings.
+            </p>
+          </details>
+          {loaded && active.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              No exercises yet. Add common ones from the library, or type a name below.
+            </p>
+          )}
           {active.map((exercise) => (
             <fieldset key={exercise.id} aria-label={exercise.name} className="flex flex-col gap-2 rounded-lg border p-3">
               <div className="flex items-center gap-2">
@@ -207,7 +227,17 @@ export function ExercisesPage() {
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">Muscle groups</h2>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-3">
+          {loaded && groups.length === 0 && (
+            <div className="flex flex-col items-start gap-2">
+              <p className="text-sm text-muted-foreground">
+                No muscle groups yet. The 12 standard ones: {starterGroups.join(', ')}.
+              </p>
+              <Button variant="outline" className="h-11" onClick={() => saveAndReload(api.post('/api/setup/starter', { groups: true }))}>
+                <Plus /> Add the 12 standard groups
+              </Button>
+            </div>
+          )}
           <ul aria-label="Muscle groups" className="flex flex-col gap-2">
             {groups.map((group) => (
               <li key={group.id} className="flex items-center gap-2">
@@ -233,6 +263,13 @@ export function ExercisesPage() {
           />
         </CardFooter>
       </Card>
+
+      <LibrarySheet
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        have={exercises.map((exercise) => exercise.name)}
+        onAdded={reload}
+      />
 
       {archived.length > 0 && (
         <Card>

@@ -19,7 +19,7 @@ test("opens on today's date in local time and switches pages with the bottom bar
 
   await userEvent.click(nav().getByRole('button', { name: 'Training' }))
   expect(screen.getByRole('heading', { name: 'Wed 4 Nov' })).toBeInTheDocument()
-  expect(await screen.findByText('Nothing planned.')).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'No plan yet' })).toBeInTheDocument()
 
   await userEvent.click(nav().getByRole('button', { name: 'History' }))
   expect(await screen.findByRole('heading', { name: 'Muscle groups per week' })).toBeInTheDocument()
@@ -27,7 +27,7 @@ test("opens on today's date in local time and switches pages with the bottom bar
   await userEvent.click(nav().getByRole('button', { name: 'More' }))
   await userEvent.click(screen.getByRole('button', { name: /^Plan/ }))
   expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument()
-  expect(await screen.findByRole('region', { name: 'Monday' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Start from a template' })).toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Back' }))
   await userEvent.click(screen.getByRole('button', { name: /^Exercises/ }))

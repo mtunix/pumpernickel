@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Minus, Plus, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Library, Minus, Plus, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -12,9 +12,11 @@ import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { addDays, formatShortDay, formatWeekdayShort } from './dates.ts'
 import { useDayData } from './day-data.ts'
+import { EmptyDay } from './EmptyDay.tsx'
 import { NotLoaded } from './NotLoaded.tsx'
 import { HangTimer } from './HangTimer.tsx'
 import { SettingInputs } from './SettingInputs.tsx'
+import { LibrarySheet } from './setup/LibrarySheet.tsx'
 import { kgStep, percentOfBody, progressionHint } from './progression.ts'
 import { offersTimer, timerFor } from './timer.ts'
 import { weekOf } from '../server/dates.ts'
@@ -58,8 +60,11 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
   const week = useDayData<Week>(`/api/weeks/${weekOf(date).start}?from=${today}`)
   const shownDay = day.data
 
+  const [libraryOpen, setLibraryOpen] = useState(false)
+  const loadExercises = () => api.get<Exercise[]>('/api/exercises').then(setExercises)
+
   useEffect(() => {
-    api.get<Exercise[]>('/api/exercises').then(setExercises)
+    loadExercises()
   }, [])
 
   function send(request: () => Promise<unknown>, afterwards = () => {}) {
@@ -277,11 +282,7 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
       </div>
 
       {day.failed && <NotLoaded what="This day's training" onRetry={day.reload} />}
-      {shownDay?.entries.length === 0 && (
-        <Card>
-          <CardContent className="py-6 text-center text-muted-foreground">Nothing planned.</CardContent>
-        </Card>
-      )}
+      {shownDay?.entries.length === 0 && <EmptyDay date={date} exercises={exercises} />}
 
       {focus && <ul>{card(focus, 'focus')}</ul>}
 
@@ -330,9 +331,16 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
               .filter((exercise) => !exercise.archived && !shownDay.entries.some((entry) => entry.exerciseId === exercise.id))
               .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))}
             onAdd={addExtra}
+            onOpenLibrary={exercises.some((exercise) => !exercise.archived) ? undefined : () => setLibraryOpen(true)}
           />
         </div>
       )}
+      <LibrarySheet
+        open={libraryOpen}
+        onOpenChange={setLibraryOpen}
+        have={exercises.map((exercise) => exercise.name)}
+        onAdded={loadExercises}
+      />
 
       {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={saveEffort} onSaveNote={saveNote} />}
 
@@ -1240,7 +1248,12 @@ function SetFields({
  * The last line of the day's list. It opens a sheet from the bottom with the exercises not on the day yet; one tap
  * adds one for this day only. (A sheet, not a select: a select's list opens unreliably low on the page.)
  */
-function AddExtraForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number) => void; className?: string }) {
+function AddExtraForm(props: {
+  exercises: Exercise[]
+  onAdd: (exerciseId: number) => void
+  onOpenLibrary?: () => void // given while there are no exercises at all: the empty picker offers the library
+  className?: string
+}) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const search = useRef<HTMLInputElement>(null)
@@ -1304,6 +1317,20 @@ function AddExtraForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number
                   </li>
                 ))}
               </ul>
+            ) : props.onOpenLibrary ? (
+              <div className="flex flex-col items-center gap-3 px-4 py-6 text-center text-muted-foreground">
+                <p>No exercises yet. Add common ones from the library first.</p>
+                <Button
+                  variant="outline"
+                  className="h-11 text-foreground"
+                  onClick={() => {
+                    show(false)
+                    props.onOpenLibrary?.()
+                  }}
+                >
+                  <Library /> Add from library
+                </Button>
+              </div>
             ) : (
               <p className="px-4 py-6 text-center text-muted-foreground">
                 {props.exercises.length ? `No exercise matches “${query}”.` : 'Every exercise is on this day already.'}

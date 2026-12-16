@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { ArrowUp, ChevronDown, ChevronUp, CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react'
+import { ArrowUp, ChevronDown, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -23,6 +23,8 @@ import type { Exercise, Group, Plan, PlanEntry } from './types.ts'
 import { addDays, localToday } from './dates.ts'
 import { NotLoaded } from './NotLoaded.tsx'
 import { candidatesFor, planVolume, setsToAdd, type GroupVolume } from './plan-volume.ts'
+import { navigate } from './router.ts'
+import { StarterPlans } from './setup/StarterPlans.tsx'
 import { weeklyZone } from './sets.ts'
 
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
@@ -54,6 +56,7 @@ export function PlanPage() {
   // of the old one's entries can be changed under the new one's name.
   const [loaded, setLoaded] = useState<{ planId: number; entries: PlanEntry[] } | null>(null)
   const [exercises, setExercises] = useState<Exercise[]>([])
+  const [exercisesLoaded, setExercisesLoaded] = useState(false)
   const [groups, setGroups] = useState<Group[]>([])
   const [failed, setFailed] = useState(false)
   const [error, setError] = useState('')
@@ -78,7 +81,10 @@ export function PlanPage() {
       },
       () => setFailed(true),
     )
-    api.get<Exercise[]>('/api/exercises').then(setExercises, () => {})
+    api.get<Exercise[]>('/api/exercises').then((list) => {
+      setExercises(list)
+      setExercisesLoaded(true)
+    }, () => {})
     api.get<Group[]>('/api/groups').then(setGroups, () => {})
   }
 
@@ -143,6 +149,7 @@ export function PlanPage() {
     reload()
   }
 
+  const hasExercises = exercises.some((exercise) => !exercise.archived)
   const exerciseName = (id: number) => exercises.find((exercise) => exercise.id === id)?.name ?? ''
 
   if (failed) return <NotLoaded what="The plan" onRetry={() => reload()} />
@@ -169,10 +176,15 @@ export function PlanPage() {
           onDelete={() => changePlans(() => api.delete(`/api/plans/${shown.id}`), null)}
         />
       )}
+      {/* An empty plan of today: a starter plan instead of seven empty days (which need exercises first). */}
+      {plan?.length === 0 && shown?.id === planOn(plans, today).id && (
+        <StarterCard needsExercises={exercisesLoaded && !hasExercises} onAdded={() => reload()} />
+      )}
       {plan && groups.length > 0 && exercises.length > 0 && (
         <VolumeCard plan={plan} exercises={exercises} groups={groups} onAdd={readOnly ? undefined : addEntry} />
       )}
       {plan &&
+        (plan.length > 0 || hasExercises || readOnly) &&
         weekdays.map((dayName, index) => {
           const entries = plan.filter((entry) => entry.weekday === index + 1)
           return (
@@ -218,6 +230,34 @@ export function PlanPage() {
           )
         })}
     </div>
+  )
+}
+
+/**
+ * On an empty plan of today: start from a starter plan (its exercises and days go into this plan), or build your own,
+ * with exercises first when there are none.
+ */
+function StarterCard(props: { needsExercises: boolean; onAdded: () => void }) {
+  return (
+    <Card role="region" aria-label="Start from a template">
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold">Start from a template</h2>
+        <CardDescription>
+          A week of exercises with sets and reps, to change as you like. Its exercises and muscle groups are added too.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <StarterPlans onAdded={props.onAdded} />
+      </CardContent>
+      {props.needsExercises && (
+        <CardFooter className="flex-col items-stretch gap-1 border-t bg-muted/50 py-3">
+          <p className="text-sm text-muted-foreground">Or build your own: the days need exercises first.</p>
+          <Button variant="outline" className="h-11 justify-between" onClick={() => navigate({ tab: 'more', page: 'exercises' })}>
+            Add exercises first <ChevronRight />
+          </Button>
+        </CardFooter>
+      )}
+    </Card>
   )
 }
 

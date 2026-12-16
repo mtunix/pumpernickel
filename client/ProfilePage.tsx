@@ -74,8 +74,9 @@ export function ProfilePage({ today }: { today: string }) {
     Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(
       ([profile, defaults]) => {
         setSaved(profile)
-        const empty = { sex: 'male', birthDate: '', heightCm: undefined } as Partial<ProfileSettings>
-        setForm(toForm(profile ?? { ...empty, ...defaults }, today))
+        // A new profile: sex and goal are chosen, not preselected (Save waits for both).
+        const empty = { sex: '', goal: '', birthDate: '', heightCm: undefined } as unknown as Partial<ProfileSettings>
+        setForm(toForm(profile ?? { ...defaults, ...empty }, today))
       },
     )
   }, [today, version])
@@ -86,6 +87,7 @@ export function ProfilePage({ today }: { today: string }) {
 
   if (!form) return null
 
+  const chosen = !!form.sex && !!form.goal
   const set = (key: keyof Form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm({ ...form, [key]: event.target.value })
 
@@ -112,7 +114,8 @@ export function ProfilePage({ today }: { today: string }) {
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-3">
           <Field label="Sex">
-            <NativeSelect className="w-full" value={form.sex} onChange={set('sex')}>
+            <NativeSelect className="w-full" value={form.sex} onChange={set('sex')} required>
+              {!form.sex && <NativeSelectOption value="">Choose…</NativeSelectOption>}
               <NativeSelectOption value="male">male</NativeSelectOption>
               <NativeSelectOption value="female">female</NativeSelectOption>
             </NativeSelect>
@@ -135,7 +138,8 @@ export function ProfilePage({ today }: { today: string }) {
         </CardHeader>
         <CardContent className="grid grid-cols-2 gap-3">
           <Field label="Goal">
-            <NativeSelect className="w-full" value={form.goal} onChange={set('goal')}>
+            <NativeSelect className="w-full" value={form.goal} onChange={set('goal')} required>
+              {!form.goal && <NativeSelectOption value="">Choose…</NativeSelectOption>}
               <NativeSelectOption value="cut">lose weight</NativeSelectOption>
               <NativeSelectOption value="maintain">maintain</NativeSelectOption>
               <NativeSelectOption value="gain">gain weight</NativeSelectOption>
@@ -144,7 +148,7 @@ export function ProfilePage({ today }: { today: string }) {
           <Field label="Goal weight (kg)" hint="Optional. Today shows when you get there.">
             <NumberInput value={form.goalWeightKg ?? ''} onChange={set('goalWeightKg')} required={false} />
           </Field>
-          {form.goal !== 'maintain' && (
+          {(form.goal === 'cut' || form.goal === 'gain') && (
             <>
               <Field label="Pace in">
                 <NativeSelect className="w-full" value={form.goalMode} onChange={set('goalMode')}>
@@ -270,7 +274,8 @@ export function ProfilePage({ today }: { today: string }) {
               <CircleCheck className="size-4" aria-hidden /> {message}
             </p>
           )}
-          <Button type="submit" className="self-start">
+          {!chosen && <p className="text-sm text-muted-foreground">Choose your sex and goal to save.</p>}
+          <Button type="submit" className="self-start" disabled={!chosen}>
             Save
           </Button>
         </CardContent>

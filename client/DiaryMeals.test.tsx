@@ -155,7 +155,9 @@ test('your foods come first; without the food database a calm hint says so', asy
 
   await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Add to Breakfast' }))
   await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'skyr')
-  expect(await screen.findByText("The food database isn't there yet, so only your own foods are searched.")).toBeInTheDocument()
+  expect(await screen.findByText(/^No food data yet: generic foods and products come with the food import/)).toHaveTextContent(
+    'Until then your own foods, barcodes (looked up online) and quick add work.',
+  )
   await userEvent.click(within(screen.getByRole('region', { name: 'Yours' })).getByRole('button', { name: /Skyr natur/ }))
   // own portions: the first one is preselected; switching to grams keeps the amount
   expect(await screen.findByRole('radio', { name: 'Becher (450 g)' })).toHaveAttribute('aria-checked', 'true')

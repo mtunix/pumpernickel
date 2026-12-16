@@ -253,7 +253,7 @@ async function quickTapsBackToSunday() {
 
 test('quick taps on the arrows: a slower answer for a day already left does not blank the day shown', async () => {
   await quickTapsBackToSunday()
-  expect(screen.getByText('Nothing planned.')).toBeInTheDocument()
+  expect(await screen.findByText('Rest day')).toBeInTheDocument()
   expect(screen.queryByRole('listitem', { name: 'Push-ups' })).not.toBeInTheDocument()
 })
 

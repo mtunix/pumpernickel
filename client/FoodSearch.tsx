@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { amountText, formatNumber } from './AmountStep.tsx'
 import type { Combo, FoodItem, FoodSearch as SearchResult, MealKey, OtherSearch, SuggestedFood, Suggestions, UsualFood } from './diary-types.ts'
+import { foodDataText } from './setup/food-data.ts'
 import { UsualCard } from './UsualCard.tsx'
 
 /** Waits until typing pauses before searching. */
@@ -128,7 +129,7 @@ export function FoodSearch(props: {
       )}
 
       {failed && searchable(props.query) && <Hint>The search didn't answer. Check the connection and try again.</Hint>}
-      {shown?.databaseMissing && <Hint>The food database isn't there yet, so only your own foods are searched.</Hint>}
+      {shown?.databaseMissing && <Hint>{foodDataText({ databaseMissing: true })}</Hint>}
       {shown?.offline && <Hint>Offline: only your foods are searched. Generic foods and products: search needs a connection.</Hint>}
       {shown && (
         <>
@@ -136,8 +137,8 @@ export function FoodSearch(props: {
           {props.onPickCombo && <ComboGroup combos={shownCombos} onPick={props.onPickCombo} />}
           <Group title="Generic (BLS)" foods={shown.generic} onPick={props.onPick} />
           <Group title="Products in Germany" foods={shown.germany} onPick={props.onPick} />
-          {empty && !shown.offline && <p className="text-sm text-muted-foreground">Nothing found in Germany. Try other words or the other countries.</p>}
-          {empty && shown.offline && <p className="text-sm text-muted-foreground">Nothing found in your foods.</p>}
+          {empty && !shown.offline && !shown.databaseMissing && <p className="text-sm text-muted-foreground">Nothing found in Germany. Try other words or the other countries.</p>}
+          {empty && (shown.offline || shown.databaseMissing) && <p className="text-sm text-muted-foreground">Nothing found in your foods.</p>}
         </>
       )}
 

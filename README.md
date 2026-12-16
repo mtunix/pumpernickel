@@ -160,6 +160,18 @@ and the groups they train; `{ groups: true }` the 12 groups. Everything is added
 the same name is left exactly as it is (its groups and settings too) and the plan uses it, an archived one stays out
 of the plan, and asking twice changes nothing the second time.
 
+Empty screens lead the way, with or without the setup: Training without any plan entries shows **No plan yet** with
+"Pick a starter plan" (→ Plan) and "Build your own" (→ Exercises while there are none, else Plan); a day without
+entries in a plan that has some is a **Rest day** with the next planned day ("Next: Wednesday, Romanian deadlift,
+Overhead press +3"). An empty plan of today shows **Start from a template** (the five starter plans, the picked one
+with its week) instead of seven empty days, and "Add exercises first" while there are none. Exercises has **Add from
+library** (a centred sheet like "Add an extra": search, group filter, one tap adds and the sheet stays open; one you
+have already, same name in any case, shows as added) and, without groups, "Add the 12 standard groups"; its long
+explanation is folded behind "How exercises work". The "Add an extra" picker offers the library while there are no
+exercises at all. Without `foods.db` the food search says where food data comes from and that your own foods,
+barcodes (looked up online) and quick add work meanwhile. A new profile has no sex and goal picked; Save waits for
+both (an existing profile keeps its values).
+
 ## Body & energy
 
 - **Profile & targets** (More): sex, birth date, height, PAL, goal, macros, nutrient targets, daily base. Saving stores a
@@ -653,6 +665,9 @@ to the topic (default `training`) in the ntfy app.
   Android gesture bar and the splash screen match the bottom bar; PNGs made from the SVGs with
   `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc., `apple-touch-icon.png` (180) from `icon-maskable.svg`). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
+- `client/setup/` — first run: `StarterPlans` (the starter plan cards, on an empty Plan and in the setup),
+  `LibrarySheet` (Add from library), `food-data.ts` (the food data's state in words), `setup-types.ts`.
+  `client/EmptyDay.tsx`: Training on a day with nothing on it (no plan yet, or a rest day and the next planned one).
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
   entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with the
