@@ -93,13 +93,18 @@ services:
 To update: `docker compose pull && docker compose up -d`, or `git pull && docker compose up -d --build` when you
 build from source. The database schema is updated on start.
 
+**Upgrading from 0.1.x**: newer versions manage the database with migrations. On the first start, an older
+`training.db` is adopted automatically: its tables are brought to the new shape, with all your data, in one step that
+either completes or leaves the file unchanged. Back up `training.db` before that first start (see Data and backups).
+
 ### Configuration
 
 Environment variables of the `pumpernickel` service:
 
 | Variable | Default | |
 |---|---|---|
-| `DB_PATH` | `/data/training.db` in the image, `data/training.db` with `npm start` | Your data (SQLite). |
+| `DB_PATH` | `/data/training.db` in the image, `data/training.db` with `npm start` | Your data (SQLite), unless `DATABASE_URL` is set. |
+| `DATABASE_URL` | none | Where your data is instead: `postgres://user:password@host:5432/database` for PostgreSQL, or `sqlite:///absolute/path.db`. See Database. |
 | `FOODS_DB_PATH` | `foods.db` next to `DB_PATH` | Food reference data, rebuilt by the app. |
 | `FOOD_COUNTRY` | `DE` | Food country until one is picked in the app (More → Data). ISO 3166-1 alpha-2 code. |
 | `FOOD_IMPORT` | `auto` | `auto`: build the food database at first start, after a country change and monthly. `manual`: only when started in the app. `off`: never (command line only). |
@@ -114,10 +119,50 @@ Environment variables of the `pumpernickel` service:
 Memory: about 105 MB at rest, plus about 400 MB while the food import runs (it runs in a child process at low
 priority). The compose file sets `mem_limit: 768m`.
 
+### Database
+
+By default your data is in one SQLite file, `training.db` (`DB_PATH`). That needs nothing else and suits one person.
+
+The app can use PostgreSQL instead: set `DATABASE_URL`. The app creates its tables on first start and updates them
+on later starts. A new database starts empty: the data in a SQLite file does not move over by itself. An example
+`docker-compose.override.yml` with a PostgreSQL container next to the app:
+
+```yaml
+services:
+  pumpernickel:
+    environment:
+      - DATABASE_URL=postgres://pumpernickel:change-me@postgres:5432/pumpernickel
+    depends_on:
+      postgres:
+        condition: service_healthy
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=pumpernickel
+      - POSTGRES_PASSWORD=change-me
+      - POSTGRES_DB=pumpernickel
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pumpernickel", "-d", "pumpernickel"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+volumes:
+  pgdata:
+```
+
+`foods.db` stays a file in `/data` either way.
+
 ### Data and backups
 
-Back up `training.db`, which holds everything you entered. Use SQLite's `.backup` command, or stop the container
-first. `foods.db` and the `foods.db.*` work files don't need a backup: the app rebuilds them from the sources.
+Back up the database, which holds everything you entered:
+
+- SQLite: copy `training.db` with SQLite's `.backup` command, or stop the container first and copy the file.
+- PostgreSQL: `pg_dump`, e.g. `docker compose exec postgres pg_dump -U pumpernickel pumpernickel > backup.sql`.
+
+`foods.db` and the `foods.db.*` work files don't need a backup: the app rebuilds them from the sources.
 More → Data also exports everything as JSON or CSV.
 
 ### Security
@@ -140,13 +185,17 @@ npm install
 npm test               # all tests (Vitest)
 npm run typecheck
 npm run licenses:check # the npm packages the app ships have licences compatible with the AGPL
+npm run migrations -- check  # the migrations match the code, for SQLite and PostgreSQL
 npm run dev:server     # API on :3000 (database in data/training.db)
 npm run dev:client     # UI on :5173, proxies /api to :3000
 ```
 
-The stack: React, Vite, Tailwind and shadcn/ui on the client; Express 5 on `node:sqlite` on the server; no native
-modules. [docs/reference.md](docs/reference.md) describes how the app counts, every screen, the API, the food data
-pipeline and where things are in the code.
+The server's tests run on SQLite. To run them on PostgreSQL too: `TEST_DATABASE_URL=pglite npx vitest run --project
+server` (PostgreSQL in the test process, nothing to install), or a `postgres://` URL of a throwaway database.
+
+The stack: React, Vite, Tailwind and shadcn/ui on the client; Express 5 and MikroORM on the server, on SQLite
+(`node:sqlite`) or PostgreSQL; no native modules. [docs/reference.md](docs/reference.md) describes how the app
+counts, every screen, the API, the food data pipeline, the database and where things are in the code.
 
 ### Themes
 
