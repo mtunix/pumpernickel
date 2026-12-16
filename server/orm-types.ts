@@ -1,6 +1,6 @@
 // Column types of the ORM's entities that keep the tables exactly as node:sqlite made them, so an existing SQLite file
 // fits the entities as it is (orm.ts adopts it), while Postgres gets its own proper types.
-import { DateType, raw, Type, type EntityManager, type EntityName, type EntityProperty, type FilterQuery, type Platform, type QueryOrderMap } from '@mikro-orm/core'
+import { DateType, ForeignKeyConstraintViolationException, raw, Type, type EntityManager, type EntityName, type EntityProperty, type FilterQuery, type Platform, type QueryOrderMap } from '@mikro-orm/core'
 import { SqlitePlatform, type SqlEntityManager } from '@mikro-orm/sql'
 
 /**
@@ -69,7 +69,35 @@ export class FlagType extends Type<number, number> {
  */
 export function rowId(value: unknown): number | undefined {
   const id = Number(value)
-  return Number.isInteger(id) && id >= -2_147_483_648 && id <= 2_147_483_647 ? id : undefined
+  return isInteger(id) ? id : undefined
+}
+
+/** Postgres's largest integer. */
+export const maxInteger = 2_147_483_647
+
+/** A whole number in the range of Postgres's integer (-2^31 to 2^31 - 1). */
+const isInteger = (value: number) => Number.isInteger(value) && value >= -maxInteger - 1 && value <= maxInteger
+
+/**
+ * Whether a value from a request is stored alike in an integer column of both databases. SQLite keeps 1.5 (or text)
+ * as it came; Postgres rounds 1.5 to 2, so another row's id or another set, and refuses text that is no whole number
+ * and numbers beyond its integer with an error. Whole numbers in its range (as JSON numbers or digits) pass; so do
+ * NaN, null, undefined and what is neither number nor text, which the checks after answer alike already (NOT NULL,
+ * assertBindable).
+ */
+export function storedAlike(value: unknown) {
+  if (typeof value === 'string') return /^\d+$/.test(value) && Number(value) <= maxInteger
+  if (typeof value === 'number') return Number.isNaN(value) || isInteger(value)
+  return true
+}
+
+/**
+ * Refuses ids from a request that are to be written as another row's (exercise_id, group_id, …) but would not be
+ * stored alike (storedAlike) as no row has them: with the error SQLite's foreign key gave for them, so a 400
+ * "FOREIGN KEY constraint failed" on both databases, before anything is written.
+ */
+export function assertForeignIds(...values: unknown[]) {
+  if (!values.every(storedAlike)) throw new ForeignKeyConstraintViolationException(new Error('FOREIGN KEY constraint failed'))
 }
 
 /** A value node:sqlite binds to a statement's parameter: null, a number, a bigint, text or bytes. */

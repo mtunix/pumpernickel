@@ -15,9 +15,25 @@ export function addDays(date: string, days: number) {
   return result.toISOString().slice(0, 10)
 }
 
-/** True for a real calendar date "YYYY-MM-DD" (not "2026-02-30"). */
+/**
+ * The dates the server takes from a request: a century in from either end of the four-digit years, so that whatever
+ * it works out from one (weeks before, a year of history, the day after) is a four-digit date too. Before the year 1
+ * JavaScript writes "-000001-12-31" and Postgres has no year 0; after 9999 JavaScript writes "+010000-01-01": loops
+ * over such days never ended, and Postgres refused them with an error.
+ */
+export const firstDate = '0100-01-01'
+export const lastDate = '9899-12-31'
+
+/** True for a real calendar date "YYYY-MM-DD" (not "2026-02-30") from firstDate to lastDate. */
 export function isDate(value: unknown): value is string {
-  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parse(value).getTime()) && addDays(value, 0) === value
+  return (
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    !Number.isNaN(parse(value).getTime()) &&
+    addDays(value, 0) === value &&
+    value >= firstDate &&
+    value <= lastDate
+  )
 }
 
 /** Monday and Sunday of the week that contains date. */

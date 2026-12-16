@@ -11,7 +11,7 @@ import { DayEffort, SetLog } from './log.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { assertBindable, compareText, DayType, FlagType, RealType, rowId } from '../orm-types.ts'
+import { assertBindable, assertForeignIds, compareText, DayType, FlagType, RealType, rowId, storedAlike } from '../orm-types.ts'
 
 /** A muscle group (Chest, Back & lats, …). */
 export const MuscleGroup = defineEntity({
@@ -99,6 +99,9 @@ export const PlanEntry = defineEntity({
 
 export const planTables = ['muscle_groups', 'exercises', 'exercise_groups', 'plans', 'plan_entries']
 
+/** For a plan entry's weekday that the databases would store differently (storedAlike): 1.5 stayed 1.5 in SQLite. */
+const weekdayError = 'weekday is a whole number from 1 (Monday) to 7.'
+
 type PlanRow = { id: number; startsOn: string; note: string }
 
 /** All plans, by start date. Read again each time (refresh): a plan changed in this request is shown as it is now. */
@@ -149,6 +152,7 @@ async function setExerciseGroups(em: EntityManager, exerciseId: number, groupIds
   await em.nativeDelete(ExerciseGroup, { exerciseId })
   for (const groupId of groupIds) {
     assertBindable(exerciseId, groupId)
+    assertForeignIds(groupId)
     await em.insert(ExerciseGroup, { exerciseId, groupId })
   }
 }
@@ -431,6 +435,8 @@ export function registerPlanRoutes(app: Express) {
     const planId = req.body.planId ?? (await planIdOn(em, localDate()))
     const position = await endOfDay(em, Number(planId), Number(weekday))
     assertBindable(planId, weekday, position, exerciseId, sets, reps, notes)
+    assertForeignIds(exerciseId)
+    if (!storedAlike(weekday)) return res.status(400).json({ error: weekdayError })
     const id = Number(await em.insert(PlanEntry, { planId, weekday, position, exerciseId, sets, reps, notes, optional: optional ? 1 : 0 }))
     res.status(201).json({
       id,
@@ -453,12 +459,15 @@ export function registerPlanRoutes(app: Express) {
     const moved = before && Number(before.weekday) !== Number(weekday)
     const position = moved ? await endOfDay(em, Number(before.planId), Number(weekday)) : null
     assertBindable(weekday, exerciseId, sets, reps, notes)
-    if (row !== undefined)
+    if (row !== undefined) {
+      assertForeignIds(exerciseId)
+      if (!storedAlike(weekday)) return res.status(400).json({ error: weekdayError })
       await em.nativeUpdate(
         PlanEntry,
         { id: row },
         { weekday, exerciseId, sets, reps, notes, optional: optional ? 1 : 0, ...(moved ? { position } : {}) },
       )
+    }
     res.json({ id, weekday, exerciseId, sets, reps, notes, optional })
   })
 

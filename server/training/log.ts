@@ -9,7 +9,7 @@
 // values it had where the column became NULL (MikroORM merges only what isn't NULL), so a request never reads a row
 // again after changing it. Joins and sums are worked out in TypeScript from the rows (no bigint sums as strings, no
 // NULL ordering); text is ordered by the database or by compareText, as SQL did.
-import type { Express } from 'express'
+import type { Express, Response } from 'express'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { csvField } from '../csv.ts'
@@ -25,7 +25,7 @@ import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from './rules.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { asParameter, assertBindable, compareText, DayType, groupBy, RealType, rowId } from '../orm-types.ts'
+import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, RealType, rowId, storedAlike } from '../orm-types.ts'
 import { Exercise } from './plan.ts'
 
 /** The sets done of an exercise on a date. */
@@ -246,6 +246,7 @@ export async function trainingDay(em: EntityManager, date: string) {
 /** Sets done of an exercise on a date (an extra when it isn't planned then); details of sets taken back go. */
 export async function setSetsDone(em: EntityManager, date: string, exerciseId: number, setsDone: number) {
   assertBindable(date, exerciseId, setsDone)
+  assertForeignIds(exerciseId)
   await em.upsert(SetLog, { date, exerciseId: asParameter(exerciseId)!, setsDone }) // NaN: refused by the NOT NULL, as before
   const before = await setDetails(em, date, exerciseId)
   await storeDetails(em, date, exerciseId, before, detailsWithin(before, setsDone))
@@ -406,18 +407,33 @@ async function setsCsv(em: EntityManager) {
   return lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n'
 }
 
+/** Most weeks GET /api/history/:date sends (ten years; the app asks for 8). */
+export const maxHistoryWeeks = 520
+
 export function registerLogRoutes(app: Express) {
+  /** For the routes that read or write a :date's log: answers 400 when it is no date (dates.ts), and says so. */
+  function refuseNoDate(date: string, res: Response) {
+    if (isDate(date)) return false
+    res.status(400).json({ error: 'The date is YYYY-MM-DD.' })
+    return true
+  }
+
   app.get('/api/days/:date', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
     res.json(await trainingDay(requestEm(), req.params.date))
   })
 
   app.put('/api/days/:date/exercises/:exerciseId', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
+    // As SQLite would store it: Postgres would round 1.5 sets to 2.
+    if (!storedAlike(req.body.setsDone)) return res.status(400).json({ error: 'setsDone is a whole number.' })
     await setSetsDone(requestEm(), req.params.date, Number(req.params.exerciseId), req.body.setsDone)
     res.status(204).end()
   })
 
   app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', async (req, res) => {
     const { date, exerciseId, setNumber } = req.params
+    if (refuseNoDate(date, res)) return
     if (!(await noteSet(requestEm(), date, Number(exerciseId), Number(setNumber), req.body ?? {})))
       return res.status(400).json({ error: t().training.reps(weightUnit(await unitsOf(requestEm()))) })
     res.status(204).end()
@@ -426,8 +442,10 @@ export function registerLogRoutes(app: Express) {
   // INSERT OR IGNORE as before: a second time changes nothing; an :exerciseId that is no number (NULL, which the NOT
   // NULL ignored) neither. One that is no exercise is refused (the foreign key), as before.
   app.put('/api/days/:date/exercises/:exerciseId/skip', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
     const exerciseId = Number(req.params.exerciseId)
     if (!Number.isNaN(exerciseId)) {
+      assertForeignIds(exerciseId)
       const qb = (requestEm() as SqlEntityManager).createQueryBuilder(SkippedExercise).insert({ date: req.params.date, exerciseId }).onConflict().ignore()
       await qb.applyFilters()
       await qb.execute('run')
@@ -463,6 +481,7 @@ export function registerLogRoutes(app: Express) {
   })
 
   app.put('/api/days/:date/note', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
     assertBindable(req.params.date, req.body.note)
     await requestEm().upsert(DayNote, { date: req.params.date, note: req.body.note })
     res.status(204).end()
@@ -476,12 +495,17 @@ export function registerLogRoutes(app: Express) {
   })
 
   app.get('/api/weeks/:date', async (req, res) => {
+    if (refuseNoDate(req.params.date, res)) return
     // Planned sets still to come count from ?from (the viewer's today) on; earlier days are over.
     res.json(await trainingWeek(requestEm(), req.params.date, String(req.query.from ?? req.params.date)))
   })
 
   app.get('/api/history/:date', async (req, res) => {
-    res.json(await trainingHistory(requestEm(), req.params.date, Number(req.query.weeks ?? 8)))
+    if (refuseNoDate(req.params.date, res)) return
+    const weeks = Number(req.query.weeks ?? 8)
+    if (!Number.isInteger(weeks) || weeks < 1 || weeks > maxHistoryWeeks)
+      return res.status(400).json({ error: `Send ?weeks= from 1 to ${maxHistoryWeeks}.` })
+    res.json(await trainingHistory(requestEm(), req.params.date, weeks))
   })
 
   app.get('/api/exercises/:id/sessions', async (req, res) => {
