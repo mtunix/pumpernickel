@@ -1,3 +1,174 @@
-// To be filled: the texts of this page or feature (see the list in index.ts).
+// The Training screen (TodayPage.tsx), a day without anything planned (EmptyDay.tsx) and the hang timer (HangTimer.tsx).
+// Exercise, group, variation and setting names are the user's: put in as they are.
 
-export const training = {}
+export const training = {
+  saveFailed: 'Could not save. Showing what is saved.',
+  /** For NotLoaded: "… hasn't been loaded on this phone yet" */
+  thisDay: "This day's training",
+  /** The progress bar under the date: "3 of 5 done" */
+  progress: (done: number, total: number) => `${done} of ${total} done`,
+  laterToday: 'Later today',
+  stillToDo: 'Still to do',
+  /** The heading over the done exercises: "Done · 4" */
+  doneSection: (n: number) => `Done · ${n}`,
+  /** A done exercise's check (an icon's name) */
+  done: 'Done',
+  upNext: 'Up next',
+  justDone: 'Just done',
+  badges: { extra: 'extra', newBest: 'New best', skipped: 'skipped' },
+  /** The + on a row still to do: "Log set 2 of Squat" */
+  logSetOf: (n: number, name: string) => `Log set ${n} of ${name}`,
+  undoSkip: 'Undo skip',
+  timer: 'Timer',
+  skip: 'Skip',
+  removeExtra: 'Remove extra',
+  fold: 'Fold',
+  /** "Last time, Wed 9 Dec: " (then the sets) */
+  lastTime: (date: string) => `Last time, ${date}: `,
+  /** "Best, 2 Dec: " (then the set) */
+  best: (date: string) => `Best, ${date}: `,
+  /** The load as % of body weight (the percent already written): "120 % BW" */
+  percentOfBody: (percent: string) => `${percent} % BW`,
+  /** In the tiles: the next set, and last time's set under today's ("was 12 × 20") */
+  tileNext: 'next',
+  tileWas: (set: string) => `was ${set}`,
+  nextStep: 'Next step',
+  /** The hint's button: "Use 50 cm", "Use 42.5 kg" */
+  use: (value: string) => `Use ${value}`,
+  /** "Each set: Pull-up + Negative" (the exercise and its easier variation) */
+  eachSetEasier: (name: string, easier: string) => `Each set: ${name} + ${easier}`,
+  eachSetTimed: 'Each set: seconds held, reps in that time',
+  /** "Log set 3" and with the set as it stands: "Log set 3 · 8 × 47.5 kg" */
+  logSet: (n: number, set: string) => (set ? `Log set ${n} · ${set}` : `Log set ${n}`),
+  undoSet: (n: number) => `Undo set ${n}`,
+  details: 'Details',
+  /** unit: "kg" or "lb" */
+  addSetting: (unit: string) => `Harder without ${unit} (feet closer, a higher box)? Add a setting`,
+  /** Once done: on to the next exercise */
+  goNext: (name: string) => `Next: ${name}`,
+  /** Under the hang timer's clock: "with 25 kg" */
+  withLoad: (load: string) => `with ${load}`,
+  /** The fields of a set: visible labels (above the − and +) and the fields' names ("Reps of set 2"). */
+  fields: {
+    reps: 'Reps',
+    seconds: 'Seconds',
+    timed: 'Reps in the time',
+    /** Short labels, above a stepper */
+    repsShort: 'Reps',
+    timedShort: 'Reps in the time',
+    /** "Negative reps": the easier variation's name and what it counts */
+    easier: (easier: string, seconds: boolean) => `${easier} ${seconds ? 'seconds' : 'reps'}`,
+    of: (what: string, set: string) => `${what} of ${set}`,
+    nextSet: 'next set',
+    set: (n: number) => `set ${n}`,
+    /** The label in front of a done set's fields */
+    setLabel: (n: number) => `Set ${n}`,
+    /** Units after the fields */
+    repsUnit: 'reps',
+    secondsUnit: 's',
+    /** The − and + buttons: "Less reps", "More kg" (label: a stepper's label) */
+    less: (label: string) => `Less ${label.toLowerCase()}`,
+    more: (label: string) => `More ${label.toLowerCase()}`,
+  },
+  /** A setting on the card (feet to hands: 55 cm) */
+  setting: {
+    /** The field's name: "Feet distance of Pike push-up" */
+    of: (setting: string, name: string) => `${setting} of ${name}`,
+    beforeOf: (setting: string, name: string) => `${setting} of ${name} before today`,
+    notSet: 'not set yet',
+    changedToday: 'changed today',
+    since: (date: string) => `since ${date}`,
+    harder: (way: 'less' | 'more') => `${way} is harder`,
+    beforeToday: 'Before today it was',
+    beforeNote: 'optional: your sets logged before count at it, for last time and records',
+  },
+  /** The session RPE (CR10 words, 1–10) */
+  effort: {
+    words: ['', 'Very easy', 'Easy', 'Moderate', 'Somewhat hard', 'Hard', 'Hard', 'Very hard', 'Very hard', 'Almost max', 'Max'],
+    /** "RPE 7, very hard" */
+    given: (rpe: number, word: string) => `RPE ${rpe}, ${word.toLowerCase()}`,
+    ask: 'how hard? RPE 1 very easy – 10 max',
+    /** The row's name: "Effort: Bouldering" */
+    group: (label: string) => `Effort: ${label}`,
+    /** One row for all */
+    effort: 'Effort',
+    rest: 'Rest of the training',
+    training: 'Training',
+  },
+  note: {
+    label: 'Note for the day',
+    placeholder: 'Note for the day: how it felt, skin, fingers…',
+  },
+  extra: {
+    add: 'Add an extra',
+    description: 'An exercise for this day only; the plan stays as it is.',
+    find: 'Find an exercise',
+    noExercises: 'No exercises yet. Add common ones from the library first.',
+    fromLibrary: 'Add from library',
+    noMatch: (query: string) => `No exercise matches “${query}”.`,
+    allOnDay: 'Every exercise is on this day already.',
+  },
+  week: {
+    title: 'This week',
+    /** "· 3 of 9 groups at 8+" */
+    reached: (reached: number, count: number, min: number) => `· ${reached} of ${count} ${count === 1 ? 'group' : 'groups'} at ${min}+`,
+    onlyBehind: 'Only the ones furthest behind',
+    allGroups: (n: number) => `All ${n} muscle groups`,
+    fewer: 'Fewer',
+    all: (n: number) => `All ${n}`,
+    /** "9 Nov – 15 Nov · aim for 8–12 sets per muscle group" (range: the week's dates) */
+    aim: (range: string, min: number, max: number) => `${range} · aim for ${min}–${max} sets per muscle group`,
+    planned: (n: number) => `+${n} planned`,
+    legendDone: 'done',
+    legendPlanned: 'planned',
+    zone: (min: number, max: number) => `${min}–${max} zone`,
+    goal: (min: number) => `goal ${min}`,
+    above: (max: number) => `Above ${max}`,
+    inZone: 'In zone',
+  },
+  /** A day without anything on it (EmptyDay.tsx) */
+  empty: {
+    noPlan: 'No plan yet',
+    noPlanText: 'A weekly plan says what to do on which day; Training then lists it here, ready to log set by set.',
+    starter: 'Pick a starter plan',
+    own: 'Build your own',
+    restDay: 'Rest day',
+    /** "Next: Monday, Squat, Bench press +3" (day: a weekday name, or nextWeek) */
+    next: (day: string, names: string) => `Next: ${day}, ${names}`,
+    /** The same weekday a week on: "next Wednesday" */
+    nextWeek: (weekday: string) => `next ${weekday}`,
+    nothing: 'Nothing planned.',
+  },
+  /** The hang timer (HangTimer.tsx) */
+  hang: {
+    phase: { ready: 'Get ready', hang: 'Hang', rest: 'Off', setRest: 'Rest' },
+    title: (name: string) => `Timer: ${name}`,
+    /** "Set 2", "Set 2 of 5" */
+    set: (n: number, planned: number | null) => (planned === null ? `Set ${n}` : `Set ${n} of ${planned}`),
+    /** After the set: " · hang 3 of 6" */
+    hangOf: (rep: number, reps: number) => ` · hang ${rep} of ${reps}`,
+    allDone: 'All sets done',
+    ready: 'Ready when you are',
+    time: 'Time',
+    oneMore: 'One more set',
+    startSet: (n: number) => `Start set ${n}`,
+    start: 'Start',
+    letGo: 'Let go',
+    startNow: 'Start now',
+    skipRest: 'Skip rest',
+    stop: 'Stop timer',
+    settings: 'Settings',
+    logged: (withSeconds: boolean) => `Each finished set is logged${withSeconds ? ' with the seconds held' : ''}.`,
+    /** The summary: rest is "3:00" or "45 s" */
+    rest: (rest: string) => `${rest} rest`,
+    countUp: (rest: string) => `Count up until you stop, ${rest}`,
+    single: (work: number, rest: string) => `${work} s hang, ${rest}`,
+    repeaters: (reps: number, work: number, off: number, rest: string) => `${reps} × ${work} s on / ${off} s off, ${rest}`,
+    fields: {
+      work: 'Hang (s, empty: count up)',
+      reps: 'Hangs per set',
+      restRep: 'Off between hangs (s)',
+      restSet: 'Rest between sets (s)',
+    },
+  },
+}
