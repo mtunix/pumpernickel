@@ -19,6 +19,8 @@ export const en = {
   /** idempotency.ts: the same change sent again while the first is still running. */
   stillSaving: 'This change is still being saved.',
   /** rate-limit.ts: a client over a rate limit (HTTP 429); minutes until it may try again, at least 1. */
+  /** request-em.ts requireAdmin: a change of the whole instance (the food country, the food import) by a member. */
+  adminOnly: 'Only an admin can change this, as it is the same for everyone here.',
   tooManyRequests: (minutes: number) =>
     minutes <= 1 ? 'Too many requests. Try again in a minute.' : `Too many requests. Try again in ${minutes} minutes.`,
 

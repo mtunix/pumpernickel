@@ -5,7 +5,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { requestEm } from '../request-em.ts'
+import { requestEm, requireAdmin } from '../request-em.ts'
 import { getInstanceSetting, setInstanceSetting } from '../settings.ts'
 import { foodCountries, foodCountry, type FoodCountry } from './countries.ts'
 
@@ -85,7 +85,7 @@ export function registerFoodCountryRoutes(app: Express, fallback: CountryChoice)
     res.json(await answer(requestEm()))
   })
 
-  app.put('/api/foods/country', async (req, res) => {
+  app.put('/api/foods/country', requireAdmin, async (req, res) => {
     const code = req.body?.code
     if (typeof code !== 'string' || !code.trim()) {
       res.status(400).json({ error: 'The food country is a country code, e.g. "DE".' })

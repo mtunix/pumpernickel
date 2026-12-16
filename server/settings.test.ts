@@ -44,13 +44,14 @@ describe.each(testDatabases)('on $name', (database) => {
     expect((await as(second).get('/api/export.json')).body.app_settings).toEqual(database.kind === 'sqlite' ? [units, language] : [language, units])
   })
 
-  test("the instance's settings are everyone's: the food country", async () => {
+  test("the instance's settings are everyone's: the food country (an admin's to change, admin.test.ts)", async () => {
     const { orm, first, second, as } = await twoPeople()
-    await as(second).put('/api/foods/country', { code: 'AT' }).expect(200)
-    expect((await as(first).get('/api/foods/country').expect(200)).body).toMatchObject({ code: 'AT', from: 'stored' })
+    await as(first).put('/api/foods/country', { code: 'AT' }).expect(200)
+    expect((await as(second).get('/api/foods/country').expect(200)).body).toMatchObject({ code: 'AT', from: 'stored' })
     expect(await getInstanceSetting(orm.em.fork(), 'food_country')).toBe('AT')
     // Neither in the person's settings nor in their export.
-    expect(await userEm(orm, second).count(UserSetting, { key: 'food_country' })).toBe(0)
+    expect(await userEm(orm, first).count(UserSetting, { key: 'food_country' })).toBe(0)
+    expect((await as(second).get('/api/export.json')).body.app_settings.map((row: { key: string }) => row.key)).not.toContain('food_country')
     expect((await as(first).get('/api/export.json')).body.app_settings.map((row: { key: string }) => row.key)).not.toContain('food_country')
     expect((await orm.em.fork().find(InstanceSetting, {}, { orderBy: { key: 'asc' } })).map((row) => row.key)).toEqual(['food_country', 'setup_checked'])
   })

@@ -15,6 +15,7 @@ import type { ImportProgress } from './import.ts'
 import { openFoodsStore } from './store.ts'
 import { t } from '../i18n/index.ts'
 import type { Locale } from '../locale.ts'
+import { requireAdmin } from '../request-em.ts'
 import { withLocale } from '../request-locale.ts'
 
 export type ImportTrigger = 'first-start' | 'schedule' | 'country' | 'manual'
@@ -288,7 +289,7 @@ export function registerFoodImportRoutes(app: Express, runner: FoodImportRunner 
     res.json(runner?.status() ?? { state: 'idle', mode: 'off' })
   })
 
-  app.post('/api/foods/import', async (req, res) => {
+  app.post('/api/foods/import', requireAdmin, async (req, res) => {
     const trigger: ImportTrigger = req.body?.trigger === 'country' ? 'country' : 'manual'
     const result = runner?.start(trigger, await country()) ?? { started: false, reason: 'off' }
     if (result.started) return res.status(202).json(runner!.status())
