@@ -7,30 +7,36 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { api } from './api.ts'
 import type { FoodImportStatus } from './diary-types.ts'
+import { getLocale, getT, useT } from './i18n/index.ts'
 import { HttpError } from './offline/http.ts'
-import { formatCount } from './units.ts'
+import { formatCount, formatNumber } from './units.ts'
+import { languageOf } from '../server/locale.ts'
 
 export const importPollMs = 2000
 
-const count = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`
+/** "the United Kingdom" → "United Kingdom", for the list. */
+const listName = (name: string) => name.replace(/^the /, '')
 
-// The words in one place (for translating them later).
-const text = {
-  running: (country?: string) => (country ? `Building the food database for ${country}…` : 'Building the food database…'),
-  stages: {
-    bls: 'Reading the BLS generic foods',
-    usda: 'Reading the USDA generic foods',
-    off: 'Reading Open Food Facts',
-    index: 'Building the search index',
-    done: 'Finishing',
-  },
-  starting: 'Starting',
-  kept: (kept: number, products: number) => `${count(kept, 'product', 'products')} kept of ${formatCount(products)} read`,
-  duration: 'About 10 minutes; it goes on when you leave this page.',
-  failed: (error?: string) => `Last import failed: ${error ?? 'no reason given.'}`,
-  retry: 'Retry',
-  build: 'Build now',
-  rebuild: 'Rebuild now',
+const regionNames = new Map<string, Intl.DisplayNames>()
+
+/**
+ * A food country's name in the language shown. English: the server's name (server/foods/countries.ts), which reads
+ * after "for" ("the United Kingdom"). Other languages: Intl's name for the ISO code ("Frankreich"), in a sentence
+ * with the article it needs ("die Schweiz", from the texts). list: for the picker, without an article, capitalised.
+ */
+export function countryName(country: { code: string; name: string }, list = false) {
+  const locale = getLocale()
+  if (languageOf(locale) === 'en') {
+    const name = list ? listName(country.name) : country.name
+    return list ? name.charAt(0).toUpperCase() + name.slice(1) : name
+  }
+  let names = regionNames.get(locale)
+  if (!names) {
+    names = new Intl.DisplayNames(locale, { type: 'region', fallback: 'none' })
+    regionNames.set(locale, names)
+  }
+  const plain = names.of(country.code) ?? country.name
+  return list ? plain : (getT().data.foodDatabase.countryInSentence(country.code) ?? plain)
 }
 
 /**
@@ -98,17 +104,18 @@ export function FoodImportProgress({ status }: { status: FoodImportStatus }) {
     status.stage === 'off' && status.bytes !== undefined && status.totalBytes
       ? Math.min(100, Math.floor((status.bytes / status.totalBytes) * 100))
       : null
+  const text = useT().data.foodImport
   const stage = status.stage ? text.stages[status.stage] : text.starting
   return (
-    <div role="status" aria-label="Food import" className="flex flex-col gap-1.5 rounded-lg bg-muted p-2.5 text-sm">
-      <p className="font-medium">{text.running(status.country?.name)}</p>
+    <div role="status" aria-label={text.label} className="flex flex-col gap-1.5 rounded-lg bg-muted p-2.5 text-sm">
+      <p className="font-medium">{text.running(status.country && countryName(status.country))}</p>
       <p className="text-muted-foreground">
         {stage}
-        {percent !== null ? `: ${percent} %` : '…'}
+        {percent !== null ? `: ${formatNumber(percent, { digits: 0 })} %` : '…'}
       </p>
-      {percent !== null && <Progress value={percent} aria-label="Open Food Facts read" className="h-1.5 bg-primary/15" />}
+      {percent !== null && <Progress value={percent} aria-label={text.offRead} className="h-1.5 bg-primary/15" />}
       {status.kept !== undefined && status.products !== undefined && (
-        <p className="text-muted-foreground">{text.kept(status.kept, status.products)}</p>
+        <p className="text-muted-foreground">{text.kept(status.kept, formatCount(status.kept), formatCount(status.products))}</p>
       )}
       <p className="text-xs text-muted-foreground">{text.duration}</p>
     </div>
@@ -122,6 +129,7 @@ export function FoodImportProgress({ status }: { status: FoodImportStatus }) {
 export function FoodImportPanel({ imports, databaseMissing }: { imports: FoodImport; databaseMissing?: boolean }) {
   const { status, start, startError } = imports
   const [busy, setBusy] = useState(false)
+  const text = useT().data.foodImport
   if (!status || status.mode === 'off') return null
 
   async function startNow() {
