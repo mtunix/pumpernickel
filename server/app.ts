@@ -15,8 +15,10 @@ import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 import { importTables } from './import-ont/import.ts'
 import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
+import { ormOn, type Orm } from './orm.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes, reminderTables } from './reminders.ts'
+import { ormContext } from './request-em.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './request-locale.ts'
 import { registerAppSettingsRoutes, settingsTables } from './settings.ts'
@@ -35,6 +37,8 @@ export type AppOptions = {
   rateLimit?: RateLimitSettings
   /** Express's 'trust proxy' (TRUST_PROXY, see trustProxySetting): which X-Forwarded-For to believe. Default none. */
   trustProxy?: TrustProxy
+  /** The ORM for the tables that have moved to it (orm.ts): main.ts opens it. Default one on db's own connection. */
+  orm?: Orm
 }
 
 export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: AppOptions = {}) {
@@ -58,6 +62,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   app.use(express.json())
   app.use(localeMiddleware(db)) // the request's language & format for its messages (request-locale.ts)
   app.use(idempotency(db)) // replayed offline writes are answered from the table instead of run twice
+  app.use(ormContext(options.orm ?? ormOn(db))) // each request its own EntityManager (request-em.ts)
 
   // The Docker healthcheck asks only for a 200; More → About shows the version (server/version.ts).
   app.get('/api/health', (_req, res) => {

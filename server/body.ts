@@ -5,7 +5,8 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { addDays, isDate } from './dates.ts'
 import { unitsOf } from './settings.ts'
 import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from './units.ts'
-import { deleteWeighIn, saveWeighIn, weightLog } from './weight.ts'
+import { requestEm } from './request-em.ts'
+import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'
 import { t } from './i18n/index.ts'
 
 export const bodySchema = `
@@ -175,34 +176,35 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
 
   // Weigh-ins from..to and the 7-day average on each of those dates that has weigh-ins in its window; with creatine
   // logged and holding water somewhere in the range, also those averages without the water (withoutWater).
-  app.get('/api/weights', (req, res) => {
+  app.get('/api/weights', async (req, res) => {
     const { from, to } = req.query
     if (!isDate(from) || !isDate(to) || from > to || from < addDays(to, -3700))
       return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD, at most 10 years).' })
-    const log = weightLog(db)
+    const log = await loadWeightLog(requestEm(), db)
     const averages = log.averages(from, to)
     const withoutWater = log.water.tracked ? log.averagesWithoutWater(from, to) : []
     const holdsWater = withoutWater.some((row, i) => averages[i].kg - row.kg >= 0.05)
     res.json({ weighIns: log.weighIns(from, to), averages, ...(holdsWater && { withoutWater }) })
   })
 
-  app.put('/api/weights/:date', (req, res) => {
+  app.put('/api/weights/:date', async (req, res) => {
     const { date } = req.params
     const { kg } = req.body
     if (!isDate(date) || typeof kg !== 'number' || !(kg >= weightRange.min && kg <= weightRange.max))
       return res.status(400).json({ error: t().body.weight(weightLimits(weightRange.min, weightRange.max, unitsOf(db))) })
-    saveWeighIn(db, date, kg)
+    await putWeighIn(requestEm(), date, kg)
     res.json({ date, kg })
   })
 
-  app.delete('/api/weights/:date', (req, res) => {
-    deleteWeighIn(db, req.params.date)
+  app.delete('/api/weights/:date', async (req, res) => {
+    // Only real dates are stored, so nothing else can be there; Postgres would refuse it or take 'today' for a date.
+    if (isDate(req.params.date)) await deleteWeighIn(requestEm(), req.params.date)
     res.status(204).end()
   })
 
   // The current (7-day) weight on :date, or null before the first weigh-in.
-  app.get('/api/weight/:date', (req, res) => {
+  app.get('/api/weight/:date', async (req, res) => {
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    res.json(weightLog(db).current(req.params.date) ?? null)
+    res.json((await loadWeightLog(requestEm(), db)).current(req.params.date) ?? null)
   })
 }
