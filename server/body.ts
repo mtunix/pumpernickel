@@ -4,8 +4,9 @@ import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { addDays, isDate } from './dates.ts'
 import { unitsOf } from './settings.ts'
-import { heightLimits, weightLimits, type UnitSystem } from './units.ts'
+import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from './units.ts'
 import { deleteWeighIn, saveWeighIn, weightLog } from './weight.ts'
+import { t } from './i18n/index.ts'
 
 export const bodySchema = `
   -- Profile and goal settings. A row applies from valid_from until the next one, so a past day is
@@ -90,11 +91,11 @@ export type Profile = {
 
 /** The CHECKs of the profile table a form can break, in words (the table still checks them), in the units shown. */
 const ranges = [
-  { field: 'heightCm', min: 100, max: 250, error: (units: UnitSystem) => `The height must be between ${heightLimits(100, 250, units)}.` },
-  { field: 'pal', min: 1, max: 2.5, error: () => 'The activity level (PAL) must be between 1 and 2.5.' },
-  { field: 'ratePct', min: 0, max: 2, error: () => 'The pace must be between 0 and 2 % body weight per week.' },
-  { field: 'fixedKcal', min: 0, max: 1500, error: () => 'The deficit or surplus must be between 0 and 1,500 kcal a day.' },
-  { field: 'activityShare', min: 0, max: 1, error: () => 'The activity kcal added must be between 0 and 100 %.' },
+  { field: 'heightCm', min: 100, max: 250, error: (units: UnitSystem) => t().body.height(heightLimits(100, 250, units)) },
+  { field: 'pal', min: 1, max: 2.5, error: () => t().body.pal(formatNumber(1), formatNumber(2.5)) },
+  { field: 'ratePct', min: 0, max: 2, error: () => t().body.pace(formatNumber(0), formatNumber(2)) },
+  { field: 'fixedKcal', min: 0, max: 1500, error: () => t().body.deficit(formatKcal(0), formatKcal(1500)) },
+  { field: 'activityShare', min: 0, max: 1, error: () => t().body.activityShare(formatNumber(0), formatNumber(100)) },
 ] as const
 
 /** What a weigh-in (and a goal weight) may be, as the weights table checks it. */
@@ -136,7 +137,7 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
   const outside = ranges.find(({ field, min, max }) => !((profile[field] as number) >= min && (profile[field] as number) <= max))
   if (outside) return { error: outside.error(unitsOf(db)) }
   if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01)
-    return { error: 'Protein, carbs and fat must add up to 100 %.' }
+    return { error: t().body.macrosSum }
   if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
     return { error: 'adaptiveBaseKcal must be a number or null.' }
   const meanActivity = profile.adaptiveActivityKcal
@@ -144,7 +145,7 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
     return { error: 'adaptiveActivityKcal must be a number of 0 or more, or null.' }
   const goalKg = profile.goalWeightKg
   if (goalKg !== null && (typeof goalKg !== 'number' || !(goalKg >= weightRange.min && goalKg <= weightRange.max)))
-    return { error: `The goal weight must be between ${weightLimits(weightRange.min, weightRange.max, unitsOf(db))}, or empty.` }
+    return { error: t().body.goalWeight(weightLimits(weightRange.min, weightRange.max, unitsOf(db))) }
   db.prepare(
     `INSERT OR REPLACE INTO profile (${fields.map(snake).join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`,
   ).run(...fields.map((field) => profile[field] as SQLInputValue))
@@ -189,7 +190,7 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
     const { date } = req.params
     const { kg } = req.body
     if (!isDate(date) || typeof kg !== 'number' || !(kg >= weightRange.min && kg <= weightRange.max))
-      return res.status(400).json({ error: `Enter a weight between ${weightLimits(weightRange.min, weightRange.max, unitsOf(db))}.` })
+      return res.status(400).json({ error: t().body.weight(weightLimits(weightRange.min, weightRange.max, unitsOf(db))) })
     saveWeighIn(db, date, kg)
     res.json({ date, kg })
   })

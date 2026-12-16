@@ -9,6 +9,7 @@ import { addDays, isDate, weekOf } from './dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from './diary/rules.ts'
 import { supplementAdherence } from './supplements.ts'
+import { t } from './i18n/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
 const round = (value: number) => Math.round(value)
@@ -178,7 +179,7 @@ export function registerNutritionHistoryRoutes(app: Express, db: DatabaseSync) {
   app.get('/api/nutrition-history', (req, res) => {
     const { from, to } = req.query
     if (!isDate(from) || !isDate(to) || from > to) return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD).' })
-    if (from < addDays(to, -370)) return res.status(400).json({ error: 'At most a year at a time.' })
+    if (from < addDays(to, -370)) return res.status(400).json({ error: t().nutritionHistory.atMostAYear })
     res.json(nutritionHistory(db, from, to))
   })
 

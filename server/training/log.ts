@@ -15,6 +15,7 @@ import { planIdOn } from './plan.ts'
 import { recordBefore } from './records.ts'
 import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail, type Setting } from './rules.ts'
+import { t } from '../i18n/index.ts'
 
 export const logSchema = `
   CREATE TABLE IF NOT EXISTS set_logs (
@@ -311,7 +312,7 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', (req, res) => {
     const { date, exerciseId, setNumber } = req.params
     if (!noteSet(db, date, Number(exerciseId), Number(setNumber), req.body ?? {}))
-      return res.status(400).json({ error: `Reps are whole numbers, ${weightUnit(unitsOf(db))} a number.` })
+      return res.status(400).json({ error: t().training.reps(weightUnit(unitsOf(db))) })
     res.status(204).end()
   })
 
@@ -334,9 +335,9 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
     const exerciseId = Number(req.params.exerciseId)
     const rpe = req.body?.rpe
     if (!isDate(date)) return res.status(400).json({ error: 'The date is YYYY-MM-DD.' })
-    if (!Number.isInteger(rpe) || rpe < 1 || rpe > 10) return res.status(400).json({ error: 'RPE is a whole number from 1 to 10.' })
+    if (!Number.isInteger(rpe) || rpe < 1 || rpe > 10) return res.status(400).json({ error: t().training.rpe })
     if (exerciseId !== 0 && !db.prepare('SELECT 1 FROM exercises WHERE id = ?').get(exerciseId))
-      return res.status(400).json({ error: 'There is no such exercise.' })
+      return res.status(400).json({ error: t().training.noSuchExercise })
     db.prepare(
       'INSERT INTO day_efforts (date, exercise_id, rpe) VALUES (?, ?, ?) ON CONFLICT (date, exercise_id) DO UPDATE SET rpe = excluded.rpe',
     ).run(date, exerciseId, rpe)

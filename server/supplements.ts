@@ -12,6 +12,7 @@ import { weightLimits, type UnitSystem } from './units.ts'
 import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from './dates.ts'
 import { inTransaction } from './transaction.ts'
+import { t } from './i18n/index.ts'
 
 export const supplementSchema = `
   CREATE TABLE IF NOT EXISTS supplements (
@@ -74,22 +75,22 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
   const archived = body.archived === undefined ? (old?.archived ?? false) : body.archived
   const step = body.step === undefined ? (old?.step ?? null) : body.step === '' ? null : body.step
   const remindAt = body.remindAt === undefined ? (old?.remindAt ?? null) : body.remindAt === '' ? null : body.remindAt
-  if (!name) throw new InputError('Enter a name.')
-  if (name.length > 60) throw new InputError('Keep the name under 60 characters.')
-  if (typeof dose !== 'number' || !(dose > 0 && dose <= 100_000)) throw new InputError('Enter the usual dose as a number above 0.')
-  if (typeof unit !== 'string' || !supplementUnits.includes(unit)) throw new InputError(`The unit must be one of ${supplementUnits.join(', ')}.`)
+  if (!name) throw new InputError(t().supplements.enterName)
+  if (name.length > 60) throw new InputError(t().supplements.nameTooLong)
+  if (typeof dose !== 'number' || !(dose > 0 && dose <= 100_000)) throw new InputError(t().supplements.dose)
+  if (typeof unit !== 'string' || !supplementUnits.includes(unit)) throw new InputError(t().supplements.unit(supplementUnits.join(', ')))
   if (waterKg !== null && (typeof waterKg !== 'number' || !(waterKg >= 0 && waterKg <= 3)))
-    throw new InputError(`The water held must be between ${weightLimits(0, 3, units)}.`)
-  if (waterKg !== null && unit !== 'g') throw new InputError('Creatine is counted in grams: set the unit to g.')
+    throw new InputError(t().supplements.water(weightLimits(0, 3, units)))
+  if (waterKg !== null && unit !== 'g') throw new InputError(t().supplements.creatineInGrams)
   if (typeof archived !== 'boolean') throw new InputError('archived must be true or false.')
-  if (step !== null && (typeof step !== 'number' || !(step > 0))) throw new InputError('Enter the amount per tap as a number above 0, or leave it empty.')
-  if (step !== null && step > dose) throw new InputError('The amount per tap can be at most the dose.')
+  if (step !== null && (typeof step !== 'number' || !(step > 0))) throw new InputError(t().supplements.step)
+  if (step !== null && step > dose) throw new InputError(t().supplements.stepAtMostDose)
   if (remindAt !== null && !isTime(remindAt)) throw new InputError('The reminder time is HH:MM, e.g. 20:00.')
   return { name, dose, unit, waterKg, archived, step: step === dose ? null : (step as number | null), remindAt: remindAt as string | null }
 }
 
 function checkAmount(amount: unknown) {
-  if (typeof amount !== 'number' || !(amount > 0 && amount <= 100_000)) throw new InputError('Enter the amount as a number above 0.')
+  if (typeof amount !== 'number' || !(amount > 0 && amount <= 100_000)) throw new InputError(t().supplements.amount)
   return amount
 }
 
@@ -102,7 +103,7 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
   function fail(res: Parameters<Parameters<Express['get']>[1]>[1], error: unknown) {
     if (error instanceof InputError) return res.status(400).json({ error: error.message })
     if ((error as { code?: string }).code === 'ERR_SQLITE_ERROR' && String((error as Error).message).startsWith('UNIQUE'))
-      return res.status(400).json({ error: 'There is already a supplement with this name.' })
+      return res.status(400).json({ error: t().supplements.nameTaken })
     throw error
   }
 
@@ -138,7 +139,7 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
   // Takes only the fields to change.
   app.put('/api/supplements/:id', (req, res) => {
     const old = byId(req.params.id)
-    if (!old) return res.status(404).json({ error: 'No such supplement.' })
+    if (!old) return res.status(404).json({ error: t().supplements.notFound })
     try {
       const s = checkSupplement(req.body ?? {}, unitsOf(db), old)
       db.prepare('UPDATE supplements SET name = ?, dose = ?, unit = ?, water_kg = ?, step = ?, remind_at = ?, archived = ? WHERE id = ?').run(
@@ -161,7 +162,7 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
   // archived ones are deleted for good, with their days.
   app.delete('/api/supplements/:id', (req, res) => {
     const old = byId(req.params.id)
-    if (!old) return res.status(404).json({ error: 'No such supplement.' })
+    if (!old) return res.status(404).json({ error: t().supplements.notFound })
     const logged = db.prepare('SELECT 1 FROM supplement_intake WHERE supplement_id = ? LIMIT 1').get(old.id)
     if (logged && !old.archived) {
       db.prepare('UPDATE supplements SET archived = 1 WHERE id = ?').run(old.id)
@@ -191,7 +192,7 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/supplements/:id/intake/:date', (req, res) => {
     const { date } = req.params
     const supplement = byId(req.params.id)
-    if (!supplement) return res.status(404).json({ error: 'No such supplement.' })
+    if (!supplement) return res.status(404).json({ error: t().supplements.notFound })
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     try {
       const amount = req.body?.amount === undefined || req.body.amount === null ? supplement.dose : checkAmount(req.body.amount)
@@ -213,10 +214,10 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
   // amount null clears the days instead. For filling in what was taken before the app knew about it.
   app.post('/api/supplements/:id/period', (req, res) => {
     const supplement = byId(req.params.id)
-    if (!supplement) return res.status(404).json({ error: 'No such supplement.' })
+    if (!supplement) return res.status(404).json({ error: t().supplements.notFound })
     const { from, to } = req.body ?? {}
-    if (!isDate(from) || !isDate(to) || from > to) return res.status(400).json({ error: 'Enter a start date on or before the end date.' })
-    if (from < addDays(to, 1 - maxPeriodDays)) return res.status(400).json({ error: `At most ${maxPeriodDays} days at a time.` })
+    if (!isDate(from) || !isDate(to) || from > to) return res.status(400).json({ error: t().supplements.period })
+    if (from < addDays(to, 1 - maxPeriodDays)) return res.status(400).json({ error: t().supplements.periodDays(maxPeriodDays) })
     try {
       const amount = req.body.amount === null ? null : req.body.amount === undefined ? supplement.dose : checkAmount(req.body.amount)
       const write =
@@ -242,7 +243,7 @@ export function registerSupplementRoutes(app: Express, db: DatabaseSync) {
   // and the water at the end of each date.
   app.get('/api/supplements/:id/intake', (req, res) => {
     const supplement = byId(req.params.id)
-    if (!supplement) return res.status(404).json({ error: 'No such supplement.' })
+    if (!supplement) return res.status(404).json({ error: t().supplements.notFound })
     const to = isDate(req.query.to) ? req.query.to : localDate()
     const from = isDate(req.query.from) ? req.query.from : addDays(to, -55)
     if (from > to || from < addDays(to, -370)) return res.status(400).json({ error: 'At most a year, from before to.' })

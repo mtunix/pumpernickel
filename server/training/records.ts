@@ -10,6 +10,7 @@ import { weightUnit, type UnitSystem } from '../units.ts'
 import { weightLog } from '../weight.ts'
 import { beats, bestOf, isKg, isReps, type Setting, type SetValues } from './rules.ts'
 import { settingAt, settingOf } from './setting.ts'
+import { t } from '../i18n/index.ts'
 
 export const recordSchema = `
   CREATE TABLE IF NOT EXISTS milestones (
@@ -79,9 +80,9 @@ function milestoneFrom(body: Record<string, unknown> | undefined, units: UnitSys
   const { date, exerciseId = null, reps = null, weightKg = null, note = '' } = body ?? {}
   if (!isDate(date)) return { error: 'The date is YYYY-MM-DD.' }
   if (exerciseId !== null && !Number.isInteger(exerciseId)) return { error: 'exerciseId is a number or null.' }
-  if (!isReps(reps) || !isKg(weightKg)) return { error: `Reps are whole numbers, ${weightUnit(units)} a number.` }
+  if (!isReps(reps) || !isKg(weightKg)) return { error: t().training.reps(weightUnit(units)) }
   if (typeof note !== 'string') return { error: 'The note is text.' }
-  if (exerciseId === null && !note.trim()) return { error: 'Choose an exercise or say what you reached.' }
+  if (exerciseId === null && !note.trim()) return { error: t().training.milestone }
   return { milestone: { date, exerciseId: exerciseId as number | null, reps, weightKg, note: note.trim() } }
 }
 
@@ -92,7 +93,7 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
   function parse(body: Record<string, unknown> | undefined, res: Response) {
     const { milestone, error } = milestoneFrom(body, unitsOf(db))
     if (milestone && milestone.exerciseId !== null && !exerciseExists.get(milestone.exerciseId)) {
-      res.status(400).json({ error: 'There is no such exercise.' })
+      res.status(400).json({ error: t().training.noSuchExercise })
       return null
     }
     if (!milestone) res.status(400).json({ error })
@@ -121,7 +122,7 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
         `UPDATE milestones SET date = ?, exercise_id = ?, reps = ?, weight_kg = ?, note = ? WHERE id = ? RETURNING ${milestoneColumns}`,
       )
       .get(m.date, m.exerciseId, m.reps, m.weightKg, m.note, Number(req.params.id))
-    if (!row) return res.status(404).json({ error: 'There is no such milestone.' })
+    if (!row) return res.status(404).json({ error: t().training.noSuchMilestone })
     res.json(row)
   })
 
