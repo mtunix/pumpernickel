@@ -4,6 +4,8 @@ import { configure } from '@testing-library/react'
 import { settleRequests } from './test-requests.ts'
 import { setLanguage } from './i18n/index.ts'
 import { setUnits } from './units.ts'
+import { setThemeId } from './theme.ts'
+import { defaultThemeId } from '../server/theme.ts'
 
 // findBy…/waitFor give up after 1 s by default: too little on a busy machine or a Raspberry Pi (the image build runs the tests).
 configure({ asyncUtilTimeout: 5000 })
@@ -23,6 +25,9 @@ afterEach(() => window.history.replaceState(null, '', '/'))
 
 // The unit system is kept app-wide (units.ts): each test starts metric, as a new install does.
 afterEach(() => setUnits('metric'))
+
+// So is the colour theme (theme.ts): each test starts with the default, as a new install does.
+afterEach(() => setThemeId(defaultThemeId))
 
 // The language & format is kept app-wide (i18n/): tests run in en-GB (they look for the English texts and en-GB
 // numbers and dates), whatever the machine's language. The browser says en-GB, so 'auto' (a new install, and what

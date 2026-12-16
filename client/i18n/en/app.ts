@@ -21,7 +21,7 @@ export const app = {
     profile: 'Body, goal, macros, nutrient targets and meals',
     supplements: 'What you take, creatine and its water, past periods',
     data: 'Download your data, import from OpenNutriTracker, food database',
-    settings: 'Language & format, units',
+    settings: 'Language & format, units, theme',
     about: 'Licence, source code and data sources',
   },
 }

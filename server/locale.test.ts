@@ -87,8 +87,9 @@ describe('the setting and the messages', () => {
   test('auto until changed; only auto or a locale the app has', async () => {
     const app = createApp(openDatabase(':memory:'))
     await request(app).put('/api/settings').send({ language: 'fr-FR' }).expect(400)
-    await request(app).put('/api/settings').send({ language: 'de-DE' }).expect(200, { units: 'metric', language: 'de-DE' })
-    await request(app).get('/api/settings').expect(200, { units: 'metric', language: 'de-DE' })
+    const german = { units: 'metric', language: 'de-DE', theme: 'pumpernickel' }
+    await request(app).put('/api/settings').send({ language: 'de-DE' }).expect(200, german)
+    await request(app).get('/api/settings').expect(200, german)
   })
 
   test('auto: the message is in the language of the request (Accept-Language), else English', async () => {

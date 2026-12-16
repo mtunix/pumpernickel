@@ -1,4 +1,5 @@
-// More → Settings (SettingsPage.tsx); the language and units choices are also in the setup.
+// More → Settings (SettingsPage.tsx); the language and units choices are also in the setup. Theme names are not
+// translated (client/themes/).
 
 export const settings = {
   language: {
@@ -15,5 +16,9 @@ export const settings = {
     imperial: 'Imperial',
     imperialNote:
       'Imperial: body weight and lifted weights in lb, height in feet and inches, waist and neck in inches, macros in g per lb, and food amounts in oz (fl oz for drinks; g and ml can still be typed). Nutrients stay per 100 g.',
+  },
+  theme: {
+    title: 'Theme',
+    description: 'The colours of the app. Light or dark follows your phone.',
   },
 }

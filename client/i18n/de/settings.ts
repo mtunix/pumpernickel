@@ -16,4 +16,8 @@ export const settings: Messages['settings'] = {
     imperialNote:
       'Imperial: Körpergewicht und Trainingsgewichte in lb, Größe in Fuß und Zoll, Taille und Hals in Zoll, Makros in g pro lb und Lebensmittelmengen in oz (fl oz bei Getränken; g und ml gehen weiterhin). Nährwerte bleiben pro 100 g.',
   },
+  theme: {
+    title: 'Farbschema',
+    description: 'Die Farben der App. Hell oder dunkel folgt deinem Handy.',
+  },
 }

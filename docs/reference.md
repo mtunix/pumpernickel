@@ -161,6 +161,17 @@ so are meal names once changed. Food country names are shown through `Intl.Displ
 server sends English names). Not translated: food names from the databases, Compendium activity descriptions,
 anything typed in, the app's name, exports (CSV headers, JSON keys) and log lines.
 
+**Theme** (More → Settings, below Units): the app's colours, **Pumpernickel** (default; the logo's colours: paper and
+cream surfaces, rye-brown text, the plate brown as the accent in light mode and kraft in dark mode, on a warm
+near-black) or **Rye Field** (the same surfaces with a muted rye-field green as the accent, so done and progress stay
+green). Light or dark follows the phone in both. The `theme` key of `app_settings` (`GET/PUT /api/settings`,
+`{ theme: string }`, a theme id: lower-case words joined by `-`, default `pumpernickel`). The server keeps any
+well-formed id, as the themes live in the client only; the client shows the default for an id it has no theme for (a
+theme from another build) and keeps the id. Like the units, the client keeps the setting in localStorage and asks the
+server once per start; a change shows at once. Each choice shows the theme's background, accent and History ramp in
+the mode the phone is in. Done states, progress and the History grid use the theme's accent and ramp; warnings stay
+amber (the offline banner has an amber border so it reads as a warning on the warm backgrounds), errors red.
+
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
 `/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
@@ -873,7 +884,7 @@ one, gets a stricter group of its own.
   the Scan button), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
   `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
   the picker), `ComboStep` (logging a combo), `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector,
-  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `SettingsPage` (More → Settings, a card per section: Language & format, Units), `units.ts` (the unit system app-wide),
+  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme), `units.ts` (the unit system app-wide),
   `AboutPage` (version, licence, source link,
   data credits; the source URL comes from `package.json` through Vite's `define`, `client/globals.d.ts`; the version
   from `GET /api/health`, which the service worker never keeps, so offline it shows the last version seen, kept in
@@ -891,16 +902,33 @@ one, gets a stricter group of its own.
   `check-licenses.ts` (`npm run licenses:check`, see Develop).
 - `client/components/ui/` — shadcn/ui components (style radix-nova, see `components.json`), copied into the project
   by `npx shadcn@latest add <name>`. They are ours to change: `progress.tsx` passes `value` on for screen readers.
-  The theme is in `client/styles.css` (shadcn's neutral colours with an emerald accent, plus the validated `--zone-*`
-  ramp of the History grid); dark mode follows the phone.
+  `client/styles.css` maps shadcn's colour variables to Tailwind's classes; the colours themselves come from the
+  chosen theme (`client/themes/`, see Themes below); dark mode follows the phone.
+- `client/themes/` — the colour themes, one file each, `<id>.theme.ts` (`pumpernickel.theme.ts`, the default;
+  `rye-field.theme.ts`): `export default defineTheme({ id, name, light, dark })`, where `light` and `dark` give every
+  colour of `themeColorNames` (`define.ts`): shadcn's surfaces and texts, primary (buttons, links, progress, done and
+  selected states), ring (focus outline), destructive, and the `zone-*` ramp of the History grid and kcal bars with an
+  ink per fill. `index.ts` finds the files (`import.meta.glob`), lists them (default first, then by name) and writes a
+  theme as CSS (`:root` light, `.dark` dark); `client/theme.ts` keeps the chosen id (localStorage, like the units),
+  puts the theme's CSS in a `<style id="theme-colors">` before the first render, sets the `theme-color` meta tags to
+  its backgrounds and toggles `.dark` as the phone is. `themes.test.ts` checks every theme: id = file name, every
+  colour in both modes, each text on its background at least 4.5:1 (foreground, card, popover, primary,
+  secondary, muted, accent, primary and destructive as text, the zone inks on their fills), and the ramp one-way
+  (OKLab lightness steps of at least 0.06, light → dark in light mode, dark → light in dark mode) with each fill at
+  least 2:1 against the card (the dataviz palette validator's ordinal checks).
+  **Adding a theme**: copy `client/themes/rye-field.theme.ts` to `client/themes/<id>.theme.ts`, set `id` to `<id>`
+  and a `name`, change the colours, then run `npm run typecheck` (a missing colour is an error) and `npm test` (the
+  contrast checks). It shows in More → Settings without any other change.
 - PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (the Pumpernickel mark: an isometric dumbbell
   whose plates are pumpernickel slices with seeds on the cut faces, on kraft-paper brown `#C9A77C`; plates `#6B4528` /
   `#2E1C10` / `#4A2E1A`, bar cream `#F6EBD6`; all of it is drawn by
   `scripts/icons.ts` (`node scripts/icons.ts` writes both SVGs and, with Inkscape installed, the PNGs: 192 and 512
   from `icon.svg`, maskable 512 from `icon-maskable.svg`, `apple-touch-icon.png` (180) from the tile without its rounded
   corners, as iOS rounds them itself), so change the colours there, not in the SVGs; the welcome screen and
-  More → About show `icon.svg` too; the manifest's theme and background colour stay the near-black dark background
-  `#0a0a0a`, so the Android gesture bar and the splash screen match the bottom bar). Service worker: `client/sw.js`,
+  More → About show `icon.svg` too; the manifest's theme and background colour are the default theme's near-black
+  dark background `#17110d`, so the Android gesture bar and the splash screen match the bottom bar; the
+  `theme-color` meta tags in `index.html` start as the default theme's backgrounds and `client/theme.ts` sets them to
+  the chosen theme's). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
   `licenses-plugin.ts` (Vite plugin) writes `dist/third-party-licenses.txt`: the licence of each npm package with code
   in the bundle, plus zxing-cpp's (`licenses/zxing-cpp.txt`); the service worker caches it on first open only.
@@ -927,7 +955,7 @@ one, gets a stricter group of its own.
   setting kept like the units, `useT()` in components, `getT()` elsewhere, `useLocale`), `client/i18n/en/` (the texts
   by page or feature, put together in `en/index.ts`, which lists which files each serves) and `client/i18n/de/` (typed
   as `Messages`, so `tsc` fails when a German text is missing; the glossary of German terms is at the top of
-  `de/index.ts`), `client/app-settings.ts` (loads the units and the language once per start), `client/dates.ts` (every
+  `de/index.ts`), `client/app-settings.ts` (loads the units, the language and the theme once per start), `client/dates.ts` (every
   date and time shown, through Intl in the locale shown). No i18n library: plain objects and small functions for
   plurals were enough, and the types check completeness.
   **Adding a language**: add its locale to `languageSettings`/`locales` in `server/locale.ts` (and to
@@ -936,7 +964,7 @@ one, gets a stricter group of its own.
   `server/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
   content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
 - Server, first run (see First run): `settings.ts` (`app_settings`, app-wide key/value settings as JSON; the units,
-  the language and `GET/PUT /api/settings`), `setup.ts`
+  the language, the theme and `GET/PUT /api/settings`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, `POST /api/setup/starter`, and the one-time `setup_done` for a
   database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as

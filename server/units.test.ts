@@ -96,14 +96,17 @@ test('limits in messages are rounded inwards, so the limit shown is allowed', ()
   expect(heightLimits(100, 250, 'imperial')).toBe('3′ 3.4″ and 8′ 2.4″')
 })
 
+/** GET/PUT /api/settings's answer with these units (the language and theme as on a new install). */
+const settings = (units: string) => ({ units, language: 'auto', theme: 'pumpernickel' })
+
 describe('the setting', () => {
   test('metric until changed; only metric or imperial', async () => {
     const app = createApp(openDatabase(':memory:'))
-    await request(app).get('/api/settings').expect(200, { units: 'metric', language: 'auto' })
+    await request(app).get('/api/settings').expect(200, settings('metric'))
     await request(app).put('/api/settings').send({ units: 'stone' }).expect(400)
-    await request(app).put('/api/settings').send({ units: 'imperial' }).expect(200, { units: 'imperial', language: 'auto' })
-    await request(app).get('/api/settings').expect(200, { units: 'imperial', language: 'auto' })
-    await request(app).put('/api/settings').send({}).expect(200, { units: 'imperial', language: 'auto' }) // nothing to change
+    await request(app).put('/api/settings').send({ units: 'imperial' }).expect(200, settings('imperial'))
+    await request(app).get('/api/settings').expect(200, settings('imperial'))
+    await request(app).put('/api/settings').send({}).expect(200, settings('imperial')) // nothing to change
     const exported = (await request(app).get('/api/export.json')).body.app_settings
     expect(exported).toContainEqual({ key: 'units', value: '"imperial"' })
   })

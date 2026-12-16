@@ -21,7 +21,7 @@ export const app: Messages['app'] = {
     profile: 'Körper, Ziel, Makros, Nährwertziele und Mahlzeiten',
     supplements: 'Was du nimmst, Kreatin und sein Wasser, frühere Zeiträume',
     data: 'Daten herunterladen, Import aus OpenNutriTracker, Lebensmitteldatenbank',
-    settings: 'Sprache & Format, Einheiten',
+    settings: 'Sprache & Format, Einheiten, Farbschema',
     about: 'Lizenz, Quellcode und Datenquellen',
   },
 }

@@ -22,7 +22,10 @@ export function SyncStatus() {
   return (
     <div className="mx-auto flex w-full max-w-xl flex-col gap-2 px-4 pt-3">
       {offline && (
-        <p role="status" className="flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-2 text-sm font-medium text-amber-900 dark:text-amber-200">
+        <p
+          role="status"
+          className="flex items-center gap-2 rounded-lg border border-amber-600/50 bg-amber-500/15 px-3 py-2 text-sm font-medium text-amber-900 dark:border-amber-400/50 dark:text-amber-200"
+        >
           {busy ? <Hourglass className="size-4 shrink-0" aria-hidden /> : <CloudOff className="size-4 shrink-0" aria-hidden />}
           {busy ? t.busy : t.offline}
         </p>

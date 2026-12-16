@@ -32,7 +32,8 @@ food.
 **Everything else**
 
 - Works offline: changes are queued on the phone and sent once the server is back.
-- English (UK/US) and German, metric or imperial units.
+- English (UK/US) and German, metric or imperial units, two colour themes (Pumpernickel and Rye Field), light and
+  dark mode.
 - Optional push reminders through [ntfy](https://ntfy.sh) ("no weigh-in by 10:00", "nothing logged by 20:00").
 - Import from OpenNutriTracker. Export as JSON and CSV.
 - A first-run setup with starter plans (full body, upper/lower, bodyweight at home, climber) and an exercise library.
@@ -146,6 +147,13 @@ npm run dev:client     # UI on :5173, proxies /api to :3000
 The stack: React, Vite, Tailwind and shadcn/ui on the client; Express 5 on `node:sqlite` on the server; no native
 modules. [docs/reference.md](docs/reference.md) describes how the app counts, every screen, the API, the food data
 pipeline and where things are in the code.
+
+### Themes
+
+A colour theme is one file in `client/themes/`. To add one, copy `rye-field.theme.ts` to `<your-id>.theme.ts`, set
+its `id` and `name` and change the colours; it then shows in More → Settings → Theme. `npm run typecheck` reports a
+missing colour and `npm test` checks the contrast of every text on its background. See *Adding a theme* in
+[docs/reference.md](docs/reference.md).
 
 ### Releases
 

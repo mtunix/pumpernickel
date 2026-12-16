@@ -6,13 +6,11 @@ import { startSync } from './offline/queue.ts'
 import { onSynced } from './offline/status.ts'
 import { registerServiceWorker } from './offline/updates.ts'
 import { watchKeyboard } from './keyboard.ts'
+import { startTheme } from './theme.ts'
 import './styles.css'
 
-// Follow the phone's light/dark setting (shadcn's dark theme is switched by the "dark" class).
-const darkMode = window.matchMedia('(prefers-color-scheme: dark)')
-const applyTheme = () => document.documentElement.classList.toggle('dark', darkMode.matches)
-applyTheme()
-darkMode.addEventListener('change', applyTheme)
+// The chosen colour theme, light or dark as the phone is.
+startTheme()
 watchKeyboard()
 
 createRoot(document.getElementById('root')!).render(<App />)

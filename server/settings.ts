@@ -1,9 +1,11 @@
 // App-wide settings as key/value pairs (values are JSON): whether the first-run setup is done and what the app is
-// used for (setup.ts), the unit system and the language & format (GET/PUT /api/settings, More → Settings). Also the
+// used for (setup.ts), the unit system, the language & format and the colour theme (GET/PUT /api/settings, More →
+// Settings). Also the
 // place for later switches such as the food region.
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { isLanguageSetting, type LanguageSetting } from './locale.ts'
+import { defaultThemeId, isThemeId } from './theme.ts'
 import { isUnitSystem, type UnitSystem } from './units.ts'
 
 export const settingsSchema = `
@@ -39,22 +41,32 @@ export const languageSettingOf = (db: DatabaseSync): LanguageSetting => {
   return isLanguageSetting(language) ? language : 'auto'
 }
 
+/** The colour theme (theme.ts): the id of one of the client's themes; the default theme until changed. */
+export const themeOf = (db: DatabaseSync): string => {
+  const theme = getSetting<unknown>(db, 'theme')
+  return isThemeId(theme) ? theme : defaultThemeId
+}
+
 /** The settings of More → Settings, as GET/PUT /api/settings send them. */
-const settings = (db: DatabaseSync) => ({ units: unitsOf(db), language: languageSettingOf(db) })
+const settings = (db: DatabaseSync) => ({ units: unitsOf(db), language: languageSettingOf(db), theme: themeOf(db) })
 
 export function registerAppSettingsRoutes(app: Express, db: DatabaseSync) {
   app.get('/api/settings', (_req, res) => {
     res.json(settings(db))
   })
 
-  // Takes the settings to change: { units: 'metric' | 'imperial', language: 'auto' | 'en-GB' | 'en-US' | 'de-DE' }.
+  // Takes the settings to change: { units: 'metric' | 'imperial', language: 'auto' | 'en-GB' | 'en-US' | 'de-DE',
+  // theme: a theme id }.
   app.put('/api/settings', (req, res) => {
-    const { units, language } = req.body ?? {}
+    const { units, language, theme } = req.body ?? {}
     if (units !== undefined && !isUnitSystem(units)) return res.status(400).json({ error: 'units is metric or imperial.' })
     if (language !== undefined && !isLanguageSetting(language))
       return res.status(400).json({ error: 'language is auto, en-GB, en-US or de-DE.' })
+    if (theme !== undefined && !isThemeId(theme))
+      return res.status(400).json({ error: 'theme is a theme id: lower-case letters, digits and "-".' })
     if (units !== undefined) setSetting(db, 'units', units)
     if (language !== undefined) setSetting(db, 'language', language)
+    if (theme !== undefined) setSetting(db, 'theme', theme)
     res.json(settings(db))
   })
 }

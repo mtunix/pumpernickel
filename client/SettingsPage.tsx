@@ -8,14 +8,17 @@ import { type AppSettings, applySettings } from './app-settings.ts'
 import { formatShortDay, formatTime, localToday } from './dates.ts'
 import { type LanguageSetting, localeNames, setLanguage, useLanguageSetting, useT } from './i18n/index.ts'
 import { unitsExample } from './setup/WelcomePage.tsx'
+import { setThemeId, useDarkMode, useThemeId } from './theme.ts'
+import { themeById, themes } from './themes/index.ts'
 import { formatNumber, type UnitSystem, useUnits } from './units.ts'
 
-/** More → Settings: app-wide settings, one section each (language & format, units). */
+/** More → Settings: app-wide settings, one section each (language & format, units, theme). */
 export function SettingsPage() {
   return (
     <div className="flex flex-col gap-4">
       <LanguageSection />
       <UnitsSection />
+      <ThemeSection />
     </div>
   )
 }
@@ -33,8 +36,14 @@ function Section(props: { title: string; description: string; children: React.Re
   )
 }
 
-/** A row of a radio group: a label, a line under it and the round tick. */
-function Choice(props: { label: string; hint?: string; checked: boolean; onChoose: () => void }) {
+/** A row of a radio group: a label, a line (or a preview) under it and the round tick. */
+function Choice(props: {
+  label: string
+  hint?: string
+  preview?: React.ReactNode
+  checked: boolean
+  onChoose: () => void
+}) {
   return (
     <button
       type="button"
@@ -49,6 +58,7 @@ function Choice(props: { label: string; hint?: string; checked: boolean; onChoos
       <span className="flex flex-1 flex-col">
         <span className="font-medium">{props.label}</span>
         {props.hint && <span className="text-sm text-muted-foreground">{props.hint}</span>}
+        {props.preview}
       </span>
       <span
         aria-hidden
@@ -142,5 +152,49 @@ function UnitsSection() {
       <p className="text-xs text-muted-foreground">{t.settings.units.imperialNote}</p>
       <ErrorLine error={error} />
     </Section>
+  )
+}
+
+/** The colour theme (client/themes/): saved on the server (every phone shows the same), shown at once. */
+function ThemeSection() {
+  const t = useT()
+  const chosen = themeById(useThemeId()).id // an unknown id shows as the default, as the app does
+  const { error, save } = useSaveSettings()
+
+  function choose(id: string) {
+    if (id === chosen) return
+    setThemeId(id) // at once, also when the save fails (then it is kept on this phone only)
+    save({ theme: id })
+  }
+
+  return (
+    <Section title={t.settings.theme.title} description={t.settings.theme.description}>
+      <div role="radiogroup" aria-label={t.settings.theme.title} className="flex flex-col gap-2">
+        {themes.map((theme) => (
+          <Choice
+            key={theme.id}
+            label={theme.name}
+            preview={<ThemeSwatches id={theme.id} />}
+            checked={chosen === theme.id}
+            onChoose={() => choose(theme.id)}
+          />
+        ))}
+      </div>
+      <ErrorLine error={error} />
+    </Section>
+  )
+}
+
+/** A theme's colours in the mode the phone is in: background, accent and the History ramp. */
+function ThemeSwatches({ id }: { id: string }) {
+  const theme = themeById(id)
+  const colors = useDarkMode() ? theme.dark : theme.light
+  const shown = [colors.background, colors.primary, colors['zone-low'], colors['zone-in'], colors['zone-high']]
+  return (
+    <span aria-hidden className="mt-1.5 flex gap-1.5">
+      {shown.map((color, i) => (
+        <span key={i} className="size-5 rounded-full border" style={{ backgroundColor: color }} />
+      ))}
+    </span>
   )
 }
