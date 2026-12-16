@@ -8,7 +8,7 @@ import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { waterLog, type WaterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import { slope } from './energy.ts'
-import { DayType, RealType } from './orm-types.ts'
+import { DayType, plainRows, RealType } from './orm-types.ts'
 import { owner } from './owner.ts'
 
 /** One weigh-in per date; entering again replaces it. */
@@ -71,13 +71,13 @@ export type WeightLog = {
   water: WaterLog
 }
 
-/** All weigh-ins, read once (one row per date, a few thousand at most) through the ORM; see weightLogOf. */
+/**
+ * All weigh-ins, read once (one row per date, a few thousand at most) through the ORM; see weightLogOf. As plain rows,
+ * not entities: read for every energy number, and a few thousand entities with a key of two columns take their time.
+ */
 export async function loadWeightLog(em: EntityManager) {
-  const rows = await em.find(Weight, {}, { orderBy: { date: 'asc' } })
-  return weightLogOf(
-    rows.map(({ date, kg }) => ({ date, kg })),
-    await waterLog(em),
-  )
+  const rows = await plainRows(em, Weight, {}, { fields: ['date', 'kg'], orderBy: { date: 'asc' } })
+  return weightLogOf(rows, await waterLog(em))
 }
 
 /** The answers from rows (all weigh-ins, oldest first) and the creatine water; every answer is worked out in memory. */

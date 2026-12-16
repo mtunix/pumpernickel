@@ -25,7 +25,7 @@ import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from './rules.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, RealType, rowId, storedAlike } from '../orm-types.ts'
+import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, plainRows, RealType, rowId, storedAlike } from '../orm-types.ts'
 import { Exercise } from './plan.ts'
 import { owner, userOf } from '../owner.ts'
 
@@ -133,7 +133,9 @@ const detailOf = (row: InferEntity<typeof SetDetail>): Detail => ({
 export function setDetailsOf(em: EntityManager, exerciseId: number, before?: string) {
   // (Its type says a tuple, but MikroORM takes a condition on the columns of the key.)
   const on = (columns: object) => ({ setLog: columns }) as FilterQuery<InferEntity<typeof SetDetail>>
-  return em.find(SetDetail, { $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])] })
+  // Plain rows, not entities (setLog still the tuple): read for every exercise of a day, a few hundred rows each.
+  // (SetDetail's own type is too deep for plainRows' to infer.)
+  return plainRows<InferEntity<typeof SetDetail>>(em, SetDetail as never, { $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])] })
 }
 
 /** Reps/weight of the done sets of one exercise on one date. */
@@ -273,10 +275,14 @@ export async function noteSet(
   return true
 }
 
-/** The muscle groups of each exercise (exercise id → group ids, by group id). */
+/**
+ * The muscle groups of each exercise (exercise id → group ids, by group id). Plain rows, not entities: read for every
+ * week of the history, and entities with a key of three columns take their time.
+ */
 async function groupsByExercise(em: EntityManager) {
   const groups = new Map<number, number[]>()
-  for (const link of await em.find(ExerciseGroup, {}, { orderBy: { groupId: 'asc', exerciseId: 'asc' } }))
+  const links = await plainRows(em, ExerciseGroup, {}, { fields: ['exerciseId', 'groupId'], orderBy: { groupId: 'asc', exerciseId: 'asc' } })
+  for (const link of links)
     groups.set(link.exerciseId, [...(groups.get(link.exerciseId) ?? []), link.groupId])
   return groups
 }
@@ -305,7 +311,7 @@ async function groupTotals(em: EntityManager, start: string, end: string) {
   const groups = await em.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })
   const groupsOf = await groupsByExercise(em)
   const totals = new Map<number, number>()
-  for (const log of await em.find(SetLog, { date: { $gte: start, $lte: end } }))
+  for (const log of await plainRows(em, SetLog, { date: { $gte: start, $lte: end } }, { fields: ['exerciseId', 'setsDone'] }))
     for (const groupId of groupsOf.get(log.exerciseId) ?? []) totals.set(groupId, (totals.get(groupId) ?? 0) + log.setsDone)
   return groups.map(({ id, name }) => ({ id, name, setsDone: totals.get(id) ?? 0 }))
 }
@@ -325,7 +331,8 @@ export async function trainingHistory(em: EntityManager, date: string, weekCount
     weeks.push({ start, end, groups: await groupTotals(em, start, end) })
   }
   // Sets done per date, oldest first; days with none left out.
-  const logs = await em.find(SetLog, { date: { $gte: weeks[0].start, $lte: weeks[weeks.length - 1].end } }, { orderBy: { date: 'asc' } })
+  const range = { date: { $gte: weeks[0].start, $lte: weeks[weeks.length - 1].end } }
+  const logs = await plainRows(em, SetLog, range, { fields: ['date', 'setsDone'], orderBy: { date: 'asc' } })
   const totals = new Map<string, number>()
   for (const log of logs) totals.set(log.date, (totals.get(log.date) ?? 0) + log.setsDone)
   const days = [...totals].filter(([, setsDone]) => setsDone > 0)

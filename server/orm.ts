@@ -174,6 +174,9 @@ export function baseOptions(kind: DatabaseConfig['kind']) {
     // (A SqlEntityManager for both drivers: its type wants each driver's own subclass of it, which adds nothing used here.)
     entityManager: OwnedEntityManager as never,
     filters: { owner: ownerFilter(ownedEntities) },
+    // Not a join to every referenced row to apply its filter (a set's exercise, a diary entry's food): each table has
+    // its own user_id, which the filter checks; the joins only cost time (the history of 8 weeks took twice as long).
+    autoJoinRefsForFilters: false,
     subscribers: [new OwnerCheck()],
     extensions: [Migrator],
     discovery: { afterDiscovered: forPostgres },

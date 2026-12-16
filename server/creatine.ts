@@ -15,6 +15,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { addDays } from './dates.ts'
 import { Supplement, SupplementIntake } from './supplements.ts'
+import { plainRows } from './orm-types.ts'
 
 export const creatineRules = {
   gramsScale: 28, // a day's grams fill 1 − e^(−g/gramsScale) of the gap to full stores
@@ -75,10 +76,12 @@ type WaterSupplement = { id: number; name: string; dose: number; waterKg: number
 /** The water log, read once: the water-holding supplements (by id) and their intakes (one row per day each). */
 export async function waterLog(em: EntityManager): Promise<WaterLog> {
   const supplements = await em.find(Supplement, { waterKg: { $ne: null } }, { orderBy: { id: 'asc' } })
-  const intakes = await em.find(
+  // (Plain rows, as the weigh-ins: loadWeightLog.)
+  const intakes = await plainRows(
+    em,
     SupplementIntake,
     { supplementId: { $in: supplements.map((s) => s.id) } },
-    { orderBy: { supplementId: 'asc', date: 'asc' } },
+    { fields: ['supplementId', 'date', 'amount'], orderBy: { supplementId: 'asc', date: 'asc' } },
   )
   return waterLogOf(
     supplements.map(({ id, name, dose, waterKg }) => ({ id, name, dose, waterKg: waterKg! })),
