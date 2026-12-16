@@ -6,18 +6,16 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { ScanBarcodeButton } from './BarcodeScanner.tsx'
 import { nutrientKeys, type FoodInput, type NutrientKey, type Unit } from './diary-types.ts'
+import { getT, useT } from './i18n/index.ts'
 import { inputNumber, parseNumber } from './units.ts'
 import { useBusy } from './use-busy.ts'
 
-const nutrientLabels: Record<NutrientKey, string> = {
-  kcal: 'kcal',
-  protein: 'Protein (g)',
-  carbs: 'Carbs (g)',
-  sugar: 'of which sugar (g)',
-  fat: 'Fat (g)',
-  saturatedFat: 'of which saturated (g)',
-  fibre: 'Fibre (g)',
-  salt: 'Salt (g)',
+/** A nutrient field's label: "kcal", "Protein (g)", "of which sugar (g)". */
+function nutrientLabel(key: NutrientKey) {
+  const t = getT()
+  if (key === 'kcal') return t.common.nutrients.kcal
+  const name = key === 'sugar' ? t.foods.form.ofWhichSugar : key === 'saturatedFat' ? t.foods.form.ofWhichSaturated : t.common.nutrients[key]
+  return t.foods.form.grams(name)
 }
 
 /** Starting values; the scanner can pass { barcodes: [code] }, the search { name: query }. */
@@ -57,6 +55,7 @@ export function FoodForm(props: {
   onSubmit: (food: FoodInput) => unknown // a promise: no second submit until it is done
   children?: React.ReactNode // more buttons next to submit
 }) {
+  const t = useT()
   const [form, setForm] = useState(() => toForm(props.initial ?? {}))
   const [problem, setProblem] = useState('')
   const [busy, run] = useBusy()
@@ -68,7 +67,7 @@ export function FoodForm(props: {
     const nutrients = {} as FoodInput['nutrients']
     for (const key of nutrientKeys) {
       const value = parseNumber(form.nutrients[key])
-      if (form.nutrients[key].trim() !== '' && !(value >= 0)) return setProblem(`${nutrientLabels[key]}: enter a number.`)
+      if (form.nutrients[key].trim() !== '' && !(value >= 0)) return setProblem(t.foods.form.enterNumber(nutrientLabel(key)))
       nutrients[key] = form.nutrients[key].trim() === '' ? null : value
     }
     const portions = form.portions
@@ -88,33 +87,33 @@ export function FoodForm(props: {
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Food">
+    <form className="flex flex-col gap-4" onSubmit={submit} aria-label={t.foods.form.label}>
       <div className="grid grid-cols-[1fr_auto] gap-3">
-        <Field label="Name">
+        <Field label={t.common.name}>
           <Input value={form.name} onChange={(e) => update({ name: e.target.value })} required />
         </Field>
-        <Field label="Unit">
+        <Field label={t.foods.form.unit}>
           <NativeSelect value={form.unit} onChange={(e) => update({ unit: e.target.value as Unit })}>
             <NativeSelectOption value="g">g</NativeSelectOption>
             <NativeSelectOption value="ml">ml</NativeSelectOption>
           </NativeSelect>
         </Field>
-        <Field label="Brand (optional)" className="col-span-2">
+        <Field label={t.foods.form.brand} className="col-span-2">
           <Input value={form.brand} onChange={(e) => update({ brand: e.target.value })} />
         </Field>
       </div>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Per 100 {form.unit}</legend>
+        <legend className="mb-2 text-sm font-medium">{t.foods.form.per100(form.unit)}</legend>
         <div className="grid grid-cols-2 gap-3">
           {nutrientKeys.map((key) => (
-            <Field key={key} label={nutrientLabels[key]}>
+            <Field key={key} label={nutrientLabel(key)}>
               <Input
                 inputMode="decimal"
                 value={form.nutrients[key]}
                 onChange={(e) => update({ nutrients: { ...form.nutrients, [key]: e.target.value } })}
                 required={key === 'kcal'}
-                placeholder={key === 'kcal' ? undefined : 'unknown'}
+                placeholder={key === 'kcal' ? undefined : t.foods.form.unknown}
               />
             </Field>
           ))}
@@ -122,18 +121,18 @@ export function FoodForm(props: {
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Portions</legend>
+        <legend className="mb-2 text-sm font-medium">{t.foods.form.portions}</legend>
         {form.portions.map((portion, i) => (
           <div key={i} className="flex items-center gap-2">
             <Input
-              aria-label={`Portion ${i + 1} name`}
-              placeholder="e.g. 1 Scheibe"
+              aria-label={t.foods.form.portionName(i + 1)}
+              placeholder={t.foods.form.portionExample}
               className="flex-1"
               value={portion.name}
               onChange={(e) => update({ portions: form.portions.map((p, j) => (j === i ? { ...p, name: e.target.value } : p)) })}
             />
             <Input
-              aria-label={`Portion ${i + 1} amount (${form.unit})`}
+              aria-label={t.foods.form.portionAmount(i + 1, form.unit)}
               inputMode="decimal"
               className="w-20"
               value={portion.amount}
@@ -144,7 +143,7 @@ export function FoodForm(props: {
               type="button"
               variant="ghost"
               size="icon"
-              aria-label={`Remove portion ${i + 1}`}
+              aria-label={t.foods.form.removePortion(i + 1)}
               onClick={() => update({ portions: form.portions.filter((_, j) => j !== i) })}
             >
               <X />
@@ -152,29 +151,29 @@ export function FoodForm(props: {
           </div>
         ))}
         <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => update({ portions: [...form.portions, { name: '', amount: '' }] })}>
-          <Plus /> Add portion
+          <Plus /> {t.foods.form.addPortion}
         </Button>
       </fieldset>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">Barcodes</legend>
+        <legend className="mb-2 text-sm font-medium">{t.foods.form.barcodes}</legend>
         {form.barcodes.map((code, i) => (
           <div key={i} className="flex items-center gap-2">
             <Input
-              aria-label={`Barcode ${i + 1}`}
+              aria-label={t.foods.form.barcode(i + 1)}
               inputMode="numeric"
               className="flex-1 tabular-nums"
               value={code}
               onChange={(e) => update({ barcodes: form.barcodes.map((c, j) => (j === i ? e.target.value : c)) })}
             />
-            <Button type="button" variant="ghost" size="icon" aria-label={`Remove barcode ${i + 1}`} onClick={() => update({ barcodes: form.barcodes.filter((_, j) => j !== i) })}>
+            <Button type="button" variant="ghost" size="icon" aria-label={t.foods.form.removeBarcode(i + 1)} onClick={() => update({ barcodes: form.barcodes.filter((_, j) => j !== i) })}>
               <X />
             </Button>
           </div>
         ))}
         <div className="flex gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => update({ barcodes: [...form.barcodes, ''] })}>
-            <Plus /> Add barcode
+            <Plus /> {t.foods.form.addBarcode}
           </Button>
           <ScanBarcodeButton
             onCode={(code) => update({ barcodes: [...form.barcodes.filter((c) => c.trim() && c.trim() !== code), code] })}
@@ -183,8 +182,8 @@ export function FoodForm(props: {
       </fieldset>
 
       <label className="flex items-center justify-between gap-3 text-sm font-medium">
-        Favourite
-        <Switch checked={form.favourite} onCheckedChange={(favourite) => update({ favourite })} aria-label="Favourite" />
+        {t.foods.favourite}
+        <Switch checked={form.favourite} onCheckedChange={(favourite) => update({ favourite })} aria-label={t.foods.favourite} />
       </label>
 
       {problem && (

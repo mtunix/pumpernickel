@@ -6,7 +6,19 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { useDayData } from './day-data.ts'
-import { amountText, creatineText, numberText, parseNumber, statusOf, tapped, untapped, type SupplementDay } from './supplement-types.ts'
+import { getT, useT } from './i18n/index.ts'
+import {
+  amountText,
+  creatineText,
+  numberText,
+  parseNumber,
+  statusOf,
+  tapped,
+  unitText,
+  untapped,
+  type SupplementDay,
+} from './supplement-types.ts'
+import { inputNumber } from './units.ts'
 
 type Item = SupplementDay['items'][number]
 
@@ -22,6 +34,7 @@ export function SupplementsCard(props: {
   save: (request: Promise<unknown>) => Promise<boolean>
   onManage: () => void
 }) {
+  const t = useT()
   const day = useDayData<SupplementDay>(`/api/supplements/day/${props.date}`)
   const [editing, setEditing] = useState<number>()
   const [open, setOpen] = useState(false)
@@ -69,27 +82,28 @@ export function SupplementsCard(props: {
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Supplements</h2>
+        <h2 className="font-heading text-base font-semibold">{t.supplements.card.title}</h2>
         {shown.items.length > 0 && (
           <CardDescription>
             {allDone ? (
               <span className="inline-flex items-center gap-1 font-medium text-primary">
-                <Check className="size-4" aria-hidden /> All {shown.items.length} taken
+                <Check className="size-4" aria-hidden /> {t.supplements.card.allTaken(shown.items.length)}
               </span>
             ) : (
               <>
-                {complete} of {shown.items.length} complete{partial > 0 && ` · ${partial} partial`}
+                {t.supplements.card.progress(complete, shown.items.length)}
+                {partial > 0 && ` · ${t.supplements.card.partial(partial)}`}
               </>
             )}
           </CardDescription>
         )}
         <CardAction className="flex gap-1">
           {allDone && (
-            <Button variant="ghost" size="icon-sm" aria-label={open ? 'Fold supplements' : 'Show supplements'} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <Button variant="ghost" size="icon-sm" aria-label={open ? t.supplements.card.fold : t.supplements.card.show} aria-expanded={open} onClick={() => setOpen(!open)}>
               <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
             </Button>
           )}
-          <Button variant="ghost" size="icon-sm" aria-label="Manage supplements" onClick={props.onManage}>
+          <Button variant="ghost" size="icon-sm" aria-label={t.supplements.card.manage} onClick={props.onManage}>
             <Settings2 />
           </Button>
         </CardAction>
@@ -98,18 +112,16 @@ export function SupplementsCard(props: {
         <CardContent className="flex flex-col gap-2">
           {shown.items.length === 0 ? (
             <div className="flex flex-col items-start gap-2">
-              <p className="text-sm text-muted-foreground">
-                Tick off what you take each day. Creatine also corrects your weight trend for the water it holds.
-              </p>
+              <p className="text-sm text-muted-foreground">{t.supplements.card.empty}</p>
               <Button variant="outline" onClick={props.onManage}>
-                <Pill /> Add supplements
+                <Pill /> {t.supplements.card.addSupplements}
               </Button>
             </div>
           ) : (
             <>
               {pending.length > 0 && <ul className="flex flex-col gap-2">{pending.map((item) => row(item))}</ul>}
               {taken.length > 0 && (
-                <section aria-label="Taken" className="flex flex-col gap-2">
+                <section aria-label={t.supplements.card.taken} className="flex flex-col gap-2">
                   {openedItem && <ul>{row(openedItem, () => setOpened(undefined))}</ul>}
                   <ul className="flex flex-wrap gap-2">
                     {taken
@@ -118,7 +130,7 @@ export function SupplementsCard(props: {
                         <li key={item.id}>
                           <button
                             type="button"
-                            aria-label={`${item.name}: taken`}
+                            aria-label={`${item.name}: ${t.supplements.card.status.complete}`}
                             onClick={() => setOpened(item.id)}
                             className="flex min-h-11 items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 py-1 pr-3 pl-2 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                           >
@@ -153,6 +165,7 @@ function SupplementRow(props: {
   onFold?: () => void // a taken one opened from its chip: a tap on it folds it back
 }) {
   const { item } = props
+  const t = useT()
   const status = statusOf(item.amount, item.dose)
   const stepped = item.step != null && item.step < item.dose
   return (
@@ -160,7 +173,7 @@ function SupplementRow(props: {
       <div className="flex items-center gap-1">
         <button
           type="button"
-          aria-label={`${item.name}: ${status === 'complete' ? 'taken' : status === 'partial' ? 'partly taken' : 'not taken'}`}
+          aria-label={`${item.name}: ${t.supplements.card.status[status]}`}
           aria-pressed={status === 'complete' ? true : status === 'partial' ? 'mixed' : false}
           aria-expanded={props.onFold ? true : undefined}
           onClick={() => (status !== 'complete' ? props.onAmount(tapped(item.amount, item)) : props.onFold?.())}
@@ -181,13 +194,13 @@ function SupplementRow(props: {
             variant="ghost"
             size="icon"
             className="text-muted-foreground"
-            aria-label={stepped ? `Take back one step of ${item.name}` : `Take back ${item.name}`}
+            aria-label={stepped ? t.supplements.card.takeBackStep(item.name) : t.supplements.card.takeBack(item.name)}
             onClick={() => props.onAmount(untapped(item.amount!, item))}
           >
             <Minus />
           </Button>
         )}
-        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={`Other amount of ${item.name}`} onClick={props.onEdit}>
+        <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label={t.supplements.card.otherAmount(item.name)} onClick={props.onEdit}>
           <Pencil />
         </Button>
       </div>
@@ -199,8 +212,9 @@ function SupplementRow(props: {
 
 /** named: under the chips, where no row says whose stores these are. */
 function CreatineLine(props: { name: string; state: SupplementDay['creatine'][number]; named?: boolean }) {
+  const t = useT()
   return (
-    <p aria-label={`${props.name} stores`} className="flex items-start gap-1.5 pl-1 text-xs text-muted-foreground">
+    <p aria-label={t.supplements.card.stores(props.name)} className="flex items-start gap-1.5 pl-1 text-xs text-muted-foreground">
       <Droplets className="mt-px size-3.5 shrink-0" aria-hidden />
       {props.named && `${props.name}: `}
       {creatineText(props.state)}
@@ -210,10 +224,11 @@ function CreatineLine(props: { name: string; state: SupplementDay['creatine'][nu
 
 /** "5 g", "1 of 2 capsules · tap for the next", "2,000 IU (usually 1,000 IU)". */
 function amountLine(item: Item, stepped: boolean) {
+  const t = getT().supplements.card
   const status = statusOf(item.amount, item.dose)
-  if (status === 'partial') return `${numberText(item.amount!)} of ${amountText(item.dose, item.unit)} · tap for the next`
-  if (status === 'complete' && item.amount! > item.dose + 1e-9) return `${amountText(item.amount!, item.unit)} (usually ${amountText(item.dose, item.unit)})`
-  if (status === 'none' && stepped) return `${amountText(item.dose, item.unit)}, ${amountText(item.step!, item.unit)} per tap`
+  if (status === 'partial') return t.partly(numberText(item.amount!), amountText(item.dose, item.unit))
+  if (status === 'complete' && item.amount! > item.dose + 1e-9) return t.more(amountText(item.amount!, item.unit), amountText(item.dose, item.unit))
+  if (status === 'none' && stepped) return t.stepped(amountText(item.dose, item.unit), amountText(item.step!, item.unit))
   return amountText(item.dose, item.unit)
 }
 
@@ -239,7 +254,8 @@ function Ring({ fraction, complete }: { fraction: number; complete: boolean }) {
 
 function AmountForm(props: { item: Item; onSave: (amount: number | null) => void; onCancel: () => void }) {
   const { item } = props
-  const [value, setValue] = useState(String(item.amount ?? item.dose))
+  const t = useT()
+  const [value, setValue] = useState(inputNumber(item.amount ?? item.dose, 3))
   const amount = parseNumber(value)
   const valid = amount > 0
 
@@ -251,7 +267,7 @@ function AmountForm(props: { item: Item; onSave: (amount: number | null) => void
   return (
     <form className="flex items-center gap-2 pl-1" onSubmit={submit}>
       <Input
-        aria-label={`Amount of ${item.name} (${item.unit})`}
+        aria-label={t.supplements.card.amountOf(item.name, unitText(item.unit))}
         inputMode="decimal"
         className="w-24"
         value={value}
@@ -259,17 +275,17 @@ function AmountForm(props: { item: Item; onSave: (amount: number | null) => void
         aria-invalid={value !== '' && !valid}
         autoFocus
       />
-      <span className="text-sm text-muted-foreground">{item.unit}</span>
+      <span className="text-sm text-muted-foreground">{unitText(item.unit)}</span>
       <Button type="submit" variant="outline" disabled={!valid}>
-        Save
+        {t.common.save}
       </Button>
       {item.amount !== null ? (
         <Button type="button" variant="ghost" onClick={() => props.onSave(null)}>
-          Not taken
+          {t.supplements.card.notTaken}
         </Button>
       ) : (
         <Button type="button" variant="ghost" onClick={props.onCancel}>
-          Cancel
+          {t.common.cancel}
         </Button>
       )}
     </form>

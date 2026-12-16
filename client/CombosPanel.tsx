@@ -10,10 +10,13 @@ import { useBusy } from './use-busy.ts'
 import { NutrientPreview } from './AmountStep.tsx'
 import type { Combo } from './diary-types.ts'
 import { ArchivedToggle } from './ArchivedToggle.tsx'
+import { useT } from './i18n/index.ts'
 import { amountOf, draftOf, draftTotals, itemBody, ItemPicker, ItemRow } from './ItemRows.tsx'
+import { formatKcal } from './units.ts'
 
 /** More → Foods → Combos: the list (active / archived) and the editor. A meal on Today can be saved as a combo too. */
 export function CombosPanel() {
+  const t = useT()
   const [archived, setArchived] = useState(false)
   const [combos, setCombos] = useState<Combo[]>()
   const [editing, setEditing] = useState<Combo | 'new'>()
@@ -32,26 +35,26 @@ export function CombosPanel() {
       <div className="flex items-center justify-between gap-2">
         <ArchivedToggle value={archived} onChange={setArchived} />
         <Button size="lg" className="h-10" onClick={() => setEditing('new')}>
-          <Plus /> New combo
+          <Plus /> {t.foods.combos.newCombo}
         </Button>
       </div>
       {combos && combos.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          {archived ? 'No archived combos.' : 'No combos yet. A combo logs several foods with one tap; save a meal on Today as one, or make one here.'}
+          {archived ? t.foods.combos.noArchived : t.foods.combos.empty}
         </p>
       )}
       {combos && combos.length > 0 && (
         <Card className="gap-0 py-0">
-          <ul aria-label="Combos" className="divide-y">
+          <ul aria-label={t.foods.combos.list} className="divide-y">
             {combos.map((combo) => (
               <li key={combo.id}>
                 <button type="button" className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => setEditing(combo)}>
                   <span className="flex items-center gap-1.5 font-medium">
                     <span className="truncate">{combo.name}</span>
-                    {combo.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label="Favourite" />}
+                    {combo.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.foods.favourite} />}
                   </span>
                   <span className="truncate text-sm text-muted-foreground">
-                    {[`${Math.round(combo.totals.kcal ?? 0)} kcal`, combo.items.map((item) => item.food.name).join(', ')].join(' · ')}
+                    {[t.foods.kcal(formatKcal(combo.totals.kcal ?? 0)), combo.items.map((item) => item.food.name).join(', ')].join(' · ')}
                   </span>
                 </button>
               </li>
@@ -66,6 +69,7 @@ export function CombosPanel() {
 /** Name, foods with amounts (changeable again when logging), favourite. */
 function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
   const { combo } = props
+  const t = useT()
   const [name, setName] = useState(combo?.name ?? '')
   const [drafts, setDrafts] = useState(() => combo?.items.map((item) => draftOf(item)) ?? [])
   const [favourite, setFavourite] = useState(combo?.favourite ?? false)
@@ -84,18 +88,18 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (drafts.some((draft) => !(amountOf(draft) > 0))) return setError('Enter the amount of every food.')
+    if (drafts.some((draft) => !(amountOf(draft) > 0))) return setError(t.foods.combos.enterEveryAmount)
     const body = { name, favourite, items: drafts.map(itemBody) }
     void run(() => send(combo ? api.put(`/api/combos/${combo.id}`, body) : api.post('/api/combos', body)))
   }
 
   if (picking)
-    return <ItemPicker title="Add food" onCancel={() => setPicking(false)} onAdd={(draft) => (setDrafts([...drafts, draft]), setPicking(false))} />
+    return <ItemPicker title={t.foods.combos.addFood} onCancel={() => setPicking(false)} onAdd={(draft) => (setDrafts([...drafts, draft]), setPicking(false))} />
 
   return (
     <div className="flex flex-col gap-4">
       <Button variant="ghost" className="self-start" onClick={props.onDone}>
-        <ChevronLeft /> All combos
+        <ChevronLeft /> {t.foods.combos.allCombos}
       </Button>
       {error && (
         <Alert variant="destructive">
@@ -105,16 +109,16 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
       )}
       <Card>
         <CardHeader>
-          <h2 className="font-heading text-base font-semibold">{combo ? combo.name : 'New combo'}</h2>
+          <h2 className="font-heading text-base font-semibold">{combo ? combo.name : t.foods.combos.newCombo}</h2>
         </CardHeader>
         <CardContent>
-          <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Combo">
+          <form className="flex flex-col gap-4" onSubmit={submit} aria-label={t.foods.combos.form}>
             <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">Name</span>
+              <span className="font-medium">{t.common.name}</span>
               <Input value={name} onChange={(e) => setName(e.target.value)} required />
             </label>
-            <section aria-label="Foods" className="flex flex-col gap-2">
-              <h3 className="text-sm font-medium">Foods</h3>
+            <section aria-label={t.foods.combos.foods} className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium">{t.foods.combos.foods}</h3>
               {drafts.length > 0 && (
                 <ul className="flex flex-col divide-y rounded-lg border px-3">
                   {drafts.map((draft) => (
@@ -123,7 +127,7 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
                       draft={draft}
                       onChange={(changed) => setDrafts(drafts.map((d) => (d.key === changed.key ? changed : d)))}
                       trailing={
-                        <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${draft.food.name}`} onClick={() => setDrafts(drafts.filter((d) => d !== draft))}>
+                        <Button type="button" variant="ghost" size="icon" aria-label={t.foods.recipes.remove(draft.food.name)} onClick={() => setDrafts(drafts.filter((d) => d !== draft))}>
                           <X />
                         </Button>
                       }
@@ -132,31 +136,31 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
                 </ul>
               )}
               <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setPicking(true)}>
-                <Plus /> Add food
+                <Plus /> {t.foods.combos.addFood}
               </Button>
             </section>
-            {drafts.length > 0 && <NutrientPreview nutrients={draftTotals(drafts)} label="Total" />}
+            {drafts.length > 0 && <NutrientPreview nutrients={draftTotals(drafts)} label={t.foods.combos.total} />}
             <label className="flex items-center justify-between gap-3 text-sm font-medium">
-              Favourite
-              <Switch checked={favourite} onCheckedChange={setFavourite} aria-label="Favourite" />
+              {t.foods.favourite}
+              <Switch checked={favourite} onCheckedChange={setFavourite} aria-label={t.foods.favourite} />
             </label>
             <div className="flex flex-wrap gap-2">
               <Button type="submit" size="lg" className="h-11 flex-1 text-base" disabled={!drafts.length || busy}>
-                {combo ? 'Save' : 'Create combo'}
+                {combo ? t.common.save : t.foods.combos.create}
               </Button>
               {combo && !combo.archived && (
                 <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => send(api.put(`/api/combos/${combo.id}`, { archived: true }))}>
-                  <Archive /> Archive
+                  <Archive /> {t.common.archive}
                 </Button>
               )}
               {combo?.archived && (
                 <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => send(api.put(`/api/combos/${combo.id}`, { archived: false }))}>
-                  <ArchiveRestore /> Restore
+                  <ArchiveRestore /> {t.foods.restore}
                 </Button>
               )}
               {combo && (
                 <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => send(api.delete(`/api/combos/${combo.id}`))}>
-                  <Trash2 /> Delete
+                  <Trash2 /> {t.common.delete}
                 </Button>
               )}
             </div>
