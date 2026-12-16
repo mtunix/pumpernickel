@@ -6,16 +6,19 @@
 //   B is alone, and that id is no row's), and A's data is as it was (A's export and A's answers);
 // - B's writes under keys A uses too (the same date, name, barcode, meal, setting, idempotency key) work as where B is
 //   alone (answers alike but for the ids of new rows), and leave A's rows alone.
+// And deleting A takes every row of A's with it, in every table, and nothing of B's.
 // The routes are read from the app itself: one that is in none of the lists below (or exempt, with the reason) fails.
 import type { Express } from 'express'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { startUser } from './db.ts'
 import { ontFixtureZip } from './import-ont/fixture-zip.ts'
-import { sqliteOrm, type Orm } from './orm.ts'
+import { ownedEntities, sqliteOrm, type Orm } from './orm.ts'
 import { userEm } from './owner.ts'
 import { testDatabases, type TestDatabase } from './test-databases.ts'
-import { createUser, firstUserId } from './users.ts'
+import { ReminderSent } from './reminders.ts'
+import { SupplementReminderSent } from './supplements.ts'
+import { createUser, firstUserId, User } from './users.ts'
 
 type Method = 'get' | 'put' | 'post' | 'delete'
 /** A request: method, path (with its query), body; zip: the ONT export as the body. */
@@ -394,13 +397,15 @@ async function world(database: TestDatabase, people: ('A' | 'B')[]) {
   const app = createApp(orm, { fetch: offline }, { rateLimit: { scale: 0 }, user: async (req, em) => req.get('X-Test-User') ?? firstUserId(em) })
   const as: Record<string, Client> = {}
   const ids: Partial<Record<'A' | 'B', Ids>> = {}
+  const users: Partial<Record<'A' | 'B', string>> = {}
   for (const who of people) {
     const id = await createUser(orm.em.fork(), { username: who.toLowerCase(), displayName: who, role: 'member' })
     await startUser(userEm(orm, id))
+    users[who] = id
     as[who] = client(app, id)
     ids[who] = await seed(as[who], who)
   }
-  return { orm, app, as, ids }
+  return { orm, app, as, ids, users }
 }
 
 /** The answers to calls, in order, as text. */
@@ -451,6 +456,37 @@ describe.each(testDatabases)('on $name', (database) => {
     expect(withA.foreign).toEqual(withoutA.foreign)
     expect(withA.same).toEqual(withoutA.same)
     expect(withA.after).toEqual(withoutA.after)
+  }, timeout)
+
+  test("deleting a person deletes every row of theirs, through every table (ON DELETE CASCADE), and nobody else's", async () => {
+    const { orm, as, ids, users } = await world(database, ['B', 'A'])
+    // What only the reminder check writes, for both.
+    for (const who of ['A', 'B'] as const) {
+      const em = userEm(orm, users[who]!)
+      await em.insert(ReminderSent, { date: '2026-12-07', kind: 'weighIn', sentAt: '2026-12-07T09:00:00.000Z' })
+      await em.insert(SupplementReminderSent, { date: '2026-12-07', supplementId: ids[who]!.supplements[1], sentAt: '2026-12-07T19:00:00.000Z' })
+    }
+    // Every row, whoever's (around the filter, as tests may).
+    const tables = ownedEntities.map((entity) => entity.meta.tableName).sort()
+    async function rowsOf() {
+      const rows: Record<string, Record<string, number>> = {}
+      for (const table of tables) {
+        const counts: { user_id: string; n: unknown }[] = await orm.em.fork().getConnection().execute(`select user_id, count(*) as n from ${table} group by user_id`)
+        rows[table] = Object.fromEntries(counts.map((row) => [row.user_id, Number(row.n)]))
+      }
+      return rows
+    }
+    const before = await rowsOf()
+    expect(tables.filter((table) => !before[table][users.A!] || !before[table][users.B!]), 'tables without rows of both').toEqual([])
+    const readsOfB = await answers(as.B, reads(ids.B!))
+
+    await orm.em.fork().nativeDelete(User, { id: users.A! })
+    const after = await rowsOf()
+    for (const table of tables) {
+      expect(after[table][users.A!], `${table}: A's rows`).toBeUndefined()
+      expect(after[table][users.B!], `${table}: B's rows`).toBe(before[table][users.B!])
+    }
+    expect(await answers(as.B, reads(ids.B!))).toEqual(readsOfB)
   }, timeout)
 })
 
