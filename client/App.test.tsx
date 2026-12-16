@@ -108,3 +108,22 @@ test('a URL opens its page: the day on Today and Training, the tab of Foods', as
   await userEvent.click(screen.getByRole('tab', { name: 'Recipes' }))
   expect(window.location.pathname).toBe('/more/foods/recipes')
 })
+
+test('More → About links the source code and credits the data sources', async () => {
+  startTestApi()
+  render(<App />)
+
+  await userEvent.click(nav().getByRole('button', { name: 'More' }))
+  await userEvent.click(screen.getByRole('button', { name: /^About/ }))
+  expect(window.location.pathname).toBe('/more/about')
+  expect(screen.getByRole('heading', { level: 1, name: 'About' })).toBeInTheDocument()
+
+  // The AGPL asks a server to offer its users the source: the link comes from package.json.
+  expect(screen.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/mtunix/pumpernickel')
+  expect(screen.getByRole('link', { name: 'Open-source software in the app' })).toHaveAttribute('href', '/third-party-licenses.txt')
+  expect(screen.getByText(/GNU Affero General Public License, version 3 or later/)).toBeInTheDocument()
+
+  expect(screen.getByText(/Max Rubner-Institut \(2025\): Bundeslebensmittelschlüssel/)).toBeInTheDocument()
+  expect(screen.getByText(/Contains information from Open Food Facts, which is made available here under the Open Database License/)).toBeInTheDocument()
+  expect(screen.getByText(/2024 Adult Compendium of Physical Activities, unchanged/)).toBeInTheDocument()
+})

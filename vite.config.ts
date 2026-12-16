@@ -2,15 +2,24 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
+import { thirdPartyLicenses } from './licenses-plugin.ts'
 import { serviceWorker } from './sw-plugin.ts'
+import pkg from './package.json' with { type: 'json' }
 
 export default defineConfig({
   root: 'client',
   plugins: [
     react(),
     tailwindcss(),
+    thirdPartyLicenses({
+      root: import.meta.dirname,
+      packages: ['@fontsource-variable/geist'], // imported by styles.css, not seen as a module
+      extra: [{ name: 'zxing-cpp', version: '(compiled into zxing-wasm)', license: 'Apache-2.0', file: 'licenses/zxing-cpp.txt' }],
+    }),
     serviceWorker({ source: path.resolve(import.meta.dirname, 'client/sw.js'), publicDir: path.resolve(import.meta.dirname, 'client/public') }),
   ],
+  // The source code link of More → About (the AGPL asks a server to offer its users the source).
+  define: { __SOURCE_URL__: JSON.stringify(pkg.repository.url) },
   resolve: { alias: { '@': path.resolve(import.meta.dirname, 'client') } },
   build: { outDir: '../dist', emptyOutDir: true },
   // In development the API runs separately (npm run dev:server).
@@ -21,7 +30,7 @@ export default defineConfig({
     unstubGlobals: true,
     env: { TZ: 'Europe/Berlin' }, // the household's time zone, so date tests mean the same everywhere
     projects: [
-      { extends: true, test: { name: 'server', include: ['server/**/*.test.ts'], environment: 'node' } },
+      { extends: true, test: { name: 'server', include: ['server/**/*.test.ts', '*.test.ts'], environment: 'node' } },
       {
         extends: true,
         test: {

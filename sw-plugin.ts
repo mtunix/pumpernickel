@@ -4,8 +4,8 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 
-/** Cached on first use instead of on install: the barcode reader's chunk and wasm (~1 MB, often never needed). */
-export const isLazy = (file: string) => file.endsWith('.wasm') || file.includes('zxing')
+/** Cached on first use instead of on install: the barcode reader's chunk and wasm (~1 MB, often never needed), the licences. */
+export const isLazy = (file: string) => file.endsWith('.wasm') || file.includes('zxing') || file.endsWith('third-party-licenses.txt')
 
 function filesIn(dir: string, prefix = ''): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>

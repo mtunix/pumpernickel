@@ -12,6 +12,7 @@ test('every route has its own URL and comes back from it', () => {
     [{ tab: 'history' }, '/history'],
     [{ tab: 'more' }, '/more'],
     [{ tab: 'more', page: 'profile' }, '/more/profile'],
+    [{ tab: 'more', page: 'about' }, '/more/about'],
     [{ tab: 'more', page: 'foods' }, '/more/foods'],
     [{ tab: 'more', page: 'foods', foodsTab: 'recipes' }, '/more/foods/recipes'],
     [{ tab: 'more', page: 'foods', foodsTab: 'combos' }, '/more/foods/combos'],

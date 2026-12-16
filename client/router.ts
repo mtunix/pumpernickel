@@ -3,7 +3,7 @@
 //   /training             Training         ?date= as above
 //   /history              History
 //   /more                 More
-//   /more/<page>          a page behind More (plan, exercises, foods, profile, supplements, data)
+//   /more/<page>          a page behind More (plan, exercises, foods, profile, supplements, data, about)
 //   /more/foods/<tab>     Foods on its Recipes or Combos tab
 // Opening a page adds a history entry; another day or another Foods tab replaces it (back leaves the page, not the day).
 // The server and the service worker answer every such path with index.html (server/client.ts, client/sw.js).
@@ -12,7 +12,7 @@ import { useSyncExternalStore } from 'react'
 export const tabNames = ['today', 'training', 'history', 'more'] as const
 export type Tab = (typeof tabNames)[number]
 
-export const morePageNames = ['plan', 'exercises', 'foods', 'profile', 'supplements', 'data'] as const
+export const morePageNames = ['plan', 'exercises', 'foods', 'profile', 'supplements', 'data', 'about'] as const
 export type MorePageName = (typeof morePageNames)[number]
 
 export const foodsTabNames = ['foods', 'recipes', 'combos'] as const
