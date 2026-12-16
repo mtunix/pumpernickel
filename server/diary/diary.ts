@@ -9,6 +9,8 @@ import { csvField } from '../csv.ts'
 import { addDays, isDate, localDate } from '../dates.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
 import type { Orm } from '../orm.ts'
+import { userEm } from '../owner.ts'
+import { activeUsers } from '../users.ts'
 import { requestEm } from '../request-em.ts'
 import { copyOfRef, Food, FoodPortion, foodById, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
@@ -250,8 +252,8 @@ export async function completePastDays(em: EntityManager, today = localDate()) {
 }
 
 /**
- * Completes the days that are over now (before it returns) and then once a minute, each time on a fork of its own;
- * returns a function that stops it.
+ * Completes the days that are over now (before it returns) and then once a minute: for every person (not disabled),
+ * each time on an EntityManager of their own; returns a function that stops it.
  */
 export async function startCompletingPastDays(orm: Orm) {
   let busy = false
@@ -259,7 +261,13 @@ export async function startCompletingPastDays(orm: Orm) {
     if (busy) return // a slow run is not started twice
     busy = true
     try {
-      await completePastDays(orm.em.fork())
+      for (const user of await activeUsers(orm.em.fork())) {
+        try {
+          await completePastDays(userEm(orm, user.id))
+        } catch (error) {
+          console.error(`completing past days failed for ${user.username}:`, error)
+        }
+      }
     } catch (error) {
       console.error('completing past days failed:', error)
     } finally {

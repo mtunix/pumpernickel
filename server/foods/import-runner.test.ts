@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
 import { setSetting } from '../settings.ts'
+import { withLocale } from '../request-locale.ts'
 import { foodCountry } from './countries.ts'
 import { readMeta } from './database.ts'
 import { fakeImports } from './fake-import.ts'
@@ -40,7 +41,7 @@ function setup(options: Partial<RunnerOptions> = {}) {
     out,
     launch: fake.launch,
     log: (message) => logs.push(message),
-    notify: (message) => notes.push(message),
+    notify: (message) => notes.push(withLocale(options.locale?.() ?? 'en-GB', message)), // as each admin's language would
     ...options,
   })
   return { out, fake, runner, logs, notes, record: () => JSON.parse(readFileSync(`${out}.import.json`, 'utf8')) }

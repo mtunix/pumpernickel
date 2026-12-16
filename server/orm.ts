@@ -5,9 +5,13 @@
 // not the ORM's: it stays node:sqlite (foods/).
 //
 // How the modules use it:
-// - The EntityManager: in a route, requestEm() (request-em.ts: a fork per request, which throws outside one). Data
-//   functions take it as a parameter (putWeighIn(em, …)) so they work without a request too. Work outside requests
-//   (reminders, completing past days, the food import) takes orm.em.fork() of its own, never orm.em itself.
+// - The EntityManager: in a route, requestEm() (request-em.ts: a fork per request, which throws outside one, and is the
+//   person's the request is for). Data functions take it as a parameter (putWeighIn(em, …)) so they work without a
+//   request too. Work outside requests (reminders, completing past days, start-up) takes an EntityManager of each
+//   person's own (owner.ts: userEm(orm, userId), or userEmIn(em, userId) inside a transaction), never orm.em itself.
+// - Whose rows (owner.ts): every table of someone's data has user_id; every query of it is the person's of the
+//   EntityManager (the filter "owner"), every row written gets their user_id, and an EntityManager without a person
+//   refuses both. The users table and instance-wide settings are nobody's.
 // - Transactions: em.transactional(async (em) => …), and use the em it hands in (or requestEm(), which inside it is
 //   that em), never a new orm.em.fork(): on SQLite that fork waits for the one connection the transaction holds, so
 //   it would wait forever. Nested ones are savepoints: a caught inner failure keeps the outer work. Writes elsewhere
@@ -47,9 +51,10 @@
 //   refuses what is beyond its integer, where SQLite stored it as it came. An id that names a row is looked up with
 //   rowId (none for such a value); one written as another row's (a foreign key) goes through assertForeignIds, other
 //   integers a request writes through storedAlike (orm-types.ts).
-// - Raw SQL (em.execute, em.getKysely) only where the ORM can't say it, with a comment why, and the same on both
-//   databases. The query builder (em.createQueryBuilder) only with `await qb.applyFilters()` before running it: it
-//   doesn't apply filters by itself, and the later owner filter (one user's rows) must apply to every query.
+// - Raw SQL (em.execute, em.getKysely) only where the ORM can't say it, with a comment why, the same on both databases,
+//   and with user_id = the person in it: no filter reaches it. The query builder (em.createQueryBuilder): call
+//   `await qb.applyFilters()` before running it. MikroORM's doesn't apply filters by itself; the app's EntityManager
+//   (owner.ts) makes it apply them for someone's data before it runs anyway, but not to its SQL taken as text.
 import { join } from 'node:path'
 import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platform } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
@@ -65,6 +70,7 @@ import { IdempotencyKey } from './idempotency.ts'
 import { ImportedItem } from './import-ont/import.ts'
 import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
 import { NodeSqliteDialect, NodeSqliteDriver, type SqliteOpen } from './orm-sqlite.ts'
+import { OwnedEntityManager, OwnerCheck, ownerFilter } from './owner.ts'
 import { ReminderSent, ReminderSettings } from './reminders.ts'
 import { AppSetting } from './settings.ts'
 import { Supplement, SupplementIntake, SupplementReminderSent } from './supplements.ts'
@@ -132,6 +138,9 @@ export const entities = [
 
 export type Orm = MikroORM<AbstractSqlDriver>
 
+/** The tables of someone's data: the entities with a user_id (owner.ts). */
+export const ownedEntities = entities.filter((entity) => 'userId' in entity.meta.properties)
+
 // (Not new URL(…, import.meta.url): in the client's tests, jsdom's URL is not one fileURLToPath reads.)
 const migrationsPath = (kind: DatabaseConfig['kind']) => join(import.meta.dirname, 'migrations', kind === 'sqlite' ? 'sqlite' : 'postgres')
 
@@ -160,6 +169,11 @@ export function baseOptions(kind: DatabaseConfig['kind']) {
   const path = migrationsPath(kind)
   return {
     entities,
+    // Every query of someone's data only theirs, every new row theirs (owner.ts).
+    // (A SqlEntityManager for both drivers: its type wants each driver's own subclass of it, which adds nothing used here.)
+    entityManager: OwnedEntityManager as never,
+    filters: { owner: ownerFilter(ownedEntities) },
+    subscribers: [new OwnerCheck()],
     extensions: [Migrator],
     discovery: { afterDiscovered: forPostgres },
     migrations: {

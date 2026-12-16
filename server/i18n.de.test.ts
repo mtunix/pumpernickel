@@ -135,7 +135,7 @@ describe('the food import', () => {
       launch: () => child,
       database: () => null,
       log: () => {},
-      notify: (message) => notified.push(message),
+      notify: (message) => notified.push(withLocale('de-DE', message)), // an admin whose language is German
       locale: () => 'de-DE',
     })
     runner.start('schedule', { code: 'DE', name: 'Germany', tag: 'en:germany', languages: ['de'], generic: 'bls' })

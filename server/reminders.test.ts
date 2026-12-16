@@ -203,7 +203,7 @@ test('a check that cannot read the database logs it and goes on', async () => {
   try {
     await expect(check(at('10:00'))).resolves.toBeUndefined()
     expect(logs).toHaveLength(1)
-    expect(logs[0]).toMatch(/^reminders: check failed: .*reminder_settings/)
+    expect(logs[0]).toMatch(/^reminders: check failed for admin: .*reminder_settings/) // the person's, the others' go on
   } finally {
     await connection.execute('alter table reminder_settings_away rename to reminder_settings')
   }

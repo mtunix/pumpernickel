@@ -1,8 +1,8 @@
 // Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00", and per supplement
 // with a reminder time "Omega-3: 1 of 2 capsules so far" (supplements.ts; those due at once go in one message).
-// GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process (each check on an
-// EntityManager of its own: orm.em.fork()).
-// The texts are in the stored language (request-locale.ts storedLocale: 'auto' is English, as there is no request).
+// GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process: for every person
+// (not disabled), on an EntityManager of their own (owner.ts userEm), with their settings and in their language
+// (request-locale.ts storedLocale: 'auto' is English, as there is no request).
 import type { Express } from 'express'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { localDate } from './dates.ts'
@@ -14,6 +14,8 @@ import { storedLocale, withLocale } from './request-locale.ts'
 import { dueSupplementReminders, markSupplementRemindersSent, type DueSupplement } from './supplements.ts'
 import { formatNumber } from './units.ts'
 import { Weight } from './weight.ts'
+import { userEm } from './owner.ts'
+import { activeUsers } from './users.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { DayType, FlagType } from './orm-types.ts'
 
@@ -132,9 +134,10 @@ async function due(em: EntityManager, kind: Kind, date: string) {
 export type ReminderOptions = { fetch?: typeof fetch; env?: Env; log?: (message: string) => void }
 
 /**
- * The check that runs once a minute: sends each due reminder once per day. A failed send is logged (once per
- * reminder and day) and tried again next minute; it never throws. Each check reads and writes on a fork of orm's
- * EntityManager of its own (it runs outside any request).
+ * The check that runs once a minute: sends each person's due reminders once per day. A failed send is logged (once
+ * per person, reminder and day) and tried again next minute; it never throws, and one person's failure doesn't keep
+ * the others' from going out. Each person's check reads and writes on an EntityManager of their own (it runs outside
+ * any request).
  */
 export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
   const fetcher = options.fetch ?? fetch
@@ -147,9 +150,15 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
     if (busy) return // a slow ntfy must not lead to two sends
     busy = true
     try {
-      const em = orm.em.fork()
-      // The messages in the stored language; the locale follows the awaits in send().
-      await withLocale(await storedLocale(em), () => send(em, now))
+      for (const user of await activeUsers(orm.em.fork())) {
+        try {
+          const em = userEm(orm, user.id)
+          // The messages in the person's language; the locale follows the awaits in send().
+          await withLocale(await storedLocale(em), () => send(em, user.id, now))
+        } catch (error) {
+          log(`reminders: check failed for ${user.username}: ${(error as Error).message}`)
+        }
+      }
     } catch (error) {
       log(`reminders: check failed: ${(error as Error).message}`)
     } finally {
@@ -157,7 +166,7 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
     }
   }
 
-  async function send(em: EntityManager, now: Date) {
+  async function send(em: EntityManager, userId: string, now: Date) {
     const settings = await reminderSettings(em)
     const url = settings.serverUrl ?? env.NTFY_URL
     if (!settings.enabled || !url) return
@@ -179,8 +188,8 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
         await insert.applyFilters()
         await insert.execute('run')
       } catch (error) {
-        if (failedLogged.has(`${date} ${kind}`)) continue
-        failedLogged.add(`${date} ${kind}`)
+        if (failedLogged.has(`${userId} ${date} ${kind}`)) continue
+        failedLogged.add(`${userId} ${date} ${kind}`)
         log(`reminders: could not send the ${kind} reminder to ${url}: ${(error as Error).message}`)
       }
     }
@@ -190,8 +199,8 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
         await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(supplements))
         await markSupplementRemindersSent(em, date, supplements.map((s) => s.id), now.toISOString())
       } catch (error) {
-        if (!failedLogged.has(`${date} supplements`)) {
-          failedLogged.add(`${date} supplements`)
+        if (!failedLogged.has(`${userId} ${date} supplements`)) {
+          failedLogged.add(`${userId} ${date} supplements`)
           log(`reminders: could not send the supplement reminder to ${url}: ${(error as Error).message}`)
         }
       }
@@ -200,8 +209,8 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
 }
 
 /**
- * Sends one message to the reminders' ntfy topic, if the reminders are switched on (e.g. a failed food import);
- * false when they aren't. Throws when ntfy can't be reached.
+ * Sends one message to the reminders' ntfy topic of em's person, if their reminders are switched on; false when they
+ * aren't. Throws when ntfy can't be reached.
  */
 export async function notify(em: EntityManager, message: { title: string; text: string; tags?: string }, options: ReminderOptions = {}) {
   const settings = await reminderSettings(em)
@@ -210,6 +219,28 @@ export async function notify(em: EntityManager, message: { title: string; text: 
   if (!settings.enabled || !url) return false
   await sendNtfy(options.fetch ?? fetch, env, url, settings.topic, { tags: 'warning', ...message })
   return true
+}
+
+/**
+ * Sends a message about the instance (a failed food import) to every admin who is not disabled, each through their own
+ * reminder settings and in their own language: message makes it in the locale it is called in. Tries every admin;
+ * throws the first failure after that. Returns how many it was sent to.
+ */
+export async function notifyAdmins(orm: Orm, message: () => { title: string; text: string; tags?: string }, options: ReminderOptions = {}) {
+  let sent = 0
+  const failures: unknown[] = []
+  for (const user of await activeUsers(orm.em.fork())) {
+    if (user.role !== 'admin') continue
+    try {
+      const em = userEm(orm, user.id)
+      const locale = await storedLocale(em)
+      if (await notify(em, withLocale(locale, message), options)) sent++
+    } catch (error) {
+      failures.push(error)
+    }
+  }
+  if (failures.length) throw failures[0]
+  return sent
 }
 
 /** Starts the once-a-minute check; returns a function that stops it. */

@@ -94,7 +94,8 @@ export type RunnerOptions = {
   importOptions?: Record<string, unknown> // passed to importFoods() in the child (tests: fixtures and row minimums)
   database?: () => FoodsDbInfo | null // default: the meta data of `out`
   log?: (message: string) => void
-  notify?: (message: { title: string; text: string }) => unknown // ntfy, for failures nobody was watching
+  // ntfy, for failures nobody was watching: message makes the text in the locale it is called in (each admin's own)
+  notify?: (message: () => { title: string; text: string }) => unknown
   locale?: () => Locale // of the failure texts (status and ntfy): the stored language; default en-GB
   now?: () => Date
   timeoutMs?: number
@@ -231,7 +232,7 @@ export function createFoodImportRunner(options: RunnerOptions) {
       // Nobody watched an automatic one: tell them (ntfy, when the reminders are on). It is tried again the next night.
       if (options.notify && (trigger === 'schedule' || trigger === 'first-start')) {
         Promise.resolve()
-          .then(() => options.notify!(inLocale(() => ({ title: t().foodImport.failedTitle, text: t().foodImport.failedText(error) }))))
+          .then(() => options.notify!(() => ({ title: t().foodImport.failedTitle, text: t().foodImport.failedText(error) })))
           .catch((sendError) => log(`food import: could not send the failure notification: ${(sendError as Error).message}`))
       }
     }

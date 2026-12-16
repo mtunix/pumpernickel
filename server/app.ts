@@ -23,7 +23,8 @@ import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import type { Orm } from './orm.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes } from './reminders.ts'
-import { ormContext, requestEm } from './request-em.ts'
+import { firstUserOfRequest, ormContext, requestEm, type UserOfRequest } from './request-em.ts'
+import { asUser } from './owner.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './request-locale.ts'
 import { registerAppSettingsRoutes, type SettingsOptions } from './settings.ts'
@@ -44,20 +45,28 @@ export type AppOptions = {
   trustProxy?: TrustProxy
   /** Told the language setting whenever it is stored (PUT /api/settings). */
   languageChanged?: SettingsOptions['languageChanged']
+  /**
+   * Tests only: who a request is for (request-em.ts). Default the first user, for every request, until there is a
+   * login. Never set from the environment or a request.
+   */
+  user?: UserOfRequest
 }
 
 /** The app on training.db (orm: main.ts opens it, db.ts) and foods.db (foods). */
 export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions = {}) {
   const app = express()
   app.set('trust proxy', options.trustProxy ?? false)
+  const userOf = options.user ?? firstUserOfRequest
 
   // Rate limits first, before anything reads a body or the database (docs/reference.md, "Rate limits"). The general
   // one covers every request, also the built app that main.ts adds after the API (client.ts); the stricter ones
   // count only their routes, on top. A 429 is in the request's language like the other errors.
-  // (Before the request's own EntityManager exists, ormContext below: so the 429 reads the language on a fork of its own.)
-  const limits = rateLimitOptions(options.rateLimit ?? {}, async (req, minutes) =>
-    withLocale(await localeOf(orm.em.fork(), req), () => t().tooManyRequests(minutes)),
-  )
+  // (Before the request's own EntityManager exists, ormContext below: so the 429 reads the person's language on a fork
+  // of its own.)
+  const limits = rateLimitOptions(options.rateLimit ?? {}, async (req, minutes) => {
+    const em = orm.em.fork()
+    return withLocale(await localeOf(asUser(em, await userOf(req, em)), req), () => t().tooManyRequests(minutes))
+  })
   app.use(rateLimit(limits.general))
   app.post('/api/import/ont', rateLimit(limits.ontImport))
   app.post('/api/foods/import', rateLimit(limits.foodImport))
@@ -67,8 +76,9 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   app.post('/api/reminders/test', live)
 
   app.use(express.json())
-  // Each request its own EntityManager (request-em.ts); after express.json, whose callback would leave its context.
-  app.use(ormContext(orm))
+  // Each request its own EntityManager, the person's it is for (request-em.ts); after express.json, whose callback
+  // would leave its context.
+  app.use(ormContext(orm, userOf))
   app.use(localeMiddleware()) // the request's language & format for its messages (request-locale.ts)
   app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice
 

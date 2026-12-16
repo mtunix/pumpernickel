@@ -1,6 +1,10 @@
 // The users table and the first user: made by the migrations on every database, the one every request is for until
 // there is a login (firstUserId).
+import request from 'supertest'
+import { createApp } from './app.ts'
 import { migrate, sqliteOrm } from './orm.ts'
+import { userOf } from './owner.ts'
+import { requestEm } from './request-em.ts'
 import { testDatabases } from './test-databases.ts'
 import { activeUsers, createUser, firstUserId, User } from './users.ts'
 
@@ -54,6 +58,37 @@ describe.each(testDatabases)('on $name', (database) => {
     await expect(em.insert(User, { ...row, id: crypto.randomUUID(), username: 'Bob', role: 'member' })).rejects.toThrow(/CHECK|check/)
     await expect(em.insert(User, { ...row, id: crypto.randomUUID(), username: 'bob', role: 'owner' })).rejects.toThrow(/CHECK|check/)
     await expect(em.insert(User, { ...row, id: crypto.randomUUID(), username: '', role: 'member' })).rejects.toThrow(/CHECK|check/)
+  })
+})
+
+describe.each(testDatabases)('a request on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+
+  /** The app, with a route that says whose the request's EntityManager is. */
+  async function whoAsks(options: Parameters<typeof createApp>[2] = {}) {
+    const { orm } = await database.open()
+    const app = createApp(orm, {}, options)
+    app.get('/test/whoami', (_req, res) => {
+      res.json({ userId: userOf(requestEm()) })
+    })
+    return { app, orm }
+  }
+
+  test("is the first user's, until there is a login; with no admin it is not answered", async () => {
+    const { app, orm } = await whoAsks()
+    const first = await firstUserId(orm.em.fork())
+    await request(app).get('/test/whoami').expect(200, { userId: first })
+    await createUser(orm.em.fork(), { username: 'second', displayName: 'Second', role: 'member' })
+    await request(app).get('/test/whoami').expect(200, { userId: first })
+    await orm.em.fork().nativeUpdate(User, {}, { role: 'member' })
+    await request(app).get('/test/whoami').expect(500)
+    await request(app).get('/api/health').expect(500) // no answer at all, rather than one for nobody
+  })
+
+  test("is another person's when a test says so (createApp's user, not reachable from outside)", async () => {
+    const { app, orm } = await whoAsks({ user: async (req) => String(req.get('X-Test-User')) })
+    const second = await createUser(orm.em.fork(), { username: 'second', displayName: 'Second', role: 'member' })
+    await request(app).get('/test/whoami').set('X-Test-User', second).expect(200, { userId: second })
   })
 })
 
