@@ -10,8 +10,9 @@ function newApp() {
   return createApp(openDatabase(':memory:'))
 }
 
-test('health check answers ok', async () => {
-  await request(newApp()).get('/api/health').expect(200, { ok: true })
+test('health check answers ok and the version (see version.test.ts)', async () => {
+  const { body } = await request(newApp()).get('/api/health').expect(200)
+  expect(body).toEqual({ ok: true, version: expect.any(String) })
 })
 
 describe('muscle groups', () => {

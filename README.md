@@ -1,5 +1,7 @@
 # Pumpernickel
 
+[![CI](https://github.com/mtunix/pumpernickel/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mtunix/pumpernickel/actions/workflows/ci.yml)
+
 A self-hosted training log and nutrition tracker for one person, as an installable web app (PWA).
 
 *Pumpernickel* is a German rye bread, and *pumpen* is German gym slang for lifting. It sums up the app: training and
@@ -40,15 +42,31 @@ You can use the training part, the nutrition part, or both.
 You need Docker with Compose. On first start the app downloads and builds its food database: about 1.5 GB of
 downloads and up to 10 minutes, depending on the country. The app works while that runs.
 
+The ready-made image is `ghcr.io/mtunix/pumpernickel`, for amd64 and arm64 (e.g. a Raspberry Pi). The compose
+file uses it:
+
 ```sh
 git clone https://github.com/mtunix/pumpernickel.git
 cd pumpernickel
 mkdir -p data && sudo chown 1000:1000 data   # the container runs as uid 1000
-docker compose up -d --build                 # the build runs the tests and the type check
+docker compose up -d                         # pulls the newest release
 ```
 
 Then open http://localhost:3000 and follow the setup. To install it on a phone it must be served over HTTPS (see
-Security).
+Security). More → About shows the version you run.
+
+The image tags:
+
+| Tag | |
+|---|---|
+| `:latest` | The newest release. |
+| `:X.Y.Z`, `:X.Y`, `:X` | A release, or the newest release of that minor or major version, to pin one. |
+| `:edge` | The newest commit on `master`, not released yet. |
+
+To pin a version, set `image: ghcr.io/mtunix/pumpernickel:0.1` (for example) in `docker-compose.override.yml` (below).
+
+To build it from source instead, run `docker compose up -d --build` in the checkout. The build runs the tests and the
+type check. The image it builds gets the same name as the published one, so a later `docker compose pull` replaces it.
 
 Put changes for your own host (port, data path, networks) in a `docker-compose.override.yml` next to
 `docker-compose.yml`. Compose reads it automatically and git ignores it. Example:
@@ -62,7 +80,8 @@ services:
       - /srv/pumpernickel:/data
 ```
 
-To update: `git pull && docker compose up -d --build`. The database schema is updated on start.
+To update: `docker compose pull && docker compose up -d`, or `git pull && docker compose up -d --build` when you
+build from source. The database schema is updated on start.
 
 ### Configuration
 
@@ -102,15 +121,21 @@ Requires Node.js 24 (it runs the TypeScript server directly).
 
 ```sh
 npm install
-npm test            # all tests (Vitest)
+npm test               # all tests (Vitest)
 npm run typecheck
-npm run dev:server  # API on :3000 (database in data/training.db)
-npm run dev:client  # UI on :5173, proxies /api to :3000
+npm run licenses:check # the npm packages the app ships have licences compatible with the AGPL
+npm run dev:server     # API on :3000 (database in data/training.db)
+npm run dev:client     # UI on :5173, proxies /api to :3000
 ```
 
 The stack: React, Vite, Tailwind and shadcn/ui on the client; Express 5 on `node:sqlite` on the server; no native
 modules. [docs/reference.md](docs/reference.md) describes how the app counts, every screen, the API, the food data
 pipeline and where things are in the code.
+
+### Releases
+
+The version is `version` in `package.json`. To release: bump it, commit, tag the commit `vX.Y.Z` (the same version)
+and push the tag. CI then builds the images and the GitHub Release.
 
 ## Licence
 

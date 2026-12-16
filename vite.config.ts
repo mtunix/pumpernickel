@@ -30,7 +30,7 @@ export default defineConfig({
     unstubGlobals: true,
     env: { TZ: 'Europe/Berlin' }, // the household's time zone, so date tests mean the same everywhere
     projects: [
-      { extends: true, test: { name: 'server', include: ['server/**/*.test.ts', '*.test.ts'], environment: 'node' } },
+      { extends: true, test: { name: 'server', include: ['server/**/*.test.ts', 'scripts/**/*.test.ts', '*.test.ts'], environment: 'node' } },
       {
         extends: true,
         test: {

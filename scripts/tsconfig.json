@@ -1,0 +1,5 @@
+{
+  // Scripts run by Node directly, like the server: the same settings.
+  "extends": "../server/tsconfig.json",
+  "include": ["."]
+}

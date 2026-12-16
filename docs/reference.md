@@ -768,7 +768,10 @@ to the topic (default `training`) in the ntfy app.
 ## Code
 
 - `server/` — Express API on SQLite (`node:sqlite`, no native modules). `db.ts` opens the database (each module's
-  schema, added columns), `app.ts` puts the routes together (plus `/api/export.json`), `dates.ts` the week math,
+  schema, added columns), `app.ts` puts the routes together (plus `/api/export.json` and `/api/health`, which answers
+  `{ ok: true, version }` for the Docker healthcheck and More → About), `version.ts` the version this server runs
+  (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
+  `dates.ts` the week math,
   `transaction.ts` the one transaction helper (`inTransaction`; nests as a savepoint, so a module's write function
   can run on its own or inside a bigger write such as a recipe or the ONT import). The ONT import, recipes and combos
   write the diary, your foods, weigh-ins and activities through those modules' write functions, not with SQL of their
@@ -815,8 +818,10 @@ to the topic (default `training`) in the ntfy app.
   `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
   the picker), `ComboStep` (logging a combo), `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector,
   twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `SettingsPage` (More → Settings, a card per section: Language & format, Units), `units.ts` (the unit system app-wide),
-  `AboutPage` (licence, source link,
-  data credits; the source URL comes from `package.json` through Vite's `define`, `client/globals.d.ts`).
+  `AboutPage` (version, licence, source link,
+  data credits; the source URL comes from `package.json` through Vite's `define`, `client/globals.d.ts`; the version
+  from `GET /api/health`, which the service worker never keeps, so offline it shows the last version seen, kept in
+  `localStorage` as `appVersion`, or none).
   `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per
   week), `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard`
   (`MondayCheckIn` on Today), `OntImportCard` (More → Data); API shapes and texts in `history-types.ts`.
@@ -826,6 +831,8 @@ to the topic (default `training`) in the ntfy app.
   Training day and week): again after a change sent with its `save` (a refused one becomes the error line) and once
   offline changes have synced, the Training day only after the changes still being sent. Only the latest answer is
   shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown.
+- `scripts/` — tools run by Node directly (type-checked with `scripts/tsconfig.json`, the server's settings):
+  `check-licenses.ts` (`npm run licenses:check`, see Develop).
 - `client/components/ui/` — shadcn/ui components (style radix-nova, see `components.json`), copied into the project
   by `npx shadcn@latest add <name>`. They are ours to change: `progress.tsx` passes `value` on for screen readers.
   The theme is in `client/styles.css` (shadcn's neutral colours with an emerald accent, plus the validated `--zone-*`
@@ -878,7 +885,9 @@ to the topic (default `training`) in the ntfy app.
   (the food country setting and its API), `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts`
   (readers for the BLS and USDA downloads), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
   `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources).
-- Tests: `server/*.test.ts` (API and energy math), `server/foods/foods.test.ts` (food import and endpoints,
+- Tests: `server/*.test.ts` (API and energy math; `version.test.ts` the version from `APP_VERSION` or
+  `package.json`), `client/AboutPage.test.tsx` (the version online and offline), `scripts/check-licenses.test.ts`
+  (SPDX expressions, the lockfile check, the current `package-lock.json`), `server/foods/foods.test.ts` (food import and endpoints,
   live OFF faked), `usda.test.ts` (USDA), `server/foods/import-runner.test.ts` and `import-schedule.test.ts` (the import in the app, a fake
   child and fake timers; one test forks the real child on the fixtures), `client/FoodImport.test.tsx`, `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
   in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
@@ -899,8 +908,24 @@ to the topic (default `training`) in the ntfy app.
 
 ```sh
 npm install
-npm test            # all tests
+npm test               # all tests
 npm run typecheck
-npm run dev:server  # API on :3000 (DB in data/training.db)
-npm run dev:client  # UI on :5173, proxies /api to :3000
+npm run licenses:check # the licences of the npm packages the app ships
+npm run dev:server     # API on :3000 (DB in data/training.db)
+npm run dev:client     # UI on :5173, proxies /api to :3000
 ```
+
+**Licence check** (`scripts/check-licenses.ts`): reads only `package-lock.json` (no `node_modules` needed) and checks
+every package not marked `dev`, which is what ships (the server's dependencies and the client's, bundled by Vite; all
+of them are in `dependencies`). Each `license` is an SPDX expression: `OR` passes if one choice is allowed, `AND` if
+all are, `WITH` an exception counts as the licence it is attached to (an exception only adds permissions), and the
+old `+` means that version or later. A missing or unreadable licence fails. The allow-list holds the licences that
+can be passed on under AGPL-3.0-or-later (permissive ones, MPL-2.0, LGPL-2.1-or-later, LGPL-3.0, GPL-3.0,
+AGPL-3.0, OFL-1.1 for fonts; the full list is in the script). It prints `name@version: licence` per failing package
+and a count, and exits with 1 if any fails.
+
+**Version and releases**: `version` in `package.json` is the release version. A release image is built with
+`--build-arg APP_VERSION=...` (by CI: e.g. `0.1.0` for the tag `v0.1.0`, `0.1.0-edge+<commit>` for master), which
+the server reports in `GET /api/health` and More → About shows; any other build or `npm start` reports
+`<version>-dev`. To release: bump `version` in `package.json`, commit, tag `vX.Y.Z` (equal to that version) and push
+the tag; CI builds the images and the GitHub Release.

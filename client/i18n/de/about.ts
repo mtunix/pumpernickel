@@ -3,6 +3,7 @@ import type { Messages } from '../en/index.ts'
 export const about: Messages['about'] = {
   description:
     'Ein Trainingslog und Ernährungstracker. Die App ist freie Software: Du kannst sie unter der GNU Affero General Public License, Version 3 oder später, nutzen, untersuchen, ändern und weitergeben. Sie kommt ohne jede Gewährleistung, und ihre Energie- und Nährwertangaben sind Schätzungen, keine medizinische Beratung.',
+  version: (version) => `Version ${version}`,
   sourceCode: 'Quellcode',
   licence: 'Lizenz: GNU AGPL v3.0',
   thirdParty: 'Open-Source-Software in der App',

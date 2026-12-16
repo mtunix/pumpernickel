@@ -1,10 +1,51 @@
 import { ExternalLink } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { useT } from './i18n/index.ts'
+import { json, send } from './offline/http.ts'
 
 // Where the source lives and where the data comes from. The AGPL asks a server to offer the source to everyone using
 // it, and the food and activity data ask to be credited (see NOTICE.md).
 export const sourceUrl = __SOURCE_URL__
+
+// The version comes from the server (GET /api/health, server/version.ts). The service worker never keeps that answer
+// (a health check has to be live), so offline there is none: then the page shows the last version seen, kept here,
+// or no version at all if it never saw one. Not an error either way. It is fetched with send() rather than api.get, as
+// whether this one answer arrives says nothing about the data shown (api.get sets the sync status from it).
+const versionKey = 'appVersion'
+
+function rememberedVersion() {
+  try {
+    return localStorage.getItem(versionKey)
+  } catch {
+    return null // storage blocked
+  }
+}
+
+function useAppVersion() {
+  const [version, setVersion] = useState(rememberedVersion)
+  useEffect(() => {
+    let shown = true
+    void (async () => {
+      try {
+        const { version } = await json<{ version?: unknown }>(await send('GET', '/api/health'))
+        if (typeof version !== 'string' || !version) return // a server from before versions: keep what is known
+        try {
+          localStorage.setItem(versionKey, version)
+        } catch {
+          // storage blocked: kept for this page only
+        }
+        if (shown) setVersion(version)
+      } catch {
+        // offline: the remembered version, if any
+      }
+    })()
+    return () => {
+      shown = false
+    }
+  }, [])
+  return version
+}
 
 function Link({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -24,15 +65,17 @@ function Source({ title, children }: { title: string; children: React.ReactNode 
   )
 }
 
-/** More → About: licence, source code, open-source software and the credits for the data. */
+/** More → About: version, licence, source code, open-source software and the credits for the data. */
 export function AboutPage() {
   const t = useT().about
   const s = t.sources
+  const version = useAppVersion()
   return (
     <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">Pumpernickel</h2>
+          {version && <p className="text-sm text-muted-foreground">{t.version(version)}</p>}
           <CardDescription>{t.description}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-start gap-2 text-sm">

@@ -24,6 +24,7 @@ import { logTables, registerLogRoutes } from './training/log.ts'
 import { planTables, registerPlanRoutes } from './training/plan.ts'
 import { recordTables, registerRecordRoutes } from './training/records.ts'
 import { registerSettingRoutes, settingTables } from './training/setting.ts'
+import { appVersion } from './version.ts'
 import { registerWaistRoutes, waistTables } from './waist.ts'
 import { t } from './i18n/index.ts'
 
@@ -33,8 +34,9 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   app.use(localeMiddleware(db)) // the request's language & format for its messages (request-locale.ts)
   app.use(idempotency(db)) // replayed offline writes are answered from the table instead of run twice
 
+  // The Docker healthcheck asks only for a 200; More → About shows the version (server/version.ts).
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true })
+    res.json({ ok: true, version: appVersion() })
   })
 
   app.get('/api/export.json', (_req, res) => {

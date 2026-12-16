@@ -1,5 +1,6 @@
 {
   "name": "pumpernickel",
+  "version": "0.1.0",
   "private": true,
   "description": "Training log and nutrition tracker, self-hosted",
   "license": "AGPL-3.0-or-later",
@@ -8,13 +9,17 @@
     "url": "https://github.com/mtunix/pumpernickel"
   },
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "dev:server": "node --watch server/main.ts",
     "dev:client": "vite",
     "build": "vite build",
     "start": "node server/main.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p server"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p scripts",
+    "licenses:check": "node scripts/check-licenses.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.0",

@@ -4,6 +4,8 @@
 export const about = {
   description:
     'A training log and nutrition tracker. It is free software: you can use, study, change and share it under the GNU Affero General Public License, version 3 or later. It comes without any warranty, and its energy and nutrient figures are estimates, not medical advice.',
+  /** The version the server runs, e.g. "Version 0.1.0" or "Version 0.1.0-edge+0748c39". */
+  version: (version: string) => `Version ${version}`,
   sourceCode: 'Source code',
   licence: 'Licence: GNU AGPL v3.0',
   thirdParty: 'Open-source software in the app',
