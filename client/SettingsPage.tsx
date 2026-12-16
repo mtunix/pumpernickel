@@ -83,7 +83,7 @@ function UnitsSection() {
       </div>
       <p className="text-xs text-muted-foreground">
         Imperial: body weight and lifted weights in lb, height in feet and inches, waist and neck in inches, macros in g
-        per lb, and food amounts in oz (fl oz for drinks) next to g and ml. Nutrients stay per 100 g.
+        per lb, and food amounts in oz (fl oz for drinks; g and ml can still be typed). Nutrients stay per 100 g.
       </p>
       {error && (
         <Alert variant="destructive">

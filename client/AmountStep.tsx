@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { scale } from '../server/diary/rules.ts'
-import { amountUnits, useUnits } from './units.ts'
+import { amountUnits, foodAmountUnit, formatFoodAmount, getUnits, type UnitSystem, useUnits } from './units.ts'
 import { useBusy } from './use-busy.ts'
 import type { AmountChoice, FoodNutrients, Meal, MealKey, Portion, Unit } from './diary-types.ts'
 
@@ -14,19 +14,22 @@ export const parseNumber = (text: string) => (text.trim() === '' ? NaN : Number(
 /** 12.345 → "12.3", 120 → "120" */
 export const formatNumber = (value: number, digits = 1) => String(Math.round(value * 10 ** digits) / 10 ** digits)
 
-/** "150 g", "1 Scheibe (40 g)", "1 portion (40 g)" or "2 × 1 Scheibe · 80 g" */
-export function amountText(entry: { amount: number | null; unit: string | null; portionName: string | null; portionCount: number | null }) {
+/** "150 g", "1 Scheibe (40 g)", "1 portion (40 g)" or "2 × 1 Scheibe · 80 g"; with imperial "5.29 oz", "1 Scheibe (1.41 oz)". */
+export function amountText(
+  entry: { amount: number | null; unit: string | null; portionName: string | null; portionCount: number | null },
+  units: UnitSystem = getUnits(),
+) {
   if (entry.amount === null) return ''
-  const grams = `${formatNumber(entry.amount)} ${entry.unit}`
+  const grams = formatFoodAmount(entry.amount, (entry.unit ?? 'g') as Unit, units)
   if (!entry.portionName) return grams
   const count = entry.portionCount ?? 1
   if (count !== 1) return `${formatNumber(count, 2)} × ${entry.portionName} · ${grams}`
   return /\d/.test(entry.portionName) ? entry.portionName : `${entry.portionName} (${grams})`
 }
 
-/** "Scheibe (40 g)"; a name that already has a number ("1 portion (40 g)", "50 g") stays as it is. */
-export const portionLabel = (portion: Portion, unit: string) =>
-  /\d/.test(portion.name) ? portion.name : `${portion.name} (${formatNumber(portion.amount)} ${unit})`
+/** "Scheibe (40 g)", "Scheibe (1.41 oz)"; a name that already has a number ("1 portion (40 g)", "50 g") stays as it is. */
+export const portionLabel = (portion: Portion, unit: string, units: UnitSystem = getUnits()) =>
+  /\d/.test(portion.name) ? portion.name : `${portion.name} (${formatFoodAmount(portion.amount, unit as Unit, units)})`
 
 /** The meals as one row of buttons, easy to hit with a thumb. */
 export function MealPicker(props: { meals: Meal[]; value: MealKey; onChange: (meal: MealKey) => void }) {
@@ -94,8 +97,8 @@ export type AmountFood = {
 
 /**
  * How much of a food and in which meal, with a live preview: grams/ml, or a count of a portion (OFF serving,
- * your portions); with imperial units also oz (fl oz for a food in ml), logged as the exact grams (3 oz = 85.05 g).
- * Used to add a food and to change an entry.
+ * your portions). With imperial units an amount is typed in oz (fl oz for a food in ml) unless g/ml is picked, and
+ * logged as the exact grams (3 oz = 85.05 g). Used to add a food and to change an entry.
  */
 export function AmountStep(props: {
   food: AmountFood
@@ -109,10 +112,13 @@ export function AmountStep(props: {
   const [busy, run] = useBusy()
   const [meal, setMeal] = useState(props.initial.meal)
   const [portionName, setPortionName] = useState(props.initial.portionName)
-  const [text, setText] = useState(formatNumber(props.initial.portionName ? (props.initial.portionCount ?? 1) : props.initial.amount, 2))
-  // Without a portion: typed in the food's unit or (imperial) oz / fl oz; the first is g or ml.
-  const units = amountUnits(food.unit, useUnits())
-  const [unitLabel, setUnitLabel] = useState(food.unit as string)
+  // Without a portion: typed in the food's unit or (imperial) oz / fl oz, which is the one to start with then.
+  const system = useUnits()
+  const units = amountUnits(food.unit, system)
+  const [unitLabel, setUnitLabel] = useState(foodAmountUnit(food.unit, system).label)
+  const [text, setText] = useState(() =>
+    formatNumber(props.initial.portionName ? (props.initial.portionCount ?? 1) : props.initial.amount / foodAmountUnit(food.unit, system).per, 2),
+  )
   const unit = units.find((u) => u.label === unitLabel) ?? units[0]
   const portion = food.portions.find((p) => p.name === portionName)
   const typed = parseNumber(text)
@@ -166,15 +172,15 @@ export function AmountStep(props: {
           />
           <span className="text-sm text-muted-foreground">
             {portion
-              ? `× ${portion.name}${valid ? ` = ${formatNumber(amount)} ${food.unit}` : ''}`
-              : `${unit.label}${unit.per !== 1 && valid ? ` = ${formatNumber(amount)} ${food.unit}` : ''}`}
+              ? `× ${portion.name}${valid ? ` = ${formatFoodAmount(amount, food.unit, system)}` : ''}`
+              : unit.label}
           </span>
         </div>
         {food.portions.length + units.length > 1 && (
           <div role="radiogroup" aria-label="Unit" className="flex flex-wrap gap-1.5">
             {[
               ...units.map((u) => ({ name: null, unit: u.label, label: u.label })),
-              ...food.portions.map((p) => ({ name: p.name, unit: food.unit as string, label: portionLabel(p, food.unit) })),
+              ...food.portions.map((p) => ({ name: p.name, unit: food.unit as string, label: portionLabel(p, food.unit, system) })),
             ].map(
               (option) => (
                 <button

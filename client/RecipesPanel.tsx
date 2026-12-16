@@ -11,6 +11,7 @@ import { formatNumber, NutrientPreview, parseNumber } from './AmountStep.tsx'
 import type { FoodNutrients, Recipe } from './diary-types.ts'
 import { ArchivedToggle } from './ArchivedToggle.tsx'
 import { amountOf, draftOf, draftTotals, itemBody, ItemPicker, ItemRow, type ItemDraft } from './ItemRows.tsx'
+import { foodAmountUnit, formatFoodAmount, useUnits } from './units.ts'
 
 /** "500" → 500, "" → null (not given), anything else → NaN. */
 const optionalNumber = (text: string) => (text.trim() === '' ? null : parseNumber(text))
@@ -30,6 +31,8 @@ export function RecipesPanel(props: { openId?: number }) {
   const [archived, setArchived] = useState(false)
   const [recipes, setRecipes] = useState<Recipe[]>()
   const [editing, setEditing] = useState<Recipe | 'new'>()
+  const units = useUnits()
+  const portionWeight = (grams: number) => (units === 'metric' ? `${formatNumber(grams, 0)} g` : formatFoodAmount(grams, 'g', units))
 
   function load() {
     api.get<Recipe[]>(`/api/recipes${archived ? '?archived=1' : ''}`).then(setRecipes)
@@ -76,7 +79,7 @@ export function RecipesPanel(props: { openId?: number }) {
                     {[
                       `${recipe.ingredients.length} ${recipe.ingredients.length === 1 ? 'ingredient' : 'ingredients'}`,
                       `${Math.round(recipe.nutrients.kcal ?? 0)} kcal / 100 g`,
-                      recipe.portions[0] && `portion ${formatNumber(recipe.portions[0].amount, 0)} g`,
+                      recipe.portions[0] && `portion ${portionWeight(recipe.portions[0].amount)}`,
                       recipe.uses ? `logged ${recipe.uses}×` : null,
                     ]
                       .filter(Boolean)
@@ -95,16 +98,21 @@ export function RecipesPanel(props: { openId?: number }) {
 /** Name, ingredients with amounts, cooked weight and portions (both optional), with the result per 100 g and per portion. */
 function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
   const { recipe } = props
+  const units = useUnits()
+  const weightUnit = foodAmountUnit('g', units) // a recipe is weighed in g (or oz)
   const [name, setName] = useState(recipe?.name ?? '')
-  const [drafts, setDrafts] = useState(() => recipe?.ingredients.map(draftOf) ?? [])
-  const [cooked, setCooked] = useState(recipe?.cookedWeight ? formatNumber(recipe.cookedWeight) : '')
+  const [drafts, setDrafts] = useState(() => recipe?.ingredients.map((item) => draftOf(item)) ?? [])
+  const cookedShown = recipe?.cookedWeight ? formatNumber(recipe.cookedWeight / weightUnit.per, weightUnit.per === 1 ? 1 : 2) : ''
+  const [cooked, setCooked] = useState(cookedShown)
   const [servings, setServings] = useState(recipe?.servings ? formatNumber(recipe.servings, 2) : '')
   const [favourite, setFavourite] = useState(recipe?.favourite ?? false)
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
 
-  const cookedWeight = optionalNumber(cooked)
+  const cookedTyped = optionalNumber(cooked)
+  // g, also when typed in oz; left as shown it keeps the stored weight (no drift from rounding to 0.01 oz)
+  const cookedWeight = cookedTyped === null ? null : cooked === cookedShown && recipe?.cookedWeight ? recipe.cookedWeight : cookedTyped * weightUnit.per
   const servingCount = optionalNumber(servings)
   const preview = recipePreview(drafts, cookedWeight && cookedWeight > 0 ? cookedWeight : null, servingCount && servingCount > 0 ? servingCount : null)
 
@@ -183,8 +191,13 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
 
             <div className="grid grid-cols-2 gap-3">
               <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Cooked weight (g)</span>
-                <Input inputMode="decimal" value={cooked} onChange={(e) => setCooked(e.target.value)} placeholder={preview.raw ? `raw ${formatNumber(preview.raw, 0)}` : 'optional'} />
+                <span className="font-medium">Cooked weight ({weightUnit.label})</span>
+                <Input
+                  inputMode="decimal"
+                  value={cooked}
+                  onChange={(e) => setCooked(e.target.value)}
+                  placeholder={preview.raw ? `raw ${formatNumber(preview.raw / weightUnit.per, weightUnit.per === 1 ? 0 : 1)}` : 'optional'}
+                />
               </label>
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-medium">Portions</span>
@@ -203,7 +216,7 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                 {preview.portion && (
                   <>
                     <NutrientPreview nutrients={preview.portion.nutrients} label="Per portion" />
-                    <p className="text-center text-xs text-muted-foreground">per portion ({formatNumber(preview.portion.amount, 0)} g)</p>
+                    <p className="text-center text-xs text-muted-foreground">per portion ({units === 'metric' ? `${formatNumber(preview.portion.amount, 0)} g` : formatFoodAmount(preview.portion.amount, 'g', units)})</p>
                   </>
                 )}
               </div>

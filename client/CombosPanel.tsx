@@ -67,7 +67,7 @@ export function CombosPanel() {
 function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
   const { combo } = props
   const [name, setName] = useState(combo?.name ?? '')
-  const [drafts, setDrafts] = useState(() => combo?.items.map(draftOf) ?? [])
+  const [drafts, setDrafts] = useState(() => combo?.items.map((item) => draftOf(item)) ?? [])
   const [favourite, setFavourite] = useState(combo?.favourite ?? false)
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState('')

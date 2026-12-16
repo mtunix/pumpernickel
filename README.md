@@ -139,10 +139,12 @@ Profile & targets with the meal names and reminders, Supplements, Data, Settings
 import); only what is shown and typed converts. Imperial: body weight, goal weight, creatine water and changes per week
 in lb (1 decimal), loads on sets in lb (the − / + step above, the next-step hint, last time, records, History, the hang
 timer), height in feet and inches (two fields; shown as 5′ 11″), waist and neck in inches (1 decimal), macros in g per lb
-(2 g/kg = 0.91 g/lb), and food amounts in oz (fl oz for foods in ml, US fluid ounce) next to g/ml and the portions in the
-amount step; the default amount stays the portion or g/ml, nutrients stay per 100 g and entries show the grams stored.
-kcal stay kcal. A typed value is stored as its exact metric value (185 lb = 83.91458845 kg, 5′ 11″ = 180.34 cm, 3 oz =
-85.05 g), so it shows as typed again; a converted profile field left as shown keeps its stored value. The server's
+(2 g/kg = 0.91 g/lb), and food amounts in oz (fl oz for foods in ml, US fluid ounce; 2 decimals): typed in oz in the
+amount step and the entry sheet (g/ml can still be picked; a portion stays by name), and shown in oz in the meals,
+the one-tap buttons (the steady amount converted, e.g. "+ 8 fl oz"), the usual card, combo items, recipe ingredients,
+cooked weight and portion weight. Nutrients stay per 100 g, and the own-food form takes g/ml. kcal stay kcal. A typed value is stored as its exact metric value (185 lb = 83.91458845 kg, 5′ 11″ = 180.34 cm, 3 oz =
+85.05 g), so it shows as typed again; a converted profile field, recipe or combo amount left as shown keeps its stored
+value. The server's
 messages with weights or lengths follow the setting too (limits rounded inwards: "between 44.1 and 881.8 lb"). The
 client keeps the setting in localStorage, so a start (also offline) uses the last value known, and asks the server once
 per start. Conversions, unit labels, the load step and number + unit formatting are all in `server/units.ts` (shared

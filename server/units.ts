@@ -150,3 +150,12 @@ export function heightLimits(minCm: number, maxCm: number, units: UnitSystem) {
   const [min, max] = inwards(minCm / cmPerIn, maxCm / cmPerIn)
   return `${formatHeight(min * cmPerIn, units, 1)} and ${formatHeight(max * cmPerIn, units, 1)}`
 }
+
+/** The unit a food's amounts are shown in: its own (g, ml) with metric, oz or fl oz with imperial. */
+export const foodAmountUnit = (unit: FoodUnit, units: UnitSystem) => amountUnits(unit, units).at(-1)!
+
+/** An amount of a food (stored in g or ml) as shown: "150 g" (1 decimal), "5.29 oz", "6.76 fl oz" (2 decimals). */
+export function formatFoodAmount(amount: number, unit: FoodUnit, units: UnitSystem) {
+  const shown = foodAmountUnit(unit, units)
+  return formatAmount(amount, shown, shown.per === 1 ? 1 : 2)
+}

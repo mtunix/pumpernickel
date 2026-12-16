@@ -3,6 +3,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { App } from './App.tsx'
+import { FoodsPage } from './FoodsPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
 import { WelcomePage } from './setup/WelcomePage.tsx'
 import { buildTestFoodsDb } from './test-foods.ts'
@@ -139,27 +140,79 @@ test('the profile in feet and inches, lb and g/lb; values left as shown keep wha
   expect(profile.proteinPerKg).toBeCloseTo(1 / kgPerLb, 10)
 })
 
-test('an amount in oz in the add sheet is logged as grams', async () => {
+test('food amounts in oz: typed in the add sheet, shown in the meal, changed in the entry sheet; stored as grams', async () => {
   const api = await imperialApi({ dbPath: await buildTestFoodsDb() })
   await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  await api.post('/api/your-foods').send({ name: 'Skyr', unit: 'g', nutrients: { kcal: 60, protein: 11, carbs: 4, fat: 0.2 }, portions: [{ name: 'Becher', amount: 450 }] })
+  await api.post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, portionName: 'Becher', portionCount: 1 })
   render(<TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
 
-  await userEvent.click(within(await screen.findByRole('region', { name: 'Lunch' })).getByRole('button', { name: 'Add to Lunch' }))
+  // a portion stays by name, its weight in oz
+  expect(await within(await screen.findByRole('region', { name: 'Breakfast' })).findByText('Becher (15.87 oz)')).toBeInTheDocument()
+
+  await userEvent.click(within(screen.getByRole('region', { name: 'Lunch' })).getByRole('button', { name: 'Add to Lunch' }))
   await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'apfel roh')
   await userEvent.click(within(await screen.findByRole('region', { name: 'Generic (BLS)' })).getByRole('button', { name: /Apfel roh/ }))
   const amount = within(await screen.findByRole('form', { name: 'Amount' }))
-  expect(amount.getByRole('textbox', { name: 'Amount (g)' })).toHaveValue('100') // the default stays grams
-  await userEvent.click(amount.getByRole('radio', { name: 'oz' }))
   const ounces = amount.getByRole('textbox', { name: 'Amount (oz)' })
-  expect(ounces).toHaveValue('3.53') // the same 100 g
+  expect(ounces).toHaveValue('3.53') // 100 g, typed in oz
+  expect(amount.getByRole('radio', { name: 'g' })).toBeInTheDocument() // grams can still be picked
   await userEvent.clear(ounces)
   await userEvent.type(ounces, '3')
-  expect(amount.getByText('oz = 85 g')).toBeInTheDocument()
   await userEvent.click(amount.getByRole('button', { name: 'Add' }))
 
-  expect(await within(await screen.findByRole('region', { name: 'Lunch' })).findByText('85.1 g')).toBeInTheDocument() // entries show what is stored
-  const [entry] = (await api.get('/api/days/2026-11-10/diary')).body.meals.find((m: { key: string }) => m.key === 'lunch').entries
-  expect(entry).toMatchObject({ amount: 85.05, portionName: null }) // 3 × 28.3495 g, sent to 2 decimals
+  const lunch = within(await screen.findByRole('region', { name: 'Lunch' }))
+  expect(await lunch.findByText('3 oz')).toBeInTheDocument()
+  const entries = async () => (await api.get('/api/days/2026-11-10/diary')).body.meals.find((m: { key: string }) => m.key === 'lunch').entries
+  expect((await entries())[0]).toMatchObject({ amount: 85.05, portionName: null }) // 3 × 28.3495 g, sent to 2 decimals
+
+  await userEvent.click(lunch.getByRole('button', { name: /Apfel roh/ }))
+  const sheet = within(await screen.findByRole('dialog', { name: 'Change entry' }))
+  const field = sheet.getByRole('textbox', { name: 'Amount (oz)' })
+  expect(field).toHaveValue('3')
+  await userEvent.clear(field)
+  await userEvent.type(field, '4')
+  await userEvent.click(sheet.getByRole('button', { name: 'Save' }))
+  expect(await within(await screen.findByRole('region', { name: 'Lunch' })).findByText('4 oz')).toBeInTheDocument()
+  expect((await entries())[0].amount).toBe(113.4) // 4 × 28.3495 g
+})
+
+test('the one-tap button of a steady drink in fl oz logs the same amount', async () => {
+  const api = await imperialApi()
+  await api.post('/api/your-foods').send({ name: 'Kaffee', unit: 'ml', nutrients: { kcal: 2, protein: 0.1, carbs: 0.3, fat: 0 } })
+  for (const day of ['2026-11-07', '2026-11-08', '2026-11-09'])
+    await api.post(`/api/days/${day}/diary`).send({ meal: 'breakfast', foodId: 1, amount: 8 * 29.5735295625 })
+  render(<TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+
+  await userEvent.click(await within(await screen.findByRole('region', { name: 'Breakfast' })).findByRole('button', { name: 'Add to Breakfast' }))
+  const suggested = within(await screen.findByRole('region', { name: 'Suggested' }))
+  await userEvent.click(await suggested.findByRole('button', { name: 'Add 8 fl oz Kaffee' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Added Kaffee, 8 fl oz.')
+})
+
+test('recipes and combos: amounts, cooked weight and portion in oz; left as shown they keep the stored grams', async () => {
+  const api = await imperialApi()
+  await api.post('/api/your-foods').send({ name: 'Haferflocken', unit: 'g', nutrients: { kcal: 370, protein: 13, carbs: 59, fat: 7 } })
+  await api.post('/api/recipes').send({ name: 'Porridge', cookedWeight: 400, servings: 2, ingredients: [{ foodId: 1, amount: 100 }] })
+  render(<FoodsPage />)
+  await userEvent.click(await screen.findByRole('tab', { name: 'Recipes' }))
+  expect(await screen.findByText(/portion 7.05 oz/)).toBeInTheDocument() // 200 g
+  await userEvent.click(screen.getByRole('button', { name: /Porridge/ }))
+
+  const ingredient = await screen.findByRole('textbox', { name: 'Amount of Haferflocken' })
+  expect(ingredient).toHaveValue('3.53')
+  expect(screen.getByRole('textbox', { name: 'Cooked weight (oz)' })).toHaveValue('14.11')
+  expect(screen.getByText('per portion (7.05 oz)')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByRole('button', { name: /New recipe/ })
+  expect((await api.get('/api/recipes/2')).body).toMatchObject({ cookedWeight: 400, ingredients: [{ amount: 100 }] })
+
+  await userEvent.click(screen.getByRole('button', { name: /Porridge/ }))
+  await userEvent.clear(await screen.findByRole('textbox', { name: 'Amount of Haferflocken' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Amount of Haferflocken' }), '4')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByRole('button', { name: /New recipe/ })
+  expect((await api.get('/api/recipes/2')).body.ingredients[0].amount).toBeCloseTo(113.4, 2)
 })
 
 test('the setup asks for the units before the body, and the body is then asked in them', async () => {

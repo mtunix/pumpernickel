@@ -12,7 +12,7 @@ export type ComboLog = { comboId: number; meal: MealKey; items: { foodId: number
 /** Logging a combo: its foods, each with an amount to change and a tick to leave it out, the meal and the total. */
 export function ComboStep(props: { combo: Combo; meals: Meal[]; meal: MealKey; onSubmit: (body: ComboLog) => unknown }) {
   const [busy, run] = useBusy()
-  const [drafts, setDrafts] = useState(() => props.combo.items.map(draftOf))
+  const [drafts, setDrafts] = useState(() => props.combo.items.map((item) => draftOf(item)))
   const [left, setLeft] = useState<Set<number>>(new Set()) // keys left out
   const [meal, setMeal] = useState(props.meal)
   const chosen = drafts.filter((draft) => !left.has(draft.key))
