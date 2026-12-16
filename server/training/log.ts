@@ -125,7 +125,7 @@ const detailOf = (row: InferEntity<typeof SetDetail>): Detail => ({
  * key in a $and of its own: MikroORM reads { setLog: { date: { $lt }, exerciseId } } as the key (date, exercise_id) =
  * (…), without the $lt.
  */
-function detailsOf(em: EntityManager, exerciseId: number, before?: string) {
+export function setDetailsOf(em: EntityManager, exerciseId: number, before?: string) {
   // (Its type says a tuple, but MikroORM takes a condition on the columns of the key.)
   const on = (columns: object) => ({ setLog: columns }) as FilterQuery<InferEntity<typeof SetDetail>>
   return em.find(SetDetail, { $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])] })
@@ -165,8 +165,8 @@ async function storeDetails(em: EntityManager, date: string, exerciseId: number,
 }
 
 /** The last session before date with reps or weight noted, to repeat or beat: also its effort, body weight and setting. */
-async function previousSession(em: EntityManager, db: DatabaseSync, weights: WeightLog, date: string, exerciseId: number) {
-  const dates = (await detailsOf(em, exerciseId, date)).map((row) => String(row.setLog[0]))
+async function previousSession(em: EntityManager, weights: WeightLog, date: string, exerciseId: number) {
+  const dates = (await setDetailsOf(em, exerciseId, date)).map((row) => String(row.setLog[0]))
   if (!dates.length) return null
   const previous = dates.reduce((max, d) => (compareText(d, max) > 0 ? d : max)) // max(date)
   return {
@@ -174,7 +174,7 @@ async function previousSession(em: EntityManager, db: DatabaseSync, weights: Wei
     details: await setDetails(em, previous, exerciseId),
     rpe: await effortOf(em, previous, exerciseId),
     bodyKg: bodyKgOn(weights, previous),
-    setting: settingOn(db, exerciseId, previous)?.value ?? null,
+    setting: (await settingOn(em, exerciseId, previous))?.value ?? null,
   }
 }
 
@@ -229,15 +229,15 @@ export async function trainingDay(em: EntityManager, db: DatabaseSync, date: str
   const weights = await loadWeightLog(em)
   const dayEntries = []
   for (const row of rows) {
-    const best = recordBefore(db, row.exerciseId, date) // the personal record to beat
+    const best = await recordBefore(em, row.exerciseId, date) // the personal record to beat
     dayEntries.push({
       ...row,
       optional: row.optional === 1,
       extra: row.extra === 1,
       skipped: row.skipped === 1,
       details: await setDetails(em, date, row.exerciseId),
-      setting: settingOn(db, row.exerciseId, date),
-      previous: await previousSession(em, db, weights, date, row.exerciseId),
+      setting: await settingOn(em, row.exerciseId, date),
+      previous: await previousSession(em, weights, date, row.exerciseId),
       best: best && { ...best, bodyKg: bodyKgOn(weights, best.date) },
     })
   }
@@ -367,7 +367,7 @@ export function trainingSourcesSync(db: DatabaseSync, date: string) {
 }
 
 /** One row per done set, for spreadsheets: by date, then exercise name. */
-async function setsCsv(em: EntityManager, db: DatabaseSync) {
+async function setsCsv(em: EntityManager) {
   const exercises = new Map((await em.find(Exercise, {})).map((e) => [e.id, e]))
   const groupNames = new Map((await em.find(MuscleGroup, {})).map((g) => [g.id, g.name]))
   const groupsOf = await groupsByExercise(em)
@@ -389,7 +389,7 @@ async function setsCsv(em: EntityManager, db: DatabaseSync) {
   for (const log of logs) {
     const groups = (groupsOf.get(log.exerciseId) ?? []).map((id) => groupNames.get(id)).join('; ')
     const logDetails = details.get(JSON.stringify([log.date, log.exerciseId])) ?? []
-    const value = log.setting === null || log.setting === undefined ? undefined : settingOn(db, log.exerciseId, log.date)?.value
+    const value = log.setting === null || log.setting === undefined ? undefined : (await settingOn(em, log.exerciseId, log.date))?.value
     const named = value === undefined ? '' : (JSON.parse(String(log.setting)) as Setting)
     const setting = named ? [named.unit ? `${named.name} (${named.unit})` : named.name, value] : ['', '']
     for (let set = 1; set <= Number(log.setsDone); set++) {
@@ -497,13 +497,13 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
         details: await setDetails(em, session.date, id),
         rpe: await effortOf(em, session.date, id),
         bodyKg: bodyKgOn(weights, session.date),
-        setting: settingOn(db, id, session.date)?.value ?? null,
+        setting: (await settingOn(em, id, session.date))?.value ?? null,
       })
     res.json(answer)
   })
 
   app.get('/api/export.csv', async (_req, res) => {
-    const csv = await setsCsv(requestEm(), db)
+    const csv = await setsCsv(requestEm())
     res
       .attachment(`training-sets-${new Date().toISOString().slice(0, 10)}.csv`)
       .type('text/csv')

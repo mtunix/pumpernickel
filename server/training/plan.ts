@@ -4,6 +4,7 @@
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { addDays, isDate, localDate } from '../dates.ts'
+import { requestEm } from '../request-em.ts'
 import { inTransaction } from '../transaction.ts'
 import { isSetting, isTimer, type Setting, type Timer } from './rules.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
@@ -238,7 +239,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
     res.status(201).json(exerciseOf(db.prepare(`SELECT ${exerciseColumns} FROM exercises WHERE id = ?`).get(id)!, groupIdsOf(id)))
   })
 
-  app.put('/api/exercises/:id', (req, res) => {
+  app.put('/api/exercises/:id', async (req, res) => {
     const id = Number(req.params.id)
     const { name, groupIds, measure, archived } = req.body
     if (req.body.track !== undefined && !tracks.includes(req.body.track))
@@ -282,7 +283,7 @@ export function registerPlanRoutes(app: Express, db: DatabaseSync) {
       )
     if (!row) return res.status(404).json({ error: t().training.noSuchExercise })
     setExerciseGroups(id, groupIds)
-    if (req.body.setting !== undefined) syncLevelUps(db, id) // renamed, turned around or removed: its level-ups follow
+    if (req.body.setting !== undefined) await syncLevelUps(requestEm(), id) // renamed, turned around or removed: its level-ups follow
     // An archived exercise leaves the plan of today and later ones; earlier plans and its logged sets keep it.
     if (archived) {
       const today = localDate()

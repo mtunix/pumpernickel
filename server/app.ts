@@ -106,8 +106,8 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
 
   registerPlanRoutes(app, db)
   registerLogRoutes(app, db)
-  registerRecordRoutes(app, db)
-  registerSettingRoutes(app, db)
+  registerRecordRoutes(app)
+  registerSettingRoutes(app)
   registerBodyRoutes(app)
   registerActivityRoutes(app)
   registerEnergyRoutes(app, db)
