@@ -6,6 +6,8 @@
 import type { Express } from 'express'
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
+import { unitsOf } from '../settings.ts'
+import { weightUnit } from '../units.ts'
 import { addDays, isDate, weekdayOf, weekOf } from '../dates.ts'
 import { weightLog, type WeightLog } from '../weight.ts'
 import type { TrainingSource } from '../activities/from-training.ts'
@@ -309,7 +311,7 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', (req, res) => {
     const { date, exerciseId, setNumber } = req.params
     if (!noteSet(db, date, Number(exerciseId), Number(setNumber), req.body ?? {}))
-      return res.status(400).json({ error: 'Reps are whole numbers, kg a number.' })
+      return res.status(400).json({ error: `Reps are whole numbers, ${weightUnit(unitsOf(db))} a number.` })
     res.status(204).end()
   })
 

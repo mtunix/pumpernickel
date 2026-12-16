@@ -5,6 +5,8 @@
 import type { Express, Response } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { isDate } from '../dates.ts'
+import { unitsOf } from '../settings.ts'
+import { weightUnit, type UnitSystem } from '../units.ts'
 import { weightLog } from '../weight.ts'
 import { beats, bestOf, isKg, isReps, type Setting, type SetValues } from './rules.ts'
 import { settingAt, settingOf } from './setting.ts'
@@ -73,11 +75,11 @@ export function recordSteps(sets: RecordSet[], harder: Setting['harder'] | null 
   return steps
 }
 
-function milestoneFrom(body: Record<string, unknown> | undefined) {
+function milestoneFrom(body: Record<string, unknown> | undefined, units: UnitSystem) {
   const { date, exerciseId = null, reps = null, weightKg = null, note = '' } = body ?? {}
   if (!isDate(date)) return { error: 'The date is YYYY-MM-DD.' }
   if (exerciseId !== null && !Number.isInteger(exerciseId)) return { error: 'exerciseId is a number or null.' }
-  if (!isReps(reps) || !isKg(weightKg)) return { error: 'Reps are whole numbers, kg a number.' }
+  if (!isReps(reps) || !isKg(weightKg)) return { error: `Reps are whole numbers, ${weightUnit(units)} a number.` }
   if (typeof note !== 'string') return { error: 'The note is text.' }
   if (exerciseId === null && !note.trim()) return { error: 'Choose an exercise or say what you reached.' }
   return { milestone: { date, exerciseId: exerciseId as number | null, reps, weightKg, note: note.trim() } }
@@ -88,7 +90,7 @@ export function registerRecordRoutes(app: Express, db: DatabaseSync) {
 
   /** Sends 400 for a body that is no milestone; else the milestone to store. */
   function parse(body: Record<string, unknown> | undefined, res: Response) {
-    const { milestone, error } = milestoneFrom(body)
+    const { milestone, error } = milestoneFrom(body, unitsOf(db))
     if (milestone && milestone.exerciseId !== null && !exerciseExists.get(milestone.exerciseId)) {
       res.status(400).json({ error: 'There is no such exercise.' })
       return null

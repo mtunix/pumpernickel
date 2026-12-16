@@ -22,7 +22,7 @@ changed and the third-party software: [NOTICE.md](NOTICE.md).
   the card): the first one still to do (optional ones last), or the one tapped in "Later today". Its card shows the
   target and notes in one line, the setting, "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
   "was" last time's; sets over the lower end of "5–6" dashed), the hint in one line (tap for all of it), the next set
-  with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, `kgStep`; one amount sits beside the
+  with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, lb by 1 below 20 lb and 5 from there, `loadStep` in `server/units.ts`; one amount sits beside the
   button, more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; Skip at the top, Undo set and Details (the
   done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
   "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
@@ -131,11 +131,28 @@ A bottom bar (one-handed, respects the phone's safe areas): **Today** (one card 
 its chevron opens the base and the nutrient limits, an exceeded limit is named while folded; then supplements, weight,
 meals, activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, as described above),
 **History** (nutrition, weight and waist charts, training), **More** (Plan, Exercises, Foods with recipes and combos,
-Profile & targets with the meal names and reminders, Supplements, Data, About). The app is installable (PWA, see Code) and works offline
+Profile & targets with the meal names and reminders, Supplements, Data, Settings, About). The app is installable (PWA, see Code) and works offline
 (see Offline).
 
+**Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of `app_settings`
+(`GET/PUT /api/settings`, `{ units: 'metric' | 'imperial' }`). Everything is stored metric (database, API, exports, ONT
+import); only what is shown and typed converts. Imperial: body weight, goal weight, creatine water and changes per week
+in lb (1 decimal), loads on sets in lb (the − / + step above, the next-step hint, last time, records, History, the hang
+timer), height in feet and inches (two fields; shown as 5′ 11″), waist and neck in inches (1 decimal), macros in g per lb
+(2 g/kg = 0.91 g/lb), and food amounts in oz (fl oz for foods in ml, US fluid ounce; 2 decimals): typed in oz in the
+amount step and the entry sheet (g/ml can still be picked; a portion stays by name), and shown in oz in the meals,
+the one-tap buttons (the steady amount converted, e.g. "+ 8 fl oz"), the usual card, combo items, recipe ingredients,
+cooked weight and portion weight. Nutrients stay per 100 g, and the own-food form takes g/ml. kcal stay kcal. A typed value is stored as its exact metric value (185 lb = 83.91458845 kg, 5′ 11″ = 180.34 cm, 3 oz =
+85.05 g), so it shows as typed again; a converted profile field, recipe or combo amount left as shown keeps its stored
+value. The server's
+messages with weights or lengths follow the setting too (limits rounded inwards: "between 44.1 and 881.8 lb"). The
+client keeps the setting in localStorage, so a start (also offline) uses the last value known, and asks the server once
+per start. Conversions, unit labels, the load step and number + unit formatting are all in `server/units.ts` (shared
+with the server), the setting app-wide in `client/units.ts` (`useUnits`, `getUnits`). Things the user names stay as
+typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's free-text targets.
+
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
-`/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|about>`,
+`/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
 `/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
 new history entry; another day or Foods tab replaces it (back leaves the page instead of stepping through days). "Back"
 in the header steps back to More when you came from there. The server (`server/client.ts`) and the service worker answer
@@ -177,7 +194,8 @@ progress dots at the top, every step can be skipped and "Skip setup" ends it (an
 
 1. **Welcome**: what the app does, "Get started", and "I have OpenNutriTracker data" (the ONT import card of More → Data).
 2. **What is it for?** Training and Nutrition, both ticked; kept as `uses`. It decides the steps that follow and which
-   button the last one puts first.
+   button the last one puts first. Below them the units (Metric / Imperial, see Units), saved as the setting; the
+   steps after it ask in them.
 3. **About you** (nutrition): sex, birth date, height, today's weight, the activity level of a day without training as
    four plain choices (mostly sitting 1.4, on your feet 1.6, physical job 1.8, very physical 2.0) and the goal (lose,
    keep, gain) with the pace as presets (lose 0.25 / 0.5 / 0.75 %, gain 0.1 / 0.25 % of body weight a week; steady
@@ -750,7 +768,8 @@ to the topic (default `training`) in the ntfy app.
   the Scan button), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
   `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
   the picker), `ComboStep` (logging a combo), `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector,
-  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `AboutPage` (licence, source link,
+  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `SettingsPage` (More → Settings, a card per section: Units), `units.ts` (the unit system app-wide),
+  `AboutPage` (licence, source link,
   data credits; the source URL comes from `package.json` through Vite's `define`, `client/globals.d.ts`).
   `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per
   week), `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard`
@@ -783,7 +802,10 @@ to the topic (default `training`) in the ntfy app.
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
 - Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy).
-- Server, first run (see First run): `settings.ts` (`app_settings`, app-wide key/value settings as JSON), `setup.ts`
+- Server: `units.ts` (conversions, unit labels, the load step, number + unit formatting; pure, also imported by the
+  client).
+- Server, first run (see First run): `settings.ts` (`app_settings`, app-wide key/value settings as JSON; the units and
+  `GET/PUT /api/settings`), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, `POST /api/setup/starter`, and the one-time `setup_done` for a
   database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as
@@ -804,7 +826,9 @@ to the topic (default `training`) in the ntfy app.
   `server/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
   First run: `server/setup.test.ts` (setup_done for new and existing databases, starter content),
   `server/starter/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
-  exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`.
+  exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/units.test.ts`
+  (conversions, round trips, the step, the setting and the server's messages) and `client/units.test.tsx` (Settings,
+  the setup, weigh-in, sets, profile and an amount in oz with imperial).
 
 ## Develop
 

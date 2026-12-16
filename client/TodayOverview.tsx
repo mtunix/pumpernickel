@@ -14,6 +14,7 @@ import { useDayData } from './day-data.ts'
 import { DiaryMeals } from './DiaryMeals.tsx'
 import { SupplementsCard } from './SupplementsCard.tsx'
 import type { Energy } from './nutrition-types.ts'
+import { formatLength, getUnits } from './units.ts'
 import { WaistEntry, type Waist } from './WaistEntry.tsx'
 import { WeightCard } from './WeightCard.tsx'
 
@@ -108,7 +109,7 @@ export function TodayOverview(props: {
           weight={shown.weight}
           goal={shown.ready ? shown.goalWeight : null}
           done={weighedIn && waistRecent}
-          summary={waistOfDate?.last ? `waist ${Math.round(waistOfDate.last.cm * 10) / 10} cm${waistOfDate.last.date !== date ? `, ${formatShortDay(waistOfDate.last.date)}` : ''}` : undefined}
+          summary={waistOfDate?.last ? `waist ${formatLength(waistOfDate.last.cm, getUnits())}${waistOfDate.last.date !== date ? `, ${formatShortDay(waistOfDate.last.date)}` : ''}` : undefined}
           onSave={(kg) => save(api.put(`/api/weights/${date}`, { kg }))}
           onDelete={() => save(api.delete(`/api/weights/${date}`))}
         >

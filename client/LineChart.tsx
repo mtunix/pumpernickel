@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { formatShortDay } from './dates.ts'
+import { formatNumber } from './units.ts'
 
 // Single-series line chart in SVG: 2px line, 8px dots with a surface ring, hairline grid,
 // and a crosshair tooltip that snaps to the nearest date. The session table is its table view.
@@ -85,7 +86,8 @@ export function LineChart(props: {
   const hoveredDot = dots.find((point) => point.date === hovered)
   const hoveredLine = separate ? line.find((point) => point.date === hovered) : undefined
   const hoveredExtra = extra.find((point) => point.date === hovered)
-  const format = (value: number) => `${Math.round(value * 10) / 10} ${props.unit}`
+  const format = (value: number) => `${formatNumber(value)} ${props.unit}`
+  const exact = (value: number) => formatNumber(value, { digits: 2 }) // a dot as measured (converted ones to 2 decimals)
   return (
     <figure className="relative m-0 select-none [-webkit-touch-callout:none]">
       <figcaption className="mb-1 text-sm font-medium">{props.label}</figcaption>
@@ -253,7 +255,7 @@ export function LineChart(props: {
         >
           {hoveredDot && (
             <div className="font-semibold">
-              {separate ? format(hoveredDot.value) : props.error ? `${hoveredDot.value} ± ${error} ${props.unit}` : `${hoveredDot.value} ${props.unit}`}
+              {separate ? format(hoveredDot.value) : props.error ? `${exact(hoveredDot.value)} ± ${error} ${props.unit}` : `${exact(hoveredDot.value)} ${props.unit}`}
             </div>
           )}
           {hoveredLine && props.legend && (

@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { amountText, formatNumber } from './AmountStep.tsx'
+import { formatFoodAmount, getUnits } from './units.ts'
 import type { Combo, FoodItem, FoodSearch as SearchResult, MealKey, OtherSearch, SuggestedFood, Suggestions, UsualFood } from './diary-types.ts'
 import { foodDataText } from './setup/food-data.ts'
 import { mismatchText } from './FoodDatabaseCard.tsx'
@@ -309,7 +310,7 @@ function FoodList(props: {
               onClick={() => props.onQuickAdd!(food as SuggestedFood)}
             >
               <Plus aria-hidden />
-              {formatNumber(steady.amount)} {food.unit}
+              {formatFoodAmount(steady.amount, food.unit, getUnits())}
             </Button>
           )}
         </li>

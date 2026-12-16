@@ -6,6 +6,7 @@ import { api } from './api.ts'
 import { addDays, formatWeekdayShort } from './dates.ts'
 import { LineChart } from './LineChart.tsx'
 import type { Profile, Weights } from './nutrition-types.ts'
+import { formatWeight, kgToShown, useUnits, weightUnit } from './units.ts'
 
 const days = 90
 
@@ -13,6 +14,8 @@ const days = 90
 export function WeightHistory({ today }: { today: string }) {
   const [weights, setWeights] = useState<Weights>()
   const [goalKg, setGoalKg] = useState<number | null>(null)
+  const units = useUnits()
+  const unit = weightUnit(units)
 
   function load() {
     api.get<Weights>(`/api/weights?from=${addDays(today, -(days - 1))}&to=${today}`).then(setWeights)
@@ -30,7 +33,8 @@ export function WeightHistory({ today }: { today: string }) {
 
   if (!weights) return null
   const recent = weights.weighIns.toReversed().slice(0, 14)
-  const round = (kg: number) => Math.round(kg * 10) / 10
+  const shown = (kg: number) => kgToShown(kg, units) // the chart in the unit shown
+  const round = (kg: number) => Math.round(shown(kg) * 10) / 10
   return (
     <Card>
       <CardHeader>
@@ -47,13 +51,13 @@ export function WeightHistory({ today }: { today: string }) {
         ) : (
           <>
             <LineChart
-              label="Weight (kg)"
-              unit="kg"
-              points={weights.weighIns.map((w) => ({ date: w.date, value: w.kg }))}
+              label={`Weight (${unit})`}
+              unit={unit}
+              points={weights.weighIns.map((w) => ({ date: w.date, value: shown(w.kg) }))}
               line={weights.averages.map((a) => ({ date: a.date, value: round(a.kg) }))}
               legend={['Weigh-in', '7-day average']}
               fromZero={false}
-              reference={goalKg === null ? undefined : { value: goalKg, label: `Goal ${goalKg} kg` }}
+              reference={goalKg === null ? undefined : { value: shown(goalKg), label: `Goal ${formatWeight(goalKg, units, { digits: 2 })}` }}
               extra={
                 weights.withoutWater && {
                   points: weights.withoutWater.map((a) => ({ date: a.date, value: round(a.kg) })),
@@ -78,8 +82,8 @@ export function WeightHistory({ today }: { today: string }) {
                   return (
                     <tr key={w.date} className="border-t">
                       <td className="py-1 pr-3 whitespace-nowrap">{formatWeekdayShort(w.date)}</td>
-                      <td className="py-1 pr-3 tabular-nums">{w.kg.toFixed(1)} kg</td>
-                      <td className="py-1 pr-3 text-muted-foreground tabular-nums">{average && `${average.kg.toFixed(1)} kg`}</td>
+                      <td className="py-1 pr-3 tabular-nums">{formatWeight(w.kg, units, { fixed: true })}</td>
+                      <td className="py-1 pr-3 text-muted-foreground tabular-nums">{average && formatWeight(average.kg, units, { fixed: true })}</td>
                       <td className="py-1 text-right">
                         <Button
                           variant="ghost"

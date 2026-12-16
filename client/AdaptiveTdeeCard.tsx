@@ -4,7 +4,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { api } from './api.ts'
-import { estimateReason, formatKcal, signed, type AdaptiveSummary } from './history-types.ts'
+import { estimateReason, formatKcal, type AdaptiveSummary } from './history-types.ts'
+import { formatWeight, useUnits, weightUnit } from './units.ts'
 
 /**
  * The adaptive TDEE estimate of the 28 days before today next to the base in use, with "Use this estimate" and
@@ -35,6 +36,7 @@ export function AdaptiveTdeeCard({ today, onChange }: { today: string; onChange?
 /** The estimate (or why there is none), the base in use and the two buttons. Also used by the weekly check-in. */
 export function AdaptiveSuggestion(props: { summary: AdaptiveSummary; onChange: (summary: AdaptiveSummary) => void; compact?: boolean }) {
   const { estimate, suggestedBase, current, date } = props.summary
+  const units = useUnits()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
@@ -76,7 +78,7 @@ export function AdaptiveSuggestion(props: { summary: AdaptiveSummary; onChange: 
           )}
           {!props.compact && (
             <p className="text-sm text-muted-foreground">
-              Ø {formatKcal(estimate.meanIntake!)} kcal eaten, weight {signed(estimate.kgPerWeek!, 2)} kg / week ·{' '}
+              Ø {formatKcal(estimate.meanIntake!)} kcal eaten, weight {formatWeight(estimate.kgPerWeek!, units, { digits: 2, fixed: true, signed: true, unit: false })} {weightUnit(units)} / week ·{' '}
               {estimate.completeDays} of {estimate.days} days complete
             </p>
           )}

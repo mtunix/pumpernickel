@@ -18,7 +18,8 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from './api.ts'
 import { percentOfBody } from './progression.ts'
-import { fieldText, parseAmount, parseKg, recordGain, setLabel, settingText } from './sets.ts'
+import { fieldText, loadText, parseAmount, parseKg, recordGain, setLabel, settingText } from './sets.ts'
+import { useUnits, weightUnit } from './units.ts'
 import type { Exercise, ExerciseRecord, Milestone } from './types.ts'
 
 /** Records shown before "Show all". */
@@ -44,6 +45,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
   const [editing, setEditing] = useState<Milestone | 'new'>()
   const [showAll, setShowAll] = useState(false)
   const [error, setError] = useState('')
+  const units = useUnits()
 
   function reload() {
     api.get<ExerciseRecord[]>('/api/records').then(setRecords, () => {})
@@ -94,7 +96,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        {records?.length === 0 && <p className="text-muted-foreground">No reps or kg noted yet.</p>}
+        {records?.length === 0 && <p className="text-muted-foreground">No reps or {weightUnit(units)} noted yet.</p>}
         {listed && listed.length > 0 && (
           <ul aria-label="Personal records" className="flex flex-col">
             {listed.map((record) => {
@@ -110,11 +112,11 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                     <div className="font-medium">{record.name}</div>
                     <div className="text-xs text-muted-foreground">
                       {formatDate(best.date, today)}
-                      {before && ` · ${recordGain(best, before, measure, setting)} since ${formatDate(before.date, today)}`}
+                      {before && ` · ${recordGain(best, before, measure, setting, units)} since ${formatDate(before.date, today)}`}
                     </div>
                   </div>
                   <span className="flex shrink-0 flex-col items-end">
-                    <span className="font-semibold tabular-nums">{setLabel(best, measure)}</span>
+                    <span className="font-semibold tabular-nums">{setLabel(best, measure, units)}</span>
                     {percent !== null && <span className="text-xs text-muted-foreground tabular-nums">{percent} % BW</span>}
                     {settingText(best.setting, setting) && (
                       <span className="text-xs text-muted-foreground tabular-nums">{settingText(best.setting, setting)}</span>
@@ -195,7 +197,8 @@ function MilestoneRow({
   onEdit: () => void
   onDelete: () => void
 }) {
-  const value = milestone.reps !== null || milestone.weightKg !== null ? setLabel(milestone, measure) : ''
+  const units = useUnits()
+  const value = milestone.reps !== null || milestone.weightKg !== null ? setLabel(milestone, measure, units) : ''
   const title = exerciseName ?? milestone.note
   return (
     <li aria-label={`${title}, ${formatDate(milestone.date, today)}`} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
@@ -255,13 +258,15 @@ function MilestoneForm({
   const [date, setDate] = useState(milestone?.date ?? today)
   const [exerciseId, setExerciseId] = useState(milestone?.exerciseId ? String(milestone.exerciseId) : '')
   const [reps, setReps] = useState(fieldText(milestone?.reps ?? null))
-  const [kg, setKg] = useState(fieldText(milestone?.weightKg ?? null))
+  const units = useUnits()
+  const unit = weightUnit(units)
+  const [kg, setKg] = useState(loadText(milestone?.weightKg ?? null, units))
   const [note, setNote] = useState(milestone?.note ?? '')
   const chosen = exercises.find((exercise) => String(exercise.id) === exerciseId)
   const seconds = chosen?.measure === 'seconds'
   // Archived exercises only when the milestone already is about one.
   const choices = exercises.filter((exercise) => !exercise.archived || exercise.id === milestone?.exerciseId)
-  const valid = parseAmount(reps) !== undefined && parseKg(kg) !== undefined && (chosen || note.trim()) && date
+  const valid = parseAmount(reps) !== undefined && parseKg(kg, units) !== undefined && (chosen || note.trim()) && date
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -270,7 +275,7 @@ function MilestoneForm({
       date,
       exerciseId: chosen?.id ?? null,
       reps: chosen ? (parseAmount(reps) ?? null) : null,
-      weightKg: chosen ? (parseKg(kg) ?? null) : null,
+      weightKg: chosen ? (parseKg(kg, units) ?? null) : null,
       note: note.trim(),
     })
   }
@@ -304,13 +309,13 @@ function MilestoneForm({
           <Input
             inputMode="decimal"
             autoComplete="off"
-            aria-label="kg"
-            aria-invalid={parseKg(kg) === undefined}
+            aria-label={unit}
+            aria-invalid={parseKg(kg, units) === undefined}
             className={`${field} w-16 text-center`}
             value={kg}
             onChange={(e) => setKg(e.target.value)}
           />
-          <span className="text-xs text-muted-foreground">kg</span>
+          <span className="text-xs text-muted-foreground">{unit}</span>
         </div>
       )}
       <Input

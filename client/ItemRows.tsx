@@ -6,22 +6,41 @@ import { cn } from '@/lib/utils'
 import { AmountStep, defaultAmount, formatNumber, parseNumber, scaleNutrients } from './AmountStep.tsx'
 import { isYourFood, nutrientKeys, type FoodItem, type FoodNutrients, type Item, type Portion } from './diary-types.ts'
 import { FoodSearch } from './FoodSearch.tsx'
+import { foodAmountUnit, formatFoodAmount, getUnits, type UnitSystem, useUnits } from './units.ts'
 
-/** A recipe ingredient or combo item being edited: text is the grams/ml, or the count of `portion`. */
-export type ItemDraft = { key: number; food: FoodItem; portion: Portion | null; text: string }
+/**
+ * A recipe ingredient or combo item being edited: text is the count of `portion`, else the amount in `unit` (the
+ * food's g/ml, or oz / fl oz with imperial; unset: g/ml).
+ */
+export type ItemDraft = {
+  key: number
+  food: FoodItem
+  portion: Portion | null
+  text: string
+  unit?: { label: string; per: number }
+  saved?: { text: string; amount: number } // as loaded: left as shown, the amount stays exactly as stored
+}
 
 let nextKey = 1
 
-/** A draft from a saved item (its portion as it was entered, even if the food no longer has it). */
-export function draftOf(item: Pick<Item, 'food' | 'amount' | 'portionName' | 'portionCount'>): ItemDraft {
-  const portion = item.portionName ? { name: item.portionName, amount: item.amount / (item.portionCount ?? 1) } : null
-  return { key: nextKey++, food: item.food, portion, text: formatNumber(portion ? (item.portionCount ?? 1) : item.amount, 2) }
+/** A new draft: a portion count, or an amount in the food's unit shown as the unit system has it. */
+function newDraft(food: FoodItem, portion: Portion | null, count: number, amount: number, units: UnitSystem): ItemDraft {
+  const unit = foodAmountUnit(food.unit, units)
+  const text = formatNumber(portion ? count : amount / unit.per, 2)
+  return { key: nextKey++, food, portion, unit, text, saved: { text, amount } }
 }
 
-/** The amount in the food's unit; NaN when the text is no positive number. */
+/** A draft from a saved item (its portion as it was entered, even if the food no longer has it). */
+export function draftOf(item: Pick<Item, 'food' | 'amount' | 'portionName' | 'portionCount'>, units: UnitSystem = getUnits()): ItemDraft {
+  const portion = item.portionName ? { name: item.portionName, amount: item.amount / (item.portionCount ?? 1) } : null
+  return newDraft(item.food, portion, item.portionCount ?? 1, item.amount, units)
+}
+
+/** The amount in the food's unit (g/ml, also when typed in oz); NaN when the text is no positive number. */
 export function amountOf(draft: ItemDraft) {
+  if (draft.saved && draft.text === draft.saved.text) return draft.saved.amount
   const typed = parseNumber(draft.text)
-  const amount = draft.portion ? draft.portion.amount * typed : typed
+  const amount = draft.portion ? draft.portion.amount * typed : typed * (draft.unit?.per ?? 1)
   return amount > 0 ? amount : NaN
 }
 
@@ -53,6 +72,7 @@ export function ItemRow(props: {
   dimmed?: boolean
 }) {
   const { draft } = props
+  const units = useUnits()
   const amount = amountOf(draft)
   const kcal = draft.food.nutrients.kcal
   return (
@@ -62,7 +82,7 @@ export function ItemRow(props: {
         <span className="truncate text-sm font-medium">{draft.food.name}</span>
         <span className="text-xs text-muted-foreground tabular-nums">
           {amount > 0 && kcal !== null ? `${Math.round((kcal * amount) / 100)} kcal` : '–'}
-          {draft.portion && amount > 0 ? ` · ${formatNumber(amount)} ${draft.food.unit}` : ''}
+          {draft.portion && amount > 0 ? ` · ${formatFoodAmount(amount, draft.food.unit, units)}` : ''}
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-1.5">
@@ -76,7 +96,7 @@ export function ItemRow(props: {
           aria-invalid={!(amount > 0)}
           disabled={props.dimmed}
         />
-        <span className="max-w-20 truncate text-xs text-muted-foreground">{draft.portion ? `× ${draft.portion.name}` : draft.food.unit}</span>
+        <span className="max-w-20 truncate text-xs text-muted-foreground">{draft.portion ? `× ${draft.portion.name}` : (draft.unit?.label ?? draft.food.unit)}</span>
       </span>
       {props.trailing}
     </li>
@@ -116,7 +136,7 @@ export function ItemPicker(props: { title: string; onAdd: (draft: ItemDraft) => 
           submitLabel="Add"
           onSubmit={(choice) => {
             const portion = choice.portionName ? (food.portions.find((p) => p.name === choice.portionName) ?? null) : null
-            props.onAdd({ key: nextKey++, food, portion, text: formatNumber(portion ? choice.portionCount! : choice.amount, 2) })
+            props.onAdd(newDraft(food, portion, choice.portionCount ?? 1, choice.amount, getUnits()))
           }}
         />
       ) : (

@@ -23,17 +23,18 @@ import { SettingInputs } from './SettingInputs.tsx'
 import { LibrarySheet } from './setup/LibrarySheet.tsx'
 import { starterGroups } from '../server/starter/groups.ts'
 import type { Exercise, Group } from './types.ts'
+import { useUnits, weightUnit } from './units.ts'
 
 // What Today asks for per set, as one choice: track, for the tracked ones what the number counts, and for held ones
 // whether the reps done in that time are counted too (side plank hip dips).
-const perSetChoices = [
+const perSetChoices = (unit: string) => [
   { value: 'sets', label: 'just the set' },
   { value: 'amount reps', label: 'reps' },
   { value: 'amount seconds', label: 'seconds' },
   { value: 'amount seconds reps', label: 'seconds + reps in that time' },
-  { value: 'weighted reps', label: 'reps + kg' },
-  { value: 'weighted seconds', label: 'seconds + kg' },
-  { value: 'weighted seconds reps', label: 'seconds + reps in that time + kg' },
+  { value: 'weighted reps', label: `reps + ${unit}` },
+  { value: 'weighted seconds', label: `seconds + ${unit}` },
+  { value: 'weighted seconds reps', label: `seconds + reps in that time + ${unit}` },
 ]
 const perSetOf = (exercise: Exercise) =>
   exercise.track === 'sets'
@@ -46,6 +47,7 @@ function withPerSet(exercise: Exercise, choice: string): Exercise {
 }
 
 export function ExercisesPage() {
+  const unit = weightUnit(useUnits())
   const [groups, setGroups] = useState<Group[]>([])
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [error, setError] = useState('')
@@ -129,12 +131,12 @@ export function ExercisesPage() {
           <details className="text-sm text-muted-foreground">
             <summary className="cursor-pointer font-medium text-foreground">How exercises work</summary>
             <p className="mt-2">
-              Per set, log says what Today asks for per set (reps, seconds, kg: it suggests the next set from the one before
+              Per set, log says what Today asks for per set (reps, seconds, {unit}: it suggests the next set from the one before
               or last time). With an easier variation each set is noted as reps + easier reps, like 4 pistols + 4 box
               pistols; "seconds + reps in that time" notes both, like 12 hip dips in a 45 s side plank. Below that: the
-              activity a done set counts as, and its minutes incl. rest. "kg added to body weight" also shows sets as % of
+              activity a done set counts as, and its minutes incl. rest. "{unit} added to body weight" also shows sets as % of
               body weight (pull-ups, hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest
-              (bouldering). "Harder by" names what makes it harder without kg, like feet to hands in cm on pike push-ups,
+              (bouldering). "Harder by" names what makes it harder without {unit}, like feet to hands in cm on pike push-ups,
               and the step of one level-up: Today keeps its value from the day you change it, and records count the
               harder setting first. Copy makes a new exercise with the same settings.
             </p>
@@ -183,7 +185,7 @@ export function ExercisesPage() {
                   value={perSetOf(exercise)}
                   onChange={(e) => saveExercise(withPerSet(exercise, e.target.value))}
                 >
-                  {perSetChoices.map((choice) => (
+                  {perSetChoices(unit).map((choice) => (
                     <NativeSelectOption key={choice.value} value={choice.value}>
                       {choice.label}
                     </NativeSelectOption>
@@ -200,7 +202,7 @@ export function ExercisesPage() {
               <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {exercise.track === 'weighted' && (
                   <Toggle
-                    label="kg added to body weight"
+                    label={`${unit} added to body weight`}
                     checked={exercise.bodyweight}
                     onChange={(bodyweight) => saveExercise({ ...exercise, bodyweight })}
                   />

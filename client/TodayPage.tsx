@@ -17,11 +17,12 @@ import { NotLoaded } from './NotLoaded.tsx'
 import { HangTimer } from './HangTimer.tsx'
 import { SettingInputs } from './SettingInputs.tsx'
 import { LibrarySheet } from './setup/LibrarySheet.tsx'
-import { kgStep, percentOfBody, progressionHint } from './progression.ts'
+import { percentOfBody, progressionHint } from './progression.ts'
 import { offersTimer, timerFor } from './timer.ts'
 import { weekOf } from '../server/dates.ts'
 import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
-import { detailsLabel, fieldText, parseAmount, parseKg, parseSetting, setLabel, setsLabel, settingText, suggestedSet, weeklyZone } from './sets.ts'
+import { detailsLabel, fieldText, loadText, parseAmount, parseKg, parseLoad, parseSetting, setLabel, setsLabel, settingText, suggestedSet, weeklyZone } from './sets.ts'
+import { loadStep, type UnitSystem, useUnits, weightUnit } from './units.ts'
 import type { Day, DayEntry, Effort, Exercise, SetDetail, Setting, Timer, Track, Week } from './types.ts'
 
 /** The entry with this set's reps/kg, kept as the server keeps them (server/training/rules.ts). */
@@ -471,13 +472,13 @@ function SkippedRow({ entry, onUndo }: { entry: DayEntry; onUndo: () => void }) 
 }
 
 /** A set in a tile: "12 × 20", "4+4", "45 s", "12 in 45 s"; "" for nothing noted. */
-function tileText(detail: SetDetail | undefined, measure: Exercise['measure']) {
+function tileText(detail: SetDetail | undefined, measure: Exercise['measure'], units: UnitSystem) {
   if (!detail) return ''
   const reps = detail.reps === null ? '' : detail.easierReps === null ? String(detail.reps) : `${detail.reps}+${detail.easierReps}`
   const amount =
     detail.timedReps != null ? (reps ? `${detail.timedReps} in ${reps} s` : String(detail.timedReps)) : reps && measure === 'seconds' ? `${reps} s` : reps
   if (detail.weightKg === null) return amount
-  return amount ? `${amount} × ${fieldText(detail.weightKg)}` : `${fieldText(detail.weightKg)} kg`
+  return amount ? `${amount} × ${loadText(detail.weightKg, units)}` : `${loadText(detail.weightKg, units)} ${weightUnit(units)}`
 }
 
 /**
@@ -523,6 +524,8 @@ function EntryCard({
   const [timerOpen, setTimerOpen] = useState(false)
   const [addingSetting, setAddingSetting] = useState(false)
   const [hintOpen, setHintOpen] = useState(false) // the hint in full, not cut to one line
+  const units = useUnits()
+  const unit = weightUnit(units)
 
   const measure = exercise?.measure ?? 'reps'
   const track: Track = exercise?.track ?? 'sets'
@@ -538,13 +541,13 @@ function EntryCard({
   const suggestion = suggestedSet(entry)
   const nextText = typedNext ?? {
     reps: fieldText(suggestion.reps),
-    kg: fieldText(suggestion.weightKg),
+    kg: loadText(suggestion.weightKg, units),
     easier: fieldText(suggestion.easierReps),
     timed: fieldText(suggestion.timedReps ?? null),
   }
   const nextValues: SetValues = {
     reps: parseAmount(nextText.reps) ?? null,
-    weightKg: weighted ? (parseKg(nextText.kg) ?? null) : null,
+    weightKg: weighted ? (parseKg(nextText.kg, units) ?? null) : null,
     easierReps: easier ? (parseAmount(nextText.easier) ?? null) : null,
     timedReps: countsReps ? (parseAmount(nextText.timed) ?? null) : null,
   }
@@ -554,11 +557,11 @@ function EntryCard({
   const hasDetails = entry.setsDone > 0 || (tracked && !!exercise && (!setting || addingSetting))
   const withSetting = (text: string, value: number | null | undefined) =>
     [text, settingText(value, setting)].filter(Boolean).join(' · ')
-  const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure), entry.previous.setting) : ''
+  const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure, units), entry.previous.setting) : ''
   // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
   const record = recordOf(entry, exercise)
-  const hint = done ? null : progressionHint(entry, measure, track, setting)
+  const hint = done ? null : progressionHint(entry, measure, track, setting, units)
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
@@ -568,7 +571,7 @@ function EntryCard({
   const timer = timerFor(exercise, entry.reps)
   const hasTimer = offersTimer(exercise, entry.reps)
   const nextSet = entry.setsDone + 1
-  const nextLabel = tracked ? setLabel(nextValues, measure) : ''
+  const nextLabel = tracked ? setLabel(nextValues, measure, units) : ''
   // A tile per planned set (the ones over the lower end dashed), more once more are done; an extra shows the next too.
   const tiles = Array.from({ length: entry.sets ? Math.max(max, entry.setsDone) : nextSet }, (_, i) => i + 1)
 
@@ -617,11 +620,11 @@ function EntryCard({
         weighted && (
           <Stepper
             key="kg"
-            label="kg"
-            field="kg of next set"
+            label={unit}
+            field={`${unit} of next set`}
             text={nextText.kg}
-            step={kgStep(parseKg(nextText.kg) ?? 0)}
-            parse={parseKg}
+            step={loadStep(parseLoad(nextText.kg, units) ?? 0, units)}
+            parse={(text) => parseLoad(text, units)}
             decimal
             onChange={(kg) => setTypedNext({ ...nextText, kg })}
           />
@@ -704,7 +707,7 @@ function EntryCard({
               {best && (
                 <span>
                   {' · '}Best, {formatShortDay(best.date)}:{' '}
-                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure), best.setting)}</span>
+                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure, units), best.setting)}</span>
                   {ofBody(best.weightKg, best.bodyKg)}
                 </span>
               )}
@@ -712,8 +715,8 @@ function EntryCard({
             <div className="grid grid-cols-4 gap-1.5">
               {tiles.map((n) => {
                 const doneSet = n <= entry.setsDone
-                const today = doneSet ? tileText(entry.details.find((d) => d.setNumber === n), measure) || '✓' : n === nextSet ? 'next' : '–'
-                const was = tracked ? tileText(entry.previous?.details.find((d) => d.setNumber === n), measure) : ''
+                const today = doneSet ? tileText(entry.details.find((d) => d.setNumber === n), measure, units) || '✓' : n === nextSet ? 'next' : '–'
+                const was = tracked ? tileText(entry.previous?.details.find((d) => d.setNumber === n), measure, units) : ''
                 return (
                   <div
                     key={n}
@@ -752,8 +755,8 @@ function EntryCard({
                 </Button>
               )}
               {hint.kind === 'heavier' && (
-                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => setTypedNext({ ...nextText, kg: fieldText(hint.kg) })}>
-                  Use {fieldText(hint.kg)} kg
+                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => setTypedNext({ ...nextText, kg: loadText(hint.kg, units) })}>
+                  Use {loadText(hint.kg, units)} {unit}
                 </Button>
               )}
             </div>
@@ -817,7 +820,7 @@ function EntryCard({
                   </div>
                 ) : (
                   <Button variant="link" size="sm" className="h-auto self-start p-0 text-xs text-muted-foreground" onClick={() => setAddingSetting(true)}>
-                    Harder without kg (feet closer, a higher box)? Add a setting
+                    Harder without {unit} (feet closer, a higher box)? Add a setting
                   </Button>
                 )
               )}
@@ -840,12 +843,12 @@ function EntryCard({
           onSaveTimer={onSaveTimer}
           setsDone={entry.setsDone}
           setsPlanned={entry.sets ? max : null}
-          load={weighted && tracked && parseKg(nextText.kg) ? `with ${nextText.kg.trim()} kg` : ''}
+          load={weighted && tracked && parseKg(nextText.kg, units) ? `with ${nextText.kg.trim()} ${unit}` : ''}
           onSetDone={(seconds) => {
             if (!tracked) return onChange(entry.setsDone + 1)
             onChange(entry.setsDone + 1, {
               reps: seconds ?? parseAmount(nextText.reps) ?? null,
-              weightKg: weighted ? (parseKg(nextText.kg) ?? null) : null,
+              weightKg: weighted ? (parseKg(nextText.kg, units) ?? null) : null,
               easierReps: null,
               timedReps: countsReps ? (parseAmount(nextText.timed) ?? null) : null,
             })
@@ -1098,13 +1101,14 @@ function DoneSetRow({
   onChange: (values: SetValues) => void
   onLeave: () => void
 }) {
+  const units = useUnits()
   const reps = detail?.reps ?? null
   const weightKg = detail?.weightKg ?? null
   const easierReps = detail?.easierReps ?? null
   const timedReps = detail?.timedReps ?? null
   const [text, setText] = useState<SetText>({
     reps: fieldText(reps),
-    kg: fieldText(weightKg),
+    kg: loadText(weightKg, units),
     easier: fieldText(easierReps),
     timed: fieldText(timedReps),
   })
@@ -1114,7 +1118,7 @@ function DoneSetRow({
   // here as the same numbers and is left alone.
   useEffect(() => {
     if (reps !== typed.current.reps) setText((text) => ({ ...text, reps: fieldText(reps) }))
-    if (weightKg !== typed.current.weightKg) setText((text) => ({ ...text, kg: fieldText(weightKg) }))
+    if (weightKg !== typed.current.weightKg) setText((text) => ({ ...text, kg: loadText(weightKg, units) }))
     if (easierReps !== typed.current.easierReps) setText((text) => ({ ...text, easier: fieldText(easierReps) }))
     if (timedReps !== typed.current.timedReps) setText((text) => ({ ...text, timed: fieldText(timedReps) }))
     typed.current = { reps, weightKg, easierReps, timedReps }
@@ -1124,7 +1128,7 @@ function DoneSetRow({
     setText(changed)
     const values = {
       reps: parseAmount(changed.reps),
-      weightKg: parseKg(changed.kg),
+      weightKg: parseKg(changed.kg, units),
       easierReps: parseAmount(changed.easier),
       timedReps: parseAmount(changed.timed),
     }
@@ -1176,6 +1180,7 @@ function SetFields({
 }) {
   // Opaque, so they show on a done card's green too; narrower when a set has two amounts, so a row still fits a phone.
   const field = cn('h-9 bg-background text-center tabular-nums', easier || countsReps ? 'w-12' : 'w-16')
+  const units = useUnits()
   const unit = measure === 'seconds' ? 's' : 'reps'
   return (
     <div className="flex items-center gap-2 text-sm">
@@ -1231,13 +1236,13 @@ function SetFields({
             enterKeyHint="done"
             autoComplete="off"
             className={field}
-            aria-label={`kg of ${name}`}
-            aria-invalid={parseKg(text.kg) === undefined}
+            aria-label={`${weightUnit(units)} of ${name}`}
+            aria-invalid={parseKg(text.kg, units) === undefined}
             value={text.kg}
             onChange={(e) => onChange({ ...text, kg: e.target.value })}
             onBlur={onLeave}
           />
-          <span className="shrink-0 text-xs text-muted-foreground">kg</span>
+          <span className="shrink-0 text-xs text-muted-foreground">{weightUnit(units)}</span>
         </>
       )}
     </div>

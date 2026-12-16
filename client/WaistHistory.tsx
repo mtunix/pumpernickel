@@ -3,6 +3,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { api } from './api.ts'
 import { addDays } from './dates.ts'
 import { LineChart } from './LineChart.tsx'
+import { cmToShown, lengthUnit, useUnits } from './units.ts'
 
 const days = 180 // measured about weekly, so a longer window than the weight
 // Standard error of estimate of the Navy equation for men against underwater weighing (Hodgdon & Beckett 1984).
@@ -16,6 +17,8 @@ type Row = { date: string; cm: number; neckCm: number | null; bodyFatPct: number
  */
 export function WaistHistory({ today }: { today: string }) {
   const [rows, setRows] = useState<Row[]>([])
+  const units = useUnits()
+  const unit = lengthUnit(units)
 
   useEffect(() => {
     api.get<Row[]>(`/api/waist?from=${addDays(today, -(days - 1))}&to=${today}`).then(setRows, () => {})
@@ -34,7 +37,7 @@ export function WaistHistory({ today }: { today: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <LineChart label="Waist (cm)" unit="cm" points={rows.map((row) => ({ date: row.date, value: row.cm }))} fromZero={false} />
+        <LineChart label={`Waist (${unit})`} unit={unit} points={rows.map((row) => ({ date: row.date, value: cmToShown(row.cm, units) }))} fromZero={false} />
         {bodyFat.length > 0 && (
           <LineChart
             label="Body fat, Navy method (%)"
