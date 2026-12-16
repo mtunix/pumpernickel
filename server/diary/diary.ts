@@ -244,13 +244,15 @@ export async function completePastDays(em: EntityManager, today = localDate()) {
   const logged = await plainRows(em, DiaryEntry, { date: { $lt: today } }, { fields: ['date'], distinct: true })
   const marked = new Set((await plainRows(em, DayStatus, { date: { $lt: today } }, { fields: ['date'] })).map((row) => row.date))
   const dates = logged.map((row) => row.date).filter((date) => !marked.has(date)).sort()
-  if (dates.length)
-    await (em as unknown as import('@mikro-orm/sql').SqlEntityManager)
+  if (dates.length) {
+    const insert = (em as unknown as import('@mikro-orm/sql').SqlEntityManager)
       .createQueryBuilder(DayStatus)
       .insert(dates.map((date) => ({ date, complete: 1 })))
       .onConflict(['userId', 'date'])
       .ignore()
-      .execute()
+    await insert.applyFilters() // (an insert has no condition: its rows get the person's user_id)
+    await insert.execute()
+  }
   return dates
 }
 
