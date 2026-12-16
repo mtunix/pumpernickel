@@ -104,18 +104,24 @@ const pglite = () =>
   })
 
 /**
- * The Postgres at url, in a schema of this test file's own: so files running at the same time don't meet. The
- * connections' search_path is that schema too, so SQL written by hand finds the tables there as well.
+ * The Postgres at url, in a schema of this test file's own: so files running at the same time don't meet. Every
+ * connection's search_path is that schema too, so SQL written by hand finds the tables there as well. (pg's startup
+ * options: MikroORM keeps only the host, port, user, password, database, schema and TLS settings of a URL, so
+ * `?options=…` in it would not reach the server; and a search_path set later would not outlast the migrations, which
+ * set it back to the session's default, which this is.)
  */
 function postgresAt(url: string) {
   const schema = `pumpernickel_test_${process.pid}_${Math.random().toString(36).slice(2, 8)}`
   return postgres(
     'Postgres (TEST_DATABASE_URL)',
     async () => {
-      const withPath = new URL(url)
-      withPath.searchParams.set('options', `-c search_path=${schema}`)
-      const options = await postgresOptions(withPath.toString())
-      const orm = (await MikroORM.init({ ...options, schema, migrations: { ...options.migrations, schema } })) as Orm
+      const options = await postgresOptions(url)
+      const orm = (await MikroORM.init({
+        ...options,
+        schema,
+        migrations: { ...options.migrations, schema },
+        driverOptions: { options: `-c search_path=${schema}` },
+      })) as Orm
       await orm.em.getConnection().execute(`create schema "${schema}"`)
       return orm
     },
