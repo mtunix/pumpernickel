@@ -4,14 +4,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { getT, useT } from './i18n/index.ts'
 import { clock, nextPhase, type Phase, type Timer } from './timer.ts'
 
 /** Seconds of "get ready" before the first hang. */
 const readySeconds = 5
 
 type Running = { phase: Phase; rep: number; startedAt: number }
-
-const phaseLabel: Record<Phase, string> = { ready: 'Get ready', hang: 'Hang', rest: 'Off', setRest: 'Rest' }
 
 /**
  * The hang timer of one exercise: get ready, then hang (counting down from the timer's hang seconds, or up until
@@ -38,6 +37,8 @@ export function HangTimer(props: {
   onSetDone.current = props.onSetDone
   const finished = props.setsPlanned !== null && props.setsDone >= props.setsPlanned && running === null
   const sound = useBeeper()
+  const t = useT()
+  const hang = t.training.hang
 
   const duration = (phase: Phase) =>
     phase === 'ready' ? readySeconds : phase === 'hang' ? timer.work : phase === 'rest' ? timer.restRep : timer.restSet
@@ -94,7 +95,6 @@ export function HangTimer(props: {
 
   useWakeLock(props.open && running !== null)
 
-  const plannedText = props.setsPlanned === null ? '' : ` of ${props.setsPlanned}`
   const setNumber = props.setsDone + (finished ? 0 : 1) // the set under way or next
   const shown = running === null ? null : left === null ? elapsed : left
 
@@ -112,14 +112,13 @@ export function HangTimer(props: {
         onOpenAutoFocus={focusSheet}
       >
         <div className="border-b px-4 py-3 pr-12">
-          <SheetTitle>Timer: {props.name}</SheetTitle>
+          <SheetTitle>{hang.title(props.name)}</SheetTitle>
           <SheetDescription>{timerSummary(timer)}</SheetDescription>
         </div>
         <div className="flex flex-col items-center gap-2 px-4 py-6" aria-live="polite">
           <div className="text-sm text-muted-foreground tabular-nums">
-            Set {setNumber}
-            {plannedText}
-            {running && timer.reps > 1 && running.phase !== 'setRest' && ` · hang ${running.rep} of ${timer.reps}`}
+            {hang.set(setNumber, props.setsPlanned)}
+            {running && timer.reps > 1 && running.phase !== 'setRest' && hang.hangOf(running.rep, timer.reps)}
           </div>
           <div
             className={cn(
@@ -127,11 +126,11 @@ export function HangTimer(props: {
               running?.phase === 'hang' ? 'text-primary' : 'text-muted-foreground',
             )}
           >
-            {running ? phaseLabel[running.phase] : finished ? 'All sets done' : 'Ready when you are'}
+            {running ? hang.phase[running.phase] : finished ? hang.allDone : hang.ready}
           </div>
           <div
             role="timer"
-            aria-label="Time"
+            aria-label={hang.time}
             className={cn('text-7xl font-semibold tabular-nums', running?.phase === 'hang' && 'text-primary')}
           >
             {shown === null ? clock(timer.work ?? 0) : clock(shown)}
@@ -149,22 +148,22 @@ export function HangTimer(props: {
         <div className="flex flex-col gap-2 px-4 pb-4">
           {!running && (
             <Button size="lg" variant={finished ? 'outline' : 'default'} className="h-12" onClick={start}>
-              <Play /> {finished ? 'One more set' : props.setsDone > 0 ? `Start set ${props.setsDone + 1}` : 'Start'}
+              <Play /> {finished ? hang.oneMore : props.setsDone > 0 ? hang.startSet(props.setsDone + 1) : hang.start}
             </Button>
           )}
           {running?.phase === 'hang' && (
             <Button size="lg" className="h-12" onClick={() => advance(running, Math.max(0, (performance.now() - running.startedAt) / 1000))}>
-              <Square /> {timer.work === null ? 'Done' : 'Let go'}
+              <Square /> {timer.work === null ? t.common.done : hang.letGo}
             </Button>
           )}
           {running && running.phase !== 'hang' && (
             <Button size="lg" variant="outline" className="h-12" onClick={() => advance(running, 0)}>
-              <SkipForward /> {running.phase === 'ready' ? 'Start now' : 'Skip rest'}
+              <SkipForward /> {running.phase === 'ready' ? hang.startNow : hang.skipRest}
             </Button>
           )}
           {running && (
             <Button variant="ghost" onClick={stop}>
-              Stop timer
+              {hang.stop}
             </Button>
           )}
           {!running && (
@@ -175,13 +174,11 @@ export function HangTimer(props: {
               aria-expanded={showSettings}
               onClick={() => setShowSettings(!showSettings)}
             >
-              <Settings2 /> Settings
+              <Settings2 /> {hang.settings}
             </Button>
           )}
           {!running && showSettings && <TimerSettings timer={timer} onSave={props.onSaveTimer} />}
-          <p className="text-center text-xs text-muted-foreground">
-            Each finished set is logged{timer.reps === 1 ? ' with the seconds held' : ''}.
-          </p>
+          <p className="text-center text-xs text-muted-foreground">{hang.logged(timer.reps === 1)}</p>
         </div>
       </SheetContent>
     </Sheet>
@@ -190,19 +187,21 @@ export function HangTimer(props: {
 
 /** "10 s hang, 3:00 rest", "6 × 7 s on / 3 s off, 3:00 rest", "Count up, 2:00 rest". */
 export function timerSummary(timer: Timer) {
-  const rest = `${clock(timer.restSet)}${timer.restSet < 60 ? ' s' : ''} rest`
-  if (timer.work === null) return `Count up until you stop, ${rest}`
-  if (timer.reps === 1) return `${timer.work} s hang, ${rest}`
-  return `${timer.reps} × ${timer.work} s on / ${timer.restRep} s off, ${rest}`
+  const t = getT().training.hang
+  const rest = t.rest(`${clock(timer.restSet)}${timer.restSet < 60 ? ' s' : ''}`)
+  if (timer.work === null) return t.countUp(rest)
+  if (timer.reps === 1) return t.single(timer.work, rest)
+  return t.repeaters(timer.reps, timer.work, timer.restRep, rest)
 }
 
 /** The timer's numbers, each saved when its field is left. Hang empty = count up. */
 function TimerSettings(props: { timer: Timer; onSave: (timer: Timer) => void }) {
+  const labels = useT().training.hang.fields
   const fields: { key: keyof Timer; label: string; min: number; empty?: boolean }[] = [
-    { key: 'work', label: 'Hang (s, empty: count up)', min: 1, empty: true },
-    { key: 'reps', label: 'Hangs per set', min: 1 },
-    { key: 'restRep', label: 'Off between hangs (s)', min: 0 },
-    { key: 'restSet', label: 'Rest between sets (s)', min: 0 },
+    { key: 'work', label: labels.work, min: 1, empty: true },
+    { key: 'reps', label: labels.reps, min: 1 },
+    { key: 'restRep', label: labels.restRep, min: 0 },
+    { key: 'restSet', label: labels.restSet, min: 0 },
   ]
   return (
     <div className="grid grid-cols-2 gap-3 rounded-lg bg-muted p-3">

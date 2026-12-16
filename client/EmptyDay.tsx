@@ -3,12 +3,12 @@ import { CalendarDays, ChevronRight, ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { api } from './api.ts'
+import { weekdayName } from './dates.ts'
 import { weekdayOf } from '../server/dates.ts'
+import { useT } from './i18n/index.ts'
 import { planOn } from './PlanPage.tsx'
 import { navigate } from './router.ts'
 import type { Exercise, Plan, PlanEntry } from './types.ts'
-
-const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 /** The next planned day after weekday (1 = Monday) within a week, with its entries; undefined when nothing is planned. */
 export function nextPlannedDay(entries: PlanEntry[], weekday: number) {
@@ -33,6 +33,7 @@ function namesText(entries: PlanEntry[], exercises: Exercise[]) {
  */
 export function EmptyDay(props: { date: string; exercises: Exercise[] }) {
   const [plan, setPlan] = useState<PlanEntry[]>()
+  const t = useT().training.empty
 
   useEffect(() => {
     let current = true
@@ -49,17 +50,15 @@ export function EmptyDay(props: { date: string; exercises: Exercise[] }) {
   if (plan?.length === 0) {
     const hasExercises = props.exercises.some((exercise) => !exercise.archived)
     return (
-      <Card role="region" aria-label="No plan yet">
+      <Card role="region" aria-label={t.noPlan}>
         <CardHeader>
-          <h2 className="font-heading text-base font-semibold">No plan yet</h2>
-          <CardDescription>
-            A weekly plan says what to do on which day; Training then lists it here, ready to log set by set.
-          </CardDescription>
+          <h2 className="font-heading text-base font-semibold">{t.noPlan}</h2>
+          <CardDescription>{t.noPlanText}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           <Button className="h-11 justify-between" onClick={() => navigate({ tab: 'more', page: 'plan' })}>
             <span className="flex items-center gap-2">
-              <CalendarDays /> Pick a starter plan
+              <CalendarDays /> {t.starter}
             </span>
             <ChevronRight />
           </Button>
@@ -69,7 +68,7 @@ export function EmptyDay(props: { date: string; exercises: Exercise[] }) {
             onClick={() => navigate({ tab: 'more', page: hasExercises ? 'plan' : 'exercises' })}
           >
             <span className="flex items-center gap-2">
-              <ListChecks /> Build your own
+              <ListChecks /> {t.own}
             </span>
             <ChevronRight />
           </Button>
@@ -84,14 +83,16 @@ export function EmptyDay(props: { date: string; exercises: Exercise[] }) {
       <CardContent className="py-6 text-center text-muted-foreground">
         {next ? (
           <>
-            <p className="font-medium text-foreground">Rest day</p>
+            <p className="font-medium text-foreground">{t.restDay}</p>
             <p className="text-sm">
-              Next: {next.weekday === weekdayOf(props.date) ? `next ${weekdays[next.weekday - 1]}` : weekdays[next.weekday - 1]},{' '}
-              {namesText(next.entries, props.exercises)}
+              {t.next(
+                next.weekday === weekdayOf(props.date) ? t.nextWeek(weekdayName(next.weekday)) : weekdayName(next.weekday),
+                namesText(next.entries, props.exercises),
+              )}
             </p>
           </>
         ) : (
-          'Nothing planned.'
+          t.nothing
         )}
       </CardContent>
     </Card>

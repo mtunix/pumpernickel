@@ -1,19 +1,22 @@
 // How the Training screen shows and reads sets. What a set means (done, which details are kept, what a set may
 // hold) is in server/training/rules.ts, shared with the server.
 import { isKg, isReps, setRange } from '../server/training/rules.ts'
+import { getT } from './i18n/index.ts'
 import type { DayEntry, Exercise, SetDetail, Setting } from './types.ts'
-import { formatWeight, getUnits, loadShown, shownToKg, type UnitSystem, weightUnit } from './units.ts'
+import { formatWeight, getUnits, inputNumber, kgToShown, shownToKg, type UnitSystem, weightUnit } from './units.ts'
 
 /** Sets per muscle group and week that count as enough: the 8–12 "goldilocks" zone. */
 export const weeklyZone = { min: 8, max: 12 }
 
 /** "0 / 1 set", "2 / 5–6 sets", "1 set" (no plan) */
 export function setsLabel(setsDone: number, sets: string) {
-  if (!sets) return `${setsDone} ${setsDone === 1 ? 'set' : 'sets'}`
-  return `${setsDone} / ${sets} ${setRange(sets).max === 1 ? 'set' : 'sets'}`
+  const t = getT().sets
+  if (!sets) return t.done(setsDone)
+  return t.ofPlanned(setsDone, sets, setRange(sets).max)
 }
 
-const kgText = (kg: number) => String(Math.round(kg * 100) / 100)
+/** A setting's value (or a detail as a field holds it), to 2 decimals: "55", "22.5" ("22,5" in German). */
+const kgText = (value: number) => inputNumber(value, 2)
 
 /** A load as shown in sets, to 2 decimals, without its unit: "22.5" (kg), "185" (lb). */
 const loadNumber = (kg: number, units: UnitSystem) => formatWeight(kg, units, { digits: 2, unit: false })
@@ -42,7 +45,7 @@ export function parseAmount(text: string) {
 }
 
 /** What a load field shows: the kg (or lb) to 2 decimals, "" for nothing noted. */
-export const loadText = (kg: number | null, units: UnitSystem = getUnits()) => (kg === null ? '' : String(loadShown(kg, units)))
+export const loadText = (kg: number | null, units: UnitSystem = getUnits()) => (kg === null ? '' : inputNumber(kgToShown(kg, units), 2))
 
 /**
  * A load as typed in the unit shown (kg or lb), with a decimal point or comma: that number; null when empty, undefined
@@ -66,9 +69,10 @@ const repsText = (detail: Pick<SetDetail, 'reps' | 'easierReps'>) =>
 
 /** A held set with the reps done in its time: "12 in 45 s"; "45 s" without reps, "12 reps" without seconds. */
 function timedText(detail: Pick<SetDetail, 'reps' | 'easierReps' | 'timedReps'>) {
-  const time = detail.reps === null && detail.easierReps === null ? null : `${repsText(detail)} s`
+  const t = getT().sets
+  const time = detail.reps === null && detail.easierReps === null ? null : `${repsText(detail)} ${t.secondsUnit}`
   if (detail.timedReps == null) return time ?? '–' // missing in days cached before reps in the time
-  return time ? `${detail.timedReps} in ${time}` : `${detail.timedReps} reps`
+  return time ? t.inTime(String(detail.timedReps), time) : `${detail.timedReps} ${t.repsUnit}`
 }
 
 /**
@@ -81,18 +85,25 @@ export function detailsLabel(details: SetDetail[], measure: Exercise['measure'],
     (detail) => detail.reps !== null || detail.weightKg !== null || detail.easierReps !== null || detail.timedReps != null,
   )
   if (!noted.length) return ''
+  const t = getT().sets
   const seconds = measure === 'seconds'
   const timed = noted.some((detail) => detail.timedReps != null)
   const amount = (detail: SetDetail) =>
-    timed ? timedText(detail) : detail.reps === null && detail.easierReps === null ? '–' : seconds ? `${repsText(detail)} s` : repsText(detail)
+    timed
+      ? timedText(detail)
+      : detail.reps === null && detail.easierReps === null
+        ? '–'
+        : seconds
+          ? `${repsText(detail)} ${t.secondsUnit}`
+          : repsText(detail)
   const weights = new Set(noted.map((detail) => detail.weightKg))
   if (weights.size === 1) {
     const [kg] = weights
-    if (kg === null && timed) return noted.map(amount).join(', ')
-    if (kg === null) return `${noted.map(repsText).join(', ')} ${seconds ? 's' : 'reps'}`
-    return `${noted.map(amount).join(', ')} × ${loadNumber(kg, units)} ${weightUnit(units)}`
+    if (kg === null && timed) return noted.map(amount).join(t.separator)
+    if (kg === null) return `${noted.map(repsText).join(t.separator)} ${seconds ? t.secondsUnit : t.repsUnit}`
+    return `${noted.map(amount).join(t.separator)} × ${loadNumber(kg, units)} ${weightUnit(units)}`
   }
-  return `${noted.map((detail) => (detail.weightKg === null ? amount(detail) : `${amount(detail)} × ${loadNumber(detail.weightKg, units)}`)).join(', ')} ${weightUnit(units)}`
+  return `${noted.map((detail) => (detail.weightKg === null ? amount(detail) : `${amount(detail)} × ${loadNumber(detail.weightKg, units)}`)).join(t.separatorMixed)} ${weightUnit(units)}`
 }
 
 /**
@@ -118,18 +129,20 @@ type SetShown = { reps: number | null; weightKg: number | null; easierReps?: num
  * "12 reps in 45 s".
  */
 export function setLabel(set: SetShown, measure: Exercise['measure'], units: UnitSystem = getUnits()) {
+  const t = getT().sets
   const load = (kg: number) => formatWeight(kg, units, { digits: 2 })
   const easierReps = set.easierReps ?? null
   const timedReps = set.timedReps ?? null
   if (timedReps !== null) {
-    const time = set.reps === null && easierReps === null ? '' : ` in ${repsText({ reps: set.reps, easierReps })} s`
-    const amount = `${timedReps} ${timedReps === 1 ? 'rep' : 'reps'}${time}`
+    const reps = t.reps(timedReps)
+    const amount =
+      set.reps === null && easierReps === null ? reps : t.inTime(reps, `${repsText({ reps: set.reps, easierReps })} ${t.secondsUnit}`)
     return set.weightKg === null ? amount : `${amount} × ${load(set.weightKg)}`
   }
   const noReps = set.reps === null && easierReps === null
   const reps = repsText({ reps: set.reps, easierReps })
-  const amount = noReps ? '' : measure === 'seconds' ? `${reps} s` : reps
-  if (set.weightKg === null) return measure === 'seconds' || noReps ? amount : `${amount} reps`
+  const amount = noReps ? '' : measure === 'seconds' ? `${reps} ${t.secondsUnit}` : reps
+  if (set.weightKg === null) return measure === 'seconds' || noReps ? amount : `${amount} ${t.repsUnit}`
   return amount ? `${amount} × ${load(set.weightKg)}` : load(set.weightKg)
 }
 
@@ -149,11 +162,12 @@ export function recordGain(
     return then === null ? settingText(now, setting) : `${kgText(then)} → ${settingText(now, setting)}`
   const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
   if (kg) return formatWeight(kg, units, { digits: 2, signed: true })
+  const t = getT().sets.gain
   const timed = (record.timedReps ?? 0) - (before.timedReps ?? 0)
-  if (timed) return `+${timed} ${timed === 1 ? 'rep' : 'reps'}`
-  const unit = (n: number) => (measure === 'seconds' ? 's' : n === 1 ? 'rep' : 'reps')
+  if (timed) return t.reps(timed)
+  const seconds = measure === 'seconds'
   const reps = (record.reps ?? 0) - (before.reps ?? 0)
-  if (reps) return `+${reps} ${unit(reps)}`
+  if (reps) return seconds ? t.seconds(reps) : t.reps(reps)
   const easier = (record.easierReps ?? 0) - (before.easierReps ?? 0)
-  return `+${easier} easier ${unit(easier)}`
+  return seconds ? t.easierSeconds(easier) : t.easierReps(easier)
 }

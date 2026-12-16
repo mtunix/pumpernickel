@@ -3,6 +3,7 @@
 // more reps. A harder setting than last time starts the range again.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
 import { isHarder, nextHarder } from '../server/training/rules.ts'
+import { getT } from './i18n/index.ts'
 import { settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
 import { formatWeight, getUnits, heavierKg, loadStep, type UnitSystem } from './units.ts'
@@ -44,8 +45,9 @@ export function progressionHint(
   const range = repRange(entry.reps)
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
   if (!range || track === 'sets' || !last.length) return null
-  const unit = measure === 'seconds' ? 's' : 'reps'
-  const planned = range.min === range.max ? `${range.min} ${unit}` : `${range.min}–${range.max} ${unit}`
+  const t = getT().sets.hint
+  const seconds = measure === 'seconds'
+  const planned = t.planned(range.min, range.max, seconds)
   const lowest = Math.min(...last.map((detail) => detail.reps))
   const weights = last.map((detail) => detail.weightKg).filter((kg) => kg !== null)
   const kg = weights.length ? Math.max(...weights) : null
@@ -55,33 +57,32 @@ export function progressionHint(
 
   if (setting && settingThen !== null && isHarder(settingNow, settingThen, setting.harder)) {
     const change = `${settingText(settingThen, setting)} → ${settingText(settingNow, setting)}`
-    return { kind: 'stay', text: `Harder setting than last time (${change}): fewer reps are fine, aim for ${planned}.` }
+    return { kind: 'stay', text: t.harderSetting(change, planned) }
   }
   if (lowest < range.min) {
-    const at = kg === null ? '' : ` at ${loadText(kg, units)}`
-    return { kind: 'stay', text: `Below ${planned} last time (${lowest} ${unit}): stay${at} until every set gets ${range.min}.` }
+    const at = kg === null ? null : loadText(kg, units)
+    return { kind: 'stay', text: t.below(planned, t.amount(lowest, seconds), at, range.min) }
   }
   if (lowest >= range.max) {
-    if (rpe !== null && rpe >= hardEffort)
-      return { kind: 'repeat', text: `Top of ${planned} reached, but it felt RPE ${rpe}: repeat it once more before going up.` }
+    if (rpe !== null && rpe >= hardEffort) return { kind: 'repeat', text: t.repeat(planned, rpe) }
     if (track === 'weighted' && kg !== null) {
       const next = heavierKg(kg, units) // one step up from what is shown: 40 → 42.5 kg, 185 → 190 lb
-      return { kind: 'heavier', kg: next, text: `Every set reached ${planned} last time: go up to ${loadText(next, units)}.` }
+      return { kind: 'heavier', kg: next, text: t.heavier(planned, loadText(next, units)) }
     }
-    const far = lowest >= range.max + 4 ? ` (${lowest}+ ${unit}, well above the plan: or update the plan)` : ''
+    const far = lowest >= range.max + 4 ? t.far(lowest, seconds) : ''
     if (setting) {
       const base = settingThen ?? settingNow
       const next = base === null ? null : nextHarder(base, setting)
-      const reached = `Every set reached ${planned} last time: make it harder`
-      if (next !== null) return { kind: 'setting', value: next, text: `${reached}, try ${settingText(next, setting)}${far}.` }
-      const name = setting.name.toLowerCase()
-      const way = setting.harder === 'less' ? 'below' : 'above'
-      const text = base === null ? `${reached} (${name}: ${setting.harder} is harder)${far}.` : `${reached}: ${name} ${way} ${settingText(base, setting)}${far}.`
+      if (next !== null) return { kind: 'setting', value: next, text: t.trySetting(planned, settingText(next, setting), far) }
+      const text =
+        base === null
+          ? t.settingWay(planned, setting.name, setting.harder, far)
+          : t.settingBeyond(planned, setting.name, setting.harder, settingText(base, setting), far)
       return { kind: 'harder', text }
     }
-    return { kind: 'harder', text: `Every set reached ${planned} last time: add weight or a harder variation${far}.` }
+    return { kind: 'harder', text: t.harderVariation(planned, far) }
   }
-  return { kind: 'more', text: `In ${planned}: aim for one more ${measure === 'seconds' ? 'second' : 'rep'} per set than last time.` }
+  return { kind: 'more', text: t.more(planned, seconds) }
 }
 
 /** Total load as % of body weight: (body + kg) / body. Null without kg or a body weight. */
