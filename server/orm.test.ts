@@ -92,6 +92,44 @@ describe.each(testDatabases)('$name', (database) => {
     expect(sql()).toEqual(['begin', 'savepoint', 'release savepoint', 'rollback', 'begin', 'commit'])
   })
 
+  test('a write elsewhere while a transaction is open is not part of it (on SQLite it waits for the transaction to end)', async () => {
+    const { orm } = await database.open()
+    const order: string[] = []
+    const a = orm.em.fork().transactional(async (em) => {
+      await em.insert(Weight, { date: '2026-11-01', kg: 80 })
+      await sleep(200)
+      throw new Error('A failed')
+    })
+    const aDone = a.catch(() => order.push('A rolled back'))
+    await sleep(20)
+    const b = orm.em
+      .fork()
+      .insert(Weight, { date: '2026-11-02', kg: 81 })
+      .then(() => order.push('B inserted'))
+    await Promise.all([aDone, b])
+    await expect(a).rejects.toThrow('A failed')
+    expect(await dates(orm.em)).toEqual(['2026-11-02'])
+    // SQLite has one connection, which Kysely's driver holds for the whole transaction: B waits for it. PGlite
+    // (one Postgres in this process) runs one transaction at a time too. A Postgres server gives B a connection of
+    // its own, so there B is done first (not asserted: not run here).
+    if (database.name !== 'Postgres (TEST_DATABASE_URL)') expect(order).toEqual(['A rolled back', 'B inserted'])
+  })
+
+  test("inside a transaction, requestEm() is the transaction's EntityManager: it sees what the transaction wrote", async () => {
+    const { orm } = await database.open()
+    await expect(
+      RequestContext.create(orm.em, () =>
+        requestEm().transactional(async (em) => {
+          await em.insert(Weight, { date: '2026-11-01', kg: 80 })
+          expect(requestEm().id).toBe(em.id)
+          expect((await requestEm().findOne(Weight, { date: '2026-11-01' }))?.kg).toBe(80) // not committed yet
+          throw new Error('undo')
+        }),
+      ),
+    ).rejects.toThrow('undo')
+    expect(await dates(orm.em)).toEqual([])
+  })
+
   test('dates go in and come out as the same YYYY-MM-DD strings, in any time zone of the server', async () => {
     const { orm } = await database.open()
     // Changes of summer time (Berlin, Los Angeles), a leap day, year ends, and far from 1970.

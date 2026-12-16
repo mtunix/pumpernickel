@@ -13,13 +13,18 @@
 // - The EntityManager: in a route, requestEm() (request-em.ts: a fork per request, which throws outside one). Data
 //   functions take it as a parameter (putWeighIn(em, …)) so they work without a request too. Work outside requests
 //   (reminders, completing past days, the food import) takes orm.em.fork() of its own, never orm.em itself.
-// - Transactions: em.transactional(async (em) => …), and use the em it hands in. Nested ones are savepoints, as
-//   inTransaction (transaction.ts) was: a caught inner failure keeps the outer work. Await only the database inside
-//   one, never a fetch or a timer: until node:sqlite is gone it shares the connection, so what other requests write
-//   through node:sqlite meanwhile becomes part of the transaction, and is rolled back with it (orm.test.ts).
+// - Transactions: em.transactional(async (em) => …), and use the em it hands in (or requestEm(), which inside it is
+//   that em), never a new orm.em.fork(): on SQLite that fork waits for the one connection the transaction holds, so
+//   it would wait forever. Nested ones are savepoints, as inTransaction (transaction.ts) was: a caught inner failure
+//   keeps the outer work. The ORM's writes elsewhere (other requests) wait until the transaction is over on SQLite
+//   and are not part of it. node:sqlite's do not wait: until node:sqlite is gone it shares the connection, so what it
+//   writes meanwhile becomes part of the transaction, and is rolled back with it. So await only the database inside
+//   one, never a fetch or a timer (orm.test.ts shows all of this).
 // - Ids of new rows: em.insert() returns it (an INTEGER PRIMARY KEY in SQLite, a serial in Postgres); a created
-//   entity has it after flush. Never rowid: Postgres has none (imported_items.row_id of a weigh-in and the order of
-//   food_barcodes still use SQLite's rowid; their modules have to replace that).
+//   entity has it after flush. Never rowid or lastInsertRowid: Postgres has none. Their users today have to move to
+//   explicit ids or columns: imported_items.row_id holds a weigh-in's rowid (import-ont/import.ts joins on t.rowid;
+//   the weigh-in's key is its date), food_barcodes are listed ORDER BY rowid (the order they were entered in needs a
+//   column of its own).
 // - Upserts: em.upsert(Entity, data) is INSERT … ON CONFLICT (key) DO UPDATE of the columns in data; columns not in
 //   data keep their value (INSERT OR REPLACE deleted the row first: other columns went back to their defaults).
 //   INSERT OR IGNORE: em.insert in a try, or the query builder's .onConflict().ignore().
@@ -31,16 +36,19 @@
 //   numbers (RealType). JSON (exercises.timer, .setting, app_settings.value, idempotency_keys.body) is text on both,
 //   stored and handed back as written: JSON.parse/stringify in the module, as before.
 // - Order: text compares byte by byte on both (SQLite's BINARY; in Postgres every text column is COLLATE "C",
-//   see forPostgres below), so ORDER BY name gives the same order. NULLs do not: SQLite sorts them first, Postgres
-//   last. Ordering by a column that may be NULL (plan_entries.position, …) needs an explicit nulls first/last.
-//   Without an ORDER BY the order is undefined on both; tests on SQLite won't notice.
+//   see forPostgres below), so ORDER BY name gives the same order. NULLs do not: in ascending order SQLite sorts
+//   them first, Postgres last. Ordering by a column that may be NULL (plan_entries.position, …) says where they go
+//   (orderBy { position: 'asc nulls first' }, NULLS FIRST in SQL), or sorts in TypeScript. Without an ORDER BY the
+//   order is undefined on both; tests on SQLite won't notice. That includes /api/export.json: today SELECT * of each
+//   table, in rowid order with the columns in the table's order; moved, it names its columns (barcode_key stays out)
+//   and orders every table by its key.
 // - Numbers: SQLite's round() rounds halves away from zero, Postgres's round(double precision) to even; count() and
-//   sum() of integers are bigint in Postgres, which pg hands back as strings. So round and add up in TypeScript (as
-//   weight.ts's mean does), or Number() what an aggregate returns. Sums of REAL in SQL may differ in the last digits
+//   sum() of integers are bigint in Postgres, which pg hands back as strings ("3"). So round and add up in
+//   TypeScript (as weight.ts's mean does), or Number() what an aggregate returns (em.count() already does). Sums of REAL in SQL may differ in the last digits
 //   between the two (the order of adding); where that can show, add up in TypeScript.
-// - Text matching: LIKE ($like) is case-insensitive in SQLite (ASCII only) and case-sensitive in Postgres, and
-//   Postgres's treats \ as its escape character; $ilike is a syntax error on SQLite (MikroORM sends ILIKE as it is).
-//   No module of training.db matches text in SQL yet; the first that does needs a helper for both.
+// - Text matching: no $ilike: it is a syntax error on SQLite (MikroORM sends ILIKE as it is). LIKE ($like) is
+//   case-insensitive in SQLite (ASCII only) and case-sensitive in Postgres, and Postgres's treats \ as its escape
+//   character. No module of training.db matches text in SQL yet; the first that does needs a helper for both.
 // - Dates in conditions: Postgres refuses what isn't a date ('2026-13-01', 'abc') with an error where SQLite simply
 //   found nothing. Check every date from a request (isDate) before it goes into a query.
 // - Raw SQL (em.execute, em.getKysely) only where the ORM can't say it, with a comment why, and the same on both
