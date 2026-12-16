@@ -74,8 +74,13 @@ export function AboutPage() {
     <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
-          <h2 className="font-heading text-base font-semibold">Pumpernickel</h2>
-          {version && <p className="text-sm text-muted-foreground">{t.version(version)}</p>}
+          <div className="flex items-center gap-3">
+            <img src="/icons/icon.svg" alt="" className="size-14 shrink-0" />
+            <div>
+              <h2 className="font-heading text-base font-semibold">Pumpernickel</h2>
+              {version && <p className="text-sm text-muted-foreground">{t.version(version)}</p>}
+            </div>
+          </div>
           <CardDescription>{t.description}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-start gap-2 text-sm">

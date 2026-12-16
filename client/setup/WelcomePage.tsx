@@ -89,9 +89,7 @@ export function WelcomePage({ today }: { today: string }) {
     <div className="min-h-svh bg-muted">
       <header className="sticky top-0 z-10 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-3">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <Dumbbell className="size-4" />
-          </span>
+          <img src="/icons/icon.svg" alt="" className="size-8 shrink-0" />
           <ol aria-label={t.stepOf(index + 1, steps.length)} className="flex flex-1 justify-center gap-1.5">
             {steps.map((s, i) => (
               <li key={s} className={cn('size-2 rounded-full bg-border', i <= index && 'bg-primary')} />
@@ -191,6 +189,7 @@ function WelcomeStep({ onNext }: { onNext: () => void }) {
   const [ont, setOnt] = useState(false)
   return (
     <>
+      <img src="/icons/icon.svg" alt="" className="mx-auto mt-2 size-24" />
       <StepCard
         title={t.title}
         description={t.description}
