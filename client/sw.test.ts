@@ -164,3 +164,17 @@ test('a 502 of the proxy (the server restarting) answers the saved copy; a JSON 
   network = async () => Response.json({ error: 'ntfy down' }, { status: 502 })
   expect((await worker.request('/api/energy/2026-11-10'))!.status).toBe(502)
 })
+
+test("a 429 of the server's rate limit answers the saved copy; without one the 429 is passed on", async () => {
+  const caches = fakeCaches()
+  let network = online
+  const worker = runWorker(build(files), caches, (request) => network(request))
+  await worker.request('/api/energy/2026-11-10')
+  network = async () => Response.json({ error: 'Too many requests. Try again in a minute.' }, { status: 429, headers: { 'Retry-After': '42' } })
+  const saved = await worker.request('/api/energy/2026-11-10')
+  expect(saved!.headers.get('X-Served-From')).toBe('cache')
+  expect(await saved!.text()).toBe('network /api/energy/2026-11-10')
+  const limited = await worker.request('/api/energy/2026-11-11') // never loaded
+  expect(limited!.status).toBe(429)
+  expect(limited!.headers.get('Retry-After')).toBe('42')
+})

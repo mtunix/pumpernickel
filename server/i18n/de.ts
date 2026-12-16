@@ -19,6 +19,8 @@ export const de: ServerMessages = {
 
   nameTaken: 'Dieser Name ist schon vergeben.',
   stillSaving: 'Diese Änderung wird noch gespeichert.',
+  tooManyRequests: (minutes: number) =>
+    minutes <= 1 ? 'Zu viele Anfragen. Versuch es in einer Minute nochmal.' : `Zu viele Anfragen. Versuch es in ${minutes} Minuten nochmal.`,
 
   body: {
     height: (limits) => `Die Größe muss zwischen ${limits} liegen.`,

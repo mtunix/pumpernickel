@@ -23,6 +23,8 @@ services:
       # - NTFY_URL=https://ntfy.sh # default ntfy server for the reminders (off until switched on in the app)
       # - NTFY_TOKEN= # if the ntfy topic needs a token
       # - APP_URL=https://pumpernickel.example.org # opened when a reminder is tapped
+      # - TRUST_PROXY=1 # the number of reverse proxies in front (or their addresses), so the rate limits count each client on its own
+      # - RATE_LIMIT=on # off, or a number every rate limit is multiplied by (docs/reference.md, "Rate limits")
     volumes:
       - ./data:/data # SQLite databases; the directory must be writable by uid 1000 (the image's node user)
     healthcheck:

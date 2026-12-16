@@ -17,6 +17,33 @@ export class HttpError extends Error {
 }
 
 /**
+ * The server's rate limit answered 429: too many requests from this phone for now (server/rate-limit.ts). Temporary,
+ * like no connection: a queued change stays queued and is sent again after `retryAfter` seconds (offline/queue.ts),
+ * a read shows the saved data if there is any (api.ts). Other writes show the server's message, as for a refusal.
+ */
+export class RateLimited extends HttpError {
+  retryAfter: number
+  constructor(message: string, retryAfter: number) {
+    super(message, 429)
+    this.name = 'RateLimited'
+    this.retryAfter = retryAfter
+  }
+}
+
+/**
+ * Seconds until a 429 may be tried again: Retry-After (seconds or a date), else the reset of the RateLimit header
+ * (`"general"; r=0; t=42`), else a minute.
+ */
+export function retryAfterOf(response: Response) {
+  const header = response.headers.get('Retry-After')?.trim()
+  if (header && /^\d+$/.test(header)) return Number(header)
+  const date = header ? Date.parse(header) : NaN
+  if (!Number.isNaN(date)) return Math.max(0, Math.ceil((date - Date.now()) / 1000))
+  const reset = response.headers.get('RateLimit')?.match(/\bt=(\d+)/)
+  return reset ? Number(reset[1]) : 60
+}
+
+/**
  * The proxy in front of the app (e.g. tailscale serve, Caddy) answered 502/503/504 without the server's JSON: the app
  * itself is not running (e.g. restarting during a deploy). That counts as no connection, not as a refusal.
  */
@@ -60,7 +87,9 @@ export async function send(method: string, url: string, body?: unknown, idempote
   if (!response.ok) {
     if (isGatewayError(response)) throw new ServerUnreachable(response.status)
     const { error } = await response.json().catch(() => ({}))
-    throw new HttpError(error ?? getT().offline.errors.requestFailed(response.status), response.status)
+    const message = error ?? getT().offline.errors.requestFailed(response.status)
+    if (response.status === 429) throw new RateLimited(message, retryAfterOf(response))
+    throw new HttpError(message, response.status)
   }
   return response
 }

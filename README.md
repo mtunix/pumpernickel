@@ -107,6 +107,8 @@ Environment variables of the `pumpernickel` service:
 | `NTFY_TOKEN` | none | Token, if the ntfy topic needs one. |
 | `APP_URL` | none | Address opened when a reminder is tapped. |
 | `PORT` | `3000` | Port inside the container. |
+| `TRUST_PROXY` | not trusted | The reverse proxy in front, so the rate limits count each client on its own: `1` for one proxy (the number of proxies), or their addresses or subnets. Without it, everyone behind the proxy counts as one client. That is fine for one person; set it when others can reach the app. |
+| `RATE_LIMIT` | on | `off`, or a number every rate limit is multiplied by (`2` allows twice as many requests). |
 
 Memory: about 105 MB at rest, plus about 400 MB while the food import runs (it runs in a child process at low
 priority). The compose file sets `mem_limit: 768m`.
@@ -123,6 +125,10 @@ Pumpernickel has **no login**: anyone who can reach it can read and change all i
 on a private network. The default compose file only listens on localhost. Reach it through a VPN (such as Tailscale
 or WireGuard), or put a reverse proxy with authentication and HTTPS in front of it. Don't expose it to the internet
 as it is.
+
+The server limits how many requests one client may make, with stricter limits for imports, exports and lookups on
+other servers (see [Rate limits](docs/reference.md#rate-limits)). That slows down abuse, but it is no login: a login
+is not there yet. Behind a reverse proxy, set `TRUST_PROXY` so each client counts on its own.
 
 ## Develop
 

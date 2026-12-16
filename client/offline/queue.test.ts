@@ -243,3 +243,67 @@ test('a read that hangs (server down, VPN up) gives up and shows what was loaded
   expect(getStatus()).toMatchObject({ online: false, stale: true })
   vi.restoreAllMocks()
 })
+
+describe("the server's rate limit (429)", () => {
+  /** The test API with `limit` requests per 2 s for a client, and the status of every answer. */
+  function limitedSetup(limit: number) {
+    const server = startTestApi({}, { rateLimit: { rules: { general: { limit, windowMs: 2000 } } } })
+    const online = globalThis.fetch
+    const statuses: number[] = []
+    const noting = (async (url: string, init?: RequestInit) => {
+      const response = await online(url, init)
+      statuses.push(response.status)
+      return response
+    }) as typeof fetch
+    vi.stubGlobal('fetch', noting)
+    return { server, statuses, goOffline: () => vi.stubGlobal('fetch', noNetwork), goOnline: () => vi.stubGlobal('fetch', noting) }
+  }
+  /** The test's own requests count too: they wait for a new window. */
+  const nextWindow = () => new Promise((resolve) => setTimeout(resolve, 2100))
+
+  test('never refuses a queued change: the queue waits for Retry-After and sends the rest in order', async () => {
+    const { server, statuses, goOffline, goOnline } = limitedSetup(3)
+    goOffline()
+    const names = ['A', 'B', 'C', 'D', 'E']
+    for (const [i, name] of names.entries())
+      await api.post(`/api/days/${date}/diary`, quick(name, 10 * (i + 1)), { optimistic: optimisticQuick(date, quick(name, 10 * (i + 1))) })
+    expect(getStatus().pending).toBe(5)
+
+    goOnline()
+    await flush()
+    expect(statuses).toEqual([201, 201, 201, 429]) // the 4th within the window is over the limit
+    expect(getStatus()).toMatchObject({ pending: 2, failed: null, online: true })
+    expect(pendingWrites()[0]).not.toHaveProperty('error')
+    await flush() // asked again before Retry-After (e.g. the app comes to the front): nothing is sent
+    expect(statuses).toHaveLength(4)
+
+    // The queue's own timer sends the rest once the limit allows (Retry-After: up to 2 s here).
+    await vi.waitFor(() => expect(getStatus().pending).toBe(0), { timeout: 10_000, interval: 100 })
+    expect(getStatus().failed).toBeNull()
+    expect(statuses).toEqual([201, 201, 201, 429, 201, 201])
+    await nextWindow()
+    expect((await entriesOn(server)).map((entry) => entry.name)).toEqual(names)
+  })
+
+  test('a write sent straight away that gets a 429 is queued and shown, not thrown', async () => {
+    const { server, statuses } = limitedSetup(1)
+    await api.get(`/api/days/${date}/diary`) // uses up the window's one request
+    const optimistic = optimisticQuick(date, quick('Riegel', 200))
+    expect(await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })).toBe(optimistic)
+    expect(statuses).toEqual([200, 429])
+    expect(getStatus()).toMatchObject({ pending: 1, failed: null })
+
+    await vi.waitFor(() => expect(getStatus().pending).toBe(0), { timeout: 5000, interval: 100 })
+    await nextWindow()
+    expect(await entriesOn(server)).toMatchObject([{ name: 'Riegel' }])
+  })
+
+  test('a read shows what was loaded before (else the message); a write that needs the server shows the message', async () => {
+    limitedSetup(1)
+    const loaded = await api.get<DiaryDay>(`/api/days/${date}/diary`)
+    expect(await api.get(`/api/days/${date}/diary`)).toEqual(loaded) // 429: the answer seen before
+    expect(getStatus()).toMatchObject({ stale: true, online: true })
+    await expect(api.get('/api/days/2026-11-11/diary')).rejects.toThrow('Too many requests. Try again in a minute.')
+    await expect(api.post('/api/your-foods', { name: 'X' })).rejects.toMatchObject({ status: 429, message: 'Too many requests. Try again in a minute.' })
+  })
+})

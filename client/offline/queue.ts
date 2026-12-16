@@ -3,7 +3,7 @@
 // answer is not stored twice (server/idempotency.ts). Entries created offline get temporary (negative) ids; the
 // server's answer maps them to the real ones, and later changes to them are sent with the real id.
 import * as idb from './idb.ts'
-import { HttpError, isNetworkError, json, send } from './http.ts'
+import { HttpError, isNetworkError, json, RateLimited, send } from './http.ts'
 import { getT } from '../i18n/index.ts'
 import { getStatus, notifySynced, setStatus } from './status.ts'
 import { labelOf, type Method, type PendingWrite } from './writes.ts'
@@ -23,6 +23,22 @@ const ids = new Map<number, number>() // temporary → real
 let loading: Promise<void> | undefined
 let flushing: Promise<void> | undefined
 let flushAgain = false // asked to send while sending: go round once more (the connection may be back)
+let notBefore = 0 // the server's rate limit said "not now" (429): nothing is sent before this time
+let laterTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * A 429 of the server's rate limit: the change stays queued, not refused, and the queue is sent again once the
+ * limit allows (Retry-After, at most 5 minutes so an odd value can't hold the queue for long; at least 1 s).
+ */
+function sendLater(seconds: number) {
+  const ms = Math.min(Math.max(seconds, 1), 300) * 1000
+  notBefore = Date.now() + ms
+  clearTimeout(laterTimer)
+  laterTimer = setTimeout(() => {
+    notBefore = 0 // a timer can fire a little before the clock says the time is up
+    void flush()
+  }, ms)
+}
 
 /** IndexedDB can be missing or refuse (private mode); the queue then lives only as long as the page. */
 async function persist(work: () => Promise<unknown>) {
@@ -99,7 +115,8 @@ function realIdsOf(answer: unknown): number[] {
 
 /**
  * Sends a write now when nothing is waiting and there is a connection; otherwise (or when it fails for lack of a
- * network) queues it and answers `optimistic`. A refusal by the server is thrown as an HttpError, as before.
+ * network, or the server's rate limit answers 429) queues it and answers `optimistic`. A refusal by the server is
+ * thrown as an HttpError, as before.
  */
 export async function write<T>(method: Method, url: string, body?: unknown, options: { optimistic?: T } = {}): Promise<T> {
   // One write at a time: one sent while an earlier one is still on its way could overtake it (and if the earlier one
@@ -121,14 +138,15 @@ async function writeNow<T>(method: Method, url: string, body: unknown, options: 
   await ready()
   url = resolveUrl(url)
   const key = newKey()
-  if (!items.length && !tempIdsIn(url).length && navigator.onLine !== false) {
+  if (!items.length && !tempIdsIn(url).length && navigator.onLine !== false && Date.now() >= notBefore) {
     try {
       const answer = await json<T>(await send(method, url, body, key))
       setStatus({ online: true })
       return answer
     } catch (error) {
-      if (!isNetworkError(error)) throw error
-      setStatus({ online: false })
+      if (error instanceof RateLimited) sendLater(error.retryAfter)
+      else if (!isNetworkError(error)) throw error
+      else setStatus({ online: false })
     }
   }
   const seq = Math.max(0, ...items.map((item) => item.seq)) + 1
@@ -162,7 +180,10 @@ async function replaceItem(item: QueuedWrite, changed: QueuedWrite) {
   publish()
 }
 
-/** Sends the queued writes in order until one fails; a network failure leaves it for the next try. */
+/**
+ * Sends the queued writes in order until one fails; a network failure or the rate limit (429) leaves it for the next
+ * try, only a refusal by the server stops the queue.
+ */
 export function flush(): Promise<void> {
   if (flushing) {
     flushAgain = true
@@ -179,6 +200,7 @@ export function flush(): Promise<void> {
 
 async function sendQueued() {
   await ready()
+  if (Date.now() < notBefore) return // the rate limit's timer sends them (sendLater)
   let sent = 0
   try {
     while (items.length && !items[0].error) {
@@ -203,6 +225,10 @@ async function sendQueued() {
       } catch (error) {
         if (isNetworkError(error)) {
           setStatus({ online: false })
+          break
+        }
+        if (error instanceof RateLimited) {
+          sendLater(error.retryAfter)
           break
         }
         if (error instanceof HttpError && error.status === 409) break // the first try is still running on the server
@@ -263,6 +289,8 @@ export async function resetQueue({ keepSaved = false } = {}) {
   items = []
   ids.clear()
   loading = undefined
+  notBefore = 0
+  clearTimeout(laterTimer)
   if (!keepSaved) await persist(() => Promise.all([idb.clear('queue'), idb.clear('ids')]))
   publish()
 }

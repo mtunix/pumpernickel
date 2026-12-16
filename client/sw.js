@@ -3,7 +3,8 @@
 // - The app shell (HTML, JS, CSS, fonts, icons, manifest) is cached on install, one cache per version.
 //   Opening any page's address (client/router.ts) gets index.html from it.
 // - The barcode reader's chunk and wasm (~1 MB) are cached the first time they are used and kept while still current.
-// - GET /api/* goes to the network first; without one, the last answer is served, marked X-Served-From: cache.
+// - GET /api/* goes to the network first; without one (or on a 429 of the rate limit), the last answer is served,
+//   marked X-Served-From: cache.
 //   Writes are never touched here: the page queues them (client/offline/queue.ts).
 // - A new version waits until the page tells it to take over (a "Reload" button, or right away on the next launch).
 
@@ -81,9 +82,12 @@ async function saved(request) {
 /** 502/503/504 from the proxy in front of the app (not JSON from the app): the server is down, e.g. restarting. */
 const unreachable = (response) => [502, 503, 504].includes(response.status) && !response.headers.get('Content-Type')?.includes('application/json')
 
+/** Also a 429 of the server's rate limit (server/rate-limit.ts): like the server being down, the saved answer if any. */
+const temporary = (response) => unreachable(response) || response.status === 429
+
 async function networkFirst(request) {
   const network = fetch(request).then(async (response) => {
-    if (unreachable(response)) return (await saved(request)) ?? response
+    if (temporary(response)) return (await saved(request)) ?? response
     if (response.ok) {
       const cache = await caches.open(API)
       await cache.put(request, response.clone())

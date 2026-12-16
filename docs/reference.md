@@ -706,7 +706,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
   new build still uses the same file.
 - **Reading**: `GET /api/*` goes to the network first and the answer is saved; without a network (or no answer within
-  6 s, or a 502/503/504 of the proxy while the app restarts) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
+  6 s, or a 502/503/504 of the proxy while the app restarts, or a 429 of the rate limit, see Rate limits) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
   then shows "Offline — showing saved data". Searches, exports and `/api/foods/*` are not saved. The page gives up on any
   read after 10 s (e.g. the food search with the server down) and uses what it has. A page or day never loaded on this
   phone says so (`NotLoaded`, with Try again: Today, Training, the nutrition and training history, the plan) instead of
@@ -716,7 +716,8 @@ The app keeps working without a connection to the server (no network, VPN down, 
   (food, reference food, quick add, combo), changing and deleting entries, day complete, weigh-ins, waist, sets/skips/
   details/note on Training, manual activities and training minutes. With nothing waiting and a connection they are
   sent at once, one after another; otherwise, or when the request fails for lack of a network (15 s timeout; a 502/503/504
-  without the app's JSON, i.e. a reverse proxy while the container restarts, counts as that too), they are queued and the app
+  without the app's JSON, i.e. a reverse proxy while the container restarts, counts as that too; a 429 of the rate
+  limit is queued too and sent after its `Retry-After`), they are queued and the app
   shows them right away: the pages lay the waiting changes over what they load. Each queueable change is defined once
   in `client/offline/writes.ts`: its url, its label in the status bar and what it changes in each answer (entries,
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
@@ -729,7 +730,8 @@ The app keeps working without a connection to the server (no network, VPN down, 
   7-day weight stay as last loaded. "N changes waiting to sync" shows under the header. The
   queue is sent in order when the connection is back (the browser's `online` event, opening the app again, every
   30 s); the pages then reload. Other changes (foods, recipes, plan, profile, …) need the connection and say so.
-- **Refused changes**: when the server refuses a queued change (e.g. an activity for a day without a weight), the
+- **Refused changes**: when the server refuses a queued change (e.g. an activity for a day without a weight; a 429 of
+  the rate limit is not a refusal), the
   queue stops there and shows "Not saved: …" with the server's message, **Retry** and **Discard change** (discarding
   a new entry also drops the queued changes to it). Later changes wait, so the order always holds.
 - **Temporary ids**: an entry or activity created offline gets a negative id. It can be changed or deleted before it
@@ -765,13 +767,67 @@ to the topic (default `training`) in the ntfy app.
   (`reminders_sent`). ntfy not reachable: logged once per reminder and day, tried again the next minute, never a crash.
 - API: `GET/PUT /api/reminders` (PUT takes the fields to change), `POST /api/reminders/test`.
 
+## Rate limits
+
+The server limits how many requests one client may make (`server/rate-limit.ts`, with
+[express-rate-limit](https://github.com/express-rate-limit/express-rate-limit)). It is on by default. It slows down
+abuse and keeps one client from starving the others; it is no login (see README, "Security"). A login, once there is
+one, gets a stricter group of its own.
+
+| Group | Routes | Per client |
+|---|---|---|
+| `general` | every request (API, pages, built files) except `/api/health` | 1,000 a minute |
+| `ontImport` | `POST /api/import/ont` (dry run and import) | 10 in 15 minutes |
+| `foodImport` | `POST /api/foods/import` (More → Data → rebuild; not the `GET` the page polls) | 5 an hour |
+| `export` | `GET /api/export*` (JSON, training CSV, diary CSV) | 20 in 15 minutes |
+| `live` | calls to other servers: `GET /api/foods/barcode/:code`, `/api/foods/search-other`, `/api/foods/ref/:id` (Open Food Facts), `POST /api/reminders/test` (ntfy); one count for all four | 30 a minute |
+
+- **Why these numbers** (measured in the client tests, counting the requests against the real API): opening the app
+  makes 8 API requests, plus about 25 for the built files on a first visit (the service worker caches the shell);
+  switching pages 4–8; typing a food name slowly 2 per key (the search and the combos); the offline queue sends its
+  changes back to back, one request each (200 in under a second on a laptop), then the pages reload (about 10). The
+  general limit is about 10 times a busy minute (~100: opening the app, a few pages, a food search) and lets a queue
+  of several hundred changes go out at once. An ONT import is 2 uploads (dry run, import) of up to 64 MB each; an
+  export or a rebuild is a click. The Open Food Facts calls also keep OFF's own limits for the whole server
+  (`server/foods/live.ts`: 60 products, 8 searches a minute). The other tests run with these limits (`createApp`'s
+  default); they also pass with half of each.
+- Each group counts on its own; a request to a stricter route counts in `general` too. Counts are kept in memory
+  (a restart resets them); a window starts with a client's first request in it.
+- **Headers**: every counted answer has `RateLimit` and `RateLimit-Policy` (IETF draft 8, each group by name, e.g.
+  `RateLimit: "general"; r=998; t=59, "export"; r=19; t=899`); no `X-RateLimit-*`. Over the limit: HTTP 429 with
+  `Retry-After` (seconds); for `/api/*` the body is `{ error }` in the request's language like other errors ("Too many
+  requests. Try again in a minute." / "Zu viele Anfragen. …", `server/i18n/`), for pages plain text.
+- **`/api/health`** is not limited: the container's healthcheck asks it from 127.0.0.1, which can be everyone's
+  address (a proxy in the container's network), and its answer costs no more than a 429.
+- **The app with a 429**: a queued change is never refused for it. It stays queued and the queue waits for
+  `Retry-After` (at most 5 minutes; else the `RateLimit` reset, else a minute), then goes on in order
+  (`client/offline/queue.ts`); a change sent straight away is queued the same way. A read shows the saved data if
+  there is any (the service worker's copy or this session's answer, "Offline — showing saved data"), else the
+  server's message. Other writes (foods, plan, …), the barcode lookup and the ONT upload show the server's message.
+- **Who a client is**: its IP address (IPv6: its /56 network) as Express sees it. Behind a reverse proxy that is the
+  proxy's address, so **all clients share one count**: fine for one person, but set `TRUST_PROXY` when others can
+  reach the app. It is passed to Express's `trust proxy` and says which `X-Forwarded-For` entries to believe: `1` (the
+  number of proxies in front, usually 1), or the proxies' addresses, subnets and Express's keywords (`loopback`,
+  `linklocal`, `uniquelocal`), comma-separated; `false` or unset: none (the default). Set it only when every request
+  comes through the proxy: one that reaches the app directly could name its own address. `true` believes all of them,
+  so a client can make up its own address: the server warns at start, prefer a number or the addresses. A value
+  Express can't read stops the start with a message. express-rate-limit's own checks of `trust proxy`,
+  `X-Forwarded-For` and `Forwarded` are switched off on purpose (they would log the shared count behind a proxy,
+  which is intended without `TRUST_PROXY`).
+- **`RATE_LIMIT`**: unset or `on` → the limits above; `off` → none (the server says so at start); a number above 0 →
+  every limit times it (`2` for twice as many, e.g. a household behind one address). A typo stops the start.
+- Tests: `server/rate-limit.test.ts` (headers, 429 and its language, pages, `/api/health`, the stricter groups with
+  the real numbers, clients behind a proxy, `RATE_LIMIT`, `TRUST_PROXY`); `client/offline/queue.test.ts` (a 429 keeps
+  changes queued and they go out after `Retry-After`; reads); `client/offline/http.test.ts`; `client/sw.test.ts`.
+  `createApp(db, foods, { rateLimit: { rules, scale } })` takes other numbers for a test.
+
 ## Code
 
 - `server/` — Express API on SQLite (`node:sqlite`, no native modules). `db.ts` opens the database (each module's
   schema, added columns), `app.ts` puts the routes together (plus `/api/export.json` and `/api/health`, which answers
   `{ ok: true, version }` for the Docker healthcheck and More → About), `version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
-  `dates.ts` the week math,
+  `dates.ts` the week math, `client.ts` the built app (after the API, behind its general rate limit),
   `transaction.ts` the one transaction helper (`inTransaction`; nests as a savepoint, so a module's write function
   can run on its own or inside a bigger write such as a recipe or the ONT import). The ONT import, recipes and combos
   write the diary, your foods, weigh-ins and activities through those modules' write functions, not with SQL of their
@@ -858,7 +914,9 @@ to the topic (default `training`) in the ntfy app.
   server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
-- Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy).
+- Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy),
+  `rate-limit.ts` (the rate limits' numbers, their 429, `RATE_LIMIT`, `TRUST_PROXY`; the limiters are installed first
+  thing in `app.ts`, see Rate limits).
 - Server: `units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
   `formatNumber`, `inputNumber`, `parseNumber`, `formatKcal`, `formatCount`; pure, also imported by the client).
 - Language & format (see Screens): `server/locale.ts` (the setting's values, the locale from `navigator.languages` or

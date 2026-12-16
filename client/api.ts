@@ -1,5 +1,5 @@
 import { getT } from './i18n/index.ts'
-import { isNetworkError, json, send } from './offline/http.ts'
+import { isNetworkError, json, RateLimited, send } from './offline/http.ts'
 import { keepForOffline, offlineAnswer } from './offline/local-data.ts'
 import { pendingWrites, queueLoaded, realId, write } from './offline/queue.ts'
 import { setStatus } from './offline/status.ts'
@@ -11,7 +11,8 @@ const seen = new Map<string, unknown>()
 
 /**
  * GET: from the server; without a network from the service worker's saved copy (it marks those with
- * X-Served-From: cache) or the offline food data. Queued writes are laid over the answer.
+ * X-Served-From: cache) or the offline food data. The same when the server's rate limit says "not now" (429): the
+ * saved data if there is any, else its message. Queued writes are laid over the answer.
  */
 async function get<T>(url: string): Promise<T> {
   let data: unknown
@@ -23,10 +24,11 @@ async function get<T>(url: string): Promise<T> {
     seen.set(url, data)
     if (!fromCache) keepForOffline(url, data)
   } catch (error) {
-    if (!isNetworkError(error)) throw error
-    setStatus({ online: false, stale: true })
+    const limited = error instanceof RateLimited // the server is there, so still online
+    if (!limited && !isNetworkError(error)) throw error
+    setStatus(limited ? { stale: true } : { online: false, stale: true })
     data = (await offlineAnswer(url)) ?? seen.get(url)
-    if (data === undefined) throw new Error(getT().offline.errors.notLoaded)
+    if (data === undefined) throw limited ? error : new Error(getT().offline.errors.notLoaded)
   }
   await queueLoaded() // just after a reload the saved queue may not be read yet
   const writes = pendingWrites()

@@ -18,6 +18,9 @@ export const en = {
   nameTaken: 'This name is already taken.',
   /** idempotency.ts: the same change sent again while the first is still running. */
   stillSaving: 'This change is still being saved.',
+  /** rate-limit.ts: a client over a rate limit (HTTP 429); minutes until it may try again, at least 1. */
+  tooManyRequests: (minutes: number) =>
+    minutes <= 1 ? 'Too many requests. Try again in a minute.' : `Too many requests. Try again in ${minutes} minutes.`,
 
   body: {
     /** heightCm, pal, ratePct, fixedKcal, activityShare: limits already formatted. */

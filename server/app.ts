@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
+import { rateLimit } from 'express-rate-limit'
 import type { DatabaseSync } from 'node:sqlite'
 import { registerActivityRoutes } from './activities/activities.ts'
 import { registerAdaptiveRoutes } from './adaptive.ts'
@@ -16,7 +17,8 @@ import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes, reminderTables } from './reminders.ts'
-import { localeMiddleware } from './request-locale.ts'
+import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
+import { localeMiddleware, localeOf, withLocale } from './request-locale.ts'
 import { registerAppSettingsRoutes, settingsTables } from './settings.ts'
 import { registerSetupRoutes } from './setup.ts'
 import { registerSupplementRoutes, supplementTables } from './supplements.ts'
@@ -28,8 +30,31 @@ import { appVersion } from './version.ts'
 import { registerWaistRoutes, waistTables } from './waist.ts'
 import { t } from './i18n/index.ts'
 
-export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
+export type AppOptions = {
+  /** Rate limits (rate-limit.ts): default the real ones; tests pass other numbers, RATE_LIMIT a scale or off. */
+  rateLimit?: RateLimitSettings
+  /** Express's 'trust proxy' (TRUST_PROXY, see trustProxySetting): which X-Forwarded-For to believe. Default none. */
+  trustProxy?: TrustProxy
+}
+
+export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: AppOptions = {}) {
   const app = express()
+  app.set('trust proxy', options.trustProxy ?? false)
+
+  // Rate limits first, before anything reads a body or the database (docs/reference.md, "Rate limits"). The general
+  // one covers every request, also the built app that main.ts adds after the API (client.ts); the stricter ones
+  // count only their routes, on top. A 429 is in the request's language like the other errors.
+  const limits = rateLimitOptions(options.rateLimit ?? {}, (req, minutes) =>
+    withLocale(localeOf(db, req), () => t().tooManyRequests(minutes)),
+  )
+  app.use(rateLimit(limits.general))
+  app.post('/api/import/ont', rateLimit(limits.ontImport))
+  app.post('/api/foods/import', rateLimit(limits.foodImport))
+  app.get(/^\/api\/export/i, rateLimit(limits.export)) // i: Express matches the export routes regardless of case too
+  const live = rateLimit(limits.live)
+  app.get(['/api/foods/barcode/:code', '/api/foods/search-other', '/api/foods/ref/:id'], live)
+  app.post('/api/reminders/test', live)
+
   app.use(express.json())
   app.use(localeMiddleware(db)) // the request's language & format for its messages (request-locale.ts)
   app.use(idempotency(db)) // replayed offline writes are answered from the table instead of run twice

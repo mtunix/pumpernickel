@@ -1,5 +1,5 @@
 import request from 'supertest'
-import { createApp } from '../server/app.ts'
+import { type AppOptions, createApp } from '../server/app.ts'
 import { openDatabase } from '../server/db.ts'
 import type { FoodOptions } from '../server/foods/routes.ts'
 import { track } from './test-requests.ts'
@@ -12,10 +12,11 @@ const offline = (async () => {
 /**
  * Lets the components under test talk to the real API (with an empty in-memory database)
  * by routing fetch() to it. Returns a supertest agent to fill the database.
- * foods: e.g. { dbPath } of a test foods.db, or a fake fetch for the live OFF calls.
+ * foods: e.g. { dbPath } of a test foods.db, or a fake fetch for the live OFF calls. options: e.g. lower rate limits
+ * (the real ones apply by default; the page tests stay well below them).
  */
-export function startTestApi(foods: FoodOptions = {}) {
-  const app = createApp(openDatabase(':memory:'), { fetch: offline, ...foods })
+export function startTestApi(foods: FoodOptions = {}, options: AppOptions = {}) {
+  const app = createApp(openDatabase(':memory:'), { fetch: offline, ...foods }, options)
   vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) =>
     track(
       (async () => {
@@ -26,11 +27,13 @@ export function startTestApi(foods: FoodOptions = {}) {
         if (!headers.has('Content-Type')) headers.set('Content-Type', binary ? 'application/octet-stream' : 'application/json')
         const body = binary ? Buffer.from(await (init.body as Blob).arrayBuffer()) : (init.body as string)
         const response = await request(app)[method](url).set(Object.fromEntries(headers)).send(body)
-        const contentType = response.headers['content-type'] as string | undefined
-        return new Response(response.status === 204 ? null : response.text, {
-          status: response.status,
-          headers: contentType ? { 'Content-Type': contentType } : {},
-        })
+        // The headers the client reads: the body's type, and the rate limit's (offline/http.ts, retryAfterOf).
+        const answerHeaders = Object.fromEntries(
+          ['content-type', 'retry-after', 'ratelimit', 'ratelimit-policy'].flatMap((name) =>
+            response.headers[name] === undefined ? [] : [[name, String(response.headers[name])]],
+          ),
+        )
+        return new Response(response.status === 204 ? null : response.text, { status: response.status, headers: answerHeaders })
       })(),
     ),
   )
