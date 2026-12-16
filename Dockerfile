@@ -14,6 +14,11 @@ RUN npm ci --omit=dev
 COPY LICENSE NOTICE.md ./
 COPY server ./server
 COPY --from=build /app/dist ./dist
+# The data lives in /data, also when the image is started without the compose file's environment (docker run):
+# training.db there, and foods.db next to it. The folder belongs to the node user, so the app can write to it even
+# before a volume is mounted; mount one, or the data goes with the container.
+RUN mkdir /data && chown node:node /data
+ENV DB_PATH=/data/training.db
 # The version More → About shows: a release build passes it (--build-arg APP_VERSION=0.1.0); without it APP_VERSION
 # is empty and the server says package.json's version with "-dev" (server/version.ts). Set after the steps above, so
 # a new version doesn't redo them.

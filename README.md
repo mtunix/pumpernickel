@@ -65,6 +65,13 @@ The image tags:
 
 To pin a version, set `image: ghcr.io/mtunix/pumpernickel:0.1` (for example) in `docker-compose.override.yml` (below).
 
+Without Compose, mount a folder at `/data` (owned by uid 1000) and set the settings below with `-e`:
+
+```sh
+docker run -d --name pumpernickel --restart unless-stopped -p 127.0.0.1:3000:3000 \
+  -v "$PWD/data:/data" -e TZ=Europe/Berlin ghcr.io/mtunix/pumpernickel:latest
+```
+
 To build it from source instead, run `docker compose up -d --build` in the checkout. The build runs the tests and the
 type check. The image it builds gets the same name as the published one, so a later `docker compose pull` replaces it.
 
@@ -89,7 +96,7 @@ Environment variables of the `pumpernickel` service:
 
 | Variable | Default | |
 |---|---|---|
-| `DB_PATH` | `data/training.db` | Your data (SQLite). The compose file puts it in `/data`. |
+| `DB_PATH` | `/data/training.db` in the image, `data/training.db` with `npm start` | Your data (SQLite). |
 | `FOODS_DB_PATH` | `foods.db` next to `DB_PATH` | Food reference data, rebuilt by the app. |
 | `FOOD_COUNTRY` | `DE` | Food country until one is picked in the app (More → Data). ISO 3166-1 alpha-2 code. |
 | `FOOD_IMPORT` | `auto` | `auto`: build the food database at first start, after a country change and monthly. `manual`: only when started in the app. `off`: never (command line only). |
