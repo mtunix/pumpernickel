@@ -20,8 +20,11 @@ export class Migration20261216215731_settings extends Migration {
   }
 
   override down(): void | Promise<void> {
-    // (Not back: the settings in user_settings and instance_settings are lost.)
     this.addSql(`create table "app_settings" ("key" text collate "C" not null, "value" text collate "C" not null, primary key ("key"));`);
+
+    // By hand: the settings back in one table, the instance's and the first user's (the others' are lost).
+    this.addSql(`insert into "app_settings" ("key", "value") select "key", "value" from "instance_settings";`);
+    this.addSql(`insert into "app_settings" ("key", "value") select "key", "value" from "user_settings" where "user_id" = (select "id" from "users" where "role" = 'admin' order by "created_at", "id" limit 1);`);
 
     this.addSql(`drop table if exists "instance_settings" cascade;`);
     this.addSql(`drop table if exists "user_settings" cascade;`);

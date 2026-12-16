@@ -433,12 +433,13 @@ export class Migration20261216220556_owners extends Migration {
 
     this.addSql(`alter table "set_details" drop constraint "set_details_pkey";`);
     this.addSql(`alter table "set_details" drop column "user_id";`);
-    this.addSql(`alter table "set_details" add constraint "set_details_date_exercise_id_foreign" foreign key ("date", "exercise_id") references "set_logs" ("date", "exercise_id") on delete cascade;`);
     this.addSql(`alter table "set_details" add primary key ("date", "exercise_id", "set_number");`);
 
     this.addSql(`alter table "set_logs" drop constraint "set_logs_pkey";`);
     this.addSql(`alter table "set_logs" drop column "user_id";`);
     this.addSql(`alter table "set_logs" add primary key ("date", "exercise_id");`);
+    // By hand: after the key it refers to is back (the generated one came before it).
+    this.addSql(`alter table "set_details" add constraint "set_details_date_exercise_id_foreign" foreign key ("date", "exercise_id") references "set_logs" ("date", "exercise_id") on update no action on delete cascade;`);
 
     this.addSql(`alter table "setting_changes" drop constraint "setting_changes_pkey";`);
     this.addSql(`alter table "setting_changes" drop column "user_id";`);
