@@ -1,12 +1,12 @@
 # Build and test the React app, then run the API. Node runs the TypeScript server directly (type stripping).
-FROM node:24.20.0-slim AS build
+FROM node:26.15.0-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm test && npm run typecheck && npm run build
 
-FROM node:24.20.0-slim
+FROM node:26.15.0-slim
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
