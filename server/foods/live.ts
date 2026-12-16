@@ -1,9 +1,12 @@
 import { foodCountry, type FoodCountry } from './countries.ts'
 import { itemFromRef, type FoodItem } from './item.ts'
 import { countryName, offToRef } from './off.ts'
+import pkg from '../../package.json' with { type: 'json' }
 
-// Identifies the app to Open Food Facts as they ask, without personal data.
-export const userAgent = 'TrainingLog/1.0 (self-hosted personal app)'
+// Identifies the app to Open Food Facts as they ask (app name and where to reach its maintainers), without personal
+// data. The URL is package.json's repository.url, the same as the About page's source link: a fork that changes it
+// identifies itself.
+export const userAgent = `Pumpernickel (+${pkg.repository.url})`
 
 export type LiveError = 'rateLimited' | 'timeout' | 'unavailable'
 

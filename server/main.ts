@@ -36,4 +36,4 @@ serveClient(app, 'dist') // the built React app (npm run build), index.html for 
 startReminders(db) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
 startCompletingPastDays(db) // a day with entries counts as complete once it is over, unless unmarked then
 startFoodImportSchedule(importRunner, { mode: importMode, country: () => currentFoodCountry(db, countryFallback).country })
-app.listen(port, () => console.log(`training listening on port ${port}`))
+app.listen(port, () => console.log(`pumpernickel listening on port ${port}`))

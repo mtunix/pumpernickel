@@ -478,7 +478,7 @@ describe('barcode lookup', () => {
       kcalMismatch: false,
     })
     expect(calls[0].url).toMatch(/^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/8076809513753\?fields=/)
-    expect(calls[0].headers['User-Agent']).toBe('TrainingLog/1.0 (self-hosted personal app)')
+    expect(calls[0].headers['User-Agent']).toBe('Pumpernickel (+https://github.com/mtunix/pumpernickel)')
   })
 
   test('404 when nobody knows the barcode, with the reason when OFF could not be asked', async () => {

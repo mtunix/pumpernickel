@@ -496,7 +496,7 @@ Sources:
   (search-a-licious, `search.openfoodfacts.org`, query `… -countries_tags:"en:germany"` with the food country's tag,
   `langs` its languages plus `en`). Names in the country's languages are asked for (`product_name_de`, …) and
   preferred, in its order (Switzerland: de, fr, it), then `product_name`. Sent with the
-  User-Agent `TrainingLog/1.0 (self-hosted personal app)`; at most 60 product and 8 search calls per minute
+  User-Agent `Pumpernickel (+<repository.url>)` (from `package.json`, as the About link); at most 60 product and 8 search calls per minute
   (OFF allows 100 and 10), answers kept 10 minutes, 5 s timeout. Problems come back as an error value
   (`rateLimited`, `timeout`, `unavailable`), never as a crash.
 
