@@ -1,6 +1,7 @@
-// GET /api/export.json: every table of the app's (but the idempotency keys), its rows as they are stored, for keeping
-// a copy and for looking into. The shape is what it has always been: per table its rows, with the columns in the
-// table's order and named as the columns are (food_id, not foodId), the values as stored (flags 0/1, JSON as text).
+// GET /api/export.json: the person's data, every table of it (but the idempotency keys), its rows as they are stored,
+// for keeping a copy and for looking into. The shape is what it has always been: per table its rows, with the columns
+// in the table's order and named as the columns are (food_id, not foodId), the values as stored (flags 0/1, JSON as
+// text). Not in it: user_id (all rows are the person's), the users and the instance's settings (not the person's).
 import type { Express } from 'express'
 import { raw, type EntityMetadata } from '@mikro-orm/core'
 import { SqlitePlatform, type SqlEntityManager } from '@mikro-orm/sql'
@@ -18,7 +19,13 @@ import { recordTables } from './training/records.ts'
 import { settingTables } from './training/setting.ts'
 import { waistTables } from './waist.ts'
 
-/** The tables of the export, in its order. */
+/**
+ * Tables listed in the export under another name: the person's settings as app_settings, the table they were in
+ * before the settings were split into the person's and the instance's (so an export stays as it was).
+ */
+const exportedAs: Record<string, string> = { user_settings: 'app_settings' }
+
+/** The tables of the export, in its order (by their names in it: exportedAs). */
 export const exportTables = [
   ...planTables,
   ...logTables,
@@ -36,10 +43,11 @@ export const exportTables = [
   ...supplementTables,
   ...settingsTables,
   ...importTables, // keeps a re-import after a restore from adding everything again
-]
+].map((table) => exportedAs[table] ?? table)
 
 /**
- * Columns added since the export got its shape, left out so it stays as it was: food_barcodes.barcode_key is only the
+ * Columns added since the export got its shape, left out so it stays as it was: user_id, the person's (every row of
+ * an export is theirs); food_barcodes.barcode_key is only the
  * barcode without its leading zeros (diary/foods.ts); food_barcodes.position is the order of a food's barcodes,
  * which the export's own order of them shows (see rowOrder).
  */
@@ -48,7 +56,7 @@ const leftOut: Record<string, string[]> = { food_barcodes: ['barcode_key', 'posi
 /** A table's columns, in the order of the table (the entity's properties are in that order: orm.test.ts checks it). */
 export function exportColumns(meta: EntityMetadata) {
   const columns = meta.props.filter((prop) => prop.persist !== false && prop.fieldNames?.length).flatMap((prop) => prop.fieldNames)
-  return columns.filter((column) => !leftOut[meta.tableName]?.includes(column))
+  return columns.filter((column) => column !== 'user_id' && !leftOut[meta.tableName]?.includes(column))
 }
 
 /**
@@ -72,7 +80,7 @@ export async function exportData(em: SqlEntityManager) {
   const metas = [...em.getMetadata().getAll().values()]
   const data: Record<string, unknown[]> = {}
   for (const table of exportTables) {
-    const meta = metas.find((candidate) => candidate.tableName === table)!
+    const meta = metas.find((candidate) => (exportedAs[candidate.tableName] ?? candidate.tableName) === table)!
     // Columns by their names, values unconverted (execute's mapResults false): the rows as the table holds them.
     // (raw: the query builder would take property names; these are the columns themselves.)
     const quote = (name: string) => raw(name === 'rowid' ? name : platform.quoteIdentifier(name))

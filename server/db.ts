@@ -3,7 +3,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { openPostgres, openSqlite, type DatabaseConfig, type Orm } from './orm.ts'
 import { userEmIn } from './owner.ts'
-import { getSetting, setSetting } from './settings.ts'
+import { getInstanceSetting, setInstanceSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { ensurePlan } from './training/plan.ts'
 import { User } from './users.ts'
@@ -35,11 +35,11 @@ export async function startDatabase(orm: Orm) {
     // Everyone, also the disabled: their data stays as it must be until it is deleted.
     const users = await em.find(User, {}, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
     for (const user of users) await startUser(userEmIn(em, user.id))
-    // A marker of its own, not "the table is new": other settings (e.g. the food country) may have created
-    // app_settings before this ran.
-    if ((await getSetting(em, 'setup_checked')) === undefined) {
+    // A marker of its own, not "the table is new": other settings (e.g. the food country) may have been stored
+    // before this ran.
+    if ((await getInstanceSetting(em, 'setup_checked')) === undefined) {
       for (const user of users) await markSetupDoneIfUsed(userEmIn(em, user.id))
-      await setSetting(em, 'setup_checked', true)
+      await setInstanceSetting(em, 'setup_checked', true)
     }
   })
 }

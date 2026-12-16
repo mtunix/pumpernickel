@@ -29,7 +29,7 @@
 //   the ORM's connection (orm-sqlite.ts). (A file adopted from before the ORM got them, see legacy-schema.ts.)
 // - Flags (favourite, archived, …) are the numbers 0 and 1 on both databases (FlagType in orm-types.ts): compare and
 //   write 0/1, as before. Dates are YYYY-MM-DD strings (DayType), timestamps ISO strings in text columns, kg and kcal
-//   numbers (RealType). JSON (exercises.timer, .setting, app_settings.value, idempotency_keys.body) is text on both,
+//   numbers (RealType). JSON (exercises.timer, .setting, user_settings.value, instance_settings.value, idempotency_keys.body) is text on both,
 //   stored and handed back as written: JSON.parse/stringify in the module, as before.
 // - Order: text compares byte by byte on both (SQLite's BINARY; in Postgres every text column is COLLATE "C",
 //   see forPostgres below), so ORDER BY name gives the same order. NULLs do not: in ascending order SQLite sorts
@@ -72,7 +72,7 @@ import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
 import { NodeSqliteDialect, NodeSqliteDriver, type SqliteOpen } from './orm-sqlite.ts'
 import { OwnedEntityManager, OwnerCheck, ownerFilter } from './owner.ts'
 import { ReminderSent, ReminderSettings } from './reminders.ts'
-import { AppSetting } from './settings.ts'
+import { InstanceSetting, UserSetting } from './settings.ts'
 import { Supplement, SupplementIntake, SupplementReminderSent } from './supplements.ts'
 import { User } from './users.ts'
 import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from './training/log.ts'
@@ -133,7 +133,8 @@ export const entities = [
   Supplement,
   SupplementIntake,
   SupplementReminderSent,
-  AppSetting,
+  UserSetting,
+  InstanceSetting,
 ]
 
 export type Orm = MikroORM<AbstractSqlDriver>

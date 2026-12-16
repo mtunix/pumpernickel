@@ -1,14 +1,15 @@
-// The food country as an app setting: stored in training.db (app_settings "food_country", the ISO code), else
-// FOOD_COUNTRY from the environment, else Germany. GET/PUT /api/foods/country; the import job reads it too.
+// The food country, a setting of the instance (one food import for everyone): stored in training.db
+// (instance_settings "food_country", the ISO code), else FOOD_COUNTRY from the environment, else Germany.
+// GET/PUT /api/foods/country; the import job reads it too.
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { requestEm } from '../request-em.ts'
-import { getSetting, setSetting } from '../settings.ts'
+import { getInstanceSetting, setInstanceSetting } from '../settings.ts'
 import { foodCountries, foodCountry, type FoodCountry } from './countries.ts'
 
-export const foodCountryKey = 'food_country'
+export const foodCountryKey = 'food_country' as const
 
 // Where the food country in force comes from: the app (stored), FOOD_COUNTRY (env), or neither (default: Germany).
 export type CountryChoice = { country: FoodCountry; from: 'stored' | 'env' | 'default' }
@@ -20,7 +21,7 @@ export function envFoodCountry(env: string | undefined): CountryChoice {
 
 /** The food country in force: the stored one, else fallback (FOOD_COUNTRY or Germany). */
 export async function currentFoodCountry(em: EntityManager, fallback: CountryChoice): Promise<CountryChoice> {
-  return countryOf(await getSetting<string>(em, foodCountryKey), fallback)
+  return countryOf(await getInstanceSetting<string>(em, foodCountryKey), fallback)
 }
 
 /** The country of a stored code, else fallback. */
@@ -36,17 +37,20 @@ function countryOf(code: string | undefined, fallback: CountryChoice): CountryCh
 /**
  * The code stored in training.db at db, else undefined (also when it has no settings table yet, as an older file).
  * SQL of its own, not the ORM's: the import job (another process) only reads the file, read-only, while the app may
- * be writing it; an ORM there would bring the tables up to date first (migrate), which is the app's to do.
+ * be writing it; an ORM there would bring the tables up to date first (migrate), which is the app's to do. (A file
+ * the app has not brought up to date since the settings were split has it in app_settings.)
  */
 function storedCodeIn(db: DatabaseSync) {
-  try {
-    const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(foodCountryKey)
-    return row ? (JSON.parse(String(row.value)) as string) : undefined
-  } catch (error) {
-    // Anything else (a locked file, …) must not quietly import another country.
-    if (/no such table/.test((error as Error).message)) return undefined
-    throw error
+  for (const table of ['instance_settings', 'app_settings']) {
+    try {
+      const row = db.prepare(`SELECT value FROM ${table} WHERE key = ?`).get(foodCountryKey)
+      return row ? (JSON.parse(String(row.value)) as string) : undefined
+    } catch (error) {
+      // Anything else (a locked file, …) must not quietly import another country.
+      if (!/no such table/.test((error as Error).message)) throw error
+    }
   }
+  return undefined
 }
 
 /**
@@ -88,7 +92,7 @@ export function registerFoodCountryRoutes(app: Express, fallback: CountryChoice)
       return
     }
     try {
-      await setSetting(requestEm(), foodCountryKey, foodCountry(code).code)
+      await setInstanceSetting(requestEm(), foodCountryKey, foodCountry(code).code)
     } catch (error) {
       res.status(400).json({ error: (error as Error).message })
       return

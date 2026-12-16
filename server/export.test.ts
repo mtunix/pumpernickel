@@ -57,7 +57,10 @@ describe.each(testDatabases)('on $name', (database) => {
       ['2026-10-20', 180],
       ['2026-11-20', 182],
     ])
-    expect(data.app_settings.map((row) => row.key)).toEqual(sqlite ? ['setup_checked', 'units', 'language', 'theme'] : ['language', 'setup_checked', 'theme', 'units'])
+    // The person's settings (user_settings), by their old name; setup_checked is the instance's, not in it.
+    expect(data.app_settings).toEqual(
+      (sqlite ? ['units', 'language', 'theme'] : ['language', 'theme', 'units']).map((key) => ({ key, value: expect.any(String) })),
+    )
     expect(data.food_barcodes).toEqual(
       sqlite
         ? [
@@ -85,14 +88,15 @@ describe.each(testDatabases)('on $name', (database) => {
   })
 })
 
-test("the columns are the tables' own, in their order, but the ones added since the export got its shape", async () => {
+test("the columns are the tables' own, in their order, but user_id and the ones added since the export got its shape", async () => {
   const orm = sqliteOrm(':memory:')
   await migrate(orm)
   const db = await sqliteConnection(orm)
-  for (const table of exportTables) {
+  for (const name of exportTables) {
+    const table = name === 'app_settings' ? 'user_settings' : name
     const meta = [...orm.getMetadata().getAll().values()].find((candidate) => candidate.tableName === table)!
     const columns = db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map((row) => String(row.name))
-    expect(exportColumns(meta), table).toEqual(table === 'food_barcodes' ? ['barcode', 'food_id'] : columns)
+    expect(exportColumns(meta), table).toEqual(table === 'food_barcodes' ? ['barcode', 'food_id'] : columns.filter((column) => column !== 'user_id'))
   }
   await orm.close()
 })

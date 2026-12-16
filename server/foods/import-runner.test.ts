@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
-import { setSetting } from '../settings.ts'
+import { setInstanceSetting } from '../settings.ts'
 import { withLocale } from '../request-locale.ts'
 import { foodCountry } from './countries.ts'
 import { readMeta } from './database.ts'
@@ -259,7 +259,7 @@ describe('GET/POST /api/foods/import', () => {
 
   test('after a country change: the stored food country, trigger country', async () => {
     const { app, orm, fake } = await appWith()
-    await setSetting(orm.em.fork(), 'food_country', 'FR')
+    await setInstanceSetting(orm.em.fork(), 'food_country', 'FR')
     await request(app).post('/api/foods/import').send({ trigger: 'country' }).expect(202)
     expect(fake.last().job.country).toBe('FR')
     expect((await request(app).get('/api/foods/import')).body).toMatchObject({ trigger: 'country', country: { code: 'FR', name: 'France' } })

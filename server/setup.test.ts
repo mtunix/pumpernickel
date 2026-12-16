@@ -8,6 +8,8 @@ import { openDatabase } from './db.ts'
 import { sqliteConnection } from './orm.ts'
 import { getSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
+import { userEm, userOf } from './owner.ts'
+import { firstUserId } from './users.ts'
 import { addStarter, PlanNotEmpty } from './starter/starter.ts'
 import { legacyDatabase, testApp, testDatabases } from './test-databases.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './training/plan.ts'
@@ -70,10 +72,10 @@ describe('setup', () => {
   test('an existing database whose app_settings came from another setting first still skips the setup', async () => {
     const path = join(tmpdir(), `training-setup-other-test-${process.pid}.db`)
     rmSync(path, { force: true })
-    const old = await openDatabase(path)
     // As on an install that got the food country setting before the wizard existed: the table is there, the check not.
-    ;(await sqliteConnection(old)).exec(`DELETE FROM app_settings; INSERT INTO app_settings VALUES ('food_country', '"DE"'); INSERT INTO exercises (name) VALUES ('Squat')`)
-    await old.close()
+    const old = legacyDatabase(path)
+    old.exec(`INSERT INTO app_settings VALUES ('food_country', '"DE"'); INSERT INTO exercises (name) VALUES ('Squat')`)
+    old.close()
     expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(false)
     rmSync(path)
   })
@@ -249,11 +251,11 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test('a database in use skips the setup', async () => {
     const { orm } = await database.open()
-    const em = orm.em.fork()
+    const em = userEm(orm, await firstUserId(orm.em.fork()))
     await markSetupDoneIfUsed(em)
     expect(await getSetting(em, 'setup_done')).toBeUndefined()
     await em.insert(Weight, { date: '2026-12-16', kg: 80 })
     await markSetupDoneIfUsed(em)
-    expect(await getSetting(orm.em.fork(), 'setup_done')).toBe(true)
+    expect(await getSetting(userEm(orm, userOf(em)), 'setup_done')).toBe(true)
   })
 })

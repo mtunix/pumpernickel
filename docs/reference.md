@@ -97,8 +97,9 @@ pipeline and a map of the code. For installing and running it, see the [README](
   plans keep it) and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good. More → Exercises lists
   both A–Z (case-insensitive), like the extras picker.
-- More → Data: `/api/export.json` (all tables, training and nutrition, waist, supplements and their days, reminder settings and sent reminders,
-  `imported_items`; not the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
+- More → Data: `/api/export.json` (your data, every table of it: training and nutrition, waist, supplements and their days, reminder
+  settings and sent reminders, your settings as `app_settings`, `imported_items`; without `user_id`; not the `idempotency_keys`
+  cache, the users or the instance's settings), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
   (heaviest set if any kg was noted, else most reps, else sets).
 - **Records & milestones** (History, `server/training/records.ts`, `client/RecordsCard.tsx`): an exercise's personal
@@ -125,7 +126,7 @@ meals, activities, link to the training; on Mondays the weekly check-in), **Trai
 Profile & targets with the meal names and reminders, Supplements, Data, Settings, About). The app is installable (PWA, see Code) and works offline
 (see Offline).
 
-**Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of `app_settings`
+**Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of the person's settings
 (`GET/PUT /api/settings`, `{ units: 'metric' | 'imperial' }`). Everything is stored metric (database, API, exports, ONT
 import); only what is shown and typed converts. Imperial: body weight, goal weight, creatine water and changes per week
 in lb (1 decimal), loads on sets in lb (the − / + step above, the next-step hint, last time, records, History, the hang
@@ -144,7 +145,7 @@ with the server), the setting app-wide in `client/units.ts` (`useUnits`, `getUni
 typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's free-text targets.
 
 **Language & format** (More → Settings, above Units; the first question of the setup): Automatic (browser), English
-(UK), English (US) or Deutsch, the `language` key of `app_settings` (`GET/PUT /api/settings`, `{ language: 'auto' |
+(UK), English (US) or Deutsch, the `language` key of the person's settings (`GET/PUT /api/settings`, `{ language: 'auto' |
 'en-GB' | 'en-US' | 'de-DE' }`, default `auto`). It decides both the texts (English for en-GB and en-US, German for
 de-DE) and how numbers, dates and times are written (Intl with that locale): en-GB "80.5 kg", "Wed 16 Dec", "20:00";
 en-US "Wed, Dec 16", "8:00 PM"; de-DE "80,5 kg", "Mi., 16. Dez.", "20:00", kcal grouped "2.450" (English groups
@@ -164,7 +165,7 @@ anything typed in, the app's name, exports (CSV headers, JSON keys) and log line
 **Theme** (More → Settings, below Units): the app's colours, **Pumpernickel** (default; the logo's colours: paper and
 cream surfaces, rye-brown text, the plate brown as the accent in light mode and kraft in dark mode, on a warm
 near-black) or **Rye Field** (the same surfaces with a muted rye-field green as the accent, so done and progress stay
-green). Light or dark follows the phone in both. The `theme` key of `app_settings` (`GET/PUT /api/settings`,
+green). Light or dark follows the phone in both. The `theme` key of the person's settings (`GET/PUT /api/settings`,
 `{ theme: string }`, a theme id: lower-case words joined by `-`, default `pumpernickel`). The server keeps any
 well-formed id, as the themes live in the client only; the client shows the default for an id it has no theme for (a
 theme from another build) and keeps the id. Like the units, the client keeps the setting in localStorage and asks the
@@ -189,9 +190,9 @@ every such address with `index.html`; `/api/*` and missing files (e.g. an old `/
 A new database starts empty. `GET /api/setup` says whether the first-run setup is still to come (`needed`), what the
 app is used for (`uses`: `{ training, nutrition }`, picked in the setup; null before) and the food data's state (as
 `/api/foods/status`). `PUT /api/setup` takes `{ uses }` and `{ done: true }` (the setup finished or skipped); both are
-kept in `app_settings` (`uses`, `setup_done`). When `app_settings` is first created on a database that already has a
-profile, an exercise, a logged set, a weigh-in or a diary entry, `setup_done` is written at once: an install from
-before the setup existed never sees it. Data added later does not end an open setup; only finishing or skipping it does.
+kept in the person's settings (`uses`, `setup_done`). Once per database (the instance setting `setup_checked`), every
+person who already has a profile, an exercise, a logged set, a weigh-in or a diary entry gets `setup_done` at once: an
+install from before the setup existed never sees it. Data added later does not end an open setup; only finishing or skipping it does.
 
 Starter content (`server/starter/`) is ordinary data, edited, archived or deleted like anything typed in by hand:
 
@@ -445,8 +446,8 @@ rebuilt monthly, so it is left out of the backup.
 foods where there is a source for them: BLS for Germany, USDA FoodData Central for the United States, the United
 Kingdom, Ireland, Canada, Australia and New Zealand (American foods, but English names: better than none).
 
-- The country is a setting: More → Data → Food database → Food country (stored in `training.db`, `app_settings` key
-  `food_country`, the ISO code; `GET/PUT /api/foods/country`, see `server/foods/country-setting.ts`). Until one is
+- The country is a setting: More → Data → Food database → Food country (stored in `training.db`, the instance setting
+  `food_country`, the ISO code, the same for everyone; `GET/PUT /api/foods/country`, see `server/foods/country-setting.ts`). Until one is
   picked there it is `FOOD_COUNTRY` from the environment (an ISO 3166-1 alpha-2 code, any case), else `DE`. An unknown
   `FOOD_COUNTRY` stops the server and the import at the start, with the list of codes.
 - The countries are a table in `server/foods/countries.ts`: code, OFF countries tag (`en:united-kingdom`, as in OFF's
@@ -1000,8 +1001,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `Messages['<namespace>']` as in `de/`), add it to `messages` in `client/i18n/index.ts` and to `localeNames`, copy
   `server/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
   content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
-- Server, first run (see First run): `settings.ts` (`app_settings`, app-wide key/value settings as JSON; the units,
-  the language, the theme and `GET/PUT /api/settings`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
+- Server, first run (see First run): `settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,
+  the language, the theme and `GET/PUT /api/settings`; the instance's in `instance_settings`, the food country and
+  `setup_checked`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, `POST /api/setup/starter`, and the one-time `setup_done` for a
   database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as

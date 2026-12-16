@@ -23,8 +23,9 @@ import { openDatabase, startDatabase } from './db.ts'
 import type { FoodOptions } from './foods/routes.ts'
 import { upgradeLegacySchema } from './legacy-schema.ts'
 import { baseOptions, entities, migrate, postgresOptions, sqliteConnection, sqliteOrm, type Orm } from './orm.ts'
-import { setSetting } from './settings.ts'
-import { createUser } from './users.ts'
+import { setInstanceSetting } from './settings.ts'
+import { createUser, firstUserId } from './users.ts'
+import { userEm } from './owner.ts'
 
 export type TestDatabase = {
   name: string
@@ -63,6 +64,12 @@ const tableNames = () => entities.map((entity) => entity.meta.tableName)
 
 /** The first person, as the migration that made the users table makes it: an admin without a password. */
 export const createFirstUser = (em: EntityManager) => createUser(em, { username: 'admin', displayName: 'Admin', role: 'admin' })
+
+/**
+ * For tests that read or write outside a request: an EntityManager of the first person's own, the one the requests
+ * are for (as orm.em.fork() was before the data had people).
+ */
+export const firstUserEm = async (orm: Orm) => userEm(orm, await firstUserId(orm.em.fork()))
 
 /**
  * Postgres: one ORM per test file (made by create, its tables made by the migrations); each test then finds them
@@ -166,12 +173,12 @@ function sqliteCopy(bytes = migratedBytes, first?: (db: DatabaseSync) => void) {
 }
 
 /**
- * migratedBytes with what startDatabase writes to app_settings in an empty database (setup_checked; nothing in it is
+ * migratedBytes with what startDatabase writes to instance_settings in an empty database (setup_checked; nothing in it is
  * in use yet, so no setup_done): for newSqliteDatabase, which can't wait for startDatabase.
  */
 const checkedBytes = await (async () => {
   const orm = sqliteCopy()
-  await setSetting(orm.em.fork(), 'setup_checked', true)
+  await setInstanceSetting(orm.em.fork(), 'setup_checked', true)
   return bytesOf(orm)
 })()
 
