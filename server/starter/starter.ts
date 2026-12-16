@@ -69,7 +69,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
     const result: StarterResult = { groups: 0, exercises: 0, entries: 0 }
     const sql = em as SqlEntityManager // the EntityManager of a SQL database: it has the query builder
     for (const name of groups)
-      if ((await insertedId(sql.createQueryBuilder(MuscleGroup).insert({ name }).onConflict('name').ignore())) !== undefined) result.groups++
+      if ((await insertedId(sql.createQueryBuilder(MuscleGroup).insert({ name }).onConflict(['userId', 'name']).ignore())) !== undefined) result.groups++
 
     for (const e of exercises.values()) {
       const id = await insertedId(
@@ -85,7 +85,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
             activityCode: e.activityCode,
             minutesPerSet: e.minutesPerSet,
           })
-          .onConflict('name')
+          .onConflict(['userId', 'name'])
           .ignore(),
       )
       if (id === undefined) continue // there already: left as it is, its groups too

@@ -15,7 +15,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { MikroORM, type DefaultLogger } from '@mikro-orm/core'
+import { MikroORM, type DefaultLogger, type EntityManager } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import { createApp, type AppOptions } from './app.ts'
 import { localDate } from './dates.ts'
@@ -23,7 +23,9 @@ import { openDatabase, startDatabase } from './db.ts'
 import type { FoodOptions } from './foods/routes.ts'
 import { upgradeLegacySchema } from './legacy-schema.ts'
 import { baseOptions, entities, migrate, postgresOptions, sqliteConnection, sqliteOrm, type Orm } from './orm.ts'
-import { setSetting } from './settings.ts'
+import { setInstanceSetting } from './settings.ts'
+import { createUser, firstUserId } from './users.ts'
+import { userEm } from './owner.ts'
 
 export type TestDatabase = {
   name: string
@@ -60,6 +62,15 @@ export function captureQueries(orm: Orm) {
 
 const tableNames = () => entities.map((entity) => entity.meta.tableName)
 
+/** The first person, as the migration that made the users table makes it: an admin without a password. */
+export const createFirstUser = (em: EntityManager) => createUser(em, { username: 'admin', displayName: 'Admin', role: 'admin' })
+
+/**
+ * For tests that read or write outside a request: an EntityManager of the first person's own, the one the requests
+ * are for (as orm.em.fork() was before the data had people).
+ */
+export const firstUserEm = async (orm: Orm) => userEm(orm, await firstUserId(orm.em.fork()))
+
 /**
  * Postgres: one ORM per test file (made by create, its tables made by the migrations); each test then finds them
  * empty, the ids starting at 1 again. After the file, done(orm) cleans up and the ORM is closed. (Made while the file
@@ -86,10 +97,9 @@ function postgres(name: string, create: () => Promise<Orm>, done?: (orm: Orm) =>
     },
     async open() {
       const orm = await (shared ??= migrated())
-      await orm.em
-        .fork()
-        .getConnection()
-        .execute(`truncate ${tableNames().map((table) => `"${table}"`).join(', ')} restart identity cascade`)
+      const em = orm.em.fork()
+      await em.getConnection().execute(`truncate ${tableNames().map((table) => `"${table}"`).join(', ')} restart identity cascade`)
+      await createFirstUser(em) // as the migrations made it
       await startDatabase(orm)
       return { orm }
     },
@@ -163,22 +173,23 @@ function sqliteCopy(bytes = migratedBytes, first?: (db: DatabaseSync) => void) {
 }
 
 /**
- * migratedBytes with what startDatabase writes to app_settings in an empty database (setup_checked; nothing in it is
+ * migratedBytes with what startDatabase writes to instance_settings in an empty database (setup_checked; nothing in it is
  * in use yet, so no setup_done): for newSqliteDatabase, which can't wait for startDatabase.
  */
 const checkedBytes = await (async () => {
   const orm = sqliteCopy()
-  await setSetting(orm.em.fork(), 'setup_checked', true)
+  await setInstanceSetting(orm.em.fork(), 'setup_checked', true)
   return bytesOf(orm)
 })()
 
 /**
  * A new SQLite database in memory at the final schema, as openDatabase(':memory:') makes it; made synchronously (for
  * the client's tests, client/test-api.ts), it opens at its first query. The rest of startDatabase is the first plan:
- * in an empty database ensurePlan (training/plan.ts) only adds one starting today, which this adds as it opens.
+ * in an empty database ensurePlan (training/plan.ts) only adds one starting today (the first user's, the only one),
+ * which this adds as it opens.
  */
 export function newSqliteDatabase() {
-  return sqliteCopy(checkedBytes, (db) => db.prepare("INSERT INTO plans (starts_on, note) VALUES (?, '')").run(localDate()))
+  return sqliteCopy(checkedBytes, (db) => db.prepare("INSERT INTO plans (starts_on, note, user_id) VALUES (?, '', (SELECT id FROM users))").run(localDate()))
 }
 
 const sqliteInMemory: TestDatabase = {
@@ -251,3 +262,10 @@ export function legacyDatabase(path: string) {
   upgradeLegacySchema(db)
   return db
 }
+
+/**
+ * A long test's timeout: ms, or ten times that when the tests run against a Postgres server (TEST_DATABASE_URL
+ * postgres://…), where every query is a round trip over the network (a server on another machine takes minutes for the
+ * tests that send hundreds of requests).
+ */
+export const longTest = (ms: number) => (/^postgres(ql)?:\/\//.test(process.env.TEST_DATABASE_URL ?? '') ? ms * 10 : ms)

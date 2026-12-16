@@ -15,7 +15,7 @@ import { starterGroups } from './starter/groups.ts'
 import { localStarter } from './starter/localized.ts'
 import { starterTemplates } from './starter/templates.ts'
 import { setRange } from './training/rules.ts'
-import { testApp, testDatabase } from './test-databases.ts'
+import { firstUserEm, testApp, testDatabase } from './test-databases.ts'
 
 const german = { 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8' }
 
@@ -135,7 +135,7 @@ describe('the food import', () => {
       launch: () => child,
       database: () => null,
       log: () => {},
-      notify: (message) => notified.push(message),
+      notify: (message) => notified.push(withLocale('de-DE', message)), // an admin whose language is German
       locale: () => 'de-DE',
     })
     runner.start('schedule', { code: 'DE', name: 'Germany', tag: 'en:germany', languages: ['de'], generic: 'bls' })
@@ -163,8 +163,8 @@ test("as main.ts wires it: the language read at start, then each one stored in t
   const dir = mkdtempSync(join(tmpdir(), 'i18n-de-import-'))
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
   const { orm } = await testDatabase()
-  await setSetting(orm.em.fork(), 'language', 'de-DE')
-  let locale = await storedLocale(orm.em.fork())
+  await setSetting(await firstUserEm(orm), 'language', 'de-DE')
+  let locale = await storedLocale(await firstUserEm(orm))
   const runner = createFoodImportRunner({ out: join(dir, 'foods.db'), launch: () => child, database: () => null, log: () => {}, locale: () => locale })
   const app = createApp(orm, {}, { languageChanged: (setting) => (locale = localeWithoutRequest(setting)) })
   const fail = () => {

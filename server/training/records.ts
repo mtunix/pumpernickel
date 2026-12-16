@@ -18,6 +18,7 @@ import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { compareText, DayType, FlagType, RealType, rowId } from '../orm-types.ts'
 import { Exercise } from './plan.ts'
+import { owner } from '../owner.ts'
 
 /** A milestone: a record set by hand or by a harder setting (levelUp), or a note not about one exercise. */
 export const Milestone = defineEntity({
@@ -32,7 +33,9 @@ export const Milestone = defineEntity({
     weightKg: p.type(RealType).nullable(),
     note: p.text().default(''),
     levelUp: p.type(FlagType).default(0), // 1: made from a harder setting (training/setting.ts)
+    userId: owner, // the person's (owner.ts)
   },
+  indexes: [{ name: 'milestones_user', properties: ['userId'] }],
 })
 
 export const recordTables = ['milestones']
@@ -63,7 +66,7 @@ const noted = (row: { reps?: number | null; weightKg?: number | null; easierReps
 async function recordSets(em: EntityManager, exerciseId: number, before = '9999-12-31'): Promise<RecordSet[]> {
   const changes = (await settingChanges(em, exerciseId)).map(({ date, value }) => ({ date: String(date), value }))
   const sets = (await setDetailsOf(em, exerciseId, before)).filter(noted).map((d) => {
-    const date = String(d.setLog[0])
+    const date = String(d.setLog[1])
     const set: RecordSet = {
       date,
       reps: d.reps ?? null,
@@ -190,7 +193,7 @@ export function registerRecordRoutes(app: Express) {
   app.get('/api/records', async (_req, res) => {
     const em = requestEm()
     const ids = new Set([
-      ...(await em.find(SetDetail, {})).filter(noted).map((d) => Number(d.setLog[1])),
+      ...(await em.find(SetDetail, {})).filter(noted).map((d) => Number(d.setLog[2])),
       ...(await em.find(Milestone, { exerciseId: { $ne: null } })).filter((m) => noted(m)).map((m) => m.exerciseId!),
     ])
     // By id: the order SQLite gave (the IN list, a sorted index); it decides between names that compare equal below.

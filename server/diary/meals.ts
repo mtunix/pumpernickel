@@ -7,12 +7,14 @@ import { t } from '../i18n/index.ts'
 import { plainRows } from '../orm-types.ts'
 import { requestEm } from '../request-em.ts'
 import { defineEntity, p } from '@mikro-orm/core'
+import { owner } from '../owner.ts'
 
 /** Display names of the meals, when changed from the default. Entries store the key, so renaming changes no day. */
 export const MealName = defineEntity({
   name: 'MealName',
   tableName: 'meal_names',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     meal: p.text().primary(), // breakfast | lunch | dinner | snacks
     name: p.text(),
   },

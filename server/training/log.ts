@@ -25,14 +25,16 @@ import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from './rules.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, RealType, rowId, storedAlike } from '../orm-types.ts'
+import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, plainRows, RealType, rowId, storedAlike } from '../orm-types.ts'
 import { Exercise } from './plan.ts'
+import { owner, userOf } from '../owner.ts'
 
 /** The sets done of an exercise on a date. */
 export const SetLog = defineEntity({
   name: 'SetLog',
   tableName: 'set_logs',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(), // YYYY-MM-DD
     exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
     setsDone: p.integer(),
@@ -44,13 +46,14 @@ export const SetDetail = defineEntity({
   name: 'SetDetail',
   tableName: 'set_details',
   properties: {
-    // [date, exercise id]: the SetLog it belongs to (its columns date and exercise_id).
-    setLog: () => p.manyToOne(SetLog).mapToPk().fieldNames('date', 'exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    // [user id, date, exercise id]: the SetLog it belongs to (its columns user_id, date and exercise_id), the person's own.
+    setLog: () => p.manyToOne(SetLog).mapToPk().fieldNames('user_id', 'date', 'exercise_id').primary().deleteRule('cascade').updateRule('no action'),
     setNumber: p.integer().primary(), // 1 = first set of that exercise on that date
     reps: p.integer().nullable(), // or seconds, see exercises.measure
     weightKg: p.type(RealType).nullable(),
     easierReps: p.integer().nullable(), // reps (or seconds) of the exercise's easier variation in that set
     timedReps: p.integer().nullable(), // reps done within the set's seconds (exercises that count them)
+    userId: owner, // the person's (owner.ts); the same column as setLog's first
   },
 })
 
@@ -59,6 +62,7 @@ export const SkippedExercise = defineEntity({
   name: 'SkippedExercise',
   tableName: 'skipped_exercises',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(),
     exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
   },
@@ -68,6 +72,7 @@ export const DayNote = defineEntity({
   name: 'DayNote',
   tableName: 'day_notes',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(), // YYYY-MM-DD
     note: p.text(),
   },
@@ -82,6 +87,7 @@ export const DayEffort = defineEntity({
   name: 'DayEffort',
   tableName: 'day_efforts',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(), // YYYY-MM-DD
     exerciseId: p.integer().primary(), // 0 = the exercises without an effort of their own
     rpe: p.integer(),
@@ -120,21 +126,23 @@ const detailOf = (row: InferEntity<typeof SetDetail>): Detail => ({
 })
 
 /**
- * The set details of one exercise (on dates before `before`, if given). Each condition on a column of the two-column
- * key in a $and of its own: MikroORM reads { setLog: { date: { $lt }, exerciseId } } as the key (date, exercise_id) =
- * (…), without the $lt.
+ * The set details of one exercise (on dates before `before`, if given). Each condition on a column of the key of
+ * several columns in a $and of its own: MikroORM reads { setLog: { date: { $lt }, exerciseId } } as the key
+ * (user_id, date, exercise_id) = (…), without the $lt. (The person's: the owner filter.)
  */
 export function setDetailsOf(em: EntityManager, exerciseId: number, before?: string) {
   // (Its type says a tuple, but MikroORM takes a condition on the columns of the key.)
   const on = (columns: object) => ({ setLog: columns }) as FilterQuery<InferEntity<typeof SetDetail>>
-  return em.find(SetDetail, { $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])] })
+  // Plain rows, not entities (setLog still the tuple): read for every exercise of a day, a few hundred rows each.
+  // (SetDetail's own type is too deep for plainRows' to infer.)
+  return plainRows<InferEntity<typeof SetDetail>>(em, SetDetail as never, { $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])] })
 }
 
 /** Reps/weight of the done sets of one exercise on one date. */
 async function setDetails(em: EntityManager, date: string, exerciseId: number) {
   const id = rowId(exerciseId) // a :exerciseId no row can have: none, as SQLite found none
   if (id === undefined) return []
-  return (await em.find(SetDetail, { setLog: [date, id] }, { orderBy: { setNumber: 'asc' } })).map(detailOf)
+  return (await em.find(SetDetail, { setLog: [userOf(em), date, id] }, { orderBy: { setNumber: 'asc' } })).map(detailOf)
 }
 
 async function setsDoneOn(em: EntityManager, date: string, exerciseId: number) {
@@ -147,13 +155,13 @@ async function setsDoneOn(em: EntityManager, date: string, exerciseId: number) {
 async function storeDetails(em: EntityManager, date: string, exerciseId: number, before: Detail[], after: Detail[]) {
   for (const old of before)
     if (!after.some((d) => d.setNumber === old.setNumber))
-      await em.nativeDelete(SetDetail, { setLog: [date, exerciseId], setNumber: old.setNumber })
+      await em.nativeDelete(SetDetail, { setLog: [userOf(em), date, exerciseId], setNumber: old.setNumber })
   for (const detail of after) {
     const old = before.find((d) => d.setNumber === detail.setNumber)
     const changed = (['reps', 'weightKg', 'easierReps', 'timedReps'] as const).some((value) => old?.[value] !== detail[value])
     if (changed)
       await em.upsert(SetDetail, {
-        setLog: [date, exerciseId],
+        setLog: [userOf(em), date, exerciseId],
         setNumber: detail.setNumber,
         reps: detail.reps,
         weightKg: detail.weightKg,
@@ -165,7 +173,7 @@ async function storeDetails(em: EntityManager, date: string, exerciseId: number,
 
 /** The last session before date with reps or weight noted, to repeat or beat: also its effort, body weight and setting. */
 async function previousSession(em: EntityManager, weights: WeightLog, date: string, exerciseId: number) {
-  const dates = (await setDetailsOf(em, exerciseId, date)).map((row) => String(row.setLog[0]))
+  const dates = (await setDetailsOf(em, exerciseId, date)).map((row) => String(row.setLog[1]))
   if (!dates.length) return null
   const previous = dates.reduce((max, d) => (compareText(d, max) > 0 ? d : max)) // max(date)
   return {
@@ -267,10 +275,14 @@ export async function noteSet(
   return true
 }
 
-/** The muscle groups of each exercise (exercise id → group ids, by group id). */
+/**
+ * The muscle groups of each exercise (exercise id → group ids, by group id). Plain rows, not entities: read for every
+ * week of the history, and entities with a key of three columns take their time.
+ */
 async function groupsByExercise(em: EntityManager) {
   const groups = new Map<number, number[]>()
-  for (const link of await em.find(ExerciseGroup, {}, { orderBy: { groupId: 'asc', exerciseId: 'asc' } }))
+  const links = await plainRows(em, ExerciseGroup, {}, { fields: ['exerciseId', 'groupId'], orderBy: { groupId: 'asc', exerciseId: 'asc' } })
+  for (const link of links)
     groups.set(link.exerciseId, [...(groups.get(link.exerciseId) ?? []), link.groupId])
   return groups
 }
@@ -299,7 +311,7 @@ async function groupTotals(em: EntityManager, start: string, end: string) {
   const groups = await em.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })
   const groupsOf = await groupsByExercise(em)
   const totals = new Map<number, number>()
-  for (const log of await em.find(SetLog, { date: { $gte: start, $lte: end } }))
+  for (const log of await plainRows(em, SetLog, { date: { $gte: start, $lte: end } }, { fields: ['exerciseId', 'setsDone'] }))
     for (const groupId of groupsOf.get(log.exerciseId) ?? []) totals.set(groupId, (totals.get(groupId) ?? 0) + log.setsDone)
   return groups.map(({ id, name }) => ({ id, name, setsDone: totals.get(id) ?? 0 }))
 }
@@ -319,7 +331,8 @@ export async function trainingHistory(em: EntityManager, date: string, weekCount
     weeks.push({ start, end, groups: await groupTotals(em, start, end) })
   }
   // Sets done per date, oldest first; days with none left out.
-  const logs = await em.find(SetLog, { date: { $gte: weeks[0].start, $lte: weeks[weeks.length - 1].end } }, { orderBy: { date: 'asc' } })
+  const range = { date: { $gte: weeks[0].start, $lte: weeks[weeks.length - 1].end } }
+  const logs = await plainRows(em, SetLog, range, { fields: ['date', 'setsDone'], orderBy: { date: 'asc' } })
   const totals = new Map<string, number>()
   for (const log of logs) totals.set(log.date, (totals.get(log.date) ?? 0) + log.setsDone)
   const days = [...totals].filter(([, setsDone]) => setsDone > 0)
@@ -385,7 +398,7 @@ async function setsCsv(em: EntityManager) {
     .sort((a, b) => compareText(a.date, b.date) || compareText(a.name, b.name))
   const details = new Map<string, Detail[]>()
   for (const row of await em.find(SetDetail, {}, { orderBy: { setNumber: 'asc' } })) {
-    const key = JSON.stringify(row.setLog)
+    const key = JSON.stringify(row.setLog.slice(1)) // [date, exercise id]
     details.set(key, [...(details.get(key) ?? []), detailOf(row)])
   }
   const lines = [

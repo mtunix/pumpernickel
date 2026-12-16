@@ -9,6 +9,7 @@ import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'
 import { t } from './i18n/index.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { assertBindable, DayType, RealType } from './orm-types.ts'
+import { owner } from './owner.ts'
 
 /**
  * Profile and goal settings. A row applies from validFrom until the next one, so a past day is always judged by the
@@ -19,6 +20,7 @@ export const Profile = defineEntity({
   name: 'Profile',
   tableName: 'profile',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     validFrom: p.type(DayType).primary(), // YYYY-MM-DD
     sex: p.text(), // 'male' or 'female'
     birthDate: p.type(DayType),

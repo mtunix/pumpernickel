@@ -97,8 +97,9 @@ pipeline and a map of the code. For installing and running it, see the [README](
   plans keep it) and the pickers, its logged sets
   stay (and count). It can be restored; only archived exercises can be deleted for good. More → Exercises lists
   both A–Z (case-insensitive), like the extras picker.
-- More → Data: `/api/export.json` (all tables, training and nutrition, waist, supplements and their days, reminder settings and sent reminders,
-  `imported_items`; not the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
+- More → Data: `/api/export.json` (your data, every table of it: training and nutrition, waist, supplements and their days, reminder
+  settings and sent reminders, your settings as `app_settings`, `imported_items`; without `user_id`; not the `idempotency_keys`
+  cache, the users or the instance's settings), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
   (heaviest set if any kg was noted, else most reps, else sets).
 - **Records & milestones** (History, `server/training/records.ts`, `client/RecordsCard.tsx`): an exercise's personal
@@ -125,7 +126,7 @@ meals, activities, link to the training; on Mondays the weekly check-in), **Trai
 Profile & targets with the meal names and reminders, Supplements, Data, Settings, About). The app is installable (PWA, see Code) and works offline
 (see Offline).
 
-**Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of `app_settings`
+**Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of the person's settings
 (`GET/PUT /api/settings`, `{ units: 'metric' | 'imperial' }`). Everything is stored metric (database, API, exports, ONT
 import); only what is shown and typed converts. Imperial: body weight, goal weight, creatine water and changes per week
 in lb (1 decimal), loads on sets in lb (the − / + step above, the next-step hint, last time, records, History, the hang
@@ -144,7 +145,7 @@ with the server), the setting app-wide in `client/units.ts` (`useUnits`, `getUni
 typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's free-text targets.
 
 **Language & format** (More → Settings, above Units; the first question of the setup): Automatic (browser), English
-(UK), English (US) or Deutsch, the `language` key of `app_settings` (`GET/PUT /api/settings`, `{ language: 'auto' |
+(UK), English (US) or Deutsch, the `language` key of the person's settings (`GET/PUT /api/settings`, `{ language: 'auto' |
 'en-GB' | 'en-US' | 'de-DE' }`, default `auto`). It decides both the texts (English for en-GB and en-US, German for
 de-DE) and how numbers, dates and times are written (Intl with that locale): en-GB "80.5 kg", "Wed 16 Dec", "20:00";
 en-US "Wed, Dec 16", "8:00 PM"; de-DE "80,5 kg", "Mi., 16. Dez.", "20:00", kcal grouped "2.450" (English groups
@@ -164,7 +165,7 @@ anything typed in, the app's name, exports (CSV headers, JSON keys) and log line
 **Theme** (More → Settings, below Units): the app's colours, **Pumpernickel** (default; the logo's colours: paper and
 cream surfaces, rye-brown text, the plate brown as the accent in light mode and kraft in dark mode, on a warm
 near-black) or **Rye Field** (the same surfaces with a muted rye-field green as the accent, so done and progress stay
-green). Light or dark follows the phone in both. The `theme` key of `app_settings` (`GET/PUT /api/settings`,
+green). Light or dark follows the phone in both. The `theme` key of the person's settings (`GET/PUT /api/settings`,
 `{ theme: string }`, a theme id: lower-case words joined by `-`, default `pumpernickel`). The server keeps any
 well-formed id, as the themes live in the client only; the client shows the default for an id it has no theme for (a
 theme from another build) and keeps the id. Like the units, the client keeps the setting in localStorage and asks the
@@ -189,9 +190,9 @@ every such address with `index.html`; `/api/*` and missing files (e.g. an old `/
 A new database starts empty. `GET /api/setup` says whether the first-run setup is still to come (`needed`), what the
 app is used for (`uses`: `{ training, nutrition }`, picked in the setup; null before) and the food data's state (as
 `/api/foods/status`). `PUT /api/setup` takes `{ uses }` and `{ done: true }` (the setup finished or skipped); both are
-kept in `app_settings` (`uses`, `setup_done`). When `app_settings` is first created on a database that already has a
-profile, an exercise, a logged set, a weigh-in or a diary entry, `setup_done` is written at once: an install from
-before the setup existed never sees it. Data added later does not end an open setup; only finishing or skipping it does.
+kept in the person's settings (`uses`, `setup_done`). Once per database (the instance setting `setup_checked`), every
+person who already has a profile, an exercise, a logged set, a weigh-in or a diary entry gets `setup_done` at once: an
+install from before the setup existed never sees it. Data added later does not end an open setup; only finishing or skipping it does.
 
 Starter content (`server/starter/`) is ordinary data, edited, archived or deleted like anything typed in by hand:
 
@@ -445,8 +446,8 @@ rebuilt monthly, so it is left out of the backup.
 foods where there is a source for them: BLS for Germany, USDA FoodData Central for the United States, the United
 Kingdom, Ireland, Canada, Australia and New Zealand (American foods, but English names: better than none).
 
-- The country is a setting: More → Data → Food database → Food country (stored in `training.db`, `app_settings` key
-  `food_country`, the ISO code; `GET/PUT /api/foods/country`, see `server/foods/country-setting.ts`). Until one is
+- The country is a setting: More → Data → Food database → Food country (stored in `training.db`, the instance setting
+  `food_country`, the ISO code, the same for everyone; `GET/PUT /api/foods/country`, see `server/foods/country-setting.ts`). Until one is
   picked there it is `FOOD_COUNTRY` from the environment (an ISO 3166-1 alpha-2 code, any case), else `DE`. An unknown
   `FOOD_COUNTRY` stops the server and the import at the start, with the list of codes.
 - The countries are a table in `server/foods/countries.ts`: code, OFF countries tag (`en:united-kingdom`, as in OFF's
@@ -753,10 +754,10 @@ The app keeps working without a connection to the server (no network, VPN down, 
 - **Temporary ids**: an entry or activity created offline gets a negative id. It can be changed or deleted before it
   is synced; when its POST is answered, the real id is remembered (IndexedDB, 30 days) and later requests use it.
 - **Idempotency**: every queued write carries an `Idempotency-Key` (a random UUID). The server
-  (`server/idempotency.ts`) stores the answer to each key (`idempotency_keys`: key, method, path, status, body; kept
-  7 days) before sending it. The same key again gets the stored answer (header `Idempotent-Replay: true`) instead of
+  (`server/idempotency.ts`) stores the answer to each key (`idempotency_keys`: per person, key, method, path, status,
+  body; kept 7 days, an hourly job forgets older ones) before sending it. The same key again gets the stored answer (header `Idempotent-Replay: true`) instead of
   running twice, so a POST resent after its answer was lost doesn't log the food twice. Only 2xx answers are kept: a
-  refusal (4xx) changed nothing, so Retry after fixing its cause runs it again, and so does the next try after a 5xx; the same key on another route answers 422, one still running 409 (tried later).
+  refusal (4xx) changed nothing, so Retry after fixing its cause runs it again, and so does the next try after a 5xx; the same key on another route answers 422, one still running 409 (tried later). Keys are each person's own: another person's same key is a different key.
 - **Searching offline**: your foods (own, copies, recipes) and combos are kept in IndexedDB, refreshed when the app
   starts, after syncing and when the add sheet opens (at most once a minute). Offline the add sheet searches them on
   the phone with the server's folding (`server/foods/normalize.ts` is shared: "musli" finds "Müsli") and order (most
@@ -772,7 +773,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
 Optional, off by default (More → Profile & targets → Reminders). Push messages via [ntfy](https://ntfy.sh): subscribe
 to the topic (default `training`) in the ntfy app.
 
-- Settings (`reminder_settings`, one row): on/off, ntfy server (empty = `NTFY_URL` of the server), topic, "No weigh-in
+- Settings (`reminder_settings`, one row per person): on/off, ntfy server (empty = `NTFY_URL` of the server), topic, "No weigh-in
   by" (default 10:00) and "Nothing logged by" (default 20:00); an empty time switches that reminder off. "Send test
   message" posts one right away.
 - The messages are in the stored language (More → Settings; `auto` → English). A title that isn't plain ASCII
@@ -860,18 +861,70 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   ids are not reused on PostgreSQL (a deleted or failed insert's id stays gone), and `/api/export.json` lists rows of
   tables without an `id` in key order on PostgreSQL (a food's barcodes by food and position), in the order they
   were written on SQLite (`server/export.ts`).
-- **Requests**: each request has an EntityManager of its own (`requestEm()`, `server/request-em.ts`); data
-  functions take it as a parameter. Ids and dates from a request are checked before they reach a query.
+- **Requests**: each request has an EntityManager of its own (`requestEm()`, `server/request-em.ts`), the person's it
+  is for; data functions take it as a parameter. Ids and dates from a request are checked before they reach a query.
 - **Tests**: `server/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
   (SQLite in memory, a SQLite file, PGlite).
+
+**Users and ownership.** Everything someone enters is theirs; nobody else's request reads it, changes it or names it.
+
+- **People in the data**: a `users` table (`server/users.ts`; ids are UUIDs, `uuid` on PostgreSQL, text on SQLite),
+  and `user_id` on every table of someone's data, child tables included (not on `users`, `instance_settings` and the
+  migrations' list): NOT NULL, a foreign key to `users` with ON DELETE CASCADE, the first column of the table's keys
+  (a date is unique per person, a name of an exercise, group or supplement per person, a barcode per person, …).
+  Integer ids stay unique across everyone. Deleting a person deletes every row of theirs, in every table, and nothing
+  of anyone else's. The migrations make the first person, an admin `admin` without a password, also in a new
+  database, and give them every row there was. Until there is a login every request is the first person's (the
+  oldest admin, `firstUserId`).
+- **Whose rows** (`server/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
+  `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
+  row written gets their `user_id`; an EntityManager without a person refuses both. Writing a row as another person's,
+  an upsert whose conflict target lacks `user_id` and switching the filter off are refused.
+- **Ids of other rows**: a row written that names another row of someone's data by id (an exercise's group, a plan
+  entry's exercise, a logged exercise, …) is checked against the person's own rows, by every way of writing
+  (`insert`, `upsert`, `nativeUpdate`, the query builder, flushing an entity). Another person's id is refused as an id
+  no row has (the foreign-key error, 400 in a route), so an answer doesn't tell whether it exists. The database's
+  foreign keys are on the id alone and would let it through.
+- **Settings** are a person's (`user_settings`: language, theme, units, uses, setup) or the instance's
+  (`instance_settings`: the food country, `setup_checked`). Background work (reminders, completing past days, pruning
+  idempotency keys, start-up) runs for each person, on an EntityManager of theirs; but for pruning, nothing for a
+  disabled person. A failed food import is sent to every admin who is not disabled, in their language.
+- **The instance's routes**: two routes change what is everyone's, and only an admin's request does
+  (`requireAdmin`, `server/request-em.ts`; anyone else's is answered 403): `PUT /api/foods/country` and
+  `POST /api/foods/import`. Reading them (`GET /api/foods/country`, `GET /api/foods/import`) is anyone's.
+- **Rules for new code**:
+  - The person comes from the EntityManager, never from a request's body or query: `requestEm()` in a route, an
+    EntityManager handed in to a data function, `userEm(orm, id)` (or `userEmIn(em, id)` in a transaction) for work
+    outside requests, one per person. Never `orm.em` itself for someone's data: it has no person and refuses.
+  - A new table of someone's data gets `userId: () => owner()` (`server/owner.ts`) as its first property, first in its
+    primary key or unique keys, and is listed in `server/orm.ts`; then the filter, the stamping and the checks of ids
+    apply to it, and `npm run migrations -- create` writes the column, the foreign key and the cascade. A table of the
+    instance's has no `user_id`, and a route that changes it is behind `requireAdmin`.
+  - A unique key or an upsert's conflict target of someone's data includes `user_id`.
+  - No SQL by hand on someone's data: the ORM, or the query builder with `await qb.applyFilters()`. The filter is never
+    switched off. `server/raw-sql.test.ts` (in `npm test`) reads the server's code and fails on SQL by hand
+    (`execute` with SQL, the connection, Kysely, `raw()`, `node:sqlite`), a query builder's SQL taken as text, the
+    filter switched off, or a query builder in a file that never calls `applyFilters`, outside a short allow-list,
+    each entry with its reason (foods.db, adopting a file from before the ORM, the driver, the tests' databases, …).
+    A new entry needs a reason why no other person's rows can be reached.
+- **How it is tested**: `server/owner.test.ts` (the filter, the stamping, the refusals, the ids of other rows, every
+  way of reading and writing, on SQLite and PGlite); `server/isolation.test.ts` (on every database: two people with
+  data in every table, made through the API; every route that reads, as B, answers the same as with B alone and shows
+  nothing of A's; every route that takes an id or names a row, given A's ids, answers as for an id no row has and
+  changes nothing; B's writes to the same keys, names, dates and idempotency keys as A's work and leave A alone; the
+  exports are B's alone; deleting A takes A's rows from every table and nothing of B's. The routes are read from the
+  Express app, so a new route fails the test until it is in one of its lists or in the exempt list with a reason);
+  `server/jobs.test.ts` (the reminders, completing past days and the food import notice with several people, one of
+  them disabled); `server/admin.test.ts` (the instance's routes for a member and an admin).
 
 ## Code
 
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
   SQLite or PostgreSQL, migrations, then the start-up fix-ups), `orm.ts` the ORM (entities, options, migrations,
   conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
-  `orm-sqlite.ts` its SQLite driver, `legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
+  `orm-sqlite.ts` its SQLite driver, `users.ts` the people, `owner.ts` whose rows (see Database),
+  `legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
   `export.ts` `/api/export.json`, `version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
@@ -1000,8 +1053,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `Messages['<namespace>']` as in `de/`), add it to `messages` in `client/i18n/index.ts` and to `localeNames`, copy
   `server/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
   content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
-- Server, first run (see First run): `settings.ts` (`app_settings`, app-wide key/value settings as JSON; the units,
-  the language, the theme and `GET/PUT /api/settings`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
+- Server, first run (see First run): `settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,
+  the language, the theme and `GET/PUT /api/settings`; the instance's in `instance_settings`, the food country and
+  `setup_checked`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, `POST /api/setup/starter`, and the one-time `setup_done` for a
   database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as

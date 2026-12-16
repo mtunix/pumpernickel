@@ -1,34 +1,64 @@
-// App-wide settings as key/value pairs (values are JSON): whether the first-run setup is done and what the app is
-// used for (setup.ts), the unit system, the language & format and the colour theme (GET/PUT /api/settings, More →
-// Settings). Also the
-// place for later switches such as the food region.
+// Settings as key/value pairs (values are JSON), of two kinds:
+// - A person's (user_settings): whether their first-run setup is done and what they use the app for (setup.ts), their
+//   unit system, language & format and colour theme (GET/PUT /api/settings, More → Settings). Every key not listed in
+//   instanceKeys is a person's.
+// - The instance's (instance_settings), the same for everyone: the food country (foods/country-setting.ts, one food
+//   import for all) and setup_checked (db.ts: the one-time check of the data from before the setup wizard).
 import type { Express } from 'express'
 import { isLanguageSetting, type LanguageSetting } from './locale.ts'
+import { owner } from './owner.ts'
 import { requestEm } from './request-em.ts'
 import { defaultThemeId, isThemeId } from './theme.ts'
 import { isUnitSystem, type UnitSystem } from './units.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 
-/** An app-wide setting: its value as JSON text, parsed by getSetting. */
-export const AppSetting = defineEntity({
-  name: 'AppSetting',
-  tableName: 'app_settings',
+/** A person's setting: its value as JSON text, parsed by getSetting. */
+export const UserSetting = defineEntity({
+  name: 'UserSetting',
+  tableName: 'user_settings',
+  properties: {
+    userId: () => owner().primary(),
+    key: p.text().primary(),
+    value: p.text(), // JSON
+  },
+})
+
+/** A setting of the instance, everyone's: its value as JSON text, parsed by getInstanceSetting. */
+export const InstanceSetting = defineEntity({
+  name: 'InstanceSetting',
+  tableName: 'instance_settings',
   properties: {
     key: p.text().primary(),
     value: p.text(), // JSON
   },
 })
 
-export const settingsTables = ['app_settings']
+/** The keys of the instance's settings (the migration that split app_settings moved them there). */
+export const instanceKeys = ['food_country', 'setup_checked'] as const
+export type InstanceKey = (typeof instanceKeys)[number]
 
-/** The setting's value, or undefined when it was never set. */
+/** In the export as app_settings: the name of the table before it was split (export.ts). */
+export const settingsTables = ['user_settings']
+
+/** The person's setting (em's person), or undefined when they never set it. */
 export async function getSetting<T>(em: EntityManager, key: string): Promise<T | undefined> {
-  const row = await em.findOne(AppSetting, { key })
+  const row = await em.findOne(UserSetting, { key })
   return row ? (JSON.parse(row.value) as T) : undefined
 }
 
+/** Stores the person's setting (em's person). */
 export async function setSetting(em: EntityManager, key: string, value: unknown) {
-  await em.upsert(AppSetting, { key, value: JSON.stringify(value) })
+  await em.upsert(UserSetting, { key, value: JSON.stringify(value) })
+}
+
+/** The instance's setting, or undefined when it was never set. */
+export async function getInstanceSetting<T>(em: EntityManager, key: InstanceKey): Promise<T | undefined> {
+  const row = await em.findOne(InstanceSetting, { key })
+  return row ? (JSON.parse(row.value) as T) : undefined
+}
+
+export async function setInstanceSetting(em: EntityManager, key: InstanceKey, value: unknown) {
+  await em.upsert(InstanceSetting, { key, value: JSON.stringify(value) })
 }
 
 /** The unit system the app shows (stored values are always metric, see units.ts); 'metric' until changed. */

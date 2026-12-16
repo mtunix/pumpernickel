@@ -15,6 +15,7 @@ import { t } from './i18n/index.ts'
 import { defineEntity, p, UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { DayType, FlagType, RealType, rowId } from './orm-types.ts'
+import { owner } from './owner.ts'
 
 /** A supplement: its usual dose (a tick on Today logs it) and, for creatine, the water it holds. */
 export const Supplement = defineEntity({
@@ -22,7 +23,7 @@ export const Supplement = defineEntity({
   tableName: 'supplements',
   properties: {
     id: p.integer().primary().autoincrement(),
-    name: p.text().unique(),
+    name: p.text(),
     dose: p.type(RealType), // the usual amount, in unit; a tick on Today logs this
     unit: p.text(),
     waterKg: p.type(RealType).nullable(), // creatine: kg of water held with full stores; NULL = holds none
@@ -30,7 +31,9 @@ export const Supplement = defineEntity({
     position: p.integer().default(0),
     step: p.type(RealType).nullable(), // amount one tap on Today adds; NULL = the whole dose
     remindAt: p.text().nullable(), // local "HH:MM": a reminder when the dose isn't complete by then; NULL = none
+    userId: owner, // the person's (owner.ts)
   },
+  uniques: [{ name: 'supplements_name_unique', properties: ['userId', 'name'] }],
   checks: [
     { name: 'supplements_name_check', expression: "trim(name) <> ''" },
     { name: 'supplements_dose_check', expression: 'dose > 0' },
@@ -44,6 +47,7 @@ export const SupplementIntake = defineEntity({
   name: 'SupplementIntake',
   tableName: 'supplement_intake',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     supplementId: () => p.manyToOne(Supplement).mapToPk().fieldName('supplement_id').primary().deleteRule('cascade').updateRule('no action'),
     date: p.type(DayType).primary(), // YYYY-MM-DD
     amount: p.type(RealType),
@@ -56,6 +60,7 @@ export const SupplementReminderSent = defineEntity({
   name: 'SupplementReminderSent',
   tableName: 'supplement_reminders_sent',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(), // YYYY-MM-DD, local
     supplementId: () => p.manyToOne(Supplement).mapToPk().fieldName('supplement_id').primary().deleteRule('cascade').updateRule('no action'),
     sentAt: p.text(),
@@ -369,7 +374,7 @@ export async function markSupplementRemindersSent(em: EntityManager, date: strin
   const insert = (em as SqlEntityManager)
     .createQueryBuilder(SupplementReminderSent)
     .insert(ids.map((id) => ({ date, supplementId: id, sentAt: at })))
-    .onConflict(['date', 'supplementId'])
+    .onConflict(['userId', 'date', 'supplementId'])
     .ignore()
   await insert.applyFilters()
   await insert.execute('run')

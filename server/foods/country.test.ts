@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
-import { setSetting } from '../settings.ts'
+import { setInstanceSetting } from '../settings.ts'
 import { foodCountries, foodCountry } from './countries.ts'
 import { importFoodCountry } from './country-setting.ts'
 import { createFoodsWriter, readMeta } from './database.ts'
@@ -208,7 +208,7 @@ describe('food country setting', () => {
     expect(importFoodCountry({ trainingDbPath, env: 'at' })).toMatchObject({ country: { code: 'AT' }, from: 'env' })
     const orm = await openDatabase(trainingDbPath)
     expect(importFoodCountry({ trainingDbPath, env: 'AT' })).toMatchObject({ from: 'env' }) // no setting yet
-    await setSetting(orm.em.fork(), 'food_country', 'NL')
+    await setInstanceSetting(orm.em.fork(), 'food_country', 'NL')
     await orm.close()
     expect(importFoodCountry({ trainingDbPath, env: 'AT' })).toMatchObject({ country: { code: 'NL' }, from: 'stored' })
     expect(importFoodCountry({ flag: 'be', trainingDbPath, env: 'AT' })).toMatchObject({ country: { code: 'BE' }, from: 'flag' })
@@ -221,6 +221,13 @@ describe('food country setting', () => {
     olderDb.exec('CREATE TABLE weights (date TEXT)')
     olderDb.close()
     expect(importFoodCountry({ trainingDbPath: older, env: 'AT' })).toMatchObject({ country: { code: 'AT' }, from: 'env' })
+
+    // a training.db from before the settings were split, not yet brought up to date by the app
+    const unsplit = join(dir, 'unsplit-training.db')
+    const unsplitDb = new DatabaseSync(unsplit)
+    unsplitDb.exec(`CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT); INSERT INTO app_settings VALUES ('food_country', '"FR"')`)
+    unsplitDb.close()
+    expect(importFoodCountry({ trainingDbPath: unsplit, env: 'AT' })).toMatchObject({ country: { code: 'FR' }, from: 'stored' })
   })
 })
 

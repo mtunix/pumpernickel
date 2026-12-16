@@ -14,6 +14,7 @@ import { findCombos, InputError, positive, scale } from './rules.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { compareText, FlagType, plainRows, RealType, rowId } from '../orm-types.ts'
+import { owner } from '../owner.ts'
 
 /** A combo: foods logged together in one go (ComboItem). */
 export const Combo = defineEntity({
@@ -26,7 +27,9 @@ export const Combo = defineEntity({
     archived: p.type(FlagType).default(0), // hidden from the add sheet
     createdAt: p.text(), // ISO timestamp
     updatedAt: p.text(),
+    userId: owner, // the person's (owner.ts)
   },
+  indexes: [{ name: 'combos_user', properties: ['userId'] }],
   checks: [{ name: 'combos_name_check', expression: "name <> ''" }],
 })
 
@@ -42,10 +45,12 @@ export const ComboItem = defineEntity({
     portionName: p.text().nullable(), // entered as portions: amount = portionCount × that portion (just a label)
     portionCount: p.type(RealType).nullable(),
     position: p.integer(),
+    userId: owner, // the person's (owner.ts)
   },
   indexes: [
     { name: 'combo_items_combo', properties: ['comboId', 'position'] },
     { name: 'combo_items_food', properties: ['foodId'] },
+    { name: 'combo_items_user', properties: ['userId'] },
   ],
   checks: [{ name: 'combo_items_amount_check', expression: 'amount > 0' }],
 })

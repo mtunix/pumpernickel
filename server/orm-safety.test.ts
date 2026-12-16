@@ -8,7 +8,7 @@ import { createApp } from './app.ts'
 import { Food } from './diary/foods.ts'
 import { MealName } from './diary/meals.ts'
 import { plainRows } from './orm-types.ts'
-import { testDatabases, type TestDatabase } from './test-databases.ts'
+import { firstUserEm, longTest, type TestDatabase, testDatabases } from './test-databases.ts'
 
 /** Quotes, backslashes, placeholders, dollar quoting, an E string, a tautology, a comment, odd unicode, identifiers. */
 const hostile = [
@@ -67,7 +67,7 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test('hostile strings go in and come out exactly through insert, insertMany and nativeUpdate', async () => {
     const { orm } = await seeded(database)
-    const em = orm.em.fork()
+    const em = await firstUserEm(orm)
     const before = await everything(em, ['foods'])
     const food = (name: string, brand: string | null) => ({ kind: 'own', name, brand, unit: 'g', kcal: 1, favourite: 0, archived: 0, createdAt: 't', updatedAt: 't' })
     const ids = []
@@ -98,7 +98,7 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test('hostile strings as the key and the value of an upsert', async () => {
     const { orm } = await seeded(database)
-    const em = orm.em.fork()
+    const em = await firstUserEm(orm)
     const before = await everything(em, ['meal_names'])
     for (const text of hostile) await em.upsert(MealName, { meal: text, name: text })
     for (const text of hostile) await em.upsert(MealName, { meal: text, name: `new ${text}` })
@@ -110,7 +110,7 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test('hostile strings through the API: your foods and their list, entries, quick adds, combos and meal names', async () => {
     const { app, orm } = await seeded(database)
-    const before = await everything(orm.em.fork(), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])
+    const before = await everything(await firstUserEm(orm), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])
     for (const text of hostile) {
       const { body: food } = await request(app)
         .post('/api/your-foods')
@@ -132,8 +132,8 @@ describe.each(testDatabases)('on $name', (database) => {
     const day = (await request(app).get('/api/days/2026-11-03/diary').expect(200)).body
     expect(day.meals[2].entries.map((entry: { name: string }) => entry.name)).toEqual(hostile)
     expect(day.meals[3].entries.map((entry: { name: string }) => entry.name)).toEqual(hostile)
-    expect(await everything(orm.em.fork(), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])).toEqual(before)
+    expect(await everything(await firstUserEm(orm), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])).toEqual(before)
     // The one quick add of the seed is still there, as it was.
     expect((await request(app).get('/api/days/2026-11-02/diary')).body.meals[1].entries.map((entry: { name: string }) => entry.name)).toEqual(['Soup'])
-  }, 30_000) // 27 strings × 8 requests: over 5 seconds on PGlite while the whole suite runs
+  }, longTest(30_000)) // 27 strings × 8 requests: over 5 seconds on PGlite while the whole suite runs
 })

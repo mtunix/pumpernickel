@@ -1,7 +1,7 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { notify, reminderChecker, ReminderSent, startReminders } from './reminders.ts'
-import { testApp, testDatabase } from './test-databases.ts'
+import { firstUserEm, testApp, testDatabase } from './test-databases.ts'
 
 // Tests run with TZ=Europe/Berlin (vite.config.ts): 2026-11-10T09:00:00Z is 10:00 local.
 const at = (localTime: string, date = '2026-11-10') => new Date(`${date}T${localTime}:00+01:00`)
@@ -87,7 +87,7 @@ describe('the minute check', () => {
     const { app, check, orm } = await setup()
     await request(app).put('/api/reminders').send({ enabled: true })
     await check(at('20:00'))
-    const rows = await orm.em.fork().find(ReminderSent, {}, { orderBy: { kind: 'asc' } })
+    const rows = await (await firstUserEm(orm)).find(ReminderSent, {}, { orderBy: { kind: 'asc' } })
     expect(rows.map(({ date, kind }) => ({ date, kind }))).toEqual([
       { date: '2026-11-10', kind: 'logged' },
       { date: '2026-11-10', kind: 'weighIn' },
@@ -186,9 +186,9 @@ test('other messages (a failed food import) go to the same topic, only while the
     return new Response('{}', { status: 200 })
   }) as unknown as typeof fetch
   const env = { NTFY_URL: 'http://ntfy.local' }
-  expect(await notify(orm.em.fork(), { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(false)
+  expect(await notify((await firstUserEm(orm)), { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(false)
   await request(app).put('/api/reminders').send({ enabled: true, topic: 'pumpernickel' }).expect(200)
-  expect(await notify(orm.em.fork(), { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(true)
+  expect(await notify((await firstUserEm(orm)), { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(true)
   expect(sent).toHaveLength(1)
   expect(sent[0].url).toBe('http://ntfy.local/pumpernickel')
   expect(sent[0].init.body).toBe('HTTP 503')
@@ -203,7 +203,7 @@ test('a check that cannot read the database logs it and goes on', async () => {
   try {
     await expect(check(at('10:00'))).resolves.toBeUndefined()
     expect(logs).toHaveLength(1)
-    expect(logs[0]).toMatch(/^reminders: check failed: .*reminder_settings/)
+    expect(logs[0]).toMatch(/^reminders: check failed for admin: .*reminder_settings/) // the person's, the others' go on
   } finally {
     await connection.execute('alter table reminder_settings_away rename to reminder_settings')
   }

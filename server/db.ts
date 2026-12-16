@@ -1,9 +1,12 @@
 // Opening training.db for the app (main.ts): the database DATABASE_URL (or DB_PATH) names, its tables brought up to
 // date (orm.ts: the migrations, an old SQLite file adopted first), and what every start checks.
+import type { EntityManager } from '@mikro-orm/core'
 import { openPostgres, openSqlite, type DatabaseConfig, type Orm } from './orm.ts'
-import { getSetting, setSetting } from './settings.ts'
+import { userEmIn } from './owner.ts'
+import { getInstanceSetting, setInstanceSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { ensurePlan } from './training/plan.ts'
+import { User } from './users.ts'
 
 /**
  * Opens the database (a SQLite file's path, or databaseConfig()'s answer), brings its tables up to date and runs what
@@ -23,17 +26,25 @@ export async function openDatabase(database: string | DatabaseConfig, log: (mess
 }
 
 /**
- * What every start does once the tables are up to date, all or nothing: the first plan, and once (setup_checked) the
- * setup wizard skipped for a database in use before it existed. (Also for tests that copy a migrated database.)
+ * What every start does once the tables are up to date, all or nothing: for every person, what they need to start
+ * (startUser); and once for the instance (setup_checked), the setup wizard skipped for each person whose data was in
+ * use before it existed. (Also for tests that copy a migrated database.)
  */
 export async function startDatabase(orm: Orm) {
   await orm.em.fork().transactional(async (em) => {
-    await ensurePlan(em)
-    // A marker of its own, not "the table is new": other settings (e.g. the food country) may have created
-    // app_settings before this ran.
-    if ((await getSetting(em, 'setup_checked')) === undefined) {
-      await markSetupDoneIfUsed(em)
-      await setSetting(em, 'setup_checked', true)
+    // Everyone, also the disabled: their data stays as it must be until it is deleted.
+    const users = await em.find(User, {}, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+    for (const user of users) await startUser(userEmIn(em, user.id))
+    // A marker of its own, not "the table is new": other settings (e.g. the food country) may have been stored
+    // before this ran.
+    if ((await getInstanceSetting(em, 'setup_checked')) === undefined) {
+      for (const user of users) await markSetupDoneIfUsed(userEmIn(em, user.id))
+      await setInstanceSetting(em, 'setup_checked', true)
     }
   })
+}
+
+/** What a person needs to start, made at every start (and for a new person): their first plan. em is theirs. */
+export async function startUser(em: EntityManager) {
+  await ensurePlan(em)
 }

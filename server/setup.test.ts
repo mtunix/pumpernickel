@@ -8,8 +8,9 @@ import { openDatabase } from './db.ts'
 import { sqliteConnection } from './orm.ts'
 import { getSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
+import { userEm, userOf } from './owner.ts'
 import { addStarter, PlanNotEmpty } from './starter/starter.ts'
-import { legacyDatabase, testApp, testDatabases } from './test-databases.ts'
+import { firstUserEm, legacyDatabase, testApp, testDatabases } from './test-databases.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './training/plan.ts'
 import { Weight } from './weight.ts'
 
@@ -70,10 +71,10 @@ describe('setup', () => {
   test('an existing database whose app_settings came from another setting first still skips the setup', async () => {
     const path = join(tmpdir(), `training-setup-other-test-${process.pid}.db`)
     rmSync(path, { force: true })
-    const old = await openDatabase(path)
     // As on an install that got the food country setting before the wizard existed: the table is there, the check not.
-    ;(await sqliteConnection(old)).exec(`DELETE FROM app_settings; INSERT INTO app_settings VALUES ('food_country', '"DE"'); INSERT INTO exercises (name) VALUES ('Squat')`)
-    await old.close()
+    const old = legacyDatabase(path)
+    old.exec(`INSERT INTO app_settings VALUES ('food_country', '"DE"'); INSERT INTO exercises (name) VALUES ('Squat')`)
+    old.close()
     expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(false)
     rmSync(path)
   })
@@ -92,7 +93,7 @@ describe('setup', () => {
     const path = join(tmpdir(), `training-setup-later-test-${process.pid}.db`)
     rmSync(path, { force: true })
     const first = await openDatabase(path)
-    ;(await sqliteConnection(first)).exec("INSERT INTO exercises (name) VALUES ('Squat')")
+    ;(await sqliteConnection(first)).exec("INSERT INTO exercises (name, user_id) VALUES ('Squat', (SELECT id FROM users))")
     await first.close()
     expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
     rmSync(path)
@@ -216,12 +217,12 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test('starter content: new rows counted, their ids linked, a same-named row left as it is', async () => {
     const { orm } = await database.open()
-    const em = orm.em.fork()
+    const em = await firstUserEm(orm)
     await em.insert(MuscleGroup, { name: 'Arms' })
     await em.insert(Exercise, { name: 'Back squat', archived: 1 })
 
     expect(await addStarter(em, { template: 'full-body' })).toEqual({ groups: 12, exercises: 15, entries: 15 })
-    const read = orm.em.fork()
+    const read = await firstUserEm(orm)
     const groups = await read.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })
     expect(groups.map((g) => `${g.id} ${g.name}`).slice(0, 4)).toEqual(['1 Arms', '2 Chest', '3 Shoulders', '4 Triceps'])
     // (Postgres's ids may skip one where ON CONFLICT DO NOTHING inserted nothing: the sequence moves on anyway.)
@@ -249,11 +250,11 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test('a database in use skips the setup', async () => {
     const { orm } = await database.open()
-    const em = orm.em.fork()
+    const em = await firstUserEm(orm)
     await markSetupDoneIfUsed(em)
     expect(await getSetting(em, 'setup_done')).toBeUndefined()
     await em.insert(Weight, { date: '2026-12-16', kg: 80 })
     await markSetupDoneIfUsed(em)
-    expect(await getSetting(orm.em.fork(), 'setup_done')).toBe(true)
+    expect(await getSetting(userEm(orm, userOf(em)), 'setup_done')).toBe(true)
   })
 })

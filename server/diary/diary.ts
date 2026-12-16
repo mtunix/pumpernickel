@@ -9,6 +9,8 @@ import { csvField } from '../csv.ts'
 import { addDays, isDate, localDate } from '../dates.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
 import type { Orm } from '../orm.ts'
+import { userEm } from '../owner.ts'
+import { activeUsers } from '../users.ts'
 import { requestEm } from '../request-em.ts'
 import { copyOfRef, Food, FoodPortion, foodById, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
@@ -17,6 +19,7 @@ import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { DayType, FlagType, groupBy, plainRows, RealType, rowId, sqliteSum } from '../orm-types.ts'
 import { Combo } from './combos.ts'
+import { owner } from '../owner.ts'
 
 /**
  * What was eaten. Each entry keeps a snapshot of the nutrients of the eaten amount, so changing or archiving the food
@@ -47,9 +50,10 @@ export const DiaryEntry = defineEntity({
     createdAt: p.text(), // ISO timestamp
     sort: p.integer(), // order within the date's meal
     comboId: () => p.manyToOne(Combo).mapToPk().fieldName('combo_id').nullable().deleteRule('set null').updateRule('no action'), // logged as part of this combo
+    userId: owner, // the person's (owner.ts)
   },
   indexes: [
-    { name: 'diary_entries_date', properties: ['date', 'meal', 'sort'] },
+    { name: 'diary_entries_date', properties: ['userId', 'date', 'meal', 'sort'] },
     { name: 'diary_entries_food', properties: ['foodId'] },
     { name: 'diary_entries_food_date', properties: ['foodId', 'date'] },
     { name: 'diary_entries_combo', properties: ['comboId'] },
@@ -67,6 +71,7 @@ export const DayStatus = defineEntity({
   name: 'DayStatus',
   tableName: 'day_status',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     date: p.type(DayType).primary(),
     complete: p.type(FlagType).default(0),
   },
@@ -239,19 +244,21 @@ export async function completePastDays(em: EntityManager, today = localDate()) {
   const logged = await plainRows(em, DiaryEntry, { date: { $lt: today } }, { fields: ['date'], distinct: true })
   const marked = new Set((await plainRows(em, DayStatus, { date: { $lt: today } }, { fields: ['date'] })).map((row) => row.date))
   const dates = logged.map((row) => row.date).filter((date) => !marked.has(date)).sort()
-  if (dates.length)
-    await (em as unknown as import('@mikro-orm/sql').SqlEntityManager)
+  if (dates.length) {
+    const insert = (em as unknown as import('@mikro-orm/sql').SqlEntityManager)
       .createQueryBuilder(DayStatus)
       .insert(dates.map((date) => ({ date, complete: 1 })))
-      .onConflict('date')
+      .onConflict(['userId', 'date'])
       .ignore()
-      .execute()
+    await insert.applyFilters() // (an insert has no condition: its rows get the person's user_id)
+    await insert.execute()
+  }
   return dates
 }
 
 /**
- * Completes the days that are over now (before it returns) and then once a minute, each time on a fork of its own;
- * returns a function that stops it.
+ * Completes the days that are over now (before it returns) and then once a minute: for every person (not disabled),
+ * each time on an EntityManager of their own; returns a function that stops it.
  */
 export async function startCompletingPastDays(orm: Orm) {
   let busy = false
@@ -259,7 +266,13 @@ export async function startCompletingPastDays(orm: Orm) {
     if (busy) return // a slow run is not started twice
     busy = true
     try {
-      await completePastDays(orm.em.fork())
+      for (const user of await activeUsers(orm.em.fork())) {
+        try {
+          await completePastDays(userEm(orm, user.id))
+        } catch (error) {
+          console.error(`completing past days failed for ${user.username}:`, error)
+        }
+      }
     } catch (error) {
       console.error('completing past days failed:', error)
     } finally {

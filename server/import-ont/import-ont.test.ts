@@ -12,10 +12,13 @@ import { fixtureFiles, ontFixtureZip, zipFiles } from './fixture-zip.ts'
 import { ImportedItem, matchActivity } from './import.ts'
 import { ontDay, parseCsv } from './ont.ts'
 import { testApp } from '../test-databases.ts'
+import { userEm } from '../owner.ts'
+import { firstUserId } from '../users.ts'
 
 async function setup() {
   const { app, orm } = await testApp()
-  return { app, orm, em: () => orm.em.fork() } // what the tests look at, on a fork of its own each time
+  const user = await firstUserId(orm.em.fork())
+  return { app, orm, em: () => userEm(orm, user) } // what the tests look at: the first user's, a fork of its own each time
 }
 
 const upload = (app: ReturnType<typeof createApp>, query: string, zip = ontFixtureZip()) =>
@@ -103,7 +106,7 @@ test('imports diary items as snapshots, custom foods and recipes as your foods',
     ['Skyr Natur', 150], // blank id: imported with a key derived from its fields
   ])
   expect(await em().count(DayStatus, { complete: 1 })).toBe(0)
-  expect(await completePastDays(orm.em.fork(), '2026-12-01')).toEqual([]) // imported days aren't completed for being over
+  expect(await completePastDays(userEm(orm, await firstUserId(orm.em.fork())), '2026-12-01')).toEqual([]) // imported days aren't completed for being over
 })
 
 test('imports weights (last per day) and activities with ONT kcal', async () => {
@@ -220,28 +223,32 @@ test('an imported food and diary entry look like ones made in the app', async ()
   await upload(imported.app, '', zipFiles({ ...files, 'user_intake.json': intakes })).expect(200)
   const without = (record: object, ...keys: string[]) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)))
   const foodRows = async (em: EntityManager, id: number) => ({
-    food: without((await plainRows(em, Food, { id }))[0], 'id', 'createdAt', 'updatedAt'),
+    food: without((await plainRows(em, Food, { id }))[0], 'id', 'createdAt', 'updatedAt', 'userId'),
     portions: await plainRows(em, FoodPortion, { foodId: id }, { fields: ['name', 'amount', 'position'], orderBy: { position: 'asc' } }),
     barcodes: await plainRows(em, FoodBarcode, { foodId: id }, { fields: ['barcode'], orderBy: { position: 'asc' } }),
   })
   const entryRow = async (em: EntityManager, name: string, date: string) =>
-    without((await plainRows(em, DiaryEntry, { name, date }))[0], 'id', 'createdAt', 'sort', 'foodId')
+    without((await plainRows(em, DiaryEntry, { name, date }))[0], 'id', 'createdAt', 'sort', 'foodId', 'userId')
 
-  // The same food typed into the food form, logged the same way, and the same quick add, in a new database.
+  // The same food typed into the food form, logged the same way, and the same quick add, in a new database. (The
+  // imported rows read first: with TEST_DATABASE_URL the new database is the same one, emptied.)
   const [{ id: soupId }] = await plainRows(imported.em(), Food, { name: 'Linsensuppe (selbst gekocht)' }, { fields: ['id'] })
   const soup = (await request(imported.app).get(`/api/your-foods/${soupId}`)).body
   expect(soup.barcodes).toEqual(['04012345678901'])
+  const importedFood = await foodRows(imported.em(), soupId)
+  const days = [['Linsensuppe (selbst gekocht)', '2026-10-05'], ['Kantine Mittag', '2026-10-06']]
+  const importedEntries = await Promise.all(days.map(([entryName, date]) => entryRow(imported.em(), entryName, date)))
   const made = await setup()
   const { name, brand, unit, nutrients, portions, barcodes } = soup
   const food = (await request(made.app).post('/api/your-foods').send({ name, brand, unit, nutrients, portions, barcodes }).expect(201)).body
-  expect(await foodRows(made.em(), food.foodId)).toEqual(await foodRows(imported.em(), soupId))
+  expect(await foodRows(made.em(), food.foodId)).toEqual(importedFood)
 
   await request(made.app).post('/api/days/2026-10-05/diary').send({ meal: 'lunch', foodId: food.foodId, portionName: 'Serving', portionCount: 1 }).expect(201)
   const quick = { name: 'Kantine Mittag', nutrients: { kcal: 750, protein: 35, carbs: 80, fat: 28 } }
   await request(made.app).post('/api/days/2026-10-06/diary').send({ meal: 'lunch', quick }).expect(201)
-  for (const [entryName, date] of [['Linsensuppe (selbst gekocht)', '2026-10-05'], ['Kantine Mittag', '2026-10-06']]) {
+  for (const [i, [entryName, date]] of days.entries()) {
     const mine = await entryRow(made.em(), entryName, date)
-    const theirs = await entryRow(imported.em(), entryName, date)
+    const theirs = importedEntries[i]
     // Nutrients: ONT's snapshot (per 100 × amount ÷ 100) and ours (per 100 × amount/100) may differ in the last bit.
     for (const key of nutrientKeys) {
       if (theirs[key] === null) expect(mine[key]).toBeNull()

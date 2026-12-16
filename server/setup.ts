@@ -1,5 +1,5 @@
-// The first run: whether the welcome wizard is still to come (setup_done in app_settings), what the app is used for,
-// and adding starter content (starter/). GET/PUT /api/setup, POST /api/setup/starter.
+// The first run: whether the welcome wizard is still to come (setup_done, a setting of the person's), what the app is
+// used for, and adding starter content (starter/). GET/PUT /api/setup, POST /api/setup/starter.
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import { Profile } from './body.ts'

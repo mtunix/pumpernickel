@@ -19,14 +19,15 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
-/** Every row of every table with its rowid, as node:sqlite reads them (food_barcodes without the new barcode_key). */
+/** Every row of every table with its rowid, as node:sqlite reads them (food_barcodes without the new barcode_key and position). */
 function rowsOf(db: DatabaseSync) {
   return Object.fromEntries(
     [...tablesIn(db)]
       .filter((table) => table !== 'mikro_orm_migrations')
       .sort()
       .map((table) => {
-        const columns = table === 'food_barcodes' ? 'barcode, food_id' : '*'
+        const owned = db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = 'user_id'").get(table)
+        const columns = table === 'food_barcodes' ? `barcode, food_id${owned ? ', user_id' : ''}` : '*'
         return [table, db.prepare(`SELECT rowid AS row_id_, ${columns} FROM ${table} ORDER BY rowid`).all()]
       }),
   )
@@ -60,6 +61,12 @@ async function freshSchema() {
 }
 
 const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
+
+/** The migrations after the baseline, by the end of their names, in their order. */
+const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners']
+/** The log lines of the migrations after the baseline, for a file at path. */
+const appliedAfterBaseline = (path: string) =>
+  afterBaseline.map((name) => expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_${name}$`)))
 
 // One row (two for the barcodes) in each of the 34 tables, the way v0.1.0 wrote them.
 const everyTable = `
@@ -109,7 +116,7 @@ const everyTable = `
   INSERT INTO supplements (name, dose, unit, water_kg, archived, position, step, remind_at) VALUES ('Creatine', 5, 'g', 1.5, 0, 0, 1, '08:00');
   INSERT INTO supplement_intake VALUES (1, '2026-01-05', 5);
   INSERT INTO supplement_reminders_sent VALUES ('2026-01-05', 1, '2026-01-05T08:00:00.000Z');
-  INSERT INTO app_settings VALUES ('setup_checked', 'true'), ('units', '"metric"');
+  INSERT INTO app_settings VALUES ('setup_checked', 'true'), ('units', '"metric"'), ('food_country', '"AT"'), ('language', '"en-US"');
 `
 
 test('a file from v0.1.0 with rows in every table: adopted once, made as the migrations make it, every row and rowid kept, the barcodes keyed', async () => {
@@ -118,24 +125,39 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   old.exec(everyTable)
   const before = rowsOf(old)
   old.close()
-  expect(Object.keys(before)).toHaveLength(entities.length) // really every table
+  // Really every table (but users, and the settings in app_settings then).
+  expect(Object.keys(before)).toHaveLength(entities.length - 2)
   for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
   const log: string[] = []
   const { orm, db } = await opened(path, (message) => log.push(message))
   expect(log).toEqual([
     `${path}: adopted the tables made before the migrations: made again as the baseline makes them, rows kept`,
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)), // the ones after the baseline
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_imported_weight_key$`)),
+    ...appliedAfterBaseline(path),
   ])
   // Every row kept, but the imported weigh-in's rowid: its key, the date, says which it is.
   const importedWeight = { ...before.imported_items[0], row_id: null }
-  expect(rowsOf(db)).toEqual({ ...before, imported_items: [importedWeight] })
-  expect(migrationsOf(db)).toEqual([
-    expect.stringMatching(/^Migration\d+_baseline$/),
-    expect.stringMatching(/^Migration\d+_barcode_position$/),
-    expect.stringMatching(/^Migration\d+_imported_weight_key$/),
+  const { users, user_settings, instance_settings, ...after } = rowsOf(db)
+  const { app_settings, ...kept } = before
+  expect(users).toEqual([expect.objectContaining({ username: 'admin', role: 'admin' })]) // the first user, new
+  // Every row of every table, with its rowid and its columns as they were, and now the first user's.
+  const first = users[0].id
+  expect(Object.keys(after)).toEqual(Object.keys(kept))
+  const owners = Object.entries(after).flatMap(([table, rows]) => rows.map((row) => [table, row.user_id]))
+  expect(owners.filter(([, owner]) => owner !== first)).toEqual([])
+  const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
+  expect(withoutOwner).toEqual({ ...kept, imported_items: [importedWeight] })
+  // The settings split: the instance's, and the rest the first user's, each in the order they were stored.
+  expect(app_settings.map((row) => row.key)).toEqual(['setup_checked', 'units', 'food_country', 'language'])
+  expect(instance_settings).toEqual([
+    { row_id_: 1, key: 'setup_checked', value: 'true' },
+    { row_id_: 2, key: 'food_country', value: '"AT"' },
   ])
+  expect(user_settings).toEqual([
+    { row_id_: 1, user_id: users[0].id, key: 'units', value: '"metric"' },
+    { row_id_: 2, user_id: users[0].id, key: 'language', value: '"en-US"' },
+  ])
+  expect(migrationsOf(db)).toEqual(['baseline', ...afterBaseline].map((name) => expect.stringMatching(new RegExp(`^Migration\\d+_${name}$`))))
   expect(schemaOf(db)).toEqual(await freshSchema())
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   expect(db.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
@@ -160,8 +182,8 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
 
   // Opened again: nothing left to do.
   const again = await opened(path, (message) => log.push(message))
-  expect(log).toHaveLength(3)
-  expect(migrationsOf(again.db)).toHaveLength(3)
+  expect(log).toHaveLength(1 + afterBaseline.length)
+  expect(migrationsOf(again.db)).toHaveLength(1 + afterBaseline.length)
   expect(rowsOf(again.db)).toEqual(written)
   await again.orm.close()
 })
@@ -266,16 +288,14 @@ test('a file made by an older version (tables of an older shape, built by hand):
       'plan_entries checks: none, expected weekday BETWEEN 1 AND 7; ' +
       'set_logs foreign keys: none, expected (exercise_id) → exercises (id) on delete cascade on update no action',
   )
-  expect(log[2]).toMatch(/: applied migration Migration\d+_barcode_position$/) // the ones after the baseline
-  expect(log[3]).toMatch(/: applied migration Migration\d+_imported_weight_key$/)
-  expect(log).toHaveLength(4)
-  expect(migrationsOf(db)).toHaveLength(3)
+  expect(log.slice(2)).toEqual(appliedAfterBaseline(path))
+  expect(migrationsOf(db)).toHaveLength(1 + afterBaseline.length)
   // The rows, with the columns added since and their one-time defaults (Dips push the body plus kg).
   expect(db.prepare('SELECT id, name, bodyweight, track FROM exercises').all()).toEqual([
     { id: 1, name: 'Dips', bodyweight: 1, track: 'sets' },
     { id: 2, name: 'Squat', bodyweight: 0, track: 'sets' },
   ])
-  expect(db.prepare('SELECT * FROM set_logs').all()).toEqual([{ date: '2026-01-05', exercise_id: 2, sets_done: 3 }])
+  expect(db.prepare('SELECT date, exercise_id, sets_done FROM set_logs').all()).toEqual([{ date: '2026-01-05', exercise_id: 2, sets_done: 3 }])
   expect(db.prepare('SELECT id, plan_id, position FROM plan_entries').all()).toEqual([
     { id: 1, plan_id: 1, position: 1 },
     { id: 2, plan_id: 1, position: 2 },
@@ -317,8 +337,7 @@ test('a fresh file: the baseline makes the tables, nothing is adopted', async ()
   const { orm, db } = await opened(path, (message) => log.push(message))
   expect(log).toEqual([
     expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_baseline$`)),
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_barcode_position$`)),
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_imported_weight_key$`)),
+    ...appliedAfterBaseline(path),
   ])
   expect(tablesIn(db)).toEqual(new Set([...entities.map((entity) => entity.meta.tableName), 'mikro_orm_migrations']))
   await orm.close()

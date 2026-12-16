@@ -21,6 +21,7 @@ import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Logged } 
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { compareText, FlagType, plainRows, RealType, rowId } from '../orm-types.ts'
+import { owner } from '../owner.ts'
 
 /**
  * Your foods: own ones (from a label), copies of reference foods (made the first time one is logged; editing a copy is
@@ -33,7 +34,7 @@ export const Food = defineEntity({
   properties: {
     id: p.integer().primary().autoincrement(),
     kind: p.text(), // 'own', 'copy' or 'recipe'
-    refId: p.text().nullable().unique(), // copies: the reference food ("bls:C133000", "off:4000417025005")
+    refId: p.text().nullable(), // copies: the reference food ("bls:C133000", "off:4000417025005")
     name: p.text(),
     brand: p.text().nullable(),
     unit: p.text(), // 'g' or 'ml'
@@ -51,7 +52,9 @@ export const Food = defineEntity({
     updatedAt: p.text(),
     recipeWeight: p.type(RealType).nullable(), // recipes: cooked weight in g; NULL = sum of the ingredients
     recipePortions: p.type(RealType).nullable(), // recipes: number of portions; NULL = none
+    userId: owner, // the person's (owner.ts)
   },
+  uniques: [{ name: 'foods_ref_id_unique', properties: ['userId', 'refId'] }],
   checks: [
     { name: 'foods_kind_check', expression: "kind IN ('own', 'copy', 'recipe')" },
     { name: 'foods_name_check', expression: "name <> ''" },
@@ -71,11 +74,13 @@ export const FoodBarcode = defineEntity({
   name: 'FoodBarcode',
   tableName: 'food_barcodes',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     barcode: p.text().primary(),
     foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').deleteRule('cascade').updateRule('no action'),
-    barcodeKey: p.text().nullable().unique(), // NULL only without a barcode, which a row never is
+    barcodeKey: p.text().nullable(), // NULL only without a barcode, which a row never is
     position: p.integer().default(0), // the order the food's barcodes were entered in (0, 1, …)
   },
+  uniques: [{ name: 'food_barcodes_barcode_key_unique', properties: ['userId', 'barcodeKey'] }],
   indexes: [{ name: 'food_barcodes_food', properties: ['foodId'] }],
 })
 
@@ -89,7 +94,9 @@ export const FoodPortion = defineEntity({
     name: p.text(),
     amount: p.type(RealType),
     position: p.integer(),
+    userId: owner, // the person's (owner.ts)
   },
+  indexes: [{ name: 'food_portions_user', properties: ['userId'] }],
   uniques: [{ properties: ['foodId', 'name'] }],
   checks: [
     { name: 'food_portions_name_check', expression: "name <> ''" },

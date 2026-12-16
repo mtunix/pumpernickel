@@ -16,7 +16,8 @@ import { Food } from './diary/foods.ts'
 import { RecipeIngredient } from './diary/recipes.ts'
 import { databaseConfig, migrate, sqliteConnection, sqliteOptions, sqliteOrm, type Orm } from './orm.ts'
 import { requestEm } from './request-em.ts'
-import { captureQueries, testDatabases } from './test-databases.ts'
+import { captureQueries, firstUserEm, testDatabases, type TestDatabase } from './test-databases.ts'
+import { userOf } from './owner.ts'
 import { SetDetail, SetLog } from './training/log.ts'
 import { Exercise } from './training/plan.ts'
 import { Weight } from './weight.ts'
@@ -35,6 +36,12 @@ test('DATABASE_URL picks the database; without it DB_PATH, as before', () => {
   expect(() => databaseConfig({ DATABASE_URL: 'mysql://db/x' })).toThrow('DATABASE_URL must be')
 })
 
+/** database.open(), and an EntityManager of the first user's (base): the rows these tests write and read are theirs. */
+async function opened(database: TestDatabase) {
+  const { orm } = await database.open()
+  return { orm, base: await firstUserEm(orm) }
+}
+
 const dates = async (em: EntityManager) => (await em.fork().find(Weight, {}, { orderBy: { date: 'asc' } })).map((w) => w.date)
 
 describe.each(testDatabases)('$name', (database) => {
@@ -49,9 +56,9 @@ describe.each(testDatabases)('$name', (database) => {
   }
 
   test('a transaction inside a transaction is a savepoint: its rollback keeps the outer work', async () => {
-    const { orm } = await database.open()
+    const { orm, base } = await opened(database)
     const sql = transactionSql(orm)
-    await orm.em.fork().transactional(async (outer) => {
+    await base.fork().transactional(async (outer) => {
       await outer.upsert(Weight, { date: '2026-11-01', kg: 80 })
       await expect(
         outer.transactional(async (inner) => {
@@ -62,14 +69,14 @@ describe.each(testDatabases)('$name', (database) => {
       ).rejects.toThrow('inner failed')
       await outer.upsert(Weight, { date: '2026-11-03', kg: 82 })
     })
-    expect(await dates(orm.em)).toEqual(['2026-11-01', '2026-11-03'])
+    expect(await dates(base)).toEqual(['2026-11-01', '2026-11-03'])
     expect(sql()).toEqual(['begin', 'savepoint', 'rollback to savepoint', 'commit'])
   })
 
   test('an inner failure that is not caught rolls back the outer work too', async () => {
-    const { orm } = await database.open()
+    const { orm, base } = await opened(database)
     await expect(
-      orm.em.fork().transactional(async (outer) => {
+      base.fork().transactional(async (outer) => {
         await outer.upsert(Weight, { date: '2026-11-01', kg: 80 })
         await outer.transactional(async (inner) => {
           await inner.upsert(Weight, { date: '2026-11-02', kg: 81 })
@@ -77,41 +84,41 @@ describe.each(testDatabases)('$name', (database) => {
         })
       }),
     ).rejects.toThrow('inner failed')
-    expect(await dates(orm.em)).toEqual([])
+    expect(await dates(base)).toEqual([])
   })
 
   test('an outer failure rolls back inner work that succeeded, and the next one starts cleanly', async () => {
-    const { orm } = await database.open()
+    const { orm, base } = await opened(database)
     const sql = transactionSql(orm)
     await expect(
-      orm.em.fork().transactional(async (outer) => {
+      base.fork().transactional(async (outer) => {
         await outer.transactional((inner) => inner.upsert(Weight, { date: '2026-11-02', kg: 81 }))
         throw new Error('outer failed')
       }),
     ).rejects.toThrow('outer failed')
-    expect(await dates(orm.em)).toEqual([])
-    await orm.em.fork().transactional((em) => em.upsert(Weight, { date: '2026-11-04', kg: 79 }))
-    expect(await dates(orm.em)).toEqual(['2026-11-04'])
+    expect(await dates(base)).toEqual([])
+    await base.fork().transactional((em) => em.upsert(Weight, { date: '2026-11-04', kg: 79 }))
+    expect(await dates(base)).toEqual(['2026-11-04'])
     expect(sql()).toEqual(['begin', 'savepoint', 'release savepoint', 'rollback', 'begin', 'commit'])
   })
 
   test('a write elsewhere while a transaction is open is not part of it (on SQLite it waits for the transaction to end)', async () => {
-    const { orm } = await database.open()
+    const { orm, base } = await opened(database)
     const order: string[] = []
-    const a = orm.em.fork().transactional(async (em) => {
+    const a = base.fork().transactional(async (em) => {
       await em.insert(Weight, { date: '2026-11-01', kg: 80 })
       await sleep(200)
       throw new Error('A failed')
     })
     const aDone = a.catch(() => order.push('A rolled back'))
     await sleep(20)
-    const b = orm.em
+    const b = base
       .fork()
       .insert(Weight, { date: '2026-11-02', kg: 81 })
       .then(() => order.push('B inserted'))
     await Promise.all([aDone, b])
     await expect(a).rejects.toThrow('A failed')
-    expect(await dates(orm.em)).toEqual(['2026-11-02'])
+    expect(await dates(base)).toEqual(['2026-11-02'])
     // SQLite has one connection, which Kysely's driver holds for the whole transaction: B waits for it. PGlite
     // (one Postgres in this process) runs one transaction at a time too. A Postgres server gives B a connection of
     // its own, so there B is done first (not asserted: not run here).
@@ -119,9 +126,9 @@ describe.each(testDatabases)('$name', (database) => {
   })
 
   test("inside a transaction, requestEm() is the transaction's EntityManager: it sees what the transaction wrote", async () => {
-    const { orm } = await database.open()
+    const { orm, base } = await opened(database)
     await expect(
-      RequestContext.create(orm.em, () =>
+      RequestContext.create(base, () =>
         requestEm().transactional(async (em) => {
           await em.insert(Weight, { date: '2026-11-01', kg: 80 })
           expect(requestEm().id).toBe(em.id)
@@ -130,18 +137,18 @@ describe.each(testDatabases)('$name', (database) => {
         }),
       ),
     ).rejects.toThrow('undo')
-    expect(await dates(orm.em)).toEqual([])
+    expect(await dates(base)).toEqual([])
   })
 
   test('dates go in and come out as the same YYYY-MM-DD strings, in any time zone of the server', async () => {
-    const { orm } = await database.open()
+    const { orm, base } = await opened(database)
     // Changes of summer time (Berlin, Los Angeles), a leap day, year ends, and far from 1970.
     const days = ['1900-01-01', '1970-01-01', '2026-03-08', '2026-03-29', '2026-10-25', '2026-11-01', '2026-12-31', '2027-01-01', '2028-02-29', '2099-12-31']
     const zone = process.env.TZ
     try {
       for (const timeZone of ['Europe/Berlin', 'Pacific/Kiritimati', 'America/Los_Angeles', 'Pacific/Pago_Pago', 'UTC']) {
         process.env.TZ = timeZone
-        const em = orm.em.fork() as SqlEntityManager
+        const em = base.fork() as SqlEntityManager
         await em.nativeDelete(Weight, {})
         for (const [i, date] of days.entries()) await em.upsert(Weight, { date, kg: 70 + i })
         expect(await dates(em), timeZone).toEqual(days)
@@ -164,13 +171,13 @@ describe.each(testDatabases)('$name', (database) => {
   })
 
   test('a number column takes NaN as NULL and keeps ±Infinity, as node:sqlite bound them (not as names in the SQL)', async () => {
-    const { orm } = await database.open()
-    const em = orm.em.fork()
+    const { orm, base } = await opened(database)
+    const em = base.fork()
     const food = { kind: 'own', name: 'A', unit: 'g', kcal: 1, favourite: 0, archived: 0, createdAt: 't', updatedAt: 't' }
     const id = await em.insert(Food, { ...food, protein: Infinity, carbs: -Infinity, fat: NaN, salt: 1e308 })
     await em.insertMany(Food, [{ ...food, kcal: Infinity }, { ...food, kcal: 0.1 + 0.2 }])
     await em.nativeUpdate(Food, { id }, { sugar: -Infinity, fibre: NaN })
-    const rows = await orm.em.fork().find(Food, {}, { orderBy: { id: 'asc' } })
+    const rows = await base.fork().find(Food, {}, { orderBy: { id: 'asc' } })
     expect(rows.map(({ kcal, protein, carbs, sugar, fat, fibre, salt }) => [kcal, protein, carbs, sugar, fat, fibre, salt])).toEqual([
       [1, Infinity, -Infinity, -Infinity, null, null, 1e308],
       [Infinity, null, null, null, null, null, null],
@@ -180,13 +187,13 @@ describe.each(testDatabases)('$name', (database) => {
   })
 
   test('the migrations made exactly the tables the entities describe (nothing for MikroORM to change)', async () => {
-    const { orm } = await database.open()
+    const { orm, base } = await opened(database)
     expect(await orm.schema.getUpdateSchemaSQL({ wrap: false })).toBe('')
   })
 
   test('foreign keys are enforced, with the same ON DELETE: cascade, set null, or refused', async () => {
-    const { orm } = await database.open()
-    const em = orm.em.fork()
+    const { orm, base } = await opened(database)
+    const em = base.fork()
     const now = '2026-11-01T10:00:00.000Z'
     const food = (name: string) => em.insert(Food, { kind: 'own', name, unit: 'g', kcal: 100, createdAt: now, updatedAt: now })
     const [oats, milk, porridge] = [await food('Oats'), await food('Milk'), await food('Porridge')]
@@ -197,7 +204,7 @@ describe.each(testDatabases)('$name', (database) => {
     await em.insert(DiaryEntry, { ...entry, name: 'Oats', foodId: oats, comboId: combo })
     const exercise = await em.insert(Exercise, { name: 'Squat' })
     await em.insert(SetLog, { date: '2026-11-01', exerciseId: exercise, setsDone: 2 })
-    await em.insert(SetDetail, { setLog: ['2026-11-01', exercise], setNumber: 1, reps: 5 }) // the two-column key
+    await em.insert(SetDetail, { setLog: [userOf(em), '2026-11-01', exercise], setNumber: 1, reps: 5 }) // the three-column key
 
     // A row that isn't there: refused.
     await expect(em.insert(ComboItem, { comboId: combo, foodId: 999, amount: 1, position: 2 })).rejects.toThrow(/foreign key/i)
@@ -251,7 +258,7 @@ describe("the ORM's own connection to a SQLite file", () => {
   const sqlite = testDatabases.find((database) => database.name === 'SQLite file')!
 
   test('requests that write at the same time all succeed', async () => {
-    const { orm } = await sqlite.open()
+    const { orm, base } = await opened(sqlite)
     const app = createApp(orm)
     const day = (i: number) => `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`
     const responses = await Promise.all(
@@ -264,13 +271,13 @@ describe("the ORM's own connection to a SQLite file", () => {
       ),
     )
     expect(responses.map((response) => response.status)).toEqual(responses.map(() => 200))
-    expect(await orm.em.fork().count(Weight)).toBe(40)
-    expect(await orm.em.fork().count(Profile)).toBe(40)
+    expect(await base.fork().count(Weight)).toBe(40)
+    expect(await base.fork().count(Profile)).toBe(40)
   })
 
   test('has foreign keys on', async () => {
-    const { orm } = await sqlite.open()
-    expect(await orm.em.fork().execute('PRAGMA foreign_keys')).toEqual([{ foreign_keys: 1 }])
+    const { orm, base } = await opened(sqlite)
+    expect(await base.fork().execute('PRAGMA foreign_keys')).toEqual([{ foreign_keys: 1 }])
     expect((await sqliteConnection(orm)).prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 })
   })
 
@@ -283,18 +290,19 @@ describe("the ORM's own connection to a SQLite file", () => {
     await migrate(orm)
     const db = await sqliteConnection(orm)
     expect([db.isOpen, db.location()]).toEqual([true, path])
-    await orm.em.fork().upsert(Weight, { date: '2026-11-01', kg: 80 })
+    await (await firstUserEm(orm)).upsert(Weight, { date: '2026-11-01', kg: 80 })
     await orm.close()
     expect(db.isOpen).toBe(false)
     // Opened again: the row is in the file.
     const again = await openDatabase(path)
-    expect((await again.em.fork().find(Weight, {})).map((row) => row.kg)).toEqual([80])
+    expect((await (await firstUserEm(again)).find(Weight, {})).map((row) => row.kg)).toEqual([80])
     await again.close()
   })
 })
 
-// A toy of the owner filter the later phases add (every table a user_id, each request only its user's rows): which
-// ways of reading and writing it applies to, and which go around it. Its own tables; nothing of it is in the app.
+// A plain MikroORM filter, as a toy (its own tables, not the app's EntityManager): which ways of reading and writing a
+// filter applies to by itself, and which go around it. The app's owner filter (owner.ts) is built on these findings:
+// it closes what goes around here (the query builder, upserts by id, filters: false), owner.test.ts proves it.
 describe.each([
   ['SQLite', async (): Promise<Partial<Options>> => sqliteOptions(':memory:')],
   ['Postgres (PGlite)', async (): Promise<Partial<Options>> => ({ driver: PgliteDriver, dbName: 'memory://' })],

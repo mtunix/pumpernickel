@@ -12,6 +12,7 @@ import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { assertBindable, assertForeignIds, compareText, DayType, FlagType, RealType, rowId, storedAlike } from '../orm-types.ts'
+import { owner } from '../owner.ts'
 
 /** A muscle group (Chest, Back & lats, …). */
 export const MuscleGroup = defineEntity({
@@ -19,8 +20,10 @@ export const MuscleGroup = defineEntity({
   tableName: 'muscle_groups',
   properties: {
     id: p.integer().primary().autoincrement(),
-    name: p.text().unique(),
+    name: p.text(),
+    userId: owner, // the person's (owner.ts)
   },
+  uniques: [{ name: 'muscle_groups_name_unique', properties: ['userId', 'name'] }],
   checks: [{ name: 'muscle_groups_name_check', expression: "name <> ''" }],
 })
 
@@ -30,7 +33,7 @@ export const Exercise = defineEntity({
   tableName: 'exercises',
   properties: {
     id: p.integer().primary().autoincrement(),
-    name: p.text().unique(),
+    name: p.text(),
     measure: p.text().default('reps'), // what set_details.reps counts: 'reps' or 'seconds'
     archived: p.type(FlagType).default(0), // hidden from plan and pickers, history kept
     activityCode: p.text().nullable().default('02054'), // Compendium code its sets count as; NULL = not counted
@@ -46,7 +49,9 @@ export const Exercise = defineEntity({
     ownEffort: p.type(FlagType).default(0), // its own effort (RPE) per day, apart from the rest of the day's training
     timer: p.text().nullable(), // the hang timer's settings as JSON (rules.ts Timer); NULL = from the plan's reps
     setting: p.text().nullable(), // what makes it harder without kg, as JSON (rules.ts Setting); NULL = none
+    userId: owner, // the person's (owner.ts)
   },
+  uniques: [{ name: 'exercises_name_unique', properties: ['userId', 'name'] }],
   checks: [
     { name: 'exercises_name_check', expression: "name <> ''" },
     { name: 'exercises_measure_check', expression: "measure IN ('reps', 'seconds')" },
@@ -61,6 +66,7 @@ export const ExerciseGroup = defineEntity({
   name: 'ExerciseGroup',
   tableName: 'exercise_groups',
   properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
     groupId: () => p.manyToOne(MuscleGroup).mapToPk().fieldName('group_id').primary().deleteRule('cascade').updateRule('no action'),
   },
@@ -72,9 +78,11 @@ export const Plan = defineEntity({
   tableName: 'plans',
   properties: {
     id: p.integer().primary().autoincrement(),
-    startsOn: p.type(DayType).unique(), // YYYY-MM-DD
+    startsOn: p.type(DayType), // YYYY-MM-DD
     note: p.text().default(''), // why it changed, optional
+    userId: owner, // the person's (owner.ts)
   },
+  uniques: [{ name: 'plans_starts_on_unique', properties: ['userId', 'startsOn'] }],
 })
 
 /** A plan repeats every week. sets and reps are free text such as "5–6" or "~10 min". */
@@ -92,8 +100,12 @@ export const PlanEntry = defineEntity({
     reps: p.text(),
     notes: p.text(),
     optional: p.type(FlagType),
+    userId: owner, // the person's (owner.ts)
   },
-  indexes: [{ name: 'plan_entries_plan', properties: ['planId', 'weekday'] }],
+  indexes: [
+    { name: 'plan_entries_plan', properties: ['planId', 'weekday'] },
+    { name: 'plan_entries_user', properties: ['userId'] },
+  ],
   checks: [{ name: 'plan_entries_weekday_check', expression: 'weekday BETWEEN 1 AND 7' }],
 })
 

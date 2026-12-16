@@ -5,9 +5,20 @@
 // not the ORM's: it stays node:sqlite (foods/).
 //
 // How the modules use it:
-// - The EntityManager: in a route, requestEm() (request-em.ts: a fork per request, which throws outside one). Data
-//   functions take it as a parameter (putWeighIn(em, …)) so they work without a request too. Work outside requests
-//   (reminders, completing past days, the food import) takes orm.em.fork() of its own, never orm.em itself.
+// - The EntityManager: in a route, requestEm() (request-em.ts: a fork per request, which throws outside one, and is the
+//   person's the request is for). Data functions take it as a parameter (putWeighIn(em, …)) so they work without a
+//   request too. Work outside requests (reminders, completing past days, start-up) takes an EntityManager of each
+//   person's own (owner.ts: userEm(orm, userId), or userEmIn(em, userId) inside a transaction), never orm.em itself.
+// - Whose rows (owner.ts): every table of someone's data has user_id; every query of it is the person's of the
+//   EntityManager (the filter "owner"), every row written gets their user_id, and an EntityManager without a person
+//   refuses both. An id of another row a row is written with (exerciseId, groupId, …) must be one of the person's
+//   rows: another person's is refused as an id no row has (the foreign keys are on the id alone and wouldn't). The
+//   users table and instance-wide settings are nobody's; a route that changes the instance's is behind requireAdmin
+//   (request-em.ts).
+// - The person comes from the EntityManager, never from a request's body or query. A new table of someone's data:
+//   `userId: () => owner()` first, first in its primary key and unique keys (an upsert's conflict target includes
+//   it), listed in entities below; the migration gets the column, its foreign key and ON DELETE CASCADE from it.
+//   isolation.test.ts fails for a route of it until the route is in its lists (docs/reference.md, "Users and ownership").
 // - Transactions: em.transactional(async (em) => …), and use the em it hands in (or requestEm(), which inside it is
 //   that em), never a new orm.em.fork(): on SQLite that fork waits for the one connection the transaction holds, so
 //   it would wait forever. Nested ones are savepoints: a caught inner failure keeps the outer work. Writes elsewhere
@@ -25,7 +36,7 @@
 //   the ORM's connection (orm-sqlite.ts). (A file adopted from before the ORM got them, see legacy-schema.ts.)
 // - Flags (favourite, archived, …) are the numbers 0 and 1 on both databases (FlagType in orm-types.ts): compare and
 //   write 0/1, as before. Dates are YYYY-MM-DD strings (DayType), timestamps ISO strings in text columns, kg and kcal
-//   numbers (RealType). JSON (exercises.timer, .setting, app_settings.value, idempotency_keys.body) is text on both,
+//   numbers (RealType). JSON (exercises.timer, .setting, user_settings.value, instance_settings.value, idempotency_keys.body) is text on both,
 //   stored and handed back as written: JSON.parse/stringify in the module, as before.
 // - Order: text compares byte by byte on both (SQLite's BINARY; in Postgres every text column is COLLATE "C",
 //   see forPostgres below), so ORDER BY name gives the same order. NULLs do not: in ascending order SQLite sorts
@@ -47,9 +58,12 @@
 //   refuses what is beyond its integer, where SQLite stored it as it came. An id that names a row is looked up with
 //   rowId (none for such a value); one written as another row's (a foreign key) goes through assertForeignIds, other
 //   integers a request writes through storedAlike (orm-types.ts).
-// - Raw SQL (em.execute, em.getKysely) only where the ORM can't say it, with a comment why, and the same on both
-//   databases. The query builder (em.createQueryBuilder) only with `await qb.applyFilters()` before running it: it
-//   doesn't apply filters by itself, and the later owner filter (one user's rows) must apply to every query.
+// - Raw SQL (em.execute, the connection, em.getKysely, raw(), node:sqlite): not on someone's data, as no filter reaches
+//   it; elsewhere only where the ORM can't say it, with a comment why, the same on both databases. The query builder
+//   (em.createQueryBuilder): call `await qb.applyFilters()` before running it. MikroORM's doesn't apply filters by
+//   itself; the app's EntityManager (owner.ts) makes it apply them for someone's data before it runs anyway, but not
+//   to its SQL taken as text (getQuery, getKnexQuery, …). Never `filters: false` or the owner filter switched off.
+//   raw-sql.test.ts fails on all of these outside its allow-list of files, each with its reason.
 import { join } from 'node:path'
 import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platform } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
@@ -65,9 +79,11 @@ import { IdempotencyKey } from './idempotency.ts'
 import { ImportedItem } from './import-ont/import.ts'
 import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
 import { NodeSqliteDialect, NodeSqliteDriver, type SqliteOpen } from './orm-sqlite.ts'
+import { OwnedEntityManager, OwnerCheck, ownerFilter } from './owner.ts'
 import { ReminderSent, ReminderSettings } from './reminders.ts'
-import { AppSetting } from './settings.ts'
+import { InstanceSetting, UserSetting } from './settings.ts'
 import { Supplement, SupplementIntake, SupplementReminderSent } from './supplements.ts'
+import { User } from './users.ts'
 import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from './training/log.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './training/plan.ts'
 import { Milestone } from './training/records.ts'
@@ -92,6 +108,7 @@ export function databaseConfig(env: Record<string, string | undefined> = process
 
 /** The tables of training.db: one entity each, defined next to the code that uses them. */
 export const entities = [
+  User,
   MuscleGroup,
   Exercise,
   ExerciseGroup,
@@ -125,10 +142,14 @@ export const entities = [
   Supplement,
   SupplementIntake,
   SupplementReminderSent,
-  AppSetting,
+  UserSetting,
+  InstanceSetting,
 ]
 
 export type Orm = MikroORM<AbstractSqlDriver>
+
+/** The tables of someone's data: the entities with a user_id (owner.ts). */
+export const ownedEntities = entities.filter((entity) => 'userId' in entity.meta.properties)
 
 // (Not new URL(…, import.meta.url): in the client's tests, jsdom's URL is not one fileURLToPath reads.)
 const migrationsPath = (kind: DatabaseConfig['kind']) => join(import.meta.dirname, 'migrations', kind === 'sqlite' ? 'sqlite' : 'postgres')
@@ -158,6 +179,14 @@ export function baseOptions(kind: DatabaseConfig['kind']) {
   const path = migrationsPath(kind)
   return {
     entities,
+    // Every query of someone's data only theirs, every new row theirs (owner.ts).
+    // (A SqlEntityManager for both drivers: its type wants each driver's own subclass of it, which adds nothing used here.)
+    entityManager: OwnedEntityManager as never,
+    filters: { owner: ownerFilter(ownedEntities) },
+    // Not a join to every referenced row to apply its filter (a set's exercise, a diary entry's food): each table has
+    // its own user_id, which the filter checks; the joins only cost time (the history of 8 weeks took twice as long).
+    autoJoinRefsForFilters: false,
+    subscribers: [new OwnerCheck()],
     extensions: [Migrator],
     discovery: { afterDiscovered: forPostgres },
     migrations: {
