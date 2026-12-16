@@ -7,9 +7,10 @@ import { api } from './api.ts'
 import { amountText } from './AmountStep.tsx'
 import { formatFoodAmount, formatNumber, getUnits } from './units.ts'
 import type { Combo, FoodItem, FoodSearch as SearchResult, MealKey, OtherSearch, SuggestedFood, Suggestions, UsualFood } from './diary-types.ts'
-import { type Messages, useT } from './i18n/index.ts'
+import { getLocale, type Messages, useT } from './i18n/index.ts'
 import { foodDataText } from './setup/food-data.ts'
 import { mismatchText } from './FoodDatabaseCard.tsx'
+import { countryName } from './FoodImport.tsx'
 import { UsualCard } from './UsualCard.tsx'
 
 /** Waits until typing pauses before searching. */
@@ -101,7 +102,8 @@ export function FoodSearch(props: {
   const shown = searchable(props.query) && result ? result : undefined
   const shownCombos = shown && combos?.query === shown.query ? combos.items : []
   const empty = shown && !shown.yours.length && !shownCombos.length && !shown.generic.length && !shown.products.length
-  const countryName = shown?.country?.name
+  // in the language shown: English as the server names it ("the United Kingdom"), others plain ("Schweiz")
+  const country = shown?.country ? (getLocale().startsWith('en') ? shown.country.name : countryName(shown.country, true)) : undefined
   const generic = shown?.country?.generic ? genericSource(shown.country.generic, texts) : undefined
   const mismatch = shown && mismatchText(shown.country, shown.databaseCountry)
 
@@ -149,10 +151,10 @@ export function FoodSearch(props: {
           <Group title={texts.yours} foods={shown.yours} onPick={props.onPick} />
           {props.onPickCombo && <ComboGroup combos={shownCombos} onPick={props.onPickCombo} />}
           <Group title={generic?.title ?? texts.generic} foods={shown.generic} onPick={props.onPick} />
-          <Group title={countryName ? texts.productsIn(countryName) : texts.products} foods={shown.products} onPick={props.onPick} />
+          <Group title={country ? texts.productsIn(country) : texts.products} foods={shown.products} onPick={props.onPick} />
           {empty && !shown.offline && !shown.databaseMissing && !mismatch && (
             <p className="text-sm text-muted-foreground">
-              {countryName ? texts.nothingFoundIn(countryName) : texts.nothingFound} {texts.tryOther}
+              {country ? texts.nothingFoundIn(country) : texts.nothingFound} {texts.tryOther}
             </p>
           )}
           {empty && (shown.offline || shown.databaseMissing || mismatch) && <p className="text-sm text-muted-foreground">{texts.nothingInYours}</p>}
