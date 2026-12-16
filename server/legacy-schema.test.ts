@@ -1,0 +1,197 @@
+// SQLite files from before the ORM: adopted once (legacy-schema.ts), all or nothing; a file that isn't the app's is
+// refused and left as it was.
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import request from 'supertest'
+import { createApp } from './app.ts'
+import { openDatabase } from './db.ts'
+import { tablesIn } from './legacy-schema.ts'
+import { entities } from './orm.ts'
+import { legacyDatabase } from './test-databases.ts'
+
+let dir: string
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'pumpernickel-adopt-'))
+})
+afterEach(() => rmSync(dir, { recursive: true, force: true }))
+
+/** Every row of every table, as node:sqlite reads them (food_barcodes without the new barcode_key). */
+function rowsOf(db: DatabaseSync) {
+  return Object.fromEntries(
+    [...tablesIn(db)]
+      .filter((table) => table !== 'mikro_orm_migrations')
+      .sort()
+      .map((table) => [table, db.prepare(`SELECT ${table === 'food_barcodes' ? 'barcode, food_id' : '*'} FROM ${table} ORDER BY rowid`).all()]),
+  )
+}
+
+const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
+
+// One row (two for the barcodes) in each of the 34 tables, the way v0.1.0 wrote them.
+const everyTable = `
+  INSERT INTO muscle_groups (name) VALUES ('Back');
+  INSERT INTO exercises (name, measure, activity_code, minutes_per_set, track, easier, counts_reps, bodyweight, own_effort, timer, setting)
+    VALUES ('Pull-ups', 'reps', '02054', 3, 'weighted', 'Band', 1, 1, 0, '{"seconds":7}', '{"name":"Hold"}');
+  INSERT INTO exercise_groups VALUES (1, 1);
+  INSERT INTO plans (starts_on, note) VALUES ('2026-01-05', 'first');
+  INSERT INTO plan_entries (plan_id, weekday, position, exercise_id, sets, reps, notes, optional) VALUES (1, 1, 1, 1, '4', '5–8', '', 0);
+  INSERT INTO set_logs VALUES ('2026-01-05', 1, 2);
+  INSERT INTO set_details VALUES ('2026-01-05', 1, 1, 6, 10, 2, NULL);
+  INSERT INTO skipped_exercises VALUES ('2026-01-06', 1);
+  INSERT INTO day_notes VALUES ('2026-01-05', 'Strong');
+  INSERT INTO day_efforts VALUES ('2026-01-05', 0, 7);
+  INSERT INTO milestones (date, exercise_id, reps, weight_kg, note, level_up) VALUES ('2026-01-05', 1, 6, 10, '', 1);
+  INSERT INTO setting_changes VALUES (1, '2026-01-05', 2.5);
+  INSERT INTO profile (valid_from, sex, birth_date, height_cm, pal, goal, goal_mode, rate_pct, fixed_kcal, macro_mode, protein_per_kg,
+    fat_per_kg, protein_pct, carbs_pct, fat_pct, activity_share, fibre_min_g, salt_max_g, sugar_max_pct, saturated_fat_max_pct, tdee_mode,
+    adaptive_base_kcal, goal_weight_kg, adaptive_activity_kcal)
+    VALUES ('2026-01-01', 'female', '1990-01-01', 170, 1.4, 'cut', 'rate', 0.5, 0, 'perKg', 2, 0.8, 30, 40, 30, 0.5, 30, 6, 10, 10,
+    'adaptive', 2100.5, 60, 150);
+  INSERT INTO weights VALUES ('2026-01-05', 70.3);
+  INSERT INTO waist VALUES ('2026-01-05', 80.5, 34);
+  INSERT INTO activities (date, code, minutes, kcal, note) VALUES ('2026-01-05', '15537', 90, 420.5, 'gym');
+  INSERT INTO training_minutes VALUES ('2026-01-05', '02054', 6);
+  INSERT INTO foods (kind, ref_id, name, brand, unit, kcal, protein, carbs, sugar, fat, saturated_fat, fibre, salt, favourite, archived,
+    created_at, updated_at, recipe_weight, recipe_portions)
+    VALUES ('copy', 'off:4000417025005', 'Oats', 'Brand', 'g', 372, 13.5, 58.7, 0.7, 7, 1.3, 10, 0.01, 1, 0, '2026-01-01T08:00:00.000Z',
+    '2026-01-01T08:00:00.000Z', NULL, NULL),
+    ('recipe', NULL, 'Porridge', NULL, 'g', 120, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 0, 0, '2026-01-02T08:00:00.000Z',
+    '2026-01-02T08:00:00.000Z', 500, 2);
+  INSERT INTO food_barcodes VALUES ('04000417025005', 1), ('20283360', 1);
+  INSERT INTO food_portions (food_id, name, amount, position) VALUES (1, 'Cup', 80, 0);
+  INSERT INTO meal_names VALUES ('snacks', 'Treats');
+  INSERT INTO combos (name, favourite, archived, created_at, updated_at) VALUES ('Breakfast', 1, 0, '2026-01-03T08:00:00.000Z', '2026-01-03T08:00:00.000Z');
+  INSERT INTO combo_items (combo_id, food_id, amount, portion_name, portion_count, position) VALUES (1, 1, 80, 'Cup', 1, 0);
+  INSERT INTO diary_entries (date, meal, food_id, name, brand, amount, unit, portion_name, portion_count, kcal, protein, carbs, sugar, fat,
+    saturated_fat, fibre, salt, created_at, sort, combo_id)
+    VALUES ('2026-01-05', 'breakfast', 1, 'Oats', 'Brand', 80, 'g', 'Cup', 1, 297.6, 10.8, 47, 0.6, 5.6, 1, 8, 0, '2026-01-05T08:00:00.000Z', 1, 1);
+  INSERT INTO day_status VALUES ('2026-01-05', 1);
+  INSERT INTO recipe_ingredients (recipe_id, food_id, amount, portion_name, portion_count, position) VALUES (2, 1, 100, NULL, NULL, 0);
+  INSERT INTO imported_items VALUES ('ont', 'weight', '2026-01-05', 1, '2026-01-06T08:00:00.000Z');
+  INSERT INTO idempotency_keys VALUES ('key-1', 'PUT', '/api/weights/2026-01-05', 200, '{"date":"2026-01-05"}', '2026-01-05T08:00:00.000Z');
+  INSERT INTO reminder_settings (id, enabled, server_url, topic, weigh_in_by, logged_by) VALUES (1, 1, NULL, 'training', '09:00', NULL);
+  INSERT INTO reminders_sent VALUES ('2026-01-05', 'weighIn', '2026-01-05T09:00:00.000Z');
+  INSERT INTO supplements (name, dose, unit, water_kg, archived, position, step, remind_at) VALUES ('Creatine', 5, 'g', 1.5, 0, 0, 1, '08:00');
+  INSERT INTO supplement_intake VALUES (1, '2026-01-05', 5);
+  INSERT INTO supplement_reminders_sent VALUES ('2026-01-05', 1, '2026-01-05T08:00:00.000Z');
+  INSERT INTO app_settings VALUES ('setup_checked', 'true'), ('units', '"metric"');
+`
+
+test('a file from v0.1.0 with a row in every table: adopted once, every row kept, the barcodes keyed', async () => {
+  const path = join(dir, 'training.db')
+  const old = legacyDatabase(path)
+  old.exec(everyTable)
+  const before = rowsOf(old)
+  old.close()
+  expect(Object.keys(before)).toHaveLength(entities.length) // really every table
+  for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
+
+  const log: string[] = []
+  const db = await openDatabase(path, (message) => log.push(message))
+  expect(log).toEqual([`${path}: adopted the tables made before the migrations (the baseline counts as run)`])
+  expect(rowsOf(db)).toEqual(before)
+  expect(migrationsOf(db)).toEqual([expect.stringMatching(/^Migration\d+_baseline$/)])
+  expect(db.prepare('SELECT barcode, barcode_key FROM food_barcodes ORDER BY barcode').all()).toEqual([
+    { barcode: '04000417025005', barcode_key: '4000417025005' },
+    { barcode: '20283360', barcode_key: '20283360' },
+  ])
+  // The old index on ltrim(barcode, '0') is gone; the unique one on barcode_key does its job.
+  expect(db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'food_barcodes' AND sql IS NOT NULL ORDER BY name").all()).toEqual([
+    { name: 'food_barcodes_barcode_key_unique' },
+    { name: 'food_barcodes_food' },
+  ])
+  const app = createApp(db)
+  await request(app).get('/api/foods/barcode/4000417025005').expect(200).expect((res) => expect(res.body.name).toBe('Oats'))
+  const food = { name: 'Other', unit: 'g', nutrients: { kcal: 100 }, barcodes: ['4000417025005'] }
+  await request(app).post('/api/your-foods').send(food).expect(400, { error: 'Barcode 4000417025005 already belongs to Oats.' })
+  await request(app).post('/api/your-foods').send({ ...food, barcodes: ['0020283361'] }).expect(201)
+  expect(db.prepare("SELECT barcode_key FROM food_barcodes WHERE barcode = '0020283361'").get()).toEqual({ barcode_key: '20283361' })
+  const written = rowsOf(db)
+  db.close()
+
+  // Opened again: nothing left to do.
+  const again = await openDatabase(path, (message) => log.push(message))
+  expect(log).toHaveLength(1)
+  expect(migrationsOf(again)).toHaveLength(1)
+  expect(rowsOf(again)).toEqual(written)
+  again.close()
+})
+
+test('a file made by an older version (tables of an older shape, built by hand): adopted, what they lack is said', async () => {
+  const path = join(dir, 'training.db')
+  const old = new DatabaseSync(path)
+  // As the first versions made them: no CHECKs, set_logs without its foreign key, plan_entries without plan or position.
+  old.exec(`
+    CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+    CREATE TABLE set_logs (date TEXT NOT NULL, exercise_id INTEGER NOT NULL, sets_done INTEGER NOT NULL, PRIMARY KEY (date, exercise_id));
+    CREATE TABLE plan_entries (id INTEGER PRIMARY KEY, weekday INTEGER NOT NULL, exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
+      sets TEXT NOT NULL, reps TEXT NOT NULL, notes TEXT NOT NULL, optional INTEGER NOT NULL);
+    INSERT INTO exercises (name) VALUES ('Dips'), ('Squat');
+    INSERT INTO set_logs VALUES ('2026-01-05', 2, 3);
+    INSERT INTO plan_entries (weekday, exercise_id, sets, reps, notes, optional) VALUES (1, 2, '4', '', '', 0), (1, 1, '3', '', '', 1);
+  `)
+  old.close()
+
+  const log: string[] = []
+  const db = await openDatabase(path, (message) => log.push(message))
+  expect(log[0]).toBe(`${path}: adopted the tables made before the migrations (the baseline counts as run)`)
+  expect(log[1]).toBe(
+    `${path}: kept as they were (older tables lack what was added later): ` +
+      "exercises checks: easier <> '' | measure IN ('reps', 'seconds') | minutes_per_set >= 0 | track IN ('sets', 'amount', 'weighted'), " +
+      "expected easier <> '' | measure IN ('reps', 'seconds') | minutes_per_set >= 0 | name <> '' | track IN ('sets', 'amount', 'weighted'); " +
+      'plan_entries checks: none, expected weekday BETWEEN 1 AND 7; ' +
+      'set_logs foreign keys: none, expected (exercise_id) → exercises (id) on delete cascade on update no action',
+  )
+  expect(log).toHaveLength(2)
+  expect(migrationsOf(db)).toHaveLength(1)
+  // The rows, with the columns added since and their one-time defaults (Dips push the body plus kg).
+  expect(db.prepare('SELECT id, name, bodyweight, track FROM exercises').all()).toEqual([
+    { id: 1, name: 'Dips', bodyweight: 1, track: 'sets' },
+    { id: 2, name: 'Squat', bodyweight: 0, track: 'sets' },
+  ])
+  expect(db.prepare('SELECT * FROM set_logs').all()).toEqual([{ date: '2026-01-05', exercise_id: 2, sets_done: 3 }])
+  expect(db.prepare('SELECT id, plan_id, position FROM plan_entries').all()).toEqual([
+    { id: 1, plan_id: 1, position: 1 },
+    { id: 2, plan_id: 1, position: 2 },
+  ])
+  db.close()
+})
+
+test('a fresh file: the baseline makes the tables, nothing is adopted', async () => {
+  const log: string[] = []
+  const path = join(dir, 'training.db')
+  const db = await openDatabase(path, (message) => log.push(message))
+  expect(log).toEqual([expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_baseline$`))])
+  expect(tablesIn(db)).toEqual(new Set([...entities.map((entity) => entity.meta.tableName), 'mikro_orm_migrations']))
+  db.close()
+})
+
+test("a file that isn't the app's: refused, and left exactly as it was", async () => {
+  const path = join(dir, 'other.db')
+  const other = new DatabaseSync(path)
+  other.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT); INSERT INTO notes (text) VALUES ('mine')")
+  other.close()
+  const bytes = readFileSync(path)
+
+  await expect(openDatabase(path)).rejects.toThrow(`${path} has tables, but none of Pumpernickel's: is it the right file? Nothing was changed.`)
+  expect(readFileSync(path).equals(bytes)).toBe(true)
+})
+
+test('a file whose tables differ from what the app would have made: refused with what differs, all of it undone', async () => {
+  const path = join(dir, 'training.db')
+  const old = legacyDatabase(path)
+  // A column the app never had, and one of another type.
+  old.exec(`
+    ALTER TABLE weights ADD COLUMN source TEXT NOT NULL DEFAULT 'scale';
+    DROP TABLE waist; CREATE TABLE waist (date TEXT PRIMARY KEY, cm TEXT NOT NULL, neck_cm REAL);
+  `)
+  old.close()
+  const bytes = readFileSync(path)
+
+  await expect(openDatabase(path)).rejects.toThrow(
+    "The database's tables don't match Pumpernickel's, so it was left as it was: waist.cm: text not null, expected real not null; weights.source: text not null default 'scale', expected missing",
+  )
+  expect(readFileSync(path).equals(bytes)).toBe(true) // no barcode_key, no migrations table: the transaction was undone
+})
