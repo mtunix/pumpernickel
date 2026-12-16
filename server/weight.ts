@@ -10,7 +10,7 @@
 // SQLite's, not the weigh-ins in Postgres.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import type { DatabaseSync } from 'node:sqlite'
-import { waterLog, type WaterLog } from './creatine.ts'
+import { waterLog, waterLogSync, type WaterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import { slope } from './energy.ts'
 import { DayType, RealType } from './orm-types.ts'
@@ -81,18 +81,18 @@ export type WeightLog = {
 }
 
 /** All weigh-ins, read once (one row per date, a few thousand at most) through the ORM; see weightLogOf. */
-export async function loadWeightLog(em: EntityManager, db: DatabaseSync) {
+export async function loadWeightLog(em: EntityManager) {
   const rows = await em.find(Weight, {}, { orderBy: { date: 'asc' } })
   return weightLogOf(
     rows.map(({ date, kg }) => ({ date, kg })),
-    waterLog(db),
+    await waterLog(em),
   )
 }
 
 /** As loadWeightLog, synchronously through node:sqlite: for the modules that haven't moved to the ORM yet. */
 export function weightLog(db: DatabaseSync): WeightLog {
   const rows = db.prepare('SELECT date, kg FROM weights ORDER BY date').all() as { date: string; kg: number }[]
-  return weightLogOf(rows, waterLog(db))
+  return weightLogOf(rows, waterLogSync(db))
 }
 
 /** The answers from rows (all weigh-ins, oldest first) and the creatine water; every answer is worked out in memory. */

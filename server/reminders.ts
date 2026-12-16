@@ -9,6 +9,7 @@ import { t } from './i18n/index.ts'
 import { storedLocaleSync, withLocale } from './request-locale.ts'
 import { dueSupplementReminders, markSupplementRemindersSent, type DueSupplement } from './supplements.ts'
 import { formatNumber } from './units.ts'
+import { ormOn } from './orm.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { DayType, FlagType } from './orm-types.ts'
 
@@ -170,11 +171,11 @@ export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {})
         log(`reminders: could not send the ${kind} reminder to ${url}: ${(error as Error).message}`)
       }
     }
-    const supplements = dueSupplementReminders(db, date, time)
+    const supplements = await dueSupplementReminders(ormOn(db).em.fork(), date, time) // TEMP(orm-port 1b): until reminders.ts is ported
     if (supplements.length) {
       try {
         await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(supplements))
-        markSupplementRemindersSent(db, date, supplements.map((s) => s.id), now.toISOString())
+        await markSupplementRemindersSent(ormOn(db).em.fork(), date, supplements.map((s) => s.id), now.toISOString())
       } catch (error) {
         if (!failedLogged.has(`${date} supplements`)) {
           failedLogged.add(`${date} supplements`)

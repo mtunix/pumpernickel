@@ -8,7 +8,7 @@ import type { Profile } from './body.ts'
 import { addDays, isDate, weekOf } from './dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from './diary/rules.ts'
-import { supplementAdherence } from './supplements.ts'
+import { supplementAdherenceSync } from './supplements.ts'
 import { t } from './i18n/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
@@ -171,7 +171,7 @@ export function checkIn(db: DatabaseSync, date: string) {
     goal: day.ready ? { goal: day.profile.goal, ...day.pace } : null,
     goalWeight: day.ready ? day.goalWeight : null,
     adaptive: adaptiveSummary(db, date),
-    supplements: supplementAdherence(db, start, end), // days complete and partial last week
+    supplements: supplementAdherenceSync(db, start, end), // days complete and partial last week
   }
 }
 

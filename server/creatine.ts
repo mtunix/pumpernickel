@@ -12,8 +12,10 @@
 //   the 4–6 weeks reported after stopping;
 // - the water on a date is water_kg × s at the end of the day before: a morning weigh-in carries yesterday's dose.
 // It is an estimate (people differ: some hold hardly any water, some 2 kg), so water_kg can be set per supplement.
+import type { EntityManager } from '@mikro-orm/core'
 import type { DatabaseSync } from 'node:sqlite'
 import { addDays } from './dates.ts'
+import { Supplement, SupplementIntake } from './supplements.ts'
 
 export const creatineRules = {
   gramsScale: 28, // a day's grams fill 1 − e^(−g/gramsScale) of the gap to full stores
@@ -69,18 +71,37 @@ export type WaterLog = {
   saturations(supplementId: number, from: string, to: string): { date: string; saturation: number }[]
 }
 
-/** The water log, read once: the water-holding supplements and their intakes (one row per day each). */
-export function waterLog(db: DatabaseSync): WaterLog {
-  const supplements = db.prepare('SELECT id, name, dose, water_kg AS waterKg FROM supplements WHERE water_kg IS NOT NULL').all() as {
-    id: number
-    name: string
-    dose: number
-    waterKg: number
-  }[]
+type WaterSupplement = { id: number; name: string; dose: number; waterKg: number }
+
+/** The water log, read once: the water-holding supplements (by id) and their intakes (one row per day each). */
+export async function waterLog(em: EntityManager): Promise<WaterLog> {
+  const supplements = await em.find(Supplement, { waterKg: { $ne: null } }, { orderBy: { id: 'asc' } })
+  const intakes = await em.find(
+    SupplementIntake,
+    { supplementId: { $in: supplements.map((s) => s.id) } },
+    { orderBy: { supplementId: 'asc', date: 'asc' } },
+  )
+  return waterLogOf(
+    supplements.map(({ id, name, dose, waterKg }) => ({ id, name, dose, waterKg: waterKg! })),
+    (id) => intakes.filter((row) => row.supplementId === id).map(({ date, amount }) => ({ date, amount })),
+  )
+}
+
+// TEMP(orm-port 1e): sync variant for weight.ts weightLogSync (day-energy, adaptive, records, training log), remove when they are ported
+export function waterLogSync(db: DatabaseSync): WaterLog {
+  // ORDER BY id: what SQLite gave without it (the rowid order), as the ORM's waterLog says it
+  const supplements = db
+    .prepare('SELECT id, name, dose, water_kg AS waterKg FROM supplements WHERE water_kg IS NOT NULL ORDER BY id')
+    .all() as WaterSupplement[]
   const intakeOf = db.prepare('SELECT date, amount FROM supplement_intake WHERE supplement_id = ? ORDER BY date')
+  return waterLogOf(supplements, (id) => intakeOf.all(id) as { date: string; amount: number }[])
+}
+
+/** The log of the water-holding supplements (by id) with their intakes (by date); every answer is worked out in memory. */
+function waterLogOf(supplements: WaterSupplement[], intakeOf: (id: number) => { date: string; amount: number }[]): WaterLog {
   const holders: Holder[] = []
   for (const supplement of supplements) {
-    const rows = intakeOf.all(supplement.id) as { date: string; amount: number }[]
+    const rows = intakeOf(supplement.id)
     if (rows.length) holders.push({ ...supplement, first: rows[0].date, intake: new Map(rows.map((row) => [row.date, row.amount])) })
   }
 

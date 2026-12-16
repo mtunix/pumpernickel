@@ -48,3 +48,13 @@ export class FlagType extends Type<number, number> {
     return 'number'
   }
 }
+
+/**
+ * A row id from a request (a route's :id) as a number both databases can compare with an id column, else undefined:
+ * such a value names no row. SQLite found nothing for Number('abc') (NaN) or 1.5; Postgres refuses them, and numbers
+ * beyond its integer, with an error.
+ */
+export function rowId(value: unknown): number | undefined {
+  const id = Number(value)
+  return Number.isInteger(id) && id >= -2_147_483_648 && id <= 2_147_483_647 ? id : undefined
+}

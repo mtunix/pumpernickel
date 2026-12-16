@@ -205,7 +205,7 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
     const { from, to } = req.query
     if (!isDate(from) || !isDate(to) || from > to || from < addDays(to, -3700))
       return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD, at most 10 years).' })
-    const log = await loadWeightLog(requestEm(), db)
+    const log = await loadWeightLog(requestEm())
     const averages = log.averages(from, to)
     const withoutWater = log.water.tracked ? log.averagesWithoutWater(from, to) : []
     const holdsWater = withoutWater.some((row, i) => averages[i].kg - row.kg >= 0.05)
@@ -230,6 +230,6 @@ export function registerBodyRoutes(app: Express, db: DatabaseSync) {
   // The current (7-day) weight on :date, or null before the first weigh-in.
   app.get('/api/weight/:date', async (req, res) => {
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    res.json((await loadWeightLog(requestEm(), db)).current(req.params.date) ?? null)
+    res.json((await loadWeightLog(requestEm())).current(req.params.date) ?? null)
   })
 }
