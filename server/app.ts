@@ -65,7 +65,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   // Each request its own EntityManager (request-em.ts); after express.json, whose callback would leave its context.
   app.use(ormContext(orm))
   app.use(localeMiddleware()) // the request's language & format for its messages (request-locale.ts)
-  app.use(idempotency(db)) // replayed offline writes are answered from the table instead of run twice
+  app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice
 
   // The Docker healthcheck asks only for a 200; More → About shows the version (server/version.ts).
   app.get('/api/health', (_req, res) => {

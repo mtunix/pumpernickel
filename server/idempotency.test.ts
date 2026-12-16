@@ -1,4 +1,5 @@
 import request from 'supertest'
+import { IdempotencyKey } from './idempotency.ts'
 import { testApp } from './test-databases.ts'
 
 async function newApp() {
@@ -68,8 +69,39 @@ test('the same key on another route is refused; GETs ignore the header', async (
 })
 
 test('keys older than 7 days are forgotten', async () => {
-  const { app, db } = await newApp()
-  db.prepare("INSERT INTO idempotency_keys (key, method, path, status, body, created_at) VALUES ('old', 'PUT', '/x', 200, NULL, '2020-01-01T00:00:00Z')").run()
+  const { app, orm } = await testApp()
+  await orm.em.fork().insert(IdempotencyKey, { key: 'old', method: 'PUT', path: '/x', status: 200, body: null, createdAt: '2020-01-01T00:00:00Z' })
   await request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'new').send({ kg: 80 }).expect(200)
-  expect(db.prepare('SELECT key FROM idempotency_keys').all().map((row) => row.key)).toEqual(['new'])
+  expect((await orm.em.fork().find(IdempotencyKey, {})).map((row) => row.key)).toEqual(['new'])
+})
+
+// The trigger is SQLite's: with TEST_DATABASE_URL the keys are in Postgres.
+test.skipIf(!!process.env.TEST_DATABASE_URL)('a write whose answer cannot be stored answers with that error; the write stays', async () => {
+  const { app, db } = await newApp()
+  db.exec("CREATE TRIGGER refuse BEFORE INSERT ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'no room'); END")
+  await request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'f1').send({ kg: 80 }).expect(400, { error: 'no room' })
+  expect((await request(app).get('/api/weight/2026-11-10')).body.weighIn).toBe(80)
+  await request(app).post('/api/days/2026-11-10/diary').set('Idempotency-Key', 'f2').send(quick).expect(400, { error: 'no room' })
+  const [entry] = (await request(app).get('/api/days/2026-11-10/diary')).body.meals[0].entries
+  await request(app).delete(`/api/diary/${entry.id}`).set('Idempotency-Key', 'f3').expect(400, { error: 'no room' })
+  expect((await request(app).get('/api/days/2026-11-10/diary')).body.meals[0].entries).toEqual([])
+})
+
+test('the same key while the first is still running gets 409; once answered, the answer', async () => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const fetch = (async () => {
+    await held
+    return new Response('{}', { status: 200 })
+  }) as unknown as typeof globalThis.fetch
+  const { app } = await testApp({ fetch })
+  await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy.local' }).expect(200)
+  const first = request(app).post('/api/reminders/test').set('Idempotency-Key', 't1').then((res) => res)
+  await new Promise((resolve) => setTimeout(resolve, 50)) // the first is waiting for ntfy now
+  const second = await request(app).post('/api/reminders/test').set('Idempotency-Key', 't1').expect(409)
+  expect(second.body.error).toMatch(/still/i)
+  release()
+  expect((await first).status).toBe(200)
+  const again = await request(app).post('/api/reminders/test').set('Idempotency-Key', 't1').expect(200, { ok: true })
+  expect(again.headers['idempotent-replay']).toBe('true')
 })

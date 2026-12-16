@@ -1,8 +1,10 @@
 // Replayed writes: a request with an Idempotency-Key header that was answered before gets the stored answer again
 // instead of being run twice (the phone's offline queue resends a change when it never saw the answer).
 import type { NextFunction, Request, Response } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
+import type { EntityManager } from '@mikro-orm/core'
+import type { SqlEntityManager } from '@mikro-orm/sql'
 import { t } from './i18n/index.ts'
+import { requestEm } from './request-em.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 
 /** Successful answers to writes sent with an Idempotency-Key, kept 7 days. A cache: not part of the export. */
@@ -23,63 +25,79 @@ const keepDays = 7
 const writes = new Set(['POST', 'PUT', 'DELETE'])
 
 /**
- * Middleware: answers a known key from the table; otherwise runs the route and stores its answer when it was a
- * success (2xx). A refusal (4xx) changed nothing and is not stored, so a retry after fixing its cause (e.g. a weigh-in
- * entered before an activity) runs again; a 5xx may work on the next try. The same key on another route is refused
- * (422), one still running answers 409 so the client tries again later.
+ * Middleware (after ormContext): answers a known key from the table; otherwise runs the route and stores its answer
+ * when it was a success (2xx). A refusal (4xx) changed nothing and is not stored, so a retry after fixing its cause
+ * (e.g. a weigh-in entered before an activity) runs again; a 5xx may work on the next try. The same key on another
+ * route is refused (422), one still running answers 409 so the client tries again later.
  */
-export function idempotency(db: DatabaseSync) {
+export function idempotency() {
   const running = new Set<string>()
   let lastPrune = 0
 
-  function prune() {
+  async function prune(em: EntityManager) {
     if (Date.now() - lastPrune < 3_600_000) return
     lastPrune = Date.now()
-    db.prepare('DELETE FROM idempotency_keys WHERE created_at < ?').run(new Date(Date.now() - keepDays * 86_400_000).toISOString())
+    await em.nativeDelete(IdempotencyKey, { createdAt: { $lt: new Date(Date.now() - keepDays * 86_400_000).toISOString() } })
   }
 
-  return (req: Request, res: Response, next: NextFunction) => {
+  return async (req: Request, res: Response, next: NextFunction) => {
     const key = req.get('Idempotency-Key')
     if (!key || !writes.has(req.method)) return next()
     if (key.length > 100) return res.status(400).json({ error: 'Idempotency-Key is too long.' })
-    const known = db.prepare('SELECT method, path, status, body FROM idempotency_keys WHERE key = ?').get(key)
+    const em = requestEm()
+    // Whether another request with this key runs is decided now, before looking the key up: a first one that
+    // stored its answer and finished while this one waited for the table would otherwise run it twice. The key counts
+    // as running from here, also while this one only replays.
+    const alreadyRunning = running.has(key)
+    if (!alreadyRunning) {
+      running.add(key)
+      res.on('close', () => running.delete(key))
+    }
+    const known = await em.findOne(IdempotencyKey, { key })
     if (known) {
       if (known.method !== req.method || known.path !== req.path)
         return res.status(422).json({ error: 'This Idempotency-Key was used for another request.' })
       res.set('Idempotent-Replay', 'true').status(Number(known.status))
       return known.body === null ? res.end() : res.type('json').send(String(known.body))
     }
-    if (running.has(key)) return res.status(409).json({ error: t().stillSaving })
-    running.add(key)
+    if (alreadyRunning) return res.status(409).json({ error: t().stillSaving })
 
-    // Store the answer before it goes out, so a resend right after it finds it (res.json ends in res.send, that in res.end).
+    // Store the answer before it goes out, so a resend right after it finds it (res.json ends in res.send, that in
+    // res.end): a success is sent once it is stored. When storing fails, the request answers with that error, as
+    // when the route itself fails (the error handlers after the route); the route's own write stays, as before.
+    // (On the request's EntityManager, never in a route's transaction; no route answers inside one.)
     let stored = false
     function remember(body: string | null) {
-      if (stored) return
+      if (stored) return undefined
       stored = true
-      if (res.statusCode < 200 || res.statusCode >= 300) return
-      prune()
-      db.prepare('INSERT OR IGNORE INTO idempotency_keys (key, method, path, status, body, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(
-        key!,
-        req.method,
-        req.path,
-        res.statusCode,
-        body,
-        new Date().toISOString(),
-      )
+      if (res.statusCode < 200 || res.statusCode >= 300) return undefined
+      return (async () => {
+        await prune(em)
+        // INSERT OR IGNORE (the query builder: em.insert has no ON CONFLICT DO NOTHING)
+        const insert = (em as SqlEntityManager)
+          .createQueryBuilder(IdempotencyKey)
+          .insert({ key, method: req.method, path: req.path, status: res.statusCode, body, createdAt: new Date().toISOString() })
+          .onConflict('key')
+          .ignore()
+        await insert.applyFilters()
+        await insert.execute('run')
+      })()
     }
     const send = res.send.bind(res)
     res.send = (data?: unknown) => {
       const text = data === undefined || data === null ? null : Buffer.isBuffer(data) ? data.toString() : typeof data === 'string' ? data : JSON.stringify(data)
-      remember(text === '' ? null : text)
-      return send(data)
+      const storing = remember(text === '' ? null : text)
+      if (!storing) return send(data)
+      storing.then(() => send(data)).catch(next)
+      return res
     }
     const end = res.end.bind(res) as (...args: unknown[]) => Response
     res.end = ((...args: unknown[]) => {
-      remember(null)
-      return end(...args)
+      const storing = remember(null)
+      if (!storing) return end(...args)
+      storing.then(() => end(...args)).catch(next)
+      return res
     }) as Response['end']
-    res.on('close', () => running.delete(key))
     next()
   }
 }
