@@ -8,11 +8,27 @@
 //   create, the query builder's insert), and refuses a row written as someone else's, an upsert whose conflict target
 //   lacks user_id (it could change another person's row), switching the filter off or giving it another person.
 //   Changes and deletes of loaded entities (flush) are checked too (OwnerCheck).
-// What goes around both: SQL by hand (em.execute, em.getKysely, the connection's execute) and the query builder's
+// - Ids of other rows a write names (a set's exerciseId, an ingredient's foodId, a link's groupId, …): looked up
+//   through the same filter before anything is written (checkReferences), so one of another person's rows is refused
+//   as the database refuses an id no row has (FOREIGN KEY constraint failed). The foreign keys are on the id alone
+//   (a composite one with user_id breaks MikroORM's queries), so the database itself would take another person's.
+// What goes around all of it: SQL by hand (em.execute, em.getKysely, the connection's execute) and the query builder's
 // getQuery/getFormattedQuery/as a subquery. Such SQL must name user_id itself (none of the app's does: orm.ts).
-import { EntityManager, ReferenceKind, Utils, type EntityMetadata, type EntityName, type EventArgs, type EventSubscriber, type FilterDef } from '@mikro-orm/core'
+import {
+  EntityManager,
+  ForeignKeyConstraintViolationException,
+  ReferenceKind,
+  Utils,
+  type EntityMetadata,
+  type EntityName,
+  type EntityProperty,
+  type EventArgs,
+  type EventSubscriber,
+  type FilterDef,
+} from '@mikro-orm/core'
 import { QueryType, SqlEntityManager, type QueryBuilder } from '@mikro-orm/sql'
 import { p } from '@mikro-orm/core'
+import { rowId } from './orm-types.ts'
 import { User } from './users.ts'
 import type { Orm } from './orm.ts'
 
@@ -124,6 +140,34 @@ function checkConflictTarget(meta: EntityMetadata, rows: Data[], fields: unknown
     throw new NotYours(`An upsert of ${meta.className} needs its whole primary key (${meta.primaryKeys.join(', ')}).`)
 }
 
+/**
+ * The relations of meta that name a row of someone's data by its id (exerciseId, foodId, groupId, planId, …): not
+ * user_id itself, nor a key that includes it (set_details → set_logs: checkOwner). Every such row has an integer id.
+ */
+const referencesOf = (meta: EntityMetadata): EntityProperty[] =>
+  meta.relations.filter((prop) => prop.name !== 'userId' && !prop.fieldNames.includes('user_id') && isOwned(prop.targetMeta))
+
+/**
+ * Refuses rows that name another person's row: every id in a relation of referencesOf(meta) is looked up through em,
+ * whose owner filter finds only the person's rows (one query per relation, for all rows at once). One that isn't
+ * found is refused with the error the database gives for an id no row has, so the answer is the same as for one
+ * (400 "FOREIGN KEY constraint failed"), before anything is written. Values that are no id (NaN, 1.5, 'abc', null)
+ * name no row: left to what refuses them already (the NOT NULL, the foreign key, assertForeignIds).
+ */
+async function checkReferences(em: EntityManager, meta: EntityMetadata, rows: Data[]) {
+  for (const prop of referencesOf(meta)) {
+    const ids = new Set<number>()
+    for (const row of rows) {
+      const id = row[prop.name] === null || row[prop.name] === undefined ? undefined : rowId(row[prop.name])
+      if (id !== undefined) ids.add(id)
+    }
+    if (!ids.size) continue
+    const target = prop.targetMeta!
+    const found = await em.count(target.class, { [target.primaryKeys[0]]: { $in: [...ids] } })
+    if (found < ids.size) throw new ForeignKeyConstraintViolationException(new Error('FOREIGN KEY constraint failed'))
+  }
+}
+
 /** Refuses filter options that would switch the owner filter off for meta or give it another person's id. */
 function checkFilterOptions(meta: EntityMetadata, options: unknown) {
   if (options === undefined || options === true) return
@@ -181,22 +225,32 @@ const methods: Record<string, Method> = {
   },
 
   async insert(...args) {
-    return base.insert.apply(this, ownedArgs(this, args).args)
+    const { meta, rows, args: mine } = ownedArgs(this, args)
+    if (meta) await checkReferences(this, meta, rows!)
+    return base.insert.apply(this, mine)
   },
 
   async insertMany(...args) {
-    return base.insertMany.apply(this, ownedManyArgs(this, args).args)
+    const { meta, rows, args: mine } = ownedManyArgs(this, args)
+    if (meta) await checkReferences(this, meta, rows!)
+    return base.insertMany.apply(this, mine)
   },
 
   async upsert(...args) {
     const { meta, rows, args: mine } = ownedArgs(this, args)
-    if (meta) checkConflictTarget(meta, rows!, conflictFields(args[2]))
+    if (meta) {
+      checkConflictTarget(meta, rows!, conflictFields(args[2]))
+      await checkReferences(this, meta, rows!)
+    }
     return base.upsert.apply(this, mine)
   },
 
   async upsertMany(...args) {
     const { meta, rows, args: mine } = ownedManyArgs(this, args)
-    if (meta) checkConflictTarget(meta, rows!, conflictFields(args[2]))
+    if (meta) {
+      checkConflictTarget(meta, rows!, conflictFields(args[2]))
+      await checkReferences(this, meta, rows!)
+    }
     return base.upsertMany.apply(this, mine)
   },
 
@@ -209,7 +263,10 @@ const methods: Record<string, Method> = {
   async nativeUpdate(...args) {
     const [entityName, , data] = args
     const meta = metaOf(this, entityName)
-    if (meta && isOwned(meta)) checkOwner(meta, data as Data, userOf(this))
+    if (meta && isOwned(meta)) {
+      checkOwner(meta, data as Data, userOf(this))
+      await checkReferences(this, meta, [data as Data])
+    }
     return base.nativeUpdate.apply(this, args) // the owner filter limits the condition to the person's rows
   },
 
@@ -224,8 +281,9 @@ Object.assign(OwnedEntityManager.prototype, methods)
 
 /**
  * The query builder of an owned entity: an insert's rows get the person's user_id; an update can't move rows to another
- * person; an ON CONFLICT target must include user_id; and select, count, update and delete apply the filters before
- * they run (applyFilters, at most once, whether the code called it or not). No truncate or insert from a query.
+ * person; the ids of other rows either names are the person's (checkReferences, when it runs); an ON CONFLICT target
+ * must include user_id; and select, count, update and delete apply the filters before they run (applyFilters, at most
+ * once, whether the code called it or not). No truncate or insert from a query.
  */
 function guardQueryBuilder(em: EntityManager, meta: EntityMetadata, qb: QueryBuilder<object>) {
   const builder = qb as unknown as Record<string, (...args: unknown[]) => unknown>
@@ -238,11 +296,17 @@ function guardQueryBuilder(em: EntityManager, meta: EntityMetadata, qb: QueryBui
     filtered = true
     await applyFilters(options)
   }
+  let written: Data[] = [] // the rows of an insert, the changes of an update: their references are checked when it runs
   const insert = original('insert')
-  builder.insert = (data: unknown) => insert(Array.isArray(data) ? data.map((row) => owned(em, meta, row)) : owned(em, meta, data))
+  builder.insert = (data: unknown) => {
+    const rows = Array.isArray(data) ? data.map((row) => owned(em, meta, row)) : owned(em, meta, data)
+    written = Utils.asArray(rows) as Data[]
+    return insert(rows)
+  }
   const update = original('update')
   builder.update = (data: unknown) => {
     checkOwner(meta, data as Data, userOf(em))
+    written = [data as Data]
     return update(data)
   }
   const onConflict = original('onConflict')
@@ -260,6 +324,7 @@ function guardQueryBuilder(em: EntityManager, meta: EntityMetadata, qb: QueryBui
     const run = original(name)
     builder[name] = async (...args: unknown[]) => {
       await builder.applyFilters()
+      await checkReferences(em, meta, written)
       return run(...args)
     }
   }
@@ -270,18 +335,20 @@ function guardQueryBuilder(em: EntityManager, meta: EntityMetadata, qb: QueryBui
  * (The app writes natively; this covers the unit of work too.)
  */
 export class OwnerCheck implements EventSubscriber {
-  beforeCreate({ entity, em, meta }: EventArgs<Data>) {
+  async beforeCreate({ entity, em, meta }: EventArgs<Data>) {
     if (!isOwned(meta)) return
     const userId = userOf(em)
     checkOwner(meta, entity, userId)
     entity.userId ??= userId
+    await checkReferences(em, meta, [entity])
   }
 
-  beforeUpdate({ entity, em, meta, changeSet }: EventArgs<Data>) {
+  async beforeUpdate({ entity, em, meta, changeSet }: EventArgs<Data>) {
     if (!isOwned(meta)) return
     const userId = userOf(em)
     if (entity.userId !== userId) throw new NotYours(`Another person's ${meta.className} can't be changed.`)
     checkOwner(meta, (changeSet?.payload ?? {}) as Data, userId)
+    await checkReferences(em, meta, [(changeSet?.payload ?? {}) as Data])
   }
 
   beforeDelete({ entity, em, meta }: EventArgs<Data>) {

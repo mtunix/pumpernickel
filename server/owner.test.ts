@@ -1,7 +1,7 @@
 // owner.ts on toy tables of its own (with the app's EntityManager, filter and checks): every way of reading and
 // writing someone's rows, as two people, on SQLite and Postgres (PGlite). Which of the app's tables are owned, and
 // that the app's routes keep to them, other tests show.
-import { MikroORM, defineEntity, p, type Options } from '@mikro-orm/core'
+import { ForeignKeyConstraintViolationException, MikroORM, defineEntity, p, type Options } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { completePastDays, DayStatus, DiaryEntry } from './diary/diary.ts'
@@ -38,8 +38,19 @@ const Day = defineEntity({
   primaryKeys: ['userId', 'date'],
 })
 
-const toyEntities = [User, Note, Day]
-const config = (options: Partial<Options>) => ({ ...options, entities: toyEntities, filters: { owner: ownerFilter([Note, Day]) } })
+/** A row that names a note by its id, as the app's rows name an exercise or a food. */
+const Tag = defineEntity({
+  name: 'Tag',
+  tableName: 'tags',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    noteId: () => p.manyToOne(Note).mapToPk().fieldName('note_id').nullable(),
+    userId: owner,
+  },
+})
+
+const toyEntities = [User, Note, Day, Tag]
+const config = (options: Partial<Options>) => ({ ...options, entities: toyEntities, filters: { owner: ownerFilter([Note, Day, Tag]) } })
 
 describe.each([
   ['SQLite', async () => config(sqliteOptions(':memory:'))],
@@ -197,6 +208,38 @@ describe.each([
     // With user_id in the target: a's own row.
     await em.upsert(Note, { name: 'same' }, { onConflictFields: ['userId', 'name'] })
     expect((await all('notes')).map((row) => [row.user_id, row.name]).sort()).toEqual([[a, 'same'], [b, 'same']].sort())
+  })
+
+  test("a row can't name another person's row: refused by every way of writing, as an id no row has", async () => {
+    const { a, aNote, bNote, as } = await setup()
+    const em = as(a)
+    const [tag] = [Number(await em.insert(Tag, { noteId: aNote }))] // a's own note: fine
+    const refusals = [
+      () => em.insert(Tag, { noteId: bNote }),
+      () => em.insertMany(Tag, [{ noteId: aNote }, { noteId: bNote }]),
+      () => em.upsert(Tag, { id: tag, noteId: bNote, userId: a } as never, { onConflictFields: ['id', 'userId'] as never }),
+      () => em.upsertMany(Tag, [{ id: tag, noteId: String(bNote) }] as never, { onConflictFields: ['id', 'userId'] as never }),
+      () => em.nativeUpdate(Tag, { id: tag }, { noteId: bNote }),
+      () => em.createQueryBuilder(Tag).insert({ noteId: bNote }).execute(),
+      () => em.createQueryBuilder(Tag).update({ noteId: bNote }).where({ id: tag }).execute(),
+      async () => {
+        em.create(Tag, { noteId: bNote })
+        await em.flush()
+      },
+    ]
+    for (const run of refusals) await expect(run()).rejects.toThrow(ForeignKeyConstraintViolationException)
+    // An id no row has: the database's own refusal, the same exception.
+    await expect(as(a).insert(Tag, { noteId: 999 })).rejects.toThrow(ForeignKeyConstraintViolationException)
+    expect((await all('tags')).map((row) => [row.note_id, row.user_id])).toEqual([[aNote, a]])
+    // A loaded one changed to name b's note, then flushed.
+    const fork = as(a)
+    const loaded = await fork.findOneOrFail(Tag, { id: tag })
+    loaded.noteId = bNote
+    await expect(fork.flush()).rejects.toThrow(ForeignKeyConstraintViolationException)
+    expect((await all('tags')).map((row) => row.note_id)).toEqual([aNote])
+    // No id at all: nothing to look up.
+    await as(a).insert(Tag, { noteId: null })
+    expect(await as(a).count(Tag, {})).toBe(2)
   })
 
   test('the filter is not switched off, nor given another person', async () => {
