@@ -1,4 +1,5 @@
 import * as React from "react"
+import { getT } from "@/i18n/index.ts"
 import { cn } from "cn"
 import { Dialog as SheetPrimitive } from "radix-ui"
 
@@ -75,7 +76,7 @@ function SheetContent({
             >
               <XIcon
               />
-              <span className="sr-only">Close</span>
+              <span className="sr-only">{getT().common.close}</span>
             </Button>
           </SheetPrimitive.Close>
         )}
