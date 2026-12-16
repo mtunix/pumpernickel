@@ -9,7 +9,7 @@ import { getSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { addStarter, PlanNotEmpty } from './starter/starter.ts'
 import { legacyDatabase, testApp, testDatabases } from './test-databases.ts'
-import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './training/plan.ts'
+import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './training/plan.ts'
 import { Weight } from './weight.ts'
 
 beforeEach(() => {
@@ -209,20 +209,17 @@ describe('starter content', () => {
   })
 })
 
-// What the routes above show comes from the training modules, still node:sqlite's; here the ORM's own writes are read
-// back on every database.
+// The ORM's writes read back on every database.
 describe.each(testDatabases)('on $name', (database) => {
   beforeAll(() => database.prepare(), 120_000)
 
   test('starter content: new rows counted, their ids linked, a same-named row left as it is', async () => {
-    const { db, orm } = await database.open()
+    const { orm } = await database.open()
     const em = orm.em.fork()
-    // The plan of today is still made by node:sqlite (db.ts ensurePlan), in SQLite: Postgres needs it too.
-    if (database.kind === 'postgres') await em.insert(Plan, { startsOn: '2026-12-16', note: '' })
     await em.insert(MuscleGroup, { name: 'Arms' })
     await em.insert(Exercise, { name: 'Back squat', archived: 1 })
 
-    expect(await addStarter(em, db, { template: 'full-body' })).toEqual({ groups: 12, exercises: 15, entries: 15 })
+    expect(await addStarter(em, { template: 'full-body' })).toEqual({ groups: 12, exercises: 15, entries: 15 })
     const read = orm.em.fork()
     const groups = await read.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })
     expect(groups.map((g) => `${g.id} ${g.name}`).slice(0, 4)).toEqual(['1 Arms', '2 Chest', '3 Shoulders', '4 Triceps'])
@@ -243,9 +240,9 @@ describe.each(testDatabases)('on $name', (database) => {
 
     const counts = async () => [await read.count(MuscleGroup), await read.count(Exercise), await read.count(ExerciseGroup), await read.count(PlanEntry)]
     const before = await counts()
-    await expect(addStarter(em, db, { template: 'full-body', library: true })).rejects.toThrow(PlanNotEmpty)
+    await expect(addStarter(em, { template: 'full-body', library: true })).rejects.toThrow(PlanNotEmpty)
     expect(await counts()).toEqual(before)
-    expect(await addStarter(em, db, { exercises: ['Back squat', 'Bench press'] })).toEqual({ groups: 0, exercises: 0, entries: 0 })
+    expect(await addStarter(em, { exercises: ['Back squat', 'Bench press'] })).toEqual({ groups: 0, exercises: 0, entries: 0 })
     expect(await counts()).toEqual(before)
   })
 

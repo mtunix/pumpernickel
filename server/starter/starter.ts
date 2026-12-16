@@ -5,7 +5,6 @@
 // German setup adds German rows (ordinary data afterwards, never translated again).
 import type { EntityManager, QueryResult } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
-import type { DatabaseSync } from 'node:sqlite'
 import { localDate } from '../dates.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry, planIdOn } from '../training/plan.ts'
 import { t } from '../i18n/index.ts'
@@ -49,10 +48,9 @@ async function insertedId(qb: { applyFilters(): Promise<void>; execute(method: '
 
 /**
  * Adds what was asked for in one transaction. Plan entries only go into the plan that applies today, and only while it
- * has none: otherwise PlanNotEmpty is thrown before anything is added. (db: for the plan that applies today, still
- * node:sqlite's in training/plan.ts.)
+ * has none: otherwise PlanNotEmpty is thrown before anything is added.
  */
-export async function addStarter(em: EntityManager, db: DatabaseSync, request: StarterRequest): Promise<StarterResult> {
+export async function addStarter(em: EntityManager, request: StarterRequest): Promise<StarterResult> {
   const starter = localStarter()
   const library = libraryByName()
   const template = request.template ? starter.templates.find((t) => t.id === request.template)! : undefined
@@ -64,7 +62,7 @@ export async function addStarter(em: EntityManager, db: DatabaseSync, request: S
   const groups = allGroups ? [...starter.groups] : [...new Set([...exercises.values()].flatMap((e) => e.groups))]
 
   return em.transactional(async (em) => {
-    const planId = planIdOn(db, localDate())
+    const planId = await planIdOn(em, localDate())
     if (template?.days.length && (await em.count(PlanEntry, { planId })) > 0)
       throw new PlanNotEmpty(t().setup.planNotEmpty)
 

@@ -20,12 +20,12 @@ import { DatabaseSync } from 'node:sqlite'
 import { MikroORM, type DefaultLogger } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import { createApp, type AppOptions } from './app.ts'
+import { localDate } from './dates.ts'
 import { openDatabase, startDatabase } from './db.ts'
 import type { FoodOptions } from './foods/routes.ts'
 import { upgradeLegacySchema } from './legacy-schema.ts'
 import { baseOptions, entities, migrate, ormOn, postgresOptions, type Orm } from './orm.ts'
 import { setSetting } from './settings.ts'
-import { ensurePlan } from './training/plan.ts'
 
 export type TestDatabase = {
   name: string
@@ -95,7 +95,7 @@ function postgres(name: string, create: () => Promise<Orm>, done?: (orm: Orm) =>
         .execute(`truncate ${tableNames().map((table) => `"${table}"`).join(', ')} restart identity cascade`)
       const db = sqliteCopy()
       closeAfterTest(() => db.close())
-      await startDatabase(db, orm)
+      await startDatabase(orm)
       return { db, orm }
     },
   }
@@ -168,11 +168,12 @@ const checkedBytes = await (async () => {
 
 /**
  * A new SQLite database in memory at the final schema, as openDatabase(':memory:') makes it; synchronous (for the
- * client's tests, client/test-api.ts): the rest of startDatabase, the first plan, is node:sqlite's still.
+ * client's tests, client/test-api.ts). The rest of startDatabase is the first plan: in an empty database ensurePlan
+ * (training/plan.ts) only adds one starting today, which this does synchronously.
  */
 export function newSqliteDatabase() {
   const db = sqliteCopy(checkedBytes)
-  ensurePlan(db)
+  db.prepare("INSERT INTO plans (starts_on, note) VALUES (?, '')").run(localDate())
   return db
 }
 
@@ -183,7 +184,7 @@ const sqliteInMemory: TestDatabase = {
   async open() {
     const db = sqliteCopy()
     closeAfterTest(() => db.close())
-    await startDatabase(db, ormOn(db))
+    await startDatabase(ormOn(db))
     return { db, orm: ormOn(db) }
   },
 }

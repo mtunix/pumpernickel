@@ -2,7 +2,6 @@
 // and adding starter content (starter/). GET/PUT /api/setup, POST /api/setup/starter.
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
 import { Profile } from './body.ts'
 import { DiaryEntry } from './diary/diary.ts'
 import { requestEm } from './request-em.ts'
@@ -37,7 +36,7 @@ export async function markSetupDoneIfUsed(em: EntityManager) {
   if (used) await setSetting(em, 'setup_done', true)
 }
 
-export function registerSetupRoutes(app: Express, db: DatabaseSync, options: { foodsStatus: () => Promise<unknown> }) {
+export function registerSetupRoutes(app: Express, options: { foodsStatus: () => Promise<unknown> }) {
   const setup = async (em: EntityManager) => ({
     needed: (await getSetting<boolean>(em, 'setup_done')) !== true,
     uses: (await getSetting<Uses>(em, 'uses')) ?? null,
@@ -69,7 +68,7 @@ export function registerSetupRoutes(app: Express, db: DatabaseSync, options: { f
     if (exercises !== undefined && !(Array.isArray(exercises) && exercises.every(isLibraryExercise)))
       return res.status(400).json({ error: 'exercises are names from the library.' })
     try {
-      res.json(await addStarter(requestEm(), db, { template, library, exercises, groups } as StarterRequest))
+      res.json(await addStarter(requestEm(), { template, library, exercises, groups } as StarterRequest))
     } catch (error) {
       if (error instanceof PlanNotEmpty) return res.status(409).json({ error: error.message })
       throw error

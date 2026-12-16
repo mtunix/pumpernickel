@@ -104,8 +104,8 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
     res.attachment(`training-${new Date().toISOString().slice(0, 10)}.json`).send(JSON.stringify(data, null, 2))
   })
 
-  registerPlanRoutes(app, db)
-  registerLogRoutes(app, db)
+  registerPlanRoutes(app)
+  registerLogRoutes(app)
   registerRecordRoutes(app)
   registerSettingRoutes(app)
   registerBodyRoutes(app)
@@ -126,7 +126,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
   registerWaistRoutes(app)
   registerSupplementRoutes(app)
   registerReminderRoutes(app, { fetch: foods.fetch })
-  registerSetupRoutes(app, db, { foodsStatus })
+  registerSetupRoutes(app, { foodsStatus })
   registerAppSettingsRoutes(app)
 
   // Constraint violations (duplicate or empty names) are the user's input, not a server fault.

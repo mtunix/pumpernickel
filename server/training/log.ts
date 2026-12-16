@@ -20,7 +20,7 @@ import { weightUnit } from '../units.ts'
 import { addDays, isDate, weekdayOf, weekOf } from '../dates.ts'
 import { loadWeightLog, type WeightLog } from '../weight.ts'
 import type { TrainingSource } from '../activities/from-training.ts'
-import { ExerciseGroup, MuscleGroup, PlanEntry, planIdOn } from './plan.ts'
+import { ExerciseGroup, MuscleGroup, PlanEntry, planIdIn, planIdOn, plansOf } from './plan.ts'
 import { recordBefore } from './records.ts'
 import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from './rules.ts'
@@ -195,8 +195,8 @@ type DayRow = {
  * The Training day: entries of the weekday in the plan that applies on date (with sets done, skipped), extras,
  * details, the setting that day (and since when), last time, record, note.
  */
-export async function trainingDay(em: EntityManager, db: DatabaseSync, date: string) {
-  const planId = planIdOn(db, date)
+export async function trainingDay(em: EntityManager, date: string) {
+  const planId = await planIdOn(em, date)
   // In the day's order; entries from before positions (NULL) first, as SQLite sorts NULLs.
   const entries = await em.find(PlanEntry, { planId, weekday: weekdayOf(date) }, { orderBy: { position: 'asc nulls first', id: 'asc' } })
   const logs = await em.find(SetLog, { date })
@@ -276,11 +276,12 @@ async function groupsByExercise(em: EntityManager) {
 }
 
 /** Per muscle group: sets of required, not skipped plan entries from..end that are not done yet (each day's plan). */
-async function setsStillPlanned(em: EntityManager, db: DatabaseSync, from: string, end: string) {
+async function setsStillPlanned(em: EntityManager, from: string, end: string) {
   const groupsOf = await groupsByExercise(em)
+  const plans = await plansOf(em)
   const planned = new Map<number, number>()
   for (let date = from; date <= end; date = addDays(date, 1)) {
-    const entries = await em.find(PlanEntry, { planId: planIdOn(db, date), weekday: weekdayOf(date), optional: 0 })
+    const entries = await em.find(PlanEntry, { planId: planIdIn(plans, date), weekday: weekdayOf(date), optional: 0 })
     if (!entries.length) continue
     const done = new Map((await em.find(SetLog, { date })).map((log) => [log.exerciseId, log.setsDone]))
     const skipped = new Set((await em.find(SkippedExercise, { date })).map((row) => row.exerciseId))
@@ -304,9 +305,9 @@ async function groupTotals(em: EntityManager, start: string, end: string) {
 }
 
 /** The week of date: sets per muscle group, and those still planned from `from` (the viewer's today) on. */
-export async function trainingWeek(em: EntityManager, db: DatabaseSync, date: string, from: string) {
+export async function trainingWeek(em: EntityManager, date: string, from: string) {
   const { start, end } = weekOf(date)
-  const planned = await setsStillPlanned(em, db, from > start ? from : start, end)
+  const planned = await setsStillPlanned(em, from > start ? from : start, end)
   return { start, end, groups: (await groupTotals(em, start, end)).map((g) => ({ ...g, setsPlanned: planned.get(g.id) ?? 0 })) }
 }
 
@@ -402,9 +403,9 @@ async function setsCsv(em: EntityManager) {
   return lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n'
 }
 
-export function registerLogRoutes(app: Express, db: DatabaseSync) {
+export function registerLogRoutes(app: Express) {
   app.get('/api/days/:date', async (req, res) => {
-    res.json(await trainingDay(requestEm(), db, req.params.date))
+    res.json(await trainingDay(requestEm(), req.params.date))
   })
 
   app.put('/api/days/:date/exercises/:exerciseId', async (req, res) => {
@@ -473,7 +474,7 @@ export function registerLogRoutes(app: Express, db: DatabaseSync) {
 
   app.get('/api/weeks/:date', async (req, res) => {
     // Planned sets still to come count from ?from (the viewer's today) on; earlier days are over.
-    res.json(await trainingWeek(requestEm(), db, req.params.date, String(req.query.from ?? req.params.date)))
+    res.json(await trainingWeek(requestEm(), req.params.date, String(req.query.from ?? req.params.date)))
   })
 
   app.get('/api/history/:date', async (req, res) => {
