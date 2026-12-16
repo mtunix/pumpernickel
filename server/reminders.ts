@@ -157,6 +157,19 @@ export function reminderChecker(db: DatabaseSync, options: ReminderOptions = {})
   }
 }
 
+/**
+ * Sends one message to the reminders' ntfy topic, if the reminders are switched on (e.g. a failed food import);
+ * false when they aren't. Throws when ntfy can't be reached.
+ */
+export async function notify(db: DatabaseSync, message: { title: string; text: string; tags?: string }, options: ReminderOptions = {}) {
+  const settings = reminderSettings(db)
+  const env = options.env ?? process.env
+  const url = settings.serverUrl ?? env.NTFY_URL
+  if (!settings.enabled || !url) return false
+  await sendNtfy(options.fetch ?? fetch, env, url, settings.topic, { tags: 'warning', ...message })
+  return true
+}
+
 /** Starts the once-a-minute check; returns a function that stops it. */
 export function startReminders(db: DatabaseSync, options: ReminderOptions = {}) {
   const check = reminderChecker(db, options)

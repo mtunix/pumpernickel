@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { countryNameOf, foodCountry, type FoodCountry } from './countries.ts'
 import { countryOfMeta, findByBarcode, findById, readMeta, searchFoods } from './database.ts'
 import type { FoodItem } from './item.ts'
+import type { FoodImportRunner } from './import-runner.ts'
 import { createOffClient, type OffClient } from './live.ts'
 import { queryWords } from './normalize.ts'
 import { openFoodsStore, type FoodsStore } from './store.ts'
@@ -26,6 +27,7 @@ export type FoodOptions = {
   off?: OffClient
   fetch?: typeof fetch // for the live OFF calls (tests pass a fake)
   yours?: YourFoods
+  importRunner?: FoodImportRunner // the food import run by the server (import-runner.ts); without it, it is off
 }
 
 function limitParam(value: unknown, fallback: number) {

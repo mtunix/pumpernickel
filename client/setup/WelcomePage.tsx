@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/co
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from '../api.ts'
+import { FoodImportPanel, useFoodImport } from '../FoodImport.tsx'
 import { OntImportCard } from '../OntImportCard.tsx'
 import { navigate, type Route } from '../router.ts'
 import { formatKcal } from '../TodayOverview.tsx'
@@ -40,15 +41,18 @@ export function WelcomePage({ today }: { today: string }) {
   const steps = stepsFor(uses)
   const index = steps.indexOf(step)
 
-  useEffect(() => {
+  // reloaded when the food import finishes (the food step then says what the food data holds)
+  function loadSetup(first = false) {
     api.get<Setup>('/api/setup').then(
       (loaded) => {
         setSetup(loaded)
-        if (loaded.uses) setUses(loaded.uses)
+        if (first && loaded.uses) setUses(loaded.uses)
       },
       () => {},
     )
-  }, [])
+  }
+
+  useEffect(() => loadSetup(true), [])
 
   const next = () => {
     setStep(steps[index + 1])
@@ -98,7 +102,7 @@ export function WelcomePage({ today }: { today: string }) {
         )}
         {step === 'you' && <YouStep today={today} onNext={next} />}
         {step === 'training' && <TrainingStep onNext={next} />}
-        {step === 'food' && <FoodStep setup={setup} onNext={next} />}
+        {step === 'food' && <FoodStep setup={setup} onNext={next} onImported={() => loadSetup()} />}
         {step === 'done' && <DoneStep uses={uses} onDone={finish} />}
       </main>
     </div>
@@ -474,7 +478,10 @@ function TrainingStep({ onNext }: { onNext: () => void }) {
   )
 }
 
-function FoodStep({ setup, onNext }: { setup?: Setup; onNext: () => void }) {
+/** What the food search finds, and the food import: started by the server at its first start, shown as it goes. */
+function FoodStep({ setup, onNext, onImported }: { setup?: Setup; onNext: () => void; onImported: () => void }) {
+  const imports = useFoodImport(onImported)
+  const running = imports.status?.state === 'running'
   return (
     <StepCard
       title="Food data"
@@ -488,9 +495,13 @@ function FoodStep({ setup, onNext }: { setup?: Setup; onNext: () => void }) {
       <p className="text-sm">{setup ? foodDataText(setup.foods) : 'The state of the food data needs a connection.'}</p>
       {setup?.foods.databaseMissing && (
         <p className="text-sm text-muted-foreground">
-          Whoever runs the server starts it once; it downloads about 1.5 GB and then refreshes monthly. After that the
-          search finds generic foods and the products sold in Germany too.
+          {running
+            ? 'You can go on: the import keeps running on the server, and the search finds the new foods once it is done.'
+            : 'The import downloads about 1.5 GB and then refreshes monthly. The food country is under More → Data → Food database.'}
         </p>
+      )}
+      {(setup?.foods.databaseMissing || (imports.status && imports.status.state !== 'idle')) && (
+        <FoodImportPanel imports={imports} databaseMissing={setup?.foods.databaseMissing} />
       )}
     </StepCard>
   )

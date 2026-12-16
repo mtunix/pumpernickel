@@ -62,7 +62,7 @@ describe('food search by country', () => {
     startTestApi({ dbPath: germanDb, envCountry: 'FR' })
     renderSearch('apfel')
     expect(
-      await screen.findByText('Only your own foods are searched. The food database is for Germany. Run the food import again for France.'),
+      await screen.findByText('Only your own foods are searched. The food database is for Germany; it needs rebuilding for France.'),
     ).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Generic (BLS)' })).not.toBeInTheDocument()
   })
@@ -78,16 +78,19 @@ describe('More → Data: food database', () => {
     expect(screen.getByRole('combobox', { name: 'Food country' })).toHaveValue('DE')
   })
 
-  test('without a food database: run the import', async () => {
+  test('without a food database, imports off in the app (FOOD_IMPORT=off): run the import on the server', async () => {
     startTestApi({ envCountry: 'AT' })
     render(<FoodDatabaseCard />)
     expect(
-      await screen.findByText('There is no food database yet, so the search finds only your own foods. Run the food import for Austria.'),
+      await screen.findByText(
+        'There is no food database yet, so the search finds only your own foods. The food import is run on the server, not from the app: run it for Austria.',
+      ),
     ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Build now|Rebuild now/ })).not.toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Food country' })).toHaveValue('AT')
   })
 
-  test('picking another country saves it; the database then is for the wrong one', async () => {
+  test('imports off: picking another country saves it at once; the database then is for the wrong one', async () => {
     const api = startTestApi({ dbPath: britishDb, envCountry: 'GB' })
     render(<FoodDatabaseCard />)
     expect(await screen.findByText('Open Food Facts: 1 product')).toBeInTheDocument()
@@ -97,7 +100,11 @@ describe('More → Data: food database', () => {
     expect(options.indexOf('United Kingdom')).toBeGreaterThan(options.indexOf('Switzerland'))
 
     await userEvent.selectOptions(picker, 'FR')
-    expect(await screen.findByText('The food database is for the United Kingdom. Run the food import again for France.')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        'The food database is for the United Kingdom; it needs rebuilding for France. The food import is run on the server, not from the app: run it for France.',
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Saved.')
     expect((await api.get('/api/foods/country')).body).toMatchObject({ code: 'FR', from: 'stored' })
   })

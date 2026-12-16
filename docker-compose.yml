@@ -12,15 +12,16 @@ services:
     restart: unless-stopped
     labels:
       - diun.enable=false # Local image; its node base image is watched in diun-images.yml
-    mem_limit: 256m # ~105 MB at rest; ONT import, export.json and a year of history need headroom
+    mem_limit: 768m # the app ~105 MB at rest (heap capped below); the monthly food import child needs ~400 MB on top (README "Food data")
     ports:
       - "127.0.0.1:3003:3000"
     environment:
       - DB_PATH=/data/training.db
-      - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by food-import (excluded from pi-backup)
+      - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by the app's food import (excluded from pi-backup)
       - FOOD_COUNTRY=DE # food country until one is picked in the app (More → Data); ISO code, README "Food data"
       - TZ=Europe/Berlin # the reminders check the local time
-      - NODE_OPTIONS=--max-old-space-size=160 # below mem_limit, so V8 collects garbage before the container runs out
+      - NODE_OPTIONS=--max-old-space-size=160 # the server's heap; the food import child gets its own 384 MB limit instead
+      # - FOOD_IMPORT=auto # default: at first start, after a country change, monthly at 04:00–05:00; manual: only from the app; off: never (CLI only)
       - NTFY_URL=http://ntfy:8090 # reminders go to ntfy in ~/stacks/monitoring, reached over its network (README "Reminders")
       - APP_URL=https://pumpernickel.example.org # opened when a reminder is tapped
     volumes:
@@ -33,25 +34,6 @@ services:
       interval: 1m
       timeout: 10s
       retries: 3
-
-  # Rebuilds /data/foods.db for the food country: Open Food Facts products sold there (+ BLS 4.0 for Germany), see README "Food data".
-  # One-off: started monthly by deploy/training-food-import.timer via `docker compose run --rm food-import`.
-  food-import:
-    image: training:local # built by the training service
-    profiles: ["import"]
-    restart: "no"
-    labels:
-      - diun.enable=false
-    mem_limit: 512m
-    cpus: 1.0 # one core, so Pi-hole and the rest stay responsive during the ~10 min import
-    environment:
-      - FOODS_DB_PATH=/data/foods.db
-      - DB_PATH=/data/training.db # read-only: the food country picked in the app
-      - FOOD_COUNTRY=DE # food country when none is picked in the app; keep it the same as for the training service
-      - NODE_OPTIONS=--max-old-space-size=256
-    volumes:
-      - ./data:/data
-    command: ["node", "server/foods/import.ts"]
 
 networks:
   monitoring:

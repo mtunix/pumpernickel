@@ -201,6 +201,13 @@ describe('import job', () => {
     expect(readFileSync(out).equals(before)).toBe(true)
   })
 
+  test('by default a sanity floor of 100 OFF rows, not a big-country minimum', async () => {
+    const out = join(dir, 'floor.db')
+    await expect(importFoods({ out, country: foodCountry('FR'), off: offSample, log: quiet })).rejects.toThrow(
+      'Only 2 off rows (expected at least 100)',
+    )
+  })
+
   test('refuses a big drop since the last import', async () => {
     const out = join(dir, 'drop.db')
     const writer = createFoodsWriter(out)

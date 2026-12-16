@@ -43,8 +43,9 @@ export type ImportProgress = {
   kept?: number // OFF products kept
 }
 
-// Fewer rows than this means a broken download or a changed format: the old foods.db stays.
-const defaultMinRows = { bls: 5000, off: 50000 }
+// Fewer rows than this means a broken download or a changed format: the old foods.db stays. The OFF floor is small,
+// so a country with few products can be imported; a re-import for the same country also has the 80 % check below.
+const defaultMinRows = { bls: 5000, off: 100 }
 
 const isUrl = (source: string) => /^https?:\/\//.test(source)
 

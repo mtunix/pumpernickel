@@ -1,7 +1,7 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
-import { reminderChecker, startReminders } from './reminders.ts'
+import { notify, reminderChecker, startReminders } from './reminders.ts'
 
 // Tests run with TZ=Europe/Berlin (vite.config.ts): 2026-11-10T09:00:00Z is 10:00 local.
 const at = (localTime: string, date = '2026-11-10') => new Date(`${date}T${localTime}:00+01:00`)
@@ -177,4 +177,20 @@ describe('supplement reminders', () => {
     await check(at('20:00', '2026-11-11'))
     expect(sent[1].init).toMatchObject({ body: 'Creatine: not taken yet', headers: { Title: 'Creatine' } })
   })
+})
+
+test('other messages (a failed food import) go to the same topic, only while the reminders are on', async () => {
+  const { app, db, sent } = setup()
+  const fake = (async (url: string, init: RequestInit) => {
+    sent.push({ url, init })
+    return new Response('{}', { status: 200 })
+  }) as unknown as typeof fetch
+  const env = { NTFY_URL: 'http://ntfy.local' }
+  expect(await notify(db, { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(false)
+  await request(app).put('/api/reminders').send({ enabled: true, topic: 'pumpernickel' }).expect(200)
+  expect(await notify(db, { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(true)
+  expect(sent).toHaveLength(1)
+  expect(sent[0].url).toBe('http://ntfy.local/pumpernickel')
+  expect(sent[0].init.body).toBe('HTTP 503')
+  expect(sent[0].init.headers).toMatchObject({ Title: 'Food import failed', Tags: 'warning' })
 })

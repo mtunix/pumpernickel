@@ -9,6 +9,7 @@ import { yourFoodsHook } from './diary/foods.ts'
 import { recipeTables, registerRecipeRoutes } from './diary/recipes.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
 import { currentFoodCountry, envFoodCountry, registerFoodCountryRoutes } from './foods/country-setting.ts'
+import { registerFoodImportRoutes } from './foods/import-runner.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 import { importTables } from './import-ont/import.ts'
 import { registerOntImportRoutes } from './import-ont/routes.ts'
@@ -68,6 +69,7 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   registerFoodCountryRoutes(app, db, countryDefault)
   const country = () => currentFoodCountry(db, countryDefault).country
   const { refFood, foodsStatus } = registerFoodRoutes(app, { yours: yourFoodsHook(db), country, ...foods })
+  registerFoodImportRoutes(app, foods.importRunner, country)
   registerDiaryRoutes(app, db, { refFood })
   registerRecipeRoutes(app, db, { refFood })
   registerComboRoutes(app, db, { refFood })

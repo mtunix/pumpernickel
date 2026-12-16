@@ -185,8 +185,8 @@ progress dots at the top, every step can be skipped and "Skip setup" ends it (an
    shows the day's kcal target from `/api/energy/:date`.
 4. **Your training** (training): the starter plans with a preview of the picked one's week, and "Also add the exercise
    library" (off by default). A plan that has entries already is refused with the reason.
-5. **Food data** (nutrition): the state from `/api/foods/status` in plain words (the import is not started from the
-   app; see Food data).
+5. **Food data** (nutrition): the state from `/api/foods/status` in plain words and, while it runs, the food import
+   the server started at its first start (its progress, as in More → Data; see Food data), else "Build now".
 6. **All set**: marks the setup done on arrival; "Log your first set" (→ Training) and/or "Log your first meal" (→ Today).
 
 Empty screens lead the way, with or without the setup: Training without any plan entries shows **No plan yet** with
@@ -411,10 +411,12 @@ foods where there is a source for them (so far only BLS, for Germany).
 - `foods.db` records the country it was built for (meta `country`; a file without it is from before the setting and
   counts as `DE`). When it isn't the food country, the server doesn't use it: the search answers only your foods, the
   barcode lookup goes to live OFF, and the search and `/api/foods/status` say so (`databaseCountry`), so the app shows
-  "The food database is for Germany. Run the food import again for France." `--bls keep`/`--off keep` refuse a
+  "The food database is for Germany; it needs rebuilding for France." `--bls keep`/`--off keep` refuse a
   `foods.db` of another country.
-- To change the country: pick it in the app (or set `FOOD_COUNTRY` when none is picked), then run the food import
-  again. Until then the search has only your foods (the old `foods.db` isn't used).
+- To change the country: pick it in the app and confirm ("Switch to France? The food database is rebuilt: about 10
+  minutes, downloads about 1.5 GB; your own foods stay."); that saves it and starts the import. Setting
+  `FOOD_COUNTRY` (while none is picked) is picked up at the next start. Until the new `foods.db` is there the search
+  has only your foods (the old one isn't used).
 
 Sources:
 
@@ -444,7 +446,42 @@ Sources:
   (OFF allows 100 and 10), answers kept 10 minutes, 5 s timeout. Problems come back as an error value
   (`rateLimited`, `timeout`, `unavailable`), never as a crash.
 
-How the import works (`node server/foods/import.ts [--country XX] [--bls path|url|keep] [--off path|url|keep] [--out path] [--force]`):
+**The import in the app.** The server runs the import itself (`server/foods/import-runner.ts`), so one container is
+enough:
+
+- In a child process (`server/foods/import-child.ts`, forked with its own `--max-old-space-size=384` instead of the
+  server's `NODE_OPTIONS` limit, at nice 10), never in the server process. The server keeps answering from the old
+  `foods.db` until the child renames the new one into place (see below); the store notices the new file.
+- One at a time: a lock in the server's memory. A second start answers 409. A country change while an import for
+  the old country runs stops that one and starts the new one. An import still running after 2 hours is killed (a
+  stalled download).
+- The last import is recorded in `foods.db.import.json` next to `foods.db` (trigger, country, start, end, error), so
+  a failure is still shown after a restart and the schedule knows when it last tried. It is a record, not a lock:
+  the child quits when the server goes away, and a record without an end (the server stopped meanwhile) counts as
+  failed ("Interrupted") and its temporary files are removed.
+- Triggers (`server/foods/import-schedule.ts`): **first start**: no `foods.db`, or one for another country than the
+  food country → 30 s after the server starts (not again within 24 h of a failed import, so a restarting container
+  doesn't download 1.5 GB each time); **schedule**: the last import (`imported_at` of `foods.db`, also when the CLI
+  built it) is 30 days old, or there is no usable `foods.db` → in the next 04:00–05:00 local-time window (`TZ`),
+  checked hourly, at most one try a day (a failure is tried again the next night); **country**: a confirmed new
+  country in the app; **manual**: "Rebuild now" (or "Build now", "Retry") in More → Data → Food database.
+- `FOOD_IMPORT`: `auto` (default, all of the above), `manual` (only the app's button and country change), `off`
+  (never from the app: for those who run the CLI themselves; the card then says to run it on the server). Anything
+  else stops the server at the start.
+- A failure: the card shows "Last import failed: …" with Retry; it is logged; one that started by itself (first start,
+  schedule) is sent to ntfy when the reminders are on (`notify` in `server/reminders.ts`).
+- `GET /api/foods/import` → `{ state: idle|running|failed, mode, country, stage (bls|off|index|done), bytes,
+  totalBytes, products, kept, startedAt, finishedAt, error, lastSuccessAt, trigger: first-start|schedule|country|manual }`;
+  `POST /api/foods/import` (`{ trigger?: manual|country }`) starts one: 202, or 409 while one runs or with
+  `FOOD_IMPORT=off`. The card asks every 2 s while one runs (`client/FoodImport.tsx`: progress bar from bytes of the
+  OFF download, products kept).
+- Memory: the child peaks at ~170 MB RSS reading OFF (measured, below) plus the index build, within its 384 MB heap
+  limit; with the fixtures it peaks at ~85 MB (Node's own baseline). Hence `mem_limit: 768m` for the container.
+
+How the import works (`node server/foods/import.ts [--country XX] [--bls path|url|keep] [--off path|url|keep] [--out path] [--force]`;
+in the container `docker exec -e NODE_OPTIONS=--max-old-space-size=384 training node server/foods/import.ts`, without
+the server's smaller heap limit; the app's import and the CLI must not run at the
+same time, so use `FOOD_IMPORT=off` or wait for the app's to finish):
 
 - The country: `--country`, else the one picked in the app (read from `training.db` at `DB_PATH`, if it is there),
   else `FOOD_COUNTRY`, else `DE`.
@@ -453,10 +490,10 @@ How the import works (`node server/foods/import.ts [--country XX] [--bls path|ur
   never held in memory; only lines containing the country's tag are split into columns. The BLS zip is saved, its
   .xlsx unpacked next to the output and its 100 MB sheet XML read in chunks (no xlsx library: `zip.ts` and
   `xlsx.ts` are small readers on `node:zlib`). `keep` copies that source from the current `foods.db`.
-- It writes `foods.db.new` and renames it over `foods.db` only when its sources have enough rows (at least
-  5,000 BLS and 50,000 OFF (`--min-bls`, `--min-off`), and not under 80 % of the last import for the same country
-  unless `--force`). Otherwise it exits with an error and the old file stays. 50,000 suits Germany and France; for a
-  country with fewer OFF products set `--min-off` lower.
+- It writes `foods.db.new` and renames it over `foods.db` only when its sources have enough rows: at least 5,000 BLS
+  and a sanity floor of 100 OFF rows (`--min-bls`, `--min-off`), and, when the current `foods.db` is for the same
+  country, not under 80 % of its rows unless `--force`. Otherwise it fails and the old file stays. The small OFF floor
+  lets a country with few products be imported; the 80 % check catches a broken export on every later import.
 - `importFoods()` takes the country as a parameter and reports `log` lines and `progress` (stage, bytes of the
   download read, products) for a caller that shows them.
 - The server keeps `foods.db` open read-only and checks it with one `stat()` per request; when the import has
@@ -496,8 +533,10 @@ Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` a
 without a version and 0 rows when not used), `GET/PUT /api/foods/country` (`{ code, name, generic, from:
 stored|env|default, countries }`; PUT `{ code }`, 400 for a code not in the table).
 
-More → Data → Food database: the food country picker, which country `foods.db` is for, when it was imported, its rows
-per source, and the message when it is missing or for another country (`client/FoodDatabaseCard.tsx`).
+More → Data → Food database: the food country picker (a new country is confirmed first, then the import starts),
+which country `foods.db` is for, when it was imported, its rows per source, the message when it is missing or for
+another country, and the import: its progress, the last failure with Retry, Rebuild now (`client/FoodDatabaseCard.tsx`,
+`client/FoodImport.tsx`).
 
 ## Diary
 
@@ -749,12 +788,15 @@ to the topic (default `training`) in the ntfy app.
   database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as
   ordinary rows).
-- `server/foods/` — food data: `import.ts` (import job), `countries.ts` (the food countries), `country-setting.ts`
+- `server/foods/` — food data: `import.ts` (import job), `import-runner.ts` (the import run by the server, in a child
+  process `import-child.ts`; its API), `import-schedule.ts` (first start, monthly, `FOOD_IMPORT`), `fake-import.ts`
+  (a fake child for tests), `countries.ts` (the food countries), `country-setting.ts`
   (the food country setting and its API), `bls.ts`/`off.ts` (the two sources), `zip.ts`/`xlsx.ts`
   (readers for the BLS download), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
   `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of both sources).
 - Tests: `server/*.test.ts` (API and energy math), `server/foods/foods.test.ts` (food import and endpoints,
-  live OFF faked), `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
+  live OFF faked), `server/foods/import-runner.test.ts` and `import-schedule.test.ts` (the import in the app, a fake
+  child and fake timers; one test forks the real child on the fixtures), `client/FoodImport.test.tsx`, `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
   in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
   `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
   Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/Offline.test.tsx`
@@ -781,24 +823,29 @@ cd ~/stacks/training
 sudo docker compose build && sudo docker compose up -d   # the build runs the tests and type check
 ```
 
-Food database: the `food-import` service in `docker-compose.yml` (profile `import`, same image, 512 MB) builds
-`./data/foods.db`. The systemd units in `deploy/` run it monthly (2nd of the month, 04:30, after pi-backup, catching up
-after downtime) and report failures via `notify-failure@`. It has `DB_PATH` too, to read the food country picked in the
-app from `training.db` (read-only), and `FOOD_COUNTRY` for when none is picked:
+Food database: the app builds `./data/foods.db` itself (see Food data, "The import in the app"): 30 s
+after its first start, after a country change in the app, and monthly at 04:00–05:00. Progress and failures are in
+More → Data → Food database and in `docker logs training` (lines starting with `food import`). By hand:
+`sudo docker exec -e NODE_OPTIONS=--max-old-space-size=384 training node server/foods/import.ts` (with `FOOD_IMPORT=off`, or while the app's isn't running).
+
+An install from before this ran the import from a systemd timer and a `food-import` compose service; the service is
+gone, so switch the timer off and remove its units:
 
 ```sh
-sudo cp deploy/training-food-import.* /etc/systemd/system/ && sudo systemctl daemon-reload
-sudo systemctl enable --now training-food-import.timer
-sudo systemctl start training-food-import.service   # first import now (~10 min); journalctl -u training-food-import
+sudo systemctl disable --now training-food-import.timer
+sudo rm /etc/systemd/system/training-food-import.service /etc/systemd/system/training-food-import.timer
+sudo systemctl daemon-reload
 ```
 
-`foods.db`, `foods.db.new` and `foods.db.bls-*` should be excluded from pi-backup (they are rebuilt from the sources).
+`foods.db`, `foods.db.new`, `foods.db.import.json` and `foods.db.bls-*` should be excluded from pi-backup (they are
+rebuilt from the sources).
 
-Memory: the `training` service has `mem_limit: 256m` (the app takes ~105 MB at rest) and
-`NODE_OPTIONS=--max-old-space-size=160`, so V8 collects garbage before the container limit is reached.
+Memory: the `training` service has `mem_limit: 768m`: the app takes ~105 MB at rest (`NODE_OPTIONS=--max-old-space-size=160`,
+so V8 collects garbage early), and the food import child needs ~400 MB on top while it runs (its own 384 MB heap
+limit). The child runs at nice 10, so Pi-hole and the rest stay responsive.
 
 Environment of the `training` service: `FOOD_COUNTRY` (the food country until one is picked in the app, default
-`DE`; see Food data), `TZ=Europe/Berlin` (the reminders use local time), `NTFY_URL` (default ntfy
+`DE`; see Food data), `FOOD_IMPORT` (`auto` by default, `manual` or `off`; see Food data), `TZ=Europe/Berlin` (the reminders use local time), `NTFY_URL` (default ntfy
 server for the reminders, reachable from inside the container), optionally `NTFY_TOKEN` (if the topic needs a token)
 and `APP_URL` (opened when a reminder is tapped, e.g. https://pumpernickel.example.org).
 

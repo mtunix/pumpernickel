@@ -78,6 +78,22 @@ export type FoodStatus = {
   bls?: { version: string | null; rows: number }
   off?: { version: string | null; rows: number }
 }
+/** GET /api/foods/import (server/foods/import-runner.ts): the food import run by the server. */
+export type FoodImportStatus = {
+  state: 'idle' | 'running' | 'failed'
+  mode: 'auto' | 'manual' | 'off' // FOOD_IMPORT; off: not started from the app
+  country?: { code: string; name: string }
+  stage?: 'bls' | 'off' | 'index' | 'done'
+  bytes?: number
+  totalBytes?: number
+  products?: number
+  kept?: number
+  startedAt?: string
+  finishedAt?: string
+  error?: string
+  lastSuccessAt?: string
+  trigger?: 'first-start' | 'schedule' | 'country' | 'manual'
+}
 export type OtherSearch = { items: FoodItem[]; error: null | 'rateLimited' | 'timeout' | 'unavailable' }
 /** A suggested food (server/diary/foods.ts): last is how it was logged in that meal; steady = the same amount the last 3 times there. */
 export type SuggestedFood = YourFood & { steady?: boolean } // answers saved offline before steady existed have none
