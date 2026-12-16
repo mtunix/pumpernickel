@@ -2,3 +2,5 @@ node_modules
 dist
 data
 .cache
+.git
+docker-compose.override.yml

@@ -1,41 +1,30 @@
-# ~/stacks/training/docker-compose.yml
-# Pumpernickel, the training log + nutrition tracker (own code in this directory, see README.md): weekly plan, sets per day,
-# food diary, weight, energy targets. Single user, no login.
-# Reached at https://pumpernickel.example.org (tailscale serve on the tailnet, Caddy on the LAN);
-# the container is published on localhost only.
+# Pumpernickel: training log and nutrition tracker for one person (no login; see README.md, "Security").
+# Start: docker compose up -d --build, then open http://localhost:3000.
+# Host-specific changes (ports, paths, networks) go in docker-compose.override.yml, which Compose reads on top of this
+# file and git ignores.
 
 services:
-  training:
-    container_name: training
+  pumpernickel:
     build: .
-    image: training:local
+    image: pumpernickel:local
     restart: unless-stopped
-    labels:
-      - diun.enable=false # Local image; its node base image is watched in diun-images.yml
-    mem_limit: 768m # the app ~105 MB at rest (heap capped below); the monthly food import child needs ~400 MB on top (README "Food data")
+    mem_limit: 768m # the app ~105 MB at rest (heap capped below); the food import child needs ~400 MB on top while it runs
     ports:
-      - "127.0.0.1:3003:3000"
+      - "127.0.0.1:3000:3000" # localhost only: put a reverse proxy or VPN in front (README.md, "Security")
     environment:
       - DB_PATH=/data/training.db
-      - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by the app's food import (excluded from pi-backup)
-      - FOOD_COUNTRY=DE # food country until one is picked in the app (More → Data); ISO code, README "Food data"
+      - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by the app's food import; no need to back it up
+      - FOOD_COUNTRY=DE # food country until one is picked in the app (More → Data); ISO 3166-1 alpha-2 code
       - TZ=Europe/Berlin # the reminders check the local time
-      - NODE_OPTIONS=--max-old-space-size=160 # the server's heap; the food import child gets its own 384 MB limit instead
+      - NODE_OPTIONS=--max-old-space-size=160 # the server's heap; the food import child gets its own 384 MB limit
       # - FOOD_IMPORT=auto # default: at first start, after a country change, monthly at 04:00–05:00; manual: only from the app; off: never (CLI only)
-      - NTFY_URL=http://ntfy:8090 # reminders go to ntfy in ~/stacks/monitoring, reached over its network (README "Reminders")
-      - APP_URL=https://pumpernickel.example.org # opened when a reminder is tapped
+      # - NTFY_URL=https://ntfy.sh # default ntfy server for the reminders (off until switched on in the app)
+      # - NTFY_TOKEN= # if the ntfy topic needs a token
+      # - APP_URL=https://pumpernickel.example.org # opened when a reminder is tapped
     volumes:
-      - ./data:/data # SQLite database (in pi-backup)
-    networks:
-      - default
-      - monitoring # to reach ntfy
+      - ./data:/data # SQLite databases; the directory must be writable by uid 1000 (the image's node user)
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 1m
       timeout: 10s
       retries: 3
-
-networks:
-  monitoring:
-    external: true
-    name: monitoring_default # ~/stacks/monitoring (ntfy)

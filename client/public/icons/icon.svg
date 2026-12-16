@@ -1,4 +1,4 @@
-<!-- App icon: the Pumpernickel mark ("ear grip": a dumbbell whose grip is a rye ear), white on emerald. Drawn on a 100 x 100 grid, scaled up. PNGs: see README (Code → PWA). -->
+<!-- App icon: the Pumpernickel mark ("ear grip": a dumbbell whose grip is a rye ear), white on emerald. Drawn on a 100 x 100 grid, scaled up. PNGs: see docs/reference.md (Code → PWA). -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <rect width="512" height="512" rx="112" fill="#047857"/>
   <g fill="#ffffff" transform="translate(256 256) scale(4) translate(-50 -50)">

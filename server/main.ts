@@ -9,7 +9,7 @@ import { defaultFoodsDbPath } from './foods/store.ts'
 import { notify, startReminders } from './reminders.ts'
 import { storedLocale } from './request-locale.ts'
 
-// FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (README "Food data").
+// FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference.md, "Food data").
 // A typo stops the start, with what to pick from.
 let countryFallback: ReturnType<typeof envFoodCountry>
 let importMode: ReturnType<typeof foodImportMode>
@@ -33,7 +33,7 @@ const importRunner = createFoodImportRunner({
 })
 const app = createApp(db, { dbPath: foodsDbPath, envCountry: process.env.FOOD_COUNTRY, importRunner })
 serveClient(app, 'dist') // the built React app (npm run build), index.html for its pages' addresses
-startReminders(db) // ntfy reminders, if switched on (see README)
+startReminders(db) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
 startCompletingPastDays(db) // a day with entries counts as complete once it is over, unless unmarked then
 startFoodImportSchedule(importRunner, { mode: importMode, country: () => currentFoodCountry(db, countryFallback).country })
 app.listen(port, () => console.log(`training listening on port ${port}`))

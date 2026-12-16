@@ -229,7 +229,7 @@ test('a write made while an earlier one is still on its way waits for it: the or
   expect((await server.get(`/api/days/${date}/status`)).body.complete).toBe(false)
 })
 
-test('a read that hangs (Pi down, Tailscale up) gives up and shows what was loaded before', async () => {
+test('a read that hangs (server down, VPN up) gives up and shows what was loaded before', async () => {
   const { server } = setup()
   await server.post('/api/your-foods').send({ name: 'Skyr', unit: 'g', nutrients: { kcal: 60 } })
   const loaded = await api.get('/api/your-foods')

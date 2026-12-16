@@ -17,7 +17,7 @@ export class HttpError extends Error {
 }
 
 /**
- * The proxy in front of the app (tailscale serve, Caddy) answered 502/503/504 without the server's JSON: the app
+ * The proxy in front of the app (e.g. tailscale serve, Caddy) answered 502/503/504 without the server's JSON: the app
  * itself is not running (e.g. restarting during a deploy). That counts as no connection, not as a refusal.
  */
 export class ServerUnreachable extends Error {
@@ -43,7 +43,7 @@ export function isNetworkError(error: unknown) {
 /** Writes give up after 15 s on a bad connection (and are queued; the Idempotency-Key makes a resend safe). */
 const writeTimeout = 15_000
 /**
- * Reads give up after 10 s (then the saved data is shown): with the Pi down but Tailscale up a request can hang for
+ * Reads give up after 10 s (then the saved data is shown): with the server down but a VPN such as Tailscale up a request can hang for
  * minutes. The service worker answers saved API data after 6 s already; this covers the rest (e.g. the food search).
  */
 const readTimeout = 10_000

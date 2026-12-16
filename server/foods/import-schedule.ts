@@ -1,4 +1,4 @@
-// When the server starts the food import by itself (FOOD_IMPORT=auto, the default; README "Food data"):
+// When the server starts the food import by itself (FOOD_IMPORT=auto, the default; docs/reference.md, "Food data"):
 // - first start: no foods.db, or one for another country than the food country → 30 s after the server starts;
 // - schedule: the last import is 30 days old (or the first-start one failed) → in the next 04:00–05:00 window, local
 //   time (TZ), checked hourly; at most one try a day, so a failure is tried again the next night, not in a loop.
@@ -30,7 +30,7 @@ export function importReason(database: FoodsDbInfo | null, country: FoodCountry,
   return null
 }
 
-/** The night window: 04:00–05:00 local time, when nobody logs food and pi-backup (03:30) is done. */
+/** The night window: 04:00–05:00 local time, when nobody logs food and a nightly backup is likely done. */
 export const inWindow = (now: Date) => now.getHours() === 4
 
 type ScheduleOptions = { mode: ImportMode; country: () => FoodCountry; now?: () => Date }

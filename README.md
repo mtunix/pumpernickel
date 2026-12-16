@@ -1,953 +1,128 @@
 # Pumpernickel
 
-Pumpernickel (German rye bread, and *pumpen* is gym slang for lifting) is a small web app for one person: a weekly training plan, ticking off sets per day, and how many
-sets were done per muscle group in a week. It is growing into a nutrition tracker too (plan: `docs/nutrition-plan.md`). Runs on the Pi at https://pumpernickel.example.org.
+A self-hosted training log and nutrition tracker for one person, as an installable web app (PWA).
 
-## Licence
+*Pumpernickel* is a German rye bread, and *pumpen* is German gym slang for lifting. It sums up the app: training and
+food.
 
-Free software under the [GNU Affero General Public License v3.0 or later](LICENSE) (`AGPL-3.0-or-later`). Running a
-changed version for other people means offering them its source; the app links it in More → About
-(`repository.url` in `package.json`). Food and activity data keep their own licences and need credit: BLS 4.0
-(Max Rubner-Institut, CC BY 4.0; used when the food country is Germany), USDA FoodData Central (public domain, CC0;
-used for the United States, the United Kingdom, Ireland, Canada, Australia and New Zealand), Open Food Facts (ODbL; the food database is downloaded by each server, not shipped)
-and the 2024 Adult Compendium of Physical Activities (cited, MET values unchanged). Full attributions, what was
-changed and the third-party software: [NOTICE.md](NOTICE.md).
+## What it does
 
-## How it counts
+**Training**
 
-- An exercise can belong to several muscle groups. Every done set counts fully for each of its groups
-  (5 sets of push-ups = 5 for Chest and 5 for Triceps).
-- Sessions such as bouldering or light hangs are planned as `1` set, so one session counts as 1.
-- The Training screen (since 2026-12-15, packed tighter the same day to about 1,150 px instead of 1,900) starts with
-  one line for the date, "Today" and "4 / 6", over a segment per exercise. Then one exercise on top ("Up next" in
-  the card): the first one still to do (optional ones last), or the one tapped in "Later today". Its card shows the
-  target and notes in one line, the setting, "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
-  "was" last time's; sets over the lower end of "5–6" dashed), the hint in one line (tap for all of it), the next set
-  with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, lb by 1 below 20 lb and 5 from there, `loadStep` in `server/units.ts`; one amount sits beside the
-  button, more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; Skip at the top, Undo set and Details (the
-  done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
-  "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
-  to note log a set with +), "Done · 4" (sets on the right; tap to open it in place, Fold closes it; skipped ones with
-  Undo skip) and "Add an extra" (a sheet from the bottom: filter, one tap adds it). Then effort (rows without a header, a one-line note) and "This week" (one row per
-  group with its bar, the 3 furthest behind; "All 12" shows all with scale and legend).
-- A week runs Monday to Sunday. The weekly aim per muscle group is 8–12 sets (the "goldilocks" zone,
-  `weeklyZone` in `client/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
-  It lists the three groups furthest behind ("1 of 12 groups at 8+ sets"); "All 12 muscle groups" shows the rest.
-  Its bars run 0–14 with a scale on top: done sets solid, planned ones striped, the 8–12 zone shaded and a line at 8.
-- The day's "x of y done" leaves out optional exercises until they are done, and skipped ones. A planned exercise
-  without done sets can be skipped on purpose for that date (and the skip undone).
-- The week card also shows "+N planned": sets of required, not skipped plan entries from today to Sunday that are
-  not done yet (from the lower end of "5–6").
-- Reps and kg per set: each exercise says what Today asks for per set (More → Exercises → "Per set, log": just the
-  set, reps, seconds, reps + kg, seconds + kg; `exercises.track` = `sets`/`amount`/`weighted` plus `measure`). Tracked
-  exercises list their done sets with fields and a next set filled in from the set before it today, else the same set
-  last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/sets.ts`); +
-  "Log set" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
-  details, `previous` in `GET /api/days/:date`). Done sets are corrected under "Details"; untracked exercises can still
-  note them there.
-  Fields are text with a numeric keyboard and take a decimal comma; they save while typing (0.8 s after the last key,
-  at once when a field is left, the day changes or the page closes) and what is no number is marked, not saved.
-  The server keeps details only for done sets (later writes for a set taken back are dropped), removes a set's
-  details when both are emptied, and refuses non-whole reps (0–9,999) and kg outside −500–1,000; the fields mark
-  those too. Taking a set back drops its details. These rules are `server/training/rules.ts`, used by the server, the
-  Today page and the offline writes (`client/offline/writes.ts`) alike. Seconds (holds)
-  are stored in the reps field. When `track` was added, exercises with reps or kg noted before got `amount`/`weighted`.
-- Easier variation: a tracked exercise can name one each set ends with (More → Exercises → "then easier", e.g. pistol
-  squats then "Box pistols"; `exercises.easier`, NULL = none). Today then asks per set for both, "4 + 4"
-  (`set_details.easier_reps`, sent as `easierReps`), suggests both, and shows "4 + 4, 4 + 3 reps". It is still one set
-  for the muscle groups. In records more reps of the exercise itself win; the easier reps only break a tie ("+1 easier
-  rep"). The CSV has the variation and its reps as two extra columns; milestones have no easier reps.
-- Reps in the time: a held exercise can count the reps done within each set's seconds (side plank hip dips; More →
-  Exercises → "seconds + reps in that time", `exercises.counts_reps`). Today asks per set for seconds and reps
-  (`set_details.timed_reps`, sent as `timedReps`), suggests both and shows "12 in 45 s, 10 in 40 s". In records more
-  reps win, the seconds break a tie; History charts the most reps within a set. CSV: last column "reps in the time".
-- Each day can have a note.
-- **Effort (RPE)**: once sets are done, Training asks how hard the day felt, session RPE 1–10 (tapping the chosen
-  number again clears it). Exercises with "Own effort" (More → Exercises; bouldering is marked when the column is
-  added) get a row of their own, all others share one (`day_efforts`, `exercise_id` 0 = the rest; PUT/DELETE
-  `/api/days/:date/efforts/:exerciseId`, queued offline). "Last time" shows the effort that applied to the exercise,
-  the History's training days show the day's highest effort in their square, an exercise's sessions list theirs.
-- **Next step** (`client/progression.ts`, double progression): for tracked exercises the planned reps' range ("4–8",
-  "10 s") is held against last time's sets. Every set at the top → "go up to 40.5 kg" (+2.5 kg, +1 kg under 10 kg;
-  "Use 40.5 kg" fills the next set), or a harder variation without kg (with a nudge when 4+ above the plan); a set
-  below the bottom → stay at that weight; in the range → one more rep. Top reached at RPE 9+ → repeat once more.
-  No hint for reps text without a leading number ("hold", "~10 min").
-- **% of body weight**: exercises with "kg added to body weight" (weighted ones; pull-ups, hangs, lock-offs, dips are
-  marked when the column is added, `exercises.bodyweight`) show sets as (body + kg) / body, with the 7-day average
-  weight of the set's date (`bodyKg` in the day, last time, the record, sessions and records): on Today's "Last time"
-  and "Best" lines and the next-step hint, in Records, and as a "% body weight" switch of the History chart.
-- **Hang timer** (Timer on cards of holds, of exercises with a saved timer, or with "10 s on / 20 s off" in the plan;
-  `client/HangTimer.tsx`, `client/timer.ts`): get ready 5 s, hang (counting down, or up until "Done" when the hang is
-  empty), off between the hangs of a set, rest between sets; beeps for the last 3 s before a hang and at its start and
-  end, vibrates, keeps the screen on (Wake Lock). "Let go" ends a hang early. Each finished set is logged (with the
-  seconds held when a set is one hang, and the next set's kg); it stops after the planned sets. Its settings start from
-  the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
-  (`exercises.timer`, JSON) once changed under Settings.
-- **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
-  easier variation, activity and minutes, body weight, own effort and timer; not its plan entries, sets or milestones
-  (`POST /api/exercises/:id/copy`).
-- **Weekly volume** (top of More → Plan, `client/plan-volume.ts`): the plan's sets per muscle group (required entries
-  at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
-  them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
-  sets (at most 4) and the reps it is planned with elsewhere; groups above list where their sets come from.
-- **Plans over time** (top of More → Plan, `plans` table, `server/training/plan.ts`): a plan applies from its start
-  date until the day before the next one starts (no end date stored, so no gaps or overlaps); the first plan also
-  covers the days before it. "New plan" starts one after the last, as a copy of it, with an optional note (why it
-  changed); edit only what differs. Each day (Today, past days, the week's "+N planned", next-step hints, the timer)
-  uses the plan of its date, so earlier days keep what they were planned with. Ended plans are shown read-only;
-  the current and later ones can be edited (start date between its neighbours, note). Only the last plan can be
-  deleted (the one before then goes on). `GET /api/plans`, `POST/PUT/DELETE /api/plans/:id`; `GET /api/plan?plan=`
-  and `POST /api/plan` with `planId` (both default to the plan of today). On first start the existing plan became
-  plan 1, starting on the first logged day.
-- **Order within a day** (Plan page, up/down arrows on each entry of a day with more than one): Today lists a day's
-  exercises in that order. `plan_entries.position` (existing entries got their old order, by id); new entries and
-  entries moved to another weekday go to the end of the day; a new plan copies the order.
-  `PUT /api/plans/:id/days/:weekday/order` with `entryIds` (each of the day's entries once, first to last).
-- Exercises are archived instead of deleted: an archived exercise leaves the plan of today and later ones (earlier
-  plans keep it) and the pickers, its logged sets
-  stay (and count). It can be restored; only archived exercises can be deleted for good. More → Exercises lists
-  both A–Z (case-insensitive), like the extras picker.
-- More → Data: `/api/export.json` (all tables, training and nutrition, waist, supplements and their days, reminder settings and sent reminders,
-  `imported_items`; not the `idempotency_keys` cache), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
-- History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
-  (heaviest set if any kg was noted, else most reps, else sets).
-- **Records & milestones** (History, `server/training/records.ts`, `client/RecordsCard.tsx`): an exercise's personal
-  record is its best set from logged sets and milestones together — heavier wins, then more reps (or seconds); no kg
-  counts as bodyweight (0 kg), so bodyweight exercises go by reps (`beats`/`bestOf`/`newRecord` in `rules.ts`).
-  `GET /api/records` lists per exercise the steps its record went up by (each day's best that beat everything before;
-  the card shows the last and "+9 kg since 28 May"). Milestones are entered by hand (`/api/milestones` CRUD): a date
-  and an exercise with reps/seconds and kg (e.g. a max from before the app), or just a note ("First 7A boulder");
-  they go with their exercise when it is deleted. Today: tracked cards show "Best, 28 May: 1 × 36 kg" (`best` in
-  `GET /api/days/:date` = the record before that date; hidden when it was set last time) and the day's set that
-  beats it gets a trophy and a "New best" badge. Milestone writes need a connection (not queued offline).
-- An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
-- Extras: on the Today page any exercise can be added to just that date ("Add extra"). It is stored only as that
-  day's log entry, never in the plan, and its sets count like any other. The picker lists the exercises A–Z.
-- The plan repeats every week. Changing it does not change what was logged: sets logged on a day
-  still show on that day after the exercise was moved or removed from the plan.
+- A weekly plan of exercises and muscle groups, with plans that change over time (a plan runs from its start date
+  until the next one begins).
+- Log sets as you go: reps, seconds, added weight, or just the set. It shows last time's sets, suggests the next
+  step up, and has an easier variation for when a set fails, a hang/rest timer, records and milestones.
+- Weekly sets per muscle group against an 8–12 set target, and a History view with the progress of each exercise.
 
-## Screens
+**Nutrition**
 
-A bottom bar (one-handed, respects the phone's safe areas): **Today** (one card with kcal left, macros and the week,
-its chevron opens the base and the nutrient limits, an exceeded limit is named while folded; then supplements, weight,
-meals, activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, as described above),
-**History** (nutrition, weight and waist charts, training), **More** (Plan, Exercises, Foods with recipes and combos,
-Profile & targets with the meal names and reminders, Supplements, Data, Settings, About). The app is installable (PWA, see Code) and works offline
-(see Offline).
+- A food diary with meals, your own foods, recipes, combos, quick add from macros and barcode scanning.
+- Daily energy and macro targets from your profile (BMR × activity level, plus part of your logged training and
+  activities), with optional adaptive TDEE suggestions from your weigh-ins.
+- Weight as a 7-day average and trend, waist measurements, goal weight, supplements (with a model for creatine water
+  weight) and a weekly check-in.
+- A local food database built from Open Food Facts for your country, plus generic foods from BLS (Germany) or USDA
+  FoodData Central (US, UK, IE, CA, AU, NZ).
 
-**Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of `app_settings`
-(`GET/PUT /api/settings`, `{ units: 'metric' | 'imperial' }`). Everything is stored metric (database, API, exports, ONT
-import); only what is shown and typed converts. Imperial: body weight, goal weight, creatine water and changes per week
-in lb (1 decimal), loads on sets in lb (the − / + step above, the next-step hint, last time, records, History, the hang
-timer), height in feet and inches (two fields; shown as 5′ 11″), waist and neck in inches (1 decimal), macros in g per lb
-(2 g/kg = 0.91 g/lb), and food amounts in oz (fl oz for foods in ml, US fluid ounce; 2 decimals): typed in oz in the
-amount step and the entry sheet (g/ml can still be picked; a portion stays by name, with its weight in oz unless the
-name has one: "1 cup, chopped (5.64 oz)", "1 portion (40 g)"), and shown in oz in the meals,
-the one-tap buttons (the steady amount converted, e.g. "+ 8 fl oz"), the usual card, combo items, recipe ingredients,
-cooked weight and portion weight. Nutrients stay per 100 g, and the own-food form takes g/ml. kcal stay kcal. A typed value is stored as its exact metric value (185 lb = 83.91458845 kg, 5′ 11″ = 180.34 cm, 3 oz =
-85.05 g), so it shows as typed again; a converted profile field, recipe or combo amount left as shown keeps its stored
-value. The server's
-messages with weights or lengths follow the setting too (limits rounded inwards: "between 44.1 and 881.8 lb"). The
-client keeps the setting in localStorage, so a start (also offline) uses the last value known, and asks the server once
-per start. Conversions, unit labels, the load step and number + unit formatting are all in `server/units.ts` (shared
-with the server), the setting app-wide in `client/units.ts` (`useUnits`, `getUnits`). Things the user names stay as
-typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's free-text targets.
+**Everything else**
 
-**Language & format** (More → Settings, above Units; the first question of the setup): Automatic (browser), English
-(UK), English (US) or Deutsch, the `language` key of `app_settings` (`GET/PUT /api/settings`, `{ language: 'auto' |
-'en-GB' | 'en-US' | 'de-DE' }`, default `auto`). It decides both the texts (English for en-GB and en-US, German for
-de-DE) and how numbers, dates and times are written (Intl with that locale): en-GB "80.5 kg", "Wed 16 Dec", "20:00";
-en-US "Wed, Dec 16", "8:00 PM"; de-DE "80,5 kg", "Mi., 16. Dez.", "20:00", kcal grouped "2.450" (English groups
-only kcal and counts, "2,450"). Automatic takes the first of the browser's languages (`navigator.languages`) the app
-has: any German → de-DE, en-US → en-US, other English → en-GB, none → en-GB. A typed number takes a decimal point or
-comma in every language but no thousands separator ("1.234,5" is refused, "1.234" is 1.234), and fields are filled
-without grouping. The week starts on Monday in every language. Like the units, the client keeps the setting in
-localStorage (the first start offline is already in the right language) and asks the server once per start; a change
-shows at once. The server writes its messages (errors the app shows, reminders, default meal names, a quick add's
-name, starter content) in the stored language, or with `auto` in the request's `Accept-Language` (the client always
-sends the locale it shows), else en-GB; reminders, which have no request, use the stored language (`auto` → en-GB).
-Starter content is added in the language of that moment and is ordinary data afterwards (never translated again);
-so are meal names once changed. Food country names are shown through `Intl.DisplayNames` outside English (the
-server sends English names). Not translated: food names from the databases, Compendium activity descriptions,
-anything typed in, the app's name, exports (CSV headers, JSON keys) and log lines.
+- Works offline: changes are queued on the phone and sent once the server is back.
+- English (UK/US) and German, metric or imperial units.
+- Optional push reminders through [ntfy](https://ntfy.sh) ("no weigh-in by 10:00", "nothing logged by 20:00").
+- Import from OpenNutriTracker. Export as JSON and CSV.
+- A first-run setup with starter plans (full body, upper/lower, bodyweight at home, climber) and an exercise library.
 
-The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
-`/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
-`/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
-new history entry; another day or Foods tab replaces it (back leaves the page instead of stepping through days). "Back"
-in the header steps back to More when you came from there. The server (`server/client.ts`) and the service worker answer
-every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.
+You can use the training part, the nutrition part, or both.
 
-## First run
+## Run it
 
-A new database starts empty. `GET /api/setup` says whether the first-run setup is still to come (`needed`), what the
-app is used for (`uses`: `{ training, nutrition }`, picked in the setup; null before) and the food data's state (as
-`/api/foods/status`). `PUT /api/setup` takes `{ uses }` and `{ done: true }` (the setup finished or skipped); both are
-kept in `app_settings` (`uses`, `setup_done`). When `app_settings` is first created on a database that already has a
-profile, an exercise, a logged set, a weigh-in or a diary entry, `setup_done` is written at once: an install from
-before the setup existed never sees it. Data added later does not end an open setup; only finishing or skipping it does.
+You need Docker with Compose. On first start the app downloads and builds its food database: about 1.5 GB of
+downloads and up to 10 minutes, depending on the country. The app works while that runs.
 
-Starter content (`server/starter/`) is ordinary data, edited, archived or deleted like anything typed in by hand:
+```sh
+git clone https://github.com/mtunix/pumpernickel.git
+cd pumpernickel
+mkdir -p data && sudo chown 1000:1000 data   # the container runs as uid 1000
+docker compose up -d --build                 # the build runs the tests and the type check
+```
 
-- 12 muscle groups: Chest, Shoulders, Triceps, Back & lats, Biceps, Quads, Glutes, Hamstrings, Calves, Core,
-  Fingers & forearms, Rotator cuff.
-- A library of 46 exercises with their groups, what Today asks per set, easier variations (push-up → knee push-ups,
-  pull-up → negative pull-ups), % of body weight (dips, max hangs) and the activity a set counts as: weights `02054`
-  (3–4 min a set), bodyweight `02022` (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set =
-  a 90 min session, own effort).
-- Five starter plans: **Full body** (Mon, Wed, Fri, gym), **Upper / lower** (Mon, Tue, Thu, Fri, gym),
-  **Bodyweight at home** (Mon, Wed, Fri, a pull-up bar), **Climber** (bouldering Mon and Fri, fingers and push on Wed,
-  legs, push and core on Sat) and **Build my own** (only the groups). Mostly 2–3 sets in a range of reps.
+Then open http://localhost:3000 and follow the setup. To install it on a phone it must be served over HTTPS (see
+Security).
 
-`POST /api/setup/starter` adds them in one transaction: `{ template, library }` the 12 groups, the template's
-exercises (the whole library with `library: true`) and the template's days into the plan that applies today, but only
-while that plan has no entries (else 409, and nothing is added); `{ exercises: [names] }` those library exercises
-and the groups they train; `{ groups: true }` the 12 groups. Everything is added by name: a group or exercise of
-the same name is left exactly as it is (its groups and settings too) and the plan uses it, an archived one stays out
-of the plan, and asking twice changes nothing the second time.
+Put changes for your own host (port, data path, networks) in a `docker-compose.override.yml` next to
+`docker-compose.yml`. Compose reads it automatically and git ignores it. Example:
 
-**The setup** (`/welcome`, `client/setup/WelcomePage.tsx`): `App` asks `GET /api/setup` once per start and, while it
-says `needed`, opens `/welcome` in place of the page (full screen, no bottom bar). Only a fresh answer of the server
-counts: offline, with the service worker's saved copy (`X-Served-From: cache`) or on any error the app opens as usual,
-so there is no loop back to the setup without a connection (`client/setup/setup-check.ts`). One question per screen,
-progress dots at the top, every step can be skipped and "Skip setup" ends it (and opens Today):
+```yaml
+services:
+  pumpernickel:
+    ports: !override
+      - "127.0.0.1:8080:3000"
+    volumes:
+      - /srv/pumpernickel:/data
+```
 
-1. **Welcome**: the language & format first (English (UK), English (US), Deutsch; preselected from the browser, a tap
-   switches at once and saves it, see Screens), what the app does, "Get started", and "I have OpenNutriTracker data"
-   (the ONT import card of More → Data). Starter content of the later steps is added in that language.
-2. **What is it for?** Training and Nutrition, both ticked; kept as `uses`. It decides the steps that follow and which
-   button the last one puts first. Below them the units (Metric / Imperial, see Units), saved as the setting; the
-   steps after it ask in them.
-3. **About you** (nutrition): sex, birth date, height, today's weight, the activity level of a day without training as
-   four plain choices (mostly sitting 1.4, on your feet 1.6, physical job 1.8, very physical 2.0) and the goal (lose,
-   keep, gain) with the pace as presets (lose 0.25 / 0.5 / 0.75 %, gain 0.1 / 0.25 % of body weight a week; steady
-   picked). Saved through `PUT /api/profile` (from today) and `PUT /api/weights/:date` (the first weigh-in), then it
-   shows the day's kcal target from `/api/energy/:date`.
-4. **Your training** (training): the starter plans with a preview of the picked one's week, and "Also add the exercise
-   library" (off by default). A plan that has entries already is refused with the reason.
-5. **Food data** (nutrition): the state from `/api/foods/status` in plain words and, while it runs, the food import
-   the server started at its first start (its progress, as in More → Data; see Food data), else "Build now".
-6. **All set**: marks the setup done on arrival; "Log your first set" (→ Training) and/or "Log your first meal" (→ Today).
+To update: `git pull && docker compose up -d --build`. The database schema is updated on start.
 
-Empty screens lead the way, with or without the setup: Training without any plan entries shows **No plan yet** with
-"Pick a starter plan" (→ Plan) and "Build your own" (→ Exercises while there are none, else Plan); a day without
-entries in a plan that has some is a **Rest day** with the next planned day ("Next: Wednesday, Romanian deadlift,
-Overhead press +3"). An empty plan of today shows **Start from a template** (the five starter plans, the picked one
-with its week) instead of seven empty days, and "Add exercises first" while there are none. Exercises has **Add from
-library** (a centred sheet like "Add an extra": search, group filter, one tap adds and the sheet stays open; one you
-have already, same name in any case, shows as added) and, without groups, "Add the 12 standard groups"; its long
-explanation is folded behind "How exercises work". The "Add an extra" picker offers the library while there are no
-exercises at all. Without `foods.db` the food search says where food data comes from and that your own foods,
-barcodes (looked up online) and quick add work meanwhile. A new profile has no sex and goal picked; Save waits for
-both (an existing profile keeps its values).
+### Configuration
 
-## Body & energy
+Environment variables of the `pumpernickel` service:
 
-- **Profile & targets** (More): sex, birth date, height, PAL, goal, macros, nutrient targets, daily base. Saving stores a
-  version that applies from the chosen date (default today); a day is always computed with the version in force on it
-  (or the first one for days before it), so changing the goal never rewrites the past. Until a profile exists, Today
-  asks for it instead of showing numbers. Defaults: PAL 1.4, lose 0.5 % body weight per week, protein 2.0 g/kg,
-  fat 0.8 g/kg, 50 % of activity kcal added, fibre ≥ 30 g, salt ≤ 6 g, sugar and saturated fat ≤ 10 % of kcal each.
-  Under the pace the profile page shows what it means for today's 7-day average weight (`paceHint` in
-  `client/ProfilePage.tsx`, with `paceKgPerWeek` and `dailyDeficit` of `server/energy.ts`, as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
-  a month; "500 kcal" → kg and % a week. Without a weigh-in it asks for one.
-- **Weight**: one weigh-in per date (again replaces it, can be deleted). The current weight on a date is the mean of
-  the weigh-ins of that date and the 6 days before; under 3 weigh-ins it is marked "few data points"; with none in
-  that week the last known 7-day average is used and its date shown. "Per week" compares with the 7-day average 7 days
-  earlier (kg and %). History charts the weigh-ins as dots and the 7-day average as a line (last 90 days).
-- **Goal weight** (optional, in the profile; it changes no target): Today shows it under the weight with the kg to go
-  and two arrival dates, also in the weekly check-in (as of Sunday) and as a dashed line on the weight chart.
-  - Trend: the least-squares slope of the daily 7-day averages (without creatine water) over the last 28 days (needs 14
-    of them), straight on. With creatine the dates start from the weight once its water has settled.
-  - Plan: the pace in the profile. A rate in % shrinks with the weight like the day target does, so it compounds
-    (weeks = ln(goal ÷ current) ÷ ln(1 − rate)); a fixed kcal deficit loses the same kg each week.
-  - No date when the pace leads away from the goal or would take over 5 years; "reached" once a cut is at or below
-    the goal (a gain at or above it). `server/goal.ts`, part of the day energy, sent as `goalWeight` in `/api/energy/:date` and `/api/check-in/:date`.
-- **Weight card folds** once the date has a weigh-in and the waist was measured in the 7 days up to it: one line
-  "80.2 kg ✓ weighed in 80.5 kg · waist 81 cm" (tap or the chevron opens it; a new date starts folded again). While the
-  waist is still loading it counts as measured (the usual day), so a due waist opens the card once known.
-- **Waist and neck** (optional, about weekly): one measurement per date (`waist`: `cm` 30–250, optional `neck_cm`
-  20–80), entered on Today under the weigh-in ("Measure waist", collapsed); the line shows the last waist and its date,
-  below it the neck and the body fat by the US Navy method (men: 495 / (1.0324 − 0.19077·log10(waist − neck) +
-  0.15456·log10(height)) − 450, height from the profile in force on that date; women would need the hip, not tracked,
-  so none). A waist without a neck uses the last neck before it (the neck changes slowly). History charts the waist
-  and the body fat over the last 180 days, the body fat with error bars of ±3.5 % (the equation's standard error of
-  estimate for men, Hodgdon & Beckett 1984; `LineChart`'s `error`). API: `GET /api/waist?from=&to=` (rows with `neckCm`, `bodyFatPct`),
-  `GET /api/waist/:date` (`{ date, cm, neckCm, last, lastNeck, bodyFatPct }`), `PUT /api/waist/:date`
-  (`{ cm, neckCm? }`), `DELETE /api/waist/:date`.
-- **Daily target** = base − deficit + share × activity kcal.
-  - BMR after Mifflin-St Jeor (age on that day, current weight); base = BMR × PAL. The PAL describes a day *without*
-    training. With "accepted estimate" as daily base and a value entered, that value is the base instead.
-  - Deficit per day = rate % × current weight × 7,700 kcal/kg ÷ 7, or a fixed kcal amount; negative when gaining.
-  - Activity kcal = (MET − 1) × kg × hours (the − 1 is the resting energy already in the base).
-  - Macros per kg: protein and fat from the 7-day weight, carbs fill the rest (never below 0); or a % ratio of the
-    target. The resulting ratio is shown. Sugar and saturated fat limits are % of the target (4 and 9 kcal/g).
-  - Weekly line: the sum of the 7 day targets (Mon–Sun, each with its own settings, weight and activities; days ahead
-    use the last known weight) against what was eaten so far. A day without a target (before the first weigh-in) adds
-    0 to the target sum (its `target` is null in `week.days`), but what was eaten on it still counts.
-  - Eaten comes from `diaryTotals` in `server/diary/diary.ts`: the sums of the diary entries per date (see Diary).
-  - All of this is put together in one place, the **day energy** (`energyDays`/`energyDay` in `server/day-energy.ts`):
-    a date or a range in, per date the target, eaten, left, macros, nutrient limits, base, pace and goal forecast out,
-    rounded for display. Today, the weekly line, the nutrition history, the check-in and the adaptive card read it.
-    The current weight, its 7-day averages and its trend come from the weight log (`server/weight.ts`).
-  - **Adaptive TDEE** (`adaptiveTdee` in `server/energy.ts`, used by `server/adaptive.ts`): the window is the 28 days
-    up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
-    and ≥ 14 days with a 7-day weight average (mean of the weigh-ins of that day and the 6 before, no fallback);
-    TDEE = mean intake of the complete days − slope of the least-squares line through the averages (kg/day) × 7,700.
-    The averages are taken without creatine water (see Supplements & creatine).
-    That TDEE already holds the window's activities, so it also gives their daily mean (`meanActivityKcal`, all days of
-    the window, training and manual as the day energy counts them). It is worked out again each time it is shown
-    (nothing stored). Profile & targets shows it with the base it would give and the base in use, or why there is none
-    ("Needs 21 days of logging, have 9."). **Use this estimate** saves a copy of the settings in force today as a new
-    version from today with daily base "accepted estimate": `adaptive_base_kcal` = the TDEE and
-    `adaptive_activity_kcal` = its mean activity (both computed again on the server); **Back to formula** saves one
-    with BMR × PAL. Nothing changes on its own.
-  - **Adaptive base** (`adaptiveBase`) = accepted TDEE − activity share × its mean activity. The day's activities are
-    still credited on top (with the share), so the usual activity is not counted twice: over a window like the
-    estimate's the targets average TDEE − deficit, and a day with more activity than usual gets more. Today shows it (under the
-    numbers' chevron) as "Adaptive base = 2,551 (TDEE 2,687 − 137 usual activity) − 441 deficit". Versions accepted before
-    `adaptive_activity_kcal` existed have NULL there (counts as 0, the old double counting) until accepted again; the
-    suggestion compares the base the estimate would give with the base in use.
-- **Activities**: types and MET values from the
-  [2024 Adult Compendium of Physical Activities](https://pacompendium.com/) (Herrmann SD et al., 2024 Adult Compendium
-  of Physical Activities: A third update of the energy costs of human activities. J Sport Health Sci 2024;13(1):6–12).
-  Its terms: free to use, also commercially; do not change MET values or combine activities with different MET levels;
-  cite the website or publication. All 1,111 activities are in `server/activities/compendium-2024.json`, copied unchanged
-  from the official PDF; a curated short list (`curated.ts`) comes first in the search. It has no hangboard entry,
-  so hangs count as calisthenics. A manual activity is code + minutes (+ note); its kcal are a snapshot with the current
-  weight of that date, so a later weigh-in does not change it.
-- **From training**: each exercise has an activity type and minutes per set incl. rest (Exercises page; "Not counted"
-  is possible). New exercises: resistance training (02054, 3.5 MET), 3 min/set. When the columns were added to the
-  existing database, these were set once: strength exercises 02054 at 3 min, exercises measured in seconds 02024
-  (calisthenics, light) at 2 min, Bouldering 15537 (rock climbing, low-to-moderate, 5.8 MET; a session is mostly rest, "free boulder" 15534 at 8.8 MET would overcount) at 90 min (1 set = a session), Light hangs
-  02024 at 10 min, Max hangs 02022 (calisthenics, moderate) at 3.5 min. Per date the done sets give per activity type
-  minutes = Σ sets × minutes per set, and kcal with the current weight, computed live. Not done and skipped exercises
-  count nothing. The minutes can be overridden for a date (kept when sets change) and reset.
+| Variable | Default | |
+|---|---|---|
+| `DB_PATH` | `data/training.db` | Your data (SQLite). The compose file puts it in `/data`. |
+| `FOODS_DB_PATH` | `foods.db` next to `DB_PATH` | Food reference data, rebuilt by the app. |
+| `FOOD_COUNTRY` | `DE` | Food country until one is picked in the app (More → Data). ISO 3166-1 alpha-2 code. |
+| `FOOD_IMPORT` | `auto` | `auto`: build the food database at first start, after a country change and monthly. `manual`: only when started in the app. `off`: never (command line only). |
+| `TZ` | UTC | Time zone, used by the reminders. |
+| `NTFY_URL` | none | Default ntfy server for reminders (they are off until switched on in the app). |
+| `NTFY_TOKEN` | none | Token, if the ntfy topic needs one. |
+| `APP_URL` | none | Address opened when a reminder is tapped. |
+| `PORT` | `3000` | Port inside the container. |
 
-## Supplements & creatine
+Memory: about 105 MB at rest, plus about 400 MB while the food import runs (it runs in a child process at low
+priority). The compose file sets `mem_limit: 768m`.
 
-- **Supplements** (`supplements`: name, usual dose, unit — g, mg, µg, IU, ml, capsule, tablet, drop, scoop —, `water_kg`,
-  archived; `supplement_intake`: one row per supplement and date with the amount). Today has a card right below the numbers: one tap logs the
-  usual dose for the shown date (again takes it back), the pencil another amount ("Not taken" clears it); ticks go through
-  the offline queue. More → Supplements: add (presets Creatine 5 g, Vitamin D3, Omega-3, Magnesium, Zinc), edit, the last
-  8 weeks as dots, **Log a period** (every day from–to with an amount, or clear those days: for what was taken before the
-  app knew; a loading phase is a period of its own), archive (a supplement ever taken is archived instead of deleted; its
-  days stay and still count for the water) and delete for good from Archived. Protein powder belongs in the diary (kcal).
-- **Doses in steps** (`supplements.step`, "Per tap"; NULL = the whole dose): one tap on Today adds a step (e.g. 1 of 2
-  capsules) up to the dose, the minus takes one back, the pencil sets any amount. A day is **complete** at the dose (or
-  above), **partial** below it: a ring fills on Today ("1 of 2 capsules · tap for the next", header "2 of 3 complete ·
-  1 partial"), half dots in the 8-week grid, "full on 24, partly on 3 of the last 28 days" (`full28`). Each tap sends the
-  day's new total (PUT), so a queued tap sent twice can't count twice. Complete ones shrink to chips under the rest
-  ("✓ Creatine 3 g", the creatine stores named below them); a chip opens its row (minus, pencil) to correct a wrong
-  tick, a tap on the row folds it back. With every supplement complete the card folds to "✓ All 3 taken" (the chevron
-  opens it).
-- **Reminders** (`supplements.remind_at`, "Remind at"): with Reminders on (Profile & targets → Reminders, ntfy), a push
-  when the dose isn't complete by then, once a day (`supplement_reminders_sent`); those due at the same check share one
-  message ("Omega-3: 1 of 2 capsules so far · Creatine: not taken yet").
-- **Weekly check-in**: per supplement last week's complete days and partial ones ("Omega-3 5/7 + 2 partial").
-- **Creatine** = a supplement with "Holds water" on (`water_kg`, default 1 kg, 0–3; counted in g). Full creatine stores
-  hold extra water, which the scale shows but which is neither fat nor muscle. `server/creatine.ts` estimates the stores s
-  (0–1) per day from the days ticked: a day with g grams fills 1 − e^(−g/28) of what is missing (20 g/day: 95 % in 5 days;
-  5 g/day: in 17 days; 3 g/day: in 28 days, as Hultman et al. 1996 found 3 g/day for 28 days equal to 6 days of 20 g), a day without lets them fall back by e^(−1/12)
-  (under 5 % ~5 weeks after the last dose). Water on a date = `water_kg` × s at the end of the day before (a morning
-  weigh-in carries yesterday's dose). Today shows "Stores ≈ 78 % full · ≈ 0.8 kg water · full in ~6 days at 5 g a day"
-  (as the day began until today's dose is ticked), or how they run down after stopping; Supplements charts the stores.
-- **Where the water counts** (`server/weight.ts`): the 7-day average stays the scale's, and so do the kcal targets, BMR,
-  macros and activity kcal (1 kg is ~10 kcal of BMR; the body does carry it). Each window also gets the mean water of its
-  weigh-in dates (`weight.water`: `kg`, `withoutKg`, `changeKg` = the week's change without water; null until a water-holding
-  supplement was logged). Without the water: the **trend** (so the goal forecast's trend date), the **adaptive TDEE**'s
-  weight slope (filling up is no surplus, stopping no deficit: 1 kg over 3 weeks would otherwise move the TDEE ~300 kcal),
-  and the dashed line on the History weight chart (`withoutWater` in `/api/weights`). The goal forecast's dates start from
-  the weight once the water has settled (`goalWeight.waterToComeKg`: still to come while taking it — taken in the last
-  3 days —, to go after stopping); "kg to go" and "reached" stay on the scale. Today's weight card shows
-  "Incl. ≈ 0.9 kg creatine water · without it 79.3 kg, −0.4 kg per week", the check-in the week's change without water.
-- It is an estimate: people hold 0.5–2 kg. If the scale jumped when you started, set that jump as `water_kg`.
-- API: `GET/POST /api/supplements` (`?archived=1`, `?date=` for `days28`/`lastTaken`), `PUT/DELETE /api/supplements/:id`,
-  `GET /api/supplements/day/:date` (`items` with `amount`, `creatine` states), `PUT/DELETE /api/supplements/:id/intake/:date`
-  (`{ amount? }`, default the dose), `POST /api/supplements/:id/period` (`{ from, to, amount | null }`, ≤ 400 days),
-  `GET /api/supplements/:id/intake?from&to` (days, and for creatine the stores and water per day).
+### Data and backups
 
-## Nutrition history & weekly check-in
+Back up `training.db`, which holds everything you entered. Use SQLite's `.backup` command, or stop the container
+first. `foods.db` and the `foods.db.*` work files don't need a backup: the app rebuilds them from the sources.
+More → Data also exports everything as JSON or CSV.
 
-- History starts with the nutrition (4 or 12 weeks, the switch scopes all of it):
-  - **kcal per day**: columns of what was eaten (days not marked complete in the lighter green), that day's target as a
-    step line, a ring under the axis for days with nothing logged. Each day's target comes from the day energy, so it uses
-    the profile version, weight and activities of that day. Tooltip per day; "Days as a table" is the same as a table.
-  - **Weekly averages** (arrows pick the week, the last finished one first): kcal, protein, carbs, fat, fibre, sugar,
-    saturated fat and salt per *logged* day (a day with entries) against the mean target of those days; fibre below its
-    minimum and the limits above their maximum in red. Plus logged and complete days and the days the protein target
-    was reached (eaten protein ≥ that day's target).
-  - **Adaptive TDEE** per week: the estimate for the 28 days up to each Sunday (the running week: up to yesterday) as a
-    line next to the week's mean BMR × PAL. Weeks without an estimate leave a gap; the table lists them with "–".
-  - **Diet phases**: the profile versions merged while the goal and its pace stay the same (a change of PAL or macros
-    starts no phase). Shown as shaded bands with their name on the kcal chart and as a list.
-- **Weekly check-in** (Today, Mondays; × closes it for that Monday on this device, History → "Weekly check-in" opens it
-  again): last week Mon–Sun — the 7-day weight on Sunday vs a week earlier (kg and %) against the goal pace (rate, or
-  fixed kcal ÷ 7,700 × 7) and the goal weight forecast, mean intake vs mean target per logged day, protein days, logged and complete days, and the
-  adaptive estimate with "Use this estimate" when the base it would give is more than 100 kcal away from the one in use.
-- API: `GET /api/nutrition-history?from&to` (days, weeks, phases; at most a year; 12 weeks take ~40 ms on a laptop),
-  `GET /api/check-in/:date` (the week before the week of :date), `GET /api/adaptive-tdee/:date`,
-  `POST /api/adaptive-tdee/:date/accept`, `POST /api/adaptive-tdee/:date/formula`.
+### Security
 
-## OpenNutriTracker import
-
-More → Data → Import from OpenNutriTracker. In ONT: Settings → Export / Import App Data → Export, JSON or CSV. Choose
-the zip; the **dry run** shows the counts per type, the date range, the dates that clash with your data (per type:
-skip those dates or replace yours), activities matched only approximately, and ONT's goals (shown, never applied).
-"Mark imported days complete" is off by default (then the imported days without a mark are marked incomplete, so
-they aren't completed automatically). Then **Import** (one transaction). **Not yet tried with a real export
-of yours**: it is written against ONT's source and `docs/export-format.md` (repository state of 9 Nov 2026) and tested
-with a fixture built from them (`server/import-ont/fixtures/`).
-
-- The upload is the zip itself as the request body (`Content-Type: application/zip`, up to 64 MB; no multipart, no new
-  dependency), streamed into a temporary file (never held in memory as a whole) and read with `server/foods/zip.ts`.
-  Its JSON/CSV files may unpack to at most 24 MB together (parsing takes about 4× that in memory; the container has 256 MB).
-- **Diary**: `user_intake.json` (or `.csv`). ONT stores the amount already in g/ml (servings and oz are converted when
-  logging) and nutrients per 100, so the snapshot is amount × value / 100. Unit ml for `ml`/`fl.oz`, else g (for
-  `g/ml` and servings: ml if the food's unit is ml). breakfast/lunch/dinner/snack → our four meals. Salt = sodium × 2.5;
-  ONT keeps sodium in mg, except OFF rows from before its `dataVersion` 1 (grams as OFF sends them). Logged as
-  `serving` → portion "Serving" × count. The day: ONT timestamps are wall-clock; before the "day starts at" boundary
-  (`tracked_day_boundary.json`) an entry belongs to the day before, a timestamp of exactly midnight is a day label and
-  stays (ONT's `DayBoundaryCalc`). Of two rows with one id the first wins, as in ONT.
-- **Foods**: ONT's saved custom-meal library is not in its export, so custom foods come from the diary: each custom
-  food (by its code, else its name) becomes one of your foods (kind own; its last logged values, a "Serving" portion,
-  the code as barcode if it is 8–14 digits and free), and so does each recipe of `user_recipes.json` (nutrients per
-  100 g, a portion of total weight ÷ servings); their entries link to them. ONT's Quick add (a custom food of 100 g
-  holding the typed values) stays a quick add. OFF and FDC products are entries with name, brand and snapshot, no food.
-- **Weights**: `weight_log.json` (JSON only; ONT's CSV export has none), several on a date → the last. A date where you
-  have a different weight is a clash; the same weight is not.
-- **Activities**: ONT's minutes and kcal (`userKcal` if edited, else `burnedKcal`) are kept. ONT uses Compendium codes,
-  partly from the 2011 edition where some codes meant something else (02080 rowing machine = "ski machine" in 2024),
-  so its code is used when the 2024 activity of that code starts with the same word; otherwise the 2024 activity
-  sharing most words with ONT's name (closest MET on a tie), else a general one per ONT type. ONT's custom activity
-  (99999, kcal only) becomes 02060 with 1 minute. The note says `ONT: <name> (<description>)`.
-- **Profile**: ONT does not export height, birthday, sex or PAL. The dry run shows the last daily goal from
-  `user_tracked_day.json`, `goal_settings.json` (kcal adjustment, macro split) and the last weight, for reference.
-- **Idempotent**: every imported entry, activity, food and weigh-in is recorded in `imported_items` (source, kind, ONT id
-  or the weigh-in's date → row);
-  importing again skips them, also those you deleted since (they don't come back; a deleted food is made again only when
-  a new entry needs it). Intakes with a blank id get one from a hash of their
-  fields, as ONT does. Not imported: tracked-day totals, favourites, activity templates, photos.
-- `node server/import-ont/fixture-zip.ts json out.zip` writes the fixture as a zip to try it in the app.
-
-## Food data
-
-Reference foods for the nutrition part live in their own SQLite file, `foods.db` (`FOODS_DB_PATH`, default
-`foods.db` next to the training database; `/data/foods.db` in the container). It holds no data of yours and is
-rebuilt monthly, so it is left out of the backup.
-
-**Food country.** `foods.db` holds the foods of one country: the Open Food Facts products sold there, plus generic
-foods where there is a source for them: BLS for Germany, USDA FoodData Central for the United States, the United
-Kingdom, Ireland, Canada, Australia and New Zealand (American foods, but English names: better than none).
-
-- The country is a setting: More → Data → Food database → Food country (stored in `training.db`, `app_settings` key
-  `food_country`, the ISO code; `GET/PUT /api/foods/country`, see `server/foods/country-setting.ts`). Until one is
-  picked there it is `FOOD_COUNTRY` from the environment (an ISO 3166-1 alpha-2 code, any case), else `DE`. An unknown
-  `FOOD_COUNTRY` stops the server and the import at the start, with the list of codes.
-- The countries are a table in `server/foods/countries.ts`: code, OFF countries tag (`en:united-kingdom`, as in OFF's
-  taxonomy), English name as it reads after "in" ("the United Kingdom"), languages (OFF codes, most used first) and
-  the generic source: `generic: 'bls'` for Germany, `generic: 'usda'` for US, GB, IE, CA, AU, NZ. 38 countries: the
-  EU, UK, CH, NO, US, CA, AU, NZ, MX, BR, IN, JP. Adding one is a line there; `generic` is the only switch for the
-  generic foods. Another generic source would be a new `generic` value, a reader like `bls.ts`/`usda.ts` and its
-  case in `import.ts`.
-- `foods.db` records the country it was built for (meta `country`; a file without it is from before the setting and
-  counts as `DE`). When it isn't the food country, the server doesn't use it: the search answers only your foods, the
-  barcode lookup goes to live OFF, and the search and `/api/foods/status` say so (`databaseCountry`), so the app shows
-  "The food database is for Germany; it needs rebuilding for France." `--bls keep`/`--off keep` refuse a
-  `foods.db` of another country.
-- To change the country: pick it in the app and confirm ("Switch to France? The food database is rebuilt: about 10
-  minutes, downloads about 1.5 GB; your own foods stay."); that saves it and starts the import. Setting
-  `FOOD_COUNTRY` (while none is picked) is picked up at the next start. Until the new `foods.db` is there the search
-  has only your foods (the old one isn't used).
-
-Sources:
-
-- **BLS 4.0** (Bundeslebensmittelschlüssel, Max Rubner-Institut): 7,140 generic German foods and dishes. Only when
-  the food country is Germany; otherwise the import doesn't download it.
-  Open Data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.de), download at
-  https://blsdb.de → BLS-Daten → Download (`BLS_4_0_2025_DE.zip`, 14 MB, one .xlsx with 418 columns).
-  Attribution: Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche
-  Nährstoffdatenbank. Karlsruhe. DOI: 10.25826/Data20251217-134202-0. The import downloads it each time; the
-  repository only has 11 rows of it as a test fixture.
-  Used columns: ENERCC (kcal), PROT625, CHO (available carbs), SUGAR, FAT, FASAT, FIBT, NACL (salt; if missing,
-  sodium NA × 2.5), ALC (only for the kcal check). Values are per 100 g edible portion, drinks too, so BLS foods
-  are always in g. "-" is a gap (null); "<LOD", "<LOQ" and "TR" (traces) count as 0. BLS 4.0 has no portion sizes.
-- **USDA FoodData Central** (U.S. Department of Agriculture, Agricultural Research Service; public domain under
-  [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)): 8,070 generic foods with English names, for US, GB,
-  IE, CA, AU, NZ; for other countries it is not downloaded. Two CSV downloads from
-  https://fdc.nal.usda.gov/download-datasets, pinned in `server/foods/usda.ts`: SR Legacy
-  (`FoodData_Central_sr_legacy_food_csv_2018-04.zip`, 6 MB, 7,793 foods, final release) and Foundation Foods
-  (`FoodData_Central_foundation_food_csv_2026-10-29.zip`, 4 MB, 424 foods, analysed anew; updated twice a year, so the
-  URL wants a bump now and then). Citation (as FDC asks): U.S. Department of Agriculture, Agricultural Research Service,
-  Beltsville Human Nutrition Research Center. FoodData Central. [Internet]. [cited 2026 Dec 16]. Available from
-  https://fdc.nal.usda.gov/.
-  Read from each zip's `food.csv` (only the foods in `sr_legacy_food.csv`/`foundation_food.csv`: the Foundation
-  `food.csv` also has samples and older versions), `food_nutrient.csv`, `food_portion.csv` and `measure_unit.csv`. Nutrients per 100 g (drinks too, so USDA foods are in g), by FDC nutrient id: kcal 2048
-  (Atwater specific factors), else 2047 (general factors), else 1008 (Energy; all SR Legacy foods have only this one,
-  many Foundation foods only the Atwater ones); protein 1003; carbs 1005 (by difference) minus fibre 1079, so
-  available carbs as on EU labels and in the BLS (with the total, 504 foods failed the kcal check, without 77); sugar
-  2000, else 1063 (NLEA); fat 1004; saturated fat 1258; salt = sodium 1093 (mg) × 2.5 / 1000; alcohol 1018 (kcal
-  check). Missing is null; foods without energy (49 Foundation foods) are left out. The note "(Includes foods for
-  USDA's Food Distribution Program)" is taken off names. A name in both datasets (96) is kept once: more nutrients
-  known wins, on a tie the Foundation food. Portions: the household measures with their gram weight, named as given
-  ("1 cup, chopped", Foundation units in words: "1 cup, slices", "1 medium"), first as listed, plain weights ("1 oz",
-  "1 lb") last, yields ("paired cooked w") left out. USDA has no scans; `popularity` is the number of household
-  portions + 1 (common foods have more), 0 for baby foods, fast food, restaurant foods, meals and side dishes, Alaska
-  Native and branded foods, so they come last on a tie. The repository has 30 foods of both as a test fixture
-  (`usda-sample.zip`, real rows).
-- **Open Food Facts** (ODbL, © the OFF contributors): products whose `countries_tags` contain the food country's tag
-  (`en:germany`) and that have kcal (or kJ ÷ 4.184) per 100, from the daily full export
-  (`en.openfoodfacts.org.products.csv.gz`, about 1.5 GB gzipped, 15 GB unpacked, ~4 million products, tab-separated).
-  Kept: barcode, name (`product_name`, else `generic_name`, else `abbreviated_product_name`; the export has no
-  per-language name columns, `product_name` is in the product's main language), first brand, quantity, package size, serving size + amount, unit (ml when the
-  quantity or serving names l/cl/ml, else g), the eight nutrients per 100 (salt from sodium × 2.5 if missing,
-  values outside 0–100 g dropped), Nutri-Score, scans (`unique_scans_n`) as popularity, countries.
-  The fixture is 13 real rows of the export.
-- **Open Food Facts, live**: barcodes not in `foods.db` (v2 product API) and the "other countries" list
-  (search-a-licious, `search.openfoodfacts.org`, query `… -countries_tags:"en:germany"` with the food country's tag,
-  `langs` its languages plus `en`). Names in the country's languages are asked for (`product_name_de`, …) and
-  preferred, in its order (Switzerland: de, fr, it), then `product_name`. Sent with the
-  User-Agent `TrainingLog/1.0 (self-hosted personal app)`; at most 60 product and 8 search calls per minute
-  (OFF allows 100 and 10), answers kept 10 minutes, 5 s timeout. Problems come back as an error value
-  (`rateLimited`, `timeout`, `unavailable`), never as a crash.
-
-**The import in the app.** The server runs the import itself (`server/foods/import-runner.ts`), so one container is
-enough:
-
-- In a child process (`server/foods/import-child.ts`, forked with its own `--max-old-space-size=384` instead of the
-  server's `NODE_OPTIONS` limit, at nice 10), never in the server process. The server keeps answering from the old
-  `foods.db` until the child renames the new one into place (see below); the store notices the new file.
-- One at a time: a lock in the server's memory. A second start answers 409. A country change while an import for
-  the old country runs stops that one and starts the new one. An import still running after 2 hours is killed (a
-  stalled download).
-- The last import is recorded in `foods.db.import.json` next to `foods.db` (trigger, country, start, end, error), so
-  a failure is still shown after a restart and the schedule knows when it last tried. It is a record, not a lock:
-  the child quits when the server goes away, and a record without an end (the server stopped meanwhile) counts as
-  failed ("Interrupted") and its temporary files are removed.
-- Triggers (`server/foods/import-schedule.ts`): **first start**: no `foods.db`, or one for another country than the
-  food country → 30 s after the server starts (not again within 24 h of a failed import, so a restarting container
-  doesn't download 1.5 GB each time); **schedule**: the last import (`imported_at` of `foods.db`, also when the CLI
-  built it) is 30 days old, or there is no usable `foods.db` → in the next 04:00–05:00 local-time window (`TZ`),
-  checked hourly, at most one try a day (a failure is tried again the next night); **country**: a confirmed new
-  country in the app; **manual**: "Rebuild now" (or "Build now", "Retry") in More → Data → Food database.
-- `FOOD_IMPORT`: `auto` (default, all of the above), `manual` (only the app's button and country change), `off`
-  (never from the app: for those who run the CLI themselves; the card then says to run it on the server). Anything
-  else stops the server at the start.
-- A failure: the card shows "Last import failed: …" with Retry; it is logged; one that started by itself (first start,
-  schedule) is sent to ntfy when the reminders are on (`notify` in `server/reminders.ts`).
-- `GET /api/foods/import` → `{ state: idle|running|failed, mode, country, stage (bls|off|index|done), bytes,
-  totalBytes, products, kept, startedAt, finishedAt, error, lastSuccessAt, trigger: first-start|schedule|country|manual }`;
-  `POST /api/foods/import` (`{ trigger?: manual|country }`) starts one: 202, or 409 while one runs or with
-  `FOOD_IMPORT=off`. The card asks every 2 s while one runs (`client/FoodImport.tsx`: progress bar from bytes of the
-  OFF download, products kept).
-- Memory: the child peaks at ~170 MB RSS reading OFF (measured, below) plus the index build, within its 384 MB heap
-  limit; with the fixtures it peaks at ~85 MB (Node's own baseline). Hence `mem_limit: 768m` for the container.
-
-How the import works (`node server/foods/import.ts [--country XX] [--bls path|url|keep] [--usda path|url|keep …] [--off path|url|keep] [--out path] [--force]`;
-in the container `docker exec -e NODE_OPTIONS=--max-old-space-size=384 training node server/foods/import.ts`, without
-the server's smaller heap limit; the app's import and the CLI must not run at the
-same time, so use `FOOD_IMPORT=off` or wait for the app's to finish):
-
-- The country: `--country`, else the one picked in the app (read from `training.db` at `DB_PATH`, if it is there),
-  else `FOOD_COUNTRY`, else `DE`.
-- Without arguments it downloads the sources of that country (BLS only for Germany, USDA only for its six countries;
-  `--bls`/`--usda` for another country is an error; `--usda` is given once per zip). The OFF export is streamed (download → gunzip → line by line),
-  never held in memory; only lines containing the country's tag are split into columns. The BLS zip is saved, its
-  .xlsx unpacked next to the output and its 100 MB sheet XML read in chunks (no xlsx library: `zip.ts` and
-  `xlsx.ts` are small readers on `node:zlib`). `keep` copies that source from the current `foods.db`.
-- The USDA zips (10 MB) are saved, read and deleted; the CSVs are streamed from the zip (`zip.ts`) line by line and
-  only the wanted nutrients of the wanted foods are kept: on the laptop 1.5 s to read all 8,070 foods (2.5 s with
-  writing them), under 50 MB of heap (it also runs with `--max-old-space-size=48`); a few seconds on the Pi. Its progress stage is `usda`.
-- It writes `foods.db.new` and renames it over `foods.db` only when its sources have enough rows: at least 5,000 BLS,
-  5,000 USDA and a sanity floor of 100 OFF rows (`--min-bls`, `--min-usda`, `--min-off`), and, when the current
-  `foods.db` is for the same country, not under 80 % of its rows unless `--force`. Otherwise it fails and the old file
-  stays. The small OFF floor lets a country with few products be imported; the 80 % check catches a broken export on
-  every later import.
-- `importFoods()` takes the country as a parameter and reports `log` lines and `progress` (stage, bytes of the
-  download read, products) for a caller that shows them.
-- The server keeps `foods.db` open read-only and checks it with one `stat()` per request; when the import has
-  renamed a new file into place (other inode/size/mtime) it reopens it, so no restart is needed. Without the
-  file, the endpoints answer empty results with `databaseMissing: true`.
-- Measured on a laptop (i7-4910MQ) with the first 200 MB of the export (504,000 products, 22,000 kept):
-  10 s and 170 MB RSS for the OFF part, 3 s for the BLS. For the whole export that is ~1.5 min on the laptop,
-  about 5 min on the Pi plus download time (download and parsing overlap). `foods.db` ends up around 100 MB.
-- For development, `--allow-truncated` accepts a cut-off export, e.g.
-  `curl -r 0-209715199 -o .cache/off/partial.csv.gz <export url>` (`.cache/` is not committed).
-
-How search works (`GET /api/foods/search?q=…&limit=20` → `{ yours, generic, products, databaseMissing, country,
-databaseCountry }`; `products` are the OFF products of the food country, `country` `{ code, name, generic }`):
-
-- Names (and OFF brands) are folded: lower case, punctuation to spaces, umlauts spelled out (ä → ae, ß → ss),
-  plus the words with umlauts just stripped and neighbouring words joined. The query is folded the spelled-out
-  way, so "Müsli", "muesli" and "musli" all find "Müsli", and "haferflocken" finds "Hafer Flocken".
-- USDA names are English and often plural ("Apples, raw"): there a query word matches by the part its singular and
-  plural share ("apples" → "appl", "berries" → "berr") and either form counts as the whole word, so "apple raw" puts
-  "Apples, raw, with skin" first and "eggs" finds "Egg, whole, raw, fresh" (`englishForms` in `normalize.ts`). No
-  synonyms: "beef mince" finds nothing, "ground beef" does.
-- Words of 3+ letters are looked up in an FTS5 trigram index (finds parts of words: "brot" → "Vollkornbrötchen");
-  shorter words must start a word. All words must match.
-- Order: per word a whole-word match beats the start of a word, which beats a part inside a word, and a word found
-  only in parentheses counts less ("Kräuterquark (aus Magerquark)" after "Speisequark …, Magerquark" for "magerquark");
-  a name whose first word is the first query word goes first ("Milch fettarm"), then one that starts with it
-  ("Milchreis", "Joghurt-Dip"). Ties: OFF by scans, USDA by its `popularity` (above), then shorter names ("Apfel roh" before
-  "Apfel getrocknet"). Queries under 2 letters return nothing.
-- Every item has the same shape (see `FoodItem` in `server/foods/item.ts`): `id` (`bls:<code>` / `usda:<fdc id>` /
-  `off:<barcode>`), `source` (`bls`, `usda`, `off`, `off-live`), name, brand, barcodes, unit, `nutrients` per 100 (kcal, protein, carbs,
-  sugar, fat, saturatedFat, fibre, salt; null when unknown), `portions` (`{ name, amount }`, OFF serving and
-  package), quantity, nutriscore, countries, popularity, and `kcalMismatch`: kcal more than 15 % (and 10 kcal) away
-  from 4 × protein + 4 × carbs + 9 × fat (+ 2 × fibre + 7 × alcohol, as on EU labels).
-- `yours` is filled by a hook (`yours` in the options of `registerFoodRoutes`, see `server/foods/routes.ts`) with your
-  foods from `training.db` (see Diary); a copy with `refId` hides that reference food from the other groups.
-
-Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` are looked up live),
-`GET /api/foods/barcode/:code` (your foods via the hook → `foods.db` → live OFF, else 404 with `liveError`),
-`GET /api/foods/search-other?q=` (`{ items, error }`, live, products not sold in the food country),
-`GET /api/foods/status` (food country, the country of `foods.db`, import date, source versions, row counts; BLS
-and USDA without a version and 0 rows when not used), `GET/PUT /api/foods/country` (`{ code, name, generic, from:
-stored|env|default, countries }`; PUT `{ code }`, 400 for a code not in the table).
-
-More → Data → Food database: the food country picker (a new country is confirmed first, then the import starts),
-which country `foods.db` is for, when it was imported, its rows per source, the message when it is missing or for
-another country, and the import: its progress, the last failure with Retry, Rebuild now (`client/FoodDatabaseCard.tsx`,
-`client/FoodImport.tsx`).
-
-## Diary
-
-- A day has four meals, stored by key (`breakfast`, `lunch`, `dinner`, `snacks`); their names can be changed under
-  Profile & targets → Meals (`meal_names`, not part of the profile versions, so renaming changes no day).
-- **Your foods** (`foods`): own foods (from a label, per 100 g or ml, kcal needed, the rest optional = unknown), and
-  copies of reference foods. Logging a BLS/USDA/OFF food the first time copies it (name, brand, unit, nutrients, its
-  USDA household measures and OFF serving and package as portions, its barcode); later logs use the copy. Editing a copy is your correction; imports
-  never touch it. Foods have portions ("1 Scheibe = 40 g") and barcodes (with or without leading zeros is the same
-  code; a barcode belongs to one food). A food that was logged is archived instead of deleted; archived foods are left
-  out of the search and the barcode lookup and can be restored.
-- **Entries** (`diary_entries`): date, meal, food (none for a quick add), name, amount in g/ml or a count of a portion,
-  and a snapshot of the nutrients of that amount. Changing the food later never changes a logged day; changing an
-  entry's amount scales its own snapshot. Unknown nutrients count as 0 in the totals.
-- Search group **Yours**: your foods whose name or brand contain all query words (folded like the food search), most
-  logged first, then most recently logged. From the add sheet (`?meal=&date=`) they are ranked for that meal first,
-  like the suggestions (foods not logged in the last 60 days after the others, by use). The barcode lookup asks your
-  foods before `foods.db`.
-- **Suggestions** before typing (`server/diary/suggest.ts`, pure functions over the last 60 days of entries):
-  - **Suggested**: foods ranked by how likely they are next in that meal. Each entry in the meal counts, halved every
-    14 days back; a food's latest entry in another meal adds 0.15 of that (once, so a daily coffee doesn't flood lunch);
-    foods that were in this meal on days with a food already logged in it today get 0.5 of that day's weight on top
-    ("rice → stew"). Foods already in the meal that day are left out. Replayed over the diary 8 Nov–10 Dec, the food
-    logged next was in the top 5 for 66/118 breakfast entries (before: 57), lunch 27/88 (21), dinner 24/113 (22),
-    snacks 25/87 (16); almost half of dinner entries are foods never logged before.
-  - **One tap**: a suggested food logged with the same amount the last 3 times in that meal ("steady") gets a
-    "+ 200 ml" button: logged at once, the sheet stays open, the suggestions are asked again.
-  - **Your usual breakfast**: foods logged in the meal on at least half of the days it was logged in the 4 weeks before
-    (and at least 4 days), each with the amount taken most often, all ticked; one button logs the ticked ones. Shown
-    only with at least two left that aren't logged that day, and not when a suggested combo has exactly those foods.
-  - Favourites and combos as before.
-  
-  A food you logged before starts with the amount of its last entry in that meal (else of its last entry anywhere); a
-  product with its serving; else 100 g/ml.
-- Copy a meal (into the same or another meal) or a whole day from another date; the copies keep the snapshots.
-- **Day complete** (`day_status`) marks a day as fully logged (for the adaptive TDEE; `completeDates` in
-  `server/diary/diary.ts`). A day with diary entries is marked complete automatically once it is over (the server
-  checks at start and once a minute, local time, `completePastDays`), unless it already has a mark either way:
-  switching it off after the day ended keeps it incomplete; switching it off today only takes the mark back, so it is
-  still completed after midnight. Days with nothing logged stay "nothing logged".
-- Today: each meal with its entries (amount, kcal, "P · C · F g"), meal kcal and macros and "+" (opens the add sheet), tap an entry to
-  change amount/portion/meal or delete it, "Copy from yesterday" on an empty meal, "Copy whole day from yesterday" on an
-  empty day, the "Day complete" switch. The numbers above reload after every change.
-- The add sheet (full screen): search (250 ms debounce) with Yours, Generic (BLS) in Germany or Generic (USDA) in its six countries, Products in <food
-  country> (e.g. "Products in Germany"), and a collapsed
-  "Other countries" list that asks the live OFF search only when opened; then the amount (g/ml or a portion, live kcal
-  and macros, meal preselected, a warning when kcal don't fit the macros). Also Quick add (name + kcal, macros optional)
-  and Create food. The common path: + on a meal → 3 letters → tap the food → Add.
-- More → Foods: tabs Foods, Recipes, Combos. Foods: your foods, copies and recipes (Active / Archived), search, edit
-  nutrients, portions, barcodes, favourite; archive, restore, delete (only foods never logged and in no recipe or combo;
-  tapping a recipe opens it under Recipes).
-- **Recipes**: a food of kind `recipe` plus its ingredients (`recipe_ingredients`: food, amount in that food's unit,
-  position; a portion name + count only says how it was entered). Ingredients are picked with the same search; a BLS/USDA/OFF
-  food is copied into your foods as when logging it. An ingredient can't be a recipe itself (one level, kept simple).
-  Optional cooked weight and number of portions (`foods.recipe_weight`, `foods.recipe_portions`):
-  - per 100 g = Σ ingredient nutrients ÷ (cooked weight, else Σ raw amounts; ml count as g) × 100. A nutrient is unknown
-    only when no ingredient knows it; otherwise unknown ones count as 0 (as in the day totals).
-  - with portions, the recipe has one portion "Portion" = weight ÷ portions.
-  - The values are worked out again and stored on the foods row whenever the recipe is saved and whenever one of its
-    ingredients is changed (`server/diary/recipe-nutrients.ts`), so a recipe is searched ("Yours"), suggested and logged
-    like any food. Logged entries keep their snapshot. Nutrients typed into a recipe by hand are overwritten.
-- **Combos** (`combos`, `combo_items`: food, amount, portion name + count, position): several foods logged with one tap.
-  Made under More → Foods → Combos or with "Save as combo" under a meal on Today (its foods with their amounts; quick adds
-  are left out). In the add sheet they show as "Combos" after Yours when searching (name or a food in it), and before
-  typing: favourites, combos logged in the last 30 days (that meal first), then new ones (made in the last 30 days).
-  Picking one lists its foods with editable amounts and a tick each → one entry per ticked food, marked with
-  `diary_entries.combo_id` (a combo counts as used once per meal and date). Deleting a combo keeps the entries.
-- A food that is an ingredient or in a combo is archived instead of deleted, like a logged one; recipes and combos keep
-  working with archived foods.
-
-API: `GET /api/days/:date/diary` (meals with entries and totals, day totals, complete), `POST /api/days/:date/diary`
-(`{ meal, foodId | refId, amount | portionName + portionCount }` or `{ meal, quick: { name, nutrients } }`),
-`PUT/DELETE /api/diary/:id`, `POST /api/days/:date/diary/copy` (`{ from, meal?, toMeal? }`),
-`GET/PUT /api/days/:date/status`, `GET /api/diary/suggestions?meal=&date=`, `GET/PUT /api/meals`,
-`GET/POST /api/your-foods` (`?q=`, `?archived=1`), `GET/PUT/DELETE /api/your-foods/:id` (PUT takes only the fields to
-change; DELETE answers `{ archived: true }` for a food that was logged or is in a recipe or combo), `GET /api/export-diary.csv`.
-Recipes: `GET/POST /api/recipes` (`{ name, cookedWeight?, servings?, favourite?, ingredients: [{ foodId | refId, amount |
-portionName + portionCount }] }`), `GET/PUT /api/recipes/:id` (archive and delete via `/api/your-foods/:id`).
-Combos: `GET/POST /api/combos` (`{ name, items }` or `{ name, from: { date, meal } }`), `GET /api/combos/suggestions?meal=&date=`,
-`GET/PUT/DELETE /api/combos/:id`, `POST /api/days/:date/diary/combo` (`{ comboId, meal, items?: [{ foodId, amount,
-portionName?, portionCount? }] }`).
-
-## Barcode scanning
-
-- "Scan" next to the search in the add sheet opens a full-screen camera view (rear camera, `getUserMedia` with
-  `facingMode: environment`; a torch button when the camera has one). EAN-13, EAN-8, UPC-A and UPC-E (expanded to its
-  UPC-A). A code counts once it was read twice in a row (a blurry frame can be read wrong once).
-- Reading: the browser's `BarcodeDetector` when it supports these formats (Chrome on Android); otherwise
-  [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT), loaded only then (a separate 36 kB chunk plus a 950 kB wasm
-  file, 410 kB gzipped). The wasm is bundled into `dist/assets/` and served by the app (Express serves it as
-  `application/wasm`), not from zxing-wasm's default CDN, so it works without the internet.
-- Then the lookup (`GET /api/foods/barcode/:code`: your foods → `foods.db` → live OFF): found → the amount step (a
-  product from live OFF is copied into your foods when logged, with its barcode, so the next scan finds the copy);
-  not found → Create food with the barcode filled in; OFF not reachable → the message with Retry / Create food / Scan again.
-- Camera denied, no camera, or no camera API (it needs HTTPS) → a message; the barcode can always be typed in below the
-  camera. Closing the scanner stops the camera.
-- The own-food form has a Scan button next to "Add barcode" that only fills in the code.
-
-## Offline
-
-The app keeps working without a connection to the Pi (no network, Tailscale down, server restarting).
-
-- **Service worker** (`client/sw.js`, hand-written, ~100 lines; the build fills in a version and the file lists via
-  `sw-plugin.ts`, so no workbox). On install it caches the app shell: `index.html`, the JS/CSS bundles, fonts, icons and
-  the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
-  new build still uses the same file.
-- **Reading**: `GET /api/*` goes to the network first and the answer is saved; without a network (or no answer within
-  6 s, or a 502/503/504 of the proxy while the app restarts) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
-  then shows "Offline — showing saved data". Searches, exports and `/api/foods/*` are not saved. The page gives up on any
-  read after 10 s (e.g. the food search with the Pi down) and uses what it has. A page or day never loaded on this
-  phone says so (`NotLoaded`, with Try again: Today, Training, the nutrition and training history, the plan) instead of
-  staying empty. The Training week is asked for by its Monday (`/api/weeks/<Monday>`), so moving between days of one
-  week keeps it on screen.
-- **Writing**: the common changes go through a queue (`client/offline/queue.ts`, kept in IndexedDB): logging food
-  (food, reference food, quick add, combo), changing and deleting entries, day complete, weigh-ins, waist, sets/skips/
-  details/note on Training, manual activities and training minutes. With nothing waiting and a connection they are
-  sent at once, one after another; otherwise, or when the request fails for lack of a network (15 s timeout; a 502/503/504
-  without the app's JSON, i.e. tailscale serve or Caddy while the container restarts, counts as that too), they are queued and the app
-  shows them right away: the pages lay the waiting changes over what they load. Each queueable change is defined once
-  in `client/offline/writes.ts`: its url, its label in the status bar and what it changes in each answer (entries,
-  meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
-  the rule it is imported, not copied: activity kcal and the rounding (`server/energy.ts`), which set details are kept
-  (`server/training/rules.ts`), From training (`server/activities/from-training.ts`; `/api/energy/:date` sends its
-  inputs as `training`, so sets and training minutes logged offline move kcal left too) and the diary's
-  (`server/diary/rules.ts`: a changed amount or portion, quick adds, rounding, meal and day totals, the search of your
-  foods and combos). The phone works from what the API sent (amounts and nutrients to 2 decimals), the server from
-  what it stored, so an entry changed offline can be a rounding step off until it is synced. The target's base and the
-  7-day weight stay as last loaded. "N changes waiting to sync" shows under the header. The
-  queue is sent in order when the connection is back (the browser's `online` event, opening the app again, every
-  30 s); the pages then reload. Other changes (foods, recipes, plan, profile, …) need the connection and say so.
-- **Refused changes**: when the server refuses a queued change (e.g. an activity for a day without a weight), the
-  queue stops there and shows "Not saved: …" with the server's message, **Retry** and **Discard change** (discarding
-  a new entry also drops the queued changes to it). Later changes wait, so the order always holds.
-- **Temporary ids**: an entry or activity created offline gets a negative id. It can be changed or deleted before it
-  is synced; when its POST is answered, the real id is remembered (IndexedDB, 30 days) and later requests use it.
-- **Idempotency**: every queued write carries an `Idempotency-Key` (a random UUID). The server
-  (`server/idempotency.ts`) stores the answer to each key (`idempotency_keys`: key, method, path, status, body; kept
-  7 days) before sending it. The same key again gets the stored answer (header `Idempotent-Replay: true`) instead of
-  running twice, so a POST resent after its answer was lost doesn't log the food twice. Only 2xx answers are kept: a
-  refusal (4xx) changed nothing, so Retry after fixing its cause runs it again, and so does the next try after a 5xx; the same key on another route answers 422, one still running 409 (tried later).
-- **Searching offline**: your foods (own, copies, recipes) and combos are kept in IndexedDB, refreshed when the app
-  starts, after syncing and when the add sheet opens (at most once a minute). Offline the add sheet searches them on
-  the phone with the server's folding (`server/foods/normalize.ts` is shared: "musli" finds "Müsli") and order (most
-  used first), and says the generic foods and products need a connection. Suggestions are the last ones loaded for
-  that meal (else favourites and foods logged in the last 30 days); the search ranks by use only, not per meal. A barcode scan offline finds your foods' barcodes only.
-- **Updates after a deploy**: the browser checks `/sw.js` on every start (and the app every hour and whenever it comes
-  back to the front). A new build has a new version, so a new worker installs in the background. If the app is open,
-  "A new version of the app is ready — Reload" appears; otherwise the waiting version takes over on the next launch
-  (the page reloads itself right away). Queued changes survive the reload. Old shell caches are deleted then.
-
-## Reminders
-
-Optional, off by default (More → Profile & targets → Reminders). Push messages via [ntfy](https://ntfy.sh): subscribe
-to the topic (default `training`) in the ntfy app.
-
-- Settings (`reminder_settings`, one row): on/off, ntfy server (empty = `NTFY_URL` of the server), topic, "No weigh-in
-  by" (default 10:00) and "Nothing logged by" (default 20:00); an empty time switches that reminder off. "Send test
-  message" posts one right away.
-- The messages are in the stored language (More → Settings; `auto` → English). A title that isn't plain ASCII
-  ("Ernährungstagebuch", a supplement with an umlaut) is sent RFC 2047 encoded, which ntfy decodes.
-- The server process checks once a minute (`server/reminders.ts`): from that time on, if today (local time, `TZ`) has no
-  weigh-in, or no diary entry and isn't marked complete, it posts to `<server>/<topic>` (title, text, tag; `Click` =
-  `APP_URL` if set, `Authorization: Bearer NTFY_TOKEN` if set). Each reminder goes out at most once a day
-  (`reminders_sent`). ntfy not reachable: logged once per reminder and day, tried again the next minute, never a crash.
-- API: `GET/PUT /api/reminders` (PUT takes the fields to change), `POST /api/reminders/test`.
-
-## Code
-
-- `server/` — Express API on SQLite (`node:sqlite`, no native modules). `db.ts` opens the database (each module's
-  schema, added columns), `app.ts` puts the routes together (plus `/api/export.json`), `dates.ts` the week math,
-  `transaction.ts` the one transaction helper (`inTransaction`; nests as a savepoint, so a module's write function
-  can run on its own or inside a bigger write such as a recipe or the ONT import). The ONT import, recipes and combos
-  write the diary, your foods, weigh-ins and activities through those modules' write functions, not with SQL of their
-  own (recipes keep their columns and nutrients on `foods`). Node runs the `.ts` files directly.
-  - `training/`: `plan.ts` (muscle groups, exercises, the weekly plan: `/api/groups`, `/api/exercises`, `/api/plan`),
-    `log.ts` (the training log: sets done, set details, skips, day notes; the Training day `/api/days/:date`, the week
-    `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`, and the minutes done sets
-    count as for From training), `rules.ts` (what a set means: done at the lower end of "5–6", which details are
-    kept, what a set may hold; also imported by the client).
-  - `energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
-    limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
-    numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
-    `energyDay`). `weight.ts`: the weigh-ins (table, `saveWeighIn`, `deleteWeighIn`) and the weight log (the
-    weigh-ins of a range, current weight, 7-day averages, trend). `body.ts`: profile versions and the weigh-in routes
-    (`/api/profile`, `/api/weights`, `/api/weight/:date`). `activities/`: Compendium data, search, manual activities
-    (`insertActivity`, `deleteActivity`), From training (`from-training.ts`, pure, also used offline by the client)
-    and minutes overrides
-    (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
-    `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF.
-    `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `adaptive.ts`: the adaptive estimate
-    over the last 28 days and accepting it (`saveProfile` in `body.ts` stores a version). `nutrition-history.ts`: the
-    history range, diet phases and the weekly check-in. `goal.ts`: the goal weight forecast (pure, used by the day energy).
-  - `import-ont/`: `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity matching,
-    conflicts, `imported_items`; the entries, foods, weigh-ins, activities and day complete go in through the diary,
-    your foods, `weight.ts` and `activities.ts`, as the app's own routes write them), `routes.ts`, `fixture-zip.ts` and
-    `fixtures/` (a made-up export in ONT's format).
-  - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`;
-    `suggest.ts` scores foods per meal, steady amounts and the usual foods;
-    `createFood` makes a food with its portions and barcodes, also for recipes, copies and the import),
-    `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV; `insertEntry`,
-    `deleteEntry`, `setDayComplete`), `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo)
-    with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values).
-    `rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds them, a changed
-    amount or portion (also the portion an entry was logged with), a quick add's name and nutrients, meal and day
-    totals, and how your foods and combos are matched and ordered in a search.
-    `csv.ts`: CSV quoting for both exports.
-- `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `progression.ts` (next-step hint, % of body weight),
-  `timer.ts` + `HangTimer.tsx` (hang timer), `plan-volume.ts` (Plan's weekly volume); `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
-  `ActivitiesCard`), `router.ts` (the open page in the URL, see Screens), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
-  Training screen (Up next card, Later today and Done lines, finish the day, week totals),
-  `PlanPage`, `ExercisesPage` (exercises, muscle groups and which belongs to which), `HistoryPage` (+ `LineChart`).
-  `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet; its `toolbar` holds
-  the Scan button), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
-  `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
-  the picker), `ComboStep` (logging a combo), `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector,
-  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `SettingsPage` (More → Settings, a card per section: Language & format, Units), `units.ts` (the unit system app-wide),
-  `AboutPage` (licence, source link,
-  data credits; the source URL comes from `package.json` through Vite's `define`, `client/globals.d.ts`).
-  `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per
-  week), `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard`
-  (`MondayCheckIn` on Today), `OntImportCard` (More → Data); API shapes and texts in `history-types.ts`.
-  `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone. Set changes on the Today page are sent one
-  after another (a queue), so quick taps arrive in order; a failed save shows an error and reloads the day.
-  `day-data.ts` (`useDayData`) loads what a day screen shows for its date (Today's numbers, meals and waist, the
-  Training day and week): again after a change sent with its `save` (a refused one becomes the error line) and once
-  offline changes have synced, the Training day only after the changes still being sent. Only the latest answer is
-  shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown.
-- `client/components/ui/` — shadcn/ui components (style radix-nova, see `components.json`), copied into the project
-  by `npx shadcn@latest add <name>`. They are ours to change: `progress.tsx` passes `value` on for screen readers.
-  The theme is in `client/styles.css` (shadcn's neutral colours with an emerald accent, plus the validated `--zone-*`
-  ramp of the History grid); dark mode follows the phone.
-- PWA: `client/public/manifest.webmanifest` and `client/public/icons/` (since 2026-12-16 the Pumpernickel mark, "ear grip": a dumbbell
-  whose grip is a rye ear, white on emerald `#047857`; the manifest's theme and background colour stay the near-black dark background `#0a0a0a`, so the
-  Android gesture bar and the splash screen match the bottom bar; PNGs made from the SVGs with
-  `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc., `apple-touch-icon.png` (180) from `icon-maskable.svg`). Service worker: `client/sw.js`,
-  written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
-  `licenses-plugin.ts` (Vite plugin) writes `dist/third-party-licenses.txt`: the licence of each npm package with code
-  in the bundle, plus zxing-cpp's (`licenses/zxing-cpp.txt`); the service worker caches it on first open only.
-- `client/setup/` — first run: `WelcomePage` (the setup at `/welcome`), `setup-check.ts` (whether App opens it),
-  `StarterPlans` (the starter plan cards, on an empty Plan and in the setup), `LibrarySheet` (Add from library),
-  `food-data.ts` (the food data's state in words), `setup-types.ts`.
-  `client/EmptyDay.tsx`: Training on a day with nothing on it (no plan yet, or a rest day and the next planned one).
-- `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
-  (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
-  entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with the
-  server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB), `status.ts` (online, waiting,
-  failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
-  bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
-- Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy).
-- Server: `units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
-  `formatNumber`, `inputNumber`, `parseNumber`, `formatKcal`, `formatCount`; pure, also imported by the client).
-- Language & format (see Screens): `server/locale.ts` (the setting's values, the locale from `navigator.languages` or
-  `Accept-Language`, `currentLocale()`: the request's on the server, the app's on the client; pure, shared),
-  `server/request-locale.ts` (each request runs in its locale, an AsyncLocalStorage; `withLocale`, `storedLocale`),
-  `server/i18n/` (the server's words: `en.ts` the source of truth, `de.ts` the same shape, `t()`),
-  `server/starter/localized.ts` + `de.ts` (starter content in the language now). Client: `client/i18n/index.ts` (the
-  setting kept like the units, `useT()` in components, `getT()` elsewhere, `useLocale`), `client/i18n/en/` (the texts
-  by page or feature, put together in `en/index.ts`, which lists which files each serves) and `client/i18n/de/` (typed
-  as `Messages`, so `tsc` fails when a German text is missing; the glossary of German terms is at the top of
-  `de/index.ts`), `client/app-settings.ts` (loads the units and the language once per start), `client/dates.ts` (every
-  date and time shown, through Intl in the locale shown). No i18n library: plain objects and small functions for
-  plurals were enough, and the types check completeness.
-  **Adding a language**: add its locale to `languageSettings`/`locales` in `server/locale.ts` (and to
-  `localeFromLanguages`, `languageOf` and `Language`), copy `client/i18n/en/` to `client/i18n/<xx>/` (each file typed
-  `Messages['<namespace>']` as in `de/`), add it to `messages` in `client/i18n/index.ts` and to `localeNames`, copy
-  `server/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
-  content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
-- Server, first run (see First run): `settings.ts` (`app_settings`, app-wide key/value settings as JSON; the units,
-  the language and `GET/PUT /api/settings`), `setup.ts`
-  (`setup_done` and `uses`, `GET/PUT /api/setup`, `POST /api/setup/starter`, and the one-time `setup_done` for a
-  database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
-  muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as
-  ordinary rows).
-- `server/foods/` — food data: `import.ts` (import job), `import-runner.ts` (the import run by the server, in a child
-  process `import-child.ts`; its API), `import-schedule.ts` (first start, monthly, `FOOD_IMPORT`), `fake-import.ts`
-  (a fake child for tests), `countries.ts` (the food countries), `country-setting.ts`
-  (the food country setting and its API), `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts`
-  (readers for the BLS and USDA downloads), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
-  `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources).
-- Tests: `server/*.test.ts` (API and energy math), `server/foods/foods.test.ts` (food import and endpoints,
-  live OFF faked), `usda.test.ts` (USDA), `server/foods/import-runner.test.ts` and `import-schedule.test.ts` (the import in the app, a fake
-  child and fake timers; one test forks the real child on the fixtures), `client/FoodImport.test.tsx`, `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
-  in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
-  `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
-  Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/Offline.test.tsx`
-  (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
-  `server/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
-  First run: `server/setup.test.ts` (setup_done for new and existing databases, starter content),
-  `server/starter/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
-  exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/units.test.ts`
-  (conversions, round trips, the step, the setting and the server's messages) and `client/units.test.tsx` (Settings,
-  the setup, weigh-in, sets, profile and an amount in oz with imperial). Language & format: `server/locale.test.ts`
-  (locale from the browser and `Accept-Language`, numbers written and read per locale, messages per request) and
-  `client/i18n/*.test.tsx` (dates and times per locale, Settings switching live, the setup's language step, German
-  renders of the pages). The client tests run in en-GB (`client/test-setup.ts`), so they find the English texts.
+Pumpernickel has **no login**: anyone who can reach it can read and change all its data. It is meant for one person
+on a private network. The default compose file only listens on localhost. Reach it through a VPN (such as Tailscale
+or WireGuard), or put a reverse proxy with authentication and HTTPS in front of it. Don't expose it to the internet
+as it is.
 
 ## Develop
 
+Requires Node.js 24 (it runs the TypeScript server directly).
+
 ```sh
 npm install
-npm test            # all tests
+npm test            # all tests (Vitest)
 npm run typecheck
-npm run dev:server  # API on :3000 (DB in data/training.db)
+npm run dev:server  # API on :3000 (database in data/training.db)
 npm run dev:client  # UI on :5173, proxies /api to :3000
 ```
 
-## Deploy (on the Pi)
+The stack: React, Vite, Tailwind and shadcn/ui on the client; Express 5 on `node:sqlite` on the server; no native
+modules. [docs/reference.md](docs/reference.md) describes how the app counts, every screen, the API, the food data
+pipeline and where things are in the code.
 
-```sh
-cd ~/stacks/training
-sudo docker compose build && sudo docker compose up -d   # the build runs the tests and type check
-```
+## Licence
 
-Food database: the app builds `./data/foods.db` itself (see Food data, "The import in the app"): 30 s
-after its first start, after a country change in the app, and monthly at 04:00–05:00. Progress and failures are in
-More → Data → Food database and in `docker logs training` (lines starting with `food import`). By hand:
-`sudo docker exec -e NODE_OPTIONS=--max-old-space-size=384 training node server/foods/import.ts` (with `FOOD_IMPORT=off`, or while the app's isn't running).
+Pumpernickel is free software under the [GNU Affero General Public License v3.0 or later](LICENSE)
+(`AGPL-3.0-or-later`). If you run a changed version for other people, you must offer them its source. The app links
+to it in More → About (`repository.url` in `package.json`).
 
-An install from before this ran the import from a systemd timer and a `food-import` compose service; the service is
-gone, so switch the timer off and remove its units:
+The food and activity data keep their own licences and need credit:
 
-```sh
-sudo systemctl disable --now training-food-import.timer
-sudo rm /etc/systemd/system/training-food-import.service /etc/systemd/system/training-food-import.timer
-sudo systemctl daemon-reload
-```
+- BLS 4.0 (Max Rubner-Institut, CC BY 4.0)
+- USDA FoodData Central (public domain, CC0)
+- Open Food Facts (ODbL). Each server downloads the database itself; it is not shipped with the app.
+- The 2024 Adult Compendium of Physical Activities
 
-`foods.db`, `foods.db.new`, `foods.db.import.json`, `foods.db.bls-*` and `foods.db.usda-*` should be excluded from pi-backup
-(they are rebuilt from the sources).
-
-Memory: the `training` service has `mem_limit: 768m`: the app takes ~105 MB at rest (`NODE_OPTIONS=--max-old-space-size=160`,
-so V8 collects garbage early), and the food import child needs ~400 MB on top while it runs (its own 384 MB heap
-limit). The child runs at nice 10, so Pi-hole and the rest stay responsive.
-
-Environment of the `training` service: `FOOD_COUNTRY` (the food country until one is picked in the app, default
-`DE`; see Food data), `FOOD_IMPORT` (`auto` by default, `manual` or `off`; see Food data), `TZ=Europe/Berlin` (the reminders use local time), `NTFY_URL` (default ntfy
-server for the reminders, reachable from inside the container), optionally `NTFY_TOKEN` (if the topic needs a token)
-and `APP_URL` (opened when a reminder is tapped, e.g. https://pumpernickel.example.org).
-
-The database is `./data/training.db` (backed up by `pi-backup`). New tables are created on startup;
-columns added to existing tables are listed in `addedColumns` in `server/db.ts` and added on startup too.
+[NOTICE.md](NOTICE.md) has the full attributions, what was changed and the third-party software.

@@ -1,6 +1,6 @@
 // Reads an OpenNutriTracker export (Settings → Export / Import App Data → Export): a zip with either the JSON
 // files or the CSV files. Field names, units and day rules follow ONT's docs/export-format.md and its source
-// (lib/core/data/dbo/*.g.dart, csv_data_exporter.dart, day_boundary_calc.dart); see the README.
+// (lib/core/data/dbo/*.g.dart, csv_data_exporter.dart, day_boundary_calc.dart); see docs/reference.md.
 import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
 import type { MealKey } from '../diary/meals.ts'

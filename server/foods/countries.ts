@@ -1,5 +1,5 @@
 // The food country (FOOD_COUNTRY, an ISO 3166-1 alpha-2 code): which Open Food Facts products foods.db holds and
-// which generic food database, if any, comes with them (see README, "Food data").
+// which generic food database, if any, comes with them (see docs/reference.md, "Food data").
 
 /**
  * Where a country's generic foods (raw and cooked foods without a brand) come from: BLS 4.0 (German names) for
