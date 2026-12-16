@@ -1,14 +1,74 @@
-// The ORM (MikroORM) and the tables that have moved to it: for now (phase 0 of the move) the weigh-ins and the waist.
-// Which database (DATABASE_URL, else DB_PATH as before), opening and closing it, its migrations, and the
-// EntityManager of each request (request-em.ts). Every other table is still node:sqlite's (db.ts), in the SQLite file;
-// so with a Postgres DATABASE_URL only these two tables live in Postgres, and the code that still reads them through
-// node:sqlite (weight.ts) sees SQLite's copies there. Good enough to measure the ORM; not to run on Postgres yet.
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
-import { fileURLToPath } from 'node:url'
-import { MikroORM, type Options } from '@mikro-orm/core'
+// The ORM (MikroORM 7): which database (DATABASE_URL, else DB_PATH as before), the entities of all tables of training.db,
+// opening it, its migrations, and the EntityManager of each request (request-em.ts). foods.db (reference foods, FTS5)
+// is not the ORM's: it stays node:sqlite (foods/).
+//
+// The move from node:sqlite is done in steps: first all entities and the baseline migration (this), then module by
+// module the queries. Until the last step, node:sqlite and the ORM share the SQLite file on ONE connection (db.ts
+// opens it; ormOn(db) runs the ORM on it), so neither locks the other out ("database is locked"), and both see each
+// other's writes at once. With DATABASE_URL=postgres://… only the tables whose module has moved are used in Postgres;
+// every other module still reads and writes its tables in the SQLite file at DB_PATH. That is not a setup to run on
+// yet, only to test the moved modules on.
+//
+// How the modules use it (the rules for moving a module's queries):
+// - The EntityManager: in a route, requestEm() (request-em.ts: a fork per request, which throws outside one). Data
+//   functions take it as a parameter (putWeighIn(em, …)) so they work without a request too. Work outside requests
+//   (reminders, completing past days, the food import) takes orm.em.fork() of its own, never orm.em itself.
+// - Transactions: em.transactional(async (em) => …), and use the em it hands in. Nested ones are savepoints, as
+//   inTransaction (transaction.ts) was: a caught inner failure keeps the outer work. Await only the database inside
+//   one, never a fetch or a timer: until node:sqlite is gone it shares the connection, so what other requests write
+//   through node:sqlite meanwhile becomes part of the transaction, and is rolled back with it (orm.test.ts).
+// - Ids of new rows: em.insert() returns it (an INTEGER PRIMARY KEY in SQLite, a serial in Postgres); a created
+//   entity has it after flush. Never rowid: Postgres has none (imported_items.row_id of a weigh-in and the order of
+//   food_barcodes still use SQLite's rowid; their modules have to replace that).
+// - Upserts: em.upsert(Entity, data) is INSERT … ON CONFLICT (key) DO UPDATE of the columns in data; columns not in
+//   data keep their value (INSERT OR REPLACE deleted the row first: other columns went back to their defaults).
+//   INSERT OR IGNORE: em.insert in a try, or the query builder's .onConflict().ignore().
+// - Foreign keys: a relation property holds the other row's id (mapToPk: exerciseId is a number). Both databases
+//   enforce them, with the same ON DELETE (CASCADE, SET NULL or refusing): db.ts switches SQLite's foreign_keys on
+//   for its one connection. (A file adopted from before the ORM may lack some of them, see legacy-schema.ts.)
+// - Flags (favourite, archived, …) are the numbers 0 and 1 on both databases (FlagType in orm-types.ts): compare and
+//   write 0/1, as before. Dates are YYYY-MM-DD strings (DayType), timestamps ISO strings in text columns, kg and kcal
+//   numbers (RealType). JSON (exercises.timer, .setting, app_settings.value, idempotency_keys.body) is text on both,
+//   stored and handed back as written: JSON.parse/stringify in the module, as before.
+// - Order: text compares byte by byte on both (SQLite's BINARY; in Postgres every text column is COLLATE "C",
+//   see forPostgres below), so ORDER BY name gives the same order. NULLs do not: SQLite sorts them first, Postgres
+//   last. Ordering by a column that may be NULL (plan_entries.position, …) needs an explicit nulls first/last.
+//   Without an ORDER BY the order is undefined on both; tests on SQLite won't notice.
+// - Numbers: SQLite's round() rounds halves away from zero, Postgres's round(double precision) to even; count() and
+//   sum() of integers are bigint in Postgres, which pg hands back as strings. So round and add up in TypeScript (as
+//   weight.ts's mean does), or Number() what an aggregate returns. Sums of REAL in SQL may differ in the last digits
+//   between the two (the order of adding); where that can show, add up in TypeScript.
+// - Text matching: LIKE ($like) is case-insensitive in SQLite (ASCII only) and case-sensitive in Postgres, and
+//   Postgres's treats \ as its escape character; $ilike is a syntax error on SQLite (MikroORM sends ILIKE as it is).
+//   No module of training.db matches text in SQL yet; the first that does needs a helper for both.
+// - Dates in conditions: Postgres refuses what isn't a date ('2026-13-01', 'abc') with an error where SQLite simply
+//   found nothing. Check every date from a request (isDate) before it goes into a query.
+// - Raw SQL (em.execute, em.getKysely) only where the ORM can't say it, with a comment why, and the same on both
+//   databases. The query builder (em.createQueryBuilder) only with `await qb.applyFilters()` before running it: it
+//   doesn't apply filters by itself, and the later owner filter (one user's rows) must apply to every query.
+import type { DatabaseSync } from 'node:sqlite'
+import { join } from 'node:path'
+import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platform } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
-import { DatabaseSchema, SqliteDriver, SqlitePlatform, type AbstractSqlDriver } from '@mikro-orm/sql'
-import { SqliteDialect } from 'kysely'
+import { SqlitePlatform, type AbstractSqlDriver } from '@mikro-orm/sql'
+import { Activity, TrainingMinutes } from './activities/activities.ts'
+import { Profile } from './body.ts'
+import { Combo, ComboItem } from './diary/combos.ts'
+import { DayStatus, DiaryEntry } from './diary/diary.ts'
+import { Food, FoodBarcode, FoodPortion } from './diary/foods.ts'
+import { MealName } from './diary/meals.ts'
+import { RecipeIngredient } from './diary/recipes.ts'
+import { IdempotencyKey } from './idempotency.ts'
+import { ImportedItem } from './import-ont/import.ts'
+import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
+import { NodeSqliteDriver, nodeSqliteDialect } from './orm-sqlite.ts'
+import { ReminderSent, ReminderSettings } from './reminders.ts'
+import { AppSetting } from './settings.ts'
+import { Supplement, SupplementIntake, SupplementReminderSent } from './supplements.ts'
+import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from './training/log.ts'
+import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './training/plan.ts'
+import { Milestone } from './training/records.ts'
+import { SettingChange } from './training/setting.ts'
 import { Waist } from './waist.ts'
 import { Weight } from './weight.ts'
 
@@ -27,13 +87,65 @@ export function databaseConfig(env: Record<string, string | undefined> = process
   throw new Error('DATABASE_URL must be sqlite:///absolute/path.db or postgres://user:password@host:port/database.')
 }
 
-/** The ORM's tables: one entity each, defined next to the code that uses them. */
-export const entities = [Weight, Waist]
+/** The tables of training.db: one entity each, defined next to the code that uses them. */
+export const entities = [
+  MuscleGroup,
+  Exercise,
+  ExerciseGroup,
+  Plan,
+  PlanEntry,
+  SetLog,
+  SetDetail,
+  SkippedExercise,
+  DayNote,
+  DayEffort,
+  Milestone,
+  SettingChange,
+  Profile,
+  Weight,
+  Waist,
+  Activity,
+  TrainingMinutes,
+  Food,
+  FoodBarcode,
+  FoodPortion,
+  MealName,
+  DiaryEntry,
+  DayStatus,
+  RecipeIngredient,
+  Combo,
+  ComboItem,
+  ImportedItem,
+  IdempotencyKey,
+  ReminderSettings,
+  ReminderSent,
+  Supplement,
+  SupplementIntake,
+  SupplementReminderSent,
+  AppSetting,
+]
 
 export type Orm = MikroORM<AbstractSqlDriver>
 
-const migrationsPath = (kind: DatabaseConfig['kind']) =>
-  fileURLToPath(new URL(`./migrations/${kind === 'sqlite' ? 'sqlite' : 'postgres'}`, import.meta.url))
+// (Not new URL(…, import.meta.url): in the client's tests, jsdom's URL is not one fileURLToPath reads.)
+const migrationsPath = (kind: DatabaseConfig['kind']) => join(import.meta.dirname, 'migrations', kind === 'sqlite' ? 'sqlite' : 'postgres')
+
+/**
+ * What only Postgres needs, set here once for all entities (SQLite has no collation "C" and no TRIM(BOTH FROM …)):
+ * - every text column is COLLATE "C": compared and ordered byte by byte, as SQLite's BINARY does, whatever the
+ *   database's own collation is. So ORDER BY name, min(), unique names and comparisons come out as in SQLite (with a
+ *   language's collation "b" < "B" < "c", and the order would change with the server's locale);
+ * - a CHECK's trim(x) is written as TRIM(BOTH FROM x), the same function, which is how Postgres hands it back: else the
+ *   drift check and every new migration would see the CHECK as changed.
+ */
+function forPostgres(storage: MetadataStorage, platform: Platform) {
+  if (platform instanceof SqlitePlatform) return
+  for (const meta of storage.getAll().values()) {
+    for (const prop of meta.props) if (prop.kind === ReferenceKind.SCALAR && prop.columnTypes?.[0] === 'text') prop.collation = 'C'
+    for (const check of meta.checks)
+      if (typeof check.expression === 'string') check.expression = check.expression.replace(/\btrim\((\w+)\)/g, 'TRIM(BOTH FROM $1)')
+  }
+}
 
 /**
  * What both databases share: the entities, the migrations (one folder per database, made from the same entities).
@@ -44,6 +156,7 @@ export function baseOptions(kind: DatabaseConfig['kind']) {
   return {
     entities,
     extensions: [Migrator],
+    discovery: { afterDiscovered: forPostgres },
     migrations: {
       path,
       pathTs: path,
@@ -52,61 +165,47 @@ export function baseOptions(kind: DatabaseConfig['kind']) {
       snapshotName: 'schema',
       // Not rewritten when migrations run: in the image the folder is read-only, and in a checkout it is tracked.
       snapshotOnMigrate: false,
+      silent: true, // migrate says what it did, for whoever opens the database to log (main.ts)
     },
   } satisfies Partial<Options>
 }
 
-/**
- * A Kysely dialect over node:sqlite (as MikroORM's NodeSqliteDialect, which only takes a path): open() gives the
- * connection, close() is what the ORM's close does with it.
- */
-function nodeSqliteDialect(open: () => DatabaseSync, close: (db: DatabaseSync) => void) {
-  return new SqliteDialect({
-    database: async () => {
-      const db = open()
-      return {
-        prepare(sql: string) {
-          const statement = db.prepare(sql)
-          const values = (parameters: readonly unknown[]) => parameters as SQLInputValue[]
-          return {
-            reader: statement.columns().length > 0, // rows come back (a SELECT, or RETURNING)
-            all: (parameters: readonly unknown[]) => statement.all(...values(parameters)),
-            run: (parameters: readonly unknown[]) => statement.run(...values(parameters)),
-            iterate: (parameters: readonly unknown[]) => statement.iterate(...values(parameters)),
-          }
-        },
-        close: () => close(db),
-      }
-    },
-  })
+/** The options of an ORM on db's own connection. */
+export function sqliteOptions(db: DatabaseSync) {
+  return {
+    ...baseOptions('sqlite'),
+    driver: NodeSqliteDriver,
+    dbName: db.location() ?? ':memory:',
+    driverOptions: nodeSqliteDialect(db),
+  } satisfies Partial<Options>
 }
 
-/** The options for config; Postgres's driver (and pg) is loaded only when it is used. */
-export async function ormOptions(config: DatabaseConfig): Promise<Partial<Options>> {
-  if (config.kind === 'postgres') {
-    const { PostgreSqlDriver } = await import('@mikro-orm/postgresql')
-    return { ...baseOptions('postgres'), driver: PostgreSqlDriver, clientUrl: config.url }
+/** The options of an ORM on the Postgres database at url; its driver (and pg) is loaded only when it is used. */
+export async function postgresOptions(url: string): Promise<Partial<Options>> {
+  const { PostgreSqlDriver } = await import('@mikro-orm/postgresql')
+  return { ...baseOptions('postgres'), driver: PostgreSqlDriver, clientUrl: url }
+}
+
+const ormsOn = new WeakMap<DatabaseSync, Orm>()
+
+/**
+ * The ORM on db's own connection: one per connection, made (synchronously) the first time it is asked for. db.ts opens
+ * the file with it (migrate), and createApp without an ORM of its own uses the same one. Closing it leaves db open.
+ */
+export function ormOn(db: DatabaseSync): Orm {
+  let orm = ormsOn.get(db)
+  if (!orm) {
+    orm = new MikroORM(sqliteOptions(db)) as Orm
+    ormsOn.set(db, orm)
   }
-  const { DatabaseSync } = await import('node:sqlite')
-  const dialect = nodeSqliteDialect(
-    () => new DatabaseSync(config.path),
-    (db) => db.close(),
-  )
-  return { ...baseOptions('sqlite'), driver: SqliteDriver, dbName: config.path, driverOptions: dialect }
+  return orm
 }
 
-/**
- * Opens the database of config and brings its tables up to date (migrate). For SQLite this is a second connection to
- * the file db.ts has open. Both run in this one thread, so neither may wait for the other (a busy timeout would only
- * block the event loop): node:sqlite's work is synchronous, so it never holds a lock while the ORM runs; the ORM's
- * transactions here are one statement each (upsert, delete), so it never holds one while node:sqlite runs either. A
- * transaction of the ORM that awaits something else in between would make node:sqlite's writes fail meanwhile with
- * "database is locked" (also its reads would, in a transaction that has read: the rollback journal, not WAL).
- */
-export async function openOrm(config: DatabaseConfig) {
-  const orm = (await MikroORM.init(await ormOptions(config))) as Orm
+/** Opens the Postgres database at url and brings its tables up to date (migrate); log hears what was done. */
+export async function openPostgres(url: string, log: (message: string) => void = () => {}) {
+  const orm = (await MikroORM.init(await postgresOptions(url))) as Orm
   try {
-    await migrate(orm)
+    for (const done of await migrate(orm)) log(`Postgres: ${done}`)
   } catch (error) {
     await orm.close()
     throw error
@@ -114,71 +213,27 @@ export async function openOrm(config: DatabaseConfig) {
   return orm
 }
 
-/**
- * An ORM on db's own connection, made synchronously: for createApp without an ORM (the tests, whose databases are
- * :memory: and so can't be opened twice). The tables are db.ts's; nothing is migrated, and closing it leaves db open.
- */
-export function ormOn(db: DatabaseSync) {
-  const options: Partial<Options> = {
-    ...baseOptions('sqlite'),
-    driver: SqliteDriver,
-    dbName: db.location() ?? ':memory:',
-    driverOptions: nodeSqliteDialect(
-      () => db,
-      () => {},
-    ),
-  }
-  return new MikroORM(options) as Orm
-}
-
 const isSqlite = (orm: Orm) => orm.em.getPlatform() instanceof SqlitePlatform
 
 /**
- * Runs the migrations that haven't run. A SQLite file from before the ORM already has the tables (db.ts made them)
- * but no migrations table: once its columns are checked against the entities, the first migration (the baseline,
- * which would make them) is marked as run instead.
+ * Runs the migrations that haven't run, and says what it did. An empty database gets them all, starting with the
+ * baseline (all tables). A SQLite file from before the ORM (db is its connection) has tables but no migrations table:
+ * it is adopted first (legacy-schema.ts), so the baseline counts as run on it.
  */
-export async function migrate(orm: Orm) {
+export async function migrate(orm: Orm, db?: DatabaseSync) {
   const migrator = orm.migrator as Migrator
-  if (isSqlite(orm) && (await migrator.getExecuted()).length === 0) {
-    const tables = await tablesToAdopt(orm)
-    if (tables.length) {
-      const [baseline] = await migrator.getPending()
-      if (!baseline?.name.endsWith('_baseline')) throw new Error(`The first migration must be the baseline, not ${baseline?.name}.`)
-      await migrator.getStorage().logMigration({ name: baseline.name })
+  const done = []
+  if (isSqlite(orm)) {
+    if (!db) throw new Error('migrate needs the SQLite connection of the ORM (ormOn(db)).')
+    const tables = tablesIn(db)
+    // Asked only when the table is there: asking makes it, and a file that is refused must stay as it was.
+    const migrated = tables.delete('mikro_orm_migrations') && (await migrator.getExecuted()).length > 0
+    if (!migrated && tables.size > 0) {
+      const kept = await adoptLegacyFile(orm, db)
+      done.push('adopted the tables made before the migrations (the baseline counts as run)')
+      if (kept.length) done.push(`kept as they were (older tables lack what was added later): ${kept.join('; ')}`)
     }
   }
-  await migrator.up()
-}
-
-/**
- * The entities' tables that exist already, when all of them do with the columns the entities expect (name, type, null
- * or not, primary key); none when none exist. Throws when only some exist, or with other columns: that is no
- * database this app made, and the baseline must not be marked as run on it. (Not compared: the CHECKs. db.ts wrote
- * them on the columns, the entities name them on the table; the same conditions.)
- */
-async function tablesToAdopt(orm: Orm) {
-  const em = orm.em.fork()
-  const existing = await DatabaseSchema.create(em.getConnection(), em.getPlatform(), orm.config)
-  const wanted = orm.schema.getTargetSchema().getTables()
-  const found = wanted.filter((table) => existing.hasTable(table.name))
-  if (found.length === 0) return []
-  const problems = wanted.filter((table) => !existing.hasTable(table.name)).map((table) => `${table.name}: missing`)
-  for (const table of found) {
-    const have = existing.getTable(table.name)!
-    // A primary key that isn't INTEGER may hold NULL in SQLite unless it says NOT NULL, and db.ts's tables don't say it
-    // (the baseline does). Never used: every date is checked before it is stored. So a primary key counts as not null.
-    const describe = (column: { type: string; nullable?: boolean; primary?: boolean }) =>
-      `${column.type.toLowerCase()}${column.nullable && !column.primary ? ' null' : ' not null'}${column.primary ? ' primary key' : ''}`
-    const names = new Set([...have.getColumns(), ...table.getColumns()].map((column) => column.name))
-    for (const name of names) {
-      const is = have.getColumn(name)
-      const should = table.getColumn(name)
-      const isText = is ? describe({ ...is, primary: have.getPrimaryKey()?.columnNames.includes(name) }) : 'missing'
-      const shouldText = should ? describe({ ...should, primary: table.getPrimaryKey()?.columnNames.includes(name) }) : 'missing'
-      if (isText !== shouldText) problems.push(`${table.name}.${name}: ${isText}, expected ${shouldText}`)
-    }
-  }
-  if (problems.length) throw new Error(`The database's tables don't match the ORM's: ${problems.join('; ')}`)
-  return found.map((table) => table.name)
+  for (const migration of await migrator.up()) done.push(`applied migration ${migration.name}`)
+  return done
 }

@@ -4,19 +4,19 @@ import path from 'node:path'
 import request from 'supertest'
 import { type AppOptions, createApp } from './app.ts'
 import { serveClient } from './client.ts'
-import { openDatabase } from './db.ts'
 import { rateLimitRules, rateLimitScale, trustProxySetting } from './rate-limit.ts'
+import { testApp } from './test-databases.ts'
 
 // The other tests run with the real limits (createApp's default) and stay well below them: the whole suite also
 // passes with half of each limit. These use small numbers where waiting for the real ones would be slow.
 
-const newApp = (options: AppOptions = {}) => createApp(openDatabase(':memory:'), {}, options)
-const generalLimit = (limit: number, options: AppOptions = {}) =>
-  newApp({ ...options, rateLimit: { ...options.rateLimit, rules: { general: { limit, windowMs: 60_000 } } } })
+const newApp = async (options: AppOptions = {}) => (await testApp({}, options)).app
+const generalLimit = async (limit: number, options: AppOptions = {}) =>
+  await newApp({ ...options, rateLimit: { ...options.rateLimit, rules: { general: { limit, windowMs: 60_000 } } } })
 const english = 'Too many requests. Try again in a minute.'
 
 test('every request counts against the general limit: RateLimit headers, then a 429 in JSON', async () => {
-  const app = generalLimit(3)
+  const app = await generalLimit(3)
   for (const remaining of [2, 1, 0]) {
     const response = await request(app).get('/api/settings').expect(200)
     expect(response.headers.ratelimit).toMatch(new RegExp(`^"general"; r=${remaining}; t=(59|60)$`))
@@ -32,13 +32,13 @@ test('every request counts against the general limit: RateLimit headers, then a 
 })
 
 test('the 429 is in the language of the request, or the one set in the app', async () => {
-  const app = generalLimit(1)
+  const app = await generalLimit(1)
   await request(app).get('/api/settings').expect(200)
   expect((await request(app).get('/api/settings').set('Accept-Language', 'de-DE').expect(429)).body).toEqual({
     error: 'Zu viele Anfragen. Versuch es in einer Minute nochmal.',
   })
 
-  const longer = newApp({ rateLimit: { rules: { export: { limit: 1, windowMs: 15 * 60_000 } } } })
+  const longer = await newApp({ rateLimit: { rules: { export: { limit: 1, windowMs: 15 * 60_000 } } } })
   await request(longer).put('/api/settings').send({ language: 'de-DE' }).expect(200)
   await request(longer).get('/api/export.json').expect(200)
   expect((await request(longer).get('/api/export.json').set('Accept-Language', 'en-GB').expect(429)).body).toEqual({
@@ -51,7 +51,7 @@ test('pages and built files count too (client.ts after createApp); their 429 is 
   writeFileSync(path.join(dir, 'index.html'), '<html>app</html>')
   mkdirSync(path.join(dir, 'assets'))
   writeFileSync(path.join(dir, 'assets', 'index-abc.js'), 'code')
-  const app = generalLimit(2)
+  const app = await generalLimit(2)
   serveClient(app, dir)
   expect((await request(app).get('/training').expect(200)).text).toBe('<html>app</html>')
   await request(app).get('/assets/index-abc.js').expect(200)
@@ -62,7 +62,7 @@ test('pages and built files count too (client.ts after createApp); their 429 is 
 })
 
 test("/api/health is never limited and uses up nothing (the container's healthcheck)", async () => {
-  const app = generalLimit(2)
+  const app = await generalLimit(2)
   for (let i = 0; i < 10; i++) {
     const health = await request(app).get('/api/health').expect(200)
     expect(health.headers.ratelimit).toBeUndefined()
@@ -74,13 +74,13 @@ test("/api/health is never limited and uses up nothing (the container's healthch
 })
 
 test('by default the real limits apply', async () => {
-  const response = await request(newApp()).get('/api/settings').expect(200)
+  const response = await request(await newApp()).get('/api/settings').expect(200)
   expect(response.headers['ratelimit-policy']).toMatch(new RegExp(`^"general"; q=${rateLimitRules.general.limit}; w=60;`))
 })
 
 describe('stricter groups, with the real numbers', () => {
   test('exports: both limits on the answer, then 429 while the rest still works', async () => {
-    const app = newApp()
+    const app = await newApp()
     const urls = ['/api/export.json', '/api/export.csv', '/api/export-diary.csv']
     const first = await request(app).get(urls[0]).expect(200)
     expect(first.headers.ratelimit).toMatch(/^"general"; r=\d+; t=\d+, "export"; r=\d+; t=\d+$/)
@@ -91,21 +91,21 @@ describe('stricter groups, with the real numbers', () => {
   })
 
   test('the OpenNutriTracker import: dry runs and imports, refused ones too', async () => {
-    const app = newApp()
+    const app = await newApp()
     for (let i = 0; i < rateLimitRules.ontImport.limit; i++)
       await request(app).post(`/api/import/ont${i % 2 ? '?dryRun=1' : ''}`).set('Content-Type', 'text/plain').send('x').expect(400)
     await request(app).post('/api/import/ont?dryRun=1').set('Content-Type', 'application/zip').send(Buffer.from('PK')).expect(429)
   })
 
   test('starting the food import, but not asking for its state (the page polls it)', async () => {
-    const app = newApp()
+    const app = await newApp()
     for (let i = 0; i < rateLimitRules.foodImport.limit; i++) await request(app).post('/api/foods/import').send({}).expect(409) // off in tests
     expect((await request(app).post('/api/foods/import').send({}).expect(429)).body.error).toMatch(/^Too many requests/)
     for (let i = 0; i < 20; i++) await request(app).get('/api/foods/import').expect(200)
   })
 
   test('calls to other servers: barcode lookup, other countries, a product by id and the ntfy test share one', async () => {
-    const app = createApp(openDatabase(':memory:'), { fetch: (async () => Response.error()) as typeof fetch })
+    const app = (await testApp({ fetch: (async () => Response.error()) as typeof fetch })).app
     const urls = ['/api/foods/barcode/x', '/api/foods/search-other?q=a', '/api/foods/ref/off:x']
     for (let i = 0; i < rateLimitRules.live.limit - 1; i++) await request(app).get(urls[i % 3])
     await request(app).post('/api/reminders/test').send({})
@@ -116,10 +116,10 @@ describe('stricter groups, with the real numbers', () => {
 })
 
 describe('who a client is', () => {
-  const from = (app: ReturnType<typeof newApp>, address: string) => request(app).get('/api/settings').set('X-Forwarded-For', address)
+  const from = (app: Awaited<ReturnType<typeof newApp>>, address: string) => request(app).get('/api/settings').set('X-Forwarded-For', address)
 
   test('with TRUST_PROXY (here 1 proxy) each client behind the proxy has its own limit', async () => {
-    const app = generalLimit(2, { trustProxy: 1 })
+    const app = await generalLimit(2, { trustProxy: 1 })
     await from(app, '203.0.113.1').expect(200)
     await from(app, '203.0.113.1').expect(200)
     await from(app, '203.0.113.1').expect(429)
@@ -132,13 +132,13 @@ describe('who a client is', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
-      const app = generalLimit(2)
+      const app = await generalLimit(2)
       await from(app, '203.0.113.1').expect(200)
       await from(app, '203.0.113.2').set('Forwarded', 'for=203.0.113.2').expect(200)
       await from(app, '203.0.113.3').expect(429)
-      const trusting = generalLimit(5, { trustProxy: true })
+      const trusting = await generalLimit(5, { trustProxy: true })
       await from(trusting, '203.0.113.1').expect(200)
-      await from(newApp({ trustProxy: 'loopback' }), '203.0.113.1').expect(200)
+      await from(await newApp({ trustProxy: 'loopback' }), '203.0.113.1').expect(200)
       expect(error).not.toHaveBeenCalled()
       expect(warn).not.toHaveBeenCalled()
     } finally {
@@ -155,9 +155,9 @@ test('RATE_LIMIT: on by default, off, or every limit times a number; a typo stop
   expect(rateLimitScale('0.5')).toBe(0.5)
   for (const typo of ['0', '-1', 'of', 'yes']) expect(() => rateLimitScale(typo)).toThrow(/^RATE_LIMIT must be off, on or a number above 0/)
 
-  const off = generalLimit(2, { rateLimit: { scale: 0 } })
+  const off = await generalLimit(2, { rateLimit: { scale: 0 } })
   for (let i = 0; i < 10; i++) expect((await request(off).get('/api/settings').expect(200)).headers.ratelimit).toBeUndefined()
-  const twice = generalLimit(2, { rateLimit: { scale: 2 } })
+  const twice = await generalLimit(2, { rateLimit: { scale: 2 } })
   for (let i = 0; i < 4; i++) await request(twice).get('/api/settings').expect(200)
   await request(twice).get('/api/settings').expect(429)
 })

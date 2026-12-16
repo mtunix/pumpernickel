@@ -10,18 +10,22 @@ import type { Nutrients } from '../foods/item.ts'
 import { inTransaction } from '../transaction.ts'
 import { saveWeighIn } from '../weight.ts'
 import type { OntActivity, OntExport, OntIntake, OntRecipe } from './ont.ts'
+import { defineEntity, p } from '@mikro-orm/core'
 
-export const importSchema = `
-  -- Rows created by an import, by the key they had in the source, so importing the same file again skips them.
-  CREATE TABLE IF NOT EXISTS imported_items (
-    source TEXT NOT NULL, -- 'ont' (OpenNutriTracker)
-    kind TEXT NOT NULL CHECK (kind IN ('intake', 'activity', 'food', 'weight')),
-    key TEXT NOT NULL, -- the source's id (intake/activity id; custom:<code or name>, recipe:<id> for foods; the date for weights)
-    row_id INTEGER NOT NULL, -- diary_entries.id, activities.id, foods.id or weights.rowid
-    imported_at TEXT NOT NULL, -- ISO timestamp
-    PRIMARY KEY (source, kind, key)
-  );
-`
+/** Rows created by an import, by the key they had in the source, so importing the same file again skips them. */
+export const ImportedItem = defineEntity({
+  name: 'ImportedItem',
+  tableName: 'imported_items',
+  properties: {
+    source: p.text().primary(), // 'ont' (OpenNutriTracker)
+    kind: p.text().primary(), // 'intake', 'activity', 'food' or 'weight'
+    // The source's id (intake/activity id; custom:<code or name>, recipe:<id> for foods; the date for weights).
+    key: p.text().primary(),
+    rowId: p.integer(), // diary_entries.id, activities.id, foods.id or weights.rowid
+    importedAt: p.text(), // ISO timestamp
+  },
+  checks: [{ name: 'imported_items_kind_check', expression: "kind IN ('intake', 'activity', 'food', 'weight')" }],
+})
 
 export const importTables = ['imported_items']
 

@@ -7,13 +7,17 @@ import type { DatabaseSync } from 'node:sqlite'
 import { isLanguageSetting, type LanguageSetting } from './locale.ts'
 import { defaultThemeId, isThemeId } from './theme.ts'
 import { isUnitSystem, type UnitSystem } from './units.ts'
+import { defineEntity, p } from '@mikro-orm/core'
 
-export const settingsSchema = `
-  CREATE TABLE IF NOT EXISTS app_settings (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL -- JSON
-  );
-`
+/** An app-wide setting: its value as JSON text, parsed by getSetting. */
+export const AppSetting = defineEntity({
+  name: 'AppSetting',
+  tableName: 'app_settings',
+  properties: {
+    key: p.text().primary(),
+    value: p.text(), // JSON
+  },
+})
 
 export const settingsTables = ['app_settings']
 

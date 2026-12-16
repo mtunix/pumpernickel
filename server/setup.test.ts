@@ -5,13 +5,14 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
+import { legacyDatabase, testApp } from './test-databases.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T12:00:00') }) // Wednesday 16 December
 })
 afterEach(() => vi.useRealTimers())
 
-const newApp = () => createApp(openDatabase(':memory:'))
+const newApp = async () => (await testApp()).app
 
 /** Every row of the tables starter content writes to, to compare before and after. */
 async function snapshot(app: ReturnType<typeof createApp>) {
@@ -24,7 +25,7 @@ const noFoods = { databaseMissing: true, country: { code: 'DE', name: 'Germany',
 
 describe('setup', () => {
   test('a new database needs the setup until it is done; uses are kept', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).get('/api/setup').expect(200, { needed: true, uses: null, foods: noFoods })
 
     await request(app)
@@ -36,7 +37,7 @@ describe('setup', () => {
   })
 
   test('refuses what it does not understand', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/setup').send({ done: false }).expect(400)
     await request(app).put('/api/setup').send({ uses: { training: 'yes' } }).expect(400)
     expect((await request(app).get('/api/setup')).body.needed).toBe(true)
@@ -51,11 +52,11 @@ describe('setup', () => {
   ])('an existing database with %s skips the setup', async (_what, sql) => {
     const path = join(tmpdir(), `training-setup-test-${process.pid}.db`)
     rmSync(path, { force: true })
-    const old = openDatabase(path)
+    const old = legacyDatabase(path)
     old.exec(`DROP TABLE app_settings; ${sql}`) // as before app_settings existed
     old.close()
 
-    const app = createApp(openDatabase(path))
+    const app = createApp(await openDatabase(path))
     expect((await request(app).get('/api/setup')).body.needed).toBe(false)
     rmSync(path)
   })
@@ -63,38 +64,38 @@ describe('setup', () => {
   test('an existing database whose app_settings came from another setting first still skips the setup', async () => {
     const path = join(tmpdir(), `training-setup-other-test-${process.pid}.db`)
     rmSync(path, { force: true })
-    const old = openDatabase(path)
+    const old = await openDatabase(path)
     // As on an install that got the food country setting before the wizard existed: the table is there, the check not.
     old.exec(`DELETE FROM app_settings; INSERT INTO app_settings VALUES ('food_country', '"DE"'); INSERT INTO exercises (name) VALUES ('Squat')`)
     old.close()
-    expect((await request(createApp(openDatabase(path))).get('/api/setup')).body.needed).toBe(false)
+    expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(false)
     rmSync(path)
   })
 
   test('an existing but unused database still gets the setup', async () => {
     const path = join(tmpdir(), `training-setup-empty-test-${process.pid}.db`)
     rmSync(path, { force: true })
-    const old = openDatabase(path)
+    const old = legacyDatabase(path)
     old.exec('DROP TABLE app_settings')
     old.close()
-    expect((await request(createApp(openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
+    expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
     rmSync(path)
   })
 
   test('data added later does not end a setup that is still open (only the wizard does)', async () => {
     const path = join(tmpdir(), `training-setup-later-test-${process.pid}.db`)
     rmSync(path, { force: true })
-    const first = openDatabase(path)
+    const first = await openDatabase(path)
     first.exec("INSERT INTO exercises (name) VALUES ('Squat')")
     first.close()
-    expect((await request(createApp(openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
+    expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
     rmSync(path)
   })
 })
 
 describe('starter content', () => {
   test('a template adds the groups, its exercises and its days to the plan of today', async () => {
-    const app = newApp()
+    const app = await newApp()
     const { body } = await request(app).post('/api/setup/starter').send({ template: 'full-body' }).expect(200)
     expect(body).toEqual({ groups: 12, exercises: 16, entries: 16 })
 
@@ -125,7 +126,7 @@ describe('starter content', () => {
   })
 
   test('the library adds every exercise; asking twice changes nothing the second time', async () => {
-    const app = newApp()
+    const app = await newApp()
     const first = (await request(app).post('/api/setup/starter').send({ template: 'own', library: true }).expect(200)).body
     expect(first.groups).toBe(12)
     expect(first.exercises).toBeGreaterThanOrEqual(40)
@@ -136,7 +137,7 @@ describe('starter content', () => {
   })
 
   test('a template into a plan with entries is refused and changes nothing', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/setup/starter').send({ template: 'bodyweight' }).expect(200)
     const before = await snapshot(app)
     const { body } = await request(app).post('/api/setup/starter').send({ template: 'climber', library: true }).expect(409)
@@ -148,7 +149,7 @@ describe('starter content', () => {
   })
 
   test('an exercise of the same name is left as it is, and the plan uses it', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Arms' })
     await request(app).post('/api/exercises').send({ name: 'Push-up', groupIds: [1] }).expect(201)
     await request(app).put('/api/exercises/1').send({ name: 'Push-up', groupIds: [1], measure: 'reps', archived: false, track: 'sets' })
@@ -163,7 +164,7 @@ describe('starter content', () => {
   })
 
   test('an archived exercise of the same name stays out of the plan', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
     await request(app).put('/api/exercises/1').send({ name: 'Bouldering', groupIds: [], measure: 'reps', archived: true })
     const { body } = await request(app).post('/api/setup/starter').send({ template: 'climber' }).expect(200)
@@ -173,14 +174,14 @@ describe('starter content', () => {
   })
 
   test('single library exercises bring only the groups they train', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/setup/starter').send({ exercises: ['Goblet squat', 'Plank'] }).expect(200, { groups: 3, exercises: 2, entries: 0 })
     expect((await request(app).get('/api/groups')).body.map((g: { name: string }) => g.name)).toEqual(['Quads', 'Glutes', 'Core'])
     await request(app).post('/api/setup/starter').send({ groups: true }).expect(200, { groups: 9, exercises: 0, entries: 0 })
   })
 
   test('a template goes into the plan that applies today, not a later or earlier one', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/plans/1').send({ startsOn: '2026-12-01' })
     await request(app).post('/api/plans').send({ startsOn: '2027-01-04' }).expect(201)
     await request(app).post('/api/setup/starter').send({ template: 'upper-lower' }).expect(200)
@@ -189,7 +190,7 @@ describe('starter content', () => {
   })
 
   test('refuses unknown templates and exercises', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/setup/starter').send({ template: 'marathon' }).expect(400)
     await request(app).post('/api/setup/starter').send({ exercises: ['Not an exercise'] }).expect(400)
     await request(app).post('/api/setup/starter').send({ library: 'yes' }).expect(400)
@@ -197,7 +198,7 @@ describe('starter content', () => {
   })
 
   test('starter content does not end the setup', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/setup/starter').send({ template: 'full-body' }).expect(200)
     expect((await request(app).get('/api/setup')).body.needed).toBe(true)
   })

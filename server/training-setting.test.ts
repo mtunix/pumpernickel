@@ -1,12 +1,12 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
+import { testApp } from './test-databases.ts'
 
 const pike = { name: 'Pike push-ups', groupIds: [], measure: 'reps', track: 'amount', archived: false }
 const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' }
 
 async function withPike() {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).post('/api/exercises').send({ name: 'Pike push-ups', groupIds: [] }).expect(201)
   await request(app).put('/api/exercises/1').send({ ...pike, setting: feet }).expect(200)
   return app

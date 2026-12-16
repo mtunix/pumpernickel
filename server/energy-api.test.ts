@@ -1,20 +1,19 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
 import { diaryTotals } from './diary/diary.ts'
+import { testApp, testDatabase } from './test-databases.ts'
 
 const person = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 
 /** 80 kg all week before 10 Nov (a Tuesday); BMR 1,750, base 2,450, deficit 440, target without activities 2,010. */
 async function seed(profile: object = {}) {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).put('/api/profile').send({ ...person, ...profile })
   for (let day = 3; day <= 10; day++) await request(app).put(`/api/weights/2026-11-${String(day).padStart(2, '0')}`).send({ kg: 80 })
   return app
 }
 
 test('asks for the profile and a weigh-in first', async () => {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app)
     .get('/api/energy/2026-11-10')
     .expect(200, {
@@ -128,8 +127,8 @@ test('macros as a ratio of the target, and a fixed deficit', async () => {
   })
 })
 
-test('diaryTotals lists every date with zeros until the diary fills it', () => {
-  const days = diaryTotals(openDatabase(':memory:'), '2026-11-09', '2026-11-11')
+test('diaryTotals lists every date with zeros until the diary fills it', async () => {
+  const days = diaryTotals((await testDatabase()).db, '2026-11-09', '2026-11-11')
   expect(days.map((day) => day.date)).toEqual(['2026-11-09', '2026-11-10', '2026-11-11'])
   expect(days[0]).toEqual({ date: '2026-11-09', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 })
 })

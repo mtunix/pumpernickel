@@ -1,21 +1,20 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
-import { testDatabases } from './test-databases.ts'
+import { testApp, testDatabases } from './test-databases.ts'
 
-function newApp() {
-  return createApp(openDatabase(':memory:'))
+async function newApp() {
+  return (await testApp()).app
 }
 
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 
 describe('profile', () => {
   test('is null until it is filled in', async () => {
-    await request(newApp()).get('/api/profile').expect(200, 'null')
+    await request(await newApp()).get('/api/profile').expect(200, 'null')
   })
 
   test('takes the defaults for settings that are left out', async () => {
-    const app = newApp()
+    const app = await newApp()
     const saved = await request(app)
       .put('/api/profile')
       .send({ validFrom: '2026-11-01', ...person })
@@ -49,7 +48,7 @@ describe('profile', () => {
   })
 
   test('says in words which setting is out of range', async () => {
-    const app = createApp(openDatabase(':memory:'))
+    const app = (await testApp()).app
     const put = (settings: object) => request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ...settings }).expect(400)
     expect((await put({ goalMode: 'kcal', fixedKcal: 1600 })).body.error).toBe('The deficit or surplus must be between 0 and 1,500 kcal a day.')
     expect((await put({ ratePct: 2.5 })).body.error).toBe('The pace must be between 0 and 2 % body weight per week.')
@@ -58,7 +57,7 @@ describe('profile', () => {
   })
 
   test('keeps a version per start date, so a past day keeps its settings', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ratePct: 0.5 })
     await request(app).put('/api/profile').send({ validFrom: '2026-11-10', ...person, ratePct: 0.75 })
 
@@ -74,7 +73,7 @@ describe('profile', () => {
   })
 
   test('saving again on the same start date replaces that version', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person })
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, pal: 1.6 })
     const versions = (await request(app).get('/api/profile/versions')).body
@@ -83,7 +82,7 @@ describe('profile', () => {
   })
 
   test('refuses invalid settings', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, heightCm: 'tall' }).expect(400)
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, sex: 'other' }).expect(400)
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, proteinPct: 50 }).expect(400) // not 100 %
@@ -203,7 +202,7 @@ describe.each(testDatabases)('$name', (database) => {
 })
 
 test('dates that are not real calendar dates are refused, and so are unbounded ranges', async () => {
-  const app = newApp()
+  const app = await newApp()
   await request(app).put('/api/profile').send({ validFrom: '2026-02-30', ...person }).expect(400)
   await request(app).put('/api/weights/2026-02-30').send({ kg: 80 }).expect(400)
   await request(app).put('/api/weights/2026-11-10').send({ kg: 80 }).expect(200)

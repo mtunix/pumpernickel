@@ -11,17 +11,25 @@ import { weightLog } from '../weight.ts'
 import { beats, bestOf, isKg, isReps, type Setting, type SetValues } from './rules.ts'
 import { settingAt, settingOf } from './setting.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, FlagType, RealType } from '../orm-types.ts'
+import { Exercise } from './plan.ts'
 
-export const recordSchema = `
-  CREATE TABLE IF NOT EXISTS milestones (
-    id INTEGER PRIMARY KEY,
-    date TEXT NOT NULL, -- YYYY-MM-DD
-    exercise_id INTEGER REFERENCES exercises ON DELETE CASCADE, -- NULL: not about one exercise, the note says what
-    reps INTEGER, -- or seconds, see exercises.measure
-    weight_kg REAL,
-    note TEXT NOT NULL DEFAULT ''
-  );
-`
+/** A milestone: a record set by hand or by a harder setting (levelUp), or a note not about one exercise. */
+export const Milestone = defineEntity({
+  name: 'Milestone',
+  tableName: 'milestones',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    date: p.type(DayType), // YYYY-MM-DD
+    // NULL: not about one exercise, the note says what.
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').nullable().deleteRule('cascade').updateRule('no action'),
+    reps: p.integer().nullable(), // or seconds, see exercises.measure
+    weightKg: p.type(RealType).nullable(),
+    note: p.text().default(''),
+    levelUp: p.type(FlagType).default(0), // 1: made from a harder setting (training/setting.ts)
+  },
+})
 
 export const recordTables = ['milestones']
 

@@ -1,16 +1,16 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import request from 'supertest'
 import { createApp } from '../app.ts'
-import { openDatabase } from '../db.ts'
 import { completePastDays } from '../diary/diary.ts'
 import { nutrientColumns } from '../diary/foods.ts'
 import { fixtureFiles, ontFixtureZip, zipFiles } from './fixture-zip.ts'
 import { matchActivity } from './import.ts'
 import { ontDay, parseCsv } from './ont.ts'
+import { testApp } from '../test-databases.ts'
 
-function setup() {
-  const db = openDatabase(':memory:')
-  return { db, app: createApp(db) }
+async function setup() {
+  const { app, db } = await testApp()
+  return { db, app }
 }
 
 const upload = (app: ReturnType<typeof createApp>, query: string, zip = ontFixtureZip()) =>
@@ -42,7 +42,7 @@ test('maps ONT activities to the 2024 Compendium', () => {
 })
 
 test('a dry run counts what would be imported and writes nothing', async () => {
-  const { db, app } = setup()
+  const { db, app } = await setup()
   const { body } = await upload(app, '?dryRun=1').expect(200)
   expect(body).toMatchObject({
     format: 'json',
@@ -58,7 +58,7 @@ test('a dry run counts what would be imported and writes nothing', async () => {
 })
 
 test('imports diary items as snapshots, custom foods and recipes as your foods', async () => {
-  const { db, app } = setup()
+  const { db, app } = await setup()
   const { body } = await upload(app, '').expect(200)
   expect(body).toMatchObject({ entries: 9, foods: 2, weights: 3, activities: 3, completeDays: 0 })
 
@@ -102,7 +102,7 @@ test('imports diary items as snapshots, custom foods and recipes as your foods',
 })
 
 test('imports weights (last per day) and activities with ONT kcal', async () => {
-  const { app } = setup()
+  const { app } = await setup()
   await upload(app, '').expect(200)
   expect((await request(app).get('/api/weights?from=2026-10-05&to=2026-10-07')).body.weighIns).toEqual([
     { date: '2026-10-05', kg: 82.4 },
@@ -118,7 +118,7 @@ test('imports weights (last per day) and activities with ONT kcal', async () => 
 })
 
 test('importing the same file twice adds nothing', async () => {
-  const { db, app } = setup()
+  const { db, app } = await setup()
   await upload(app, '?markComplete=1').expect(200)
   const count = () => db.prepare('SELECT (SELECT count(*) FROM diary_entries) + (SELECT count(*) FROM foods) + (SELECT count(*) FROM activities) AS n').get()!.n
   const before = count()
@@ -131,7 +131,7 @@ test('importing the same file twice adds nothing', async () => {
 })
 
 test('importing again does not bring back what you deleted since', async () => {
-  const { db, app } = setup()
+  const { db, app } = await setup()
   await upload(app, '').expect(200)
   const entries = () => db.prepare('SELECT id, name FROM diary_entries ORDER BY id').all() as { id: number; name: string }[]
   const deleted = entries().find((entry) => entry.name === 'Kernige Haferflocken')!
@@ -166,7 +166,7 @@ test('importing again does not bring back what you deleted since', async () => {
 })
 
 test('a recipe never logged in ONT becomes one of your foods too', async () => {
-  const { app } = setup()
+  const { app } = await setup()
   const files = fixtureFiles('json')
   const recipes = JSON.parse(files['user_recipes.json'])
   recipes.push({ ...recipes[0], id: 'never-logged', name: 'Linsencurry' })
@@ -178,7 +178,7 @@ test('a recipe never logged in ONT becomes one of your foods too', async () => {
 })
 
 test('dates with your own entries are skipped or replaced', async () => {
-  const { app } = setup()
+  const { app } = await setup()
   await request(app).post('/api/days/2026-10-05/diary').send({ meal: 'lunch', quick: { name: 'Mine', nutrients: { kcal: 500 } } })
   await request(app).put('/api/weights/2026-10-06').send({ kg: 80 })
   await request(app).put('/api/weights/2026-10-05').send({ kg: 82.4 }) // the same as ONT: no conflict
@@ -203,7 +203,7 @@ test('dates with your own entries are skipped or replaced', async () => {
 })
 
 test('marks the imported days complete on request', async () => {
-  const { app } = setup()
+  const { app } = await setup()
   expect((await upload(app, '?markComplete=1')).body.completeDays).toBe(3)
   expect((await request(app).get('/api/days/2026-10-06/status')).body.complete).toBe(true)
 })
@@ -212,7 +212,7 @@ test('an imported food and diary entry look like ones made in the app', async ()
   // Linsensuppe with a barcode as its code, so the food gets one.
   const files = fixtureFiles('json')
   const intakes = files['user_intake.json'].replaceAll('5e0f2b1a-77c4-4d0e-b8a1-9c2d3e4f5a61', '04012345678901')
-  const imported = setup()
+  const imported = await setup()
   await upload(imported.app, '', zipFiles({ ...files, 'user_intake.json': intakes })).expect(200)
   const row = (db: DatabaseSync, sql: string, ...params: SQLInputValue[]) => db.prepare(sql).get(...params)!
   const without = (record: Record<string, unknown>, ...keys: string[]) => Object.fromEntries(Object.entries(record).filter(([key]) => !keys.includes(key)))
@@ -228,7 +228,7 @@ test('an imported food and diary entry look like ones made in the app', async ()
   const soupId = Number(row(imported.db, "SELECT id FROM foods WHERE name LIKE 'Linsensuppe%'").id)
   const soup = (await request(imported.app).get(`/api/your-foods/${soupId}`)).body
   expect(soup.barcodes).toEqual(['04012345678901'])
-  const made = setup()
+  const made = await setup()
   const { name, brand, unit, nutrients, portions, barcodes } = soup
   const food = (await request(made.app).post('/api/your-foods').send({ name, brand, unit, nutrients, portions, barcodes }).expect(201)).body
   expect(foodRows(made.db, food.foodId)).toEqual(foodRows(imported.db, soupId))
@@ -249,7 +249,7 @@ test('an imported food and diary entry look like ones made in the app', async ()
 })
 
 test('imports the CSV variant', async () => {
-  const { app } = setup()
+  const { app } = await setup()
   const { body } = await upload(app, '', ontFixtureZip('csv')).expect(200)
   expect(body).toMatchObject({ entries: 3, foods: 1, weights: 0, activities: 1 })
   const day = (await request(app).get('/api/days/2026-10-05/diary')).body
@@ -257,7 +257,7 @@ test('imports the CSV variant', async () => {
 })
 
 test('refuses files that are not an ONT export', async () => {
-  const { app } = setup()
+  const { app } = await setup()
   expect((await upload(app, '?dryRun=1', Buffer.from('hello'))).status).toBe(400)
   const other = zipFiles({ 'readme.txt': 'hi' })
   expect((await upload(app, '?dryRun=1', other)).body.error).toMatch(/not an OpenNutriTracker export/)
@@ -267,7 +267,7 @@ test('refuses files that are not an ONT export', async () => {
 })
 
 test('refuses an export that unpacks to more data than fits in memory', async () => {
-  const { app } = setup()
+  const { app } = await setup()
   const huge = zipFiles({ ...fixtureFiles('json'), 'user_intake.json': `[${' '.repeat(25 * 1024 * 1024)}]` })
   expect(huge.length).toBeLessThan(1024 * 1024) // a small upload
   const { body } = await upload(app, '?dryRun=1', huge).expect(400)

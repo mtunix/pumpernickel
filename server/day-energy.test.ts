@@ -1,13 +1,11 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { energyDay, energyDays } from './day-energy.ts'
-import { openDatabase } from './db.ts'
+import { testApp, testDatabase } from './test-databases.ts'
 
 const person = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 
 test('a range gives the same days as asking for each date alone', async () => {
-  const db = openDatabase(':memory:')
-  const app = createApp(db)
+  const { app, db } = await testApp()
   // Before the profile, a new version mid-range, sparse weigh-ins (gap → fallback to the last 7-day average), food.
   await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-05', goalWeightKg: 76 })
   await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-12', goal: 'gain', goalMode: 'kcal', fixedKcal: 300 })
@@ -25,7 +23,7 @@ test('a range gives the same days as asking for each date alone', async () => {
   expect(range[12]).toMatchObject({ pace: { kgPerWeek: 0.27 }, deficit: -300 })
 })
 
-test('not ready: says what is missing and still lists what was eaten', () => {
-  const db = openDatabase(':memory:')
+test('not ready: says what is missing and still lists what was eaten', async () => {
+  const db = (await testDatabase()).db
   expect(energyDay(db, '2026-11-10')).toMatchObject({ ready: false, missing: ['profile', 'weight'], eaten: { kcal: 0 } })
 })

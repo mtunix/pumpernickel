@@ -2,11 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createApp } from '../app.ts'
-import { openDatabase } from '../db.ts'
 import { importFoods } from '../foods/import.ts'
 import type { FoodOptions } from '../foods/routes.ts'
 import { recipeNutrients } from './recipe-nutrients.ts'
+import { testApp } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
 let dir: string
@@ -30,8 +29,8 @@ const offline = (async () => {
   throw new Error('no network in tests')
 }) as typeof fetch
 
-function newApp(options: FoodOptions = {}) {
-  return createApp(openDatabase(':memory:'), { dbPath: foodsDb, fetch: offline, ...options })
+async function newApp(options: FoodOptions = {}) {
+  return (await testApp({ dbPath: foodsDb, fetch: offline, ...options })).app
 }
 
 const nothing = { protein: null, carbs: null, sugar: null, fat: null, saturatedFat: null, fibre: null, salt: null }
@@ -57,7 +56,7 @@ describe('recipe nutrients', () => {
 
 describe('recipes', () => {
   test('are foods of kind recipe: per 100 g from the ingredients, a Portion, found and logged like foods', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/your-foods').send(oats).expect(201)
     await request(app).post('/api/your-foods').send(milk).expect(201)
     const created = await request(app)
@@ -99,7 +98,7 @@ describe('recipes', () => {
   })
 
   test('editing works the values out again; logged entries keep theirs; a changed ingredient changes the recipe', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
     await request(app).post('/api/recipes').send({ name: 'Hafer pur', ingredients: [{ foodId: 1, amount: 100 }] }).expect(201)
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 2, amount: 100 }).expect(201)
@@ -120,7 +119,7 @@ describe('recipes', () => {
   })
 
   test('refuse a recipe as ingredient, no ingredients and bad weights', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
     await request(app).post('/api/recipes').send({ name: 'Hafer pur', ingredients: [{ foodId: 1, amount: 100 }] })
     const refuse = async (body: object, error: string) => expect((await request(app).post('/api/recipes').send(body).expect(400)).body.error).toBe(error)
@@ -139,7 +138,7 @@ describe('combos', () => {
   afterEach(() => vi.useRealTimers())
 
   test('are made from foods or a logged meal, found by name and logged as one entry per item', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
     await request(app).post('/api/your-foods').send(milk)
     const created = await request(app)
@@ -192,7 +191,7 @@ describe('combos', () => {
   test('suggestions: favourites, then logged in the last 30 days, then new ones; changed, archived and deleted', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date('2026-10-25T08:00:00Z')) // the combos are made on 25 October
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
     for (const name of ['A', 'B', 'C']) await request(app).post('/api/combos').send({ name, items: [{ foodId: 1, amount: 50 }] })
     await request(app).post('/api/days/2026-11-01/diary/combo').send({ comboId: 1, meal: 'lunch' })
@@ -219,7 +218,7 @@ describe('combos', () => {
   })
 
   test('refuse bad input', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
     await request(app).post('/api/combos').send({ name: ' ', items: [{ foodId: 1, amount: 50 }] }).expect(400)
     await request(app).post('/api/combos').send({ name: 'X', items: [] }).expect(400)
@@ -234,7 +233,7 @@ describe('combos', () => {
 
 describe('foods used in recipes and combos', () => {
   test('are archived instead of deleted, and say where they are used', async () => {
-    const app = newApp()
+    const app = await newApp()
     for (const name of ['In Rezept', 'In Combo', 'Frei']) await request(app).post('/api/your-foods').send({ ...oats, name, portions: [] })
     await request(app).post('/api/recipes').send({ name: 'Rezept', ingredients: [{ foodId: 1, amount: 10 }] })
     await request(app).post('/api/combos').send({ name: 'Combo', items: [{ foodId: 2, amount: 10 }] })
@@ -252,7 +251,7 @@ describe('foods used in recipes and combos', () => {
   })
 
   test('are in the JSON export', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
     await request(app).post('/api/recipes').send({ name: 'Rezept', cookedWeight: 150, ingredients: [{ foodId: 1, amount: 100 }] })
     await request(app).post('/api/combos').send({ name: 'Combo', items: [{ foodId: 1, amount: 10 }] })
@@ -276,7 +275,7 @@ describe('scanned products', () => {
       nutriments: { 'energy-kcal_100g': 516, proteins_100g: 5, carbohydrates_100g: 6, fat_100g: 51 },
     }
     const fetch = (async () => new Response(JSON.stringify({ status: 1, product }))) as typeof globalThis.fetch
-    const app = newApp({ fetch })
+    const app = await newApp({ fetch })
     const scanned = await request(app).get('/api/foods/barcode/8001').expect(200)
     expect(scanned.body).toMatchObject({ id: 'off:8001', source: 'off-live' })
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'dinner', refId: scanned.body.id, amount: 50 }).expect(201)

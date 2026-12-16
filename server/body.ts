@@ -8,37 +8,62 @@ import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem }
 import { requestEm } from './request-em.ts'
 import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'
 import { t } from './i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, RealType } from './orm-types.ts'
 
-export const bodySchema = `
-  -- Profile and goal settings. A row applies from valid_from until the next one, so a past day is
-  -- always judged by the settings it had. Amounts: rate_pct is % body weight per week, fixed_kcal kcal
-  -- per day; goal says whether they are lost or gained.
-  CREATE TABLE IF NOT EXISTS profile (
-    valid_from TEXT PRIMARY KEY, -- YYYY-MM-DD
-    sex TEXT NOT NULL CHECK (sex IN ('male', 'female')),
-    birth_date TEXT NOT NULL,
-    height_cm REAL NOT NULL CHECK (height_cm BETWEEN 100 AND 250),
-    pal REAL NOT NULL CHECK (pal BETWEEN 1 AND 2.5), -- activity level of a day without training
-    goal TEXT NOT NULL CHECK (goal IN ('cut', 'maintain', 'gain')),
-    goal_mode TEXT NOT NULL CHECK (goal_mode IN ('rate', 'kcal')),
-    rate_pct REAL NOT NULL CHECK (rate_pct BETWEEN 0 AND 2),
-    fixed_kcal REAL NOT NULL CHECK (fixed_kcal BETWEEN 0 AND 1500),
-    macro_mode TEXT NOT NULL CHECK (macro_mode IN ('perKg', 'ratio')),
-    protein_per_kg REAL NOT NULL CHECK (protein_per_kg >= 0),
-    fat_per_kg REAL NOT NULL CHECK (fat_per_kg >= 0),
-    protein_pct REAL NOT NULL,
-    carbs_pct REAL NOT NULL,
-    fat_pct REAL NOT NULL,
-    activity_share REAL NOT NULL CHECK (activity_share BETWEEN 0 AND 1),
-    fibre_min_g REAL NOT NULL,
-    salt_max_g REAL NOT NULL,
-    sugar_max_pct REAL NOT NULL,
-    saturated_fat_max_pct REAL NOT NULL,
-    tdee_mode TEXT NOT NULL CHECK (tdee_mode IN ('formula', 'adaptive')),
-    adaptive_base_kcal REAL, -- accepted adaptive TDEE estimate, used while tdee_mode = 'adaptive'
-    CHECK (abs(protein_pct + carbs_pct + fat_pct - 100) < 0.01)
-  ); -- plus goal_weight_kg and adaptive_activity_kcal (see addedColumns in db.ts)
-`
+/**
+ * Profile and goal settings. A row applies from validFrom until the next one, so a past day is always judged by the
+ * settings it had. Amounts: ratePct is % body weight per week, fixedKcal kcal per day; goal says whether they are lost
+ * or gained.
+ */
+export const Profile = defineEntity({
+  name: 'Profile',
+  tableName: 'profile',
+  properties: {
+    validFrom: p.type(DayType).primary(), // YYYY-MM-DD
+    sex: p.text(), // 'male' or 'female'
+    birthDate: p.type(DayType),
+    heightCm: p.type(RealType),
+    pal: p.type(RealType), // activity level of a day without training
+    goal: p.text(), // 'cut', 'maintain' or 'gain'
+    goalMode: p.text(), // 'rate' or 'kcal'
+    ratePct: p.type(RealType),
+    fixedKcal: p.type(RealType),
+    macroMode: p.text(), // 'perKg' or 'ratio'
+    proteinPerKg: p.type(RealType),
+    fatPerKg: p.type(RealType),
+    proteinPct: p.type(RealType),
+    carbsPct: p.type(RealType),
+    fatPct: p.type(RealType),
+    activityShare: p.type(RealType),
+    fibreMinG: p.type(RealType),
+    saltMaxG: p.type(RealType),
+    sugarMaxPct: p.type(RealType),
+    saturatedFatMaxPct: p.type(RealType),
+    tdeeMode: p.text(), // 'formula' or 'adaptive'
+    adaptiveBaseKcal: p.type(RealType).nullable(), // accepted adaptive TDEE estimate, used while tdee_mode = 'adaptive'
+    goalWeightKg: p.type(RealType).nullable(), // optional, for the forecast only
+    // Daily mean activity kcal in the window of the accepted adaptive estimate (see adaptiveBase); NULL = 0.
+    adaptiveActivityKcal: p.type(RealType).nullable(),
+  },
+  checks: [
+    { name: 'profile_sex_check', expression: "sex IN ('male', 'female')" },
+    { name: 'profile_height_cm_check', expression: 'height_cm BETWEEN 100 AND 250' },
+    { name: 'profile_pal_check', expression: 'pal BETWEEN 1 AND 2.5' },
+    { name: 'profile_goal_check', expression: "goal IN ('cut', 'maintain', 'gain')" },
+    { name: 'profile_goal_mode_check', expression: "goal_mode IN ('rate', 'kcal')" },
+    { name: 'profile_rate_pct_check', expression: 'rate_pct BETWEEN 0 AND 2' },
+    { name: 'profile_fixed_kcal_check', expression: 'fixed_kcal BETWEEN 0 AND 1500' },
+    { name: 'profile_macro_mode_check', expression: "macro_mode IN ('perKg', 'ratio')" },
+    { name: 'profile_protein_per_kg_check', expression: 'protein_per_kg >= 0' },
+    { name: 'profile_fat_per_kg_check', expression: 'fat_per_kg >= 0' },
+    { name: 'profile_activity_share_check', expression: 'activity_share BETWEEN 0 AND 1' },
+    { name: 'profile_tdee_mode_check', expression: "tdee_mode IN ('formula', 'adaptive')" },
+    { name: 'profile_goal_weight_kg_check', expression: 'goal_weight_kg BETWEEN 20 AND 400' },
+    { name: 'profile_adaptive_activity_kcal_check', expression: 'adaptive_activity_kcal >= 0' },
+    { name: 'profile_pct_check', expression: 'abs(protein_pct + carbs_pct + fat_pct - 100) < 0.01' },
+  ],
+})
 
 export const profileDefaults = {
   pal: 1.4,

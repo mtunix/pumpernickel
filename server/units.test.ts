@@ -1,8 +1,7 @@
 // Units: the conversions both ways, typed values that show as typed again after being stored metric, the − / + step of a
 // load, the setting (GET/PUT /api/settings) and the server's messages in the units shown.
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
+import { testApp } from './test-databases.ts'
 import {
   amountUnits,
   cmToShown,
@@ -101,7 +100,7 @@ const settings = (units: string) => ({ units, language: 'auto', theme: 'pumperni
 
 describe('the setting', () => {
   test('metric until changed; only metric or imperial', async () => {
-    const app = createApp(openDatabase(':memory:'))
+    const app = (await testApp()).app
     await request(app).get('/api/settings').expect(200, settings('metric'))
     await request(app).put('/api/settings').send({ units: 'stone' }).expect(400)
     await request(app).put('/api/settings').send({ units: 'imperial' }).expect(200, settings('imperial'))
@@ -112,7 +111,7 @@ describe('the setting', () => {
   })
 
   test("the server's messages follow it; what is stored stays metric", async () => {
-    const app = createApp(openDatabase(':memory:'))
+    const app = (await testApp()).app
     const error = async (url: string, body: object) => (await request(app).put(url).send(body).expect(400)).body.error
     expect(await error('/api/weights/2026-12-16', { kg: 10 })).toBe('Enter a weight between 20 and 400 kg.')
     expect(await error('/api/waist/2026-12-16', { cm: 10 })).toBe('Enter the waist in cm (30–250).')

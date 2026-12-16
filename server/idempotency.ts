@@ -3,18 +3,21 @@
 import type { NextFunction, Request, Response } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { t } from './i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
 
-export const idempotencySchema = `
-  -- Successful answers to writes sent with an Idempotency-Key, kept 7 days. A cache: not part of the export.
-  CREATE TABLE IF NOT EXISTS idempotency_keys (
-    key TEXT PRIMARY KEY,
-    method TEXT NOT NULL,
-    path TEXT NOT NULL,
-    status INTEGER NOT NULL,
-    body TEXT, -- the JSON answer; NULL for an empty one (204)
-    created_at TEXT NOT NULL -- ISO timestamp
-  );
-`
+/** Successful answers to writes sent with an Idempotency-Key, kept 7 days. A cache: not part of the export. */
+export const IdempotencyKey = defineEntity({
+  name: 'IdempotencyKey',
+  tableName: 'idempotency_keys',
+  properties: {
+    key: p.text().primary(),
+    method: p.text(),
+    path: p.text(),
+    status: p.integer(),
+    body: p.text().nullable(), // the JSON answer as sent (replayed as it is); NULL for an empty one (204)
+    createdAt: p.text(), // ISO timestamp
+  },
+})
 
 const keepDays = 7
 const writes = new Set(['POST', 'PUT', 'DELETE'])

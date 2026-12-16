@@ -4,45 +4,67 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { csvField } from '../csv.ts'
 import { addDays, isDate, localDate } from '../dates.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
-import { copyOfRef, foodById, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
+import { copyOfRef, Food, foodById, nutrientColumns, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from './rules.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, FlagType, RealType } from '../orm-types.ts'
+import { Combo } from './combos.ts'
 
-export const diarySchema = `
-  -- What was eaten. Each entry keeps a snapshot of the nutrients of the eaten amount, so changing or archiving
-  -- the food (or a new import) never changes a logged day. Quick adds have no food and no amount.
-  CREATE TABLE IF NOT EXISTS diary_entries (
-    id INTEGER PRIMARY KEY,
-    date TEXT NOT NULL, -- YYYY-MM-DD
-    meal TEXT NOT NULL, -- breakfast | lunch | dinner | snacks (names in meal_names)
-    food_id INTEGER REFERENCES foods ON DELETE SET NULL,
-    name TEXT NOT NULL CHECK (name <> ''), -- the food's name when logged
-    brand TEXT,
-    amount REAL CHECK (amount > 0), -- in unit; NULL for a quick add
-    unit TEXT CHECK (unit IN ('g', 'ml')),
-    portion_name TEXT, -- logged as portions: amount = portion_count × that portion
-    portion_count REAL,
-    kcal REAL NOT NULL CHECK (kcal >= 0),
-    protein REAL, -- grams in this entry; NULL = not known (counts as 0 in totals)
-    carbs REAL,
-    sugar REAL,
-    fat REAL,
-    saturated_fat REAL,
-    fibre REAL,
-    salt REAL,
-    created_at TEXT NOT NULL, -- ISO timestamp
-    sort INTEGER NOT NULL -- order within the date's meal
-  );
-  CREATE INDEX IF NOT EXISTS diary_entries_date ON diary_entries (date, meal, sort);
-  CREATE INDEX IF NOT EXISTS diary_entries_food ON diary_entries (food_id);
-  CREATE INDEX IF NOT EXISTS diary_entries_food_date ON diary_entries (food_id, date);
-  -- "I logged everything on this day" (the adaptive TDEE only uses complete days).
-  CREATE TABLE IF NOT EXISTS day_status (
-    date TEXT PRIMARY KEY,
-    complete INTEGER NOT NULL DEFAULT 0
-  );
-`
+/**
+ * What was eaten. Each entry keeps a snapshot of the nutrients of the eaten amount, so changing or archiving the food
+ * (or a new import) never changes a logged day. Quick adds have no food and no amount.
+ */
+export const DiaryEntry = defineEntity({
+  name: 'DiaryEntry',
+  tableName: 'diary_entries',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    date: p.type(DayType), // YYYY-MM-DD
+    meal: p.text(), // breakfast | lunch | dinner | snacks (names in meal_names)
+    foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').nullable().deleteRule('set null').updateRule('no action'),
+    name: p.text(), // the food's name when logged
+    brand: p.text().nullable(),
+    amount: p.type(RealType).nullable(), // in unit; NULL for a quick add
+    unit: p.text().nullable(), // 'g' or 'ml'
+    portionName: p.text().nullable(), // logged as portions: amount = portionCount × that portion
+    portionCount: p.type(RealType).nullable(),
+    kcal: p.type(RealType),
+    protein: p.type(RealType).nullable(), // grams in this entry; NULL = not known (counts as 0 in totals)
+    carbs: p.type(RealType).nullable(),
+    sugar: p.type(RealType).nullable(),
+    fat: p.type(RealType).nullable(),
+    saturatedFat: p.type(RealType).nullable(),
+    fibre: p.type(RealType).nullable(),
+    salt: p.type(RealType).nullable(),
+    createdAt: p.text(), // ISO timestamp
+    sort: p.integer(), // order within the date's meal
+    comboId: () => p.manyToOne(Combo).mapToPk().fieldName('combo_id').nullable().deleteRule('set null').updateRule('no action'), // logged as part of this combo
+  },
+  indexes: [
+    { name: 'diary_entries_date', properties: ['date', 'meal', 'sort'] },
+    { name: 'diary_entries_food', properties: ['foodId'] },
+    { name: 'diary_entries_food_date', properties: ['foodId', 'date'] },
+    { name: 'diary_entries_combo', properties: ['comboId'] },
+  ],
+  checks: [
+    { name: 'diary_entries_name_check', expression: "name <> ''" },
+    { name: 'diary_entries_amount_check', expression: 'amount > 0' },
+    { name: 'diary_entries_unit_check', expression: "unit IN ('g', 'ml')" },
+    { name: 'diary_entries_kcal_check', expression: 'kcal >= 0' },
+  ],
+})
+
+/** "I logged everything on this day" (the adaptive TDEE only uses complete days). */
+export const DayStatus = defineEntity({
+  name: 'DayStatus',
+  tableName: 'day_status',
+  properties: {
+    date: p.type(DayType).primary(),
+    complete: p.type(FlagType).default(0),
+  },
+})
 
 export const diaryTables = ['foods', 'food_barcodes', 'food_portions', 'meal_names', 'diary_entries', 'day_status']
 

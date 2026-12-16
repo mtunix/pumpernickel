@@ -8,42 +8,92 @@ import { inTransaction } from '../transaction.ts'
 import { isSetting, isTimer, type Setting, type Timer } from './rules.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, FlagType, RealType } from '../orm-types.ts'
 
-export const planSchema = `
-  CREATE TABLE IF NOT EXISTS muscle_groups (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE CHECK (name <> '')
-  );
-  CREATE TABLE IF NOT EXISTS exercises (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE CHECK (name <> ''),
-    measure TEXT NOT NULL DEFAULT 'reps' CHECK (measure IN ('reps', 'seconds')), -- what set_details.reps counts
-    archived INTEGER NOT NULL DEFAULT 0 -- hidden from plan and pickers, history kept
-  ); -- plus track, easier, activity_code, minutes_per_set, bodyweight, own_effort, timer, setting, counts_reps (see addedColumns in db.ts)
-  CREATE TABLE IF NOT EXISTS exercise_groups (
-    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
-    group_id INTEGER NOT NULL REFERENCES muscle_groups ON DELETE CASCADE,
-    PRIMARY KEY (exercise_id, group_id)
-  );
-  -- A plan applies from starts_on until the day before the next plan starts; the first one also to the days before it.
-  CREATE TABLE IF NOT EXISTS plans (
-    id INTEGER PRIMARY KEY,
-    starts_on TEXT NOT NULL UNIQUE, -- YYYY-MM-DD
-    note TEXT NOT NULL DEFAULT '' -- why it changed, optional
-  );
-  -- A plan repeats every week. sets and reps are free text such as "5–6" or "~10 min".
-  CREATE TABLE IF NOT EXISTS plan_entries (
-    id INTEGER PRIMARY KEY,
-    plan_id INTEGER REFERENCES plans ON DELETE CASCADE, -- set for every entry (see ensurePlan)
-    weekday INTEGER NOT NULL CHECK (weekday BETWEEN 1 AND 7), -- 1 = Monday
-    position INTEGER, -- its place within the day (lowest first); see addedColumns in db.ts
-    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
-    sets TEXT NOT NULL,
-    reps TEXT NOT NULL,
-    notes TEXT NOT NULL,
-    optional INTEGER NOT NULL
-  );
-`
+/** A muscle group (Chest, Back & lats, …). */
+export const MuscleGroup = defineEntity({
+  name: 'MuscleGroup',
+  tableName: 'muscle_groups',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    name: p.text().unique(),
+  },
+  checks: [{ name: 'muscle_groups_name_check', expression: "name <> ''" }],
+})
+
+/** An exercise: the groups it trains (ExerciseGroup), what Today asks per set, and how its sets count as activity. */
+export const Exercise = defineEntity({
+  name: 'Exercise',
+  tableName: 'exercises',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    name: p.text().unique(),
+    measure: p.text().default('reps'), // what set_details.reps counts: 'reps' or 'seconds'
+    archived: p.type(FlagType).default(0), // hidden from plan and pickers, history kept
+    activityCode: p.text().nullable().default('02054'), // Compendium code its sets count as; NULL = not counted
+    minutesPerSet: p.type(RealType).default(3), // incl. rest
+    // What Today asks for per done set: just the count, its reps (or seconds, see measure), or those and the kg.
+    track: p.text().default('sets'),
+    // An easier variation each set ends with (pistols, then box pistols): its reps are noted per set too. NULL = none.
+    easier: p.text().nullable(),
+    // A held exercise that also counts reps in that time (side plank with hip dips): its sets note seconds and reps.
+    countsReps: p.type(FlagType).default(0),
+    // Its kg are added to body weight (weighted pull-ups, hangs, dips): sets also show as % of body weight.
+    bodyweight: p.type(FlagType).default(0),
+    ownEffort: p.type(FlagType).default(0), // its own effort (RPE) per day, apart from the rest of the day's training
+    timer: p.text().nullable(), // the hang timer's settings as JSON (rules.ts Timer); NULL = from the plan's reps
+    setting: p.text().nullable(), // what makes it harder without kg, as JSON (rules.ts Setting); NULL = none
+  },
+  checks: [
+    { name: 'exercises_name_check', expression: "name <> ''" },
+    { name: 'exercises_measure_check', expression: "measure IN ('reps', 'seconds')" },
+    { name: 'exercises_minutes_per_set_check', expression: 'minutes_per_set >= 0' },
+    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted')" },
+    { name: 'exercises_easier_check', expression: "easier <> ''" },
+  ],
+})
+
+/** Which muscle groups an exercise trains. */
+export const ExerciseGroup = defineEntity({
+  name: 'ExerciseGroup',
+  tableName: 'exercise_groups',
+  properties: {
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    groupId: () => p.manyToOne(MuscleGroup).mapToPk().fieldName('group_id').primary().deleteRule('cascade').updateRule('no action'),
+  },
+})
+
+/** A plan applies from startsOn until the day before the next plan starts; the first one also to the days before it. */
+export const Plan = defineEntity({
+  name: 'Plan',
+  tableName: 'plans',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    startsOn: p.type(DayType).unique(), // YYYY-MM-DD
+    note: p.text().default(''), // why it changed, optional
+  },
+})
+
+/** A plan repeats every week. sets and reps are free text such as "5–6" or "~10 min". */
+export const PlanEntry = defineEntity({
+  name: 'PlanEntry',
+  tableName: 'plan_entries',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    // Set for every entry (see ensurePlan); NULL only in databases from before plans, until their first start.
+    planId: () => p.manyToOne(Plan).mapToPk().fieldName('plan_id').nullable().deleteRule('cascade').updateRule('no action'),
+    weekday: p.integer(), // 1 = Monday
+    position: p.integer().nullable(), // its place within the day (lowest first); entries from before it keep the order they were added in
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').deleteRule('cascade').updateRule('no action'),
+    sets: p.text(),
+    reps: p.text(),
+    notes: p.text(),
+    optional: p.type(FlagType),
+  },
+  indexes: [{ name: 'plan_entries_plan', properties: ['planId', 'weekday'] }],
+  checks: [{ name: 'plan_entries_weekday_check', expression: 'weekday BETWEEN 1 AND 7' }],
+})
 
 export const planTables = ['muscle_groups', 'exercises', 'exercise_groups', 'plans', 'plan_entries']
 

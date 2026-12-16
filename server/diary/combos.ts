@@ -5,34 +5,48 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import { nutrientKeys, round, type Nutrients } from '../foods/item.ts'
 import { diaryDay, entryById, insertEntry, isDate } from './diary.ts'
 import { inTransaction } from '../transaction.ts'
-import { foodById, sendInputError } from './foods.ts'
+import { Food, foodById, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type Item, type ItemInput, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
 import { findCombos, InputError, positive, scale } from './rules.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { FlagType, RealType } from '../orm-types.ts'
 
-export const comboSchema = `
-  CREATE TABLE IF NOT EXISTS combos (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL CHECK (name <> ''),
-    favourite INTEGER NOT NULL DEFAULT 0,
-    archived INTEGER NOT NULL DEFAULT 0, -- hidden from the add sheet
-    created_at TEXT NOT NULL, -- ISO timestamp
-    updated_at TEXT NOT NULL
-  );
-  -- A food that is in a combo is archived instead of deleted, so food_id always points to a food.
-  CREATE TABLE IF NOT EXISTS combo_items (
-    id INTEGER PRIMARY KEY,
-    combo_id INTEGER NOT NULL REFERENCES combos ON DELETE CASCADE,
-    food_id INTEGER NOT NULL REFERENCES foods,
-    amount REAL NOT NULL CHECK (amount > 0), -- in the food's unit
-    portion_name TEXT, -- entered as portions: amount = portion_count × that portion (just a label)
-    portion_count REAL,
-    position INTEGER NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS combo_items_combo ON combo_items (combo_id, position);
-  CREATE INDEX IF NOT EXISTS combo_items_food ON combo_items (food_id);
-`
+/** A combo: foods logged together in one go (ComboItem). */
+export const Combo = defineEntity({
+  name: 'Combo',
+  tableName: 'combos',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    name: p.text(),
+    favourite: p.type(FlagType).default(0),
+    archived: p.type(FlagType).default(0), // hidden from the add sheet
+    createdAt: p.text(), // ISO timestamp
+    updatedAt: p.text(),
+  },
+  checks: [{ name: 'combos_name_check', expression: "name <> ''" }],
+})
+
+/** A food in a combo. A food that is in a combo is archived instead of deleted, so foodId always points to a food. */
+export const ComboItem = defineEntity({
+  name: 'ComboItem',
+  tableName: 'combo_items',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    comboId: () => p.manyToOne(Combo).mapToPk().fieldName('combo_id').deleteRule('cascade').updateRule('no action'),
+    foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').deleteRule('no action').updateRule('no action'),
+    amount: p.type(RealType), // in the food's unit
+    portionName: p.text().nullable(), // entered as portions: amount = portionCount × that portion (just a label)
+    portionCount: p.type(RealType).nullable(),
+    position: p.integer(),
+  },
+  indexes: [
+    { name: 'combo_items_combo', properties: ['comboId', 'position'] },
+    { name: 'combo_items_food', properties: ['foodId'] },
+  ],
+  checks: [{ name: 'combo_items_amount_check', expression: 'amount > 0' }],
+})
 
 // diary_entries.combo_id (added column, see db.ts) marks entries logged from a combo.
 export const comboTables = ['combos', 'combo_items']

@@ -6,7 +6,7 @@ import { currentFoodCountry, envFoodCountry } from './foods/country-setting.ts'
 import { createFoodImportRunner } from './foods/import-runner.ts'
 import { foodImportMode, startFoodImportSchedule } from './foods/import-schedule.ts'
 import { defaultFoodsDbPath } from './foods/store.ts'
-import { databaseConfig, openOrm } from './orm.ts'
+import { databaseConfig, openPostgres, ormOn, type Orm } from './orm.ts'
 import { rateLimitScale, trustProxySetting } from './rate-limit.ts'
 import { notify, startReminders } from './reminders.ts'
 import { storedLocale } from './request-locale.ts'
@@ -37,10 +37,19 @@ if (trustProxy === true)
 if (limitScale === 0) console.warn('RATE_LIMIT=off: no rate limits.')
 
 const port = Number(process.env.PORT ?? 3000)
-// The tables not yet moved to the ORM stay in the SQLite file: DATABASE_URL's, or DB_PATH's with Postgres.
+// The SQLite file first: its tables brought up to date (an old file adopted) on the one connection that node:sqlite
+// and the ORM share (db.ts). With Postgres, the modules not yet moved to the ORM still keep their tables in the SQLite
+// file at DB_PATH (orm.ts); only the moved ones use Postgres.
 const sqlitePath = database.kind === 'sqlite' ? database.path : (process.env.DB_PATH ?? 'data/training.db')
-const db = openDatabase(sqlitePath)
-const orm = await openOrm(database)
+let db: Awaited<ReturnType<typeof openDatabase>>
+let orm: Orm
+try {
+  db = await openDatabase(sqlitePath, console.log)
+  orm = database.kind === 'postgres' ? await openPostgres(database.url, console.log) : ormOn(db)
+} catch (error) {
+  console.error(`The database could not be opened: ${(error as Error).message}`)
+  process.exit(1)
+}
 const foodsDbPath = defaultFoodsDbPath(sqlitePath)
 // The food import runs in a child process (import-child.ts); a failed automatic one is sent to ntfy with the reminders.
 const importRunner = createFoodImportRunner({

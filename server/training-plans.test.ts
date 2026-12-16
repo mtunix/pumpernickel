@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
+import { testApp } from './test-databases.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // Monday 7 December
@@ -16,7 +17,7 @@ const entry = { sets: '4', reps: '4–8', notes: '', optional: false }
 
 /** Push-ups on Mondays since 2 Nov; Narrow push-ups instead from 7 Dec. */
 async function withTwoPlans() {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).post('/api/groups').send({ name: 'Chest' })
   await request(app)
     .post('/api/exercises')
@@ -53,7 +54,7 @@ const planned = async (app: ReturnType<typeof createApp>, date: string) =>
   )
 
 test('there is always a plan; a new database starts it today', async () => {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app)
     .get('/api/plans')
     .expect(200, [{ id: 1, startsOn: '2026-12-07', endsOn: null, note: '' }])
@@ -155,7 +156,7 @@ test('archiving an exercise takes it out of the plan of today and later ones onl
   expect(await planned(app, '2026-12-16')).toEqual([])
 })
 
-test('an existing plan becomes the first plan, starting on the first logged day', () => {
+test('an existing plan becomes the first plan, starting on the first logged day', async () => {
   const path = join(tmpdir(), `training-plans-${process.pid}.db`)
   rmSync(path, { force: true })
   const old = new DatabaseSync(path)
@@ -169,7 +170,7 @@ test('an existing plan becomes the first plan, starting on the first logged day'
     INSERT INTO set_logs VALUES ('2026-11-09', 1, 4), ('2026-11-02', 1, 3);
   `)
   old.close()
-  const db = openDatabase(path)
+  const db = await openDatabase(path)
   expect(db.prepare('SELECT id, starts_on, note FROM plans').all()).toEqual([
     { id: 1, starts_on: '2026-11-02', note: '' },
   ])
@@ -223,7 +224,7 @@ describe('the order within a day', () => {
   })
 })
 
-test('existing entries keep the order they were added in when the column comes', () => {
+test('existing entries keep the order they were added in when the column comes', async () => {
   const path = join(tmpdir(), `training-order-${process.pid}.db`)
   rmSync(path, { force: true })
   const old = new DatabaseSync(path)
@@ -235,7 +236,7 @@ test('existing entries keep the order they were added in when the column comes',
     INSERT INTO plan_entries (weekday, exercise_id, sets, reps, notes, optional) VALUES (1, 2, '4', '', '', 0), (1, 1, '4', '', '', 0);
   `)
   old.close()
-  const db = openDatabase(path)
+  const db = await openDatabase(path)
   expect(db.prepare('SELECT id, position FROM plan_entries ORDER BY id').all()).toEqual([
     { id: 1, position: 1 },
     { id: 2, position: 2 },

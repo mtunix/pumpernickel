@@ -5,19 +5,20 @@ import { join } from 'node:path'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
+import { legacyDatabase, testApp, testDatabase } from './test-databases.ts'
 
-function newApp() {
-  return createApp(openDatabase(':memory:'))
+async function newApp() {
+  return (await testApp()).app
 }
 
 test('health check answers ok and the version (see version.test.ts)', async () => {
-  const { body } = await request(newApp()).get('/api/health').expect(200)
+  const { body } = await request(await newApp()).get('/api/health').expect(200)
   expect(body).toEqual({ ok: true, version: expect.any(String) })
 })
 
 describe('muscle groups', () => {
   test('are listed in the order they were created', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' }).expect(201, { id: 1, name: 'Chest' })
     await request(app).post('/api/groups').send({ name: 'Back & lats' }).expect(201)
 
@@ -30,7 +31,7 @@ describe('muscle groups', () => {
   })
 
   test('can be renamed', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Back' })
     await request(app).put('/api/groups/1').send({ name: 'Back & lats' }).expect(200, { id: 1, name: 'Back & lats' })
     await request(app).get('/api/groups').expect(200, [{ id: 1, name: 'Back & lats' }])
@@ -39,7 +40,7 @@ describe('muscle groups', () => {
 
 describe('exercises', () => {
   test('can belong to several muscle groups', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
     await request(app).post('/api/groups').send({ name: 'Triceps' })
 
@@ -54,7 +55,7 @@ describe('exercises', () => {
   })
 
   test('can be measured in seconds instead of reps', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Hollow hold', groupIds: [] })
     await request(app)
       .put('/api/exercises/1')
@@ -64,7 +65,7 @@ describe('exercises', () => {
   })
 
   test('archiving takes an exercise out of the plan but keeps its logged sets', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [1] })
     await request(app).post('/api/plan').send({ weekday: 3, exerciseId: 1, sets: '4', reps: '', notes: '', optional: false })
@@ -82,7 +83,7 @@ describe('exercises', () => {
   })
 
   test('can be renamed and moved to other groups', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
     await request(app).post('/api/groups').send({ name: 'Triceps' })
     await request(app).post('/api/exercises').send({ name: 'Pushups', groupIds: [1] })
@@ -100,7 +101,7 @@ describe('exercises', () => {
 
 describe('weekly plan', () => {
   test('lists entries by weekday (1 = Monday), then in the order they were added', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
 
@@ -118,7 +119,7 @@ describe('weekly plan', () => {
   })
 
   test('entries can be changed', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Nordic curl negatives', groupIds: [] })
     const entry = { weekday: 5, exerciseId: 1, sets: '2–3', reps: '3–6', notes: 'First weeks', optional: false }
     await request(app).post('/api/plan').send(entry)
@@ -131,7 +132,7 @@ describe('weekly plan', () => {
 
 describe('training days', () => {
   async function appWithPlan() {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
     await request(app)
@@ -220,7 +221,7 @@ describe('training days', () => {
 
 describe('extra exercises for one day', () => {
   async function appWithPlan() {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
     await request(app)
@@ -256,7 +257,7 @@ describe('extra exercises for one day', () => {
 
 describe('skipping', () => {
   test('marks a planned exercise as skipped on purpose for one date, and can be undone', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
     await request(app).post('/api/plan').send({ weekday: 3, exerciseId: 1, sets: '4', reps: '', notes: '', optional: false })
 
@@ -271,7 +272,7 @@ describe('skipping', () => {
 
 describe('day notes', () => {
   test('are saved per date', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).put('/api/days/2026-11-02/note').send({ note: 'Fingers tired' }).expect(204)
 
     expect((await request(app).get('/api/days/2026-11-02')).body.note).toBe('Fingers tired')
@@ -281,7 +282,7 @@ describe('day notes', () => {
 
 describe('set details', () => {
   async function appWithLoggedPullUps() {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Weighted pull-ups', groupIds: [] })
     await request(app).put('/api/days/2026-11-06/exercises/1').send({ setsDone: 3 })
     return app
@@ -348,7 +349,7 @@ describe('set details', () => {
   })
 
   test('a held exercise can count reps in the time (side plank hip dips): each set notes both, records count reps first', async () => {
-    const app = newApp()
+    const app = await newApp()
     const plank = { name: 'Side plank hip dips', groupIds: [], measure: 'seconds', track: 'amount', archived: false }
     await request(app).post('/api/exercises').send({ name: plank.name, groupIds: [] })
     await request(app)
@@ -415,7 +416,7 @@ describe('set details', () => {
 
 describe('history', () => {
   test('gives the done sets per group for the last weeks, oldest first, and the training days', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
     await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [1] })
     await request(app).put('/api/days/2026-10-20/exercises/1').send({ setsDone: 2 }) // too old
@@ -438,7 +439,7 @@ describe('history', () => {
   })
 
   test('of one exercise lists its sessions with their details, newest first', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Max hangs', groupIds: [] })
     await request(app).put('/api/days/2026-10-30/exercises/1').send({ setsDone: 5 })
     await request(app).put('/api/days/2026-10-30/exercises/1/sets/1').send({ reps: null, weightKg: 18 })
@@ -456,7 +457,7 @@ describe('history', () => {
 
 describe('weekly totals', () => {
   test('count each done set for every group of its exercise, Monday to Sunday', async () => {
-    const app = newApp()
+    const app = await newApp()
     for (const name of ['Chest', 'Triceps', 'Calves']) await request(app).post('/api/groups').send({ name })
     await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [1, 2] })
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [2] })
@@ -482,7 +483,7 @@ describe('weekly totals', () => {
 
 describe('sets still planned this week', () => {
   async function appWithPlan() {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
     await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [1] })
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [1] })
@@ -513,7 +514,7 @@ describe('sets still planned this week', () => {
 
 describe('export', () => {
   async function appWithData() {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Back & lats' })
     await request(app).post('/api/groups').send({ name: 'Biceps' })
     await request(app).post('/api/exercises').send({ name: 'Weighted pull-ups', groupIds: [1, 2] })
@@ -564,9 +565,12 @@ describe('export', () => {
       'app_settings',
       'imported_items',
     ])
-    // Every table of yours: all but the idempotency cache.
-    const db = openDatabase(':memory:')
-    const all = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name <> 'idempotency_keys'").all().map((row) => row.name)
+    // Every table of yours: all but the idempotency cache and the migrations' list.
+    const db = (await testDatabase()).db
+    const all = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT IN ('idempotency_keys', 'mikro_orm_migrations')")
+      .all()
+      .map((row) => row.name)
     expect(Object.keys(data).sort()).toEqual(all.sort())
     expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20, easier_reps: null, timed_reps: null }])
   })
@@ -589,7 +593,7 @@ describe('export', () => {
 
 describe('deleting', () => {
   async function appWithLoggedPushUps() {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
     await request(app).post('/api/groups').send({ name: 'Triceps' })
     await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [1, 2] })
@@ -628,7 +632,7 @@ describe('deleting', () => {
 
 describe('invalid input', () => {
   test('a name that is already taken is refused', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
     await request(app)
       .post('/api/exercises')
@@ -637,7 +641,7 @@ describe('invalid input', () => {
   })
 
   test('an empty name is refused', async () => {
-    const app = newApp()
+    const app = await newApp()
     const response = await request(app).post('/api/groups').send({ name: '' }).expect(400)
     expect(response.body.error).toMatch(/constraint/)
     await request(app).get('/api/groups').expect(200, [])
@@ -652,7 +656,7 @@ describe('database', () => {
     old.exec("CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); INSERT INTO exercises (name) VALUES ('Dips')")
     old.close()
 
-    const app = createApp(openDatabase(path))
+    const app = createApp(await openDatabase(path))
 
     // Dips push the body plus kg: marked once, when the column is added.
     await request(app).get('/api/exercises').expect(200, [{ id: 1, name: 'Dips', groupIds: [], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: true, ownEffort: false, timer: null, setting: null, countsReps: false }])
@@ -662,7 +666,7 @@ describe('database', () => {
   test('exercises with reps or kg noted before keep asking for them', async () => {
     const path = join(tmpdir(), `training-track-test-${process.pid}.db`)
     rmSync(path, { force: true })
-    const db = openDatabase(path)
+    const db = legacyDatabase(path)
     db.exec(`
       INSERT INTO exercises (name) VALUES ('Dips'), ('L-sit'), ('Bouldering');
       INSERT INTO set_logs VALUES ('2026-11-17', 1, 2), ('2026-11-17', 2, 1), ('2026-11-17', 3, 1);
@@ -672,7 +676,7 @@ describe('database', () => {
     `)
     db.close()
 
-    const tracks = (await request(createApp(openDatabase(path))).get('/api/exercises')).body.map((e: { track: string }) => e.track)
+    const tracks = (await request(createApp(await openDatabase(path))).get('/api/exercises')).body.map((e: { track: string }) => e.track)
     expect(tracks).toEqual(['weighted', 'amount', 'sets'])
     rmSync(path)
   })

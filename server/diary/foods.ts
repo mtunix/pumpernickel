@@ -11,48 +11,81 @@ import { updateRecipesWith } from './recipe-nutrients.ts'
 import { findFoods, InputError } from './rules.ts'
 import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Logged } from './suggest.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { FlagType, RealType } from '../orm-types.ts'
 
-export const foodSchema = `
-  -- Your foods: own ones (from a label), copies of reference foods (made the first time one is logged; editing
-  -- a copy is your correction, an import never touches it) and recipes (kind 'recipe', their ingredients in
-  -- recipe_ingredients, see recipes.ts). Nutrients per 100 g or 100 ml of unit; NULL = not known.
-  CREATE TABLE IF NOT EXISTS foods (
-    id INTEGER PRIMARY KEY,
-    kind TEXT NOT NULL CHECK (kind IN ('own', 'copy', 'recipe')),
-    ref_id TEXT UNIQUE, -- copies: the reference food ("bls:C133000", "off:4000417025005")
-    name TEXT NOT NULL CHECK (name <> ''),
-    brand TEXT,
-    unit TEXT NOT NULL CHECK (unit IN ('g', 'ml')),
-    kcal REAL NOT NULL CHECK (kcal >= 0),
-    protein REAL,
-    carbs REAL,
-    sugar REAL,
-    fat REAL,
-    saturated_fat REAL,
-    fibre REAL,
-    salt REAL,
-    favourite INTEGER NOT NULL DEFAULT 0,
-    archived INTEGER NOT NULL DEFAULT 0, -- hidden from search and pickers; logged entries keep their snapshot
-    created_at TEXT NOT NULL, -- ISO timestamp
-    updated_at TEXT NOT NULL
-  );
-  -- Barcodes as typed; the same code with or without leading zeros (UPC-A / EAN-13) is one barcode.
-  CREATE TABLE IF NOT EXISTS food_barcodes (
-    barcode TEXT PRIMARY KEY,
-    food_id INTEGER NOT NULL REFERENCES foods ON DELETE CASCADE
-  );
-  CREATE UNIQUE INDEX IF NOT EXISTS food_barcodes_key ON food_barcodes (ltrim(barcode, '0'));
-  CREATE INDEX IF NOT EXISTS food_barcodes_food ON food_barcodes (food_id);
-  -- "1 Scheibe = 40 g": amount in the food's unit.
-  CREATE TABLE IF NOT EXISTS food_portions (
-    id INTEGER PRIMARY KEY,
-    food_id INTEGER NOT NULL REFERENCES foods ON DELETE CASCADE,
-    name TEXT NOT NULL CHECK (name <> ''),
-    amount REAL NOT NULL CHECK (amount > 0),
-    position INTEGER NOT NULL,
-    UNIQUE (food_id, name)
-  );
-`
+/**
+ * Your foods: own ones (from a label), copies of reference foods (made the first time one is logged; editing a copy is
+ * your correction, an import never touches it) and recipes (kind 'recipe', their ingredients in recipe_ingredients, see
+ * recipes.ts). Nutrients per 100 g or 100 ml of unit; NULL = not known.
+ */
+export const Food = defineEntity({
+  name: 'Food',
+  tableName: 'foods',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    kind: p.text(), // 'own', 'copy' or 'recipe'
+    refId: p.text().nullable().unique(), // copies: the reference food ("bls:C133000", "off:4000417025005")
+    name: p.text(),
+    brand: p.text().nullable(),
+    unit: p.text(), // 'g' or 'ml'
+    kcal: p.type(RealType),
+    protein: p.type(RealType).nullable(),
+    carbs: p.type(RealType).nullable(),
+    sugar: p.type(RealType).nullable(),
+    fat: p.type(RealType).nullable(),
+    saturatedFat: p.type(RealType).nullable(),
+    fibre: p.type(RealType).nullable(),
+    salt: p.type(RealType).nullable(),
+    favourite: p.type(FlagType).default(0),
+    archived: p.type(FlagType).default(0), // hidden from search and pickers; logged entries keep their snapshot
+    createdAt: p.text(), // ISO timestamp
+    updatedAt: p.text(),
+    recipeWeight: p.type(RealType).nullable(), // recipes: cooked weight in g; NULL = sum of the ingredients
+    recipePortions: p.type(RealType).nullable(), // recipes: number of portions; NULL = none
+  },
+  checks: [
+    { name: 'foods_kind_check', expression: "kind IN ('own', 'copy', 'recipe')" },
+    { name: 'foods_name_check', expression: "name <> ''" },
+    { name: 'foods_unit_check', expression: "unit IN ('g', 'ml')" },
+    { name: 'foods_kcal_check', expression: 'kcal >= 0' },
+    { name: 'foods_recipe_weight_check', expression: 'recipe_weight > 0' },
+    { name: 'foods_recipe_portions_check', expression: 'recipe_portions > 0' },
+  ],
+})
+
+/**
+ * Barcodes as typed; the same code with or without leading zeros (UPC-A / EAN-13) is one barcode: barcodeKey is the
+ * code without them (barcodeKey() in foods/database.ts), unique, and every write sets it.
+ */
+export const FoodBarcode = defineEntity({
+  name: 'FoodBarcode',
+  tableName: 'food_barcodes',
+  properties: {
+    barcode: p.text().primary(),
+    foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').deleteRule('cascade').updateRule('no action'),
+    barcodeKey: p.text().nullable().unique(), // NULL only without a barcode, which a row never is
+  },
+  indexes: [{ name: 'food_barcodes_food', properties: ['foodId'] }],
+})
+
+/** "1 Scheibe = 40 g": amount in the food's unit. */
+export const FoodPortion = defineEntity({
+  name: 'FoodPortion',
+  tableName: 'food_portions',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').deleteRule('cascade').updateRule('no action'),
+    name: p.text(),
+    amount: p.type(RealType),
+    position: p.integer(),
+  },
+  uniques: [{ properties: ['foodId', 'name'] }],
+  checks: [
+    { name: 'food_portions_name_check', expression: "name <> ''" },
+    { name: 'food_portions_amount_check', expression: 'amount > 0' },
+  ],
+})
 
 export type FoodKind = 'own' | 'copy' | 'recipe'
 
@@ -169,7 +202,7 @@ export function yourFoodsHook(db: DatabaseSync): YourFoods {
     search: (query, limit, context) => searchYourFoods(db, query, { limit, forMeal: context && isDate(context.date) ? context : undefined }),
     byBarcode(code) {
       const row = db
-        .prepare(`${foodQuery} JOIN food_barcodes b ON b.food_id = f.id WHERE ltrim(b.barcode, '0') = ? AND f.archived = 0`)
+        .prepare(`${foodQuery} JOIN food_barcodes b ON b.food_id = f.id WHERE b.barcode_key = ? AND f.archived = 0`)
         .get(barcodeKey(code))
       return row ? toItem(db, row) : null
     },
@@ -270,11 +303,11 @@ function setPortionsAndBarcodes(db: DatabaseSync, id: number, food: Pick<FoodInp
   db.prepare('DELETE FROM food_barcodes WHERE food_id = ?').run(id)
   for (const code of food.barcodes) {
     const owner = db
-      .prepare("SELECT f.name FROM food_barcodes b JOIN foods f ON f.id = b.food_id WHERE ltrim(b.barcode, '0') = ?")
+      .prepare('SELECT f.name FROM food_barcodes b JOIN foods f ON f.id = b.food_id WHERE b.barcode_key = ?')
       .get(barcodeKey(code))
     if (owner && taken === 'skip') continue
     if (owner) throw new InputError(t().diary.barcodeTaken(code, String(owner.name)))
-    db.prepare('INSERT INTO food_barcodes (barcode, food_id) VALUES (?, ?)').run(code, id)
+    db.prepare('INSERT INTO food_barcodes (barcode, food_id, barcode_key) VALUES (?, ?, ?)').run(code, id, barcodeKey(code))
   }
 }
 

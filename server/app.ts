@@ -88,7 +88,10 @@ export function createApp(db: DatabaseSync, foods: FoodOptions = {}, options: Ap
       ...settingsTables,
       ...importTables, // keeps a re-import after a restore from adding everything again
     ]
-    const data = Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT * FROM ${table}`).all()]))
+    // food_barcodes.barcode_key is left out: it is only the barcode without its leading zeros (diary/foods.ts), and
+    // the export stays as it was before the column.
+    const columns: Record<string, string> = { food_barcodes: 'barcode, food_id' }
+    const data = Object.fromEntries(tables.map((table) => [table, db.prepare(`SELECT ${columns[table] ?? '*'} FROM ${table}`).all()]))
     res.attachment(`training-${new Date().toISOString().slice(0, 10)}.json`).send(JSON.stringify(data, null, 2))
   })
 

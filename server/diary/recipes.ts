@@ -6,27 +6,36 @@ import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { nutrientKeys, type Nutrients } from '../foods/item.ts'
 import { inTransaction } from '../transaction.ts'
-import { createFood, foodById, searchYourFoods, sendInputError } from './foods.ts'
+import { createFood, Food, foodById, searchYourFoods, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type RefFood } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
 import { InputError } from './rules.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { RealType } from '../orm-types.ts'
 
-export const recipeSchema = `
-  -- The ingredients of a recipe (foods.kind = 'recipe'). An ingredient is never a recipe itself. A food that is an
-  -- ingredient is archived instead of deleted, so food_id always points to a food.
-  CREATE TABLE IF NOT EXISTS recipe_ingredients (
-    id INTEGER PRIMARY KEY,
-    recipe_id INTEGER NOT NULL REFERENCES foods ON DELETE CASCADE,
-    food_id INTEGER NOT NULL REFERENCES foods,
-    amount REAL NOT NULL CHECK (amount > 0), -- in the ingredient's unit
-    portion_name TEXT, -- entered as portions: amount = portion_count × that portion (just a label)
-    portion_count REAL,
-    position INTEGER NOT NULL
-  );
-  CREATE INDEX IF NOT EXISTS recipe_ingredients_recipe ON recipe_ingredients (recipe_id, position);
-  CREATE INDEX IF NOT EXISTS recipe_ingredients_food ON recipe_ingredients (food_id);
-`
+/**
+ * The ingredients of a recipe (foods.kind = 'recipe'). An ingredient is never a recipe itself. A food that is an
+ * ingredient is archived instead of deleted, so foodId always points to a food.
+ */
+export const RecipeIngredient = defineEntity({
+  name: 'RecipeIngredient',
+  tableName: 'recipe_ingredients',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    recipeId: () => p.manyToOne(Food).mapToPk().fieldName('recipe_id').deleteRule('cascade').updateRule('no action'),
+    foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').deleteRule('no action').updateRule('no action'),
+    amount: p.type(RealType), // in the ingredient's unit
+    portionName: p.text().nullable(), // entered as portions: amount = portionCount × that portion (just a label)
+    portionCount: p.type(RealType).nullable(),
+    position: p.integer(),
+  },
+  indexes: [
+    { name: 'recipe_ingredients_recipe', properties: ['recipeId', 'position'] },
+    { name: 'recipe_ingredients_food', properties: ['foodId'] },
+  ],
+  checks: [{ name: 'recipe_ingredients_amount_check', expression: 'amount > 0' }],
+})
 
 // On foods (see addedColumns in db.ts): recipe_weight (cooked weight in g) and recipe_portions, both optional.
 export const recipeTables = ['recipe_ingredients']

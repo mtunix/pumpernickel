@@ -9,25 +9,38 @@ import { t } from './i18n/index.ts'
 import { storedLocale, withLocale } from './request-locale.ts'
 import { dueSupplementReminders, markSupplementRemindersSent, type DueSupplement } from './supplements.ts'
 import { formatNumber } from './units.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, FlagType } from './orm-types.ts'
 
-export const reminderSchema = `
-  -- One row (id 1): the ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches that reminder off.
-  CREATE TABLE IF NOT EXISTS reminder_settings (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
-    enabled INTEGER NOT NULL DEFAULT 0,
-    server_url TEXT, -- NULL = NTFY_URL from the environment
-    topic TEXT NOT NULL DEFAULT 'training',
-    weigh_in_by TEXT DEFAULT '10:00',
-    logged_by TEXT DEFAULT '20:00'
-  );
-  -- Reminders sent, so each goes out at most once a day.
-  CREATE TABLE IF NOT EXISTS reminders_sent (
-    date TEXT NOT NULL, -- YYYY-MM-DD, local
-    kind TEXT NOT NULL CHECK (kind IN ('weighIn', 'logged')),
-    sent_at TEXT NOT NULL, -- ISO timestamp
-    PRIMARY KEY (date, kind)
-  );
-`
+/**
+ * One row (id 1): the ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches that reminder off.
+ * id is autoincrement only because SQLite's INTEGER PRIMARY KEY always is; the row is always written as id 1.
+ */
+export const ReminderSettings = defineEntity({
+  name: 'ReminderSettings',
+  tableName: 'reminder_settings',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    enabled: p.type(FlagType).default(0),
+    serverUrl: p.text().nullable(), // NULL = NTFY_URL from the environment
+    topic: p.text().default('training'),
+    weighInBy: p.text().nullable().default('10:00'),
+    loggedBy: p.text().nullable().default('20:00'),
+  },
+  checks: [{ name: 'reminder_settings_id_check', expression: 'id = 1' }],
+})
+
+/** Reminders sent, so each goes out at most once a day. */
+export const ReminderSent = defineEntity({
+  name: 'ReminderSent',
+  tableName: 'reminders_sent',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD, local
+    kind: p.text().primary(), // 'weighIn' or 'logged'
+    sentAt: p.text(), // ISO timestamp
+  },
+  checks: [{ name: 'reminders_sent_kind_check', expression: "kind IN ('weighIn', 'logged')" }],
+})
 
 export const reminderTables = ['reminder_settings', 'reminders_sent']
 

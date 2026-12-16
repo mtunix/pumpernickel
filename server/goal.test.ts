@@ -1,14 +1,14 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { addDays } from './dates.ts'
-import { openDatabase } from './db.ts'
+import { testApp } from './test-databases.ts'
 
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 const today = '2026-11-17'
 
 /** An app with a cut at 0.5 %/week and daily weigh-ins over the last `days` days (28 + the 7-day lead-in), falling 0.06 kg a day to 82 kg. */
 async function setUp(settings: Record<string, unknown>, days = 34) {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).put('/api/profile').send({ validFrom: '2026-10-01', ...person, ...settings }).expect(200)
   for (let i = 0; i < days; i++)
     await request(app).put(`/api/weights/${addDays(today, -i)}`).send({ kg: Math.round((82 + 0.06 * i) * 100) / 100 }).expect(200)
@@ -56,7 +56,7 @@ test('no date when the pace leads away from the goal or the goal is reached', as
   expect((await goalOf(await setUp({ goalWeightKg: 79, goal: 'gain' }))).plan.date).toBeNull()
   expect((await goalOf(await setUp({ goalWeightKg: 79, goal: 'maintain' }))).plan).toEqual({ kgPerWeek: 0, date: null })
   // The weight rises over time here (oldest first), so a trend upwards never reaches a lower goal.
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).put('/api/profile').send({ validFrom: '2026-10-01', ...person, goalWeightKg: 79 })
   for (let i = 0; i < 20; i++) await request(app).put(`/api/weights/${addDays(today, -i)}`).send({ kg: 82 - 0.05 * i })
   expect((await goalOf(app)).trend).toMatchObject({ date: null })

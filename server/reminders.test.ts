@@ -1,14 +1,13 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
 import { notify, reminderChecker, startReminders } from './reminders.ts'
+import { testApp, testDatabase } from './test-databases.ts'
 
 // Tests run with TZ=Europe/Berlin (vite.config.ts): 2026-11-10T09:00:00Z is 10:00 local.
 const at = (localTime: string, date = '2026-11-10') => new Date(`${date}T${localTime}:00+01:00`)
 
-function setup(env: Record<string, string> = { NTFY_URL: 'http://ntfy.local' }) {
-  const db = openDatabase(':memory:')
-  const app = createApp(db)
+async function setup(env: Record<string, string> = { NTFY_URL: 'http://ntfy.local' }) {
+  const { app, db } = await testApp()
   const sent: { url: string; init: RequestInit }[] = []
   const fakeFetch = (async (url: string, init: RequestInit) => {
     sent.push({ url, init })
@@ -21,14 +20,14 @@ function setup(env: Record<string, string> = { NTFY_URL: 'http://ntfy.local' }) 
 
 describe('settings', () => {
   test('off by default, topic training, 10:00 and 20:00; the env URL is the default server', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     await request(app)
       .get('/api/reminders')
       .expect(200, { enabled: false, serverUrl: null, topic: 'training', weighInBy: '10:00', loggedBy: '20:00', defaultServerUrl: null })
   })
 
   test('saves changes and refuses bad values', async () => {
-    const { app } = setup()
+    const { app } = await setup()
     const saved = await request(app).put('/api/reminders').send({ enabled: true, serverUrl: 'http://ntfy:80/', weighInBy: '09:30', loggedBy: '' }).expect(200)
     expect(saved.body).toMatchObject({ enabled: true, serverUrl: 'http://ntfy:80/', topic: 'training', weighInBy: '09:30', loggedBy: null })
     await request(app).put('/api/reminders').send({ topic: 'a b' }).expect(400)
@@ -40,13 +39,13 @@ describe('settings', () => {
 
 describe('the minute check', () => {
   test('sends nothing while switched off', async () => {
-    const { check, sent } = setup()
+    const { check, sent } = await setup()
     await check(at('21:00'))
     expect(sent).toEqual([])
   })
 
   test('no weigh-in by 10:00: one message that day, none before 10:00', async () => {
-    const { app, check, sent } = setup()
+    const { app, check, sent } = await setup()
     await request(app).put('/api/reminders').send({ enabled: true })
     await check(at('09:59'))
     expect(sent).toEqual([])
@@ -63,7 +62,7 @@ describe('the minute check', () => {
   })
 
   test('a weigh-in or a logged food stops the reminder', async () => {
-    const { app, check, sent } = setup()
+    const { app, check, sent } = await setup()
     await request(app).put('/api/reminders').send({ enabled: true })
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', quick: { name: 'Müsli', nutrients: { kcal: 300 } } })
@@ -72,7 +71,7 @@ describe('the minute check', () => {
   })
 
   test('nothing logged by 20:00, unless the day is marked complete', async () => {
-    const { app, check, sent } = setup()
+    const { app, check, sent } = await setup()
     await request(app).put('/api/reminders').send({ enabled: true, weighInBy: null, serverUrl: 'http://other:8080', topic: 'food' })
     await check(at('19:59'))
     expect(sent).toEqual([])
@@ -85,7 +84,7 @@ describe('the minute check', () => {
   })
 
   test('the sent reminders are kept in the database', async () => {
-    const { app, check, db } = setup()
+    const { app, check, db } = await setup()
     await request(app).put('/api/reminders').send({ enabled: true })
     await check(at('20:00'))
     expect(db.prepare('SELECT date, kind FROM reminders_sent ORDER BY kind').all()).toEqual([
@@ -95,15 +94,14 @@ describe('the minute check', () => {
   })
 
   test('without a server URL nothing is sent', async () => {
-    const { app, check, sent } = setup({})
+    const { app, check, sent } = await setup({})
     await request(app).put('/api/reminders').send({ enabled: true })
     await check(at('21:00'))
     expect(sent).toEqual([])
   })
 
   test('ntfy unreachable: logged once, no crash, sent on a later minute', async () => {
-    const db = openDatabase(':memory:')
-    const app = createApp(db)
+    const { app, db } = await testApp()
     await request(app).put('/api/reminders').send({ enabled: true, loggedBy: null })
     let reachable = false
     const calls: string[] = []
@@ -127,7 +125,7 @@ describe('the minute check', () => {
   test('the timer runs the check every minute', async () => {
     vi.useFakeTimers({ now: at('10:00') })
     try {
-      const db = openDatabase(':memory:')
+      const db = (await testDatabase()).db
       await request(createApp(db)).put('/api/reminders').send({ enabled: true })
       const urls: string[] = []
       const fakeFetch = (async (url: string) => (urls.push(url), new Response('{}'))) as unknown as typeof fetch
@@ -143,7 +141,7 @@ describe('the minute check', () => {
 })
 
 test('POST /api/reminders/test sends a test message or says why not', async () => {
-  const db = openDatabase(':memory:')
+  const db = (await testDatabase()).db
   const fakeFetch = vi.fn(async () => new Response('{}')) as unknown as typeof fetch
   const app = createApp(db, { fetch: fakeFetch })
   await request(app).post('/api/reminders/test').expect(400, { error: 'Enter the ntfy server first.' })
@@ -158,7 +156,7 @@ test('POST /api/reminders/test sends a test message or says why not', async () =
 
 describe('supplement reminders', () => {
   test('at its time, while the dose is not complete, once a day; those due at once share a message', async () => {
-    const { app, check, sent } = setup()
+    const { app, check, sent } = await setup()
     await request(app).put('/api/reminders').send({ enabled: true, weighInBy: null, loggedBy: null })
     await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' }).expect(201)
     await request(app).post('/api/supplements').send({ name: 'Creatine', dose: 3, unit: 'g', remindAt: '20:00' }).expect(201)
@@ -180,7 +178,7 @@ describe('supplement reminders', () => {
 })
 
 test('other messages (a failed food import) go to the same topic, only while the reminders are on', async () => {
-  const { app, db, sent } = setup()
+  const { app, db, sent } = await setup()
   const fake = (async (url: string, init: RequestInit) => {
     sent.push({ url, init })
     return new Response('{}', { status: 200 })

@@ -8,15 +8,20 @@ import { isDate } from '../dates.ts'
 import { inTransaction } from '../transaction.ts'
 import { isHarder, isSetting, isSettingValue, settingValueText, type Setting } from './rules.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, RealType } from '../orm-types.ts'
+import { Exercise } from './plan.ts'
 
-export const settingSchema = `
-  CREATE TABLE IF NOT EXISTS setting_changes (
-    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
-    date TEXT NOT NULL, -- YYYY-MM-DD: the value applies from here until the next change
-    value REAL NOT NULL,
-    PRIMARY KEY (exercise_id, date)
-  );
-`
+/** A change of an exercise's setting value (what makes it harder without kg): it applies from date until the next one. */
+export const SettingChange = defineEntity({
+  name: 'SettingChange',
+  tableName: 'setting_changes',
+  properties: {
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    date: p.type(DayType).primary(), // YYYY-MM-DD: the value applies from here until the next change
+    value: p.type(RealType),
+  },
+})
 
 export const settingTables = ['setting_changes']
 

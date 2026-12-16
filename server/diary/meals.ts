@@ -3,14 +3,18 @@
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
 
-export const mealSchema = `
-  -- Display names of the meals, when changed from the default. Entries store the key, so renaming changes no day.
-  CREATE TABLE IF NOT EXISTS meal_names (
-    meal TEXT PRIMARY KEY, -- breakfast | lunch | dinner | snacks
-    name TEXT NOT NULL CHECK (name <> '')
-  );
-`
+/** Display names of the meals, when changed from the default. Entries store the key, so renaming changes no day. */
+export const MealName = defineEntity({
+  name: 'MealName',
+  tableName: 'meal_names',
+  properties: {
+    meal: p.text().primary(), // breakfast | lunch | dinner | snacks
+    name: p.text(),
+  },
+  checks: [{ name: 'meal_names_name_check', expression: "name <> ''" }],
+})
 
 export const mealKeys = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 export type MealKey = (typeof mealKeys)[number]

@@ -12,15 +12,6 @@ import { unitsOf } from './settings.ts'
 import { lengthLimits, lengthUnit } from './units.ts'
 import { t } from './i18n/index.ts'
 
-// db.ts still makes the table (CREATE TABLE IF NOT EXISTS) as before; the ORM adopts it (orm.ts, migrate).
-export const waistSchema = `
-  -- One waist measurement per date; entering again replaces it.
-  CREATE TABLE IF NOT EXISTS waist (
-    date TEXT PRIMARY KEY, -- YYYY-MM-DD
-    cm REAL NOT NULL CHECK (cm BETWEEN 30 AND 250)
-  ); -- plus neck_cm (see addedColumns in db.ts): optional, measured with the waist
-`
-
 export const waistTables = ['waist']
 
 /** One waist measurement per date (with the neck, optional); entering again replaces it. */

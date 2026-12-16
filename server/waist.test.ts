@@ -1,7 +1,6 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
-import { testDatabases } from './test-databases.ts'
+import { testApp, testDatabases } from './test-databases.ts'
 import { navyBodyFatPct } from './waist.ts'
 
 // On every database the ORM's tables are tested on (test-databases.ts).
@@ -95,7 +94,7 @@ test('Navy body fat for men: 495 / (1.0324 − 0.19077·log10(waist − neck) + 
 })
 
 test('the export has the new tables', async () => {
-  const app = createApp(openDatabase(':memory:'))
+  const app = (await testApp()).app
   await request(app).put('/api/waist/2026-11-02').send({ cm: 90 })
   await request(app).put('/api/reminders').send({ enabled: true, topic: 'training' })
   const data = JSON.parse((await request(app).get('/api/export.json')).text)

@@ -3,8 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
-import { createApp } from '../app.ts'
-import { openDatabase } from '../db.ts'
 import { foodCountry } from './countries.ts'
 import { readMeta } from './database.ts'
 import { importFoods, type ImportProgress } from './import.ts'
@@ -12,6 +10,7 @@ import type { FoodItem, RefFood } from './item.ts'
 import { englishForms } from './normalize.ts'
 import type { FoodOptions } from './routes.ts'
 import { csvFields, emptyUsdaStats, readUsda, usdaPortionName } from './usda.ts'
+import { testApp } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const usdaSample = join(fixtures, 'usda-sample.zip') // real rows of SR Legacy and Foundation Foods, 30 foods
@@ -39,8 +38,8 @@ const offline = (async () => {
   throw new Error('no network in tests')
 }) as typeof fetch
 
-function newApp(options: FoodOptions = {}) {
-  return createApp(openDatabase(':memory:'), { dbPath: usDb, envCountry: 'US', fetch: offline, ...options })
+async function newApp(options: FoodOptions = {}) {
+  return (await testApp({ dbPath: usDb, envCountry: 'US', fetch: offline, ...options })).app
 }
 
 async function readSample() {
@@ -202,7 +201,7 @@ describe('import for an English-speaking country', () => {
     const counts = await importFoods({ out, country: us, usda: ['keep'], off: offSample, minRows, log: quiet })
     expect(counts).toMatchObject({ usda: 27 })
     expect(metaOf(out).usda_version).toBe(metaOf(usDb).usda_version)
-    const { body } = await request(newApp({ dbPath: out })).get('/api/foods/ref/usda:171688').expect(200)
+    const { body } = await request(await newApp({ dbPath: out })).get('/api/foods/ref/usda:171688').expect(200)
     expect(body.portions).toHaveLength(7)
 
     copyFileSync(germanDb, out)
@@ -217,7 +216,7 @@ describe('import for an English-speaking country', () => {
     const db = new DatabaseSync(out)
     db.exec('ALTER TABLE ref_foods DROP COLUMN portions')
     db.close()
-    const app = createApp(openDatabase(':memory:'), { dbPath: out, fetch: offline })
+    const app = (await testApp({ dbPath: out, fetch: offline })).app
     const search = await request(app).get('/api/foods/search?q=apfel roh').expect(200)
     expect(search.body.generic[0]).toMatchObject({ name: 'Apfel roh', portions: [] })
     await request(app).get('/api/foods/ref/bls:F110100').expect(200)
@@ -229,7 +228,7 @@ describe('import for an English-speaking country', () => {
 
 describe('search with USDA foods', () => {
   async function search(query: string) {
-    const { body } = await request(newApp()).get(`/api/foods/search?q=${encodeURIComponent(query)}`).expect(200)
+    const { body } = await request(await newApp()).get(`/api/foods/search?q=${encodeURIComponent(query)}`).expect(200)
     return body
   }
 
@@ -270,10 +269,10 @@ describe('search with USDA foods', () => {
   })
 
   test('one food by id; status has the USDA rows', async () => {
-    const { body } = await request(newApp()).get('/api/foods/ref/usda:747447').expect(200)
+    const { body } = await request(await newApp()).get('/api/foods/ref/usda:747447').expect(200)
     expect(body).toMatchObject({ id: 'usda:747447', name: 'Broccoli, raw', portions: [{ name: '1 cup, chopped', amount: 76 }] })
-    await request(newApp()).get('/api/foods/ref/usda:1').expect(404)
-    const status = await request(newApp()).get('/api/foods/status').expect(200)
+    await request(await newApp()).get('/api/foods/ref/usda:1').expect(404)
+    const status = await request(await newApp()).get('/api/foods/status').expect(200)
     expect(status.body).toMatchObject({
       country: { code: 'US', generic: 'usda' },
       bls: { version: null, rows: 0 },
@@ -283,7 +282,7 @@ describe('search with USDA foods', () => {
   })
 
   test('logging a USDA food copies it with its portions', async () => {
-    const app = newApp()
+    const app = await newApp()
     await request(app).post('/api/days/2026-12-16/diary').send({ meal: 'breakfast', refId: 'usda:171287', portionName: '1 large', portionCount: 2 }).expect(201)
     const [egg] = (await request(app).get('/api/your-foods').expect(200)).body
     expect(egg).toMatchObject({ kind: 'copy', refId: 'usda:171287', name: 'Egg, whole, raw, fresh' })

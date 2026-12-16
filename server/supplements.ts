@@ -13,32 +13,54 @@ import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from './dates.ts'
 import { inTransaction } from './transaction.ts'
 import { t } from './i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, FlagType, RealType } from './orm-types.ts'
 
-export const supplementSchema = `
-  CREATE TABLE IF NOT EXISTS supplements (
-    id INTEGER PRIMARY KEY,
-    name TEXT NOT NULL UNIQUE CHECK (trim(name) <> ''),
-    dose REAL NOT NULL CHECK (dose > 0), -- the usual amount, in unit; a tick on Today logs this
-    unit TEXT NOT NULL,
-    water_kg REAL CHECK (water_kg BETWEEN 0 AND 3), -- creatine: kg of water held with full stores; NULL = holds none
-    archived INTEGER NOT NULL DEFAULT 0, -- off Today; its intakes stay (and still count for the water)
-    position INTEGER NOT NULL DEFAULT 0
-  );
-  -- One row per supplement and date it was taken: the amount that day, in the supplement's unit.
-  CREATE TABLE IF NOT EXISTS supplement_intake (
-    supplement_id INTEGER NOT NULL REFERENCES supplements ON DELETE CASCADE,
-    date TEXT NOT NULL, -- YYYY-MM-DD
-    amount REAL NOT NULL CHECK (amount > 0),
-    PRIMARY KEY (supplement_id, date)
-  );
-  -- Supplement reminders sent, so each goes out at most once a day.
-  CREATE TABLE IF NOT EXISTS supplement_reminders_sent (
-    date TEXT NOT NULL, -- YYYY-MM-DD, local
-    supplement_id INTEGER NOT NULL REFERENCES supplements ON DELETE CASCADE,
-    sent_at TEXT NOT NULL,
-    PRIMARY KEY (date, supplement_id)
-  );
-`
+/** A supplement: its usual dose (a tick on Today logs it) and, for creatine, the water it holds. */
+export const Supplement = defineEntity({
+  name: 'Supplement',
+  tableName: 'supplements',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    name: p.text().unique(),
+    dose: p.type(RealType), // the usual amount, in unit; a tick on Today logs this
+    unit: p.text(),
+    waterKg: p.type(RealType).nullable(), // creatine: kg of water held with full stores; NULL = holds none
+    archived: p.type(FlagType).default(0), // off Today; its intakes stay (and still count for the water)
+    position: p.integer().default(0),
+    step: p.type(RealType).nullable(), // amount one tap on Today adds; NULL = the whole dose
+    remindAt: p.text().nullable(), // local "HH:MM": a reminder when the dose isn't complete by then; NULL = none
+  },
+  checks: [
+    { name: 'supplements_name_check', expression: "trim(name) <> ''" },
+    { name: 'supplements_dose_check', expression: 'dose > 0' },
+    { name: 'supplements_water_kg_check', expression: 'water_kg BETWEEN 0 AND 3' },
+    { name: 'supplements_step_check', expression: 'step > 0' },
+  ],
+})
+
+/** One row per supplement and date it was taken: the amount that day, in the supplement's unit. */
+export const SupplementIntake = defineEntity({
+  name: 'SupplementIntake',
+  tableName: 'supplement_intake',
+  properties: {
+    supplementId: () => p.manyToOne(Supplement).mapToPk().fieldName('supplement_id').primary().deleteRule('cascade').updateRule('no action'),
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    amount: p.type(RealType),
+  },
+  checks: [{ name: 'supplement_intake_amount_check', expression: 'amount > 0' }],
+})
+
+/** Supplement reminders sent, so each goes out at most once a day. */
+export const SupplementReminderSent = defineEntity({
+  name: 'SupplementReminderSent',
+  tableName: 'supplement_reminders_sent',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD, local
+    supplementId: () => p.manyToOne(Supplement).mapToPk().fieldName('supplement_id').primary().deleteRule('cascade').updateRule('no action'),
+    sentAt: p.text(),
+  },
+})
 // Plus step and remind_at (addedColumns in db.ts).
 
 export const supplementTables = ['supplements', 'supplement_intake', 'supplement_reminders_sent']

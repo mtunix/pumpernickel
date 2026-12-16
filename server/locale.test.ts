@@ -1,12 +1,11 @@
 // Language & format: which locale a browser or request gets, numbers written and read per locale, the setting
 // (GET/PUT /api/settings) and the server's messages in the request's language.
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
 import { serverMessages } from './i18n/index.ts'
 import { acceptedLanguages, currentLocale, type Locale, localeFromLanguages } from './locale.ts'
 import { withLocale } from './request-locale.ts'
 import { formatKcal, formatNumber, formatWeightPerWeek, inputNumber, parseNumber, weightLimits } from './units.ts'
+import { testApp } from './test-databases.ts'
 
 test('the first language the app has decides; any German is de-DE, other English en-GB, else en-GB', () => {
   expect(localeFromLanguages(['de-AT', 'en'])).toBe('de-DE')
@@ -85,7 +84,7 @@ test('the German messages have every key of the English ones, each of the same k
 
 describe('the setting and the messages', () => {
   test('auto until changed; only auto or a locale the app has', async () => {
-    const app = createApp(openDatabase(':memory:'))
+    const app = (await testApp()).app
     await request(app).put('/api/settings').send({ language: 'fr-FR' }).expect(400)
     const german = { units: 'metric', language: 'de-DE', theme: 'pumpernickel' }
     await request(app).put('/api/settings').send({ language: 'de-DE' }).expect(200, german)
@@ -93,7 +92,7 @@ describe('the setting and the messages', () => {
   })
 
   test('auto: the message is in the language of the request (Accept-Language), else English', async () => {
-    const app = createApp(openDatabase(':memory:'))
+    const app = (await testApp()).app
     const english = await request(app).put('/api/weights/2026-12-16').send({ kg: 5 }).expect(400)
     expect(english.body.error).toBe('Enter a weight between 20 and 400 kg.')
     const german = await request(app).put('/api/weights/2026-12-16').set('Accept-Language', 'de-DE,de;q=0.9').send({ kg: 5 }).expect(400)
@@ -102,7 +101,7 @@ describe('the setting and the messages', () => {
   })
 
   test('a stored language wins over the request', async () => {
-    const app = createApp(openDatabase(':memory:'))
+    const app = (await testApp()).app
     await request(app).put('/api/settings').send({ language: 'de-DE', units: 'imperial' })
     const { body } = await request(app).put('/api/weights/2026-12-16').set('Accept-Language', 'en-GB').send({ kg: 5 }).expect(400)
     expect(body.error).toMatch(/44,1 und 881,8 lb/)

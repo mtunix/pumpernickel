@@ -14,45 +14,72 @@ import type { TrainingSource } from '../activities/from-training.ts'
 import { planIdOn } from './plan.ts'
 import { recordBefore } from './records.ts'
 import { settingOn } from './setting.ts'
-import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail, type Setting } from './rules.ts'
+import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from './rules.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, RealType } from '../orm-types.ts'
+import { Exercise } from './plan.ts'
 
-export const logSchema = `
-  CREATE TABLE IF NOT EXISTS set_logs (
-    date TEXT NOT NULL, -- YYYY-MM-DD
-    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
-    sets_done INTEGER NOT NULL,
-    PRIMARY KEY (date, exercise_id)
-  );
-  -- Optional reps/weight of single done sets. Removed with their day's log entry.
-  CREATE TABLE IF NOT EXISTS set_details (
-    date TEXT NOT NULL,
-    exercise_id INTEGER NOT NULL,
-    set_number INTEGER NOT NULL, -- 1 = first set of that exercise on that date
-    reps INTEGER, -- or seconds, see exercises.measure
-    weight_kg REAL,
-    PRIMARY KEY (date, exercise_id, set_number),  -- plus easier_reps, timed_reps (see addedColumns in db.ts)
-    FOREIGN KEY (date, exercise_id) REFERENCES set_logs (date, exercise_id) ON DELETE CASCADE
-  );
-  -- Planned exercises left out on purpose on one date.
-  CREATE TABLE IF NOT EXISTS skipped_exercises (
-    date TEXT NOT NULL,
-    exercise_id INTEGER NOT NULL REFERENCES exercises ON DELETE CASCADE,
-    PRIMARY KEY (date, exercise_id)
-  );
-  CREATE TABLE IF NOT EXISTS day_notes (
-    date TEXT PRIMARY KEY, -- YYYY-MM-DD
-    note TEXT NOT NULL
-  );
-  -- How hard a day's training felt (session RPE, 1–10): per exercise with its own effort (exercises.own_effort, e.g.
-  -- bouldering), and exercise_id 0 for all the others together. Removed with their exercise (plan.ts).
-  CREATE TABLE IF NOT EXISTS day_efforts (
-    date TEXT NOT NULL, -- YYYY-MM-DD
-    exercise_id INTEGER NOT NULL, -- 0 = the exercises without an effort of their own
-    rpe INTEGER NOT NULL CHECK (rpe BETWEEN 1 AND 10),
-    PRIMARY KEY (date, exercise_id)
-  );
-`
+/** The sets done of an exercise on a date. */
+export const SetLog = defineEntity({
+  name: 'SetLog',
+  tableName: 'set_logs',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    setsDone: p.integer(),
+  },
+})
+
+/** Optional reps/weight of single done sets. Removed with their day's log entry (SetLog). */
+export const SetDetail = defineEntity({
+  name: 'SetDetail',
+  tableName: 'set_details',
+  properties: {
+    // [date, exercise id]: the SetLog it belongs to (its columns date and exercise_id).
+    setLog: () => p.manyToOne(SetLog).mapToPk().fieldNames('date', 'exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    setNumber: p.integer().primary(), // 1 = first set of that exercise on that date
+    reps: p.integer().nullable(), // or seconds, see exercises.measure
+    weightKg: p.type(RealType).nullable(),
+    easierReps: p.integer().nullable(), // reps (or seconds) of the exercise's easier variation in that set
+    timedReps: p.integer().nullable(), // reps done within the set's seconds (exercises that count them)
+  },
+})
+
+/** Planned exercises left out on purpose on one date. */
+export const SkippedExercise = defineEntity({
+  name: 'SkippedExercise',
+  tableName: 'skipped_exercises',
+  properties: {
+    date: p.type(DayType).primary(),
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+  },
+})
+
+export const DayNote = defineEntity({
+  name: 'DayNote',
+  tableName: 'day_notes',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    note: p.text(),
+  },
+})
+
+/**
+ * How hard a day's training felt (session RPE, 1–10): per exercise with its own effort (exercises.own_effort, e.g.
+ * bouldering), and exercise id 0 for all the others together. No foreign key (0 is no exercise): plan.ts removes
+ * them with their exercise.
+ */
+export const DayEffort = defineEntity({
+  name: 'DayEffort',
+  tableName: 'day_efforts',
+  properties: {
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    exerciseId: p.integer().primary(), // 0 = the exercises without an effort of their own
+    rpe: p.integer(),
+  },
+  checks: [{ name: 'day_efforts_rpe_check', expression: 'rpe BETWEEN 1 AND 10' }],
+})
 
 export const logTables = ['set_logs', 'set_details', 'skipped_exercises', 'day_notes', 'day_efforts']
 
@@ -82,7 +109,7 @@ const detailColumns = 'set_number AS setNumber, reps, weight_kg AS weightKg, eas
 function setDetails(db: DatabaseSync, date: SQLInputValue, exerciseId: SQLInputValue) {
   return db
     .prepare(`SELECT ${detailColumns} FROM set_details WHERE date = ? AND exercise_id = ? ORDER BY set_number`)
-    .all(date, exerciseId) as SetDetail[]
+    .all(date, exerciseId) as Detail[]
 }
 
 function setsDoneOn(db: DatabaseSync, date: string, exerciseId: number) {
@@ -90,7 +117,7 @@ function setsDoneOn(db: DatabaseSync, date: string, exerciseId: number) {
 }
 
 /** Stores the details of one exercise on one date as the rules left them (only the sets that changed are written). */
-function storeDetails(db: DatabaseSync, date: string, exerciseId: number, before: SetDetail[], after: SetDetail[]) {
+function storeDetails(db: DatabaseSync, date: string, exerciseId: number, before: Detail[], after: Detail[]) {
   const remove = db.prepare('DELETE FROM set_details WHERE date = ? AND exercise_id = ? AND set_number = ?')
   const upsert = db.prepare(
     `INSERT INTO set_details (date, exercise_id, set_number, reps, weight_kg, easier_reps, timed_reps) VALUES (?, ?, ?, ?, ?, ?, ?)

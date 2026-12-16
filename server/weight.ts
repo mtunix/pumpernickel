@@ -15,15 +15,6 @@ import { addDays } from './dates.ts'
 import { slope } from './energy.ts'
 import { DayType, RealType } from './orm-types.ts'
 
-// db.ts still makes the table (CREATE TABLE IF NOT EXISTS) as before; the ORM adopts it (orm.ts, migrate).
-export const weightSchema = `
-  -- One weigh-in per date; entering again replaces it.
-  CREATE TABLE IF NOT EXISTS weights (
-    date TEXT PRIMARY KEY, -- YYYY-MM-DD
-    kg REAL NOT NULL CHECK (kg BETWEEN 20 AND 400)
-  );
-`
-
 /** One weigh-in per date; entering again replaces it. */
 export const Weight = defineEntity({
   name: 'Weight',

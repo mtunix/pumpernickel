@@ -6,13 +6,14 @@
 // and only the entities against the snapshot, where this also runs the migrations and compares what they made; and
 // it loads a .ts config with any TypeScript loader it finds (jiti, here through Vite) unless
 // MIKRO_ORM_CLI_PREFER_TS=false leaves it to Node.
+import { DatabaseSync } from 'node:sqlite'
 import { MikroORM } from '@mikro-orm/core'
 import type { Migrator } from '@mikro-orm/migrations'
 import { PgliteDriver } from '@mikro-orm/pglite'
-import { baseOptions, ormOptions, type Orm } from '../server/orm.ts'
+import { baseOptions, sqliteOptions, type Orm } from '../server/orm.ts'
 
 const databases = {
-  sqlite: async () => MikroORM.init(await ormOptions({ kind: 'sqlite', path: ':memory:' })),
+  sqlite: async () => MikroORM.init(sqliteOptions(new DatabaseSync(':memory:'))),
   postgres: async () => MikroORM.init({ ...baseOptions('postgres'), driver: PgliteDriver, dbName: 'memory://' }),
 }
 

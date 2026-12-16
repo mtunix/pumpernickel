@@ -10,6 +10,8 @@ import { weightLog } from '../weight.ts'
 import { curatedCodes } from './curated.ts'
 import { fromTraining, type TrainingInputs } from './from-training.ts'
 import { t } from '../i18n/index.ts'
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, RealType } from '../orm-types.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
 
@@ -35,35 +37,32 @@ export function searchCompendium(query: string, limit = 50) {
     .map((a) => ({ ...a, curated: curatedCodes.includes(a.code) }))
 }
 
-export const activitySchema = `
-  -- Activities entered by hand. kcal is a snapshot taken with the current weight when it was entered.
-  CREATE TABLE IF NOT EXISTS activities (
-    id INTEGER PRIMARY KEY,
-    date TEXT NOT NULL, -- YYYY-MM-DD
-    code TEXT NOT NULL, -- 2024 Adult Compendium code
-    minutes REAL NOT NULL CHECK (minutes > 0),
-    kcal REAL NOT NULL,
-    note TEXT NOT NULL DEFAULT ''
-  );
-  -- Minutes of a training activity on one date set by hand, instead of done sets × minutes per set.
-  CREATE TABLE IF NOT EXISTS training_minutes (
-    date TEXT NOT NULL,
-    activity_code TEXT NOT NULL,
-    minutes REAL NOT NULL CHECK (minutes >= 0),
-    PRIMARY KEY (date, activity_code)
-  );
-`
+/** Activities entered by hand. kcal is a snapshot taken with the current weight when it was entered. */
+export const Activity = defineEntity({
+  name: 'Activity',
+  tableName: 'activities',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    date: p.type(DayType), // YYYY-MM-DD
+    code: p.text(), // 2024 Adult Compendium code
+    minutes: p.type(RealType),
+    kcal: p.type(RealType),
+    note: p.text().default(''),
+  },
+  checks: [{ name: 'activities_minutes_check', expression: 'minutes > 0' }],
+})
 
-/** Defaults for exercises.activity_code and minutes_per_set, set once when the columns are added. */
-export function setExerciseActivityDefaults(db: DatabaseSync) {
-  db.exec(`
-    UPDATE exercises SET activity_code = '02054', minutes_per_set = 3; -- resistance training, multiple exercises
-    UPDATE exercises SET activity_code = '02024', minutes_per_set = 2 WHERE measure = 'seconds'; -- holds: calisthenics, light
-    UPDATE exercises SET activity_code = '15537', minutes_per_set = 90 WHERE lower(name) LIKE '%boulder%'; -- 1 set = session
-    UPDATE exercises SET activity_code = '02024', minutes_per_set = 10 WHERE lower(name) = 'light hangs';
-    UPDATE exercises SET activity_code = '02022', minutes_per_set = 3.5 WHERE lower(name) = 'max hangs'; -- calisthenics, moderate
-  `)
-}
+/** Minutes of a training activity on one date set by hand, instead of done sets × minutes per set. */
+export const TrainingMinutes = defineEntity({
+  name: 'TrainingMinutes',
+  tableName: 'training_minutes',
+  properties: {
+    date: p.type(DayType).primary(),
+    activityCode: p.text().primary(),
+    minutes: p.type(RealType),
+  },
+  checks: [{ name: 'training_minutes_minutes_check', expression: 'minutes >= 0' }],
+})
 
 export type DayActivity = {
   source: 'training' | 'manual'
