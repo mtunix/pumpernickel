@@ -861,25 +861,62 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   ids are not reused on PostgreSQL (a deleted or failed insert's id stays gone), and `/api/export.json` lists rows of
   tables without an `id` in key order on PostgreSQL (a food's barcodes by food and position), in the order they
   were written on SQLite (`server/export.ts`).
-- **People in the data**: a `users` table (`server/users.ts`; ids are UUIDs, `uuid` on PostgreSQL, text on SQLite),
-  and `user_id` on every table of someone's data, child tables included (not on `users`, `instance_settings` and the
-  migrations' list): NOT NULL, a foreign key to `users` with ON DELETE CASCADE, the first column of the table's keys
-  (a date is unique per person, a name of an exercise, group or supplement per person, a barcode per person, …).
-  Integer ids stay unique across everyone. The migrations make the first person, an admin `admin` without a
-  password, also in a new database, and give them every row there was. Until there is a login every request is the
-  first person's (the oldest admin, `firstUserId`).
-- **Whose rows** (`server/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
-  `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
-  row written gets their `user_id`; an EntityManager without a person refuses both. Writing a row as another person's,
-  an upsert whose conflict target lacks `user_id` and switching the filter off are refused. Settings are a person's
-  (`user_settings`: language, theme, units, uses, setup) or the instance's (`instance_settings`: the food country,
-  `setup_checked`). Background work (reminders, completing past days, start-up) runs for each person who is not
-  disabled, on an EntityManager of theirs; a failed food import is sent to every admin, in their language.
 - **Requests**: each request has an EntityManager of its own (`requestEm()`, `server/request-em.ts`), the person's it
   is for; data functions take it as a parameter. Ids and dates from a request are checked before they reach a query.
 - **Tests**: `server/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
   (SQLite in memory, a SQLite file, PGlite).
+
+**Users and ownership.** Everything someone enters is theirs; nobody else's request reads it, changes it or names it.
+
+- **People in the data**: a `users` table (`server/users.ts`; ids are UUIDs, `uuid` on PostgreSQL, text on SQLite),
+  and `user_id` on every table of someone's data, child tables included (not on `users`, `instance_settings` and the
+  migrations' list): NOT NULL, a foreign key to `users` with ON DELETE CASCADE, the first column of the table's keys
+  (a date is unique per person, a name of an exercise, group or supplement per person, a barcode per person, …).
+  Integer ids stay unique across everyone. Deleting a person deletes every row of theirs, in every table, and nothing
+  of anyone else's. The migrations make the first person, an admin `admin` without a password, also in a new
+  database, and give them every row there was. Until there is a login every request is the first person's (the
+  oldest admin, `firstUserId`).
+- **Whose rows** (`server/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
+  `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
+  row written gets their `user_id`; an EntityManager without a person refuses both. Writing a row as another person's,
+  an upsert whose conflict target lacks `user_id` and switching the filter off are refused.
+- **Ids of other rows**: a row written that names another row of someone's data by id (an exercise's group, a plan
+  entry's exercise, a logged exercise, …) is checked against the person's own rows, by every way of writing
+  (`insert`, `upsert`, `nativeUpdate`, the query builder, flushing an entity). Another person's id is refused as an id
+  no row has (the foreign-key error, 400 in a route), so an answer doesn't tell whether it exists. The database's
+  foreign keys are on the id alone and would let it through.
+- **Settings** are a person's (`user_settings`: language, theme, units, uses, setup) or the instance's
+  (`instance_settings`: the food country, `setup_checked`). Background work (reminders, completing past days, pruning
+  idempotency keys, start-up) runs for each person, on an EntityManager of theirs; but for pruning, nothing for a
+  disabled person. A failed food import is sent to every admin who is not disabled, in their language.
+- **The instance's routes**: two routes change what is everyone's, and only an admin's request does
+  (`requireAdmin`, `server/request-em.ts`; anyone else's is answered 403): `PUT /api/foods/country` and
+  `POST /api/foods/import`. Reading them (`GET /api/foods/country`, `GET /api/foods/import`) is anyone's.
+- **Rules for new code**:
+  - The person comes from the EntityManager, never from a request's body or query: `requestEm()` in a route, an
+    EntityManager handed in to a data function, `userEm(orm, id)` (or `userEmIn(em, id)` in a transaction) for work
+    outside requests, one per person. Never `orm.em` itself for someone's data: it has no person and refuses.
+  - A new table of someone's data gets `userId: () => owner()` (`server/owner.ts`) as its first property, first in its
+    primary key or unique keys, and is listed in `server/orm.ts`; then the filter, the stamping and the checks of ids
+    apply to it, and `npm run migrations -- create` writes the column, the foreign key and the cascade. A table of the
+    instance's has no `user_id`, and a route that changes it is behind `requireAdmin`.
+  - A unique key or an upsert's conflict target of someone's data includes `user_id`.
+  - No SQL by hand on someone's data: the ORM, or the query builder with `await qb.applyFilters()`. The filter is never
+    switched off. `server/raw-sql.test.ts` (in `npm test`) reads the server's code and fails on SQL by hand
+    (`execute` with SQL, the connection, Kysely, `raw()`, `node:sqlite`), a query builder's SQL taken as text, the
+    filter switched off, or a query builder in a file that never calls `applyFilters`, outside a short allow-list,
+    each entry with its reason (foods.db, adopting a file from before the ORM, the driver, the tests' databases, …).
+    A new entry needs a reason why no other person's rows can be reached.
+- **How it is tested**: `server/owner.test.ts` (the filter, the stamping, the refusals, the ids of other rows, every
+  way of reading and writing, on SQLite and PGlite); `server/isolation.test.ts` (on every database: two people with
+  data in every table, made through the API; every route that reads, as B, answers the same as with B alone and shows
+  nothing of A's; every route that takes an id or names a row, given A's ids, answers as for an id no row has and
+  changes nothing; B's writes to the same keys, names, dates and idempotency keys as A's work and leave A alone; the
+  exports are B's alone; deleting A takes A's rows from every table and nothing of B's. The routes are read from the
+  Express app, so a new route fails the test until it is in one of its lists or in the exempt list with a reason);
+  `server/jobs.test.ts` (the reminders, completing past days and the food import notice with several people, one of
+  them disabled); `server/admin.test.ts` (the instance's routes for a member and an admin).
 
 ## Code
 

@@ -11,7 +11,14 @@
 //   person's own (owner.ts: userEm(orm, userId), or userEmIn(em, userId) inside a transaction), never orm.em itself.
 // - Whose rows (owner.ts): every table of someone's data has user_id; every query of it is the person's of the
 //   EntityManager (the filter "owner"), every row written gets their user_id, and an EntityManager without a person
-//   refuses both. The users table and instance-wide settings are nobody's.
+//   refuses both. An id of another row a row is written with (exerciseId, groupId, …) must be one of the person's
+//   rows: another person's is refused as an id no row has (the foreign keys are on the id alone and wouldn't). The
+//   users table and instance-wide settings are nobody's; a route that changes the instance's is behind requireAdmin
+//   (request-em.ts).
+// - The person comes from the EntityManager, never from a request's body or query. A new table of someone's data:
+//   `userId: () => owner()` first, first in its primary key and unique keys (an upsert's conflict target includes
+//   it), listed in entities below; the migration gets the column, its foreign key and ON DELETE CASCADE from it.
+//   isolation.test.ts fails for a route of it until the route is in its lists (docs/reference.md, "Users and ownership").
 // - Transactions: em.transactional(async (em) => …), and use the em it hands in (or requestEm(), which inside it is
 //   that em), never a new orm.em.fork(): on SQLite that fork waits for the one connection the transaction holds, so
 //   it would wait forever. Nested ones are savepoints: a caught inner failure keeps the outer work. Writes elsewhere
@@ -51,10 +58,12 @@
 //   refuses what is beyond its integer, where SQLite stored it as it came. An id that names a row is looked up with
 //   rowId (none for such a value); one written as another row's (a foreign key) goes through assertForeignIds, other
 //   integers a request writes through storedAlike (orm-types.ts).
-// - Raw SQL (em.execute, em.getKysely) only where the ORM can't say it, with a comment why, the same on both databases,
-//   and with user_id = the person in it: no filter reaches it. The query builder (em.createQueryBuilder): call
-//   `await qb.applyFilters()` before running it. MikroORM's doesn't apply filters by itself; the app's EntityManager
-//   (owner.ts) makes it apply them for someone's data before it runs anyway, but not to its SQL taken as text.
+// - Raw SQL (em.execute, the connection, em.getKysely, raw(), node:sqlite): not on someone's data, as no filter reaches
+//   it; elsewhere only where the ORM can't say it, with a comment why, the same on both databases. The query builder
+//   (em.createQueryBuilder): call `await qb.applyFilters()` before running it. MikroORM's doesn't apply filters by
+//   itself; the app's EntityManager (owner.ts) makes it apply them for someone's data before it runs anyway, but not
+//   to its SQL taken as text (getQuery, getKnexQuery, …). Never `filters: false` or the owner filter switched off.
+//   raw-sql.test.ts fails on all of these outside its allow-list of files, each with its reason.
 import { join } from 'node:path'
 import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platform } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
