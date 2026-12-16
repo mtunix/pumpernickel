@@ -7,13 +7,16 @@ import { importFoods } from '../server/foods/import.ts'
 const fixtures = join(import.meta.dirname, '..', 'server', 'foods', 'fixtures')
 
 /**
- * A foods.db from the BLS and OFF samples (server/foods/fixtures), for startTestApi({ dbPath }). For another country
- * than Germany (e.g. 'GB'): the OFF products sold there only, as the import does.
+ * A foods.db from the samples (server/foods/fixtures), for startTestApi({ dbPath }): for Germany BLS and OFF; for
+ * another country (e.g. 'GB') the OFF products sold there only, plus the USDA sample where USDA is the generic source,
+ * as the import does.
  */
 export async function buildTestFoodsDb(countryCode = 'DE') {
   const dbPath = join(mkdtempSync(join(tmpdir(), 'foods-')), 'foods.db')
   const country = foodCountry(countryCode)
   const bls = country.generic === 'bls' ? join(fixtures, 'bls-sample.zip') : undefined
-  await importFoods({ out: dbPath, country, bls, off: join(fixtures, 'off-sample.csv.gz'), minRows: { bls: 1, off: 1 }, log: () => {} })
+  const usda = country.generic === 'usda' ? join(fixtures, 'usda-sample.zip') : undefined
+  const minRows = { bls: 1, usda: 1, off: 0 } // the OFF sample has no product sold in the US
+  await importFoods({ out: dbPath, country, bls, usda, off: join(fixtures, 'off-sample.csv.gz'), minRows, log: () => {} })
   return dbPath
 }

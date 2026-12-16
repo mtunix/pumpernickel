@@ -7,9 +7,11 @@ import { startTestApi } from './test-api.ts'
 
 let germanDb: string
 let britishDb: string
+let frenchDb: string
 beforeAll(async () => {
   germanDb = await buildTestFoodsDb()
   britishDb = await buildTestFoodsDb('GB')
+  frenchDb = await buildTestFoodsDb('FR')
 })
 
 function renderSearch(query: string) {
@@ -23,12 +25,23 @@ function answerWith(body: unknown) {
 
 describe('food search by country', () => {
   test('the products group and the credits name the food country', async () => {
-    startTestApi({ dbPath: britishDb, envCountry: 'GB' })
-    renderSearch('roggen')
-    const products = within(await screen.findByRole('region', { name: 'Products in the United Kingdom' }))
-    expect(products.getByRole('button', { name: /Roggenvollkornbrot/ })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Generic (BLS)' })).not.toBeInTheDocument()
+    startTestApi({ dbPath: frenchDb, envCountry: 'FR' })
+    renderSearch('hafer')
+    const products = within(await screen.findByRole('region', { name: 'Products in France' }))
+    expect(products.getByRole('button', { name: /Kernige Haferflocken/ })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: /^Generic/ })).not.toBeInTheDocument()
     expect(screen.getByText('Food data: the Open Food Facts contributors (ODbL). More → About.')).toBeInTheDocument()
+  })
+
+  test('in the United Kingdom: Generic (USDA) and its credits', async () => {
+    startTestApi({ dbPath: britishDb, envCountry: 'GB' })
+    renderSearch('apple raw')
+    const generic = within(await screen.findByRole('region', { name: 'Generic (USDA)' }))
+    expect(generic.getAllByRole('button')[0]).toHaveTextContent(/^Apples, raw, with skin\s*USDA\s*52 kcal/)
+    expect(screen.queryByRole('region', { name: 'Generic (BLS)' })).not.toBeInTheDocument()
+    expect(
+      screen.getByText('Food data: USDA FoodData Central (public domain) and the Open Food Facts contributors (ODbL). More → About.'),
+    ).toBeInTheDocument()
   })
 
   test('in Germany as before: Generic (BLS), Products in Germany, both credits', async () => {
@@ -74,6 +87,7 @@ describe('More → Data: food database', () => {
     render(<FoodDatabaseCard />)
     expect(await screen.findByText(/^For Germany, imported \d{1,2} \w+ \d{4}\.$/)).toBeInTheDocument()
     expect(screen.getByText('BLS 4.0: 11 generic foods')).toBeInTheDocument()
+    expect(screen.queryByText(/^USDA/)).not.toBeInTheDocument()
     expect(screen.getByText('Open Food Facts: 10 products')).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Food country' })).toHaveValue('DE')
   })
@@ -94,6 +108,8 @@ describe('More → Data: food database', () => {
     const api = startTestApi({ dbPath: britishDb, envCountry: 'GB' })
     render(<FoodDatabaseCard />)
     expect(await screen.findByText('Open Food Facts: 1 product')).toBeInTheDocument()
+    expect(screen.getByText('USDA FoodData Central: 27 generic foods')).toBeInTheDocument()
+    expect(screen.queryByText(/^BLS/)).not.toBeInTheDocument()
     const picker = screen.getByRole('combobox', { name: 'Food country' })
     // listed by name without "the": United Kingdom under U
     const options = within(picker).getAllByRole('option').map((option) => option.textContent)

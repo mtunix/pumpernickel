@@ -18,6 +18,7 @@ const text = {
   running: (country?: string) => (country ? `Building the food database for ${country}…` : 'Building the food database…'),
   stages: {
     bls: 'Reading the BLS generic foods',
+    usda: 'Reading the USDA generic foods',
     off: 'Reading Open Food Facts',
     index: 'Building the search index',
     done: 'Finishing',

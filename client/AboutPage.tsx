@@ -66,6 +66,23 @@ export function AboutPage() {
                 <Link href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</Link>
               </p>
             </Source>
+            <Source title="Generic foods: USDA FoodData Central">
+              <p>
+                U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center.
+                FoodData Central. [Internet]. [cited 2026 Dec 16]. Available from https://fdc.nal.usda.gov/. Datasets: SR
+                Legacy (April 2018) and Foundation Foods (October 2026).
+              </p>
+              <p>
+                In the public domain (CC0 1.0). Changed: only energy and seven nutrients per 100 g and the household
+                portions are kept; carbohydrate is by difference minus fibre, and salt is worked out from sodium. Used
+                when the food country is the United States, the United Kingdom, Ireland, Canada, Australia or New
+                Zealand.
+              </p>
+              <p className="flex flex-wrap gap-x-4">
+                <Link href="https://fdc.nal.usda.gov">fdc.nal.usda.gov</Link>
+                <Link href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</Link>
+              </p>
+            </Source>
             <Source title="Products: Open Food Facts">
               <p>
                 Contains information from Open Food Facts, which is made available here under the Open Database License

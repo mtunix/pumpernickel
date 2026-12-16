@@ -14,7 +14,16 @@ export const parseNumber = (text: string) => (text.trim() === '' ? NaN : Number(
 /** 12.345 → "12.3", 120 → "120" */
 export const formatNumber = (value: number, digits = 1) => String(Math.round(value * 10 ** digits) / 10 ** digits)
 
-/** "150 g", "1 Scheibe (40 g)", "1 portion (40 g)" or "2 × 1 Scheibe · 80 g"; with imperial "5.29 oz", "1 Scheibe (1.41 oz)". */
+/**
+ * True when a portion's name already says its weight or volume ("1 portion (40 g)", "250ml", "4 oz"); others
+ * ("Scheibe", "1 cup, chopped" from USDA) are shown with their weight.
+ */
+export const namesWeight = (name: string) => /\d\s*(k?g|mg|ml|cl|dl|l|fl\.? ?oz|oz|lbs?)\b/i.test(name)
+
+/**
+ * "150 g", "1 Scheibe (40 g)", "1 portion (40 g)" or "2 × 1 Scheibe · 80 g"; with imperial "5.29 oz",
+ * "1 Scheibe (1.41 oz)", "1 cup, chopped (5.64 oz)".
+ */
 export function amountText(
   entry: { amount: number | null; unit: string | null; portionName: string | null; portionCount: number | null },
   units: UnitSystem = getUnits(),
@@ -24,12 +33,15 @@ export function amountText(
   if (!entry.portionName) return grams
   const count = entry.portionCount ?? 1
   if (count !== 1) return `${formatNumber(count, 2)} × ${entry.portionName} · ${grams}`
-  return /\d/.test(entry.portionName) ? entry.portionName : `${entry.portionName} (${grams})`
+  return namesWeight(entry.portionName) ? entry.portionName : `${entry.portionName} (${grams})`
 }
 
-/** "Scheibe (40 g)", "Scheibe (1.41 oz)"; a name that already has a number ("1 portion (40 g)", "50 g") stays as it is. */
+/**
+ * "Scheibe (40 g)", "Scheibe (1.41 oz)", "1 cup, chopped (5.64 oz)"; a name that already has its weight
+ * ("1 portion (40 g)", "50 g") stays as it is.
+ */
 export const portionLabel = (portion: Portion, unit: string, units: UnitSystem = getUnits()) =>
-  /\d/.test(portion.name) ? portion.name : `${portion.name} (${formatFoodAmount(portion.amount, unit as Unit, units)})`
+  namesWeight(portion.name) ? portion.name : `${portion.name} (${formatFoodAmount(portion.amount, unit as Unit, units)})`
 
 /** The meals as one row of buttons, easy to hit with a thumb. */
 export function MealPicker(props: { meals: Meal[]; value: MealKey; onChange: (meal: MealKey) => void }) {

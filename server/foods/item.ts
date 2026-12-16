@@ -1,4 +1,4 @@
-/** Per 100 g or 100 ml (see unit). null = not known (BLS marks gaps, many OFF products lack fibre etc.). */
+/** Per 100 g or 100 ml (see unit). null = not known (BLS and USDA have gaps, many OFF products lack fibre etc.). */
 export type Nutrients = {
   kcal: number | null
   protein: number | null
@@ -12,10 +12,13 @@ export type Nutrients = {
 
 export type Unit = 'g' | 'ml'
 
+/** Where a reference food comes from: BLS 4.0 (Germany), USDA FoodData Central (English-speaking countries), OFF. */
+export type RefSource = 'bls' | 'usda' | 'off'
+
 /** A reference food as the importers (and the live OFF lookups) produce it. */
 export type RefFood = {
-  source: 'bls' | 'off'
-  refId: string // BLS code or OFF barcode
+  source: RefSource
+  refId: string // BLS code, FDC id or OFF barcode
   name: string
   brand: string | null
   unit: Unit
@@ -25,6 +28,7 @@ export type RefFood = {
   packageAmount: number | null // package size in unit
   servingName: string | null // e.g. "1 Riegel (25 g)"
   servingAmount: number | null // in unit
+  portions?: Portion[] // household measures ("1 cup, chopped" = 128 g; USDA), before the serving and package
   popularity: number | null // OFF unique scans
   countries: string[] // English names, e.g. "Germany"
   nutriscore: string | null // a–e
@@ -34,8 +38,8 @@ export type Portion = { name: string; amount: number } // amount in the food's u
 
 /** What the food API returns for every food. */
 export type FoodItem = {
-  id: string // "bls:<code>" or "off:<barcode>"; stable across imports
-  source: string // 'bls' | 'off' | 'off-live' here; the diary adds its own sources for the "yours" group
+  id: string // "bls:<code>", "usda:<fdc id>" or "off:<barcode>"; stable across imports
+  source: string // 'bls' | 'usda' | 'off' | 'off-live' here; the diary adds its own sources for the "yours" group
   name: string
   brand: string | null
   barcodes: string[]
@@ -69,8 +73,8 @@ export function kcalMismatch(nutrients: Nutrients, alcohol: number | null) {
   return difference > 10 && difference > 0.15 * Math.max(kcal, expected)
 }
 
-export function portionsOf(food: Pick<RefFood, 'servingName' | 'servingAmount' | 'packageAmount'>) {
-  const portions: Portion[] = []
+export function portionsOf(food: Pick<RefFood, 'servingName' | 'servingAmount' | 'packageAmount' | 'portions'>) {
+  const portions: Portion[] = [...(food.portions ?? [])]
   if (food.servingAmount) portions.push({ name: food.servingName || 'Serving', amount: food.servingAmount })
   if (food.packageAmount && food.packageAmount !== food.servingAmount) {
     portions.push({ name: 'Package', amount: food.packageAmount })

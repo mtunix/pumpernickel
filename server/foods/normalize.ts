@@ -30,3 +30,18 @@ export function searchText(text: string) {
 export function queryWords(query: string) {
   return fold(query.slice(0, 100), true).split(' ').filter(Boolean).slice(0, 6)
 }
+
+/**
+ * A folded query word for English names (USDA: "Apples, raw", "Egg, whole"): the part its singular and plural share,
+ * which every match must contain ("apples" → "appl"), and the forms that count as the whole word ("appl", "apple",
+ * "apples"). So "apple" finds "Apples, raw" as a whole word, and "eggs" finds "Egg, whole".
+ */
+export function englishForms(word: string): { stem: string; forms: string[] } {
+  const shorter = (stem: string, forms: string[]) => (stem.length >= 3 ? { stem, forms } : { stem: word, forms })
+  if (!/^\p{L}{3,}$/u.test(word)) return { stem: word, forms: [word] }
+  if (word.endsWith('ies')) return shorter(word.slice(0, -3), [word.slice(0, -3) + 'y', word]) // berries
+  if (word.endsWith('es')) return shorter(word.slice(0, -2), [word.slice(0, -2), word.slice(0, -1), word]) // tomatoes, apples
+  if (/[^su]s$/.test(word)) return shorter(word.slice(0, -1), [word.slice(0, -1), word]) // eggs; not glass, hummus
+  if (/[^aeiou]y$/.test(word)) return shorter(word.slice(0, -1), [word, word.slice(0, -1) + 'ies']) // berry
+  return { stem: word, forms: [word, `${word}s`, `${word}es`] }
+}

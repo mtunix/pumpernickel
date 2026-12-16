@@ -17,6 +17,9 @@ import { foodsTabNames, type FoodsTab } from './router.ts'
 
 const kindLabels = { own: 'Own', copy: 'Copy', recipe: 'Recipe' }
 
+/** What a copy was copied from, by its reference id ("bls:…", "usda:…", "off:…"). */
+const copyOf = (refId?: string) => (refId?.startsWith('bls:') ? 'BLS food' : refId?.startsWith('usda:') ? 'USDA food' : 'product')
+
 /** More → Foods: tabs for your foods, recipes and combos. The tab is `tab` with `onTabChange` (the app keeps it in the URL), else its own. */
 export function FoodsPage(props: { tab?: FoodsTab; onTabChange?: (tab: FoodsTab) => void }) {
   const [ownTab, setOwnTab] = useState<FoodsTab>('foods')
@@ -95,7 +98,7 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
             <h2 className="font-heading text-base font-semibold">{food ? food.name : 'New food'}</h2>
             {food?.kind === 'copy' && (
               <p className="text-sm text-muted-foreground">
-                Your copy of a {food.refId?.startsWith('bls:') ? 'BLS food' : 'product'}. Changes are your correction; imports
+                Your copy of a {copyOf(food.refId)}. Changes are your correction; imports
                 never overwrite them. Logged days keep the values they were logged with.
               </p>
             )}

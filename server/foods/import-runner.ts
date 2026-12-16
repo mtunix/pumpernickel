@@ -4,8 +4,9 @@
 // GET/POST /api/foods/import; the triggers (first start, monthly) are in import-schedule.ts.
 import type { Express } from 'express'
 import { fork } from 'node:child_process'
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { setPriority } from 'node:os'
+import path from 'node:path'
 import { join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { countryNameOf, type FoodCountry } from './countries.ts'
@@ -157,6 +158,10 @@ export function createFoodImportRunner(options: RunnerOptions) {
   // import.ts's temporary files, left behind when its process was killed (its own clean-up didn't run)
   function removeLeftovers() {
     for (const suffix of ['.new', '.bls-download', '.bls-sheet']) rmSync(`${out}${suffix}`, { force: true })
+    // the USDA zips: foods.db.usda-download-0, -1, …
+    const dir = path.dirname(out)
+    const prefix = `${path.basename(out)}.usda-download-`
+    for (const name of readdirSync(dir)) if (name.startsWith(prefix)) rmSync(path.join(dir, name), { force: true })
   }
 
   function run(trigger: ImportTrigger, country: FoodCountry) {

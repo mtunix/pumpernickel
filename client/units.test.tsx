@@ -2,6 +2,7 @@
 // stored as their exact metric values and shown as typed again.
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
+import { portionLabel } from './AmountStep.tsx'
 import { App } from './App.tsx'
 import { FoodsPage } from './FoodsPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
@@ -175,6 +176,30 @@ test('food amounts in oz: typed in the add sheet, shown in the meal, changed in 
   await userEvent.click(sheet.getByRole('button', { name: 'Save' }))
   expect(await within(await screen.findByRole('region', { name: 'Lunch' })).findByText('4 oz')).toBeInTheDocument()
   expect((await entries())[0].amount).toBe(113.4) // 4 × 28.3495 g
+})
+
+test('USDA portions ("1 cup, quartered or chopped") show their weight in oz, in the amount step and the meal', async () => {
+  const api = await imperialApi({ dbPath: await buildTestFoodsDb('US'), envCountry: 'US' })
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  render(<TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  await userEvent.click(within(await screen.findByRole('region', { name: 'Lunch' })).getByRole('button', { name: 'Add to Lunch' }))
+  await userEvent.type(await screen.findByRole('searchbox', { name: 'Search foods' }), 'apple raw')
+  await userEvent.click(within(await screen.findByRole('region', { name: 'Generic (USDA)' })).getAllByRole('button')[0])
+  const amount = within(await screen.findByRole('form', { name: 'Amount' }))
+  const cup = amount.getByRole('radio', { name: '1 cup, quartered or chopped (4.41 oz)' }) // 125 g
+  expect(amount.getByRole('radio', { name: '1 medium (3" dia) (6.42 oz)' })).toBeInTheDocument() // 182 g
+  await userEvent.click(cup)
+  await userEvent.click(amount.getByRole('button', { name: 'Add' }))
+  expect(await within(await screen.findByRole('region', { name: 'Lunch' })).findByText('1 cup, quartered or chopped (4.41 oz)')).toBeInTheDocument()
+})
+
+test('a portion name that already has its weight is shown as it is', () => {
+  expect(portionLabel({ name: '1 cup, chopped', amount: 160 }, 'g', 'metric')).toBe('1 cup, chopped (160 g)')
+  expect(portionLabel({ name: '1 cup, chopped', amount: 160 }, 'g', 'imperial')).toBe('1 cup, chopped (5.64 oz)')
+  for (const name of ['1 portion (40 g)', '250ml', '4 oz', '1 bottle (4.2 fl oz)', '1 l']) {
+    expect(portionLabel({ name, amount: 40 }, 'g', 'imperial')).toBe(name)
+  }
+  expect(portionLabel({ name: '1 large', amount: 50 }, 'g', 'metric')).toBe('1 large (50 g)')
 })
 
 test('the one-tap button of a steady drink in fl oz logs the same amount', async () => {

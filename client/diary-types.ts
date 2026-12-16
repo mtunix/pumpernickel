@@ -19,10 +19,10 @@ export type NutrientKey = (typeof nutrientKeys)[number]
 export type Unit = 'g' | 'ml'
 export type Portion = { name: string; amount: number } // amount in the food's unit
 
-/** Every food the search returns: "food:<id>" (yours), "bls:<code>", "off:<barcode>". */
+/** Every food the search returns: "food:<id>" (yours), "bls:<code>", "usda:<fdc id>", "off:<barcode>". */
 export type FoodItem = {
   id: string
-  source: string // own | copy | recipe | bls | off | off-live
+  source: string // own | copy | recipe | bls | usda | off | off-live
   name: string
   brand: string | null
   barcodes: string[]
@@ -50,8 +50,11 @@ export type YourFood = FoodItem & {
 
 export const isYourFood = (food: FoodItem): food is YourFood => food.id.startsWith('food:')
 
-/** The food country (FOOD_COUNTRY on the server); generic: its generic food source, 'bls' for Germany. */
-export type FoodCountryInfo = { code: string; name: string; generic?: 'bls' | null }
+/**
+ * The food country (FOOD_COUNTRY on the server); generic: its generic food source, 'bls' for Germany, 'usda' for the
+ * English-speaking countries, null elsewhere.
+ */
+export type FoodCountryInfo = { code: string; name: string; generic?: 'bls' | 'usda' | null }
 // products: OFF products sold in the food country. offline: answered on the phone from your saved foods
 // (client/offline/local-data.ts), generic and products empty and no country. databaseCountry: the country foods.db
 // was built for (null without one); when it isn't the food country, foods.db isn't used.
@@ -76,6 +79,7 @@ export type FoodStatus = {
   databaseCountry: FoodCountryInfo | null
   importedAt?: string | null
   bls?: { version: string | null; rows: number }
+  usda?: { version: string | null; rows: number } // missing from a server before USDA
   off?: { version: string | null; rows: number }
 }
 /** GET /api/foods/import (server/foods/import-runner.ts): the food import run by the server. */
@@ -83,7 +87,7 @@ export type FoodImportStatus = {
   state: 'idle' | 'running' | 'failed'
   mode: 'auto' | 'manual' | 'off' // FOOD_IMPORT; off: not started from the app
   country?: { code: string; name: string }
-  stage?: 'bls' | 'off' | 'index' | 'done'
+  stage?: 'bls' | 'usda' | 'off' | 'index' | 'done'
   bytes?: number
   totalBytes?: number
   products?: number

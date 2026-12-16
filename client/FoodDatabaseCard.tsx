@@ -27,6 +27,7 @@ const text = {
   cancel: 'Cancel',
   builtFor: (country: string, importedAt: string | null) => `For ${country}${importedAt ? `, imported ${importedAt}` : ''}.`,
   bls: (rows: number) => `BLS 4.0: ${count(rows, 'generic food', 'generic foods')}`,
+  usda: (rows: number) => `USDA FoodData Central: ${count(rows, 'generic food', 'generic foods')}`,
   off: (rows: number) => `Open Food Facts: ${count(rows, 'product', 'products')}`,
 }
 
@@ -158,6 +159,7 @@ export function FoodDatabaseCard() {
             <p>{text.builtFor(status.country.name, importedAt)}</p>
             <ul className="text-muted-foreground">
               {!!status.bls?.rows && <li>{text.bls(status.bls.rows)}</li>}
+              {!!status.usda?.rows && <li>{text.usda(status.usda.rows)}</li>}
               {status.off && <li>{text.off(status.off.rows)}</li>}
             </ul>
           </>

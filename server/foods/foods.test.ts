@@ -221,7 +221,7 @@ describe('import job', () => {
     const out = join(dir, 'keep.db')
     copyFileSync(foodsDb, out)
     const counts = await importFoods({ out, bls: 'keep', off: offSample, minRows: { bls: 1, off: 1 }, log: quiet })
-    expect(counts).toEqual({ bls: 11, off: 10 })
+    expect(counts).toEqual({ bls: 11, usda: 0, off: 10 })
   })
 })
 

@@ -188,6 +188,7 @@ describe('after a restart', () => {
     writeFileSync(`${out}.import.json`, JSON.stringify({ trigger: 'schedule', country: 'DE', startedAt: '2026-12-02T03:05:00.000Z' }))
     writeFileSync(`${out}.new`, 'half a database')
     writeFileSync(`${out}.bls-sheet`, 'unpacked sheet')
+    writeFileSync(`${out}.usda-download-1`, 'half a zip')
     const { runner, record } = setup()
     expect(runner.status()).toMatchObject({
       state: 'failed',
@@ -197,6 +198,7 @@ describe('after a restart', () => {
     })
     expect(existsSync(`${out}.new`)).toBe(false)
     expect(existsSync(`${out}.bls-sheet`)).toBe(false)
+    expect(existsSync(`${out}.usda-download-1`)).toBe(false)
     expect(record().error).toBe('Interrupted: the server stopped during the import.')
     expect(runner.start('manual', germany).started).toBe(true)
   })

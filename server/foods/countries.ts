@@ -2,10 +2,11 @@
 // which generic food database, if any, comes with them (see README, "Food data").
 
 /**
- * Where a country's generic foods (raw and cooked foods without a brand) come from. Only BLS 4.0 (Germany) so far;
- * another source, e.g. USDA FoodData Central for the US, would be a reader like bls.ts plus its case in import.ts.
+ * Where a country's generic foods (raw and cooked foods without a brand) come from: BLS 4.0 (German names) for
+ * Germany, USDA FoodData Central (English names) for the English-speaking countries. Another source would be a reader
+ * like bls.ts or usda.ts plus its case in import.ts.
  */
-export type GenericSource = 'bls'
+export type GenericSource = 'bls' | 'usda'
 
 export type FoodCountry = {
   code: string // ISO 3166-1 alpha-2, upper case
@@ -17,13 +18,15 @@ export type FoodCountry = {
 
 // Countries with a fair amount of Open Food Facts data: the EU, the rest of western Europe and a few big markets.
 // Tags and language codes as in OFF's taxonomies; minor languages (Luxembourgish, Irish, Basque, …) are left out.
+// USDA's foods are American, but in English and far better than no generic foods: also for the UK, Ireland, Canada,
+// Australia and New Zealand.
 const countries: FoodCountry[] = [
   { code: 'AT', tag: 'en:austria', name: 'Austria', languages: ['de'] },
-  { code: 'AU', tag: 'en:australia', name: 'Australia', languages: ['en'] },
+  { code: 'AU', tag: 'en:australia', name: 'Australia', languages: ['en'], generic: 'usda' },
   { code: 'BE', tag: 'en:belgium', name: 'Belgium', languages: ['fr', 'nl'] },
   { code: 'BG', tag: 'en:bulgaria', name: 'Bulgaria', languages: ['bg'] },
   { code: 'BR', tag: 'en:brazil', name: 'Brazil', languages: ['pt'] },
-  { code: 'CA', tag: 'en:canada', name: 'Canada', languages: ['en', 'fr'] },
+  { code: 'CA', tag: 'en:canada', name: 'Canada', languages: ['en', 'fr'], generic: 'usda' },
   { code: 'CH', tag: 'en:switzerland', name: 'Switzerland', languages: ['de', 'fr', 'it'] },
   { code: 'CY', tag: 'en:cyprus', name: 'Cyprus', languages: ['el'] },
   { code: 'CZ', tag: 'en:czech-republic', name: 'the Czech Republic', languages: ['cs'] },
@@ -33,11 +36,11 @@ const countries: FoodCountry[] = [
   { code: 'ES', tag: 'en:spain', name: 'Spain', languages: ['es'] },
   { code: 'FI', tag: 'en:finland', name: 'Finland', languages: ['fi', 'sv'] },
   { code: 'FR', tag: 'en:france', name: 'France', languages: ['fr'] },
-  { code: 'GB', tag: 'en:united-kingdom', name: 'the United Kingdom', languages: ['en'] },
+  { code: 'GB', tag: 'en:united-kingdom', name: 'the United Kingdom', languages: ['en'], generic: 'usda' },
   { code: 'GR', tag: 'en:greece', name: 'Greece', languages: ['el'] },
   { code: 'HR', tag: 'en:croatia', name: 'Croatia', languages: ['hr'] },
   { code: 'HU', tag: 'en:hungary', name: 'Hungary', languages: ['hu'] },
-  { code: 'IE', tag: 'en:ireland', name: 'Ireland', languages: ['en'] },
+  { code: 'IE', tag: 'en:ireland', name: 'Ireland', languages: ['en'], generic: 'usda' },
   { code: 'IN', tag: 'en:india', name: 'India', languages: ['en', 'hi'] },
   { code: 'IT', tag: 'en:italy', name: 'Italy', languages: ['it'] },
   { code: 'JP', tag: 'en:japan', name: 'Japan', languages: ['ja'] },
@@ -48,14 +51,14 @@ const countries: FoodCountry[] = [
   { code: 'MX', tag: 'en:mexico', name: 'Mexico', languages: ['es'] },
   { code: 'NL', tag: 'en:netherlands', name: 'the Netherlands', languages: ['nl'] },
   { code: 'NO', tag: 'en:norway', name: 'Norway', languages: ['nb'] }, // OFF uses Bokmål's code
-  { code: 'NZ', tag: 'en:new-zealand', name: 'New Zealand', languages: ['en'] },
+  { code: 'NZ', tag: 'en:new-zealand', name: 'New Zealand', languages: ['en'], generic: 'usda' },
   { code: 'PL', tag: 'en:poland', name: 'Poland', languages: ['pl'] },
   { code: 'PT', tag: 'en:portugal', name: 'Portugal', languages: ['pt'] },
   { code: 'RO', tag: 'en:romania', name: 'Romania', languages: ['ro'] },
   { code: 'SE', tag: 'en:sweden', name: 'Sweden', languages: ['sv'] },
   { code: 'SI', tag: 'en:slovenia', name: 'Slovenia', languages: ['sl'] },
   { code: 'SK', tag: 'en:slovakia', name: 'Slovakia', languages: ['sk'] },
-  { code: 'US', tag: 'en:united-states', name: 'the United States', languages: ['en'] },
+  { code: 'US', tag: 'en:united-states', name: 'the United States', languages: ['en'], generic: 'usda' },
 ]
 
 export const foodCountries: readonly FoodCountry[] = countries
