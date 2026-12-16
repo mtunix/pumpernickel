@@ -153,6 +153,23 @@ per start. Conversions, unit labels, the load step and number + unit formatting 
 with the server), the setting app-wide in `client/units.ts` (`useUnits`, `getUnits`). Things the user names stay as
 typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's free-text targets.
 
+**Language & format** (More → Settings, above Units; the first question of the setup): Automatic (browser), English
+(UK), English (US) or Deutsch, the `language` key of `app_settings` (`GET/PUT /api/settings`, `{ language: 'auto' |
+'en-GB' | 'en-US' | 'de-DE' }`, default `auto`). It decides both the texts (English for en-GB and en-US, German for
+de-DE) and how numbers, dates and times are written (Intl with that locale): en-GB "80.5 kg", "Wed 16 Dec", "20:00";
+en-US "Wed, Dec 16", "8:00 PM"; de-DE "80,5 kg", "Mi., 16. Dez.", "20:00", kcal grouped "2.450" (English groups
+only kcal and counts, "2,450"). Automatic takes the first of the browser's languages (`navigator.languages`) the app
+has: any German → de-DE, en-US → en-US, other English → en-GB, none → en-GB. A typed number takes a decimal point or
+comma in every language but no thousands separator ("1.234,5" is refused, "1.234" is 1.234), and fields are filled
+without grouping. The week starts on Monday in every language. Like the units, the client keeps the setting in
+localStorage (the first start offline is already in the right language) and asks the server once per start; a change
+shows at once. The server writes its messages (errors the app shows, reminders, default meal names, a quick add's
+name, starter content) in the stored language, or with `auto` in the request's `Accept-Language` (the client always
+sends the locale it shows), else en-GB; reminders, which have no request, use the stored language (`auto` → en-GB).
+Starter content is added in the language of that moment and is ordinary data afterwards (never translated again);
+so are meal names once changed. Not translated: food names from the databases, Compendium activity descriptions,
+anything typed in, the app's name, exports (CSV headers, JSON keys) and log lines.
+
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
 `/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
@@ -194,7 +211,9 @@ counts: offline, with the service worker's saved copy (`X-Served-From: cache`) o
 so there is no loop back to the setup without a connection (`client/setup/setup-check.ts`). One question per screen,
 progress dots at the top, every step can be skipped and "Skip setup" ends it (and opens Today):
 
-1. **Welcome**: what the app does, "Get started", and "I have OpenNutriTracker data" (the ONT import card of More → Data).
+1. **Welcome**: the language & format first (English (UK), English (US), Deutsch; preselected from the browser, a tap
+   switches at once and saves it, see Screens), what the app does, "Get started", and "I have OpenNutriTracker data"
+   (the ONT import card of More → Data). Starter content of the later steps is added in that language.
 2. **What is it for?** Training and Nutrition, both ticked; kept as `uses`. It decides the steps that follow and which
    button the last one puts first. Below them the units (Metric / Imperial, see Units), saved as the setting; the
    steps after it ask in them.
@@ -748,6 +767,7 @@ to the topic (default `training`) in the ntfy app.
 - Settings (`reminder_settings`, one row): on/off, ntfy server (empty = `NTFY_URL` of the server), topic, "No weigh-in
   by" (default 10:00) and "Nothing logged by" (default 20:00); an empty time switches that reminder off. "Send test
   message" posts one right away.
+- The messages are in the stored language (More → Settings; `auto` → English).
 - The server process checks once a minute (`server/reminders.ts`): from that time on, if today (local time, `TZ`) has no
   weigh-in, or no diary entry and isn't marked complete, it posts to `<server>/<topic>` (title, text, tag; `Click` =
   `APP_URL` if set, `Authorization: Bearer NTFY_TOKEN` if set). Each reminder goes out at most once a day
@@ -803,7 +823,7 @@ to the topic (default `training`) in the ntfy app.
   the Scan button), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
   `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
   the picker), `ComboStep` (logging a combo), `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector,
-  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `SettingsPage` (More → Settings, a card per section: Units), `units.ts` (the unit system app-wide),
+  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `SettingsPage` (More → Settings, a card per section: Language & format, Units), `units.ts` (the unit system app-wide),
   `AboutPage` (licence, source link,
   data credits; the source URL comes from `package.json` through Vite's `define`, `client/globals.d.ts`).
   `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per
@@ -837,10 +857,26 @@ to the topic (default `training`) in the ntfy app.
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
 - Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy).
-- Server: `units.ts` (conversions, unit labels, the load step, number + unit formatting; pure, also imported by the
-  client).
-- Server, first run (see First run): `settings.ts` (`app_settings`, app-wide key/value settings as JSON; the units and
-  `GET/PUT /api/settings`), `setup.ts`
+- Server: `units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
+  `formatNumber`, `inputNumber`, `parseNumber`, `formatKcal`, `formatCount`; pure, also imported by the client).
+- Language & format (see Screens): `server/locale.ts` (the setting's values, the locale from `navigator.languages` or
+  `Accept-Language`, `currentLocale()`: the request's on the server, the app's on the client; pure, shared),
+  `server/request-locale.ts` (each request runs in its locale, an AsyncLocalStorage; `withLocale`, `storedLocale`),
+  `server/i18n/` (the server's words: `en.ts` the source of truth, `de.ts` the same shape, `t()`),
+  `server/starter/localized.ts` + `de.ts` (starter content in the language now). Client: `client/i18n/index.ts` (the
+  setting kept like the units, `useT()` in components, `getT()` elsewhere, `useLocale`), `client/i18n/en/` (the texts
+  by page or feature, put together in `en/index.ts`, which lists which files each serves) and `client/i18n/de/` (typed
+  as `Messages`, so `tsc` fails when a German text is missing; the glossary of German terms is at the top of
+  `de/index.ts`), `client/app-settings.ts` (loads the units and the language once per start), `client/dates.ts` (every
+  date and time shown, through Intl in the locale shown). No i18n library: plain objects and small functions for
+  plurals were enough, and the types check completeness.
+  **Adding a language**: add its locale to `languageSettings`/`locales` in `server/locale.ts` (and to
+  `localeFromLanguages`, `languageOf` and `Language`), copy `client/i18n/en/` to `client/i18n/<xx>/` (each file typed
+  `Messages['<namespace>']` as in `de/`), add it to `messages` in `client/i18n/index.ts` and to `localeNames`, copy
+  `server/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
+  content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
+- Server, first run (see First run): `settings.ts` (`app_settings`, app-wide key/value settings as JSON; the units,
+  the language and `GET/PUT /api/settings`), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, `POST /api/setup/starter`, and the one-time `setup_done` for a
   database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as
@@ -863,7 +899,10 @@ to the topic (default `training`) in the ntfy app.
   `server/starter/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
   exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/units.test.ts`
   (conversions, round trips, the step, the setting and the server's messages) and `client/units.test.tsx` (Settings,
-  the setup, weigh-in, sets, profile and an amount in oz with imperial).
+  the setup, weigh-in, sets, profile and an amount in oz with imperial). Language & format: `server/locale.test.ts`
+  (locale from the browser and `Accept-Language`, numbers written and read per locale, messages per request) and
+  `client/i18n/*.test.tsx` (dates and times per locale, Settings switching live, the setup's language step, German
+  renders of the pages). The client tests run in en-GB (`client/test-setup.ts`), so they find the English texts.
 
 ## Develop
 
