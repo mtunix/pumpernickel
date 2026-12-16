@@ -10,6 +10,7 @@ import { inTransaction } from '../transaction.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
 import { findFoods, InputError } from './rules.ts'
 import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Logged } from './suggest.ts'
+import { t } from '../i18n/index.ts'
 
 export const foodSchema = `
   -- Your foods: own ones (from a label), copies of reference foods (made the first time one is logged; editing
@@ -235,8 +236,8 @@ export type FoodInput = {
 /** Checks a food body; throws an InputError with a message for the user. */
 export function checkFood(body: Partial<FoodInput>): FoodInput {
   const name = typeof body.name === 'string' ? body.name.trim() : ''
-  if (!name) throw new InputError('Enter a name.')
-  if (body.unit !== 'g' && body.unit !== 'ml') throw new InputError('The unit is g or ml.')
+  if (!name) throw new InputError(t().diary.enterName)
+  if (body.unit !== 'g' && body.unit !== 'ml') throw new InputError(t().diary.unit)
   const nutrients = {} as Nutrients
   for (const key of nutrientKeys) {
     const value = body.nutrients?.[key] ?? null
@@ -244,16 +245,16 @@ export function checkFood(body: Partial<FoodInput>): FoodInput {
       throw new InputError(`${key} must be a number of 0 or more.`)
     nutrients[key] = value
   }
-  if (nutrients.kcal === null) throw new InputError('Enter the kcal per 100.')
+  if (nutrients.kcal === null) throw new InputError(t().diary.kcalPer100)
   const portions = (body.portions ?? []).map((portion) => ({ name: String(portion.name ?? '').trim(), amount: portion.amount }))
   for (const portion of portions) {
-    if (!portion.name) throw new InputError('Every portion needs a name.')
-    if (typeof portion.amount !== 'number' || !(portion.amount > 0)) throw new InputError(`Enter the amount of "${portion.name}".`)
+    if (!portion.name) throw new InputError(t().diary.portionName)
+    if (typeof portion.amount !== 'number' || !(portion.amount > 0)) throw new InputError(t().diary.portionAmount(portion.name))
   }
-  if (new Set(portions.map((p) => p.name)).size < portions.length) throw new InputError('Two portions have the same name.')
+  if (new Set(portions.map((p) => p.name)).size < portions.length) throw new InputError(t().diary.samePortionNames)
   const barcodes = [...new Set((body.barcodes ?? []).map((code) => String(code).trim()).filter(Boolean))]
   const bad = barcodes.find((code) => !/^\d{4,14}$/.test(code))
-  if (bad) throw new InputError(`"${bad}" is not a barcode (4 to 14 digits).`)
+  if (bad) throw new InputError(t().diary.notABarcode(bad))
   const brand = typeof body.brand === 'string' && body.brand.trim() ? body.brand.trim() : null
   return { name, brand, unit: body.unit, nutrients, portions, barcodes, favourite: !!body.favourite, archived: !!body.archived }
 }
@@ -272,7 +273,7 @@ function setPortionsAndBarcodes(db: DatabaseSync, id: number, food: Pick<FoodInp
       .prepare("SELECT f.name FROM food_barcodes b JOIN foods f ON f.id = b.food_id WHERE ltrim(b.barcode, '0') = ?")
       .get(barcodeKey(code))
     if (owner && taken === 'skip') continue
-    if (owner) throw new InputError(`Barcode ${code} already belongs to ${owner.name}.`)
+    if (owner) throw new InputError(t().diary.barcodeTaken(code, String(owner.name)))
     db.prepare('INSERT INTO food_barcodes (barcode, food_id) VALUES (?, ?)').run(code, id)
   }
 }
@@ -342,7 +343,7 @@ export function registerFoodListRoutes(app: Express, db: DatabaseSync) {
   app.get('/api/your-foods/:id', (req, res) => {
     const food = foodById(db, Number(req.params.id))
     if (food) res.json(food)
-    else res.status(404).json({ error: 'No such food.' })
+    else res.status(404).json({ error: t().diary.noSuchFood })
   })
 
   app.post('/api/your-foods', (req, res) => {
@@ -358,7 +359,7 @@ export function registerFoodListRoutes(app: Express, db: DatabaseSync) {
   app.put('/api/your-foods/:id', (req, res) => {
     const id = Number(req.params.id)
     const current = foodById(db, id)
-    if (!current) return res.status(404).json({ error: 'No such food.' })
+    if (!current) return res.status(404).json({ error: t().diary.noSuchFood })
     try {
       updateFood(db, id, checkFood({ ...current, ...req.body }))
       updateRecipesWith(db, id) // a recipe's nutrients always come from its ingredients

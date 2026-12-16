@@ -3,6 +3,7 @@
 // entry means the same on both sides. The server passes what it stores; the client what the API sent (rounded).
 import { nutrientKeys, round, type Nutrients, type Portion } from '../foods/item.ts'
 import { queryWords, searchText } from '../foods/normalize.ts'
+import { t } from '../i18n/index.ts'
 
 /** Input the user has to fix; the server answers 400 with the message. */
 export class InputError extends Error {}
@@ -47,12 +48,12 @@ export function totals(entries: { nutrients: Nutrients }[]): Eaten {
 export function amountFrom(body: Record<string, unknown>, portions: Portion[], logged?: Portion) {
   if (typeof body.portionName === 'string' && body.portionName) {
     const count = body.portionCount ?? 1
-    if (!positive(count)) throw new InputError('Enter how many portions.')
+    if (!positive(count)) throw new InputError(t().diary.portions)
     const portion = portions.find((p) => p.name === body.portionName) ?? (logged?.name === body.portionName ? logged : undefined)
-    if (!portion) throw new InputError(`The food has no portion "${body.portionName}".`)
+    if (!portion) throw new InputError(t().diary.noPortion(body.portionName))
     return { amount: portion.amount * count, portionName: portion.name, portionCount: count }
   }
-  if (!positive(body.amount)) throw new InputError('Enter the amount.')
+  if (!positive(body.amount)) throw new InputError(t().diary.amount)
   return { amount: body.amount, portionName: null, portionCount: null }
 }
 
@@ -68,7 +69,7 @@ export function kcalFromMacros(macros: { protein?: number | null; carbs?: number
  * from (4/4/9) when it is left empty; the others optional.
  */
 export function quickFrom(body: Record<string, unknown>) {
-  const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'Quick add'
+  const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : t().diary.quickAdd
   const given = (body.nutrients ?? {}) as Partial<Nutrients>
   const nutrients = {} as Nutrients
   for (const key of nutrientKeys) {
@@ -78,7 +79,7 @@ export function quickFrom(body: Record<string, unknown>) {
     nutrients[key] = value
   }
   if (nutrients.kcal === null) nutrients.kcal = kcalFromMacros(nutrients)
-  if (nutrients.kcal === null) throw new InputError('Enter the kcal or the macros.')
+  if (nutrients.kcal === null) throw new InputError(t().diary.kcalOrMacros)
   return { name, nutrients }
 }
 

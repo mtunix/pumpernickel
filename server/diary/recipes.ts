@@ -10,6 +10,7 @@ import { createFood, foodById, searchYourFoods, sendInputError } from './foods.t
 import { checkItems, itemsOf, saveItems, type RefFood } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
 import { InputError } from './rules.ts'
+import { t } from '../i18n/index.ts'
 
 export const recipeSchema = `
   -- The ingredients of a recipe (foods.kind = 'recipe'). An ingredient is never a recipe itself. A food that is an
@@ -56,11 +57,11 @@ const optionalPositive = (value: unknown, message: string) => {
 /** Name, cooked weight and portions of a body; fields left out keep their current value. */
 function checkRecipe(body: Record<string, unknown>, current?: { name: string; cookedWeight: number | null; servings: number | null }) {
   const name = typeof body.name === 'string' ? body.name.trim() : (current?.name ?? '')
-  if (!name) throw new InputError('Enter a name.')
+  if (!name) throw new InputError(t().diary.enterName)
   return {
     name,
-    weight: 'cookedWeight' in body ? optionalPositive(body.cookedWeight, 'The cooked weight must be more than 0 g.') : (current?.cookedWeight ?? null),
-    servings: 'servings' in body ? optionalPositive(body.servings, 'The number of portions must be more than 0.') : (current?.servings ?? null),
+    weight: 'cookedWeight' in body ? optionalPositive(body.cookedWeight, t().diary.cookedWeight) : (current?.cookedWeight ?? null),
+    servings: 'servings' in body ? optionalPositive(body.servings, t().diary.servings) : (current?.servings ?? null),
   }
 }
 
@@ -77,7 +78,7 @@ export function registerRecipeRoutes(app: Express, db: DatabaseSync, options: { 
   app.get('/api/recipes/:id', (req, res) => {
     const recipe = recipeById(db, Number(req.params.id))
     if (recipe) res.json(recipe)
-    else res.status(404).json({ error: 'No such recipe.' })
+    else res.status(404).json({ error: t().diary.noSuchRecipe })
   })
 
   /** { name, cookedWeight?, servings?, favourite?, ingredients: [{ foodId | refId, amount | portionName + portionCount }] } */
@@ -108,11 +109,11 @@ export function registerRecipeRoutes(app: Express, db: DatabaseSync, options: { 
     const id = Number(req.params.id)
     const body = req.body ?? {}
     const current = recipeById(db, id)
-    if (!current) return res.status(404).json({ error: 'No such recipe.' })
+    if (!current) return res.status(404).json({ error: t().diary.noSuchRecipe })
     try {
       const recipe = checkRecipe(body, current)
       const ingredients = body.ingredients === undefined ? undefined : await checkItems(db, body.ingredients, options.refFood, { noRecipes: true })
-      if (ingredients?.some((ingredient) => ingredient.foodId === id)) throw new InputError("A recipe can't contain itself.")
+      if (ingredients?.some((ingredient) => ingredient.foodId === id)) throw new InputError(t().diary.recipeInItself)
       inTransaction(db, () => {
         db.prepare('UPDATE foods SET name = ?, recipe_weight = ?, recipe_portions = ?, favourite = ?, archived = ? WHERE id = ?').run(
           recipe.name,

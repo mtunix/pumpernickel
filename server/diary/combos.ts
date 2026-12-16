@@ -9,6 +9,7 @@ import { foodById, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type Item, type ItemInput, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
 import { findCombos, InputError, positive, scale } from './rules.ts'
+import { t } from '../i18n/index.ts'
 
 export const comboSchema = `
   CREATE TABLE IF NOT EXISTS combos (
@@ -81,7 +82,7 @@ function searchCombos(db: DatabaseSync, query: string, archived: boolean) {
 function itemsFromMeal(db: DatabaseSync, from: { date?: unknown; meal?: unknown }): ItemInput[] {
   if (!isDate(from.date) || !isMeal(from.meal)) throw new InputError('Send from: { date, meal }.')
   const rows = db.prepare('SELECT * FROM diary_entries WHERE date = ? AND meal = ? AND food_id IS NOT NULL ORDER BY sort, id').all(String(from.date), from.meal)
-  if (!rows.length) throw new InputError("This meal has no foods to save (quick adds can't be part of a combo).")
+  if (!rows.length) throw new InputError(t().diary.comboNoFoods)
   return rows.map((row) => ({
     foodId: Number(row.food_id),
     amount: Number(row.amount),
@@ -117,7 +118,7 @@ export function registerComboRoutes(app: Express, db: DatabaseSync, options: { r
   app.get('/api/combos/:id', (req, res) => {
     const combo = comboById(db, Number(req.params.id))
     if (combo) res.json(combo)
-    else res.status(404).json({ error: 'No such combo.' })
+    else res.status(404).json({ error: t().diary.noSuchCombo })
   })
 
   /**
@@ -128,7 +129,7 @@ export function registerComboRoutes(app: Express, db: DatabaseSync, options: { r
     const body = req.body ?? {}
     try {
       const name = typeof body.name === 'string' ? body.name.trim() : ''
-      if (!name) throw new InputError('Enter a name.')
+      if (!name) throw new InputError(t().diary.enterName)
       const items = body.from ? itemsFromMeal(db, body.from) : await checkItems(db, body.items, options.refFood)
       const id = inTransaction(db, () => {
         const { lastInsertRowid } = db
@@ -148,10 +149,10 @@ export function registerComboRoutes(app: Express, db: DatabaseSync, options: { r
     const id = Number(req.params.id)
     const body = req.body ?? {}
     const current = comboById(db, id)
-    if (!current) return res.status(404).json({ error: 'No such combo.' })
+    if (!current) return res.status(404).json({ error: t().diary.noSuchCombo })
     try {
       const name = body.name === undefined ? current.name : typeof body.name === 'string' ? body.name.trim() : ''
-      if (!name) throw new InputError('Enter a name.')
+      if (!name) throw new InputError(t().diary.enterName)
       const items = body.items === undefined ? undefined : await checkItems(db, body.items, options.refFood)
       inTransaction(db, () => {
         const flag = (value: unknown, old: boolean) => ((value === undefined ? old : value === true) ? 1 : 0)
@@ -184,16 +185,16 @@ export function registerComboRoutes(app: Express, db: DatabaseSync, options: { r
     const { date } = req.params
     const body = req.body ?? {}
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    if (!isMeal(body.meal)) return res.status(400).json({ error: 'Choose a meal.' })
+    if (!isMeal(body.meal)) return res.status(400).json({ error: t().diary.chooseMeal })
     const combo = comboById(db, Number(body.comboId))
-    if (!combo) return res.status(404).json({ error: 'No such combo.' })
+    if (!combo) return res.status(404).json({ error: t().diary.noSuchCombo })
     try {
       const items: Record<string, unknown>[] = body.items ?? combo.items
-      if (!Array.isArray(items) || !items.length) throw new InputError('Choose at least one food.')
+      if (!Array.isArray(items) || !items.length) throw new InputError(t().diary.chooseFood)
       const entries = items.map((item) => {
         const food = foodById(db, Number(item.foodId))
-        if (!food) throw new InputError('A food of this combo could not be found.')
-        if (!positive(item.amount)) throw new InputError(`Enter the amount of ${food.name}.`)
+        if (!food) throw new InputError(t().diary.comboFoodNotFound)
+        if (!positive(item.amount)) throw new InputError(t().diary.amountOf(food.name))
         const portion = typeof item.portionName === 'string' && item.portionName && positive(item.portionCount)
         return {
           date,
