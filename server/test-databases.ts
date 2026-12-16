@@ -3,9 +3,10 @@
 // - SQLite as a second connection to a file: what main.ts does (and the file's tables adopted, see migrate);
 // - Postgres as PGlite (Postgres compiled to WebAssembly, in memory);
 // - a real Postgres when TEST_DATABASE_URL=postgres://… is set.
-// A new Postgres takes PGlite 1.5 s to start, so each test file keeps one (per database) and each test gets its tables
-// dropped and migrated again. On TEST_DATABASE_URL that means: run only these tests on it, one file at a time:
-//   TEST_DATABASE_URL=postgres://… npx vitest run --no-file-parallelism server/orm.test.ts server/waist.test.ts server/body.test.ts
+// A new PGlite takes seconds to start, so each test file keeps one Postgres ORM: its tables dropped and migrated once,
+// then emptied for each test. On TEST_DATABASE_URL that means: only these tests, one file at a time:
+//   TEST_DATABASE_URL=postgres://… npx vitest run --no-file-parallelism \
+//     server/orm.test.ts server/waist.test.ts server/body.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

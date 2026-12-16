@@ -2,7 +2,10 @@
 // npm run migrations -- create [name]: writes the migration that brings both up to the entities, one per database
 // (server/migrations/sqlite, server/migrations/postgres; the first one is the baseline).
 // Both run on throwaway databases: SQLite in memory and Postgres as PGlite (Postgres compiled to WebAssembly), so no
-// database server is needed, in CI neither. MikroORM's own CLI is not used: see the spike report for why.
+// database server is needed, in CI neither. Not MikroORM's CLI (@mikro-orm/cli): it checks one database per config
+// and only the entities against the snapshot, where this also runs the migrations and compares what they made; and
+// it loads a .ts config with any TypeScript loader it finds (jiti, here through Vite) unless
+// MIKRO_ORM_CLI_PREFER_TS=false leaves it to Node.
 import { MikroORM } from '@mikro-orm/core'
 import type { Migrator } from '@mikro-orm/migrations'
 import { PgliteDriver } from '@mikro-orm/pglite'

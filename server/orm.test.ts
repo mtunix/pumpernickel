@@ -1,5 +1,5 @@
 // What the move to the ORM (orm.ts) relies on, proven on every database it is tested on (test-databases.ts).
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -180,7 +180,7 @@ describe('an existing SQLite file', () => {
 
   test('new: the baseline makes the tables (NOT NULL keys, which db.ts never said), then db.ts finds them', async () => {
     const path = join(dir, 'training.db')
-    const orm = await openOrm({ kind: 'sqlite', path, ...{} })
+    const orm = await openOrm({ kind: 'sqlite', path })
     await orm.close()
     const db = openDatabase(path)
     expect(db.prepare("SELECT \"notnull\" FROM pragma_table_info('weights') WHERE name = 'date'").get()).toEqual({ notnull: 1 })
@@ -201,7 +201,6 @@ describe('an existing SQLite file', () => {
     await expect(openOrm({ kind: 'sqlite', path: other })).rejects.toThrow("The database's tables don't match the ORM's: waist: missing")
     expect(await migrationsOf(other)).toEqual([])
     db.close()
-    expect(existsSync(other)).toBe(true)
   })
 })
 

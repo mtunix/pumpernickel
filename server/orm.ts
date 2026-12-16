@@ -144,6 +144,7 @@ export async function migrate(orm: Orm) {
     const tables = await tablesToAdopt(orm)
     if (tables.length) {
       const [baseline] = await migrator.getPending()
+      if (!baseline?.name.endsWith('_baseline')) throw new Error(`The first migration must be the baseline, not ${baseline?.name}.`)
       await migrator.getStorage().logMigration({ name: baseline.name })
     }
   }
@@ -153,9 +154,10 @@ export async function migrate(orm: Orm) {
 /**
  * The entities' tables that exist already, when all of them do with the columns the entities expect (name, type, null
  * or not, primary key); none when none exist. Throws when only some exist, or with other columns: that is no
- * database this app made, and the baseline must not be marked as run on it.
+ * database this app made, and the baseline must not be marked as run on it. (Not compared: the CHECKs. db.ts wrote
+ * them on the columns, the entities name them on the table; the same conditions.)
  */
-export async function tablesToAdopt(orm: Orm) {
+async function tablesToAdopt(orm: Orm) {
   const em = orm.em.fork()
   const existing = await DatabaseSchema.create(em.getConnection(), em.getPlatform(), orm.config)
   const wanted = orm.schema.getTargetSchema().getTables()
