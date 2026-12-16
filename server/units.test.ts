@@ -99,11 +99,11 @@ test('limits in messages are rounded inwards, so the limit shown is allowed', ()
 describe('the setting', () => {
   test('metric until changed; only metric or imperial', async () => {
     const app = createApp(openDatabase(':memory:'))
-    await request(app).get('/api/settings').expect(200, { units: 'metric' })
+    await request(app).get('/api/settings').expect(200, { units: 'metric', language: 'auto' })
     await request(app).put('/api/settings').send({ units: 'stone' }).expect(400)
-    await request(app).put('/api/settings').send({ units: 'imperial' }).expect(200, { units: 'imperial' })
-    await request(app).get('/api/settings').expect(200, { units: 'imperial' })
-    await request(app).put('/api/settings').send({}).expect(200, { units: 'imperial' }) // nothing to change
+    await request(app).put('/api/settings').send({ units: 'imperial' }).expect(200, { units: 'imperial', language: 'auto' })
+    await request(app).get('/api/settings').expect(200, { units: 'imperial', language: 'auto' })
+    await request(app).put('/api/settings').send({}).expect(200, { units: 'imperial', language: 'auto' }) // nothing to change
     const exported = (await request(app).get('/api/export.json')).body.app_settings
     expect(exported).toContainEqual({ key: 'units', value: '"imperial"' })
   })

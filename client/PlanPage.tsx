@@ -20,7 +20,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
 import type { Exercise, Group, Plan, PlanEntry } from './types.ts'
-import { addDays, localToday } from './dates.ts'
+import { addDays, formatShortDate, localToday } from './dates.ts'
 import { NotLoaded } from './NotLoaded.tsx'
 import { candidatesFor, planVolume, setsToAdd, type GroupVolume } from './plan-volume.ts'
 import { navigate } from './router.ts'
@@ -34,14 +34,8 @@ export function planOn(plans: Plan[], date: string) {
   return [...plans].reverse().find((plan) => plan.startsOn <= date) ?? plans[0]
 }
 
-/** "7 Dec 2026" */
-const formatDate = (date: string) =>
-  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
+/** "7 Dec 2026" (dates.ts) */
+const formatDate = formatShortDate
 
 /** "Since 7 Dec 2026", "From 14 Dec 2026" (not started yet), "2 Nov 2026 – 6 Dec 2026" */
 export function planRange(plan: Plan, today: string) {

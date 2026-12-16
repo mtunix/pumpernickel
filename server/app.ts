@@ -16,6 +16,7 @@ import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes, reminderTables } from './reminders.ts'
+import { localeMiddleware } from './request-locale.ts'
 import { registerAppSettingsRoutes, settingsTables } from './settings.ts'
 import { registerSetupRoutes } from './setup.ts'
 import { registerSupplementRoutes, supplementTables } from './supplements.ts'
@@ -28,6 +29,7 @@ import { registerWaistRoutes, waistTables } from './waist.ts'
 export function createApp(db: DatabaseSync, foods: FoodOptions = {}) {
   const app = express()
   app.use(express.json())
+  app.use(localeMiddleware(db)) // the request's language & format for its messages (request-locale.ts)
   app.use(idempotency(db)) // replayed offline writes are answered from the table instead of run twice
 
   app.get('/api/health', (_req, res) => {

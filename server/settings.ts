@@ -1,8 +1,9 @@
 // App-wide settings as key/value pairs (values are JSON): whether the first-run setup is done and what the app is
-// used for (setup.ts), and the unit system (GET/PUT /api/settings, More → Settings). Also the place for later
-// switches such as the food region.
+// used for (setup.ts), the unit system and the language & format (GET/PUT /api/settings, More → Settings). Also the
+// place for later switches such as the food region.
 import type { Express } from 'express'
 import type { DatabaseSync } from 'node:sqlite'
+import { isLanguageSetting, type LanguageSetting } from './locale.ts'
 import { isUnitSystem, type UnitSystem } from './units.ts'
 
 export const settingsSchema = `
@@ -32,19 +33,28 @@ export const unitsOf = (db: DatabaseSync): UnitSystem => {
   return isUnitSystem(units) ? units : 'metric'
 }
 
+/** The language & format (locale.ts); 'auto' (the browser's, or the request's Accept-Language) until changed. */
+export const languageSettingOf = (db: DatabaseSync): LanguageSetting => {
+  const language = getSetting<unknown>(db, 'language')
+  return isLanguageSetting(language) ? language : 'auto'
+}
+
 /** The settings of More → Settings, as GET/PUT /api/settings send them. */
-const settings = (db: DatabaseSync) => ({ units: unitsOf(db) })
+const settings = (db: DatabaseSync) => ({ units: unitsOf(db), language: languageSettingOf(db) })
 
 export function registerAppSettingsRoutes(app: Express, db: DatabaseSync) {
   app.get('/api/settings', (_req, res) => {
     res.json(settings(db))
   })
 
-  // Takes the settings to change: { units: 'metric' | 'imperial' }.
+  // Takes the settings to change: { units: 'metric' | 'imperial', language: 'auto' | 'en-GB' | 'en-US' | 'de-DE' }.
   app.put('/api/settings', (req, res) => {
-    const { units } = req.body ?? {}
+    const { units, language } = req.body ?? {}
     if (units !== undefined && !isUnitSystem(units)) return res.status(400).json({ error: 'units is metric or imperial.' })
+    if (language !== undefined && !isLanguageSetting(language))
+      return res.status(400).json({ error: 'language is auto, en-GB, en-US or de-DE.' })
     if (units !== undefined) setSetting(db, 'units', units)
+    if (language !== undefined) setSetting(db, 'language', language)
     res.json(settings(db))
   })
 }

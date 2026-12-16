@@ -1,6 +1,7 @@
 // Shapes of the history, adaptive TDEE, check-in and ONT import APIs (server/nutrition-history.ts, server/adaptive.ts,
 // server/import-ont/), and the texts derived from them.
-import { formatShortDay } from './dates.ts'
+import { formatDayRange } from './dates.ts'
+import { formatKcal } from './units.ts'
 import type { GoalForecast, Nutrients } from './nutrition-types.ts'
 
 export type Estimate = {
@@ -134,12 +135,8 @@ export function phaseLabel(phase: Pick<DietPhase, 'goal' | 'goalMode' | 'ratePct
 
 export { signed }
 
-/** "2,450" (the same as formatKcal on Today). */
-export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-GB')
+/** "2,450", "2.450" (units.ts). */
+export { formatKcal }
 
-/** "9–15 Nov" or "27 Oct – 2 Nov". */
-export function formatRange(start: string, end: string) {
-  const [startDay, startMonth] = formatShortDay(start).split(' ')
-  const [endDay, endMonth] = formatShortDay(end).split(' ')
-  return startMonth === endMonth ? `${startDay}–${endDay} ${endMonth}` : `${startDay} ${startMonth} – ${endDay} ${endMonth}`
-}
+/** "9–15 Nov" or "27 Oct – 2 Nov" (dates.ts). */
+export const formatRange = formatDayRange

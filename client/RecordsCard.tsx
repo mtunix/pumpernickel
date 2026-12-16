@@ -19,21 +19,15 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from './api.ts'
 import { percentOfBody } from './progression.ts'
 import { fieldText, loadText, parseAmount, parseKg, recordGain, setLabel, settingText } from './sets.ts'
+import { formatShortDayOrDate } from './dates.ts'
 import { useUnits, weightUnit } from './units.ts'
 import type { Exercise, ExerciseRecord, Milestone } from './types.ts'
 
 /** Records shown before "Show all". */
 const shownRecords = 6
 
-/** "24 Nov", with the year when it isn't this year's: "28 May 2025". */
-function formatDate(date: string, today: string) {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    year: date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
-    timeZone: 'UTC',
-  })
-}
+/** "24 Nov", with the year when it isn't this year's: "28 May 2025" (dates.ts). */
+const formatDate = formatShortDayOrDate
 
 /**
  * Personal records (each exercise's best set, from logged sets and milestones) and the milestones themselves, which are

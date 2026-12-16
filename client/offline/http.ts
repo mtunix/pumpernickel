@@ -1,4 +1,11 @@
 // The one place that calls fetch() for the API: JSON in and out, errors of the server as HttpError.
+import { getLocale } from '../i18n/index.ts'
+
+/**
+ * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
+ * 'auto' (server/request-locale.ts). Also for the few fetch() calls of their own (uploads, the barcode lookup).
+ */
+export const languageHeaders = () => ({ 'Accept-Language': getLocale() })
 
 /** The server answered, but not with success (the message is the server's `error`). */
 export class HttpError extends Error {
@@ -42,7 +49,7 @@ const writeTimeout = 15_000
 const readTimeout = 10_000
 
 export async function send(method: string, url: string, body?: unknown, idempotencyKey?: string) {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...languageHeaders() }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   const response = await fetch(url, {
     method,

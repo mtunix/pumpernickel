@@ -14,11 +14,12 @@ import { useDayData } from './day-data.ts'
 import { DiaryMeals } from './DiaryMeals.tsx'
 import { SupplementsCard } from './SupplementsCard.tsx'
 import type { Energy } from './nutrition-types.ts'
-import { formatLength, getUnits } from './units.ts'
+import { formatKcal, formatLength, getUnits } from './units.ts'
 import { WaistEntry, type Waist } from './WaistEntry.tsx'
 import { WeightCard } from './WeightCard.tsx'
 
-export const formatKcal = (kcal: number) => Math.round(kcal).toLocaleString('en-GB')
+/** "2,450", "2.450" (units.ts). */
+export { formatKcal }
 
 /**
  * The Today screen: kcal left with macros and week, supplements, weight, meals, activities and a link to the training.

@@ -5,7 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { api } from './api.ts'
-import { AmountStep, amountText, defaultAmount, MealPicker, parseNumber } from './AmountStep.tsx'
+import { AmountStep, amountText, defaultAmount, MealPicker } from './AmountStep.tsx'
+import { parseNumber } from './units.ts'
 import { ComboStep, type ComboLog } from './ComboStep.tsx'
 import {
   isYourFood,

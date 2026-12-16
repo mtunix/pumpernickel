@@ -3,10 +3,10 @@ import { ChevronLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { AmountStep, defaultAmount, formatNumber, parseNumber, scaleNutrients } from './AmountStep.tsx'
+import { AmountStep, defaultAmount, scaleNutrients } from './AmountStep.tsx'
 import { isYourFood, nutrientKeys, type FoodItem, type FoodNutrients, type Item, type Portion } from './diary-types.ts'
 import { FoodSearch } from './FoodSearch.tsx'
-import { foodAmountUnit, formatFoodAmount, getUnits, type UnitSystem, useUnits } from './units.ts'
+import { foodAmountUnit, formatFoodAmount, getUnits, inputNumber, parseNumber, type UnitSystem, useUnits } from './units.ts'
 
 /**
  * A recipe ingredient or combo item being edited: text is the count of `portion`, else the amount in `unit` (the
@@ -26,7 +26,7 @@ let nextKey = 1
 /** A new draft: a portion count, or an amount in the food's unit shown as the unit system has it. */
 function newDraft(food: FoodItem, portion: Portion | null, count: number, amount: number, units: UnitSystem): ItemDraft {
   const unit = foodAmountUnit(food.unit, units)
-  const text = formatNumber(portion ? count : amount / unit.per, 2)
+  const text = inputNumber(portion ? count : amount / unit.per, 2)
   return { key: nextKey++, food, portion, unit, text, saved: { text, amount } }
 }
 

@@ -4,13 +4,17 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
+import { type AppSettings, applySettings } from './app-settings.ts'
+import { formatShortDay, formatTime, localToday } from './dates.ts'
+import { type LanguageSetting, localeNames, setLanguage, useLanguageSetting, useT } from './i18n/index.ts'
 import { unitsExample } from './setup/WelcomePage.tsx'
-import { type AppSettings, setUnits, type UnitSystem, useUnits } from './units.ts'
+import { formatNumber, type UnitSystem, useUnits } from './units.ts'
 
-/** More → Settings: app-wide settings, one section each (for now the units). */
+/** More → Settings: app-wide settings, one section each (language & format, units). */
 export function SettingsPage() {
   return (
     <div className="flex flex-col gap-4">
+      <LanguageSection />
       <UnitsSection />
     </div>
   )
@@ -29,68 +33,114 @@ function Section(props: { title: string; description: string; children: React.Re
   )
 }
 
-const unitChoices: { value: UnitSystem; label: string }[] = [
-  { value: 'metric', label: 'Metric' },
-  { value: 'imperial', label: 'Imperial' },
-]
+/** A row of a radio group: a label, a line under it and the round tick. */
+function Choice(props: { label: string; hint?: string; checked: boolean; onChoose: () => void }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={props.checked}
+      className={cn(
+        'flex min-h-12 items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+        props.checked && 'border-primary ring-1 ring-primary',
+      )}
+      onClick={props.onChoose}
+    >
+      <span className="flex flex-1 flex-col">
+        <span className="font-medium">{props.label}</span>
+        {props.hint && <span className="text-sm text-muted-foreground">{props.hint}</span>}
+      </span>
+      <span
+        aria-hidden
+        className={cn('flex size-5 shrink-0 items-center justify-center rounded-full border', props.checked && 'border-primary bg-primary text-primary-foreground')}
+      >
+        {props.checked && <Check className="size-3.5" />}
+      </span>
+    </button>
+  )
+}
 
-/** Metric or imperial: saved on the server (every phone shows the same), shown at once. */
-function UnitsSection() {
-  const units = useUnits()
+function ErrorLine({ error }: { error: string }) {
+  if (!error) return null
+  return (
+    <Alert variant="destructive">
+      <CircleAlert />
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  )
+}
+
+/** Saves settings on the server (every phone shows the same) and shows them at once; a refusal as the error line. */
+function useSaveSettings() {
   const [error, setError] = useState('')
-
-  async function choose(value: UnitSystem) {
-    if (value === units) return
+  async function save(change: Partial<AppSettings>) {
     try {
-      const saved = await api.put<AppSettings>('/api/settings', { units: value })
-      setUnits(saved.units)
+      const saved = await api.put<AppSettings>('/api/settings', change)
+      applySettings(Object.fromEntries(Object.keys(change).map((key) => [key, saved[key as keyof AppSettings]]))) // only what was changed here
       setError('')
     } catch (e) {
       setError((e as Error).message)
     }
   }
+  return { error, save }
+}
+
+const languageOptions: LanguageSetting[] = ['auto', 'en-GB', 'en-US', 'de-DE']
+
+/** How the locale shown writes a number, a date and a time: "1234.5 · Wed 16 Dec · 20:00". */
+const formatExample = () => `${formatNumber(1234.5)} · ${formatShortDay(localToday())} · ${formatTime('20:00')}`
+
+/** The language of the texts and the format of numbers, dates and times; automatic follows the browser. */
+function LanguageSection() {
+  const t = useT()
+  const setting = useLanguageSetting()
+  const { error, save } = useSaveSettings()
+
+  function choose(value: LanguageSetting) {
+    if (value === setting) return
+    setLanguage(value) // at once, also when the save fails (then it is kept on this phone only)
+    save({ language: value })
+  }
 
   return (
-    <Section
-      title="Units"
-      description="How weights, heights and amounts are shown and entered. What is stored stays the same, so you can switch any time; kcal stay kcal."
-    >
-      <div role="radiogroup" aria-label="Units" className="grid grid-cols-2 gap-2">
-        {unitChoices.map(({ value, label }) => (
-          <button
+    <Section title={t.settings.language.title} description={t.settings.language.description}>
+      <div role="radiogroup" aria-label={t.settings.language.title} className="flex flex-col gap-2">
+        {languageOptions.map((value) => (
+          <Choice
             key={value}
-            type="button"
-            role="radio"
-            aria-checked={units === value}
-            className={cn(
-              'flex min-h-12 items-center gap-3 rounded-lg border bg-background px-3 py-2.5 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-              units === value && 'border-primary ring-1 ring-primary',
-            )}
-            onClick={() => choose(value)}
-          >
-            <span className="flex flex-1 flex-col">
-              <span className="font-medium">{label}</span>
-              <span className="text-sm text-muted-foreground">{unitsExample(value)}</span>
-            </span>
-            <span
-              aria-hidden
-              className={cn('flex size-5 shrink-0 items-center justify-center rounded-full border', units === value && 'border-primary bg-primary text-primary-foreground')}
-            >
-              {units === value && <Check className="size-3.5" />}
-            </span>
-          </button>
+            label={value === 'auto' ? t.settings.language.auto : localeNames[value]}
+            checked={setting === value}
+            onChoose={() => choose(value)}
+          />
         ))}
       </div>
-      <p className="text-xs text-muted-foreground">
-        Imperial: body weight and lifted weights in lb, height in feet and inches, waist and neck in inches, macros in g
-        per lb, and food amounts in oz (fl oz for drinks; g and ml can still be typed). Nutrients stay per 100 g.
-      </p>
-      {error && (
-        <Alert variant="destructive">
-          <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
+      <p className="text-xs text-muted-foreground">{formatExample()}</p>
+      <ErrorLine error={error} />
+    </Section>
+  )
+}
+
+/** Metric or imperial: saved on the server (every phone shows the same), shown at once. */
+function UnitsSection() {
+  const t = useT()
+  const units = useUnits()
+  const { error, save } = useSaveSettings()
+
+  return (
+    <Section title={t.settings.units.title} description={t.settings.units.description}>
+      <div role="radiogroup" aria-label={t.settings.units.title} className="grid grid-cols-2 gap-2">
+        {(['metric', 'imperial'] as UnitSystem[]).map((value) => (
+          <Choice
+            key={value}
+            label={t.settings.units[value]}
+            hint={unitsExample(value)}
+            checked={units === value}
+            onChoose={() => value !== units && save({ units: value })}
+          />
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">{t.settings.units.imperialNote}</p>
+      <ErrorLine error={error} />
     </Section>
   )
 }

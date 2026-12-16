@@ -4,15 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { scale } from '../server/diary/rules.ts'
-import { amountUnits, foodAmountUnit, formatFoodAmount, getUnits, type UnitSystem, useUnits } from './units.ts'
+import { amountUnits, foodAmountUnit, formatFoodAmount, formatNumber, getUnits, inputNumber, parseNumber, type UnitSystem, useUnits } from './units.ts'
 import { useBusy } from './use-busy.ts'
 import type { AmountChoice, FoodNutrients, Meal, MealKey, Portion, Unit } from './diary-types.ts'
-
-/** "1,5" or "1.5" → 1.5; NaN when it is no number. */
-export const parseNumber = (text: string) => (text.trim() === '' ? NaN : Number(text.trim().replace(',', '.')))
-
-/** 12.345 → "12.3", 120 → "120" */
-export const formatNumber = (value: number, digits = 1) => String(Math.round(value * 10 ** digits) / 10 ** digits)
 
 /**
  * True when a portion's name already says its weight or volume ("1 portion (40 g)", "250ml", "4 oz"); others
@@ -32,7 +26,7 @@ export function amountText(
   const grams = formatFoodAmount(entry.amount, (entry.unit ?? 'g') as Unit, units)
   if (!entry.portionName) return grams
   const count = entry.portionCount ?? 1
-  if (count !== 1) return `${formatNumber(count, 2)} × ${entry.portionName} · ${grams}`
+  if (count !== 1) return `${formatNumber(count, { digits: 2 })} × ${entry.portionName} · ${grams}`
   return namesWeight(entry.portionName) ? entry.portionName : `${entry.portionName} (${grams})`
 }
 
@@ -129,7 +123,7 @@ export function AmountStep(props: {
   const units = amountUnits(food.unit, system)
   const [unitLabel, setUnitLabel] = useState(foodAmountUnit(food.unit, system).label)
   const [text, setText] = useState(() =>
-    formatNumber(props.initial.portionName ? (props.initial.portionCount ?? 1) : props.initial.amount / foodAmountUnit(food.unit, system).per, 2),
+    inputNumber(props.initial.portionName ? (props.initial.portionCount ?? 1) : props.initial.amount / foodAmountUnit(food.unit, system).per, 2),
   )
   const unit = units.find((u) => u.label === unitLabel) ?? units[0]
   const portion = food.portions.find((p) => p.name === portionName)
@@ -144,7 +138,7 @@ export function AmountStep(props: {
     const per = units.find((u) => u.label === label)?.per ?? 1
     // keep the same amount when it fits: 80 g ↔ 2 × 40 g ↔ 2.82 oz
     const grams = valid ? amount : 100
-    setText(next ? formatNumber(Math.max(grams / next.amount, 0.25), 2) : formatNumber(grams / per, per === 1 ? 1 : 2))
+    setText(next ? inputNumber(Math.max(grams / next.amount, 0.25), 2) : inputNumber(grams / per, per === 1 ? 1 : 2))
     setPortionName(name)
     setUnitLabel(label)
   }

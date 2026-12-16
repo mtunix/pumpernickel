@@ -8,10 +8,11 @@ import { Progress } from '@/components/ui/progress'
 import { api } from './api.ts'
 import type { FoodImportStatus } from './diary-types.ts'
 import { HttpError } from './offline/http.ts'
+import { formatCount } from './units.ts'
 
 export const importPollMs = 2000
 
-const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+const count = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`
 
 // The words in one place (for translating them later).
 const text = {
@@ -24,7 +25,7 @@ const text = {
     done: 'Finishing',
   },
   starting: 'Starting',
-  kept: (kept: number, products: number) => `${count(kept, 'product', 'products')} kept of ${products.toLocaleString('en-GB')} read`,
+  kept: (kept: number, products: number) => `${count(kept, 'product', 'products')} kept of ${formatCount(products)} read`,
   duration: 'About 10 minutes; it goes on when you leave this page.',
   failed: (error?: string) => `Last import failed: ${error ?? 'no reason given.'}`,
   retry: 'Retry',

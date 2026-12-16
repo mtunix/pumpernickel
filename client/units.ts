@@ -1,15 +1,11 @@
 // The unit system the app shows (More → Settings, or the first-run setup): metric or imperial. The conversions and
 // formatting are in server/units.ts (shared with the server's messages); this keeps the setting for the whole app.
-// It is loaded once per start (App) and kept in localStorage, so the first render after a start, also offline, already
-// uses the last value known; the service worker keeps /api/settings like any other answer.
+// It is loaded once per start (app-settings.ts) and kept in localStorage, so the first render after a start, also
+// offline, already uses the last value known; the service worker keeps /api/settings like any other answer.
 import { useSyncExternalStore } from 'react'
 import { isUnitSystem, type UnitSystem } from '../server/units.ts'
-import { send } from './offline/http.ts'
 
 export * from '../server/units.ts'
-
-/** The app-wide settings as GET/PUT /api/settings send them. */
-export type AppSettings = { units: UnitSystem }
 
 const storageKey = 'units'
 const changed = new Set<() => void>()
@@ -47,13 +43,3 @@ function subscribe(onChange: () => void) {
 
 /** The unit system shown; the component renders again when it changes. */
 export const useUnits = () => useSyncExternalStore(subscribe, getUnits)
-
-/** Asks the server (once per start, App): the setting may have been changed on another phone. Offline: as kept. */
-export async function loadUnits() {
-  try {
-    const settings = (await (await send('GET', '/api/settings')).json()) as AppSettings
-    if (isUnitSystem(settings.units)) setUnits(settings.units)
-  } catch {
-    // no answer: keep the last known
-  }
-}

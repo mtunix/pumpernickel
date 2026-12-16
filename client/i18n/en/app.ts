@@ -1,0 +1,27 @@
+// The frame of the app: the bottom bar, the header and the More page (App.tsx, MorePage.tsx).
+
+export const app = {
+  tabs: { today: 'Today', training: 'Training', history: 'History', more: 'More' },
+  mainNav: 'Main',
+  back: 'Back',
+  morePages: {
+    plan: 'Plan',
+    exercises: 'Exercises',
+    foods: 'Foods',
+    profile: 'Profile & targets',
+    supplements: 'Supplements',
+    data: 'Data',
+    settings: 'Settings',
+    about: 'About',
+  },
+  moreDescriptions: {
+    plan: 'The weekly training plan',
+    exercises: 'Exercises, muscle groups, activity per set',
+    foods: 'Your foods, corrected products, recipes and combos',
+    profile: 'Body, goal, macros, nutrient targets and meals',
+    supplements: 'What you take, creatine and its water, past periods',
+    data: 'Download your data, import from OpenNutriTracker, food database',
+    settings: 'Language & format, units',
+    about: 'Licence, source code and data sources',
+  },
+}

@@ -6,9 +6,11 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from './api.ts'
 import type { FoodCountryInfo, FoodCountrySetting, FoodStatus } from './diary-types.ts'
+import { formatMomentDate } from './dates.ts'
 import { FoodImportPanel, useFoodImport } from './FoodImport.tsx'
+import { formatCount } from './units.ts'
 
-const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+const count = (n: number, one: string, many: string) => `${formatCount(n)} ${n === 1 ? one : many}`
 
 // The card's words in one place (for translating them later). Country names come from server/foods/countries.ts.
 const text = {
@@ -100,9 +102,7 @@ export function FoodDatabaseCard() {
 
   const mismatch = status && mismatchText(status.country, status.databaseCountry)
   const problem = status?.databaseMissing ? text.missing : mismatch
-  const importedAt = status?.importedAt
-    ? new Date(status.importedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
-    : null
+  const importedAt = status?.importedAt ? formatMomentDate(status.importedAt) : null
   const options = [...(setting?.countries ?? [])].sort((a, b) => listName(a.name).localeCompare(listName(b.name), 'en'))
 
   return (

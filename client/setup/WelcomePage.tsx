@@ -11,8 +11,10 @@ import { OntImportCard } from '../OntImportCard.tsx'
 import { navigate, type Route } from '../router.ts'
 import { formatKcal } from '../TodayOverview.tsx'
 import type { Energy, Profile } from '../nutrition-types.ts'
+import type { AppSettings } from '../app-settings.ts'
+import { type Locale, localeNames, setLanguage, useLocale, useT } from '../i18n/index.ts'
+import { locales } from '../../server/locale.ts'
 import {
-  type AppSettings,
   feetAndInches,
   feetAndInchesToCm,
   formatHeight,
@@ -155,6 +157,30 @@ function StepCard(props: {
   )
 }
 
+/**
+ * The very first question: the language & format, preselected from the browser ('auto' resolved). A choice shows at
+ * once and is saved as that language (else it stays 'auto'); the starter content is added in it later on.
+ */
+function LanguageChoice() {
+  const t = useT()
+  const locale = useLocale()
+
+  function choose(value: Locale) {
+    setLanguage(value)
+    api.put<AppSettings>('/api/settings', { language: value }).catch(() => {}) // else it can be set under More → Settings
+  }
+
+  return (
+    <div role="radiogroup" aria-label={t.setup.language.label} className="flex flex-col gap-2">
+      <span className="text-sm font-medium">{t.setup.language.label}</span>
+      {locales.map((value) => (
+        <ChoiceRow key={value} role="radio" label={localeNames[value]} checked={locale === value} onChange={() => choose(value)} />
+      ))}
+      <span className="text-sm text-muted-foreground">{t.setup.language.hint}</span>
+    </div>
+  )
+}
+
 function WelcomeStep({ onNext }: { onNext: () => void }) {
   const [ont, setOnt] = useState(false)
   return (
@@ -168,6 +194,7 @@ function WelcomeStep({ onNext }: { onNext: () => void }) {
           </Button>
         }
       >
+        <LanguageChoice />
         {!ont && (
           <Button variant="outline" className="h-11" onClick={() => setOnt(true)}>
             <Upload /> I have OpenNutriTracker data

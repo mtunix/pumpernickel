@@ -3,6 +3,9 @@
 // convert. This is the one place for the conversions, the unit labels, the − / + step of a load and the formatting of a
 // number with its unit (pure, used by the client through client/units.ts and by the server for its messages).
 // A value typed in lb is stored as the exact kg (185 lb = 83.91458… kg, not rounded), so it shows as typed again.
+// Numbers are written in the locale now (locale.ts): "80.5" in English, "80,5" in German.
+import { t } from './i18n/index.ts'
+import { currentLocale, type Locale } from './locale.ts'
 
 export const unitSystems = ['metric', 'imperial'] as const
 export type UnitSystem = (typeof unitSystems)[number]
@@ -19,20 +22,55 @@ type Format = {
   digits?: number // at most this many decimals (default 1)
   fixed?: boolean // always that many ("80.0")
   signed?: boolean // "+0.4", "−0.4", "±0.0"
+  grouping?: boolean // thousands separators; default: in German ("1.234,5"), not in English ("1234.5")
 }
 
-/** A number as shown: rounded to `digits` decimals, trailing zeros dropped unless fixed. (en-GB, no grouping.) */
-export function formatNumber(value: number, { digits = 1, fixed = false, signed = false }: Format = {}) {
+const numberFormats = new Map<string, Intl.NumberFormat>()
+
+function numberFormat(locale: Locale, digits: number, fixed: boolean, grouping: boolean) {
+  const key = `${locale} ${digits} ${fixed} ${grouping}`
+  let format = numberFormats.get(key)
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { minimumFractionDigits: fixed ? digits : 0, maximumFractionDigits: digits, useGrouping: grouping })
+    numberFormats.set(key, format)
+  }
+  return format
+}
+
+/**
+ * A number as shown: rounded to `digits` decimals, trailing zeros dropped unless fixed, in the locale now (decimal
+ * point or comma; grouping in German only, see Format). A minus is U+2212 "−".
+ */
+export function formatNumber(value: number, { digits = 1, fixed = false, signed = false, grouping }: Format = {}) {
   const factor = 10 ** digits
   const rounded = Math.round(Math.abs(value) * factor) / factor
-  const text = fixed ? rounded.toFixed(digits) : String(rounded)
+  const locale = currentLocale()
+  const text = numberFormat(locale, digits, fixed, grouping ?? locale === 'de-DE').format(rounded)
   const sign = rounded === 0 ? (signed ? '±' : '') : value < 0 ? '−' : signed ? '+' : ''
   return `${sign}${text}`
 }
 
-/** A number as typed, with a decimal point or comma: NaN when it is none. */
+/** kcal as shown: whole and grouped, "2,450" (en), "2.450" (de). */
+export const formatKcal = (kcal: number) => formatNumber(Math.round(kcal), { digits: 0, grouping: true })
+
+/** A count as shown: grouped, "12,345 products", "12.345 Produkte". */
+export const formatCount = (count: number) => formatNumber(count, { digits: 0, grouping: true })
+
+/**
+ * A number as a field holds it (to `digits` decimals, default 2): the locale's decimal separator, never grouped and
+ * with a plain "-", so parseNumber reads it back ("80,5" in German).
+ */
+export function inputNumber(value: number, digits = 2) {
+  const text = formatNumber(Math.abs(value), { digits, grouping: false })
+  return value < 0 && text !== '0' ? `-${text}` : text
+}
+
+/**
+ * A number as typed, with a decimal point or comma in every language ("47,5" and "47.5"): NaN when it is none.
+ * Thousands separators are not taken: "1.234,5" is NaN, and "1.234" is 1.234 (a decimal point, as in English).
+ */
 export function parseNumber(text: string) {
-  const trimmed = text.trim().replace(',', '.')
+  const trimmed = text.trim().replace(/^[−–]/, '-').replace(',', '.')
   return /^-?(\d+\.?\d*|\.\d+)$/.test(trimmed) ? Number(trimmed) : NaN
 }
 
@@ -54,7 +92,7 @@ export function formatWeight(kg: number, units: UnitSystem, options: Format & { 
 
 /** A rate of weight: "−0.42 kg/week", "−0.9 lb/week" (signed, 2 decimals). */
 export const formatWeightPerWeek = (kg: number, units: UnitSystem, digits = 2) =>
-  `${formatWeight(kg, units, { digits, fixed: true, signed: true, unit: false })} ${weightUnit(units)}/week`
+  `${formatWeight(kg, units, { digits, fixed: true, signed: true, unit: false })} ${t().units.perWeek(weightUnit(units))}`
 
 /**
  * How far one − / + moves the load of a set, from the value shown: 1 kg below 10 kg, else 2.5 kg; 1 lb below 20 lb,
@@ -135,7 +173,7 @@ const inwards = (min: number, max: number) => [Math.ceil(min * 10 - 1e-9) / 10, 
 /** "20 and 400 kg", "44.1 and 881.8 lb". */
 export function weightLimits(minKg: number, maxKg: number, units: UnitSystem) {
   const [min, max] = inwards(kgToShown(minKg, units), kgToShown(maxKg, units))
-  return `${formatNumber(min)} and ${formatNumber(max)} ${weightUnit(units)}`
+  return `${formatNumber(min)} ${t().units.and} ${formatNumber(max)} ${weightUnit(units)}`
 }
 
 /** "30–250" (cm), "11.9–98.4" (in): the numbers, the unit is lengthUnit's. */
@@ -146,9 +184,9 @@ export function lengthLimits(minCm: number, maxCm: number, units: UnitSystem) {
 
 /** "100 and 250 cm", "3′ 3.4″ and 8′ 2.4″". */
 export function heightLimits(minCm: number, maxCm: number, units: UnitSystem) {
-  if (units === 'metric') return `${formatNumber(minCm)} and ${formatNumber(maxCm)} cm`
+  if (units === 'metric') return `${formatNumber(minCm)} ${t().units.and} ${formatNumber(maxCm)} cm`
   const [min, max] = inwards(minCm / cmPerIn, maxCm / cmPerIn)
-  return `${formatHeight(min * cmPerIn, units, 1)} and ${formatHeight(max * cmPerIn, units, 1)}`
+  return `${formatHeight(min * cmPerIn, units, 1)} ${t().units.and} ${formatHeight(max * cmPerIn, units, 1)}`
 }
 
 /** The unit a food's amounts are shown in: its own (g, ml) with metric, oz or fl oz with imperial. */

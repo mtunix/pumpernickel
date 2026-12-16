@@ -6,14 +6,15 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { formatShortDay } from './dates.ts'
-import { formatWeight, getUnits } from './units.ts'
+import { formatCount, formatWeight, getUnits } from './units.ts'
+import { languageHeaders } from './offline/http.ts'
 import { formatKcal, type ImportOptions, type ImportPlan, type ImportResult } from './history-types.ts'
 
 /** Sends the zip as the request body (no multipart): ?dryRun=1 for the summary, else the import with options. */
 async function upload<T>(file: File, query: string): Promise<T> {
   const response = await fetch(`/api/import/ont?${query}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/zip' },
+    headers: { 'Content-Type': 'application/zip', ...languageHeaders() },
     body: file,
   })
   const body = await response.json().catch(() => ({}))
@@ -21,7 +22,7 @@ async function upload<T>(file: File, query: string): Promise<T> {
   return body
 }
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-GB')} ${n === 1 ? one : many}`
+const plural = (n: number, one: string, many = `${one}s`) => `${formatCount(n)} ${n === 1 ? one : many}`
 const dates = (list: string[]) => list.slice(0, 5).map(formatShortDay).join(', ') + (list.length > 5 ? ` and ${list.length - 5} more` : '')
 
 /** More → Data: OpenNutriTracker export → dry run summary (counts, conflicts, choices) → import. */

@@ -3,13 +3,15 @@ import { ChartLine, ChevronLeft, Dumbbell, Ellipsis, House } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { AboutPage } from './AboutPage.tsx'
+import { loadSettings } from './app-settings.ts'
 import { DataPage } from './DataPage.tsx'
 import { ExercisesPage } from './ExercisesPage.tsx'
 import { FoodsPage } from './FoodsPage.tsx'
 import { localToday } from './dates.ts'
 import { HistoryPage } from './HistoryPage.tsx'
 import { MealNamesCard } from './MealNamesCard.tsx'
-import { MorePage, morePageTitles } from './MorePage.tsx'
+import { useT } from './i18n/index.ts'
+import { MorePage } from './MorePage.tsx'
 import { PlanPage } from './PlanPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
 import { SupplementsPage } from './SupplementsPage.tsx'
@@ -21,32 +23,32 @@ import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
 import { TodayPage } from './TodayPage.tsx'
-import { loadUnits } from './units.ts'
 
 const tabs = [
-  { name: 'today', label: 'Today', icon: House },
-  { name: 'training', label: 'Training', icon: Dumbbell },
-  { name: 'history', label: 'History', icon: ChartLine },
-  { name: 'more', label: 'More', icon: Ellipsis },
+  { name: 'today', icon: House },
+  { name: 'training', icon: Dumbbell },
+  { name: 'history', icon: ChartLine },
+  { name: 'more', icon: Ellipsis },
 ] as const
 
 export function App() {
   // The open page is in the URL (router.ts), so a reload shows it again.
   const route = useRoute()
+  const t = useT() // a change of language renders the whole app again
   const { tab, page: morePage } = route
   const today = localToday()
 
-  // Once per start: a new install opens the setup. Offline or without an answer the app opens as usual. The units
-  // are asked for again too (changed on another phone); until then, and offline, the last ones known apply.
+  // Once per start: a new install opens the setup. Offline or without an answer the app opens as usual. The units and
+  // the language are asked for again too (changed on another phone); until then, and offline, the last known apply.
   useEffect(() => {
-    loadUnits()
+    loadSettings()
     setupNeeded().then((needed) => {
       if (needed && window.location.pathname !== '/welcome') navigate({ tab: 'welcome' }, { replace: true })
     })
   }, [])
 
   if (tab === 'welcome') return <WelcomePage today={today} />
-  const title = tab === 'more' && morePage ? morePageTitles[morePage] : tabs.find((t) => t.name === tab)!.label
+  const title = tab === 'more' && morePage ? t.app.morePages[morePage] : t.app.tabs[tab]
 
   function open(next: Tab, page?: MorePageName) {
     navigate({ tab: next, page })
@@ -63,7 +65,7 @@ export function App() {
       <header className="sticky top-0 z-10 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
         <div className="mx-auto flex max-w-xl items-center gap-2 px-4 py-3">
           {tab === 'more' && morePage ? (
-            <Button variant="ghost" size="icon" className="-ml-2" aria-label="Back" onClick={() => navigateUp({ tab: 'more' })}>
+            <Button variant="ghost" size="icon" className="-ml-2" aria-label={t.app.back} onClick={() => navigateUp({ tab: 'more' })}>
               <ChevronLeft />
             </Button>
           ) : (
@@ -105,11 +107,11 @@ export function App() {
         {tab === 'more' && morePage === 'about' && <AboutPage />}
       </main>
       <nav
-        aria-label="Main"
+        aria-label={t.app.mainNav}
         className="main-nav fixed inset-x-0 bottom-0 z-10 border-t bg-background/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg"
       >
         <div className="mx-auto grid max-w-xl grid-cols-4">
-          {tabs.map(({ name, label, icon: Icon }) => (
+          {tabs.map(({ name, icon: Icon }) => (
             <button
               key={name}
               type="button"
@@ -121,7 +123,7 @@ export function App() {
               )}
             >
               <Icon className="size-5" aria-hidden />
-              {label}
+              {t.app.tabs[name]}
             </button>
           ))}
         </div>

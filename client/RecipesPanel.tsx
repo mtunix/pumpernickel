@@ -7,11 +7,11 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
 import { useBusy } from './use-busy.ts'
-import { formatNumber, NutrientPreview, parseNumber } from './AmountStep.tsx'
+import { NutrientPreview } from './AmountStep.tsx'
 import type { FoodNutrients, Recipe } from './diary-types.ts'
 import { ArchivedToggle } from './ArchivedToggle.tsx'
 import { amountOf, draftOf, draftTotals, itemBody, ItemPicker, ItemRow, type ItemDraft } from './ItemRows.tsx'
-import { foodAmountUnit, formatFoodAmount, useUnits } from './units.ts'
+import { foodAmountUnit, formatFoodAmount, formatNumber, inputNumber, parseNumber, useUnits } from './units.ts'
 
 /** "500" → 500, "" → null (not given), anything else → NaN. */
 const optionalNumber = (text: string) => (text.trim() === '' ? null : parseNumber(text))
@@ -32,7 +32,7 @@ export function RecipesPanel(props: { openId?: number }) {
   const [recipes, setRecipes] = useState<Recipe[]>()
   const [editing, setEditing] = useState<Recipe | 'new'>()
   const units = useUnits()
-  const portionWeight = (grams: number) => (units === 'metric' ? `${formatNumber(grams, 0)} g` : formatFoodAmount(grams, 'g', units))
+  const portionWeight = (grams: number) => (units === 'metric' ? `${formatNumber(grams, { digits: 0 })} g` : formatFoodAmount(grams, 'g', units))
 
   function load() {
     api.get<Recipe[]>(`/api/recipes${archived ? '?archived=1' : ''}`).then(setRecipes)
@@ -102,9 +102,9 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
   const weightUnit = foodAmountUnit('g', units) // a recipe is weighed in g (or oz)
   const [name, setName] = useState(recipe?.name ?? '')
   const [drafts, setDrafts] = useState(() => recipe?.ingredients.map((item) => draftOf(item)) ?? [])
-  const cookedShown = recipe?.cookedWeight ? formatNumber(recipe.cookedWeight / weightUnit.per, weightUnit.per === 1 ? 1 : 2) : ''
+  const cookedShown = recipe?.cookedWeight ? inputNumber(recipe.cookedWeight / weightUnit.per, weightUnit.per === 1 ? 1 : 2) : ''
   const [cooked, setCooked] = useState(cookedShown)
-  const [servings, setServings] = useState(recipe?.servings ? formatNumber(recipe.servings, 2) : '')
+  const [servings, setServings] = useState(recipe?.servings ? inputNumber(recipe.servings, 2) : '')
   const [favourite, setFavourite] = useState(recipe?.favourite ?? false)
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState('')
@@ -196,7 +196,7 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                   inputMode="decimal"
                   value={cooked}
                   onChange={(e) => setCooked(e.target.value)}
-                  placeholder={preview.raw ? `raw ${formatNumber(preview.raw / weightUnit.per, weightUnit.per === 1 ? 0 : 1)}` : 'optional'}
+                  placeholder={preview.raw ? `raw ${formatNumber(preview.raw / weightUnit.per, { digits: weightUnit.per === 1 ? 0 : 1 })}` : 'optional'}
                 />
               </label>
               <label className="flex flex-col gap-1 text-sm">
@@ -216,7 +216,7 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                 {preview.portion && (
                   <>
                     <NutrientPreview nutrients={preview.portion.nutrients} label="Per portion" />
-                    <p className="text-center text-xs text-muted-foreground">per portion ({units === 'metric' ? `${formatNumber(preview.portion.amount, 0)} g` : formatFoodAmount(preview.portion.amount, 'g', units)})</p>
+                    <p className="text-center text-xs text-muted-foreground">per portion ({units === 'metric' ? `${formatNumber(preview.portion.amount, { digits: 0 })} g` : formatFoodAmount(preview.portion.amount, 'g', units)})</p>
                   </>
                 )}
               </div>

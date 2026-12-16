@@ -4,9 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
-import { formatNumber, parseNumber } from './AmountStep.tsx'
 import { ScanBarcodeButton } from './BarcodeScanner.tsx'
 import { nutrientKeys, type FoodInput, type NutrientKey, type Unit } from './diary-types.ts'
+import { inputNumber, parseNumber } from './units.ts'
 import { useBusy } from './use-busy.ts'
 
 const nutrientLabels: Record<NutrientKey, string> = {
@@ -35,7 +35,7 @@ type Form = {
 }
 
 function toForm(draft: FoodDraft): Form {
-  const shown = (value: number | null | undefined) => (value === null || value === undefined ? '' : formatNumber(value, 2))
+  const shown = (value: number | null | undefined) => (value === null || value === undefined ? '' : inputNumber(value, 2))
   return {
     name: draft.name ?? '',
     brand: draft.brand ?? '',

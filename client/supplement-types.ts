@@ -1,6 +1,7 @@
 // What the supplement routes answer (server/supplements.ts, server/creatine.ts).
 
-import { formatWeight, getUnits, type UnitSystem } from './units.ts'
+import { formatNumber, formatWeight, getUnits, parseNumber, type UnitSystem } from './units.ts'
+
 export type Supplement = {
   id: number
   name: string
@@ -60,7 +61,7 @@ export type SupplementIntake = {
 
 export const supplementUnits = ['g', 'mg', 'µg', 'IU', 'ml', 'capsule', 'tablet', 'drop', 'scoop']
 
-export const numberText = (amount: number) => amount.toLocaleString('en-GB', { maximumFractionDigits: 2 })
+export const numberText = (amount: number) => formatNumber(amount, { digits: 2, grouping: true })
 
 /** "5 g", "2 capsules", "1,000 IU". */
 export function amountText(amount: number, unit: string) {
@@ -69,8 +70,8 @@ export function amountText(amount: number, unit: string) {
   return `${number} ${counted && amount !== 1 ? `${unit}s` : unit}`
 }
 
-/** A typed amount with a decimal comma or point; NaN when it is no number. */
-export const parseNumber = (text: string) => (text.trim() ? Number(text.trim().replace(',', '.')) : NaN)
+/** A typed amount with a decimal comma or point; NaN when it is no number (units.ts). */
+export { parseNumber }
 
 /** "Stores ≈ 78 % full · ≈ 0.8 kg water · full in ~6 days at 5 g a day", or how they run down after stopping. */
 export function creatineText(state: CreatineState, units: UnitSystem = getUnits()) {
