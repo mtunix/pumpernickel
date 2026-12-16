@@ -7,6 +7,7 @@ import { dayActivities } from './activities/activities.ts'
 import { profileOn, saveProfile } from './body.ts'
 import { addDays, isDate } from './dates.ts'
 import { energyDay } from './day-energy.ts'
+import { requestEm } from './request-em.ts'
 import { completeDates, diaryTotals } from './diary/diary.ts'
 import { adaptiveBase, adaptiveRules, adaptiveTdee } from './energy.ts'
 import { weightLog } from './weight.ts'
@@ -136,26 +137,27 @@ export function registerAdaptiveRoutes(app: Express, db: DatabaseSync) {
   })
 
   /** Saves a copy of the settings in force on :date as a new version from :date, with the changes given. */
-  function newVersion(date: string, changes: Record<string, unknown>) {
-    const profile = profileOn(db, date)
+  async function newVersion(date: string, changes: Record<string, unknown>) {
+    const em = requestEm()
+    const profile = await profileOn(em, date)
     if (!profile) return { error: t().adaptive.profileFirst }
-    return saveProfile(db, { ...profile, ...changes, validFrom: date })
+    return saveProfile(em, { ...profile, ...changes, validFrom: date })
   }
 
   // "Use this estimate": from :date the base is adaptiveBase of the estimate (worked out again here, never taken from
   // the client).
-  app.post('/api/adaptive-tdee/:date/accept', (req, res) => {
+  app.post('/api/adaptive-tdee/:date/accept', async (req, res) => {
     const { date } = req.params
     const { estimate } = adaptiveSummary(db, date)
     if (estimate.tdee === null) return res.status(400).json({ error: t().adaptive.noEstimate })
-    const saved = newVersion(date, { tdeeMode: 'adaptive', adaptiveBaseKcal: estimate.tdee, adaptiveActivityKcal: estimate.meanActivityKcal })
+    const saved = await newVersion(date, { tdeeMode: 'adaptive', adaptiveBaseKcal: estimate.tdee, adaptiveActivityKcal: estimate.meanActivityKcal })
     if ('error' in saved) return res.status(400).json(saved)
     res.json(adaptiveSummary(db, date))
   })
 
   // "Back to formula": from :date the base is BMR × PAL again (the accepted value stays stored on the version).
-  app.post('/api/adaptive-tdee/:date/formula', (req, res) => {
-    const saved = newVersion(req.params.date, { tdeeMode: 'formula' })
+  app.post('/api/adaptive-tdee/:date/formula', async (req, res) => {
+    const saved = await newVersion(req.params.date, { tdeeMode: 'formula' })
     if ('error' in saved) return res.status(400).json(saved)
     res.json(adaptiveSummary(db, req.params.date))
   })

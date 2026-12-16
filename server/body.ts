@@ -1,14 +1,14 @@
 // Profile & goal settings, and the weigh-in routes: GET/PUT /api/profile, /api/weights, /api/weight/:date (the
 // weigh-ins themselves are weight.ts's).
 import type { Express } from 'express'
-import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
+import type { DatabaseSync } from 'node:sqlite'
 import { addDays, isDate } from './dates.ts'
-import { unitsOf, unitsOfSync } from './settings.ts'
+import { unitsOf } from './settings.ts'
 import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from './units.ts'
 import { requestEm } from './request-em.ts'
 import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'
 import { t } from './i18n/index.ts'
-import { defineEntity, p } from '@mikro-orm/core'
+import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { DayType, RealType } from './orm-types.ts'
 
 /**
@@ -132,21 +132,28 @@ const fields = Object.keys({ validFrom: 0, sex: 0, birthDate: 0, heightCm: 0, ..
 const numberFields = fields.filter((field) => typeof profileDefaults[field as keyof typeof profileDefaults] === 'number')
 const profileColumns = fields.map((field) => `${snake(field)} AS ${field}`).join(', ')
 
-/** The settings in force on date: the latest version from then or before, else the first one. */
-export function profileOn(db: DatabaseSync, date: string) {
-  const row =
-    db.prepare(`SELECT ${profileColumns} FROM profile WHERE valid_from <= ? ORDER BY valid_from DESC LIMIT 1`).get(date) ??
-    db.prepare(`SELECT ${profileColumns} FROM profile ORDER BY valid_from LIMIT 1`).get()
-  return row as Profile | undefined
+/** All versions, oldest first: each with its settings in the order of fields (as the API has always sent them). */
+export async function profileVersions(em: EntityManager): Promise<Profile[]> {
+  const rows = await em.find(Profile, {}, { orderBy: { validFrom: 'asc' } })
+  return rows.map((row) => Object.fromEntries(fields.map((field) => [field, row[field as keyof typeof row] ?? null])) as Profile)
 }
 
-/** All versions, oldest first. */
-export function profileVersions(db: DatabaseSync) {
+/**
+ * The settings in force on date: the latest version from then or before, else the first one. Compared in TypeScript
+ * (there are a handful of versions): ?date= of GET /api/profile may be any text, which SQLite compared as text and
+ * Postgres would refuse.
+ */
+export async function profileOn(em: EntityManager, date: string): Promise<Profile | undefined> {
+  return versionOn(await profileVersions(em), date)
+}
+
+// TEMP(orm-port 1e): sync variant for day-energy.ts, remove when it is ported
+export function profileVersionsSync(db: DatabaseSync) {
   return db.prepare(`SELECT ${profileColumns} FROM profile ORDER BY valid_from`).all() as Profile[]
 }
 
-/** The version in force on date among versions (oldest first), as profileOn. */
-export function versionOn(versions: Profile[], date: string) {
+/** The version in force on date among versions (oldest first), as profileOn; undefined without versions. */
+export function versionOn(versions: Profile[], date: string): Profile | undefined {
   return versions.findLast((version) => version.validFrom <= date) ?? versions[0]
 }
 
@@ -154,14 +161,14 @@ export function versionOn(versions: Profile[], date: string) {
  * Stores settings as the version starting on validFrom (replacing one that starts that day); omitted settings
  * take the defaults. Returns the version, or { error } for invalid input.
  */
-export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>): Profile | { error: string } {
+export async function saveProfile(em: EntityManager, settings: Record<string, unknown>): Promise<Profile | { error: string }> {
   const profile: Record<string, unknown> = { ...profileDefaults, ...settings }
   const invalid = numberFields.find((field) => typeof profile[field] !== 'number' || !Number.isFinite(profile[field]))
   if (invalid) return { error: `${invalid} must be a number.` }
   if (!isDate(profile.validFrom) || !isDate(profile.birthDate))
     return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
   const outside = ranges.find(({ field, min, max }) => !((profile[field] as number) >= min && (profile[field] as number) <= max))
-  if (outside) return { error: outside.error(unitsOfSync(db)) }
+  if (outside) return { error: outside.error(await unitsOf(em)) }
   if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01)
     return { error: t().body.macrosSum }
   if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
@@ -171,30 +178,42 @@ export function saveProfile(db: DatabaseSync, settings: Record<string, unknown>)
     return { error: 'adaptiveActivityKcal must be a number of 0 or more, or null.' }
   const goalKg = profile.goalWeightKg
   if (goalKg !== null && (typeof goalKg !== 'number' || !(goalKg >= weightRange.min && goalKg <= weightRange.max)))
-    return { error: t().body.goalWeight(weightLimits(weightRange.min, weightRange.max, unitsOfSync(db))) }
-  db.prepare(
-    `INSERT OR REPLACE INTO profile (${fields.map(snake).join(', ')}) VALUES (${fields.map(() => '?').join(', ')})`,
-  ).run(...fields.map((field) => profile[field] as SQLInputValue))
-  return profileOn(db, profile.validFrom as string)!
+    return { error: t().body.goalWeight(weightLimits(weightRange.min, weightRange.max, await unitsOf(em))) }
+  // What node:sqlite could not bind (a missing setting, true, an object) failed with this error before the ORM: a 500,
+  // as before. Anything else goes to the table, whose CHECKs and NOT NULLs refuse what is wrong (a 400, app.ts).
+  const unbound = fields.findIndex((field) => !bindable(profile[field]))
+  if (unbound >= 0) throw new TypeError(`Provided value cannot be bound to SQLite parameter ${unbound + 1}.`)
+  // INSERT OR REPLACE as before: the version starting that day is deleted and the new one added (in SQLite it also
+  // goes to the end of the table, where /api/export.json lists it).
+  const data = Object.fromEntries(fields.map((field) => [field, profile[field]])) as Profile
+  await em.transactional(async (em) => {
+    await em.nativeDelete(Profile, { validFrom: data.validFrom })
+    await em.insert(Profile, data)
+  })
+  return (await profileOn(em, data.validFrom))!
 }
 
-export function registerBodyRoutes(app: Express, db: DatabaseSync) {
+/** A value node:sqlite binds to a parameter. */
+const bindable = (value: unknown) =>
+  value === null || ['number', 'bigint', 'string'].includes(typeof value) || ArrayBuffer.isView(value)
+
+export function registerBodyRoutes(app: Express) {
   app.get('/api/profile/defaults', (_req, res) => {
     res.json(profileDefaults)
   })
 
   // The profile in force on ?date (default: the latest one), or null before it was filled in.
-  app.get('/api/profile', (req, res) => {
-    res.json(profileOn(db, String(req.query.date ?? '9999-12-31')) ?? null)
+  app.get('/api/profile', async (req, res) => {
+    res.json((await profileOn(requestEm(), String(req.query.date ?? '9999-12-31'))) ?? null)
   })
 
-  app.get('/api/profile/versions', (_req, res) => {
-    res.json(profileVersions(db))
+  app.get('/api/profile/versions', async (_req, res) => {
+    res.json(await profileVersions(requestEm()))
   })
 
   // Saves all settings as the version starting on validFrom (replacing one that starts that day). Omitted settings take the defaults.
-  app.put('/api/profile', (req, res) => {
-    const saved = saveProfile(db, req.body)
+  app.put('/api/profile', async (req, res) => {
+    const saved = await saveProfile(requestEm(), req.body)
     if ('error' in saved) return res.status(400).json(saved)
     res.json(saved)
   })

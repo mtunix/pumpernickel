@@ -6,7 +6,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { dayActivities, trainingInputs, type DayActivity } from './activities/activities.ts'
 import type { TrainingInputs } from './activities/from-training.ts'
-import { profileVersions, versionOn, type Profile } from './body.ts'
+import { profileVersionsSync, versionOn, type Profile } from './body.ts'
 import { diaryTotals } from './diary/diary.ts'
 import type { Eaten } from './diary/rules.ts'
 import { adaptiveBase, ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek, roundEaten } from './energy.ts'
@@ -54,7 +54,7 @@ const round2 = (value: number) => Math.round(value * 100) / 100
 
 /** The day energy of every date from..to (both included, oldest first). */
 export function energyDays(db: DatabaseSync, from: string, to: string): EnergyDay[] {
-  const versions = profileVersions(db)
+  const versions = profileVersionsSync(db)
   const weights = weightLog(db)
   return diaryTotals(db, from, to).map(({ date, ...eatenRaw }): EnergyDay => {
     const profile = versionOn(versions, date)

@@ -32,7 +32,7 @@ export async function setSetting(em: EntityManager, key: string, value: unknown)
   await em.upsert(AppSetting, { key, value: JSON.stringify(value) })
 }
 
-// TEMP(orm-port 1b): sync variant for storedLocaleSync and unitsOfSync
+// TEMP(orm-port 1e): sync variant for request-locale.ts storedLocaleSync (main.ts's food import runner), remove with it
 export function getSettingSync<T>(db: DatabaseSync, key: string): T | undefined {
   const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(key)
   return row ? (JSON.parse(String(row.value)) as T) : undefined
@@ -41,12 +41,6 @@ export function getSettingSync<T>(db: DatabaseSync, key: string): T | undefined 
 /** The unit system the app shows (stored values are always metric, see units.ts); 'metric' until changed. */
 export async function unitsOf(em: EntityManager): Promise<UnitSystem> {
   const units = await getSetting<unknown>(em, 'units')
-  return isUnitSystem(units) ? units : 'metric'
-}
-
-// TEMP(orm-port 1b): sync variant for body.ts and supplements.ts, removed when they are ported
-export function unitsOfSync(db: DatabaseSync): UnitSystem {
-  const units = getSettingSync<unknown>(db, 'units')
   return isUnitSystem(units) ? units : 'metric'
 }
 

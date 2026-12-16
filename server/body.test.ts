@@ -1,5 +1,6 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
+import { profileDefaults } from './body.ts'
 import { testApp, testDatabases } from './test-databases.ts'
 
 async function newApp() {
@@ -100,6 +101,41 @@ describe.each(testDatabases)('$name', (database) => {
     const { db, orm } = await database.open()
     return createApp(db, {}, { orm })
   }
+
+  describe('profile', () => {
+    test('versions oldest first; ?date= compared as text, as SQLite did (not a date: after every version)', async () => {
+      const app = await newApp()
+      await request(app).put('/api/profile').send({ validFrom: '2026-11-10', ...person, pal: 1.6 }).expect(200)
+      await request(app).put('/api/profile').send({ validFrom: '2026-10-01', ...person, goalWeightKg: 75.5 }).expect(200)
+      const versions = (await request(app).get('/api/profile/versions')).body
+      expect(versions.map((v: { validFrom: string }) => v.validFrom)).toEqual(['2026-10-01', '2026-11-10'])
+      // Every setting, in the order the API has always sent them, nulls included; numbers, not strings.
+      expect(Object.keys(versions[0])).toEqual(['validFrom', 'sex', 'birthDate', 'heightCm', ...Object.keys(profileDefaults)])
+      expect(versions[0]).toMatchObject({ heightCm: 180, pal: 1.4, goalWeightKg: 75.5, adaptiveBaseKcal: null, adaptiveActivityKcal: null })
+      const on = async (date: string) => (await request(app).get(`/api/profile?date=${date}`)).body.validFrom
+      expect([await on('2026-09-01'), await on('2026-10-31'), await on('2026-11-10'), await on('abc'), await on('2026-13-45')]).toEqual([
+        '2026-10-01',
+        '2026-10-01',
+        '2026-11-10',
+        '2026-11-10',
+        '2026-11-10',
+      ])
+      expect(await on('')).toBe('2026-10-01')
+    })
+
+    test("the table's checks answer 400 in the same words, and a refused version leaves the old one", async () => {
+      const app = await newApp()
+      await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person }).expect(200)
+      const put = (settings: object) => request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ...settings })
+      expect((await put({ sex: 'other', pal: 2 }).expect(400)).body).toEqual({ error: 'CHECK constraint failed: profile_sex_check' })
+      expect((await put({ goal: null }).expect(400)).body).toEqual({ error: 'NOT NULL constraint failed: profile.goal' })
+      // What node:sqlite could not bind stays a server error.
+      await put({ macroMode: true }).expect(500)
+      const versions = (await request(app).get('/api/profile/versions')).body
+      expect(versions).toHaveLength(1)
+      expect(versions[0]).toMatchObject({ sex: 'male', pal: 1.4, goal: 'cut', macroMode: 'perKg' })
+    })
+  })
 
   describe('weights', () => {
     test('one weigh-in per date: entering again replaces it, and it can be deleted', async () => {

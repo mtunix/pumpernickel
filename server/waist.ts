@@ -1,10 +1,9 @@
 // Waist and neck measurements (optional, about weekly): GET /api/waist, GET/PUT/DELETE /api/waist/:date.
 // With both and the profile's height, the US Navy method estimates body fat (men only: for women it needs the hip too).
-// The table is the ORM's (orm.ts), as are the units; the profile it needs is still node:sqlite's (db).
+// The table is the ORM's (orm.ts), as are the units and the profile.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
-import type { DatabaseSync } from 'node:sqlite'
-import { profileOn } from './body.ts'
+import { profileVersions, versionOn, type Profile } from './body.ts'
 import { isDate } from './diary/diary.ts'
 import { DayType, RealType } from './orm-types.ts'
 import { requestEm } from './request-em.ts'
@@ -57,10 +56,11 @@ export function navyBodyFatPct(waistCm: number, neckCm: number, heightCm: number
   return pct > 0 && pct < 75 ? Math.round(pct * 10) / 10 : null
 }
 
-export function registerWaistRoutes(app: Express, db: DatabaseSync) {
-  async function bodyFatOn(em: EntityManager, row: Row) {
+export function registerWaistRoutes(app: Express) {
+  /** versions: all profile versions (profileVersions), read once per request. */
+  async function bodyFatOn(em: EntityManager, row: Row, versions: Profile[]) {
     const neck = row.neckCm ?? (await lastNeck(em, row.date))?.cm
-    const profile = profileOn(db, row.date)
+    const profile = versionOn(versions, row.date)
     if (neck === undefined || profile?.sex !== 'male') return null
     return navyBodyFatPct(row.cm, neck, profile.heightCm)
   }
@@ -72,8 +72,9 @@ export function registerWaistRoutes(app: Express, db: DatabaseSync) {
     if (from === null || to === null) return res.status(400).json({ error: 'from and to must be dates (YYYY-MM-DD).' })
     const em = requestEm()
     const rows = await measurements(em, from, to)
+    const versions = await profileVersions(em)
     const list = []
-    for (const row of rows) list.push({ ...row, bodyFatPct: await bodyFatOn(em, row) })
+    for (const row of rows) list.push({ ...row, bodyFatPct: await bodyFatOn(em, row, versions) })
     res.json(list)
   })
 
@@ -90,7 +91,7 @@ export function registerWaistRoutes(app: Express, db: DatabaseSync) {
       neckCm: on?.neckCm ?? null,
       last: last && { date: last.date, cm: last.cm },
       lastNeck: await lastNeck(em, date),
-      bodyFatPct: last && (await bodyFatOn(em, last)),
+      bodyFatPct: last && (await bodyFatOn(em, last, await profileVersions(em))),
     })
   })
 
