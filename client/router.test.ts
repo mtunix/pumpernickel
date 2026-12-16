@@ -10,6 +10,7 @@ test('every route has its own URL and comes back from it', () => {
     [{ tab: 'training' }, '/training'],
     [{ tab: 'training', date: '2026-12-14' }, '/training?date=2026-12-14'],
     [{ tab: 'history' }, '/history'],
+    [{ tab: 'welcome' }, '/welcome'],
     [{ tab: 'more' }, '/more'],
     [{ tab: 'more', page: 'profile' }, '/more/profile'],
     [{ tab: 'more', page: 'foods' }, '/more/foods'],

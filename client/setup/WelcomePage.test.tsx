@@ -1,0 +1,122 @@
+// The first-run setup, step by step: what each step saves, which steps follow from "What is it for?", skipping.
+import { render, screen, waitFor, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { startTestApi } from '../test-api.ts'
+import { stepsFor, WelcomePage } from './WelcomePage.tsx'
+
+const step = (title: string) => screen.findByRole('region', { name: title })
+const click = async (scope: HTMLElement, name: string | RegExp) => userEvent.click(within(scope).getByRole('button', { name }))
+
+test('the steps follow what the app is used for', () => {
+  expect(stepsFor({ training: true, nutrition: true })).toEqual(['welcome', 'uses', 'you', 'training', 'food', 'done'])
+  expect(stepsFor({ training: true, nutrition: false })).toEqual(['welcome', 'uses', 'training', 'done'])
+  expect(stepsFor({ training: false, nutrition: true })).toEqual(['welcome', 'uses', 'you', 'food', 'done'])
+})
+
+test('both: profile and first weigh-in with the target, a starter plan, the food data, then the first set', async () => {
+  const api = startTestApi()
+  window.history.replaceState(null, '', '/welcome')
+  render(<WelcomePage today="2026-12-16" />)
+
+  await click(await step('Welcome'), /Get started/)
+  const uses = await step('What is it for?')
+  expect(within(uses).getByRole('checkbox', { name: /^Training/ })).toBeChecked()
+  expect(within(uses).getByRole('checkbox', { name: /^Nutrition/ })).toBeChecked()
+  await click(uses, /Next/)
+
+  const you = await step('About you')
+  const save = within(you).getByRole('button', { name: /Save/ })
+  expect(save).toBeDisabled()
+  await userEvent.click(within(you).getByRole('radio', { name: 'Female' }))
+  await userEvent.type(within(you).getByLabelText('Birth date'), '1994-03-08')
+  await userEvent.type(within(you).getByRole('textbox', { name: 'Height (cm)' }), '168')
+  await userEvent.type(within(you).getByRole('textbox', { name: 'Weight today (kg)' }), '64,5')
+  await userEvent.click(within(you).getByRole('radio', { name: /On your feet a fair bit/ }))
+  expect(save).toBeDisabled() // the goal is a choice too
+  await userEvent.click(within(you).getByRole('radio', { name: 'Lose' }))
+  expect(within(you).getByRole('radio', { name: 'Steady, 0.5 %' })).toBeChecked()
+  await userEvent.click(save)
+
+  const target = await step('Your target')
+  expect(target).toHaveTextContent(/\d,\d{3} kcal/)
+  expect(target).toHaveTextContent('More → Profile & targets')
+  expect((await api.get('/api/profile')).body).toMatchObject({ validFrom: '2026-12-16', sex: 'female', heightCm: 168, pal: 1.6, goal: 'cut', ratePct: 0.5 })
+  expect((await api.get('/api/weights?from=2026-12-16&to=2026-12-16')).body.weighIns).toEqual([{ date: '2026-12-16', kg: 64.5 }])
+  await click(target, /Next/)
+
+  const training = await step('Your training')
+  await userEvent.click(within(training).getByRole('radio', { name: /^Bodyweight at home/ }))
+  expect(within(training).getByRole('switch', { name: /Also add the exercise library/ })).not.toBeChecked()
+  await click(training, 'Use this plan')
+  const plan = await step('Your plan')
+  expect(plan).toHaveTextContent('Bodyweight at home: 13 exercises and 15 plan entries added, with 12 muscle groups.')
+  expect((await api.get('/api/exercises')).body).toHaveLength(13)
+  await click(plan, /Next/)
+
+  const food = await step('Food data')
+  expect(food).toHaveTextContent('No food data yet')
+  await click(food, /Next/)
+
+  const done = await step('All set')
+  await waitFor(async () => expect((await api.get('/api/setup')).body).toMatchObject({ needed: false, uses: { training: true, nutrition: true } }))
+  expect(within(done).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Log your first set', 'Log your first meal'])
+  await click(done, 'Log your first set')
+  await waitFor(() => expect(window.location.pathname).toBe('/training'))
+})
+
+test('nutrition only: no training step; every step can be skipped', async () => {
+  const api = startTestApi()
+  render(<WelcomePage today="2026-12-16" />)
+
+  await click(await step('Welcome'), /Get started/)
+  const uses = await step('What is it for?')
+  await userEvent.click(within(uses).getByRole('checkbox', { name: /^Training/ }))
+  await click(uses, /Next/)
+  await click(await step('About you'), 'Skip this step')
+  await click(await step('Food data'), /Next/)
+
+  const done = await step('All set')
+  expect(within(done).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Log your first meal'])
+  expect((await api.get('/api/profile')).body).toBeNull()
+  await waitFor(async () => expect((await api.get('/api/setup')).body.uses).toEqual({ training: false, nutrition: true }))
+})
+
+/** Through the first steps with training only, to the training step. */
+async function toTraining() {
+  await click(await step('Welcome'), /Get started/)
+  const uses = await step('What is it for?')
+  await userEvent.click(within(uses).getByRole('checkbox', { name: /^Nutrition/ }))
+  await click(uses, /Next/)
+  return step('Your training')
+}
+
+test('the library switch adds every exercise', async () => {
+  const api = startTestApi()
+  render(<WelcomePage today="2026-12-16" />)
+  const training = await toTraining()
+  await userEvent.click(within(training).getByRole('radio', { name: /^Climber/ }))
+  await userEvent.click(within(training).getByRole('switch', { name: /Also add the exercise library/ }))
+  await click(training, 'Use this plan')
+  await step('Your plan')
+  expect((await api.get('/api/exercises')).body.length).toBeGreaterThanOrEqual(40)
+})
+
+test('a plan with entries already is refused with a reason; the step can still be skipped', async () => {
+  const api = startTestApi()
+  await api.post('/api/setup/starter').send({ template: 'climber' })
+  render(<WelcomePage today="2026-12-16" />)
+  const training = await toTraining()
+  await userEvent.click(within(training).getByRole('radio', { name: /^Full body/ }))
+  await click(training, 'Use this plan')
+  expect(await within(training).findByRole('alert')).toHaveTextContent('has entries already')
+  await click(training, 'Skip this step')
+  expect(await step('All set')).toBeInTheDocument()
+})
+
+test('the OpenNutriTracker import is there from the first step', async () => {
+  startTestApi()
+  render(<WelcomePage today="2026-12-16" />)
+  await click(await step('Welcome'), /I have OpenNutriTracker data/)
+  expect(screen.getByRole('heading', { name: 'Import from OpenNutriTracker' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Get started/ })).toBeInTheDocument()
+})

@@ -5,6 +5,7 @@
 //   /more                 More
 //   /more/<page>          a page behind More (plan, exercises, foods, profile, supplements, data)
 //   /more/foods/<tab>     Foods on its Recipes or Combos tab
+//   /welcome              the first-run setup (full screen, no bottom bar; App opens it once for a new install)
 // Opening a page adds a history entry; another day or another Foods tab replaces it (back leaves the page, not the day).
 // The server and the service worker answer every such path with index.html (server/client.ts, client/sw.js).
 import { useSyncExternalStore } from 'react'
@@ -19,7 +20,8 @@ export const foodsTabNames = ['foods', 'recipes', 'combos'] as const
 export type FoodsTab = (typeof foodsTabNames)[number]
 
 export type Route = {
-  tab: Tab
+  /** A tab of the bottom bar, or the first-run setup. */
+  tab: Tab | 'welcome'
   /** The day shown on Today or Training; none: today. */
   date?: string
   /** The page behind More. */
@@ -38,6 +40,7 @@ export function parseRoute(url: { pathname: string; search: string }): Route {
   if (!first || first === 'today' || first === 'index.html') return isDate(date) ? { tab: 'today', date } : { tab: 'today' }
   if (first === 'training') return isDate(date) ? { tab: 'training', date } : { tab: 'training' }
   if (first === 'history') return { tab: 'history' }
+  if (first === 'welcome') return { tab: 'welcome' }
   if (first !== 'more') return { tab: 'today' }
   const page = oneOf(morePageNames, second)
   if (!page) return { tab: 'more' }

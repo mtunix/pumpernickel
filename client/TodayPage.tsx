@@ -61,7 +61,7 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
   const shownDay = day.data
 
   const [libraryOpen, setLibraryOpen] = useState(false)
-  const loadExercises = () => api.get<Exercise[]>('/api/exercises').then(setExercises)
+  const loadExercises = () => api.get<Exercise[]>('/api/exercises').then(setExercises, () => {}) // offline: none to pick
 
   useEffect(() => {
     loadExercises()

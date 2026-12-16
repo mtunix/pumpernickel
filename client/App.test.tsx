@@ -7,8 +7,15 @@ afterEach(() => vi.useRealTimers())
 
 const nav = () => within(screen.getByRole('navigation', { name: 'Main' }))
 
+/** The test API with the first-run setup done, as for an install in use (a new one opens /welcome). */
+async function startSetUpApi() {
+  const api = startTestApi()
+  await api.put('/api/setup').send({ done: true })
+  return api
+}
+
 test("opens on today's date in local time and switches pages with the bottom bar", async () => {
-  startTestApi()
+  await startSetUpApi()
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 4, 0, 30)) // 00:30 in Berlin, still 3 Nov in UTC
   render(<App />)
@@ -48,7 +55,7 @@ test("opens on today's date in local time and switches pages with the bottom bar
 })
 
 test('the profile prompt on Today opens the profile, and the training link the Training page', async () => {
-  startTestApi()
+  await startSetUpApi()
   render(<App />)
 
   await userEvent.click(await screen.findByRole('button', { name: 'Set up profile' }))
@@ -63,7 +70,7 @@ test('the profile prompt on Today opens the profile, and the training link the T
 })
 
 test('the open page is in the URL: a reload opens it again, and the back button goes back', async () => {
-  startTestApi()
+  await startSetUpApi()
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 4, 12, 0))
   const first = render(<App />)
@@ -89,7 +96,7 @@ test('the open page is in the URL: a reload opens it again, and the back button 
 })
 
 test('a URL opens its page: the day on Today and Training, the tab of Foods', async () => {
-  startTestApi()
+  await startSetUpApi()
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 10, 4, 12, 0))
 
@@ -107,4 +114,51 @@ test('a URL opens its page: the day on Today and Training, the tab of Foods', as
   expect(screen.getByRole('tab', { name: 'Combos' })).toHaveAttribute('aria-selected', 'true')
   await userEvent.click(screen.getByRole('tab', { name: 'Recipes' }))
   expect(window.location.pathname).toBe('/more/foods/recipes')
+})
+
+describe('first run', () => {
+  test('a new install opens the setup once; skipping it opens Today and it does not come back', async () => {
+    const api = startTestApi()
+    const first = render(<App />)
+    expect(await screen.findByRole('region', { name: 'Welcome' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/welcome')
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Skip setup' }))
+    expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+    expect((await api.get('/api/setup')).body.needed).toBe(false)
+    first.unmount()
+
+    render(<App />) // the next start
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+    expect(window.location.pathname).toBe('/')
+  })
+
+  test('without a connection, or with only a saved answer, the app opens as usual', async () => {
+    startTestApi()
+    const fetchToApi = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === '/api/setup') throw new TypeError('Failed to fetch')
+      return fetchToApi(url, init)
+    })
+    const offline = render(<App />)
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(window.location.pathname).toBe('/')
+    offline.unmount()
+
+    // The service worker's saved copy of an earlier answer: not trusted for this.
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === '/api/setup')
+        return new Response(JSON.stringify({ needed: true, uses: null, foods: { databaseMissing: true } }), {
+          headers: { 'Content-Type': 'application/json', 'X-Served-From': 'cache' },
+        })
+      return fetchToApi(url, init)
+    })
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(window.location.pathname).toBe('/')
+  })
 })

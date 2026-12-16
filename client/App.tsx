@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { ChartLine, ChevronLeft, Dumbbell, Ellipsis, House } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -12,6 +13,8 @@ import { PlanPage } from './PlanPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
 import { SupplementsPage } from './SupplementsPage.tsx'
 import { RemindersCard } from './RemindersCard.tsx'
+import { setupNeeded } from './setup/setup-check.ts'
+import { WelcomePage } from './setup/WelcomePage.tsx'
 import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute } from './router.ts'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
@@ -28,8 +31,17 @@ export function App() {
   // The open page is in the URL (router.ts), so a reload shows it again.
   const route = useRoute()
   const { tab, page: morePage } = route
-  const title = tab === 'more' && morePage ? morePageTitles[morePage] : tabs.find((t) => t.name === tab)!.label
   const today = localToday()
+
+  // Once per start: a new install opens the setup. Offline or without an answer the app opens as usual.
+  useEffect(() => {
+    setupNeeded().then((needed) => {
+      if (needed && window.location.pathname !== '/welcome') navigate({ tab: 'welcome' }, { replace: true })
+    })
+  }, [])
+
+  if (tab === 'welcome') return <WelcomePage today={today} />
+  const title = tab === 'more' && morePage ? morePageTitles[morePage] : tabs.find((t) => t.name === tab)!.label
 
   function open(next: Tab, page?: MorePageName) {
     navigate({ tab: next, page })

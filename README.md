@@ -127,7 +127,7 @@ Profile & targets with the meal names and reminders, Supplements, Data). The app
 
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data>`,
-`/more/foods/<recipes|combos>`; another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
+`/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
 new history entry; another day or Foods tab replaces it (back leaves the page instead of stepping through days). "Back"
 in the header steps back to More when you came from there. The server (`server/client.ts`) and the service worker answer
 every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.
@@ -159,6 +159,26 @@ while that plan has no entries (else 409, and nothing is added); `{ exercises: [
 and the groups they train; `{ groups: true }` the 12 groups. Everything is added by name: a group or exercise of
 the same name is left exactly as it is (its groups and settings too) and the plan uses it, an archived one stays out
 of the plan, and asking twice changes nothing the second time.
+
+**The setup** (`/welcome`, `client/setup/WelcomePage.tsx`): `App` asks `GET /api/setup` once per start and, while it
+says `needed`, opens `/welcome` in place of the page (full screen, no bottom bar). Only a fresh answer of the server
+counts: offline, with the service worker's saved copy (`X-Served-From: cache`) or on any error the app opens as usual,
+so there is no loop back to the setup without a connection (`client/setup/setup-check.ts`). One question per screen,
+progress dots at the top, every step can be skipped and "Skip setup" ends it (and opens Today):
+
+1. **Welcome**: what the app does, "Get started", and "I have OpenNutriTracker data" (the ONT import card of More → Data).
+2. **What is it for?** Training and Nutrition, both ticked; kept as `uses`. It decides the steps that follow and which
+   button the last one puts first.
+3. **About you** (nutrition): sex, birth date, height, today's weight, the activity level of a day without training as
+   four plain choices (mostly sitting 1.4, on your feet 1.6, physical job 1.8, very physical 2.0) and the goal (lose,
+   keep, gain) with the pace as presets (lose 0.25 / 0.5 / 0.75 %, gain 0.1 / 0.25 % of body weight a week; steady
+   picked). Saved through `PUT /api/profile` (from today) and `PUT /api/weights/:date` (the first weigh-in), then it
+   shows the day's kcal target from `/api/energy/:date`.
+4. **Your training** (training): the starter plans with a preview of the picked one's week, and "Also add the exercise
+   library" (off by default). A plan that has entries already is refused with the reason.
+5. **Food data** (nutrition): the state from `/api/foods/status` in plain words (the import is not started from the
+   app; see Food data).
+6. **All set**: marks the setup done on arrival; "Log your first set" (→ Training) and/or "Log your first meal" (→ Today).
 
 Empty screens lead the way, with or without the setup: Training without any plan entries shows **No plan yet** with
 "Pick a starter plan" (→ Plan) and "Build your own" (→ Exercises while there are none, else Plan); a day without
@@ -665,8 +685,9 @@ to the topic (default `training`) in the ntfy app.
   Android gesture bar and the splash screen match the bottom bar; PNGs made from the SVGs with
   `inkscape icon.svg -w 512 -h 512 -o icon-512.png` etc., `apple-touch-icon.png` (180) from `icon-maskable.svg`). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
-- `client/setup/` — first run: `StarterPlans` (the starter plan cards, on an empty Plan and in the setup),
-  `LibrarySheet` (Add from library), `food-data.ts` (the food data's state in words), `setup-types.ts`.
+- `client/setup/` — first run: `WelcomePage` (the setup at `/welcome`), `setup-check.ts` (whether App opens it),
+  `StarterPlans` (the starter plan cards, on an empty Plan and in the setup), `LibrarySheet` (Add from library),
+  `food-data.ts` (the food data's state in words), `setup-types.ts`.
   `client/EmptyDay.tsx`: Training on a day with nothing on it (no plan yet, or a rest day and the next planned one).
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
@@ -690,6 +711,9 @@ to the topic (default `training`) in the ntfy app.
   Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/Offline.test.tsx`
   (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
   `server/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
+  First run: `server/setup.test.ts` (setup_done for new and existing databases, starter content),
+  `server/starter/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
+  exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`.
 
 ## Develop
 
