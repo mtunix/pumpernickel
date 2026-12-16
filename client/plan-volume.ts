@@ -1,6 +1,7 @@
 // The plan's sets per muscle group and week (the lower end of required entries; optional ones apart), against the
 // 8–12 zone, and for groups below it which of your exercises could fill the gap without pushing others above it.
 import { setRange } from '../server/training/rules.ts'
+import { getLocale } from './i18n/index.ts'
 import { weeklyZone } from './sets.ts'
 import type { Exercise, Group, PlanEntry } from './types.ts'
 
@@ -54,7 +55,7 @@ export function candidatesFor(group: GroupVolume, volume: GroupVolume[], exercis
         a.over.length - b.over.length ||
         Number(a.planned) - Number(b.planned) ||
         a.exercise.groupIds.length - b.exercise.groupIds.length ||
-        a.exercise.name.localeCompare(b.exercise.name),
+        a.exercise.name.localeCompare(b.exercise.name, getLocale()),
     )
 }
 
