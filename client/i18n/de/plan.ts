@@ -1,3 +1,76 @@
 import type { Messages } from '../en/index.ts'
 
-export const plan: Messages['plan'] = {}
+export const plan: Messages['plan'] = {
+  notLoaded: 'Der Trainingsplan',
+  exercises: (n) => (n === 1 ? '1 Übung' : `${n} Übungen`),
+  restDay: 'Ruhetag',
+  range: {
+    since: (date) => `Seit ${date}`,
+    from: (date) => `Ab ${date}`,
+    sinceInSentence: (date) => `seit ${date}`,
+    fromInSentence: (date) => `ab ${date}`,
+  },
+  starter: {
+    title: 'Mit einer Vorlage starten',
+    description:
+      'Eine Woche mit Übungen, Sätzen und Wiederholungen, frei anpassbar. Ihre Übungen und Muskelgruppen kommen auch dazu.',
+    buildOwn: 'Oder stell deinen eigenen zusammen: Dafür brauchen die Tage erst Übungen.',
+    addExercisesFirst: 'Erst Übungen hinzufügen',
+  },
+  plans: {
+    label: 'Trainingspläne',
+    current: 'Aktuell',
+    ended: 'Beendet',
+    upcoming: 'Demnächst',
+    onlyOne: 'Dein Trainingsplan. Starte einen neuen, wenn er sich ändert: Die Tage davor behalten diesen.',
+    earlier: 'Ein früherer Plan, so aufbewahrt, wie er an seinen Tagen galt.',
+    later: 'Die Tage davor behalten ihren bisherigen Plan.',
+    planToShow: 'Angezeigter Plan',
+    starts: 'Beginn',
+    startsOn: 'Beginnt am',
+    note: 'Notiz zum Plan',
+    notePlaceholder: 'Notiz (optional), z. B. warum er sich geändert hat',
+    deletePlan: 'Plan löschen',
+    deleteTitle: 'Diesen Plan löschen?',
+    deleteText: (date) => `Seine Einträge werden mitgelöscht, und der Plan davor gilt wieder ab ${date}. Erfasste Sätze bleiben.`,
+  },
+  newPlan: {
+    button: 'Neuer Plan',
+    title: 'Neuer Plan',
+    text: (range) =>
+      `Eine Kopie des Plans ${range}, um zu ändern, was anders ist. Dieser Plan endet am Tag davor; die Tage davor behalten ihn.`,
+    startsOn: 'Neuer Plan beginnt am',
+    note: 'Notiz zum neuen Plan',
+    notePlaceholder: 'Notiz (optional), z. B. warum er sich ändert',
+    start: 'Plan starten',
+  },
+  entry: {
+    moveUp: (name) => `${name} nach oben`,
+    moveDown: (name) => `${name} nach unten`,
+    remove: 'Entfernen',
+    sets: 'Sätze',
+    reps: 'Wiederholungen',
+    notes: 'Notizen',
+    optional: 'Optional',
+  },
+  addEntry: {
+    label: 'Übung zum Hinzufügen',
+    placeholder: 'Übung hinzufügen…',
+  },
+  volume: {
+    title: 'Wochenvolumen',
+    inZone: (n, total, zone) => `Geplante Sätze pro Muskelgruppe: ${n} von ${total} im Zielbereich ${zone}.`,
+    above: (max) => `Über ${max}`,
+    from: (list) => `Von ${list}.`,
+    allInZone: 'Jede Gruppe ist im Zielbereich.',
+    optional: (n) => ` (+${n} optional)`,
+    noExercise: 'Noch keine Übung trainiert sie (Mehr → Übungen).',
+    addSets: (n) => `${n} ${n === 1 ? 'Satz' : 'Sätze'} hinzufügen, z. B.:`,
+    alreadyPlanned: 'schon geplant',
+    newInPlan: 'neu im Plan',
+    alreadyAbove: (group) => `${group} schon darüber`,
+    dayFor: (name) => `Tag für ${name}`,
+    day: 'Tag…',
+    add: (name) => `${name} hinzufügen`,
+  },
+}

@@ -20,14 +20,16 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
 import type { Exercise, Group, Plan, PlanEntry } from './types.ts'
-import { addDays, formatShortDate, localToday } from './dates.ts'
+import { addDays, formatShortDate, localToday, weekdayName } from './dates.ts'
+import { getT, useT } from './i18n/index.ts'
 import { NotLoaded } from './NotLoaded.tsx'
 import { candidatesFor, planVolume, setsToAdd, type GroupVolume } from './plan-volume.ts'
 import { navigate } from './router.ts'
 import { StarterPlans } from './setup/StarterPlans.tsx'
 import { weeklyZone } from './sets.ts'
 
-const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+/** The weekdays as the API numbers them: 1 = Monday … 7 = Sunday. */
+const weekdays = [1, 2, 3, 4, 5, 6, 7]
 
 /** The plan that applies on date: the last one started by then, else the first one (as on the server). */
 export function planOn(plans: Plan[], date: string) {
@@ -37,13 +39,17 @@ export function planOn(plans: Plan[], date: string) {
 /** "7 Dec 2026" (dates.ts) */
 const formatDate = formatShortDate
 
-/** "Since 7 Dec 2026", "From 14 Dec 2026" (not started yet), "2 Nov 2026 – 6 Dec 2026" */
-export function planRange(plan: Plan, today: string) {
+/** "Since 7 Dec 2026", "From 14 Dec 2026" (not started yet), "2 Nov 2026 – 6 Dec 2026"; inSentence: "since 7 Dec 2026". */
+export function planRange(plan: Plan, today: string, inSentence = false) {
   if (plan.endsOn) return `${formatDate(plan.startsOn)} – ${formatDate(plan.endsOn)}`
-  return `${plan.startsOn > today ? 'From' : 'Since'} ${formatDate(plan.startsOn)}`
+  const range = getT().plan.range
+  const upcoming = plan.startsOn > today
+  const say = inSentence ? (upcoming ? range.fromInSentence : range.sinceInSentence) : upcoming ? range.from : range.since
+  return say(formatDate(plan.startsOn))
 }
 
 export function PlanPage() {
+  const t = useT()
   const [plans, setPlans] = useState<Plan[]>([])
   const [planId, setPlanId] = useState<number | null>(null) // the plan shown; null: the one of today
   // The entries last loaded, with the plan they are of: shown only for that plan, so while another plan loads none
@@ -146,7 +152,7 @@ export function PlanPage() {
   const hasExercises = exercises.some((exercise) => !exercise.archived)
   const exerciseName = (id: number) => exercises.find((exercise) => exercise.id === id)?.name ?? ''
 
-  if (failed) return <NotLoaded what="The plan" onRetry={() => reload()} />
+  if (failed) return <NotLoaded what={t.plan.notLoaded} onRetry={() => reload()} />
   return (
     <div className="flex flex-col gap-4">
       {error && (
@@ -179,19 +185,18 @@ export function PlanPage() {
       )}
       {plan &&
         (plan.length > 0 || hasExercises || readOnly) &&
-        weekdays.map((dayName, index) => {
-          const entries = plan.filter((entry) => entry.weekday === index + 1)
+        weekdays.map((weekday) => {
+          const dayName = weekdayName(weekday)
+          const entries = plan.filter((entry) => entry.weekday === weekday)
           return (
-            <Card key={dayName} role="region" aria-label={dayName}>
+            <Card key={weekday} role="region" aria-label={dayName}>
               <CardHeader>
                 <h2 className="font-heading text-base font-semibold">{dayName}</h2>
                 <CardAction>
                   {entries.length > 0 ? (
-                    <Badge variant="secondary">
-                      {entries.length} {entries.length === 1 ? 'exercise' : 'exercises'}
-                    </Badge>
+                    <Badge variant="secondary">{t.plan.exercises(entries.length)}</Badge>
                   ) : (
-                    <Badge variant="outline">Rest day</Badge>
+                    <Badge variant="outline">{t.plan.restDay}</Badge>
                   )}
                 </CardAction>
               </CardHeader>
@@ -216,7 +221,7 @@ export function PlanPage() {
                 <CardFooter className="border-t bg-muted/50 py-3">
                   <AddEntryForm
                     exercises={exercises.filter((exercise) => !exercise.archived)}
-                    onAdd={(exerciseId) => addEntry(index + 1, exerciseId)}
+                    onAdd={(exerciseId) => addEntry(weekday, exerciseId)}
                   />
                 </CardFooter>
               )}
@@ -232,22 +237,21 @@ export function PlanPage() {
  * with exercises first when there are none.
  */
 function StarterCard(props: { needsExercises: boolean; onAdded: () => void }) {
+  const t = useT().plan.starter
   return (
-    <Card role="region" aria-label="Start from a template">
+    <Card role="region" aria-label={t.title}>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Start from a template</h2>
-        <CardDescription>
-          A week of exercises with sets and reps, to change as you like. Its exercises and muscle groups are added too.
-        </CardDescription>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
+        <CardDescription>{t.description}</CardDescription>
       </CardHeader>
       <CardContent>
         <StarterPlans onAdded={props.onAdded} />
       </CardContent>
       {props.needsExercises && (
         <CardFooter className="flex-col items-stretch gap-1 border-t bg-muted/50 py-3">
-          <p className="text-sm text-muted-foreground">Or build your own: the days need exercises first.</p>
+          <p className="text-sm text-muted-foreground">{t.buildOwn}</p>
           <Button variant="outline" className="h-11 justify-between" onClick={() => navigate({ tab: 'more', page: 'exercises' })}>
-            Add exercises first <ChevronRight />
+            {t.addExercisesFirst} <ChevronRight />
           </Button>
         </CardFooter>
       )}
@@ -270,11 +274,12 @@ function PlansCard(props: {
   onDelete: () => void
 }) {
   const { plans, shown, today } = props
+  const t = useT()
   const [startsOn, setStartsOn] = useState(shown.startsOn)
   const [note, setNote] = useState(shown.note)
   const current = planOn(plans, today)
   const last = plans[plans.length - 1]
-  const state = shown.id === current.id ? 'Current' : props.readOnly ? 'Ended' : 'Upcoming'
+  const state = shown.id === current.id ? 'current' : props.readOnly ? 'ended' : 'upcoming'
 
   async function saveStart(value: string) {
     setStartsOn(value)
@@ -283,25 +288,21 @@ function PlansCard(props: {
   }
 
   return (
-    <Card role="region" aria-label="Plans">
+    <Card role="region" aria-label={t.plan.plans.label}>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">{planRange(shown, today)}</h2>
         <CardDescription>
-          {plans.length === 1
-            ? 'Your plan. Start a new one when it changes: the days before keep this one.'
-            : props.readOnly
-              ? 'An earlier plan, kept as it was for the days it applied to.'
-              : 'Days before it keep the plan they had.'}
+          {plans.length === 1 ? t.plan.plans.onlyOne : props.readOnly ? t.plan.plans.earlier : t.plan.plans.later}
         </CardDescription>
         <CardAction>
-          <Badge variant={state === 'Current' ? 'default' : 'outline'}>{state}</Badge>
+          <Badge variant={state === 'current' ? 'default' : 'outline'}>{t.plan.plans[state]}</Badge>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {plans.length > 1 && (
           <NativeSelect
             className="w-full"
-            aria-label="Plan to show"
+            aria-label={t.plan.plans.planToShow}
             value={shown.id}
             onChange={(e) => props.onShow(Number(e.target.value))}
           >
@@ -318,18 +319,18 @@ function PlansCard(props: {
         ) : (
           <>
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span className="w-12">Starts</span>
+              <span className="w-12">{t.plan.plans.starts}</span>
               <Input
                 type="date"
-                aria-label="Starts on"
+                aria-label={t.plan.plans.startsOn}
                 className="w-44"
                 value={startsOn}
                 onChange={(e) => saveStart(e.target.value)}
               />
             </label>
             <Input
-              aria-label="Plan note"
-              placeholder="Note (optional), e.g. why it changed"
+              aria-label={t.plan.plans.note}
+              placeholder={t.plan.plans.notePlaceholder}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               onBlur={() => note.trim() !== shown.note && props.onSave({ startsOn: shown.startsOn, note })}
@@ -343,21 +344,20 @@ function PlansCard(props: {
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button variant="ghost" className="ml-auto text-muted-foreground">
-                <Trash2 /> Delete plan
+                <Trash2 /> {t.plan.plans.deletePlan}
               </Button>
             </AlertDialogTrigger>
             <AlertDialogContent>
               <AlertDialogHeader>
-                <AlertDialogTitle>Delete this plan?</AlertDialogTitle>
+                <AlertDialogTitle>{t.plan.plans.deleteTitle}</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Its entries go with it, and the plan before it applies again from{' '}
-                  {formatDate(plans[plans.length - 2].startsOn)} on. Logged sets stay.
+                  {t.plan.plans.deleteText(formatDate(plans[plans.length - 2].startsOn))}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
                 <AlertDialogAction variant="destructive" onClick={props.onDelete}>
-                  Delete
+                  {t.common.delete}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
@@ -369,6 +369,7 @@ function PlansCard(props: {
 }
 
 function NewPlanButton(props: { last: Plan; today: string; onStart: (startsOn: string, note: string) => void }) {
+  const t = useT()
   const earliest = addDays(props.last.startsOn, 1)
   const suggested = props.today >= earliest ? props.today : earliest
   const [open, setOpen] = useState(false)
@@ -394,23 +395,20 @@ function NewPlanButton(props: { last: Plan; today: string; onStart: (startsOn: s
     >
       <AlertDialogTrigger asChild>
         <Button variant="outline">
-          <Plus /> New plan
+          <Plus /> {t.plan.newPlan.button}
         </Button>
       </AlertDialogTrigger>
       <AlertDialogContent>
         <form onSubmit={submit} className="contents">
           <AlertDialogHeader>
-            <AlertDialogTitle>New plan</AlertDialogTitle>
-            <AlertDialogDescription>
-              A copy of the plan {planRange(props.last, props.today).replace(/^\w/, (c) => c.toLowerCase())}, to change what is different. That
-              plan ends the day before; the days before keep it.
-            </AlertDialogDescription>
+            <AlertDialogTitle>{t.plan.newPlan.title}</AlertDialogTitle>
+            <AlertDialogDescription>{t.plan.newPlan.text(planRange(props.last, props.today, true))}</AlertDialogDescription>
           </AlertDialogHeader>
           <label className="flex items-center gap-2 text-sm">
-            <span className="w-12 text-muted-foreground">Starts</span>
+            <span className="w-12 text-muted-foreground">{t.plan.plans.starts}</span>
             <Input
               type="date"
-              aria-label="New plan starts on"
+              aria-label={t.plan.newPlan.startsOn}
               className="w-44"
               min={earliest}
               value={startsOn}
@@ -419,15 +417,15 @@ function NewPlanButton(props: { last: Plan; today: string; onStart: (startsOn: s
             />
           </label>
           <Input
-            aria-label="New plan note"
-            placeholder="Note (optional), e.g. why it changes"
+            aria-label={t.plan.newPlan.note}
+            placeholder={t.plan.newPlan.notePlaceholder}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
           <AlertDialogFooter>
-            <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+            <AlertDialogCancel type="button">{t.common.cancel}</AlertDialogCancel>
             <Button type="submit" disabled={!startsOn || startsOn < earliest}>
-              <Plus /> Start plan
+              <Plus /> {t.plan.newPlan.start}
             </Button>
           </AlertDialogFooter>
         </form>
@@ -447,6 +445,7 @@ function PlanEntryFields(props: {
   onMove?: (step: -1 | 1) => void
   onRemove: () => void
 }) {
+  const t = useT().plan.entry
   const [draft, setDraft] = useState(props.entry)
   const optionalId = useId()
 
@@ -485,7 +484,7 @@ function PlanEntryFields(props: {
                   variant="ghost"
                   size="icon-sm"
                   className="text-muted-foreground"
-                  aria-label={`Move ${props.name} up`}
+                  aria-label={t.moveUp(props.name)}
                   disabled={props.first}
                   onClick={() => props.onMove?.(-1)}
                 >
@@ -495,7 +494,7 @@ function PlanEntryFields(props: {
                   variant="ghost"
                   size="icon-sm"
                   className="text-muted-foreground"
-                  aria-label={`Move ${props.name} down`}
+                  aria-label={t.moveDown(props.name)}
                   disabled={props.last}
                   onClick={() => props.onMove?.(1)}
                 >
@@ -503,22 +502,22 @@ function PlanEntryFields(props: {
                 </Button>
               </>
             )}
-            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label="Remove" onClick={props.onRemove}>
+            <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={t.remove} onClick={props.onRemove}>
               <Trash2 />
             </Button>
           </div>
         )}
       </div>
       <div className="flex gap-2">
-        {textField('sets', 'Sets', 'w-20 bg-background')}
+        {textField('sets', t.sets, 'w-20 bg-background')}
         <span className="self-center text-muted-foreground">×</span>
-        {textField('reps', 'Reps', 'flex-1 bg-background')}
+        {textField('reps', t.reps, 'flex-1 bg-background')}
       </div>
-      {textField('notes', 'Notes', 'bg-background')}
+      {textField('notes', t.notes, 'bg-background')}
       <div className="flex items-center gap-2">
         <Switch id={optionalId} checked={draft.optional} onCheckedChange={toggleOptional} />
         <label htmlFor={optionalId} className="text-sm text-muted-foreground">
-          Optional
+          {t.optional}
         </label>
       </div>
     </fieldset>
@@ -526,6 +525,7 @@ function PlanEntryFields(props: {
 }
 
 function AddEntryForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number) => void }) {
+  const t = useT()
   const [exerciseId, setExerciseId] = useState('')
 
   function submit(event: React.FormEvent) {
@@ -538,12 +538,12 @@ function AddEntryForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number
     <form className="flex w-full gap-2" onSubmit={submit}>
       <NativeSelect
         className="flex-1 bg-background"
-        aria-label="Exercise to add"
+        aria-label={t.plan.addEntry.label}
         value={exerciseId}
         onChange={(e) => setExerciseId(e.target.value)}
         required
       >
-        <NativeSelectOption value="">Add exercise…</NativeSelectOption>
+        <NativeSelectOption value="">{t.plan.addEntry.placeholder}</NativeSelectOption>
         {props.exercises.map((exercise) => (
           <NativeSelectOption key={exercise.id} value={exercise.id}>
             {exercise.name}
@@ -551,7 +551,7 @@ function AddEntryForm(props: { exercises: Exercise[]; onAdd: (exerciseId: number
         ))}
       </NativeSelect>
       <Button type="submit" variant="outline">
-        <Plus /> Add
+        <Plus /> {t.common.add}
       </Button>
     </form>
   )
@@ -568,18 +568,17 @@ function VolumeCard(props: {
   groups: Group[]
   onAdd?: (weekday: number, exerciseId: number, sets: string) => void // none: an ended plan, nothing to add
 }) {
+  const t = useT().plan.volume
+  const zone = `${weeklyZone.min}–${weeklyZone.max}`
   const volume = planVolume(props.plan, props.exercises, props.groups)
   const below = volume.filter((g) => g.planned < weeklyZone.min)
   const above = volume.filter((g) => g.planned > weeklyZone.max)
   const name = (id: number) => props.exercises.find((e) => e.id === id)?.name ?? ''
   return (
-    <Card role="region" aria-label="Weekly volume">
+    <Card role="region" aria-label={t.title}>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Weekly volume</h2>
-        <CardDescription>
-          Planned sets per muscle group: {volume.length - below.length - above.length} of {volume.length} in the{' '}
-          {weeklyZone.min}–{weeklyZone.max} zone.
-        </CardDescription>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
+        <CardDescription>{t.inZone(volume.length - below.length - above.length, volume.length, zone)}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {below.map((group) => (
@@ -590,18 +589,18 @@ function VolumeCard(props: {
             <div className="flex items-center gap-2">
               <span className="flex-1 font-medium">{group.name}</span>
               <span className="text-sm tabular-nums">
-                {group.planned} / {weeklyZone.min}–{weeklyZone.max}
+                {group.planned} / {zone}
               </span>
-              <ArrowUp role="img" aria-label={`Above ${weeklyZone.max}`} className="size-4 text-muted-foreground" />
+              <ArrowUp role="img" aria-label={t.above(weeklyZone.max)} className="size-4 text-muted-foreground" />
             </div>
             <p className="text-xs text-muted-foreground">
-              From {group.from.map((f) => `${name(f.exerciseId)} ${f.sets}`).join(', ')}.
+              {t.from(group.from.map((f) => `${name(f.exerciseId)} ${f.sets}`).join(', '))}
             </p>
           </div>
         ))}
         {!below.length && !above.length && (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
-            <CircleCheck className="size-4 text-primary" /> Every group is in the zone.
+            <CircleCheck className="size-4 text-primary" /> {t.allInZone}
           </p>
         )}
       </CardContent>
@@ -616,6 +615,7 @@ function GapRow(props: {
   exercises: Exercise[]
   onAdd?: (weekday: number, exerciseId: number, sets: string) => void
 }) {
+  const t = useT().plan.volume
   const { group } = props
   const { onAdd } = props
   const candidates = candidatesFor(group, props.volume, props.exercises, props.plan).slice(0, 3)
@@ -626,22 +626,20 @@ function GapRow(props: {
         <span className="flex-1 font-medium">{group.name}</span>
         <span className="text-sm tabular-nums">
           <span className="font-semibold">{group.planned}</span> / {weeklyZone.min}
-          {group.optional > 0 && <span className="text-xs text-muted-foreground"> (+{group.optional} optional)</span>}
+          {group.optional > 0 && <span className="text-xs text-muted-foreground">{t.optional(group.optional)}</span>}
         </span>
       </div>
       {!onAdd ? null : candidates.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No exercise trains it yet (More → Exercises).</p>
+        <p className="text-xs text-muted-foreground">{t.noExercise}</p>
       ) : (
         <>
-          <p className="text-xs text-muted-foreground">
-            Add {sets} {sets === 1 ? 'set' : 'sets'}, e.g.:
-          </p>
+          <p className="text-xs text-muted-foreground">{t.addSets(sets)}</p>
           <ul className="flex flex-col gap-2">
             {candidates.map((candidate) => (
               <CandidateRow
                 key={candidate.exercise.id}
                 name={candidate.exercise.name}
-                note={[candidate.planned ? 'already planned' : 'new in the plan', ...candidate.over.map((g) => `${g} already above`)].join(' · ')}
+                note={[candidate.planned ? t.alreadyPlanned : t.newInPlan, ...candidate.over.map(t.alreadyAbove)].join(' · ')}
                 onAdd={(weekday) => onAdd(weekday, candidate.exercise.id, String(sets))}
               />
             ))}
@@ -653,6 +651,8 @@ function GapRow(props: {
 }
 
 function CandidateRow(props: { name: string; note: string; onAdd: (weekday: number) => void }) {
+  const all = useT()
+  const t = all.plan.volume
   const [weekday, setWeekday] = useState('')
   return (
     <li className="flex items-center gap-2">
@@ -660,25 +660,25 @@ function CandidateRow(props: { name: string; note: string; onAdd: (weekday: numb
         <div className="truncate text-sm">{props.name}</div>
         <div className="text-xs text-muted-foreground">{props.note}</div>
       </div>
-      <NativeSelect size="sm" aria-label={`Day for ${props.name}`} value={weekday} onChange={(e) => setWeekday(e.target.value)}>
-        <NativeSelectOption value="">Day…</NativeSelectOption>
-        {weekdays.map((day, index) => (
-          <NativeSelectOption key={day} value={index + 1}>
-            {day.slice(0, 3)}
+      <NativeSelect size="sm" aria-label={t.dayFor(props.name)} value={weekday} onChange={(e) => setWeekday(e.target.value)}>
+        <NativeSelectOption value="">{t.day}</NativeSelectOption>
+        {weekdays.map((day) => (
+          <NativeSelectOption key={day} value={day}>
+            {weekdayName(day, 'short')}
           </NativeSelectOption>
         ))}
       </NativeSelect>
       <Button
         variant="outline"
         size="sm"
-        aria-label={`Add ${props.name}`}
+        aria-label={t.add(props.name)}
         disabled={!weekday}
         onClick={() => {
           props.onAdd(Number(weekday))
           setWeekday('')
         }}
       >
-        <Plus /> Add
+        <Plus /> {all.common.add}
       </Button>
     </li>
   )

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from './api.ts'
+import { useT } from './i18n/index.ts'
 import type { CompendiumActivity, TrainingActivity } from './nutrition-types.ts'
+import { formatNumber, inputNumber, parseNumber } from './units.ts'
 
 /** Each exercise's activity type and minutes per set, as used for "From training" on the Today page. Load them with reload(). */
 export function useTrainingActivities(onError: (message: string) => void) {
@@ -40,6 +42,7 @@ export function ExerciseActivityFields(props: {
   options: CompendiumActivity[]
   onSave: (changed: TrainingActivity) => void
 }) {
+  const t = useT().exercises.activity
   const { setting } = props
   if (!setting) return null
   const known = setting.activityCode === null || props.options.some((o) => o.code === setting.activityCode)
@@ -48,15 +51,15 @@ export function ExerciseActivityFields(props: {
       <NativeSelect
         size="sm"
         className="min-w-0 flex-1"
-        aria-label="Counts as activity"
+        aria-label={t.label}
         value={setting.activityCode ?? ''}
         onChange={(e) => props.onSave({ ...setting, activityCode: e.target.value || null })}
       >
-        <NativeSelectOption value="">Not counted as activity</NativeSelectOption>
-        {!known && <NativeSelectOption value={setting.activityCode!}>Compendium {setting.activityCode}</NativeSelectOption>}
+        <NativeSelectOption value="">{t.none}</NativeSelectOption>
+        {!known && <NativeSelectOption value={setting.activityCode!}>{t.compendium(setting.activityCode!)}</NativeSelectOption>}
         {props.options.map((option) => (
           <NativeSelectOption key={option.code} value={option.code}>
-            {option.description} ({option.met} MET)
+            {t.withMet(option.description, formatNumber(option.met, { digits: 2 }))}
           </NativeSelectOption>
         ))}
       </NativeSelect>
@@ -69,25 +72,26 @@ export function ExerciseActivityFields(props: {
 
 /** Minutes per set incl. rest, saved when the field loses focus. */
 function MinutesInput(props: { minutes: number; onSave: (minutes: number) => void }) {
-  const [value, setValue] = useState(String(props.minutes))
+  const t = useT().exercises.activity
+  const [value, setValue] = useState(inputNumber(props.minutes))
 
   function save() {
-    const minutes = Number(value.replace(',', '.'))
-    if (value.trim() === '' || !Number.isFinite(minutes) || minutes < 0) return setValue(String(props.minutes))
+    const minutes = parseNumber(value)
+    if (!Number.isFinite(minutes) || minutes < 0) return setValue(inputNumber(props.minutes))
     if (minutes !== props.minutes) props.onSave(minutes)
   }
 
   return (
     <label className="flex shrink-0 items-center gap-1">
       <Input
-        aria-label="Minutes per set"
+        aria-label={t.minutes}
         inputMode="decimal"
         className="h-7 w-14 text-right"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onBlur={save}
       />
-      min/set
+      {t.perSet}
     </label>
   )
 }

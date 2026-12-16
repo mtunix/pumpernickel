@@ -1,3 +1,74 @@
-// To be filled: the texts of this page or feature (see the list in index.ts).
+// More → Exercises (ExercisesPage.tsx, ExerciseActivityFields.tsx).
 
-export const exercises = {}
+export const exercises = {
+  title: 'Exercises',
+  description: 'Tick the muscle groups each exercise trains: a set counts for all of them.',
+  addFromLibrary: 'Add from library',
+  /** The "How exercises work" fold-out; unit: kg or lb. Names in quotes are the labels below each exercise. */
+  howTitle: 'How exercises work',
+  how: (unit: string) =>
+    `Per set, log says what Today asks for per set (reps, seconds, ${unit}: it suggests the next set from the one before or last time). With an easier variation each set is noted as reps + easier reps, like 4 pistols + 4 box pistols; "seconds + reps in that time" notes both, like 12 hip dips in a 45 s side plank. Below that: the activity a done set counts as, and its minutes incl. rest. "${unit} added to body weight" also shows sets as % of body weight (pull-ups, hangs); "Own effort" gives the exercise its own RPE per day, apart from the rest (bouldering). "Harder by" names what makes it harder without ${unit}, like feet to hands in cm on pike push-ups, and the step of one level-up: Today keeps its value from the day you change it, and records count the harder setting first. Copy makes a new exercise with the same settings.`,
+  empty: 'No exercises yet. Add common ones from the library, or type a name below.',
+  name: 'Exercise name',
+  archiveTitle: (name: string) => `Archive "${name}"?`,
+  archiveText: 'It leaves the plan. Its logged sets stay, and you can restore it.',
+  /** What Today asks for per set; unit: kg or lb. */
+  perSet: {
+    label: 'Per set, log',
+    sets: 'just the set',
+    reps: 'reps',
+    seconds: 'seconds',
+    secondsReps: 'seconds + reps in that time',
+    weightedReps: (unit: string) => `reps + ${unit}`,
+    weightedSeconds: (unit: string) => `seconds + ${unit}`,
+    weightedSecondsReps: (unit: string) => `seconds + reps in that time + ${unit}`,
+  },
+  bodyweight: (unit: string) => `${unit} added to body weight`,
+  ownEffort: 'Own effort (RPE)',
+  newExercise: 'New exercise',
+  addExercise: 'Add exercise',
+  groups: {
+    title: 'Muscle groups',
+    empty: (standard: string) => `No muscle groups yet. The 12 standard ones: ${standard}.`,
+    addStandard: 'Add the 12 standard groups',
+    name: 'Muscle group name',
+    deleteTitle: (name: string) => `Delete "${name}"?`,
+    deleteText: 'It is removed from all exercises. Logged sets stay.',
+    newGroup: 'New muscle group',
+    addGroup: 'Add muscle group',
+  },
+  /** Delete button of a group or an archived exercise. */
+  deleteName: (name: string) => `Delete ${name}`,
+  archive: {
+    title: 'Archive',
+    description: 'Not in the plan or pickers; their logged sets still count in the history.',
+    list: 'Archived exercises',
+    restoreName: (name: string) => `Restore ${name}`,
+    restore: 'Restore',
+    deleteTitle: (name: string) => `Delete "${name}" for good?`,
+    deleteText: 'Its logged sets are deleted too. This cannot be undone.',
+  },
+  copy: {
+    /** The name suggested for the copy. */
+    name: (name: string) => `${name} (copy)`,
+    button: (name: string) => `Copy ${name}`,
+    title: (name: string) => `Copy "${name}"`,
+    text: 'A new exercise with the same muscle groups and settings. Its plan entries and logged sets stay with the original.',
+    nameLabel: 'Name of the copy',
+    copy: 'Copy',
+  },
+  easier: {
+    then: 'then easier',
+    label: 'Easier variation',
+    placeholder: 'optional, e.g. Box pistols',
+  },
+  /** The activity a done set counts as (ExerciseActivityFields); descriptions are the Compendium's, not translated. */
+  activity: {
+    label: 'Counts as activity',
+    none: 'Not counted as activity',
+    compendium: (code: string) => `Compendium ${code}`,
+    withMet: (description: string, met: string) => `${description} (${met} MET)`,
+    minutes: 'Minutes per set',
+    perSet: 'min/set',
+  },
+}
