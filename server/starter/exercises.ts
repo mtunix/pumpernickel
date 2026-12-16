@@ -1,5 +1,5 @@
 // The exercise library: common exercises with the groups they train and how Today logs them. Plain data, also
-// imported by the client (Exercises → Add from library). Activity codes are 2024 Compendium codes (see activities/):
+// imported by the client (Exercises → Add from library); in other languages through localStarter() (localized.ts). Activity codes are 2024 Compendium codes (see activities/):
 //   02054 resistance training, 8–15 reps (3.5 MET), the column default
 //   02022 calisthenics, moderate (3.8 MET): push-ups, pull-ups, lunges
 //   02024 calisthenics, light (2.8 MET): planks and other holds
@@ -28,7 +28,14 @@ const weights = { track: 'weighted', activityCode: '02054', minutesPerSet: 3 } a
 const bodyweight = { track: 'amount', activityCode: '02022', minutesPerSet: 2.5 } as const
 const hold = { track: 'amount', measure: 'seconds', activityCode: '02024', minutesPerSet: 2 } as const
 
-export const starterExercises: StarterExercise[] = [
+/** The library as written, so the type checker knows its names (each needs a translation, see de.ts). */
+function library<Name extends string, Easier extends string>(
+  exercises: (Omit<StarterExercise, 'name' | 'easier'> & { name: Name; easier?: Easier })[],
+) {
+  return exercises
+}
+
+const exercises = library([
   // Legs
   { name: 'Back squat', groups: ['Quads', 'Glutes'], ...weights, minutesPerSet: 4 },
   { name: 'Goblet squat', groups: ['Quads', 'Glutes'], ...weights },
@@ -80,4 +87,9 @@ export const starterExercises: StarterExercise[] = [
   { name: "Farmer's carry", groups: ['Fingers & forearms', 'Core'], ...weights, measure: 'seconds' },
   { name: 'Reverse wrist curl', groups: ['Fingers & forearms'], ...weights, minutesPerSet: 2 },
   { name: 'Bouldering', groups: ['Fingers & forearms', 'Back & lats'], track: 'sets', ownEffort: true, activityCode: '15537', minutesPerSet: 90 },
-]
+])
+
+export type StarterExerciseName = (typeof exercises)[number]['name']
+export type StarterEasierName = NonNullable<(typeof exercises)[number]['easier']>
+
+export const starterExercises: StarterExercise[] = exercises

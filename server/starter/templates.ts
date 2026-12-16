@@ -1,6 +1,8 @@
 // Starter plans: weekly plans for a new user, by exercise name (exercises.ts). Conservative, mainstream programming:
 // mostly 2–3 sets in a range of reps, so most groups land near the low end of the 8–12 sets a week zone. Plain data,
-// also imported by the client (the template cards of the wizard and of an empty Plan).
+// also imported by the client (the template cards of the wizard and of an empty Plan); in other languages through
+// localStarter() (localized.ts).
+import type { StarterExerciseName } from './exercises.ts'
 
 export type StarterEntry = { exercise: string; sets: string; reps: string; notes?: string; optional?: boolean }
 
@@ -21,7 +23,23 @@ export type TemplateId = (typeof templateIds)[number]
 
 export const isTemplateId = (value: unknown): value is TemplateId => templateIds.includes(value as TemplateId)
 
-export const starterTemplates: StarterTemplate[] = [
+/** The templates as written, so the type checker knows their texts (each needs a translation, see de.ts). */
+function templates<Name extends string, Description extends string, Day extends string, Note extends string, Reps extends string>(
+  list: {
+    id: TemplateId
+    name: Name
+    description: Description
+    days: {
+      weekday: number
+      name: Day
+      entries: { exercise: StarterExerciseName; sets: string; reps: Reps; notes?: Note; optional?: boolean }[]
+    }[]
+  }[],
+) {
+  return list
+}
+
+const list = templates([
   {
     id: 'full-body',
     name: 'Full body',
@@ -207,4 +225,13 @@ export const starterTemplates: StarterTemplate[] = [
     description: 'Only the muscle groups: you add your exercises and days yourself.',
     days: [],
   },
-]
+])
+
+type Template = (typeof list)[number]
+type Entry = Template['days'][number]['entries'][number]
+/** The texts of the templates: names, descriptions, day names and entry notes. */
+export type StarterTemplateText = Template['name'] | Template['description'] | Template['days'][number]['name'] | NonNullable<Entry['notes']>
+/** What the entries plan as reps ("8–12", "30–45 s", "10 s, 3 min rest"). */
+export type StarterReps = Entry['reps']
+
+export const starterTemplates: StarterTemplate[] = list
