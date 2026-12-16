@@ -1,3 +1,54 @@
-// To be filled: the texts of this page or feature (see the list in index.ts).
+// Sets as shown and the next-step hint (sets.ts, progression.ts): used on Training, History, Records and Plan.
+// Numbers come in already formatted (strings); counts as numbers where the plural needs them.
 
-export const sets = {}
+export const sets = {
+  /** "1 set", "3 sets" (no plan) */
+  done: (done: number) => `${done} ${done === 1 ? 'set' : 'sets'}`,
+  /** "0 / 1 set", "2 / 5–6 sets": done of planned; max decides the plural. */
+  ofPlanned: (done: number, planned: string, max: number) => `${done} / ${planned} ${max === 1 ? 'set' : 'sets'}`,
+  /** After a list of reps (or a reps amount like "4 + 4"): "12, 10 reps", "4 + 4 reps". */
+  repsUnit: 'reps',
+  /** After seconds: "30, 25 s". */
+  secondsUnit: 's',
+  /** "12 reps" (reps within a held set, without its seconds): the plural by the count. */
+  reps: (n: number) => `${n} ${n === 1 ? 'rep' : 'reps'}`,
+  /** Reps within a held set: "12 in 45 s" (time already with its unit). */
+  inTime: (reps: string, time: string) => `${reps} in ${time}`,
+  /** Between the sets of a list: "12, 12, 10 × 25 kg"; mixed: when each set has its own weight ("8 × 20, 6 × 22.5 kg"). */
+  separator: ', ',
+  separatorMixed: ', ',
+  /** What a record gained: "+2 reps", "+5 s", "+1 easier rep". */
+  gain: {
+    reps: (n: number) => `+${n} ${n === 1 ? 'rep' : 'reps'}`,
+    seconds: (n: number) => `+${n} s`,
+    easierReps: (n: number) => `+${n} easier ${n === 1 ? 'rep' : 'reps'}`,
+    easierSeconds: (n: number) => `+${n} easier s`,
+  },
+  /** The next-step hint (progression.ts); planned: "4–8 reps", "10 s"; load: "42.5 kg". */
+  hint: {
+    planned: (min: number, max: number, seconds: boolean) => `${min === max ? min : `${min}–${max}`} ${seconds ? 's' : 'reps'}`,
+    /** "8 reps", "45 s": the lowest set last time. */
+    amount: (n: number, seconds: boolean) => `${n} ${seconds ? 's' : 'reps'}`,
+    harderSetting: (change: string, planned: string) =>
+      `Harder setting than last time (${change}): fewer reps are fine, aim for ${planned}.`,
+    below: (planned: string, lowest: string, load: string | null, min: number) =>
+      `Below ${planned} last time (${lowest}): stay${load === null ? '' : ` at ${load}`} until every set gets ${min}.`,
+    repeat: (planned: string, rpe: number) =>
+      `Top of ${planned} reached, but it felt RPE ${rpe}: repeat it once more before going up.`,
+    heavier: (planned: string, load: string) => `Every set reached ${planned} last time: go up to ${load}.`,
+    /** Added to the next three: well above the plan ("12+ reps"). */
+    far: (lowest: number, seconds: boolean) => ` (${lowest}+ ${seconds ? 's' : 'reps'}, well above the plan: or update the plan)`,
+    /** setting: the next harder value ("50 cm"). */
+    trySetting: (planned: string, setting: string, far: string) =>
+      `Every set reached ${planned} last time: make it harder, try ${setting}${far}.`,
+    /** name: the setting's name ("Feet distance"); harder: which way is harder. */
+    settingWay: (planned: string, name: string, harder: 'less' | 'more', far: string) =>
+      `Every set reached ${planned} last time: make it harder (${name.toLowerCase()}: ${harder} is harder)${far}.`,
+    settingBeyond: (planned: string, name: string, harder: 'less' | 'more', value: string, far: string) =>
+      `Every set reached ${planned} last time: make it harder: ${name.toLowerCase()} ${harder === 'less' ? 'below' : 'above'} ${value}${far}.`,
+    harderVariation: (planned: string, far: string) =>
+      `Every set reached ${planned} last time: add weight or a harder variation${far}.`,
+    more: (planned: string, seconds: boolean) =>
+      `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
+  },
+}
