@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { api } from './api.ts'
 import { addDays, formatWeekdayShort } from './dates.ts'
+import { useT } from './i18n/index.ts'
 import { LineChart } from './LineChart.tsx'
 import type { Profile, Weights } from './nutrition-types.ts'
 import { formatWeight, kgToShown, useUnits, weightUnit } from './units.ts'
@@ -12,6 +13,8 @@ const days = 90
 
 /** Weigh-ins of the last 90 days with their 7-day average, and the recent weigh-ins as a table (with delete). */
 export function WeightHistory({ today }: { today: string }) {
+  const { common, history } = useT()
+  const t = history.weight
   const [weights, setWeights] = useState<Weights>()
   const [goalKg, setGoalKg] = useState<number | null>(null)
   const units = useUnits()
@@ -38,41 +41,42 @@ export function WeightHistory({ today }: { today: string }) {
   return (
     <Card>
       <CardHeader>
-        <h2 className="font-heading text-base font-semibold">Weight</h2>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
         <CardDescription>
-          Last {days} days. The line is the 7-day average the targets use
-          {weights.withoutWater && ', the dashed one that average without the estimated creatine water (what the trend uses)'}
-          {goalKg !== null && ', the horizontal dashed line your goal weight'}.
+          {t.description(days)}
+          {weights.withoutWater && t.descriptionWater}
+          {goalKg !== null && t.descriptionGoal}
+          {t.descriptionEnd}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {weights.weighIns.length === 0 ? (
-          <p className="text-muted-foreground">No weigh-ins yet. Weigh in on Today.</p>
+          <p className="text-muted-foreground">{t.empty}</p>
         ) : (
           <>
             <LineChart
-              label={`Weight (${unit})`}
+              label={t.chart(unit)}
               unit={unit}
               points={weights.weighIns.map((w) => ({ date: w.date, value: shown(w.kg) }))}
               line={weights.averages.map((a) => ({ date: a.date, value: round(a.kg) }))}
-              legend={['Weigh-in', '7-day average']}
+              legend={[t.weighIn, t.average]}
               fromZero={false}
-              reference={goalKg === null ? undefined : { value: shown(goalKg), label: `Goal ${formatWeight(goalKg, units, { digits: 2 })}` }}
+              reference={goalKg === null ? undefined : { value: shown(goalKg), label: t.goal(formatWeight(goalKg, units, { digits: 2 })) }}
               extra={
                 weights.withoutWater && {
                   points: weights.withoutWater.map((a) => ({ date: a.date, value: round(a.kg) })),
-                  label: 'Without creatine water',
+                  label: t.withoutWater,
                 }
               }
             />
-            <table aria-label="Weigh-ins" className="w-full text-sm">
+            <table aria-label={t.table} className="w-full text-sm">
               <thead className="text-left text-xs text-muted-foreground">
                 <tr>
-                  <th className="pb-1 font-normal">Date</th>
-                  <th className="pb-1 font-normal">Weigh-in</th>
-                  <th className="pb-1 font-normal">7-day avg.</th>
+                  <th className="pb-1 font-normal">{common.date}</th>
+                  <th className="pb-1 font-normal">{t.weighIn}</th>
+                  <th className="pb-1 font-normal">{t.averageShort}</th>
                   <th>
-                    <span className="sr-only">Delete</span>
+                    <span className="sr-only">{common.delete}</span>
                   </th>
                 </tr>
               </thead>
@@ -89,7 +93,7 @@ export function WeightHistory({ today }: { today: string }) {
                           variant="ghost"
                           size="icon-sm"
                           className="text-muted-foreground"
-                          aria-label={`Delete weigh-in of ${formatWeekdayShort(w.date)}`}
+                          aria-label={t.deleteWeighIn(formatWeekdayShort(w.date))}
                           onClick={() => remove(w.date)}
                         >
                           <Trash2 />

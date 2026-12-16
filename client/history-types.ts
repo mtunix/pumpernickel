@@ -1,7 +1,8 @@
 // Shapes of the history, adaptive TDEE, check-in and ONT import APIs (server/nutrition-history.ts, server/adaptive.ts,
 // server/import-ont/), and the texts derived from them.
 import { formatDayRange } from './dates.ts'
-import { formatKcal } from './units.ts'
+import { getT } from './i18n/index.ts'
+import { formatKcal, formatNumber } from './units.ts'
 import type { GoalForecast, Nutrients } from './nutrition-types.ts'
 
 export type Estimate = {
@@ -115,22 +116,27 @@ export type ImportResult = { entries: number; foods: number; weights: number; ac
 /** Why there is no estimate yet, e.g. "Needs 21 days of logging, have 9." */
 export function estimateReason(estimate: Estimate) {
   const { rules } = estimate
-  if (estimate.reason === 'tooFewDays') return `Needs ${rules.minDays} days of logging, have ${estimate.days}.`
+  const t = getT().history.estimateReason
+  if (estimate.reason === 'tooFewDays') return t.tooFewDays(rules.minDays, estimate.days)
   if (estimate.reason === 'tooFewCompleteDays')
-    return `Needs ${Math.ceil(rules.minCompleteShare * estimate.days)} of the ${estimate.days} days marked complete, have ${estimate.completeDays}.`
-  if (estimate.reason === 'tooFewWeights')
-    return `Needs ${rules.minWeightDays} days with a 7-day weight average, have ${estimate.weightDays}.`
+    return t.tooFewCompleteDays(Math.ceil(rules.minCompleteShare * estimate.days), estimate.days, estimate.completeDays)
+  if (estimate.reason === 'tooFewWeights') return t.tooFewWeights(rules.minWeightDays, estimate.weightDays)
   return ''
 }
 
-const signed = (value: number, digits = 0) => `${value > 0 ? '+' : value < 0 ? '−' : '±'}${Math.abs(value).toFixed(digits)}`
+/** A change with its sign and that many decimals: "+0.42", "−300", "±0.00" ("+0,42" in German). */
+const signed = (value: number, digits = 0) => formatNumber(value, { digits, fixed: true, signed: true })
 
 /** "Cut −0.5 % / week", "Gain +300 kcal / day", "Maintain". */
 export function phaseLabel(phase: Pick<DietPhase, 'goal' | 'goalMode' | 'ratePct' | 'fixedKcal'>) {
-  if (phase.goal === 'maintain') return 'Maintain'
+  const t = getT().history.phase
+  if (phase.goal === 'maintain') return t.maintain
   const sign = phase.goal === 'cut' ? -1 : 1
-  const pace = phase.goalMode === 'rate' ? `${signed(sign * phase.ratePct, 2).replace(/\.?0+$/, '')} % / week` : `${signed(sign * phase.fixedKcal)} kcal / day`
-  return `${phase.goal === 'cut' ? 'Cut' : 'Gain'} ${pace}`
+  const pace =
+    phase.goalMode === 'rate'
+      ? t.perWeek(formatNumber(sign * phase.ratePct, { digits: 2, signed: true }))
+      : t.perDay(formatNumber(sign * phase.fixedKcal, { digits: 0, signed: true }))
+  return `${phase.goal === 'cut' ? t.cut : t.gain} ${pace}`
 }
 
 export { signed }
