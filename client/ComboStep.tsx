@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MealPicker, NutrientPreview } from './AmountStep.tsx'
 import type { Combo, Meal, MealKey } from './diary-types.ts'
+import { useT } from './i18n/index.ts'
 import { useBusy } from './use-busy.ts'
 import { amountOf, draftOf, draftTotals, itemBody, ItemRow, type ItemDraft } from './ItemRows.tsx'
 
@@ -11,6 +12,7 @@ export type ComboLog = { comboId: number; meal: MealKey; items: { foodId: number
 
 /** Logging a combo: its foods, each with an amount to change and a tick to leave it out, the meal and the total. */
 export function ComboStep(props: { combo: Combo; meals: Meal[]; meal: MealKey; onSubmit: (body: ComboLog) => unknown }) {
+  const t = useT().diary
   const [busy, run] = useBusy()
   const [drafts, setDrafts] = useState(() => props.combo.items.map((item) => draftOf(item)))
   const [left, setLeft] = useState<Set<number>>(new Set()) // keys left out
@@ -34,23 +36,23 @@ export function ComboStep(props: { combo: Combo; meals: Meal[]; meal: MealKey; o
   }
 
   return (
-    <form className="flex flex-col gap-4" onSubmit={submit} aria-label="Combo">
+    <form className="flex flex-col gap-4" onSubmit={submit} aria-label={t.combo.label}>
       <p className="font-medium">{props.combo.name}</p>
-      <ul aria-label="Foods" className="flex flex-col divide-y rounded-lg border px-3">
+      <ul aria-label={t.combo.foods} className="flex flex-col divide-y rounded-lg border px-3">
         {drafts.map((draft) => (
           <ItemRow
             key={draft.key}
             draft={draft}
             onChange={change}
             dimmed={left.has(draft.key)}
-            leading={<Checkbox checked={!left.has(draft.key)} onCheckedChange={(on) => tick(draft.key, on === true)} aria-label={`Log ${draft.food.name}`} />}
+            leading={<Checkbox checked={!left.has(draft.key)} onCheckedChange={(on) => tick(draft.key, on === true)} aria-label={t.usual.log(draft.food.name)} />}
           />
         ))}
       </ul>
       <MealPicker meals={props.meals} value={meal} onChange={setMeal} />
-      <NutrientPreview nutrients={draftTotals(chosen)} label="These foods" />
+      <NutrientPreview nutrients={draftTotals(chosen)} label={t.combo.theseFoods} />
       <Button type="submit" size="lg" className="h-11 text-base" disabled={!valid || busy}>
-        Add {chosen.length} {chosen.length === 1 ? 'food' : 'foods'}
+        {t.combo.add(chosen.length)}
       </Button>
     </form>
   )

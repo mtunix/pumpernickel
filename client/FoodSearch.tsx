@@ -7,6 +7,7 @@ import { api } from './api.ts'
 import { amountText } from './AmountStep.tsx'
 import { formatFoodAmount, formatNumber, getUnits } from './units.ts'
 import type { Combo, FoodItem, FoodSearch as SearchResult, MealKey, OtherSearch, SuggestedFood, Suggestions, UsualFood } from './diary-types.ts'
+import { type Messages, useT } from './i18n/index.ts'
 import { foodDataText } from './setup/food-data.ts'
 import { mismatchText } from './FoodDatabaseCard.tsx'
 import { UsualCard } from './UsualCard.tsx'
@@ -23,23 +24,9 @@ export function useDebounced<T>(value: T, ms = 250) {
 
 const searchable = (query: string) => query.trim().length >= 2
 
-const liveErrors = {
-  rateLimited: 'Open Food Facts allows only a few searches per minute. Try again in a minute.',
-  timeout: "Open Food Facts didn't answer in time. Try again later.",
-  unavailable: "Open Food Facts can't be reached right now. Try again later.",
-}
-
 /** The generic group's title and the credit line under the results, by the food country's generic source. */
-const genericSources = {
-  bls: {
-    title: 'Generic (BLS)',
-    credits: 'Food data: BLS 4.0 © Max Rubner-Institut (CC BY 4.0) and the Open Food Facts contributors (ODbL). More → About.',
-  },
-  usda: {
-    title: 'Generic (USDA)',
-    credits: 'Food data: USDA FoodData Central (public domain) and the Open Food Facts contributors (ODbL). More → About.',
-  },
-}
+const genericSource = (source: 'bls' | 'usda', texts: Messages['diary']['search']) =>
+  source === 'bls' ? { title: texts.genericBls, credits: texts.creditsBls } : { title: texts.genericUsda, credits: texts.creditsUsda }
 
 /**
  * The food search of the add sheet: groups Yours, Generic (BLS for Germany, USDA for the English-speaking countries;
@@ -63,6 +50,8 @@ export function FoodSearch(props: {
   onQuickAdd?: (food: SuggestedFood) => void
   onLogUsual?: (items: UsualFood[]) => unknown
 }) {
+  const t = useT()
+  const texts = t.diary.search
   const query = useDebounced(props.query)
   const [result, setResult] = useState<SearchResult & { query: string }>()
   const [othersOpen, setOthersOpen] = useState(false)
@@ -113,7 +102,7 @@ export function FoodSearch(props: {
   const shownCombos = shown && combos?.query === shown.query ? combos.items : []
   const empty = shown && !shown.yours.length && !shownCombos.length && !shown.generic.length && !shown.products.length
   const countryName = shown?.country?.name
-  const generic = shown?.country?.generic ? genericSources[shown.country.generic] : undefined
+  const generic = shown?.country?.generic ? genericSource(shown.country.generic, texts) : undefined
   const mismatch = shown && mismatchText(shown.country, shown.databaseCountry)
 
   return (
@@ -123,8 +112,8 @@ export function FoodSearch(props: {
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <Input
             type="search"
-            aria-label="Search foods"
-            placeholder="Search foods"
+            aria-label={texts.label}
+            placeholder={texts.label}
             className="h-11 pl-9 text-base"
             value={props.query}
             onChange={(e) => props.onQueryChange(e.target.value)}
@@ -147,27 +136,31 @@ export function FoodSearch(props: {
         />
       )}
 
-      {failed && searchable(props.query) && <Hint>The search didn't answer. Check the connection and try again.</Hint>}
+      {failed && searchable(props.query) && <Hint>{texts.failed}</Hint>}
       {shown?.databaseMissing && <Hint>{foodDataText({ databaseMissing: true })}</Hint>}
-      {mismatch && <Hint>Only your own foods are searched. {mismatch}</Hint>}
-      {shown?.offline && <Hint>Offline: only your foods are searched. Generic foods and products: search needs a connection.</Hint>}
+      {mismatch && (
+        <Hint>
+          {texts.onlyYours} {mismatch}
+        </Hint>
+      )}
+      {shown?.offline && <Hint>{texts.offline}</Hint>}
       {shown && (
         <>
-          <Group title="Yours" foods={shown.yours} onPick={props.onPick} />
+          <Group title={texts.yours} foods={shown.yours} onPick={props.onPick} />
           {props.onPickCombo && <ComboGroup combos={shownCombos} onPick={props.onPickCombo} />}
-          <Group title={generic?.title ?? 'Generic'} foods={shown.generic} onPick={props.onPick} />
-          <Group title={countryName ? `Products in ${countryName}` : 'Products'} foods={shown.products} onPick={props.onPick} />
+          <Group title={generic?.title ?? texts.generic} foods={shown.generic} onPick={props.onPick} />
+          <Group title={countryName ? texts.productsIn(countryName) : texts.products} foods={shown.products} onPick={props.onPick} />
           {empty && !shown.offline && !shown.databaseMissing && !mismatch && (
             <p className="text-sm text-muted-foreground">
-              {countryName ? `Nothing found in ${countryName}.` : 'Nothing found.'} Try other words or the other countries.
+              {countryName ? texts.nothingFoundIn(countryName) : texts.nothingFound} {texts.tryOther}
             </p>
           )}
-          {empty && (shown.offline || shown.databaseMissing || mismatch) && <p className="text-sm text-muted-foreground">Nothing found in your foods.</p>}
+          {empty && (shown.offline || shown.databaseMissing || mismatch) && <p className="text-sm text-muted-foreground">{texts.nothingInYours}</p>}
         </>
       )}
 
       {searchable(props.query) && (
-        <section aria-label="Other countries" className="flex flex-col gap-2">
+        <section aria-label={texts.otherCountries} className="flex flex-col gap-2">
           <button
             type="button"
             aria-expanded={othersOpen}
@@ -175,14 +168,14 @@ export function FoodSearch(props: {
             className="flex items-center gap-1.5 self-start text-sm font-medium text-muted-foreground outline-none focus-visible:underline"
           >
             <ChevronDown className={cn('size-4 transition-transform', !othersOpen && '-rotate-90')} aria-hidden />
-            Other countries
+            {texts.otherCountries}
           </button>
-          {othersOpen && others?.query !== query && <p className="text-sm text-muted-foreground">Searching Open Food Facts…</p>}
+          {othersOpen && others?.query !== query && <p className="text-sm text-muted-foreground">{texts.searchingOff}</p>}
           {othersOpen && others?.query === query && (
             <>
-              {others.error && <Hint>{liveErrors[others.error]}</Hint>}
-              {!others.error && !others.items.length && <p className="text-sm text-muted-foreground">Nothing found in other countries.</p>}
-              <FoodList foods={others.items} onPick={props.onPick} label="Other countries found" showCountries />
+              {others.error && <Hint>{texts.liveErrors[others.error]}</Hint>}
+              {!others.error && !others.items.length && <p className="text-sm text-muted-foreground">{texts.nothingInOthers}</p>}
+              <FoodList foods={others.items} onPick={props.onPick} label={texts.otherCountriesFound} showCountries />
             </>
           )}
         </section>
@@ -191,7 +184,7 @@ export function FoodSearch(props: {
       {shown && (
         // with the results, only the sources in use: the food country's generic foods (BLS, USDA or none) and OFF
         <p className="text-xs text-muted-foreground">
-          {generic?.credits ?? 'Food data: the Open Food Facts contributors (ODbL). More → About.'}
+          {generic?.credits ?? texts.creditsOff}
         </p>
       )}
     </div>
@@ -208,6 +201,7 @@ function SuggestionList(props: {
   onLogUsual?: (items: UsualFood[]) => unknown
 }) {
   const { suggestions, onPick } = props
+  const texts = useT().diary.search
   const favouriteIds = new Set(suggestions.favourites.map((food) => food.id))
   const recent = suggestions.recent.filter((food) => !favouriteIds.has(food.id))
   // a suggested combo with just these foods already is the usual meal: no card that repeats it
@@ -215,26 +209,27 @@ function SuggestionList(props: {
   const comboHasIt = props.combos.some((combo) => [...new Set(combo.items.map((item) => item.foodId))].sort().join() === usualIds)
   const usual = props.onLogUsual && props.mealName && !comboHasIt ? (suggestions.usual ?? []) : []
   if (!suggestions.favourites.length && !recent.length && !props.combos.length && !usual.length)
-    return <p className="text-sm text-muted-foreground">Type at least 2 letters. Foods you log show up here next time.</p>
+    return <p className="text-sm text-muted-foreground">{texts.typeTwoLetters}</p>
   return (
     <>
       {usual.length > 0 && (
         // a new card (and ticks) when the usual foods change
         <UsualCard key={usual.map((item) => item.food.foodId).join()} mealName={props.mealName!} items={usual} onLog={props.onLogUsual!} />
       )}
-      <Group title="Favourites" foods={suggestions.favourites} onPick={onPick} />
+      <Group title={texts.favourites} foods={suggestions.favourites} onPick={onPick} />
       {props.onPickCombo && <ComboGroup combos={props.combos} onPick={props.onPickCombo} />}
-      <Group title="Suggested" foods={recent} onPick={onPick} onQuickAdd={props.onQuickAdd} />
+      <Group title={texts.suggested} foods={recent} onPick={onPick} onQuickAdd={props.onQuickAdd} />
     </>
   )
 }
 
 /** Combos: name, how many foods, total kcal and protein. */
 function ComboGroup(props: { combos: Combo[]; onPick: (combo: Combo) => void }) {
+  const t = useT()
   if (!props.combos.length) return null
   return (
-    <section aria-label="Combos" className="flex flex-col gap-1.5">
-      <h3 className="text-xs font-medium text-muted-foreground uppercase">Combos</h3>
+    <section aria-label={t.diary.search.combos} className="flex flex-col gap-1.5">
+      <h3 className="text-xs font-medium text-muted-foreground uppercase">{t.diary.search.combos}</h3>
       <ul className="flex flex-col overflow-hidden rounded-lg border bg-background">
         {props.combos.map((combo) => (
           <li key={combo.id} className="border-b last:border-b-0">
@@ -247,13 +242,15 @@ function ComboGroup(props: { combos: Combo[]; onPick: (combo: Combo) => void }) 
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center gap-1 text-sm font-medium">
                   <span className="line-clamp-2">{combo.name}</span>
-                  {combo.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label="Favourite" />}
+                  {combo.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.diary.search.favourite} />}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">{combo.items.map((item) => item.food.name).join(', ')}</span>
               </span>
               <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">
-                <span className="text-sm font-medium text-foreground">{Math.round(combo.totals.kcal ?? 0)} kcal</span>
-                <span>{combo.totals.protein === null ? '–' : formatNumber(combo.totals.protein)} g P</span>
+                <span className="text-sm font-medium text-foreground">{formatNumber(combo.totals.kcal ?? 0, { digits: 0 })} kcal</span>
+                <span>
+                  {combo.totals.protein === null ? t.common.unknown : formatNumber(combo.totals.protein)} g {t.common.macroLetters.protein}
+                </span>
               </span>
             </button>
           </li>
@@ -283,6 +280,7 @@ function FoodList(props: {
   label?: string
   showCountries?: boolean
 }) {
+  const t = useT()
   if (!props.foods.length) return null
   return (
     <ul aria-label={props.label} className="flex flex-col overflow-hidden rounded-lg border bg-background">
@@ -298,7 +296,9 @@ function FoodList(props: {
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="flex items-center gap-1 text-sm font-medium">
                 <span className="line-clamp-2">{food.name}</span>
-                {'favourite' in food && food.favourite === true && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label="Favourite" />}
+                {'favourite' in food && food.favourite === true && (
+                  <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.diary.search.favourite} />
+                )}
               </span>
               <span className="truncate text-xs text-muted-foreground">
                 {[food.brand, props.showCountries ? food.countries.join(', ') : null].filter(Boolean).join(' · ') ||
@@ -306,9 +306,12 @@ function FoodList(props: {
               </span>
             </span>
             <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">
-              <span className="text-sm font-medium text-foreground">{food.nutrients.kcal === null ? '–' : Math.round(food.nutrients.kcal)} kcal</span>
+              <span className="text-sm font-medium text-foreground">
+                {food.nutrients.kcal === null ? t.common.unknown : formatNumber(food.nutrients.kcal, { digits: 0 })} kcal
+              </span>
               <span>
-                {food.nutrients.protein === null ? '–' : formatNumber(food.nutrients.protein)} g P / 100 {food.unit}
+                {food.nutrients.protein === null ? t.common.unknown : formatNumber(food.nutrients.protein)} g {t.common.macroLetters.protein} / 100{' '}
+                {food.unit}
               </span>
             </span>
           </button>
@@ -317,7 +320,7 @@ function FoodList(props: {
               variant="secondary"
               size="sm"
               className="mr-2 shrink-0 tabular-nums"
-              aria-label={`Add ${amountText({ ...steady, unit: food.unit })} ${food.name}`}
+              aria-label={t.diary.search.addAmount(amountText({ ...steady, unit: food.unit }), food.name)}
               onClick={() => props.onQuickAdd!(food as SuggestedFood)}
             >
               <Plus aria-hidden />
