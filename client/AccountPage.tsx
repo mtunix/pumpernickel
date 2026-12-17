@@ -49,7 +49,8 @@ type Identity = { id: string; provider: string; email: string | null; createdAt:
 
 /**
  * More → Account (with sign-in: AUTH=accounts or header), every person's: the name shown, a new password (while
- * password sign-in is on), the linked logins of the OIDC provider (when there is one), passkeys (when they are on), the devices signed in,
+ * password sign-in is on), the linked logins of the OIDC provider (when there is one), passkeys (when they are on), the
+ * PIN for the account switcher (AUTH=accounts), the devices signed in,
  * downloading one's data, and deleting the account. With AUTH=header the proxy signs people in and out: no password,
  * no devices, a line saying so.
  */
@@ -62,6 +63,7 @@ export function AccountPage() {
       {accounts && me.methods.includes('password') && <PasswordCard />}
       {accounts && me.methods.includes('oidc') && <IdentitiesCard />}
       {accounts && me.methods.includes('passkey') && <PasskeysCard />}
+      {accounts && <PinCard />}
       {accounts && <DevicesCard />}
       <DownloadCard />
       <DeleteCard />
@@ -595,6 +597,99 @@ function PasskeysCard() {
   )
 }
 
+/**
+ * The PIN for switching to the person on a shared device (the account switcher: Switcher.tsx; server/auth/switch.ts):
+ * set or changed (twice, 4 to 6 digits), removed; what it protects, and what not.
+ */
+function PinCard() {
+  const t = useT().account.pin
+  const me = useMe()
+  const [pin, setPin] = useState({ next: '', again: '' })
+  const [error, setError] = useState('')
+  const [done, setDone] = useState('')
+  const [busy, run] = useBusy()
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    setDone('')
+    setError('')
+    if (!/^[0-9]{4,6}$/.test(pin.next)) return setError(t.format)
+    if (pin.next !== pin.again) return setError(t.differ)
+    void run(async () => {
+      try {
+        await api.put('/api/me/pin', { pin: pin.next })
+        if (me) meChanged({ ...me, hasPin: true })
+        setPin({ next: '', again: '' })
+        setDone(t.saved)
+      } catch (e) {
+        setError((e as Error).message)
+      }
+    })
+  }
+
+  const remove = () =>
+    void run(async () => {
+      try {
+        setDone('')
+        setError('')
+        await api.delete('/api/me/pin')
+        if (me) meChanged({ ...me, hasPin: false })
+        setDone(t.removed)
+      } catch (e) {
+        setError((e as Error).message)
+      }
+    })
+
+  const field = (key: 'next' | 'again', label: string, hint?: string) => (
+    <Field label={label} hint={hint}>
+      <Input
+        className="h-11"
+        type="password"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="off"
+        maxLength={6}
+        value={pin[key]}
+        onChange={(e) => setPin({ ...pin, [key]: e.target.value })}
+        required
+      />
+    </Field>
+  )
+
+  return (
+    <Card role="region" aria-label={t.title}>
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
+        <CardDescription>{t.description}</CardDescription>
+        <CardDescription>{t.limits}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {me?.hasPin && <p className="text-sm">{t.on}</p>}
+        <form className="flex flex-col gap-3" aria-label={me?.hasPin ? t.change : t.set} onSubmit={submit} noValidate>
+          {field('next', t.pin, t.hint)}
+          {field('again', t.again)}
+          <ErrorLine error={error} />
+          {done && (
+            <p role="status" className="flex items-center gap-1.5 text-sm text-success">
+              <CircleCheck className="size-4" aria-hidden /> {done}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={busy}>
+              {me?.hasPin ? t.change : t.set}
+            </Button>
+            {me?.hasPin && (
+              <Button type="button" variant="outline" disabled={busy} onClick={remove}>
+                {t.remove}
+              </Button>
+            )}
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  )
+}
+
 /** A moment as "16 Dec 2026, 20:01" (local time). */
 function formatMoment(iso: string) {
   const date = new Date(iso)
@@ -671,7 +766,7 @@ function DevicesCard() {
  * More → Sign out: sends what is waiting first, if it can, then asks; with changes still not sent it says they are lost
  * (signing out deletes the person's data on this device: account.ts). Needs a connection.
  */
-export function SignOutButton() {
+export function SignOutButton({ label }: { label?: string } = {}) {
   const t = useT().account.signOut
   const [waiting, setWaiting] = useState<number>()
   const [error, setError] = useState('')
@@ -702,7 +797,7 @@ export function SignOutButton() {
         onClick={() => void ask()}
       >
         <LogOut className="size-5" aria-hidden />
-        {t.button}
+        {label ?? t.button}
       </button>
       {error && (
         <div className="px-4 pb-3.5">

@@ -17,8 +17,22 @@ import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './Passkey.
  * connection is back). previous: who was signed in until their session ended (the name is filled in; their waiting
  * changes stay on the device and are sent once they are signed in again). With AUTH=header there is nothing to sign
  * in with here: the proxy in front does it, and the page says so (refused: the server's words for a disabled account).
+ * The account switcher's "Add person" shows it too (adding): whoever signs in here is signed in next to the person
+ * using the app now (server/auth/sessions.ts signIn keeps the device's other sessions), with a way back to them.
  */
-export function SignInPage({ previous, refused }: { previous?: Me; refused?: string }) {
+export function SignInPage({
+  previous,
+  refused,
+  adding,
+  back,
+}: {
+  previous?: Me
+  refused?: string
+  /** The switcher's "Add person": the name of the person signed in now, who stays signed in (account.ts startAdding). */
+  adding?: string
+  /** A way back (to the person signed in now while adding; to the chooser of the device's people). */
+  back?: { label: string; onClick: () => void }
+}) {
   const t = useT().account
   const [config, setConfig] = useState<AuthConfig | null>() // null: no connection; undefined: asking
   const [username, setUsername] = useState(previous?.username ?? '')
@@ -32,7 +46,8 @@ export function SignInPage({ previous, refused }: { previous?: Me; refused?: str
     const answer = await authConfig()
     setConfig(answer ?? null)
     // The connection is back (or AUTH=none, or signed in in another tab): perhaps someone is signed in after all.
-    if (answer) void checkMe()
+    // (Not while adding a person: someone is, and stays until the new one signs in.)
+    if (answer && !adding) void checkMe()
   }
 
   useEffect(() => {
@@ -81,8 +96,9 @@ export function SignInPage({ previous, refused }: { previous?: Me; refused?: str
   const oidc = config?.oidc
   const passkeys = passkeysHere(config) === 'here'
   return (
-    <SignInFrame title={t.signIn.title}>
+    <SignInFrame title={adding ? t.switcher.adding : t.signIn.title}>
       <ErrorLine error={oidcMessage} />
+      {adding && <Note>{t.switcher.addingNote(adding)}</Note>}
       {previous && <Note>{t.signIn.ended(previous.displayName)}</Note>}
       {config?.setupPending && <Note>{t.signIn.setupPending}</Note>}
       {config === null && (
@@ -152,6 +168,11 @@ export function SignInPage({ previous, refused }: { previous?: Me; refused?: str
         </div>
       )}
       <PasskeysElsewhere config={config} />
+      {back && (
+        <Button type="button" variant="ghost" className="h-11" onClick={back.onClick}>
+          {back.label}
+        </Button>
+      )}
     </SignInFrame>
   )
 }

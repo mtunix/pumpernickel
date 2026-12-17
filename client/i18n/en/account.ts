@@ -230,6 +230,60 @@ export const account = {
     /** Not removable: the person's last way in. */
     last: 'Your last way to sign in: it stays until you have another (a password, a passkey or another login).',
   },
+  /** The account switcher (Switcher.tsx): the people signed in on this device, switching, adding, locking. */
+  switcher: {
+    /** The header's button (the active person's initials). */
+    open: (name: string) => `Who's using this? Now: ${name}`,
+    title: "Who's using this?",
+    description: 'The people signed in on this device. Tap a name to switch.',
+    now: 'Using it now',
+    hasPin: 'Has a PIN',
+    waiting: (n: number) => (n === 1 ? '1 change waiting' : `${n} changes waiting`),
+    switchTo: (name: string) => `Switch to ${name}`,
+    pinFor: (name: string) => `${name}'s PIN`,
+    pinSubmit: 'Switch',
+    cancel: 'Cancel',
+    add: 'Add person',
+    lock: 'Lock',
+    lockHint: 'Nobody uses the app until someone taps their name (and gives their PIN).',
+    signOutActive: (name: string) => `Sign out ${name}`,
+    signOut: 'Sign out',
+    signOutNamed: (name: string) => `Sign out ${name}`,
+    signOutTitle: (name: string) => `Sign out ${name} on this device?`,
+    signOutText: (name: string) => `${name}'s data on this device is deleted from it; it stays on the server.`,
+    signOutWaiting: (name: string, n: number) =>
+      `${n === 1 ? '1 change' : `${n} changes`} of ${name}'s ${n === 1 ? 'was' : 'were'} not sent yet. Signing ${name} out now deletes ${n === 1 ? 'it' : 'them'} from this device: ${n === 1 ? 'it is' : 'they are'} lost.`,
+    signOutConfirm: 'Sign out',
+    keep: 'Keep signed in',
+    offline: 'Switching needs a connection.',
+    /** After the fifth wrong PIN, changes of theirs still waiting: kept until they sign in here again. */
+    keptWaiting: (name: string) => `${name}'s waiting changes stay on this device: they are sent when ${name} signs in here again.`,
+    /** The sign-in page while nobody is active (locked, or the active person signed out): pick a name. */
+    someoneElse: 'Sign in someone else',
+    /** The sign-in page in the switcher's "Add person". */
+    adding: 'Add a person',
+    addingNote: (name: string) => `${name} stays signed in on this device. Sign in the person to add.`,
+    backTo: (name: string) => `Back to ${name}`,
+  },
+  /** More → Account: the PIN for switching to the person on a shared device. */
+  pin: {
+    title: 'PIN for switching',
+    description:
+      'With a PIN, someone else at this browser can’t switch to you, and so can’t see your data in the app or change it on the server through this device. Without one, anyone at the device can switch to you with one tap, admins included.',
+    limits:
+      'It doesn’t encrypt what this device keeps for you offline (someone with the browser’s developer tools can read it), and it is no way to sign in anywhere else. If you need more, use your own browser profile or device. Don’t reuse a PIN from elsewhere.',
+    on: 'You have a PIN. Lock the app (the button at the top) when you leave the device.',
+    pin: 'New PIN',
+    again: 'New PIN again',
+    hint: '4 to 6 digits.',
+    differ: 'The two PINs are not the same.',
+    format: 'A PIN is 4 to 6 digits.',
+    set: 'Set PIN',
+    change: 'Change PIN',
+    remove: 'Remove PIN',
+    saved: 'PIN saved.',
+    removed: 'PIN removed.',
+  },
   devices: {
     title: 'Signed-in devices',
     description: 'Where you are signed in. Signing out a device you no longer use (or have lost) ends its session.',

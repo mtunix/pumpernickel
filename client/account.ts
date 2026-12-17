@@ -4,12 +4,18 @@
 // session ended, or someone else signed in on the device in another tab) asks again: nobody → the sign-in page, with
 // everything of theirs kept on the device (their waiting changes are sent when they sign in again, and only then);
 // someone else → that person's data.
+// Several people can be signed in on one device (the account switcher: Switcher.tsx; server/auth/switch.ts): the server
+// keeps which one is active; switching, locking (nobody active: the chooser) and signing someone else out are requests
+// to it. Each change of who is signed in here is said to the app's other tabs (BroadcastChannel pumpernickel-account,
+// a bare { type: 'changed' }: no id, no data), which ask the server again (checkMe) and follow.
 import { useSyncExternalStore } from 'react'
 import { getT } from './i18n/index.ts'
 import { HttpError, isNetworkError, json, onUnauthorized, send } from './offline/http.ts'
+import { waitingIn } from './offline/idb.ts'
 import { deleteDataOf, showDataOf } from './offline/person-data.ts'
 import { flush, pendingWrites } from './offline/queue.ts'
 import { activePerson, setActivePerson, type Me } from './person.ts'
+import { navigate } from './router.ts'
 import { passkeys } from './signin/webauthn.ts'
 import { deviceOf } from './user-agent.ts'
 
@@ -18,7 +24,8 @@ export type { Me }
 export type Account =
   /** Nobody known on this device yet: asking the server. */
   | { status: 'starting' }
-  | { status: 'signedIn'; me: Me }
+  /** adding: the sign-in page is shown to sign another person in next to me (Cancel: back to me). */
+  | { status: 'signedIn'; me: Me; adding?: boolean }
   /**
    * Nobody signed in, or the server can't be asked and nobody was signed in at the last start. previous: who was until
    * the server said nobody is (their session ended), for the sign-in page. refused: the server's words when the person
@@ -76,7 +83,20 @@ export const useMe = () => {
 /** Shows me's data and the app. */
 async function show(me: Me) {
   await showDataOf(me)
-  set({ status: 'signedIn', me })
+  // (Still adding a person next to me, if that is what the page shows: the server answered me again, nothing more.)
+  const adding = account.status === 'signedIn' && account.adding && account.me.id === me.id
+  set({ status: 'signedIn', me, ...(adding && { adding }) })
+}
+
+/** Today, in place of the page open now: after a switch no address of the person before stays (router.ts). */
+const home = () => navigate({ tab: 'today' }, { replace: true })
+
+/** The app's other tabs: told when who is signed in here changes; they ask the server (checkMe). */
+let channel: BroadcastChannel | undefined
+
+/** Tells the app's other tabs that who is signed in on this device changed: nothing else (no id, no data). */
+function announce() {
+  channel?.postMessage({ type: 'changed' })
 }
 
 let checking: Promise<void> | undefined
@@ -92,7 +112,10 @@ export function checkMe() {
     const asked = signIns
     try {
       const me = await json<Me>(await send('GET', '/api/me', undefined, undefined, null))
-      if (asked === signIns) await show(me)
+      if (asked !== signIns) return
+      const before = account.status === 'signedIn' ? account.me.id : undefined
+      await show(me)
+      if (before && before !== me.id) home() // switched in another tab: none of the page of the one before stays
     } catch (error) {
       if (asked !== signIns) return // (e.g. a sign-in link's page signed someone in meanwhile)
       // 401: nobody; 403 disabled/deleted: the proxy (AUTH=header) names someone refused.
@@ -112,6 +135,13 @@ let stopListening: (() => void) | undefined
 /** At start (main.tsx): the person of the last start at once, then the server's answer; again after any 401. */
 export async function startAccount() {
   stopListening ??= onUnauthorized(() => void checkMe())
+  if (!channel && typeof BroadcastChannel === 'function') {
+    channel = new BroadcastChannel('pumpernickel-account')
+    channel.onmessage = (event: MessageEvent) => {
+      if ((event.data as { type?: unknown } | null)?.type === 'changed') void checkMe()
+    }
+    ;(channel as { unref?: () => void }).unref?.() // (Node, in the tests: doesn't keep the process running)
+  }
   const stored = activePerson()
   if (stored) await show(stored)
   await checkMe()
@@ -206,10 +236,16 @@ export async function signIn(username: string, password: string) {
   await signedIn(await ask<Me>('POST', '/api/auth/login', { username, password }))
 }
 
-/** Shows the person the server just signed in (signing in, the setup and sign-in links). */
-export function signedIn(me: Me) {
+/**
+ * Shows the person the server just signed in (signing in, the setup and sign-in links). Signed in while adding a person
+ * (the switcher's "Add person"): the new person's app opens at Today.
+ */
+export async function signedIn(me: Me) {
   signIns++
-  return show(me)
+  const adding = account.status === 'signedIn' && account.adding
+  await show(me)
+  if (adding) home()
+  announce()
 }
 
 /**
@@ -238,11 +274,12 @@ export async function signOut() {
   await forget(me)
 }
 
-/** Nobody signed in here any more: me's data on this device deleted, the sign-in page. */
+/** Nobody signed in here any more: me's data on this device deleted, the sign-in page (or the chooser). */
 async function forget(me: Me) {
   signIns++ // an answer of GET /api/me asked before is out of date
   await deleteDataOf(me.id)
   set({ status: 'signedOut' })
+  announce()
 }
 
 /**
@@ -269,9 +306,92 @@ export function meChanged(me: Me) {
   set({ status: 'signedIn', me })
 }
 
+// ---- the account switcher (Switcher.tsx, ChooserPage.tsx; server/auth/switch.ts) -----------------------------------
+
+/** A person signed in on this device, as GET /api/auth/device answers: names only. */
+export type DevicePerson = { id: string; username: string; displayName: string; hasPin: boolean; active: boolean }
+
+/** The people signed in on this device (oldest sign-in first); undefined without an answer (no connection). */
+export async function devicePeople(): Promise<DevicePerson[] | undefined> {
+  try {
+    return (await ask<{ people: DevicePerson[] }>('GET', '/api/auth/device')).people
+  } catch {
+    return undefined
+  }
+}
+
+/** How many of personId's changes wait on this device to be sent (their offline queue; 0: none, or none kept). */
+export const waitingChangesOf = (personId: string) => waitingIn(personId)
+
+/** A request of the switcher: as nobody in particular; without a connection "Switching needs a connection". */
+async function askSwitcher<T>(method: string, url: string, body?: unknown): Promise<T> {
+  try {
+    return await json<T>(await send(method, url, body, undefined, null))
+  } catch (error) {
+    if (isNetworkError(error)) throw new Error(getT().account.switcher.offline)
+    throw error
+  }
+}
+
+/**
+ * Makes userId (signed in on this device) the active person (POST /api/auth/switch; pin: theirs, if they have one) and
+ * shows their app at Today; the page holds nothing of the person before (offline/person-data.ts; Root's App key).
+ * Throws the server's refusal: a wrong PIN (reason 'pin', triesLeft), the fifth (reason 'pin-locked': their session
+ * here ended; their data on this device is deleted unless changes of theirs wait, which are sent when they sign in
+ * here again), no longer signed in here ('signed-out'); or no connection.
+ */
+export async function switchTo(userId: string, pin?: string) {
+  let me: Me
+  try {
+    me = await askSwitcher<Me>('POST', '/api/auth/switch', { userId, ...(pin !== undefined && { pin }) })
+  } catch (error) {
+    if (error instanceof HttpError && (error.reason === 'pin-locked' || error.reason === 'signed-out')) {
+      if (!(await waitingIn(userId))) await deleteDataOf(userId)
+      announce()
+    }
+    throw error
+  }
+  signIns++ // an answer of GET /api/me asked before is out of date
+  await show(me)
+  home()
+  announce()
+}
+
+/** Nobody active on this device (POST /api/auth/switch with null): the chooser, where each one's PIN is asked again. */
+export async function lock() {
+  await askSwitcher('POST', '/api/auth/switch', { userId: null })
+  signIns++
+  await showDataOf(null)
+  set({ status: 'signedOut' })
+  home()
+  announce()
+}
+
+/**
+ * Signs out another person on this device (POST /api/auth/logout { userId }), then deletes their data here (their
+ * waiting changes too: the switcher warns first). Needs a connection; nothing is deleted without one.
+ */
+export async function signOutOther(userId: string) {
+  await askSwitcher('POST', '/api/auth/logout', { userId })
+  await deleteDataOf(userId)
+  announce()
+}
+
+/** The switcher's "Add person": the sign-in page, the person signed in now staying signed in (Cancel: back to them). */
+export function startAdding() {
+  if (account.status === 'signedIn') set({ ...account, adding: true })
+}
+
+/** Back from adding a person to the person signed in now. */
+export function cancelAdding() {
+  if (account.status === 'signedIn') set({ status: 'signedIn', me: account.me })
+}
+
 /** For tests: as before a start. */
 export function resetAccount() {
   account = { status: 'starting' }
   stopListening?.()
   stopListening = undefined
+  channel?.close()
+  channel = undefined
 }
