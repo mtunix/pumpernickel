@@ -58,6 +58,59 @@ export const account = {
       'setup-closed': 'The setup is done already. Sign in instead.',
     } as Record<string, string>,
   },
+  /** Passkeys (server/auth/passkeys.ts): the buttons of the sign-in pages, and More → Account's card. */
+  passkeys: {
+    signIn: 'Sign in with a passkey',
+    signUp: 'Sign up with a passkey',
+    setUp: 'Set up with a passkey',
+    /** A reset link: a new passkey instead of a new password. */
+    reset: 'Use a passkey instead',
+    add: 'Add a passkey',
+    /** What a passkey is, next to the buttons that make one. */
+    hint: 'Your device or password manager keeps the passkey, and you sign in with your fingerprint, face or screen lock: no password to remember.',
+    /** The person closed the browser's passkey dialog (or it timed out): nothing happened, no error. */
+    cancelled: 'Cancelled.',
+    /** Making a passkey where this device (its authenticator) has one for the person already. */
+    exists: 'This device already has a passkey for you.',
+    /** Passkeys are on, but this page is at another address than PUBLIC_URL: they work only there. */
+    elsewhere: (origin: string) => `Passkeys work at ${origin}.`,
+    /** Invite and setup: a passkey needs the two names, no password. */
+    namesNeeded: 'Enter a username and a name to show first.',
+    /** A new passkey's name when the browser can't be told. */
+    defaultName: 'Passkey',
+    added: 'Passkey added: you can sign in with it now.',
+    card: {
+      title: 'Passkeys',
+      description: 'Sign in with your fingerprint, face or screen lock instead of a password. A passkey works at this address only.',
+      none: 'No passkey yet.',
+      /** When it was added, and last used. */
+      added: (when: string) => `Added ${when}`,
+      lastUsed: (when: string) => `last used ${when}`,
+      /** A passkey a password manager syncs to the person's other devices (backed up). */
+      synced: 'synced',
+      unsupported: "This browser can't make passkeys: add one in another browser or on another device.",
+      nameLabel: 'Name of the passkey',
+      rename: 'Rename',
+      renameNamed: (name: string) => `Rename ${name}`,
+      save: 'Save',
+      cancel: 'Cancel',
+      remove: 'Remove',
+      removeNamed: (name: string) => `Remove ${name}`,
+      removeTitle: 'Remove this passkey?',
+      removeText: (name: string) =>
+        `You can no longer sign in with “${name}”. The passkey stays on your device or in your password manager until you delete it there.`,
+      keep: 'Keep it',
+      /** Not removable: the person's last way in. */
+      last: 'Your last way to sign in: it stays until you have another (a password, another passkey or a linked login).',
+      /** The password asked to add a way in, unless the person signed in recently. */
+      password: 'Your password',
+      passwordHint: 'Not needed within 15 minutes of signing in.',
+      /** 403 reauth: signed in too long ago, and no password: sign in again (then adding works). */
+      reauth: 'You signed in more than 15 minutes ago: sign in again first, then add it.',
+      signInAgain: 'Sign in again with a passkey',
+      signInAgainWith: (name: string) => `Sign in again with ${name}`,
+    },
+  },
   /** AUTH=header: a proxy in front signs people in. */
   header: {
     title: 'Not signed in',
@@ -175,7 +228,7 @@ export const account = {
     /** The provider's login without an e-mail address. */
     login: (name: string) => `${name} login`,
     /** Not removable: the person's last way in. */
-    last: 'Your last way to sign in: it stays until you have another (a password, or another login).',
+    last: 'Your last way to sign in: it stays until you have another (a password, a passkey or another login).',
   },
   devices: {
     title: 'Signed-in devices',

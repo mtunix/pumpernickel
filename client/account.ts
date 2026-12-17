@@ -10,6 +10,8 @@ import { HttpError, isNetworkError, json, onUnauthorized, send } from './offline
 import { deleteDataOf, showDataOf } from './offline/person-data.ts'
 import { flush, pendingWrites } from './offline/queue.ts'
 import { activePerson, setActivePerson, type Me } from './person.ts'
+import { passkeys } from './signin/webauthn.ts'
+import { deviceOf } from './user-agent.ts'
 
 export type { Me }
 
@@ -26,9 +28,26 @@ export type Account =
 
 /**
  * What the sign-in page offers (GET /api/auth/config): the mode, the ways in that work now, whether the admin's setup
- * is pending, and the OIDC provider if there is one (its name, and whether it can be reached now).
+ * is pending, the OIDC provider if there is one (its name, and whether it can be reached now), and with passkeys on the
+ * one page address they work at.
  */
-export type AuthConfig = { auth: Me['auth']; methods: string[]; setupPending: boolean; oidc?: { name: string; available: boolean } }
+export type AuthConfig = {
+  auth: Me['auth']
+  methods: string[]
+  setupPending: boolean
+  oidc?: { name: string; available: boolean }
+  passkeys?: { origin: string }
+}
+
+/**
+ * Where passkeys can be used, by config: 'here' (on, this browser has them, and this page is at their address),
+ * 'elsewhere' (on, but only at config.passkeys.origin: this page is at another), or undefined (off, or this browser
+ * can't).
+ */
+export function passkeysHere(config: AuthConfig | null | undefined): 'here' | 'elsewhere' | undefined {
+  if (!config?.methods.includes('passkey') || !config.passkeys || !passkeys.supported()) return undefined
+  return window.location.origin === config.passkeys.origin ? 'here' : 'elsewhere'
+}
 
 let account: Account = { status: 'starting' }
 const changed = new Set<() => void>()
@@ -126,12 +145,60 @@ export const away = { to: (url: string) => window.location.assign(url) }
  * provider's page. The provider sends the browser back to the server, which opens the app's page (with ?oidc=… when
  * something went wrong: oidcResult). Throws the server's refusal (a used invite, the provider not reachable).
  */
-export async function startOidc(intent: 'signin' | 'invite' | 'setup' | 'link', token?: string) {
+export async function startOidc(intent: 'signin' | 'invite' | 'setup' | 'link', token?: string, password?: string) {
   const here = new URL(window.location.href)
   here.searchParams.delete('oidc')
   const returnTo = intent === 'signin' ? here.pathname + here.search : undefined
-  const { url } = await ask<{ url: string }>('POST', '/api/auth/oidc/start', { intent, token, returnTo })
+  const { url } = await ask<{ url: string }>('POST', '/api/auth/oidc/start', { intent, token, returnTo, ...(password && { password }) })
   away.to(url)
+}
+
+/**
+ * A passkey's ceremony (server/auth/passkeys.ts): the server's options for intent (with body's fields), the browser's
+ * dialog (signin: use a passkey; else: make one), and the server's answer to it. Throws the server's refusal, or the
+ * browser's (signin/webauthn.ts ceremonyEnd says which is a cancel).
+ */
+async function passkeyCeremony<T>(intent: 'signin' | 'add' | 'invite' | 'setup' | 'reset', body: object = {}, name?: string): Promise<T> {
+  const { options } = await ask<{ options: never }>('POST', '/api/auth/passkeys/start', { intent, ...body })
+  const response = intent === 'signin' ? await passkeys.get(options) : await passkeys.create(options)
+  return ask<T>('POST', '/api/auth/passkeys/finish', { response, ...(name && { name }) })
+}
+
+/** The name a new passkey gets unless the person gives one: this browser ("Firefox on Android"). */
+export function passkeyName() {
+  const { browser, system } = deviceOf(navigator.userAgent)
+  return getT().account.devices.name(browser, system) || getT().account.passkeys.defaultName
+}
+
+/** Signs in with a passkey (the browser offers the ones it has for this site) and shows that person's data. */
+export async function signInWithPasskey() {
+  await signedIn(await passkeyCeremony<Me>('signin'))
+}
+
+/** An invite's account made with a passkey instead of a password (the fields: username, display name). */
+export async function signUpWithPasskey(token: string, fields: { username: string; displayName: string }) {
+  await signedIn(await passkeyCeremony<Me>('invite', { token, ...fields }, passkeyName()))
+}
+
+/** The admin's setup link completed with a passkey instead of a password. */
+export async function setUpWithPasskey(token: string, fields: { username: string; displayName: string }) {
+  await signedIn(await passkeyCeremony<Me>('setup', { token, ...fields }, passkeyName()))
+}
+
+/** A reset link completed with a new passkey instead of a new password (signed out everywhere else, signed in here). */
+export async function resetWithPasskey(token: string) {
+  await signedIn(await passkeyCeremony<Me>('reset', { token }, passkeyName()))
+}
+
+/** A passkey as More → Account lists it (GET /api/auth/passkeys). */
+export type PasskeyRow = { id: string; name: string; createdAt: string; lastUsedAt: string | null; backedUp: boolean; removable: boolean }
+
+/**
+ * Adds a passkey to the signed-in person (named name, else this browser): needs a sign-in within 15 minutes, or
+ * password where a password is a way in for them (the server says 403 reason 'reauth' otherwise: sign in again).
+ */
+export async function addPasskey(password?: string, name = passkeyName()) {
+  return passkeyCeremony<PasskeyRow>('add', password ? { password } : {}, name)
 }
 
 /** Signs in with a password (POST /api/auth/login) and shows that person's data. Throws the server's refusal. */

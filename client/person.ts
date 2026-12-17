@@ -20,8 +20,12 @@ export type Me = {
   first?: boolean
   /** How people sign in here: on the app's own page (accounts), by the proxy in front (header), or not at all (none). */
   auth: 'accounts' | 'none' | 'header'
-  /** The ways in the server offers (accounts): 'password', 'oidc'. */
+  /** The ways in the server offers (accounts): 'password', 'oidc', 'passkey'. */
   methods: string[]
+  /** They have a password, and it is a way in now (so the server asks for it to delete the account or add a passkey). */
+  hasPassword: boolean
+  /** They set a PIN for switching to them on a shared device (AUTH=accounts). */
+  hasPin: boolean
 }
 
 const activeKey = 'person'

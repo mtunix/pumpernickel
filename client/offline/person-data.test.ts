@@ -12,7 +12,7 @@ import { offlineAnswer } from './local-data.ts'
 import { deleteDataOf, showDataOf } from './person-data.ts'
 import { flush, pendingWrites, queueLoaded } from './queue.ts'
 
-const person = (id: string, role: Me['role'] = 'member', first = false): Me => ({ id, username: id, displayName: id, role, first, auth: 'accounts', methods: ['password'] })
+const person = (id: string, role: Me['role'] = 'member', first = false): Me => ({ id, username: id, displayName: id, role, first, auth: 'accounts', methods: ['password'], hasPassword: true, hasPin: false })
 const ann = person('ann-id', 'admin', true)
 const bea = person('bea-id')
 

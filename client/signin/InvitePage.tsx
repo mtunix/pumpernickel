@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ask, authConfig, signedIn, startOidc, type AuthConfig, type Me } from '../account.ts'
+import { ask, authConfig, passkeysHere, signedIn, signUpWithPasskey, startOidc, type AuthConfig, type Me } from '../account.ts'
 import { useT } from '../i18n/index.ts'
 import { HttpError } from '../offline/http.ts'
 import { navigate } from '../router.ts'
 import { useBusy } from '../use-busy.ts'
 import { ErrorLine, Field, NewPasswordFields, Note, SignInFrame } from './Frame.tsx'
+import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './Passkey.tsx'
 
 /** Into the app, which opens the new person's first-run setup (App.tsx). */
 const openApp = () => navigate({ tab: 'today' }, { replace: true })
@@ -17,7 +18,8 @@ const openApp = () => navigate({ tab: 'today' }, { replace: true })
  * person in on this device, and open the app: their own first-run setup, without the instance's steps. A field the
  * server refuses (a taken username, a short password) leaves the invite usable; one that doesn't work says why. With
  * the OIDC provider set up, "Sign up with …" makes the account with their provider's login instead (server/auth/oidc.ts:
- * the provider sends the browser back into the app); with PASSWORD_LOGIN=false that is the only way.
+ * the provider sends the browser back into the app); with PASSWORD_LOGIN=false that is the only way. With passkeys,
+ * "Sign up with a passkey" makes it with the username and display name and a new passkey instead of a password.
  */
 export function InvitePage() {
   const t = useT().account
@@ -29,6 +31,7 @@ export function InvitePage() {
   const [error, setError] = useState('')
   const [config, setConfig] = useState<AuthConfig>()
   const [busy, run] = useBusy()
+  const [outcome, attempt, setOutcome] = usePasskeyOutcome()
 
   async function load() {
     try {
@@ -70,8 +73,27 @@ export function InvitePage() {
       }
     })
 
+  /** A link that doesn't work (404) is the page's to show; anything else, the line's. */
+  const linkProblem = (e: unknown) => {
+    if (!(e instanceof HttpError && e.status === 404)) return false
+    setProblem({ error: e.message, reason: e.reason })
+    return true
+  }
+
+  const passkey = () => {
+    if (!fields.username.trim() || !fields.displayName.trim()) return setOutcome({ error: t.passkeys.namesNeeded })
+    void run(() =>
+      attempt(async () => {
+        setError('')
+        await signUpWithPasskey(token, fields)
+        openApp()
+      }, linkProblem),
+    )
+  }
+
   const passwords = config?.methods.includes('password') ?? true
   const oidc = config?.oidc
+  const passkeys = passkeysHere(config) === 'here'
 
   if (problem)
     return (
@@ -89,8 +111,16 @@ export function InvitePage() {
 
   return (
     <SignInFrame title={t.invite.title} description={role && t.invite.description(role === 'admin')}>
-      {role && passwords && (
-        <form className="flex flex-col gap-3" aria-label={t.invite.title} onSubmit={submit}>
+      {role && (passwords || passkeys) && (
+        <form
+          className="flex flex-col gap-3"
+          aria-label={t.invite.title}
+          onSubmit={(event) => {
+            if (passwords) return submit(event)
+            event.preventDefault()
+            passkey()
+          }}
+        >
           <Field label={t.signIn.username} hint={t.setup.usernameHint}>
             <Input
               className="h-11"
@@ -107,12 +137,26 @@ export function InvitePage() {
           <Field label={t.setup.displayName} hint={t.setup.displayNameHint}>
             <Input className="h-11" autoComplete="name" value={fields.displayName} onChange={(e) => setFields({ ...fields, displayName: e.target.value })} required />
           </Field>
-          <NewPasswordFields value={password} onChange={setPassword} />
-          <ErrorLine error={error} />
-          <Button type="submit" className="h-11" disabled={busy}>
-            {t.invite.submit}
-          </Button>
+          {passwords && (
+            <>
+              <NewPasswordFields value={password} onChange={setPassword} />
+              <ErrorLine error={error} />
+              <Button type="submit" className="h-11" disabled={busy}>
+                {t.invite.submit}
+              </Button>
+            </>
+          )}
         </form>
+      )}
+      {role && passkeys && (
+        <div className="flex flex-col gap-3">
+          {passwords && <p className="text-center text-sm text-muted-foreground">{t.oidc.or}</p>}
+          <p className="text-sm text-muted-foreground">{t.passkeys.hint}</p>
+          <Button type="button" variant={passwords ? 'outline' : 'default'} className="h-11" disabled={busy} onClick={passkey}>
+            {t.passkeys.signUp}
+          </Button>
+          <PasskeyOutcome outcome={outcome} />
+        </div>
       )}
       {role && oidc && (
         <div className="flex flex-col gap-3">
@@ -125,6 +169,7 @@ export function InvitePage() {
           {!passwords && <ErrorLine error={error} />}
         </div>
       )}
+      {role && <PasskeysElsewhere config={config} />}
     </SignInFrame>
   )
 }

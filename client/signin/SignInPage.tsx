@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { type AuthConfig, authConfig, checkMe, type Me, signIn, startOidc } from '../account.ts'
+import { type AuthConfig, authConfig, checkMe, type Me, passkeysHere, signIn, signInWithPasskey, startOidc } from '../account.ts'
 import { useT } from '../i18n/index.ts'
 import { useBusy } from '../use-busy.ts'
 import { ErrorLine, Field, Note, SignInFrame } from './Frame.tsx'
 import { useOidcMessage, useOidcResult } from './oidc-result.ts'
+import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './Passkey.tsx'
 
 /**
  * Shown at any address while nobody is signed in on this device (Root.tsx); after signing in, the page of that address
- * opens. The ways in are the server's (GET /api/auth/config): the password form, and the OIDC provider's button (off,
- * with a note, while the provider can't be reached); what its callback said, if it sent the browser here. No "forgot
+ * opens. The ways in are the server's (GET /api/auth/config): the password form, a passkey (where this page is at the
+ * address passkeys work at, and the browser has them; at another, a note says where), and the OIDC provider's button
+ * (off, with a note, while the provider can't be reached); what its callback said, if it sent the browser here. No "forgot
  * password": a new one is set with a link from the admin. Without a connection it says so (and tries again when the
  * connection is back). previous: who was signed in until their session ended (the name is filled in; their waiting
  * changes stay on the device and are sent once they are signed in again). With AUTH=header there is nothing to sign
@@ -24,6 +26,7 @@ export function SignInPage({ previous, refused }: { previous?: Me; refused?: str
   const [error, setError] = useState('')
   const [busy, run] = useBusy()
   const oidcMessage = useOidcMessage(useOidcResult())
+  const [outcome, attempt] = usePasskeyOutcome()
 
   async function load() {
     const answer = await authConfig()
@@ -62,6 +65,8 @@ export function SignInPage({ previous, refused }: { previous?: Me; refused?: str
       }
     })
 
+  const passkey = () => void run(() => attempt(signInWithPasskey))
+
   if (config?.auth === 'header')
     return (
       <SignInFrame title={t.header.title}>
@@ -74,6 +79,7 @@ export function SignInPage({ previous, refused }: { previous?: Me; refused?: str
 
   const passwords = config?.methods.includes('password') ?? true // offline: the form, which says so when sent
   const oidc = config?.oidc
+  const passkeys = passkeysHere(config) === 'here'
   return (
     <SignInFrame title={t.signIn.title}>
       <ErrorLine error={oidcMessage} />
@@ -120,19 +126,32 @@ export function SignInPage({ previous, refused }: { previous?: Me; refused?: str
           <p className="text-sm text-muted-foreground">{t.signIn.forgot}</p>
         </form>
       ) : (
-        !oidc && <Note>{t.signIn.passwordOff}</Note>
+        !oidc && !passkeys && <Note>{t.signIn.passwordOff}</Note>
       )}
-      {/* The other ways in, from config: the OIDC provider (a later version adds passkeys here). */}
-      {oidc && (
+      {/* The other ways in, from config: a passkey, the OIDC provider. */}
+      {(passkeys || oidc) && (
         <div className="flex flex-col gap-3">
           {passwords && <p className="text-center text-sm text-muted-foreground">{t.oidc.or}</p>}
-          <Button type="button" variant={passwords ? 'outline' : 'default'} className="h-11" disabled={busy || !oidc.available} onClick={provider}>
-            {t.oidc.signIn(oidc.name)}
-          </Button>
-          {!oidc.available && <p className="text-sm text-muted-foreground">{t.oidc.unavailable(oidc.name)}</p>}
-          {!passwords && <ErrorLine error={error} />}
+          {passkeys && (
+            <>
+              <Button type="button" variant={passwords ? 'outline' : 'default'} className="h-11" disabled={busy} onClick={passkey}>
+                {t.passkeys.signIn}
+              </Button>
+              <PasskeyOutcome outcome={outcome} />
+            </>
+          )}
+          {oidc && (
+            <>
+              <Button type="button" variant={passwords || passkeys ? 'outline' : 'default'} className="h-11" disabled={busy || !oidc.available} onClick={provider}>
+                {t.oidc.signIn(oidc.name)}
+              </Button>
+              {!oidc.available && <p className="text-sm text-muted-foreground">{t.oidc.unavailable(oidc.name)}</p>}
+              {!passwords && <ErrorLine error={error} />}
+            </>
+          )}
         </div>
       )}
+      <PasskeysElsewhere config={config} />
     </SignInFrame>
   )
 }

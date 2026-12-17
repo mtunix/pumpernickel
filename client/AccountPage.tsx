@@ -15,12 +15,28 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { authConfig, changesNotSent, deleteAccount, meChanged, signOut, startOidc, useMe, type AuthConfig, type Me } from './account.ts'
+import {
+  addPasskey,
+  authConfig,
+  changesNotSent,
+  deleteAccount,
+  meChanged,
+  passkeysHere,
+  signInWithPasskey,
+  signOut,
+  startOidc,
+  useMe,
+  type AuthConfig,
+  type Me,
+  type PasskeyRow,
+} from './account.ts'
 import { api } from './api.ts'
 import { formatMomentDate, formatTime } from './dates.ts'
 import { DownloadCard } from './DataPage.tsx'
 import { useT } from './i18n/index.ts'
+import { HttpError } from './offline/http.ts'
 import { Field, NewPasswordFields } from './signin/Frame.tsx'
+import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './signin/Passkey.tsx'
 import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from './use-busy.ts'
 import { deviceOf } from './user-agent.ts'
@@ -33,7 +49,7 @@ type Identity = { id: string; provider: string; email: string | null; createdAt:
 
 /**
  * More → Account (with sign-in: AUTH=accounts or header), every person's: the name shown, a new password (while
- * password sign-in is on), the linked logins of the OIDC provider (when there is one), the devices signed in,
+ * password sign-in is on), the linked logins of the OIDC provider (when there is one), passkeys (when they are on), the devices signed in,
  * downloading one's data, and deleting the account. With AUTH=header the proxy signs people in and out: no password,
  * no devices, a line saying so.
  */
@@ -45,7 +61,7 @@ export function AccountPage() {
       <NameCard />
       {accounts && me.methods.includes('password') && <PasswordCard />}
       {accounts && me.methods.includes('oidc') && <IdentitiesCard />}
-      {/* A later version adds "Passkeys" here (add, name, remove; a person can't remove their last way in). */}
+      {accounts && me.methods.includes('passkey') && <PasskeysCard />}
       {accounts && <DevicesCard />}
       <DownloadCard />
       <DeleteCard />
@@ -60,7 +76,10 @@ export function AccountPage() {
 function IdentitiesCard() {
   const all = useT().account
   const t = all.identities
+  const me = useMe()
   const [config, setConfig] = useState<AuthConfig>()
+  const [password, setPassword] = useState('')
+  const [reauth, setReauth] = useState(false)
   const [identities, setIdentities] = useState<Identity[]>()
   const [error, setError] = useState('')
   const result = useOidcResult()
@@ -79,13 +98,17 @@ function IdentitiesCard() {
   }, [])
 
   const name = config?.oidc?.name ?? ''
+  // Linking needs a sign-in within 15 minutes, or the password where it is a way in (server/auth/reauth.ts); without
+  // one, a 403 reauth offers signing in again (here: with the provider, which links nothing; then Link works).
   const link = () =>
     void run(async () => {
       try {
         setError('')
-        await startOidc('link')
+        setReauth(false)
+        await startOidc('link', undefined, me?.hasPassword ? password : undefined)
       } catch (e) {
-        setError((e as Error).message)
+        if (e instanceof HttpError && e.reason === 'reauth') setReauth(true)
+        else setError((e as Error).message)
       }
     })
 
@@ -135,10 +158,18 @@ function IdentitiesCard() {
           </ul>
         )}
         {identities && identities.length === 0 && config?.oidc && (
-          <Button type="button" variant="outline" className="self-start" disabled={busy || !config.oidc.available} onClick={link}>
-            {t.link(name)}
-          </Button>
+          <>
+            {me?.hasPassword && (
+              <Field label={all.passkeys.card.password} hint={all.passkeys.card.passwordHint}>
+                <Input className="h-11" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </Field>
+            )}
+            <Button type="button" variant="outline" className="self-start" disabled={busy || !config.oidc.available} onClick={link}>
+              {t.link(name)}
+            </Button>
+          </>
         )}
+        {reauth && <SignInAgain config={config} onError={setError} onSignedIn={() => setReauth(false)} />}
         {config?.oidc && !config.oidc.available && <p className="text-sm text-muted-foreground">{all.oidc.unavailable(name)}</p>}
         <ErrorLine error={error} />
       </CardContent>
@@ -204,8 +235,9 @@ function NameCard() {
 function DeleteCard() {
   const t = useT().account.delete
   const me = useMe()
-  // The password, if it is a way in here (not with AUTH=header or PASSWORD_LOGIN=false: the server doesn't ask then).
-  const asksPassword = me?.auth === 'accounts' && me.methods.includes('password')
+  // The password, if it is a way in for them (not with AUTH=header or PASSWORD_LOGIN=false, nor for someone without one:
+  // the server doesn't ask then).
+  const asksPassword = !!me?.hasPassword
   const [password, setPassword] = useState('')
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
@@ -337,6 +369,228 @@ function PasswordCard() {
           </Button>
         </form>
       </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * After a 403 reauth (signed in more than 15 minutes ago, no password): sign in again, with a passkey or the OIDC
+ * provider (back to this page), as the person's ways in offer; then adding or linking works.
+ */
+function SignInAgain({ config, onError, onSignedIn }: { config: AuthConfig | undefined; onError: (error: string) => void; onSignedIn: () => void }) {
+  const all = useT().account
+  const t = all.passkeys.card
+  const [outcome, attempt] = usePasskeyOutcome()
+  const [busy, run] = useBusy()
+  const passkey = () =>
+    void run(() =>
+      attempt(async () => {
+        await signInWithPasskey()
+        onSignedIn()
+      }),
+    )
+  const provider = () =>
+    void run(async () => {
+      try {
+        await startOidc('signin')
+      } catch (e) {
+        onError((e as Error).message)
+      }
+    })
+  return (
+    <div className="flex flex-col gap-2" role="group" aria-label={t.reauth}>
+      <p className="text-sm">{t.reauth}</p>
+      <div className="flex flex-wrap gap-2">
+        {passkeysHere(config) === 'here' && (
+          <Button type="button" variant="outline" disabled={busy} onClick={passkey}>
+            {t.signInAgain}
+          </Button>
+        )}
+        {config?.oidc?.available && config.methods.includes('oidc') && (
+          <Button type="button" variant="outline" disabled={busy} onClick={provider}>
+            {t.signInAgainWith(config.oidc.name)}
+          </Button>
+        )}
+      </div>
+      <PasskeyOutcome outcome={outcome} />
+    </div>
+  )
+}
+
+/**
+ * The person's passkeys (for this address: GET /api/auth/passkeys): when added and last used, "synced" when a password
+ * manager keeps it on their other devices; adding one (named after this browser; the password where it is a way in,
+ * unless they signed in within 15 minutes; else "sign in again"), renaming, removing (asked first; never the last way
+ * in: the server says which can go). Adding needs this page at the address passkeys work at, and a browser that has them.
+ */
+function PasskeysCard() {
+  const all = useT().account
+  const t = all.passkeys.card
+  const me = useMe()
+  const [config, setConfig] = useState<AuthConfig>()
+  const [rows, setRows] = useState<PasskeyRow[]>()
+  const [error, setError] = useState('')
+  const [password, setPassword] = useState('')
+  const [reauth, setReauth] = useState(false)
+  const [added, setAdded] = useState(false)
+  const [editing, setEditing] = useState<{ id: string; name: string }>()
+  const [removing, setRemoving] = useState<PasskeyRow>()
+  const [outcome, attempt] = usePasskeyOutcome()
+  const [busy, run] = useBusy()
+
+  const load = () =>
+    api
+      .get<PasskeyRow[]>('/api/auth/passkeys')
+      .then(setRows)
+      .catch((e: Error) => setError(e.message))
+
+  useEffect(() => {
+    void authConfig().then(setConfig)
+    void load()
+  }, [])
+
+  const add = () =>
+    void run(() =>
+      attempt(
+        async () => {
+          setError('')
+          setAdded(false)
+          setReauth(false)
+          await addPasskey(me?.hasPassword ? password : undefined)
+          setPassword('')
+          setAdded(true)
+          await load()
+        },
+        (e) => {
+          if (!(e instanceof HttpError && e.reason === 'reauth')) return false
+          setReauth(true)
+          return true
+        },
+      ),
+    )
+
+  const rename = (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!editing) return
+    void run(async () => {
+      try {
+        setError('')
+        await api.put('/api/auth/passkeys/' + editing.id, { name: editing.name })
+        setEditing(undefined)
+        await load()
+      } catch (e) {
+        setError((e as Error).message)
+      }
+    })
+  }
+
+  const remove = () =>
+    run(async () => {
+      if (!removing) return
+      try {
+        setError('')
+        await api.delete('/api/auth/passkeys/' + removing.id)
+        await load()
+      } catch (e) {
+        setError((e as Error).message)
+      }
+      setRemoving(undefined)
+    })
+
+  const here = passkeysHere(config)
+  return (
+    <Card role="region" aria-label={t.title}>
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
+        <CardDescription>{t.description}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {rows && rows.length === 0 && <p className="text-sm text-muted-foreground">{t.none}</p>}
+        {rows && rows.length > 0 && (
+          <ul className="flex flex-col divide-y" aria-label={t.title}>
+            {rows.map((row) => (
+              <li key={row.id} className="flex flex-col gap-2 py-2.5 first:pt-0 last:pb-0">
+                {editing?.id === row.id ? (
+                  <form className="flex flex-wrap items-end gap-2" aria-label={t.renameNamed(row.name)} onSubmit={rename}>
+                    <Field label={t.nameLabel}>
+                      <Input className="h-9" maxLength={60} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required autoFocus />
+                    </Field>
+                    <Button type="submit" size="sm" disabled={busy}>
+                      {t.save}
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setEditing(undefined)}>
+                      {t.cancel}
+                    </Button>
+                  </form>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <span className="flex flex-1 flex-col">
+                      <span className="flex flex-wrap items-center gap-2 font-medium break-all">
+                        {row.name}
+                        {row.backedUp && <Badge variant="secondary">{t.synced}</Badge>}
+                      </span>
+                      <span className="text-sm text-muted-foreground">
+                        {t.added(formatMoment(row.createdAt))}
+                        {row.lastUsedAt && ` · ${t.lastUsed(formatMoment(row.lastUsedAt))}`}
+                      </span>
+                      {!row.removable && <span className="text-sm text-muted-foreground">{t.last}</span>}
+                    </span>
+                    <Button variant="outline" size="sm" aria-label={t.renameNamed(row.name)} onClick={() => setEditing({ id: row.id, name: row.name })}>
+                      {t.rename}
+                    </Button>
+                    <Button variant="outline" size="sm" aria-label={t.removeNamed(row.name)} disabled={!row.removable} onClick={() => setRemoving(row)}>
+                      {t.remove}
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {added && (
+          <p role="status" className="flex items-center gap-1.5 text-sm text-success">
+            <CircleCheck className="size-4" aria-hidden /> {all.passkeys.added}
+          </p>
+        )}
+        {here === 'here' && (
+          <>
+            {me?.hasPassword && (
+              <Field label={t.password} hint={t.passwordHint}>
+                <Input className="h-11" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </Field>
+            )}
+            <Button type="button" variant="outline" className="self-start" disabled={busy} onClick={add}>
+              {all.passkeys.add}
+            </Button>
+            <PasskeyOutcome outcome={outcome} />
+          </>
+        )}
+        {config && !here && config.passkeys && <p className="text-sm text-muted-foreground">{t.unsupported}</p>}
+        <PasskeysElsewhere config={config} />
+        {reauth && <SignInAgain config={config} onError={setError} onSignedIn={() => setReauth(false)} />}
+        <ErrorLine error={error} />
+      </CardContent>
+      <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.removeTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{removing && t.removeText(removing.name)}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.keep}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy}
+              onClick={(event) => {
+                event.preventDefault()
+                void remove()
+              }}
+            >
+              {t.remove}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   )
 }
