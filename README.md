@@ -4,7 +4,8 @@
 
 [![CI](https://github.com/mtunix/pumpernickel/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mtunix/pumpernickel/actions/workflows/ci.yml)
 
-A self-hosted training log and nutrition tracker for one person, as an installable web app (PWA).
+A self-hosted training log and nutrition tracker, as an installable web app (PWA): for you alone, or for a household
+where everyone signs in and sees only their own data.
 
 *Pumpernickel* is a German rye bread, and *pumpen* is German gym slang for lifting. It sums up the app: training and
 food.
@@ -34,6 +35,8 @@ food.
 - Works offline: changes are queued on the phone and sent once the server is back.
 - English (UK/US) and German, metric or imperial units, two colour themes (Pumpernickel and Rye Field), light and
   dark mode.
+- Sign-in with a password, a passkey or an OpenID Connect provider, or through a sign-in proxy. An admin invites
+  more people; each has their own data. Several people can be signed in on one device and switch between them.
 - Optional push reminders through [ntfy](https://ntfy.sh) ("no weigh-in by 10:00", "nothing logged by 20:00").
 - Import from OpenNutriTracker. Export as JSON and CSV.
 - A first-run setup with starter plans (full body, upper/lower, bodyweight at home, climber) and an exercise library.
@@ -67,7 +70,7 @@ The image tags:
 | `:X.Y.Z`, `:X.Y`, `:X` | A release, or the newest release of that minor or major version, to pin one. |
 | `:edge` | The newest commit on `master`, not released yet. |
 
-To pin a version, set `image: ghcr.io/mtunix/pumpernickel:0.1` (for example) in `docker-compose.override.yml` (below).
+To pin a version, set `image: ghcr.io/mtunix/pumpernickel:0.2` (for example) in `docker-compose.override.yml` (below).
 
 Without Compose, mount a folder at `/data` (owned by uid 1000) and set the settings below with `-e`:
 
@@ -94,21 +97,39 @@ services:
 To update: `docker compose pull && docker compose up -d`, or `git pull && docker compose up -d --build` when you
 build from source. The database schema is updated on start.
 
-**Upgrading from 0.1.x**: newer versions manage the database with migrations. On the first start, an older
-`training.db` is adopted automatically: its tables are brought to the new shape, with all your data, in one step that
-either completes or leaves the file unchanged. Back up `training.db` before that first start (see Data and backups).
+### Upgrading from 0.1.x to 0.2.0
 
-**Upgrading to a version with sign-in**: after the update the app asks you to sign in. Nobody has a password yet, so
-the server prints a setup link in its log at start (`docker compose logs pumpernickel | grep Setup`). Open it and
-choose your username and password: the data already there is yours. Or set `ADMIN_USERNAME` and `ADMIN_PASSWORD` for
-that first start instead. What a phone kept for working offline (changes waiting to be sent, saved data, settings)
-becomes yours when you first sign in on it; the first start of the new version there needs a connection. To keep the
-app open without signing in, as before, set `AUTH=none` (only on a private network, see Security).
+0.2.0 adds signing in. Everyone who uses the app signs in, and all the data there is now becomes the first admin's:
+yours, once you claim it with the setup link. In this order:
 
-**Upgrading to a version with passkeys**: nothing to do; everyone keeps signing in as before. Passkeys are on by
-themselves where `PUBLIC_URL` is the `https://` address you open the app at (see Security); without it the log says
-once at start that they are off, and why. Set `PASSKEYS=false` to keep them off. Several people can now be signed in
-on one device and switch between them (Security, "Several people on one device").
+1. **Back up** `training.db` (see Data and backups). The first start of 0.2.0 changes the file; don't run 0.1.x on
+   it afterwards (it starts, but can't save some changes and puts others where 0.2.0 doesn't look). To go back,
+   restore the backup.
+2. **Update** as above. If you pinned `:0.1`, pin `:0.2`. Worth setting now (see Configuration): `PUBLIC_URL`, the
+   address you open the app at (the setup link then starts with it, and with an `https://` address passkeys are on;
+   without it the log says once at start that they are off, and why), and behind a reverse proxy `TRUST_PROXY`.
+3. **The first start** brings the database up to date before the app answers. The log says each step: an old
+   `training.db` is adopted (its tables brought to the new shape, with all your data, in one step that either completes
+   or leaves the file unchanged), then each migration is applied. Everything in the file is given to an admin account
+   called `admin` that nobody can sign in to yet. Then the log shows a setup link:
+   `docker compose logs pumpernickel | grep Setup`.
+4. **Claim your data**: open the setup link (put in your address for `<this server>`, unless `PUBLIC_URL` is set).
+   Choose a username, a name to show and a password (or a passkey, where they are on). You are signed in, and the data
+   that was there is yours. The link works once, for 24 hours; until someone has used it, every start prints a new
+   one (and the older ones stop working). Instead of the link you can set `ADMIN_USERNAME` and `ADMIN_PASSWORD` for
+   this start (remove them again afterwards, see Security).
+5. **On a phone with the app installed**: the app there stays 0.1.x until it takes the new version. It shows "A new
+   version of the app is ready" with **Reload**, or takes it by itself at its next launch. Until then it can't load
+   anything new, and a change it had waiting to be sent shows as "Not saved: … Please sign in.": don't discard it.
+   After the reload the app shows the sign-in page (this first start of the new version needs a connection). Sign in
+   as the admin you set up: what the phone kept from before (changes waiting to be sent, the data saved for offline
+   use, its settings) becomes yours, and the waiting changes are sent. Someone else signing in on it first gets none
+   of it; it waits for you.
+
+Then invite the others in **More → Users → Invite someone** (see Security). They start with their own, empty data.
+
+To keep the app open without signing in, as in 0.1.x, set `AUTH=none`: everyone who reaches the app uses the first
+person's data (all the data there was), and there are no other people. Only on a private network (see Security).
 
 ### Configuration
 
@@ -141,12 +162,13 @@ Environment variables of the `pumpernickel` service:
 | `SESSION_DAYS` | `30` | How long a device stays signed in without being used (1 to 365). Each use extends it; after a year it ends anyway. |
 | `COOKIE_SECURE` | `auto` | The sign-in cookie's `Secure` flag: `auto` sets it when the request came over HTTPS (behind a proxy: with `TRUST_PROXY`), `true` always, `false` never. |
 
-Memory: about 105 MB at rest, plus about 400 MB while the food import runs (it runs in a child process at low
-priority). The compose file sets `mem_limit: 768m`.
+Memory: about 160 MB at rest and about 230 MB after many requests (with the compose file's heap limit), plus about
+400 MB while the food import runs (it runs in a child process at low priority). The compose file sets
+`mem_limit: 768m`.
 
 ### Database
 
-By default your data is in one SQLite file, `training.db` (`DB_PATH`). That needs nothing else and suits one person.
+By default the data, everyone's, is in one SQLite file, `training.db` (`DB_PATH`). That needs nothing else.
 
 The app can use PostgreSQL instead: set `DATABASE_URL`. The app creates its tables on first start and updates them
 on later starts. A new database starts empty: the data in a SQLite file does not move over by itself. An example

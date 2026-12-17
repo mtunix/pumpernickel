@@ -1,5 +1,6 @@
-# Pumpernickel: training log and nutrition tracker for one person (no login; see README.md, "Security").
-# Start: docker compose up -d (pulls the newest release), then open http://localhost:3000.
+# Pumpernickel: training log and nutrition tracker; everyone signs in and sees only their own data (README.md, "Security").
+# Start: docker compose up -d (pulls the newest release), then open the setup link the server prints in its log
+# (docker compose logs pumpernickel | grep Setup) to choose the admin's username and password.
 # Or build from this checkout instead: docker compose up -d --build (the build runs the tests and the type check).
 # Update a release: docker compose pull && docker compose up -d.
 # Host-specific changes (ports, paths, networks) go in docker-compose.override.yml, which Compose reads on top of this
@@ -7,10 +8,10 @@
 
 services:
   pumpernickel:
-    image: ghcr.io/mtunix/pumpernickel:latest # the newest release; pin one with e.g. :0.1 or :0.1.0 (README.md, "Run it")
+    image: ghcr.io/mtunix/pumpernickel:latest # the newest release; pin one with e.g. :0.2 or :0.2.0 (README.md, "Run it")
     build: . # used by --build (and if the image can't be pulled); the image built is tagged with the name above
     restart: unless-stopped
-    mem_limit: 768m # the app ~105 MB at rest (heap capped below); the food import child needs ~400 MB on top while it runs
+    mem_limit: 768m # the app ~160 MB at rest, ~230 MB busy (heap capped below); the food import child needs ~400 MB on top while it runs
     ports:
       - "127.0.0.1:3000:3000" # localhost only: put a reverse proxy or VPN in front (README.md, "Security")
     environment:
