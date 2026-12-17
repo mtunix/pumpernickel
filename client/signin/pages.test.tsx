@@ -1,11 +1,12 @@
-// The pages of the links (signin/SetupPage.tsx, signin/LinkPage.tsx), against the real API (AUTH=accounts).
-import { render, screen, within } from '@testing-library/react'
+// The pages of the links (signin/SetupPage.tsx, LinkPage.tsx, InvitePage.tsx, ResetPage.tsx), against the real API (AUTH=accounts).
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { getAccount, resetAccount, startAccount } from '../account.ts'
 import { setLanguage } from '../i18n/index.ts'
 import { resetQueue } from '../offline/queue.ts'
 import { activePerson } from '../person.ts'
 import { Root } from '../Root.tsx'
+import { User } from '../../server/users.ts'
 import { startAccountsTestApi } from '../test-api.ts'
 
 const noNetwork = (async () => {
@@ -133,4 +134,82 @@ test('the setup page in German', async () => {
   expect(form.getByLabelText('Neues Passwort')).toBeInTheDocument()
   expect(form.getByLabelText('Neues Passwort wiederholen')).toBeInTheDocument()
   expect(form.getByRole('button', { name: 'Einrichten und anmelden' })).toBeInTheDocument()
+})
+
+test('an invite: the new person’s username, name and password; a taken username leaves it working; then their own first run', async () => {
+  const { api, invite } = await startAccountsTestApi({ ann: 'anns password' })
+  const token = await invite()
+  await open(`/invite?token=${token}`)
+  const form = within(await screen.findByRole('form', { name: 'Join Pumpernickel' }))
+  expect(screen.getByText(/^You are invited\. Choose your username and password/)).toBeInTheDocument()
+
+  await type(form, 'Username', 'ann')
+  await type(form, 'Name to show', 'Bea')
+  await type(form, 'New password', 'beas password!')
+  await type(form, 'New password again', 'beas password!')
+  await userEvent.click(form.getByRole('button', { name: 'Create my account' }))
+  expect(await screen.findByText('This username is taken already. Pick another one.')).toBeInTheDocument()
+
+  await type(form, 'Username', 'Bea')
+  await userEvent.click(form.getByRole('button', { name: 'Create my account' }))
+  await vi.waitFor(() => expect(getAccount()).toMatchObject({ status: 'signedIn', me: { username: 'bea', displayName: 'Bea', role: 'member' } }))
+  expect(activePerson()?.username).toBe('bea')
+  await vi.waitFor(() => expect(window.location.pathname).toBe('/welcome')) // her own first run
+  await api.post('/api/auth/login').send({ username: 'bea', password: 'beas password!' }).expect(200)
+
+  // The invite again: used.
+  window.history.replaceState(null, '', `/invite?token=${token}`)
+  window.dispatchEvent(new Event('popstate'))
+  expect(await screen.findByText('This link has been used already. Each link works once.')).toBeInTheDocument()
+  expect(screen.getByRole('note')).toHaveTextContent('Each invite works once, for 7 days.')
+})
+
+test('an admin’s invite says so; an invite that doesn’t work says why, in German too', async () => {
+  const { invite } = await startAccountsTestApi({ ann: 'anns password' })
+  await open(`/invite?token=${await invite('admin')}`)
+  expect(await screen.findByText(/^You are invited as an admin\./)).toBeInTheDocument()
+  cleanup()
+  setLanguage('de-DE')
+  await open('/invite?token=not-a-token')
+  expect(await screen.findByText('Dieser Link ist nicht gültig. Prüf, ob er vollständig kopiert wurde.')).toBeInTheDocument()
+  expect(screen.getByRole('note')).toHaveTextContent('Jede Einladung funktioniert einmal, 7 Tage lang.')
+  expect(screen.queryByRole('form')).not.toBeInTheDocument()
+})
+
+test('a reset link: whose it is; a new password twice, signed in here and out everywhere else; once', async () => {
+  const { api, resetLink } = await startAccountsTestApi({ ann: 'anns password', bea: 'beas password' })
+  const phone = String((await api.post('/api/auth/login').send({ username: 'bea', password: 'beas password' })).headers['set-cookie']).split(';')[0]
+  const token = await resetLink('bea')
+  await open(`/reset?token=${token}`)
+  const form = within(await screen.findByRole('form', { name: 'Set a new password' }))
+  expect(screen.getByText('For Bea (bea). Then you are signed in here, and signed out on every other device.')).toBeInTheDocument()
+  await type(form, 'New password', 'beas new password')
+  await type(form, 'New password again', 'beas new passwort')
+  await userEvent.click(form.getByRole('button', { name: 'Set the password and sign in' }))
+  expect(await screen.findByText('The two new passwords are not the same.')).toBeInTheDocument()
+  await type(form, 'New password again', 'beas new password')
+  await userEvent.click(form.getByRole('button', { name: 'Set the password and sign in' }))
+  await vi.waitFor(() => expect(getAccount()).toMatchObject({ status: 'signedIn', me: { username: 'bea' } }))
+  await api.get('/api/me').set('Cookie', phone).expect(401)
+  await api.post('/api/auth/login').send({ username: 'bea', password: 'beas new password' }).expect(200)
+
+  window.history.replaceState(null, '', `/reset?token=${token}`)
+  window.dispatchEvent(new Event('popstate'))
+  expect(await screen.findByText('This link has been used already. Each link works once.')).toBeInTheDocument()
+  expect(screen.getByRole('note')).toHaveTextContent('Each reset link works once, for 24 hours. Ask your admin for a new one.')
+})
+
+test('signing in to a disabled account with the right password says so (a wrong one: the usual answer)', async () => {
+  const { orm, ids } = await startAccountsTestApi({ ann: 'anns password', bea: 'beas password' })
+  await orm.em.fork().nativeUpdate(User, { id: ids.bea }, { disabledAt: new Date().toISOString() })
+  await open('/')
+  const form = within(await screen.findByRole('form', { name: 'Sign in' }))
+  await type(form, 'Username', 'bea')
+  await type(form, 'Password', 'not her password')
+  await userEvent.click(form.getByRole('button', { name: 'Sign in' }))
+  expect(await screen.findByText('Wrong username or password.')).toBeInTheDocument()
+  await type(form, 'Password', 'beas password')
+  await userEvent.click(form.getByRole('button', { name: 'Sign in' }))
+  expect(await screen.findByText('This account is disabled. Ask your admin.')).toBeInTheDocument()
+  expect(getAccount()).toMatchObject({ status: 'signedOut' })
 })

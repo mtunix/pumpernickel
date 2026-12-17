@@ -51,6 +51,26 @@ export const account = {
     /** The link doesn't work (unknown, used, expired). */
     newLink: 'Each link works once, for 15 minutes. The admin of the server makes a new one with: node server/cli.ts login-link <username>',
   },
+  /** /invite?token=…: an admin's invite (More → Users): a new account. */
+  invite: {
+    title: 'Join Pumpernickel',
+    description: (admin: boolean): string =>
+      admin
+        ? 'You are invited as an admin. Choose your username and password: your data here is your own, nobody else sees it.'
+        : 'You are invited. Choose your username and password: your data here is your own, nobody else sees it.',
+    submit: 'Create my account',
+    /** The invite doesn't work (unknown, used, expired). */
+    newLink: 'Each invite works once, for 7 days. Ask whoever sent it for a new one.',
+  },
+  /** /reset?token=…: an admin's reset link for a person (More → Users). */
+  reset: {
+    title: 'Set a new password',
+    description: (name: string, username: string) =>
+      `For ${name} (${username}). Then you are signed in here, and signed out on every other device.`,
+    submit: 'Set the password and sign in',
+    /** The link doesn't work (unknown, used, expired, or the account was disabled). */
+    newLink: 'Each reset link works once, for 24 hours. Ask your admin for a new one.',
+  },
   /** More: the person signed in (opens More → Account), and signing out. */
   more: {
     signedInAs: 'Signed in as',

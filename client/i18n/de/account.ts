@@ -39,6 +39,21 @@ export const account: Messages['account'] = {
     notNow: 'Nicht jetzt',
     newLink: 'Jeder Link funktioniert einmal, 15 Minuten lang. Der Admin des Servers erstellt einen neuen mit: node server/cli.ts login-link <benutzername>',
   },
+  invite: {
+    title: 'Bei Pumpernickel mitmachen',
+    description: (admin) =>
+      admin
+        ? 'Du bist als Admin eingeladen. Wähl deinen Benutzernamen und dein Passwort: Deine Daten hier gehören dir, niemand sonst sieht sie.'
+        : 'Du bist eingeladen. Wähl deinen Benutzernamen und dein Passwort: Deine Daten hier gehören dir, niemand sonst sieht sie.',
+    submit: 'Mein Konto anlegen',
+    newLink: 'Jede Einladung funktioniert einmal, 7 Tage lang. Lass dir von der Person, die sie geschickt hat, eine neue geben.',
+  },
+  reset: {
+    title: 'Neues Passwort setzen',
+    description: (name, username) => `Für ${name} (${username}). Danach bist du hier angemeldet und auf allen anderen Geräten abgemeldet.`,
+    submit: 'Passwort setzen und anmelden',
+    newLink: 'Jeder Link zum Zurücksetzen funktioniert einmal, 24 Stunden lang. Lass dir von deinem Admin einen neuen geben.',
+  },
   more: {
     signedInAs: 'Angemeldet als',
     admin: 'Admin',
