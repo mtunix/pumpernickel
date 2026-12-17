@@ -1022,7 +1022,7 @@ is only marked deleted, and an admin can undo it for 30 days).
   stored one unless both are 0, as synced passkeys send, else refused and logged as "a cloned passkey, maybe"; the
   counter is written only where it is still the one read, so one answer can't sign in twice; a disabled or deleted
   person is told so only after all that; method `passkey`). `add` (the device's active person, who must be the page's
-  too (401 `person`), with a recent sign-in or the password; at the finish the same person and session still active
+  too, named in its header (401 `person` otherwise), with a recent sign-in or the password; at the finish the same person and session still active
   (401 `signed-out`); at most 20 per person at this RP ID, 409 `too-many`; a credential id someone has, 409 `taken`).
   `invite`, `setup`, `reset`: as their password forms, every field checked at the start before the link is used, the
   link used at the finish in the transaction that stores the passkey; a reset ends every other session of the person
@@ -1198,8 +1198,10 @@ Every route behind the sign-in answers 401 `{ error: "Please sign in." }` withou
 request of a signed-in person's page and offline queue): when someone else is the device's active person by now (signed
 in in another tab, or switched), it is answered 401 `{ error, reason: "person" }` instead, so a page or a queued
 change of one person never reads or writes another's data. Without the header, the active person's answer as before.
-The public routes that act for the signed-in person check it too (`namesSomeoneElse`, `server/request-em.ts`):
-adding a passkey (start and finish), linking a provider's login and signing in again with it. Who sends no header
+The public routes that act for the signed-in person check it too (`server/request-em.ts`): adding a passkey (start and
+finish) and linking a provider's login need it, and refuse a request without it the same way (`notTheirPage`: the app
+always sends it, so only an old version of a page or a script doesn't); signing in again with the provider refuses
+one that names someone else (`namesSomeoneElse`). Who sends no header
 (sign-ins, `GET /api/me`, the switcher's routes) acts on what it names itself: `switch` and `logout` take a `userId`.
 
 - Tests: `server/auth/` — `passwords.test.ts`, `cookies.test.ts`, `settings.test.ts`, `tables.test.ts` (on every

@@ -38,7 +38,7 @@ import type { Express, Request, Response } from 'express'
 import { startUser } from '../db.ts'
 import { t } from '../i18n/index.ts'
 import { userEmIn, userOf } from '../owner.ts'
-import { namesSomeoneElse, requestEm } from '../request-em.ts'
+import { notTheirPage, requestEm } from '../request-em.ts'
 import { createUser, User } from '../users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
@@ -179,7 +179,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
         const { session } = authOf(req)
         if (!session) return res.status(401).json({ error: t().auth.signIn })
         // (A page of someone else, who used the app here before a switch: not into this person's account.)
-        if (namesSomeoneElse(req, session.userId)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
+        if (notTheirPage(req, session.userId)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
         const person = await em.findOneOrFail(User, { id: session.userId })
         // Signed in recently, or the password (where it is a way in); else sign in again first (reauth.ts).
         const recent = await recentSignIn(em, settings, session, body.password)
@@ -252,7 +252,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
     const { session } = authOf(req)
     if (flow.intent === 'add' && (!session || session.userId !== flow.userId || session.sessionId !== flow.sessionId))
       return res.status(401).json({ error: t().auth.passkeySignedOut, reason: 'signed-out' })
-    if (flow.intent === 'add' && namesSomeoneElse(req, flow.userId!)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
+    if (flow.intent === 'add' && notTheirPage(req, flow.userId!)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
     let info: NonNullable<VerifiedRegistrationResponse['registrationInfo']>
     try {
       const verified = await verifyRegistrationResponse({

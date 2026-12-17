@@ -56,6 +56,13 @@ export const namesSomeoneElse = (req: Request, personId: string) => {
 }
 
 /**
+ * Whether req isn't a page of personId's: its X-Pumpernickel-Person is missing or names someone else. For what adds a
+ * lasting way into the account (a passkey, a linked login: auth/passkeys.ts, auth/oidc.ts), where the app always sends
+ * it: a page that doesn't (an old version of it, a script) is refused too.
+ */
+export const notTheirPage = (req: Request, personId: string) => req.get(personHeader) !== personId
+
+/**
  * After the routes that need nobody signed in (health, signing in: server/auth/routes.ts), before every other /api
  * route: a request without a person is answered 401, in the request's language; so is one whose X-Pumpernickel-Person
  * names someone else (reason "person"). With AUTH=header, a person the proxy names whose account is disabled or

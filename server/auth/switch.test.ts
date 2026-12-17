@@ -333,7 +333,7 @@ test('the PIN is no way in: not a password at sign-in, re-authentication or dele
   await request(app).post('/api/auth/login').send({ username: 'bea', password: pin }).expect(401)
   // Signed in 16 minutes ago: adding a passkey asks the password; the PIN isn't it.
   const old = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000))
-  await request(app).post('/api/auth/passkeys/start').set('Cookie', old).send({ intent: 'add', password: pin }).expect(403, { error: 'The current password is wrong.' })
+  await request(app).post('/api/auth/passkeys/start').set('Cookie', old).set('X-Pumpernickel-Person', bea).send({ intent: 'add', password: pin }).expect(403, { error: 'The current password is wrong.' })
   await request(app).post('/api/auth/oidc/start').set('Cookie', old).send({ intent: 'link', password: pin }).expect(404) // (no OIDC here)
   await request(app).post('/api/me/delete').set('Cookie', d).send({ password: pin }).expect(403, { error: 'The current password is wrong.' })
   // Without a password (a passkey-only person, say), the PIN is no way in, and no admin could sign in with one.

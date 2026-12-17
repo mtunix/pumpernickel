@@ -61,9 +61,10 @@ const browserError = (name: string) => Object.assign(new Error(`${name} from the
 async function givePasskey(server: Awaited<ReturnType<typeof startAccountsTestApi>>, username: string, password: string) {
   const signedIn = await server.api.post('/api/auth/login').send({ username, password }).expect(200)
   const device = String(signedIn.headers['set-cookie']).split(';')[0]
-  const start = await server.api.post('/api/auth/passkeys/start').set('Cookie', device).send({ intent: 'add' }).expect(200)
+  const page = { 'X-Pumpernickel-Person': signedIn.body.id as string } // (as their page: the app sends it)
+  const start = await server.api.post('/api/auth/passkeys/start').set('Cookie', device).set(page).send({ intent: 'add' }).expect(200)
   const flow = ([] as string[]).concat(start.headers['set-cookie']).find((value) => value.startsWith('pn_passkey='))!.split(';')[0]
-  await server.api.post('/api/auth/passkeys/finish').set('Cookie', `${device}; ${flow}`).send({ response: authenticator.create(start.body.options), name: 'Phone' }).expect(201)
+  await server.api.post('/api/auth/passkeys/finish').set('Cookie', `${device}; ${flow}`).set(page).send({ response: authenticator.create(start.body.options), name: 'Phone' }).expect(201)
 }
 
 test('the sign-in page: "Sign in with a passkey" next to the password form; cancelled is calm; a passkey not known here says so', async () => {

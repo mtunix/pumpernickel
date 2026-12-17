@@ -49,18 +49,36 @@ function cookie(response: request.Response, name: string) {
 
 const join = (...cookies: (string | undefined)[]) => cookies.filter(Boolean).join('; ')
 
-/** POST start with body (as the device of cookie): the answer, and the flow's cookie. */
+/** The person using the app on the device of cookie (GET /api/me), whose page sends X-Pumpernickel-Person: their id. */
+async function pageOf(app: Express, device?: string) {
+  const me = device ? await request(app).get('/api/me').set('Cookie', device) : undefined
+  return me?.status === 200 ? { 'X-Pumpernickel-Person': me.body.id as string } : {}
+}
+
+/** POST start with body (as the device of cookie, and its person's page): the answer, and the flow's cookie. */
 async function start(app: Express, body: object, device?: string) {
-  const call = request(app).post('/api/auth/passkeys/start')
+  const call = request(app).post('/api/auth/passkeys/start').set(await pageOf(app, device))
   const answer = await (device ? call.set('Cookie', device) : call).send(body)
   return { answer, options: answer.body.options, flow: cookie(answer, 'pn_passkey').pair }
 }
 
-/** POST finish with the authenticator's response, the flow's cookie (and the device's). */
+/**
+ * POST finish with the authenticator's response, the flow's cookie (and the device's, and its person's page). The
+ * answer, with expect(status, body?) as supertest's.
+ */
 function finish(app: Express, response: unknown, flow: string, device?: string, name?: string) {
-  const call = request(app).post('/api/auth/passkeys/finish')
-  const sent = join(flow, device)
-  return (sent ? call.set('Cookie', sent) : call).send({ response, ...(name !== undefined && { name }) })
+  const sending = (async () => {
+    const call = request(app).post('/api/auth/passkeys/finish').set(await pageOf(app, device))
+    const sent = join(flow, device)
+    return (sent ? call.set('Cookie', sent) : call).send({ response, ...(name !== undefined && { name }) })
+  })()
+  const expectAnswer = async (status: number, body?: unknown) => {
+    const answer = await sending
+    expect(answer.status, JSON.stringify(answer.body)).toBe(status)
+    if (body !== undefined) expect(answer.body).toEqual(body)
+    return answer
+  }
+  return Object.assign(sending, { expect: expectAnswer })
 }
 
 /** A whole ceremony: start with body, the authenticator answers (create or get, by the intent), finish. */
@@ -213,14 +231,14 @@ test('adding needs a session, a sign-in within 15 minutes or the password; the s
   // Signed in 16 minutes ago, no password: sign in again first.
   const old = new Date(Date.now() - 16 * 60_000)
   const beas = await signedInCookie(orm, bea, old)
-  await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).send({ intent: 'add' }).expect(403, {
+  await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(403, {
     error: 'Sign in again first: you signed in more than 15 minutes ago.',
     reason: 'reauth',
   })
   // Ann has a password: it is asked then (a wrong one, or none, refused), and the right one does it.
   const anns = await signedInCookie(orm, ann, old)
   for (const password of [undefined, 'not her password'])
-    await request(app).post('/api/auth/passkeys/start').set('Cookie', anns).send({ intent: 'add', password }).expect(403, { error: 'The current password is wrong.' })
+    await request(app).post('/api/auth/passkeys/start').set('Cookie', anns).set('X-Pumpernickel-Person', ann).send({ intent: 'add', password }).expect(403, { error: 'The current password is wrong.' })
   const authenticator = fakeAuthenticator(origin)
   expect((await ceremony(app, authenticator, { intent: 'add', password: annPassword }, anns)).status).toBe(201)
   // Within 15 minutes of signing in, the password isn't needed (the server ignores one sent).
@@ -248,7 +266,7 @@ test('adding needs a session, a sign-in within 15 minutes or the password; the s
   expect(await orm.em.fork().count(Passkey, { personId: bea })).toBe(1)
 })
 
-test("a page of someone else (X-Pumpernickel-Person: another person than the one using the app) adds no passkey: 401 person at the start and at the finish", async () => {
+test("a page of someone else (X-Pumpernickel-Person: another person than the one using the app, or nobody) adds no passkey: 401 person at the start and at the finish", async () => {
   const { orm, app, ann, bea } = await setUp()
   const authenticator = fakeAuthenticator(origin)
   const beas = await signedInCookie(orm, bea)
@@ -259,6 +277,11 @@ test("a page of someone else (X-Pumpernickel-Person: another person than the one
   const begun = await call.send({ intent: 'add' }).expect(200)
   const flow = cookie(begun, 'pn_passkey').pair
   await request(app).post('/api/auth/passkeys/finish').set('Cookie', join(flow, beas)).set('X-Pumpernickel-Person', ann).send({ response: authenticator.create(begun.body.options) }).expect(401, otherPerson)
+  expect(await count(orm)).toBe(0)
+  // A page that names nobody (an old version of the app, a script): the same, at the start and at the finish.
+  await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).send({ intent: 'add' }).expect(401, otherPerson)
+  const named = await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(200)
+  await request(app).post('/api/auth/passkeys/finish').set('Cookie', join(cookie(named, 'pn_passkey').pair, beas)).send({ response: authenticator.create(named.body.options) }).expect(401, otherPerson)
   expect(await count(orm)).toBe(0)
   // Bea's own page: added.
   const again = await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(200)
@@ -281,7 +304,7 @@ test('a credential is one person\'s (409, race-safe by the unique index); at mos
   expect(begun.answer.status).toBe(200)
   await storedPasskey(orm, bea, 'Meanwhile')
   await finish(app, authenticator.create(begun.options), begun.flow, beas).expect(409, { error: 'You have 20 passkeys already: remove one first.', reason: 'too-many' })
-  await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).send({ intent: 'add' }).expect(409, { error: 'You have 20 passkeys already: remove one first.', reason: 'too-many' })
+  await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(409, { error: 'You have 20 passkeys already: remove one first.', reason: 'too-many' })
   expect(await orm.em.fork().count(Passkey, { personId: bea })).toBe(maxPasskeys)
 })
 

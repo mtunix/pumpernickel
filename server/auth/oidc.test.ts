@@ -49,7 +49,9 @@ function cookie(response: request.Response, name: string) {
 
 /** A flow begun: the answer of start, the flow's cookie, and the provider's answer (where it sends the browser back). */
 async function begin(app: Express, body: object, device?: string) {
-  const call = request(app).post('/api/auth/oidc/start')
+  // (As the page of the person using the app on the device: its X-Pumpernickel-Person.)
+  const me = device ? await request(app).get('/api/me').set('Cookie', device) : undefined
+  const call = request(app).post('/api/auth/oidc/start').set(me?.status === 200 ? { 'X-Pumpernickel-Person': me.body.id as string } : {})
   const start = await (device ? call.set('Cookie', device) : call).send(body)
   if (start.status !== 200) return { start, flow: '', callback: '' }
   const authorize = await fetch(start.body.url, { redirect: 'manual' })
@@ -249,7 +251,7 @@ test('linking needs a sign-in within 15 minutes, or the password where it is a w
   const { orm, app, bea } = await setUp()
   const old = new Date(Date.now() - 16 * 60_000)
   // Bea (no password), signed in 16 minutes ago: sign in again first.
-  await request(app).post('/api/auth/oidc/start').set('Cookie', await signedInCookie(orm, bea, old)).send({ intent: 'link' }).expect(403, {
+  await request(app).post('/api/auth/oidc/start').set('Cookie', await signedInCookie(orm, bea, old)).set('X-Pumpernickel-Person', bea).send({ intent: 'link' }).expect(403, {
     error: 'Sign in again first: you signed in more than 15 minutes ago.',
     reason: 'reauth',
   })
@@ -257,19 +259,21 @@ test('linking needs a sign-in within 15 minutes, or the password where it is a w
   const cid = await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'member', passwordHash: await hashPassword('cid has a long password') })
   const cids = await signedInCookie(orm, cid, old)
   for (const password of [undefined, 'not his password'])
-    await request(app).post('/api/auth/oidc/start').set('Cookie', cids).send({ intent: 'link', password }).expect(403, { error: 'The current password is wrong.' })
+    await request(app).post('/api/auth/oidc/start').set('Cookie', cids).set('X-Pumpernickel-Person', cid).send({ intent: 'link', password }).expect(403, { error: 'The current password is wrong.' })
   expect((await flow(app, { sub: 'sub-cid' }, { intent: 'link', password: 'cid has a long password' }, cids)).headers.location).toBe('/more/account?oidc=linked')
   // Signed in just now: no password needed.
   expect((await flow(app, { sub: 'sub-bea' }, { intent: 'link' }, await signedInCookie(orm, bea))).headers.location).toBe('/more/account?oidc=linked')
 })
 
-test("a page of someone else (X-Pumpernickel-Person: not the one using the app) links no login: 401 person", async () => {
+test("a page of someone else (X-Pumpernickel-Person: not the one using the app, or nobody) links no login: 401 person", async () => {
   const { orm, app, ann: annId, bea } = await setUp()
   const beas = await signedInCookie(orm, bea)
   await request(app).post('/api/auth/oidc/start').set('Cookie', beas).set('X-Pumpernickel-Person', annId).send({ intent: 'link' }).expect(401, {
     error: 'Someone else is signed in on this device now.',
     reason: 'person',
   })
+  // A page that names nobody (an old version of the app, a script): the same.
+  await request(app).post('/api/auth/oidc/start').set('Cookie', beas).send({ intent: 'link' }).expect(401, { error: 'Someone else is signed in on this device now.', reason: 'person' })
   await request(app).post('/api/auth/oidc/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'link' }).expect(200)
 })
 
@@ -277,7 +281,7 @@ test('signing in again (reauth): the provider asked to ask anew (prompt=login, m
   const { orm, app, ann: annId, bea, logged } = await setUp()
   await linkAnn(orm, annId)
   const old = await signedInCookie(orm, annId, new Date(Date.now() - 16 * 60_000))
-  const addStart = (device: string) => request(app).post('/api/auth/passkeys/start').set('Cookie', device).send({ intent: 'add' })
+  const addStart = (device: string) => request(app).post('/api/auth/passkeys/start').set('Cookie', device).set('X-Pumpernickel-Person', annId).send({ intent: 'add' })
   await addStart(old).expect(403) // (her password is asked: signed in 16 minutes ago)
   await request(app).post('/api/auth/oidc/start').send({ intent: 'reauth' }).expect(401)
   await request(app).post('/api/auth/oidc/start').set('Cookie', old).set('X-Pumpernickel-Person', bea).send({ intent: 'reauth' }).expect(401, { error: 'Someone else is signed in on this device now.', reason: 'person' })

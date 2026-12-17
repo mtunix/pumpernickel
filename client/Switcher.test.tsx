@@ -264,9 +264,9 @@ test('Add person: the sign-in page, back to the one using the app; a password or
   // Cid has a passkey (in the authenticator), added through the API.
   const cids = await server.post('/api/auth/login').send({ username: 'cid', password: 'cids password' }).expect(200)
   const cookie = String(cids.headers['set-cookie']).split(';')[0]
-  const start = await server.post('/api/auth/passkeys/start').set('Cookie', cookie).send({ intent: 'add' }).expect(200)
+  const start = await server.post('/api/auth/passkeys/start').set('Cookie', cookie).set('X-Pumpernickel-Person', ids.cid).send({ intent: 'add' }).expect(200)
   const flow = ([] as string[]).concat(start.headers['set-cookie']).find((value) => value.startsWith('pn_passkey='))!.split(';')[0]
-  await server.post('/api/auth/passkeys/finish').set('Cookie', `${cookie}; ${flow}`).send({ response: authenticator.create(start.body.options) }).expect(201)
+  await server.post('/api/auth/passkeys/finish').set('Cookie', `${cookie}; ${flow}`).set('X-Pumpernickel-Person', ids.cid).send({ response: authenticator.create(start.body.options) }).expect(201)
 
   window.history.replaceState(null, '', '/history')
   let sheet = await openSwitcher('Ann')
