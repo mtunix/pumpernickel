@@ -105,6 +105,11 @@ that first start instead. What a phone kept for working offline (changes waiting
 becomes yours when you first sign in on it; the first start of the new version there needs a connection. To keep the
 app open without signing in, as before, set `AUTH=none` (only on a private network, see Security).
 
+**Upgrading to a version with passkeys**: nothing to do; everyone keeps signing in as before. Passkeys are on by
+themselves where `PUBLIC_URL` is the `https://` address you open the app at (see Security); without it the log says
+once at start that they are off, and why. Set `PASSKEYS=false` to keep them off. Several people can now be signed in
+on one device and switch between them (Security, "Several people on one device").
+
 ### Configuration
 
 Environment variables of the `pumpernickel` service:
@@ -123,9 +128,10 @@ Environment variables of the `pumpernickel` service:
 | `PORT` | `3000` | Port inside the container. |
 | `TRUST_PROXY` | not trusted | The reverse proxy in front, so the rate limits count each client on its own: `1` for one proxy (the number of proxies), or their addresses or subnets. Without it, everyone behind the proxy counts as one client. Set it behind a proxy, also for the sign-in cookie's `Secure` (see Security). |
 | `RATE_LIMIT` | on | `off`, or a number every rate limit is multiplied by (`2` allows twice as many requests). `off` also lifts the limit on failed sign-ins. |
-| `AUTH` | `accounts` | `accounts`: people sign in (with a password, and an OIDC provider if set up). `header`: a sign-in proxy in front names the person (see Security). `none`: nobody signs in, everyone who reaches the app uses the first person's data (only on a private network). |
-| `PASSWORD_LOGIN` | `true` | `false` switches signing in with a password off. Only with OIDC set up (else the server refuses to start: no way in would be left). |
-| `PUBLIC_URL` | none | The address you open the app at, e.g. `https://pumpernickel.example.com`: the start of the setup, sign-in, invite and reset links, and the one address (besides the server's own) changes may come from. Set it when a proxy in front changes the host name. Needed for OIDC (the provider sends people back to it). |
+| `AUTH` | `accounts` | `accounts`: people sign in (with a password, a passkey, and an OIDC provider if set up). `header`: a sign-in proxy in front names the person (see Security). `none`: nobody signs in, everyone who reaches the app uses the first person's data (only on a private network). |
+| `PASSWORD_LOGIN` | `true` | `false` switches signing in with a password off. Only with OIDC set up or passkeys on (else the server refuses to start: no way in would be left). |
+| `PUBLIC_URL` | none | The address you open the app at, e.g. `https://pumpernickel.example.com`: the start of the setup, sign-in, invite and reset links, and the one address (besides the server's own) changes may come from. Set it when a proxy in front changes the host name. Needed for OIDC (the provider sends people back to it) and for passkeys: then it must be `https://` with a domain name (not an IP address), or `http://localhost` on this machine. Passkeys work only at this one address: opened at another (an IP address, another name of the same server), the app offers none, and a passkey made here stops working when its host name changes. |
+| `PASSKEYS` | on where `PUBLIC_URL` allows them | Sign in with passkeys (with `AUTH=accounts`). `false` switches them off. Unset, they are on when `PUBLIC_URL` is one passkeys work at (above), else off (the log says why at start). `true` stops the start when they can't be on. |
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | none | Sign in with an OpenID Connect provider (with `AUTH=accounts`): its issuer URL (`https://`; `http://` only on this machine), and the app's client at it. All three or none. See Security. |
 | `OIDC_NAME` | the issuer's host | The provider's name on the buttons ("Sign in with …"), up to 60 characters. |
 | `AUTH_HEADER` | none | With `AUTH=header`: the request header the proxy names the person in, e.g. `Remote-User`. |
@@ -186,8 +192,8 @@ More → Data also exports everything as JSON or CSV.
 
 ### Security
 
-People sign in with a username and password (`AUTH=accounts`, the default), with an OpenID Connect provider if you
-set one up, or through a sign-in proxy in front (`AUTH=header`). Every request for someone's data needs a signed-in
+People sign in with a username and password or a passkey (`AUTH=accounts`, the default), with an OpenID Connect
+provider if you set one up, or through a sign-in proxy in front (`AUTH=header`). Every request for someone's data needs a signed-in
 person; everyone sees and changes only their own data. Still, keep the app off the open internet where you can: reach
 it through a VPN (such as Tailscale or WireGuard) or a reverse proxy with HTTPS. The default compose file only listens
 on localhost.
@@ -207,20 +213,54 @@ on localhost.
   sees and changes only their own data, admins too: an admin manages the accounts, the food country and the food
   import, never anyone's data. The list of people shows names, roles and when they last signed in, nothing more.
 - **Forgot a password?** An admin makes a **reset link** for them in More → Users. It works once, for 24 hours (send it
-  the same day); they set a new password there, and every device they were signed in on is signed out. The admin never
-  sees or sets the password.
+  the same day); they set a new password there (or make a new passkey, "Use a passkey instead"), and every device they
+  were signed in on is signed out. The admin never sees or sets the password. A reset link and an invite let someone
+  in, so the app asks the admin to have signed in within the last 15 minutes, or for their password, before it makes
+  one. A reset done with a new passkey leaves a password the person had valid: they change it in More → Account if
+  someone else might know it.
 - **Roles and disabling**: an admin can make someone an admin or a member, and **disable** an account (they can't
   sign in and are signed out everywhere at once; their data stays) or enable it again. There is always an admin who
   can sign in: the app refuses to demote, disable or delete the last one.
 - **Deleting an account**: an admin deletes someone in More → Users, or anyone deletes their own in More → Account
-  (with their password, where passwords are a way in). They are signed out everywhere and can't sign in; **30 days later** the account and all its
+  (with their password, where passwords are a way in; someone without a password, with passkeys or a provider's login
+  only, is asked once more but nothing else, also on a device where they signed in long ago). They are signed out everywhere and can't sign in; **30 days later** the account and all its
   data are removed for good (the server checks at start and once a day). Until then an admin can undo the delete.
   Someone who wants their data after all: undo the delete, they sign in and download it (More → Account), delete
   again. A disabled or deleted account is told so only after the right password.
 - **Locked out as the admin?** On the server: `docker compose exec pumpernickel node server/cli.ts login-link <username>`
   prints a link that signs that person in on the device that opens it, once, within 15 minutes. Signed in by it, they
-  can set a new password without the old one (for 15 minutes). The server's log says that a link was used, never the
-  link.
+  can set a new password without the old one, or add a passkey (for 15 minutes). The server's log says that a link was
+  used, never the link.
+- **Passkeys** (on where `PUBLIC_URL` is an `https://` address, see Configuration): a passkey is a key your phone,
+  computer, password manager or security key keeps for this app; signing in with it takes your fingerprint, face or
+  the device's PIN, and nothing to type. It can't be phished: it works only at `PUBLIC_URL`. Add one in **More →
+  Account → Passkeys** (up to 20; list, rename, remove there), or on the sign-in link's page; new people can sign up
+  with one on their invite's page, and the admin's setup link can be completed with one. Adding one needs a sign-in
+  within the last 15 minutes, or your password (where you have one), so that someone using your open session can't
+  add a lasting way in; the same goes for linking a provider's login. Someone with passkeys only (no password) is
+  fine: the app never asks them for one. **Lost the device with your only passkey?** An admin makes a reset link: there
+  you make a new passkey ("Use a passkey instead"), and every device you were signed in on is signed out (your other
+  passkeys stay: remove the lost one in More → Account). Or the command line's sign-in link above, then add a passkey.
+  With `PASSWORD_LOGIN=false` and passkeys on, passkeys (and OIDC, if set up) are the only ways in: the sign-in,
+  invite, setup and reset pages offer only them. Passkeys are made for `PUBLIC_URL`'s host name: **changing it** (a
+  new domain) makes every passkey stop working; everyone then needs another way in (a password, a provider's login, a
+  reset link) to add a new one. The app asks no attestation (it doesn't check or record which kind of device made a
+  passkey) and accepts synced passkeys. If making a passkey fails after the device made it (an invite used meanwhile,
+  a lost connection), the device may keep a passkey the app never stored: it doesn't work, remove it in the device's
+  password or passkey settings.
+- **Several people on one device** (a shared tablet, the family computer): with `AUTH=accounts`, more people can be
+  signed in in one browser and switch between them. The button with your initials at the top right opens "Who's
+  using this?": the others signed in here (with how many of their changes still wait to be sent), **Add person** (the
+  sign-in page; Cancel goes back), **Lock** (when you have a PIN: nobody is shown until someone picks themselves) and
+  sign out, you or another person. Switching needs a connection. Each person sees only their own data, also offline;
+  every tab follows a switch. **A PIN** (More → Account → PIN, 4 to 6 digits) is asked before anyone switches to you
+  here. It keeps someone else at this browser from switching to you, and so from seeing your data in the app or
+  changing it on the server through this device. After 5 wrong PINs you are signed out on that device and sign in
+  again. It does not encrypt what the device keeps for you offline (someone with the browser's developer tools can
+  read it), and it is no way in from anywhere else. People who need more should use their own browser profile or
+  device. Without a PIN, anyone at the device can switch to you with one tap — admins included. Don't reuse a PIN
+  from elsewhere (a bank card's, a phone's): it is stored hashed, but someone who got hold of the database could find
+  a short PIN quickly.
 - **HTTPS**: a device stays signed in with a cookie (`pn_device`, HttpOnly, SameSite=Lax). Over HTTPS it is `Secure`,
   so the browser never sends it unencrypted. Behind a reverse proxy that does the HTTPS, set `TRUST_PROXY` (e.g. `1`)
   so the server knows the request came over HTTPS, or `COOKIE_SECURE=true`. Over plain HTTP (localhost, a VPN) the
@@ -235,7 +275,8 @@ on localhost.
   server); with changes not sent yet, it says how many and that they would be lost, so wait until they are sent if you
   can. Signing out needs a connection.
 - **Guessing**: after 10 failed sign-ins in 15 minutes from one address, or for one username (whether anyone has it
-  or not), the server refuses more for the rest of the 15 minutes. Behind a proxy that needs `TRUST_PROXY`, or
+  or not), the server refuses more for the rest of the 15 minutes. Failed passkey sign-ins count per address; a wrong
+  password asked when you are signed in already (adding a passkey, a reset link) counts per address and per person. Behind a proxy that needs `TRUST_PROXY`, or
   everyone shares one count.
 - **Other sites**: the server refuses a change (anything but reading) that is not JSON and lacks the app's own
   header, or that comes from another site's page (its `Origin`). That stops other pages you open from changing your
