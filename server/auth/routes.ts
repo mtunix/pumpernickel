@@ -1,12 +1,14 @@
 // The routes of signing in (docs/reference.md, "Accounts and sign-in", has their requests and answers):
-// - for anyone (registerSignInRoutes, before requirePerson): GET /api/auth/config, POST /api/auth/login,
+// - for anyone (registerSignInRoutes, before requirePerson; the OIDC provider's: oidc.ts): GET /api/auth/config, POST /api/auth/login,
 //   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link), POST /api/auth/link (a sign-in link
 //   from the command line, cli.ts), GET + POST /api/auth/invite (an admin's invite: a new person), GET + POST
 //   /api/auth/reset (an admin's reset link: a new password);
 // - for the signed-in person (registerAccountRoutes, after it): GET + PUT /api/me (the display name),
 //   POST /api/me/delete (deleting one's own account), POST /api/auth/password, GET /api/auth/sessions,
 //   DELETE /api/auth/sessions/:id.
-// With AUTH=none nobody signs in: /api/me is the first user's, the config says so, the others answer 404.
+// With AUTH=none nobody signs in: /api/me is the first user's, the config says so, the others answer 404. With
+// AUTH=header the proxy in front signs people in and out (header.ts): /api/me is the person it names, deleting one's
+// account works, and the routes of passwords, links and sessions answer 404 (reason "proxy").
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express, Request, RequestHandler, Response } from 'express'
 import { t } from '../i18n/index.ts'
@@ -21,6 +23,7 @@ import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut } from '.
 import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './people.ts'
 import { adminCanSignIn, adminToClaim } from './setup.ts'
 import { signInMethods, type AuthSettings } from './settings.ts'
+import type { OidcProvider } from './oidc.ts'
 import { Device, Invite, Session } from './tables.ts'
 import { hashToken } from './tokens.ts'
 
@@ -30,6 +33,8 @@ export type SignInOptions = {
   log: (message: string) => void
   /** Before the routes that check a password (sign-in, password change): the rate limits of failed tries. */
   passwordLimits?: RequestHandler[]
+  /** The OpenID Connect provider (oidc.ts), with OIDC_* set. */
+  oidc?: OidcProvider
 }
 
 /** Whether text is a UUID (session ids; anything else would be an error in Postgres's uuid column, not "none"). */
@@ -55,6 +60,13 @@ async function me(em: EntityManager, userId: string, settings: AuthSettings) {
     methods: signInMethods(settings),
   }
 }
+
+/**
+ * The answer of a route of signing in that settings' mode has not: 404 with why (AUTH=none: nobody signs in;
+ * AUTH=header: the proxy does, reason "proxy").
+ */
+const offIn = (settings: AuthSettings) => (res: Response) =>
+  settings.mode === 'header' ? res.status(404).json({ error: t().auth.proxy, reason: 'proxy' }) : res.status(404).json({ error: t().auth.off })
 
 /** The answer to a link that doesn't work: 404 with why. */
 const linkRefused = (res: Response, problem: LinkProblem) => {
@@ -101,15 +113,17 @@ function accountFields(body: { username?: unknown; displayName?: unknown; passwo
 export function registerSignInRoutes(app: Express, options: SignInOptions) {
   const { settings, log } = options
   const accounts = settings.mode === 'accounts'
-  /** With AUTH=none these routes are not there: 404 with why. */
-  const off = (res: Response) => res.status(404).json({ error: t().auth.off })
+  const off = offIn(settings)
 
-  // What the sign-in page offers: nothing secret.
+  // What the sign-in page offers: nothing secret. methods: the ways in that work now (the OIDC provider only while it
+  // can be reached: oidc.ts); oidc: its name, and whether it can be reached (else its button is hidden).
   app.get('/api/auth/config', async (_req, res) => {
+    const available = !!options.oidc && !!(await options.oidc.configuration())
     res.json({
       auth: settings.mode,
-      methods: signInMethods(settings),
-      setupPending: accounts && !(await adminCanSignIn(requestEm())),
+      methods: signInMethods(settings).filter((method) => method !== 'oidc' || available),
+      setupPending: accounts && !(await adminCanSignIn(requestEm(), settings)),
+      ...(options.oidc && { oidc: { name: options.oidc.settings.name, available } }),
     })
   })
 
@@ -165,7 +179,7 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
   // The admin's setup link (setup.ts): whether it works, and the admin it claims.
   app.get('/api/auth/setup', async (req, res) => {
     const em = requestEm()
-    if (!accounts || (await adminCanSignIn(em))) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
+    if (!accounts || (await adminCanSignIn(em, settings))) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
     const checked = await checkLink(em, 'setup', req.query.token)
     if (!checked.ok) return linkRefused(res, checked.problem)
     const admin = await em.findOneOrFail(User, { id: checked.personId })
@@ -175,7 +189,8 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
   // Claims the admin: username, display name, password; signs them in. Then the setup is closed.
   app.post('/api/auth/setup', async (req, res) => {
     const em = requestEm()
-    if (!accounts || (await adminCanSignIn(em))) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
+    if (!accounts || (await adminCanSignIn(em, settings))) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
+    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff }) // (with OIDC: oidc.ts)
     const body = (req.body ?? {}) as { token?: unknown; username?: unknown; displayName?: unknown; password?: unknown }
     const { username, displayName, problem } = accountFields(body)
     if (problem) return res.status(400).json({ error: problem }) // before the link is used: a typo doesn't spend it
@@ -291,7 +306,7 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
 export function registerAccountRoutes(app: Express, options: SignInOptions) {
   const { settings, log } = options
   const accounts = settings.mode === 'accounts'
-  const off = (res: Response) => res.status(404).json({ error: t().auth.off })
+  const off = offIn(settings)
 
   app.get('/api/me', async (_req, res) => {
     const em = requestEm()
@@ -312,14 +327,17 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
   // (people.ts), disabled now and removed with all their data after 30 days, which an admin can undo until then; every
   // session of theirs ends, this one too. Not the last admin who can sign in (409).
   app.post('/api/me/delete', ...(options.passwordLimits ?? []), async (req, res) => {
-    if (!accounts) return off(res)
+    if (settings.mode === 'none') return off(res)
     const em = requestEm()
     const user = await em.findOneOrFail(User, { id: userOf(em) })
     const password = (req.body as { password?: unknown } | undefined)?.password
-    if (user.passwordHash && !(await verifyPassword(user.passwordHash, typeof password === 'string' ? password : '')).ok)
+    // The password, to be sure it is them, if it is a way in (with AUTH=header or PASSWORD_LOGIN=false it isn't: the
+    // proxy or the provider signed them in; the app asks once more, as for everyone).
+    const asked = settings.mode === 'accounts' && settings.passwordLogin && user.passwordHash
+    if (asked && !(await verifyPassword(asked, typeof password === 'string' ? password : '')).ok)
       return res.status(403).json({ error: t().auth.wrongCurrent })
     try {
-      await changeAccounts(em, async (tx) => markDeleted(tx, await tx.findOneOrFail(User, { id: user.id }), new Date()))
+      await changeAccounts(em, settings, async (tx) => markDeleted(tx, await tx.findOneOrFail(User, { id: user.id }), new Date()))
     } catch (error) {
       if (error instanceof LastAdmin) return res.status(409).json({ error: t().people.lastAdmin })
       throw error
@@ -334,6 +352,7 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
   // CLI's, for a forgotten password) less than 15 minutes ago. Every other session of the person ends.
   app.post('/api/auth/password', ...(options.passwordLimits ?? []), async (req, res) => {
     if (!accounts) return off(res)
+    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff }) // (a password would be no way in)
     const em = requestEm()
     const { session } = authOf(req) as { session: NonNullable<ReturnType<typeof authOf>['session']> }
     const user = await em.findOneOrFail(User, { id: userOf(em) })

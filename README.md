@@ -123,9 +123,14 @@ Environment variables of the `pumpernickel` service:
 | `PORT` | `3000` | Port inside the container. |
 | `TRUST_PROXY` | not trusted | The reverse proxy in front, so the rate limits count each client on its own: `1` for one proxy (the number of proxies), or their addresses or subnets. Without it, everyone behind the proxy counts as one client. Set it behind a proxy, also for the sign-in cookie's `Secure` (see Security). |
 | `RATE_LIMIT` | on | `off`, or a number every rate limit is multiplied by (`2` allows twice as many requests). `off` also lifts the limit on failed sign-ins. |
-| `AUTH` | `accounts` | `accounts`: people sign in. `none`: nobody signs in, everyone who reaches the app uses the first person's data (only on a private network). |
-| `PASSWORD_LOGIN` | `true` | `false` switches signing in with a password off. There is no other way to sign in yet, so the server refuses to start with it. |
-| `PUBLIC_URL` | none | The address you open the app at, e.g. `https://pumpernickel.example.com`: the start of the setup, sign-in, invite and reset links, and the one address (besides the server's own) changes may come from. Set it when a proxy in front changes the host name. |
+| `AUTH` | `accounts` | `accounts`: people sign in (with a password, and an OIDC provider if set up). `header`: a sign-in proxy in front names the person (see Security). `none`: nobody signs in, everyone who reaches the app uses the first person's data (only on a private network). |
+| `PASSWORD_LOGIN` | `true` | `false` switches signing in with a password off. Only with OIDC set up (else the server refuses to start: no way in would be left). |
+| `PUBLIC_URL` | none | The address you open the app at, e.g. `https://pumpernickel.example.com`: the start of the setup, sign-in, invite and reset links, and the one address (besides the server's own) changes may come from. Set it when a proxy in front changes the host name. Needed for OIDC (the provider sends people back to it). |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | none | Sign in with an OpenID Connect provider (with `AUTH=accounts`): its issuer URL (`https://`; `http://` only on this machine), and the app's client at it. All three or none. See Security. |
+| `OIDC_NAME` | the issuer's host | The provider's name on the buttons ("Sign in with …"), up to 60 characters. |
+| `AUTH_HEADER` | none | With `AUTH=header`: the request header the proxy names the person in, e.g. `Remote-User`. |
+| `AUTH_TRUSTED_PROXIES` | none | With `AUTH=header`: the proxy's addresses or subnets (e.g. `172.20.0.5` or `172.20.0.0/24`, several separated by commas). The header counts only on requests that come straight from one of them. |
+| `AUTH_ADMINS` | none | With `AUTH=header`: the names (as the proxy sends them) that are admins, separated by commas; everyone else is a member. At least one. |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | none | The first admin's username and password (10 to 256 characters), set at start while no admin has a password. Never overwrites a password. Both or neither. |
 | `SESSION_DAYS` | `30` | How long a device stays signed in without being used (1 to 365). Each use extends it; after a year it ends anyway. |
 | `COOKIE_SECURE` | `auto` | The sign-in cookie's `Secure` flag: `auto` sets it when the request came over HTTPS (behind a proxy: with `TRUST_PROXY`), `true` always, `false` never. |
@@ -181,10 +186,11 @@ More → Data also exports everything as JSON or CSV.
 
 ### Security
 
-People sign in with a username and password (`AUTH=accounts`, the default). Every request for someone's data needs a
-signed-in person; everyone sees and changes only their own data. Still, keep the app off the open internet where you
-can: reach it through a VPN (such as Tailscale or WireGuard) or a reverse proxy with HTTPS. The default compose file
-only listens on localhost.
+People sign in with a username and password (`AUTH=accounts`, the default), with an OpenID Connect provider if you
+set one up, or through a sign-in proxy in front (`AUTH=header`). Every request for someone's data needs a signed-in
+person; everyone sees and changes only their own data. Still, keep the app off the open internet where you can: reach
+it through a VPN (such as Tailscale or WireGuard) or a reverse proxy with HTTPS. The default compose file only listens
+on localhost.
 
 - **The first admin**: while no admin has a password, the server prints a setup link at start:
   `Setup: open http://<this server>/setup/admin?token=… to choose the admin's username and password`. Open it (put
@@ -207,7 +213,7 @@ only listens on localhost.
   sign in and are signed out everywhere at once; their data stays) or enable it again. There is always an admin who
   can sign in: the app refuses to demote, disable or delete the last one.
 - **Deleting an account**: an admin deletes someone in More → Users, or anyone deletes their own in More → Account
-  (with their password). They are signed out everywhere and can't sign in; **30 days later** the account and all its
+  (with their password, where passwords are a way in). They are signed out everywhere and can't sign in; **30 days later** the account and all its
   data are removed for good (the server checks at start and once a day). Until then an admin can undo the delete.
   Someone who wants their data after all: undo the delete, they sign in and download it (More → Account), delete
   again. A disabled or deleted account is told so only after the right password.
@@ -241,6 +247,63 @@ only listens on localhost.
   (no invites, no More → Users).
 - **Invite and reset links** are only ever shown to the admin who made them (never in the log); set `PUBLIC_URL` so
   they carry the address people open (without it, the address the admin's browser used).
+- **Sign in with an OIDC provider** (Keycloak, Authentik, Authelia, Kanidm, Google and the like): set `OIDC_ISSUER`,
+  `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (and `OIDC_NAME`, the button's name) and `PUBLIC_URL`. The sign-in page then
+  has "Sign in with …" under the password form. It is **invited only**: a login of the provider signs in only the
+  account it is linked to. Someone new gets an invite as always and chooses "Sign up with …" on the invite's page;
+  someone with an account links their login in **More → Account → Linked sign-ins** (and can unlink it, unless it is
+  their last way in). The admin's setup link has "Set up with …" too. A login nobody here has is refused, and nothing
+  is made. With `PASSWORD_LOGIN=false` the provider is the only way in (the sign-in, invite and setup pages show only
+  its button; the command line's sign-in link still works for emergencies). While the provider can't be reached, its
+  button is off and the server keeps trying; the app starts either way. At the provider, make a confidential client
+  (with a secret) for the authorization code flow, with the redirect URI `<PUBLIC_URL>/api/auth/oidc/callback` and the
+  scopes `openid profile email`:
+
+  ```yaml
+  environment:
+    PUBLIC_URL: https://pumpernickel.example.com
+    OIDC_ISSUER: https://id.example.com/realms/home   # the issuer, as in its /.well-known/openid-configuration
+    OIDC_CLIENT_ID: pumpernickel
+    OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET}          # from an .env file next to the compose file, not in it
+    OIDC_NAME: Home ID
+  ```
+
+- **Behind a sign-in proxy** (`AUTH=header`): a proxy in front (Authelia or oauth2-proxy with Caddy, Traefik or nginx;
+  `tailscale serve`) signs people in and names them in a header. The app then has no sign-in page, passwords, devices
+  or sign-out: the proxy does that, and whoever it names is signed in, with the next request (signing out happens
+  there). The header counts only on requests whose connection comes straight from `AUTH_TRUSTED_PROXIES` (never from
+  `X-Forwarded-For`); others are not signed in. Keep that list as narrow as you can (the proxy's own address): anything
+  else in it could name anyone. The proxy must **set or remove the header on every request**, so that a client can't
+  send its own. A name the app hasn't seen gets a new account; `AUTH_ADMINS` says who is an admin, at every request
+  (the last admin is kept until another has come). Admins still disable and delete accounts in More → Users; there are
+  no invites, reset links or role changes there. With Caddy and Authelia:
+
+  ```
+  pumpernickel.example.com {
+      request_header -Remote-User                 # never the client's own
+      forward_auth authelia:9091 {
+          uri /api/authz/forward-auth
+          copy_headers Remote-User
+      }
+      reverse_proxy pumpernickel:3000
+  }
+  ```
+
+  ```yaml
+  environment:
+    AUTH: header
+    AUTH_HEADER: Remote-User
+    AUTH_TRUSTED_PROXIES: 172.20.0.5     # the proxy's address as the app sees it (docker network inspect …)
+    AUTH_ADMINS: ann
+  ```
+
+  A request from another address, or without the header, gets "Not signed in" (and the log says once per address that
+  a header came from somewhere untrusted). Don't publish the app's port past the proxy.
+- **Moving from one person to OIDC or a proxy**: with `AUTH=header`, the first name in `AUTH_ADMINS` the proxy sends
+  takes over the first admin with the data there is, as long as that admin was never set up (no password: the setup
+  link not used); an account set up before keeps its data when the proxy sends exactly its username. For OIDC: sign in
+  with your password as before, link your provider's login in More → Account, and only then set
+  `PASSWORD_LOGIN=false` if you want to. Still never set up: the setup link at start has "Set up with …".
 
 The server also limits how many requests one client may make, with stricter limits for imports, exports, lookups on
 other servers and failed sign-ins (see [Rate limits](docs/reference.md#rate-limits)). Behind a reverse proxy, set

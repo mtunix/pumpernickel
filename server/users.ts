@@ -7,6 +7,7 @@
 // anything of a person's data.
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p, type EntityManager, type InferEntity } from '@mikro-orm/core'
+import { usernameLength, usernameProblem } from './auth/passwords.ts'
 
 /**
  * A person. id: a UUID (text in SQLite, uuid in Postgres: the same lower-case text in and out on both, and it sorts
@@ -71,4 +72,22 @@ export async function firstUserId(em: EntityManager) {
 /** The people whose data the background work (reminders, completing past days) is done for: all but disabled ones. */
 export async function activeUsers(em: EntityManager) {
   return em.find(User, { disabledAt: null }, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+}
+
+/**
+ * A username nobody (but except) has for a name from elsewhere (a trusted proxy's header, an OIDC provider's
+ * preferred_username or e-mail address), lower-case already: the name itself where a username can be it; else its part
+ * before an @ with what a username can't have made '-' ('person' if nothing is left); with -2, -3, … where taken. Only
+ * shown: who someone is is their identity (auth/tables.ts), never this.
+ */
+export async function freeUsername(em: EntityManager, name: string, except?: string) {
+  const base = !usernameProblem(name)
+    ? name
+    : name.split('@')[0].replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, usernameLength.max - 8) || 'person'
+  const taken = async (username: string) => !!(await em.findOne(User, except ? { username, id: { $ne: except } } : { username }, { fields: ['id'] }))
+  if (!(await taken(base))) return base
+  for (let n = 2; ; n++) {
+    const username = `${base.slice(0, usernameLength.max - 8)}-${n}`
+    if (!(await taken(username))) return username
+  }
 }

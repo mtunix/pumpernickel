@@ -1,6 +1,7 @@
 // The admin's management of people (More → Users; docs/reference.md, "Accounts and sign-in", has the requests and
 // answers). Every route is under /api/admin, behind one check for the whole prefix (registerPeopleRoutes): a member
-// gets 403, and with AUTH=none (nobody signs in) they answer 404.
+// gets 403, and with AUTH=none (nobody signs in) they answer 404. With AUTH=header the proxy lets people in and
+// AUTH_ADMINS says who is an admin (header.ts): roles, invites and reset links answer 409 there.
 // - GET /api/admin/users: the people: username, display name, role, created, last sign-in, disabled, deleted (until
 //   when). Nothing of anyone's data, not even how much of it there is: an admin manages accounts, never data.
 // - PUT /api/admin/users/:id/role, POST …/disable, …/enable, …/delete, …/restore: the account's role and state.
@@ -20,6 +21,7 @@ import { User, type Role, type UserRow } from '../users.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
 import type { SignInOptions } from './routes.ts'
 import { adminCanSignIn } from './setup.ts'
+import type { AuthSettings } from './settings.ts'
 import { Invite, Session } from './tables.ts'
 
 const day = 86_400_000
@@ -53,20 +55,28 @@ export class LastAdmin extends Error {}
 let changing: Promise<unknown> = Promise.resolve()
 
 /**
- * Changes accounts with change, in a transaction, all or nothing; refused (LastAdmin, nothing changed) when afterwards
- * no admin could sign in. One change at a time in this process, so that two at once (two admins demoting each other)
- * can't both see the other still there: the server is one process (as its rate limits assume).
+ * Runs work when the account changes before it are done, one at a time in this process (changeAccounts, and the
+ * accounts AUTH=header makes: auth/header.ts): the server is one process (as its rate limits assume).
  */
-export function changeAccounts<T>(em: EntityManager, change: (tx: EntityManager) => Promise<T>): Promise<T> {
-  const run = changing.then(() =>
+export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const run = changing.then(work)
+  changing = run.catch(() => {})
+  return run
+}
+
+/**
+ * Changes accounts with change, in a transaction, all or nothing; refused (LastAdmin, nothing changed) when afterwards
+ * no admin could sign in (with settings' ways in). One change at a time (oneAtATime), so that two at once (two admins
+ * demoting each other) can't both see the other still there.
+ */
+export function changeAccounts<T>(em: EntityManager, settings: AuthSettings, change: (tx: EntityManager) => Promise<T>): Promise<T> {
+  return oneAtATime(() =>
     em.transactional(async (tx) => {
       const result = await change(tx)
-      if (!(await adminCanSignIn(tx))) throw new LastAdmin()
+      if (!(await adminCanSignIn(tx, settings))) throw new LastAdmin()
       return result
     }),
   )
-  changing = run.catch(() => {})
-  return run
 }
 
 /**
@@ -91,12 +101,11 @@ const linkTo = (options: SignInOptions, path: string, token: string) => `${optio
 
 export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   const { settings, log } = options
-  const accounts = settings.mode === 'accounts'
   const onlyAdmins = adminOnly(() => t().people.adminOnly)
   // One check for every route under the prefix (Express matches it regardless of case and of a trailing slash, as the
   // routes): nobody signs in with AUTH=none, so nobody is managed; else admins only.
   app.use('/api/admin', (req: Request, res: Response, next: NextFunction) => {
-    if (!accounts) return void res.status(404).json({ error: t().auth.off })
+    if (settings.mode === 'none') return void res.status(404).json({ error: t().auth.off })
     onlyAdmins(req, res, next).catch(next)
   })
 
@@ -123,7 +132,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
       if (!user) return
       const admin = userOf(em)
       try {
-        const refused = await changeAccounts(em, async (tx) => {
+        const refused = await changeAccounts(em, settings, async (tx) => {
           const now = new Date()
           const current = await tx.findOneOrFail(User, { id: user.id })
           return change(tx, current, admin, now)
@@ -147,6 +156,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
 
   // { role: 'admin' | 'member' }. Also one's own (another admin who can sign in must be left).
   app.put('/api/admin/users/:id/role', async (req, res) => {
+    if (settings.mode === 'header') return void res.status(409).json({ error: t().people.proxyRoles })
     const role = (req.body as { role?: unknown } | undefined)?.role
     if (role !== 'admin' && role !== 'member') return void res.status(400).json({ error: 'role is admin or member.' })
     await accountRoute(
@@ -198,6 +208,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   // are signed out everywhere else (routes.ts). Not for a disabled person; not without password sign-in.
   app.post('/api/admin/users/:id/reset-link', async (req, res) => {
     const em = requestEm()
+    if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })
     if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff })
     const user = await personFor(req, res, em)
     if (!user) return
@@ -229,7 +240,8 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
 
   // { role, note? }: a new invite; its link is in this answer only.
   app.post('/api/admin/invites', async (req, res) => {
-    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to accept it with)
+    if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })
+    if (!settings.passwordLogin && !settings.oidc) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to accept it with)
     const { role, note } = (req.body ?? {}) as { role?: unknown; note?: unknown }
     if (role !== 'admin' && role !== 'member') return res.status(400).json({ error: 'role is admin or member.' })
     if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ error: 'note is text.' })

@@ -21,7 +21,7 @@ export function Root() {
   if (path === '/invite') return <InvitePage />
   if (path === '/reset') return <ResetPage />
   if (account.status === 'starting') return null
-  if (account.status === 'signedOut') return <SignInPage previous={account.previous} />
+  if (account.status === 'signedOut') return <SignInPage previous={account.previous} refused={account.refused} />
   // Another person: the whole app anew, so no page keeps what it loaded for the one before.
   return <App key={account.me.id} />
 }

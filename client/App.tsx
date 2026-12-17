@@ -40,8 +40,9 @@ export function App() {
   const t = useT() // a change of language renders the whole app again
   const { tab, page: routePage } = route
   const me = useMe()
-  // More → Account only with sign-in (AUTH=accounts), More → Users only for an admin then; else their address shows More.
-  const accounts = me?.auth === 'accounts'
+  // More → Account only with sign-in (AUTH=accounts or header), More → Users only for an admin then; else their address
+  // shows More.
+  const accounts = me?.auth === 'accounts' || me?.auth === 'header'
   const morePage = (routePage === 'account' && !accounts) || (routePage === 'users' && !(accounts && me?.role === 'admin')) ? undefined : routePage
   const today = localToday()
 

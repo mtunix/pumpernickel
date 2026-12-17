@@ -1,4 +1,4 @@
-// The tables of signing in (docs/reference.md, "Accounts and sign-in"): devices, sessions, invites. They are the
+// The tables of signing in (docs/reference.md, "Accounts and sign-in"): devices, sessions, invites, identities. They are the
 // instance's, not anyone's data: no owner() (owner.ts), so the owner filter doesn't apply to them, no export has them,
 // and no route of someone's data reaches them (only server/auth/ reads and writes them). Their column for the person
 // is user_id like everywhere, but the property is personId, not userId: userId is what marks a table as someone's data
@@ -27,7 +27,7 @@ export const Device = defineEntity({
  * A person signed in on a device: one per person and device (a device can hold several people; its active one
  * answers). Ends SESSION_DAYS after lastUsedAt, and at expiresAt (a year after signing in) at the latest. method: how
  * the person signed in ('password', 'link' for the CLI's sign-in link, 'setup' for the admin's setup link, 'invite'
- * for an invite, 'reset' for a reset link).
+ * for an invite, 'reset' for a reset link, 'oidc' with the OpenID Connect provider).
  */
 export const Session = defineEntity({
   name: 'Session',
@@ -72,10 +72,35 @@ export const Invite = defineEntity({
   indexes: [{ name: 'invites_user', properties: ['personId'] }],
 })
 
+/**
+ * A login of another system that signs a person in: an OpenID Connect provider's (provider: its issuer URL, subject:
+ * its `sub` for the person) or a trusted proxy's (provider 'header', subject: the name its header gives, trimmed and
+ * lower-case). The pair is the identity, never the e-mail address (kept for display only: providers let people change
+ * it, and some let anyone claim any). A person can have several; one identity is one person's.
+ */
+export const Identity = defineEntity({
+  name: 'Identity',
+  tableName: 'identities',
+  properties: {
+    id: p.uuid().primary(),
+    provider: p.text(),
+    subject: p.text(),
+    personId: () => p.manyToOne(User).mapToPk().fieldName('user_id').deleteRule('cascade').updateRule('no action'),
+    email: p.text().nullable(),
+    createdAt: p.text(), // ISO timestamp
+  },
+  uniques: [{ name: 'identities_provider_subject_unique', properties: ['provider', 'subject'] }],
+  indexes: [{ name: 'identities_user', properties: ['personId'] }],
+})
+
+/** Identity.provider of the trusted proxy's names (AUTH=header); an OIDC provider's is its issuer, a URL. */
+export const headerProvider = 'header'
+
 /** The sign-in tables: the instance's, nobody's data (not owned, not exported). */
-export const signInEntities = [Device, Session, Invite]
+export const signInEntities = [Device, Session, Invite, Identity]
 
 export type DeviceRow = InferEntity<typeof Device>
 export type SessionRow = InferEntity<typeof Session>
+export type IdentityRow = InferEntity<typeof Identity>
 export type InviteKind = 'invite' | 'reset' | 'login' | 'setup'
-export type SignedInWith = 'password' | 'link' | 'setup' | 'invite' | 'reset'
+export type SignedInWith = 'password' | 'link' | 'setup' | 'invite' | 'reset' | 'oidc'

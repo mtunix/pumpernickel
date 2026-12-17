@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { ask, signedIn, type Me } from '../account.ts'
+import { ask, authConfig, signedIn, startOidc, type AuthConfig, type Me } from '../account.ts'
 import { useT } from '../i18n/index.ts'
 import { HttpError } from '../offline/http.ts'
 import { navigate } from '../router.ts'
@@ -17,7 +17,8 @@ const openApp = () => navigate({ tab: 'today' }, { replace: true })
  * /setup/admin?token=…: the admin's setup link from the server's log (server/auth/setup.ts). Asks the link's admin
  * (GET /api/auth/setup) to fill in the name; username, display name and a password (twice) claim them, and sign them
  * in. A field the server refuses leaves the link usable; a link that doesn't work (used, expired, unknown) or a setup
- * that is done says so, with what to do.
+ * that is done says so, with what to do. With the OIDC provider set up, "Set up with …" claims the admin with their
+ * provider's login instead (the username and name come from it); with PASSWORD_LOGIN=false that is the only way.
  */
 export function SetupPage() {
   const t = useT().account
@@ -26,12 +27,14 @@ export function SetupPage() {
   const [problem, setProblem] = useState<{ error: string; reason?: string }>()
   const [password, setPassword] = useState({ next: '', again: '' })
   const [error, setError] = useState('')
+  const [config, setConfig] = useState<AuthConfig>()
   const [busy, run] = useBusy()
 
   async function load() {
     try {
       setProblem(undefined)
       setAdmin(await ask<Admin>('GET', `/api/auth/setup?token=${encodeURIComponent(token)}`))
+      setConfig(await authConfig())
     } catch (e) {
       setProblem({ error: (e as Error).message, reason: e instanceof HttpError ? e.reason : 'offline' })
     }
@@ -57,6 +60,20 @@ export function SetupPage() {
     })
   }
 
+  const provider = () =>
+    void run(async () => {
+      try {
+        setError('')
+        await startOidc('setup', token)
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 404) setProblem({ error: e.message, reason: e.reason })
+        else setError((e as Error).message)
+      }
+    })
+
+  const passwords = config?.methods.includes('password') ?? true
+  const oidc = config?.oidc
+
   if (problem)
     return (
       <SignInFrame title={t.setup.title}>
@@ -77,7 +94,7 @@ export function SetupPage() {
 
   return (
     <SignInFrame title={t.setup.title} description={t.setup.description}>
-      {admin && (
+      {admin && passwords && (
         <form className="flex flex-col gap-3" aria-label={t.setup.title} onSubmit={submit}>
           <Field label={t.signIn.username} hint={t.setup.usernameHint}>
             <Input
@@ -101,6 +118,17 @@ export function SetupPage() {
             {t.setup.submit}
           </Button>
         </form>
+      )}
+      {admin && oidc && (
+        <div className="flex flex-col gap-3">
+          {passwords && <p className="text-center text-sm text-muted-foreground">{t.oidc.or}</p>}
+          <p className="text-sm text-muted-foreground">{t.oidc.useLogin(oidc.name)}</p>
+          <Button type="button" variant={passwords ? 'outline' : 'default'} className="h-11" disabled={busy || !oidc.available} onClick={provider}>
+            {t.oidc.setUp(oidc.name)}
+          </Button>
+          {!oidc.available && <p className="text-sm text-muted-foreground">{t.oidc.unavailable(oidc.name)}</p>}
+          {!passwords && <ErrorLine error={error} />}
+        </div>
       )}
     </SignInFrame>
   )

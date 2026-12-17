@@ -10,14 +10,25 @@ import { User } from '../users.ts'
 import { createLink } from './links.ts'
 import { hashPassword } from './passwords.ts'
 import type { AuthSettings } from './settings.ts'
-import { Invite } from './tables.ts'
+import { headerProvider, Identity, Invite } from './tables.ts'
 
 /**
- * Whether an admin can sign in (and so the setup is closed): one who isn't disabled and has a way in, a password for
- * now (later versions add passkeys and OIDC identities here).
+ * Whether an admin can sign in (and so the setup is closed, and a change of accounts may go ahead: people.ts): one who
+ * isn't disabled and has a way in that settings offer:
+ * - AUTH=accounts: a password while password sign-in is on, or a login of the OIDC provider (an identity at its
+ *   issuer) while OIDC is set up (a later version adds passkeys);
+ * - AUTH=header: the proxy's identity, i.e. they came through the proxy at least once. (Every name in AUTH_ADMINS
+ *   becomes an admin at its first request, but a name that never came can't be told from a typo, and an account the
+ *   proxy names stays usable only while it isn't disabled: so only those who came count, which keeps an admin who came
+ *   an admin, and able to manage the others, until another one has.)
  */
-export async function adminCanSignIn(em: EntityManager) {
-  return (await em.count(User, { role: 'admin', disabledAt: null, passwordHash: { $ne: null } })) > 0
+export async function adminCanSignIn(em: EntityManager, settings: AuthSettings) {
+  const admins = await em.find(User, { role: 'admin', disabledAt: null }, { fields: ['id', 'passwordHash'] })
+  if (!admins.length) return false
+  const ids = admins.map((admin) => admin.id)
+  if (settings.mode === 'header') return (await em.count(Identity, { provider: headerProvider, personId: { $in: ids } })) > 0
+  if (settings.passwordLogin && admins.some((admin) => admin.passwordHash)) return true
+  return !!settings.oidc && (await em.count(Identity, { provider: settings.oidc.issuer, personId: { $in: ids } })) > 0
 }
 
 /** The admin the setup claims: the oldest who isn't disabled (the one the migrations made, with the data). */
@@ -36,7 +47,7 @@ export const linkBase = (settings: AuthSettings) => settings.publicUrl ?? 'http:
 export async function prepareAdmin(orm: Orm, settings: AuthSettings, log: (message: string) => void, now = new Date()) {
   if (settings.mode !== 'accounts') return
   const em = orm.em.fork()
-  if (await adminCanSignIn(em)) {
+  if (await adminCanSignIn(em, settings)) {
     await em.nativeDelete(Invite, { kind: 'setup' })
     if (settings.admin)
       log('ADMIN_USERNAME and ADMIN_PASSWORD are not used: an admin can sign in already (a password set is never overwritten).')

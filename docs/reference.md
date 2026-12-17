@@ -796,27 +796,28 @@ to the topic (default `training`) in the ntfy app.
 
 ## Accounts and sign-in
 
-People sign in with a username and password (`server/auth/`). `AUTH` chooses how the server knows who a request is
-for (README, "Configuration", has every setting):
+People sign in with a username and password, an OpenID Connect provider, or through a sign-in proxy (`server/auth/`).
+`AUTH` chooses how the server knows who a request is for (README, "Configuration", has every setting):
 
 - **`accounts`** (the default): the device's signed-in person. Every `/api/*` route but the public ones below answers
   `401 { error: "Please sign in." }` without one. The pages and built files need no sign-in (the app shows its own
   sign-in page); the data behind them does.
 - **`none`**: nobody signs in; every request is the first person's (the oldest admin, `firstUserId`), as before
   there was a login. The server warns at start. The sign-in routes answer 404, `GET /api/me` the first person.
-- `header` (a trusted proxy names the person) comes in a later version: it stops the start for now, as does any other
-  value.
+- **`header`**: a proxy in front names the person in a header (below, "AUTH=header"). No session, no cookie of the app.
+  Any other value stops the start.
 
 **Public routes** (no sign-in): `GET /api/health`, `GET /api/auth/config`, `POST /api/auth/login`,
 `POST /api/auth/logout`, `GET` + `POST /api/auth/setup`, `POST /api/auth/link`, `GET` + `POST /api/auth/invite`,
-`GET` + `POST /api/auth/reset`. `server/auth/routes.test.ts` walks the Express app's routes and fails on any other that
+`GET` + `POST /api/auth/reset`, `POST /api/auth/oidc/start`, `GET /api/auth/oidc/callback`. `server/auth/routes.test.ts` walks the Express app's routes and fails on any other that
 answers without a sign-in.
 
 **Roles**: `admin` or `member`. Both use the app with their own data, and nobody, an admin neither, ever reads anyone
 else's: the owner filter is the same for both (no role in it), and an admin's export holds only the admin's rows
 (`server/admin-data.test.ts`). An admin also manages the accounts (More → Users, below), changes the food country and
 starts the food import (the instance's, `requireAdmin`). The instance always keeps **an admin who can sign in** (not
-disabled, with a password: `adminCanSignIn`, `server/auth/setup.ts`): a change of roles or states that would leave none
+disabled, with a way in: a password while password sign-in is on, or a login of the OIDC provider set up now, or with
+`AUTH=header` having come through the proxy: `adminCanSignIn`, `server/auth/setup.ts`): a change of roles or states that would leave none
 is refused (409, nothing changed), also one's own, so the setup link (which comes back at start while no admin can sign
 in) can't be reached from the app.
 
@@ -909,9 +910,83 @@ signed in, and whether they are disabled or deleted (until when): nothing of the
   in the server (one process), so two admins demoting each other at once can't both get through.
 - The log hears every admin action with both usernames (`People: "ann" disabled "bea".`), never a link.
 
-**`PASSWORD_LOGIN=false`** switches the password off on `POST /api/auth/login` (403). There is no other way to sign
-in yet (the command line's link is for emergencies, not a way to sign in), so the server refuses to start with it:
-a later version adds passkeys and OIDC to `signInMethods` (`server/auth/settings.ts`).
+**`PASSWORD_LOGIN=false`** switches the password off: `POST /api/auth/login`, `POST /api/auth/password`, the password
+forms of `POST /api/auth/setup`, `/invite` and `/reset` answer 403, and an admin can't make reset links. A password
+someone has then is no way in: it doesn't count for `adminCanSignIn` (so the setup link comes back at start while no
+admin has a provider's login: it can be completed with the provider), nor for the last way in (below), and deleting
+one's account doesn't ask for it. It is allowed only with OIDC (the command line's link is for emergencies, not a way
+to sign in): without it the server refuses to start, and `ADMIN_PASSWORD` with it too. Invites stay (accepted with the
+provider). `signInMethods` (`server/auth/settings.ts`) lists the ways in; a later version adds passkeys.
+
+**OIDC** (`server/auth/oidc.ts`, with `AUTH=accounts`): `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` (all three
+or none; `OIDC_NAME` the button's name, default the issuer's host) and `PUBLIC_URL` (required: the redirect URI is
+`<PUBLIC_URL>/api/auth/oidc/callback`). The issuer must be `https://` (`http://` only for `localhost`, `127.x.x.x` or
+`[::1]`), without a query, fragment or user. The library is `openid-client` 6.9.1 (exactly; MIT, with `oauth4webapi`
+and `jose`).
+
+- **The flow**: the authorization code flow with PKCE (S256), a `state` and a `nonce`, scopes `openid profile email`.
+  `POST /api/auth/oidc/start` (JSON from the app's page, so the CSRF rules apply) makes the verifier, state and nonce
+  and keeps them, with what the flow is for (`intent`: `signin`, `invite` with the invite's token, `setup` with the
+  setup link's, `link` with the signed-in person's id) and where to go back to (an app path only), in the cookie
+  `pn_oidc`: `HttpOnly; SameSite=Lax; Path=/api/auth/oidc`, 10 minutes, `Secure` as `pn_device`. The cookie is JSON
+  signed with HMAC-SHA256 under a key of the instance (`instance_settings.oidc_state_key`, 32 random bytes made once;
+  compared in constant time): not encrypted, it holds nothing that is of use without the provider's code. The answer is
+  the provider's address, which the page opens.
+- **The callback** (`GET /api/auth/oidc/callback`, `Cache-Control: no-store`) deletes the cookie whatever happens;
+  a missing, changed or ended cookie, or a state used before (kept in memory until the flow would have ended), is
+  refused. `openid-client` checks the state, sends the code with the verifier (client authentication
+  `client_secret_basic`, or `client_secret_post` where the provider lists only that) and checks the ID token: the
+  signature by a key of the provider's JWKS (also when it came over TLS), issuer, audience, expiry (30 s of clock skew)
+  and the nonce. The person is the provider's `sub` at the issuer; the e-mail address (from the ID token, else
+  userinfo) is kept for display only, never matched. The answer is a redirect: `/` (or the path the sign-in began on)
+  signed in, `/more/account?oidc=linked` for a link, or a page with `?oidc=<what went wrong>`: `failed`, `cancelled`
+  (the provider answered an error), `unavailable`, `not-invited`, `disabled`, `deleted`, `taken` (the login is
+  someone else's), `already` (a login of this provider is linked already), `signed-out` (linking, and the person
+  isn't signed in on the device any more), `setup-closed`, `invite-unknown|used|expired`, `link-unknown|used|expired`.
+  The log says what was refused (never a token or code).
+- **Invited only**: a login signs in the account it is linked to (method `oidc`, a session like a password's; a
+  disabled or deleted account is refused with its reason). Else, in a flow begun on an invite's page, it makes the
+  invited person (the invite used in the same transaction; the username from `preferred_username` or the e-mail's
+  local part, made free with a number where taken; the name from `name`), or on the setup link's page claims the first
+  admin likewise (the setup is closed then). Else it is refused and nothing is made.
+- **Identities** (table `identities`: `provider` the issuer (`header` for the proxy's names), `subject`, `user_id`,
+  `email`, `created_at`; unique per provider and subject; deleted with the person): a person links their login in More
+  → Account (`intent: link`; the callback checks the same person is still signed in on the device) and may unlink one
+  unless it is their **last way in** (no password, or password sign-in off, and no other login at the current
+  issuer): 409. Unlinking an admin's last login while it is the last admin who can sign in is refused too. Not in the
+  data export (they are not data of the app).
+- **Discovery** runs at start and is kept. While the provider can't be reached the server starts anyway: the log says
+  so, `GET /api/auth/config` says `oidc.available: false` (the button is off, `start` answers 503), and discovery is
+  tried again when asked, after 30 seconds, then twice as long each time, up to 15 minutes. Logins linked at another
+  issuer (after `OIDC_ISSUER` changed) are kept but don't sign in.
+
+**AUTH=header** (`server/auth/header.ts`): `AUTH_HEADER` (the header's name; not one the app or browsers use, such as
+`Cookie`, `Host`, `Origin` or `X-Forwarded-For`), `AUTH_TRUSTED_PROXIES` (addresses and ranges, IPv4 and IPv6),
+`AUTH_ADMINS` (at least one name). `ADMIN_*` and `OIDC_*` don't go with it (the start stops); `PASSWORD_LOGIN` has
+no effect. The `AUTH_*` settings with another mode stop the start too (a typo).
+
+- The header counts only when the request's **TCP peer** (the connection, never `X-Forwarded-For` or `TRUST_PROXY`) is
+  one of `AUTH_TRUSTED_PROXIES` (`::ffff:`-mapped IPv4 as IPv4). From anywhere else it is ignored: nobody is signed in
+  (401), and the log says once per address (at most 200 addresses) that a header came from there, never its value.
+  `/api/health` doesn't look.
+- A name is trimmed and lower-cased; 1 to 254 visible ASCII characters without a comma (a comma: the proxy appended to
+  a client's header), else 401. Who it is, in this order: the account it signed in to before (an identity with
+  provider `header`); an account of before (`AUTH=accounts`) with that username and no proxy name yet; a name in
+  `AUTH_ADMINS` while the first admin was never claimed (no password, no identity): that person takes it over, with the
+  data (the username becomes theirs, the name stays); else a new account (username from the name, made free with a
+  number where taken; with its own start, as an invited person). Requests of one new name at once make one account.
+- **Roles follow `AUTH_ADMINS`** at every request: in it, admin; else member. The last admin who came through the
+  proxy is not made a member until another admin has come (the log says so; tried again a minute later), so there is
+  always one. More → Users: disabling, enabling, deleting and undoing work; role changes, invites and reset links
+  answer 409.
+- **No session**: every request is whoever the header names, so signing out at the proxy (or a different person)
+  takes effect with the next request. The routes of passwords, links and sessions answer 404 `reason: "proxy"`
+  (`login`, `logout`, `link`, `invite`, `reset`, `password`, `sessions`; `setup` answers 404 `reason: "closed"`), and
+  the command line's
+  `login-link` refuses. Deleting one's own account works (asked once more, no password). A disabled or deleted account
+  is refused with 403 `{ error, reason: "disabled" | "deleted" }` on every route that needs a person. Last sign-in is
+  written at most once a minute. The CSRF rules apply as always (the proxy's cookie goes along with other sites'
+  requests).
 
 **Other sites** (`server/auth/csrf.ts`): before a body is read, with and without sign-in, every request but `GET`,
 `HEAD` and `OPTIONS` needs `Content-Type: application/json` or the header `X-Pumpernickel: 1` (403 `{ error }`
@@ -932,13 +1007,13 @@ change is never replayed as someone else's.
 ### The API
 
 Shapes as JSON; errors are `{ error }` in the request's language unless noted. `Me` is
-`{ id, username, displayName, role: "admin" | "member", first, auth: "accounts" | "none", methods: ["password"] }`
-(`methods`: the ways to sign in this server offers; empty with password login off or `AUTH=none`; `first`: whether
-this is the oldest account, whose is what a device kept from before there were accounts).
+`{ id, username, displayName, role: "admin" | "member", first, auth: "accounts" | "header" | "none", methods }`
+(`methods`: the ways to sign in this server offers, `"password"` and `"oidc"`; empty with `AUTH=none` or `header`;
+`first`: whether this is the oldest account, whose is what a device kept from before there were accounts).
 
 | Route | Request | Answers |
 |---|---|---|
-| `GET /api/auth/config` | | 200 `{ auth: "accounts" \| "none", methods, setupPending }` (`setupPending`: no admin can sign in yet; open the setup link from the log) |
+| `GET /api/auth/config` | | 200 `{ auth: "accounts" \| "header" \| "none", methods, setupPending, oidc? }` (`setupPending`: no admin can sign in yet; open the setup link from the log; `methods` has `"oidc"` only while the provider can be reached; `oidc: { name, available }` with OIDC set up) |
 | `POST /api/auth/login` | `{ username, password }` | 200 `Me` + cookie; 400 (not two strings, English); 401 "Wrong username or password." (also for a name nobody has, no password, or a disabled person's wrong password); 403 `{ error, reason: "disabled" \| "deleted" }` the right password of a disabled or deleted account; 403 password login off; 404 `AUTH=none`; 429 too many failed sign-ins |
 | `POST /api/auth/logout` | | 204 (also when nobody was signed in); the cookie is deleted when no session is left on the device; 404 `AUTH=none` |
 | `GET /api/auth/setup?token=` | | 200 `{ username, displayName }` (the admin it claims); 404 `{ error, reason: "closed" \| "unknown" \| "used" \| "expired" }` |
@@ -950,9 +1025,13 @@ this is the oldest account, whose is what a device kept from before there were a
 | `POST /api/auth/reset` | `{ token, password }` | 200 `Me` + cookie (method `reset`); every other session of theirs ended; 400 the password; 403 password login off; 404 as above |
 | `GET /api/me` | | 200 `Me`; 401 not signed in |
 | `PUT /api/me` | `{ displayName }` | 200 `Me`; 400 not 1 to 100 characters |
-| `POST /api/me/delete` | `{ password }` | 200 `{ deleteAfter }`: deleted (30 days), every session ended, this one too (the cookie deleted when nobody is left on the device); 403 wrong password (not asked without one); 409 the last admin who can sign in; 429; 404 `AUTH=none` |
+| `POST /api/me/delete` | `{ password }` | 200 `{ deleteAfter }`: deleted (30 days), every session ended, this one too (the cookie deleted when nobody is left on the device); 403 wrong password (not asked without one, with `PASSWORD_LOGIN=false` or `AUTH=header`); 409 the last admin who can sign in; 429; 404 `AUTH=none` |
 | `POST /api/auth/password` | `{ current, next }` | 200 `{ signedOut }` (the number of other sessions ended); 403 wrong current; 400 `next` too short or long; 429; `current` is not needed when there is no password yet, or within 15 minutes of signing in by a link |
-| `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup" \| "invite" \| "reset", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
+| `POST /api/auth/oidc/start` | `{ intent: "signin" \| "invite" \| "setup" \| "link", token?, returnTo? }` | 200 `{ url }` (the provider's page) + the `pn_oidc` cookie; 400 intent; 401 `link` without a signed-in person; 404 an invite or setup link that doesn't work (`reason` as above, `closed`), or no OIDC (`reason: "off"`); 503 the provider can't be reached (`reason: "unavailable"`) |
+| `GET /api/auth/oidc/callback` | `?code&state` or `?error` from the provider | 302 to the app (above); 404 no OIDC |
+| `GET /api/auth/identities` | | 200 `[{ id, provider, email, createdAt, removable }]` (`provider`: `OIDC_NAME`; `removable`: not the last way in) |
+| `DELETE /api/auth/identities/:id` | | 204; 404 none of the person's; 409 the last way in, or the last admin's |
+| `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup" \| "invite" \| "reset" \| "oidc", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
 | `DELETE /api/auth/sessions/:id` | | 204 (the asking device's own: as signing out); 404 none of the person's |
 
 The admin's routes (`Person` = `{ id, username, displayName, role, createdAt, lastSignInAt, disabledAt, deleteAfter,
@@ -961,14 +1040,14 @@ you }`, `you`: the admin asking; times ISO; a member gets 403, `AUTH=none` 404):
 | Route | Request | Answers |
 |---|---|---|
 | `GET /api/admin/users` | | 200 `[Person]`, oldest first |
-| `PUT /api/admin/users/:id/role` | `{ role: "admin" \| "member" }` | 200 `Person`; 400 role (English); 404 no such person; 409 the last admin who can sign in |
+| `PUT /api/admin/users/:id/role` | `{ role: "admin" \| "member" }` | 200 `Person`; 400 role (English); 404 no such person; 409 the last admin who can sign in, or `AUTH=header` (`AUTH_ADMINS` decides) |
 | `POST /api/admin/users/:id/disable` | | 200 `Person` (a second time keeps the first moment); 404; 409 oneself, or the last admin |
 | `POST /api/admin/users/:id/enable` | | 200 `Person`; 404; 409 deleted (undo the delete instead) |
 | `POST /api/admin/users/:id/delete` | | 200 `Person` with `deleteAfter` 30 days on (a second time keeps it); 404; 409 oneself, or the last admin |
 | `POST /api/admin/users/:id/restore` | | 200 `Person`, enabled; 404; 409 not deleted |
-| `POST /api/admin/users/:id/reset-link` | | 200 `{ link, expiresAt }` (`link`: `PUBLIC_URL/reset?token=…`, or `/reset?token=…` without it: the page adds its own address); 403 password login off; 404; 409 disabled |
+| `POST /api/admin/users/:id/reset-link` | | 200 `{ link, expiresAt }` (`link`: `PUBLIC_URL/reset?token=…`, or `/reset?token=…` without it: the page adds its own address); 403 password login off; 404; 409 disabled, or `AUTH=header` |
 | `GET /api/admin/invites` | | 200 `[{ id, role, note, createdAt, expiresAt, createdBy }]`, the open ones (not used, withdrawn or expired), newest first; `id` is the token's SHA-256 (never the link), `createdBy` a username |
-| `POST /api/admin/invites` | `{ role, note? }` | 201 `{ link, invite }` (the link only in this answer); 400 role, or a note over 100 characters; 403 password login off |
+| `POST /api/admin/invites` | `{ role, note? }` | 201 `{ link, invite }` (the link only in this answer); 400 role, or a note over 100 characters; 403 password login off without OIDC; 409 `AUTH=header` |
 | `DELETE /api/admin/invites/:id` | | 204; 404 no such open invite |
 
 Every route behind the sign-in answers 401 `{ error: "Please sign in." }` without one; a change from another site 403
@@ -984,17 +1063,24 @@ never reads or writes another's data. Without the header, the active person's an
   `links.test.ts` (invites and reset links: lifetimes, once), `people.test.ts` (every `/api/admin` route refused to a
   member, the list, invites, reset links, roles and the last admin, disabling, deleting, one change at a time),
   `invite.test.ts` (using an invite and a reset link; signing in disabled or deleted), `account.test.ts` (the name,
-  deleting one's own account), `purge.test.ts` (on every database: only after the 30 days, every row of theirs and
+  deleting one's own account), `oidc.test.ts` (against a small provider of the tests, `fake-oidc.ts`: the flow's
+  parameters and cookie, invited only, invites and the setup link with the provider, state, nonce, issuer, audience,
+  expiry, a foreign key, replays, linking and the last way in, `PASSWORD_LOGIN=false`, a provider down),
+  `header.test.ts` (untrusted peers and forged `X-Forwarded-For`, new names, e-mail-shaped names, taking over the first
+  admin, `AUTH_ADMINS` and the last admin, disabled and deleted, the routes that are off, CSRF), `purge.test.ts` (on every database: only after the 30 days, every row of theirs and
   nobody else's). `server/admin-data.test.ts`: an admin's answers and export hold only their own rows;
   `server/setup-people.test.ts`: the first run's steps per person and per instance, starter content per person. The other
   tests run with `AUTH=none` (`appWithoutLogin`, `server/test-databases.ts`) or a signed-in person
-  (`signedInCookie`); `server/isolation.test.ts` signs A and B in through `POST /api/auth/login`.
+  (`signedInCookie`); `server/isolation.test.ts` signs A and B in through `POST /api/auth/login` (and once, on SQLite,
+as two names of a proxy with `AUTH=header`).
 
 ### The app
 
 **Pages outside the app** (`client/Root.tsx`, `client/signin/`): while nobody is signed in on the device, every address
 shows the sign-in page; once signed in, the page of that address opens. It is shown in the device's last language and
-theme, offers what `GET /api/auth/config` lists (a password form; a later version adds other ways below it), and says
+theme, offers what `GET /api/auth/config` lists (a password form; "Sign in with <OIDC_NAME>" below it, off with a
+note while the provider can't be reached, and alone with `PASSWORD_LOGIN=false`; the message of a `?oidc=` the
+callback sent, taken out of the address once shown), and says
 when there is no connection (instead of a failed sign-in; it tries again when the browser is back online), when the
 server isn't set up yet (`setupPending`: a note on the setup link, the form stays for others), when password sign-in is
 off (no form), and the server's refusals (wrong password, too many tries, a disabled or deleted account). No "forgot
@@ -1006,24 +1092,32 @@ password twice and signs them in. Both say why a link doesn't work and that each
 show and a new password twice (compared on the device, the rest checked by the server, a refused field leaves the link
 working) and signs them in; the link page sends the token once when it opens (`POST /api/auth/link`), then offers to
 set a password with no current one ("Not now" opens the app). A link that doesn't work says why and how to get a new
-one. `account.ts` holds who is signed in: at start the person of the last start at once (so the app opens offline),
+one. The invite and setup pages have "Sign up with …" and "Set up with …" when OIDC is set up (without the password
+form with `PASSWORD_LOGIN=false`). With `AUTH=header` there is no form: "Not signed in", the proxy didn't say who
+(signed out there, or the app opened past it), with Try again; a disabled or deleted account shows the server's reason.
+`account.ts` holds who is signed in: at start the person of the last start at once (so the app opens offline),
 then `GET /api/me`.
 
-**More** (with `AUTH=accounts` only): the person on top ("Signed in as", display name, username, Admin), opening
+**More** (with `AUTH=accounts` or `header`): the person on top ("Signed in as", display name, username, Admin), opening
 **More → Account** (`client/AccountPage.tsx`), every person's: the name to show (`PUT /api/me`, shown at once on More),
 a new password (current, new, new again; the current may stay empty, the server decides; then how many other devices
 were signed out), the signed-in devices (`GET /api/auth/sessions`: browser and system from the User-Agent,
 `client/user-agent.ts`; last used; this device marked; another one signed out with `DELETE /api/auth/sessions/:id`),
-the downloads of one's data (as on More → Data), and **Delete my account** (the password, asked once more; then as
-signing out: the person's data on the device deleted, the sign-in page). A later version adds "Linked sign-ins" and
-"Passkeys" between the devices and the downloads (marked in the code). **Sign out** is at the bottom of More.
+**Linked sign-ins** with OIDC (`GET /api/auth/identities`: the e-mail address or "<name> login", when linked; Link my
+<name> login, which goes to the provider and back to `?oidc=linked` or what went wrong; Unlink, not on the last way
+in), the downloads of one's data (as on More → Data), and **Delete my account** (the password where it is a way in,
+asked once more; then as signing out: the person's data on the device deleted, the sign-in page). Without password
+sign-in there is no password card; with `AUTH=header` neither password, linked sign-ins nor devices, and instead of
+**Sign out** (at the bottom of More) a line: the proxy signs you out. A later version adds "Passkeys" (marked in the
+code).
 
 **More → Users** (`client/UsersPage.tsx`, an admin's; at its address a member sees More): **Invite someone** (member or
 admin, for whom; the link shown once with Copy, then gone), **Open invites** (role, for whom, until when, by whom;
 Withdraw), and **People** (name, username, You, Admin, Disabled or Deleted with the day its data goes; joined, last
 signed in). Per person, by state: Make admin / Make member, Reset link (shown once under them), Disable, Delete; a
 disabled one Enable; a deleted one Undo delete; one's own row only the role. Disabling, deleting and a role change are
-asked first. The server's refusal (the last admin) shows under the person. More → Data shows a member the food country
+asked first. The server's refusal (the last admin) shows under the person. With `AUTH=header` there is no inviting,
+no role change and no reset link (the proxy and `AUTH_ADMINS` decide those). More → Data shows a member the food country
 and the food data, but only an admin changes the country or starts the import.
 
 **On the device**, each person's data is kept apart, under their user id (`client/person.ts`,
@@ -1066,7 +1160,10 @@ and the food data, but only an admin changes the country or starts the import.
   first start after the update needs a connection (nobody is known on the device yet). `AUTH=none` works the same,
   for the first person.
 - Tests: `client/account.test.tsx` (signing in, a session ending mid-way, someone else signing in, another tab, offline,
-  AUTH=none, German), `client/signin/pages.test.tsx` (the setup, sign-in, invite and reset links; signing in disabled), `client/AccountPage.test.tsx`
+  AUTH=none, German), `client/signin/pages.test.tsx` (the setup, sign-in, invite and reset links; signing in disabled),
+  `client/signin/oidc.test.tsx` (the provider's buttons on the sign-in, invite and setup pages, its answers, linking
+  in More → Account, `PASSWORD_LOGIN=false`, German; with the tests' provider), `client/signin/header.test.tsx`
+  (`AUTH=header` behind a stand-in proxy: More, Account, Users, not signed in, refused), `client/AccountPage.test.tsx`
   (More → Account: the name, the password, devices, downloads, deleting one's account; signing out with and without
   waiting changes), `client/UsersPage.test.tsx` (More → Users), `client/offline/person-data.test.ts` (the move from
   before sign-in, people apart, a 401 in the queue, deleting a person's), `client/sw.test.ts` (a cache per person),

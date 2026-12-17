@@ -69,7 +69,7 @@ import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platf
 import { Migrator } from '@mikro-orm/migrations'
 import { SqlitePlatform, type AbstractSqlDriver } from '@mikro-orm/sql'
 import { Activity, TrainingMinutes } from './activities/activities.ts'
-import { Device, Invite, Session } from './auth/tables.ts'
+import { Device, Identity, Invite, Session } from './auth/tables.ts'
 import { Profile } from './body.ts'
 import { Combo, ComboItem } from './diary/combos.ts'
 import { DayStatus, DiaryEntry } from './diary/diary.ts'
@@ -148,6 +148,7 @@ export const entities = [
   Device,
   Session,
   Invite,
+  Identity,
 ]
 
 export type Orm = MikroORM<AbstractSqlDriver>

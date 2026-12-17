@@ -4,6 +4,7 @@
 // (MikroORM's RequestContext), so the routes get it with requestEm() wherever they are.
 import type { NextFunction, Request, Response } from 'express'
 import { RequestContext, type EntityManager, type MikroORM } from '@mikro-orm/core'
+import { authOf } from './auth/sessions.ts'
 import { t } from './i18n/index.ts'
 import { asUser, personOf, userOf } from './owner.ts'
 import { firstUserId, User } from './users.ts'
@@ -46,12 +47,18 @@ export const personHeader = 'X-Pumpernickel-Person'
 /**
  * After the routes that need nobody signed in (health, signing in: server/auth/routes.ts), before every other /api
  * route: a request without a person is answered 401, in the request's language; so is one whose X-Pumpernickel-Person
- * names someone else (reason "person"). Installed with app.use('/api', …), so it matches every path the routes after it
+ * names someone else (reason "person"). With AUTH=header, a person the proxy names whose account is disabled or
+ * deleted gets 403 with the reason (as a password sign-in does). Installed with app.use('/api', …), so it matches every path the routes after it
  * match (Express compares paths case-insensitively and ignores a trailing slash, for both alike).
  */
 export function requirePerson(req: Request, res: Response, next: NextFunction) {
   const person = personOf(requestEm())
-  if (!person) return void res.status(401).json({ error: t().auth.signIn })
+  if (!person) {
+    // AUTH=header: the proxy named someone whose account is disabled or deleted: said as a sign-in says it.
+    const header = authOf(req).header
+    if (header && 'refused' in header) return void res.status(403).json({ error: t().auth[header.refused], reason: header.refused })
+    return void res.status(401).json({ error: t().auth.signIn })
+  }
   const expected = req.get(personHeader)
   if (expected !== undefined && expected !== person) return void res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
   next()

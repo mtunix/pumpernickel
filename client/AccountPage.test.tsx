@@ -85,7 +85,7 @@ test("signing out: the server's session ends, and the person's data on the devic
 
   await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
   const dialog = within(await screen.findByRole('alertdialog', { name: 'Sign out on this device?' }))
-  expect(dialog.getByText('Your data on this device is deleted from it; it stays on the server. Next time, sign in with your username and password.')).toBeInTheDocument()
+  expect(dialog.getByText('Your data on this device is deleted from it; it stays on the server. You sign in again next time.')).toBeInTheDocument()
   await userEvent.click(dialog.getByRole('button', { name: 'Sign out' }))
 
   expect(await screen.findByRole('region', { name: 'Sign in' })).toBeInTheDocument()

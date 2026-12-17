@@ -19,12 +19,16 @@ export type Account =
   | { status: 'signedIn'; me: Me }
   /**
    * Nobody signed in, or the server can't be asked and nobody was signed in at the last start. previous: who was until
-   * the server said nobody is (their session ended), for the sign-in page.
+   * the server said nobody is (their session ended), for the sign-in page. refused: the server's words when the person
+   * is refused (AUTH=header: the proxy names an account that is disabled or deleted).
    */
-  | { status: 'signedOut'; previous?: Me }
+  | { status: 'signedOut'; previous?: Me; refused?: string }
 
-/** What the sign-in page offers (GET /api/auth/config). */
-export type AuthConfig = { auth: 'accounts' | 'none'; methods: string[]; setupPending: boolean }
+/**
+ * What the sign-in page offers (GET /api/auth/config): the mode, the ways in that work now, whether the admin's setup
+ * is pending, and the OIDC provider if there is one (its name, and whether it can be reached now).
+ */
+export type AuthConfig = { auth: Me['auth']; methods: string[]; setupPending: boolean; oidc?: { name: string; available: boolean } }
 
 let account: Account = { status: 'starting' }
 const changed = new Set<() => void>()
@@ -72,10 +76,12 @@ export function checkMe() {
       if (asked === signIns) await show(me)
     } catch (error) {
       if (asked !== signIns) return // (e.g. a sign-in link's page signed someone in meanwhile)
-      if (error instanceof HttpError && error.status === 401) {
+      // 401: nobody; 403 disabled/deleted: the proxy (AUTH=header) names someone refused.
+      const refused = error instanceof HttpError && error.status === 403 && (error.reason === 'disabled' || error.reason === 'deleted')
+      if (error instanceof HttpError && (error.status === 401 || refused)) {
         const previous = account.status === 'signedIn' ? account.me : account.status === 'signedOut' ? account.previous : undefined
         await showDataOf(null)
-        set({ status: 'signedOut', previous })
+        set({ status: 'signedOut', previous, ...(refused && { refused: error.message }) })
       } else if (account.status === 'starting') set({ status: 'signedOut' })
     }
   })().finally(() => (checking = undefined))
@@ -109,6 +115,23 @@ export async function authConfig(): Promise<AuthConfig | undefined> {
   } catch {
     return undefined
   }
+}
+
+/** Leaving the app for another site (the OIDC provider's page); tests replace it. */
+export const away = { to: (url: string) => window.location.assign(url) }
+
+/**
+ * Begins signing in with the OIDC provider (POST /api/auth/oidc/start), for intent: signing in (back to this page
+ * afterwards), an invite's or the setup link's token, or linking the signed-in person's login; then opens the
+ * provider's page. The provider sends the browser back to the server, which opens the app's page (with ?oidc=… when
+ * something went wrong: oidcResult). Throws the server's refusal (a used invite, the provider not reachable).
+ */
+export async function startOidc(intent: 'signin' | 'invite' | 'setup' | 'link', token?: string) {
+  const here = new URL(window.location.href)
+  here.searchParams.delete('oidc')
+  const returnTo = intent === 'signin' ? here.pathname + here.search : undefined
+  const { url } = await ask<{ url: string }>('POST', '/api/auth/oidc/start', { intent, token, returnTo })
+  away.to(url)
 }
 
 /** Signs in with a password (POST /api/auth/login) and shows that person's data. Throws the server's refusal. */

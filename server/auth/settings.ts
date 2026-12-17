@@ -1,16 +1,45 @@
 // How people sign in (docs/reference.md, "Accounts and sign-in"), from the environment: AUTH, PASSWORD_LOGIN,
-// COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME + ADMIN_PASSWORD. A typo, or a setting that leaves no way to
-// sign in, stops the start with what to write (as FOOD_IMPORT and RATE_LIMIT do).
+// COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME + ADMIN_PASSWORD, OIDC_ISSUER + OIDC_CLIENT_ID +
+// OIDC_CLIENT_SECRET (+ OIDC_NAME); with AUTH=header AUTH_HEADER, AUTH_TRUSTED_PROXIES, AUTH_ADMINS. A typo, or a setting that leaves no way to sign in, stops the start with what to
+// write (as FOOD_IMPORT and RATE_LIMIT do).
+import { BlockList, isIP } from 'node:net'
 import { passwordProblem, usernameProblem, normalUsername } from './passwords.ts'
 
 /**
  * accounts: people sign in (the default). none: nobody signs in, every request is the first person's (as before
- * there was a login; only on a private network). header (a trusted proxy names the person) is a later version's.
+ * there was a login; only on a private network). header: a proxy in front signs people in and names them in a header
+ * (auth/header.ts), believed only from the proxy's own addresses.
  */
-export type AuthMode = 'accounts' | 'none'
+export type AuthMode = 'accounts' | 'none' | 'header'
 
-/** A way to sign in an instance offers. Later versions add 'passkey' and 'oidc'. (The CLI's link is none: break-glass.) */
-export type SignInMethod = 'password'
+/** AUTH=header's settings. */
+export type HeaderSettings = {
+  /** AUTH_HEADER: the request header with the person's name (Remote-User, Tailscale-User-Login, …). */
+  header: string
+  /** AUTH_TRUSTED_PROXIES: the addresses (and ranges) of the proxies, as written; the header is believed from these only. */
+  trustedProxies: string[]
+  /** The same, to check a peer's address against. */
+  trusted: BlockList
+  /** AUTH_ADMINS: the names (as headerName makes them) that are admins; the others are members. */
+  admins: string[]
+}
+
+/**
+ * A way to sign in an instance offers: a password, or an OpenID Connect provider's login (OIDC_*). A later version
+ * adds 'passkey'. (The CLI's link is none: break-glass.)
+ */
+export type SignInMethod = 'password' | 'oidc'
+
+/** OIDC_*: the OpenID Connect provider people may sign in with (auth/oidc.ts), with AUTH=accounts. */
+export type OidcSettings = {
+  /** OIDC_ISSUER: the provider's issuer, exactly as its discovery document says it (also the identities' provider). */
+  issuer: string
+  /** OIDC_CLIENT_ID, OIDC_CLIENT_SECRET: this app's client at the provider. */
+  clientId: string
+  clientSecret: string
+  /** OIDC_NAME: the provider's name on the buttons ("Sign in with …"); default the issuer's host. */
+  name: string
+}
 
 export type AuthSettings = {
   mode: AuthMode
@@ -24,6 +53,10 @@ export type AuthSettings = {
   publicUrl?: string
   /** ADMIN_USERNAME + ADMIN_PASSWORD: the first admin's name and password, set at start while no admin can sign in. */
   admin?: { username: string; password: string }
+  /** AUTH=header: the header, the proxies and the admins. */
+  header?: HeaderSettings
+  /** AUTH=accounts with OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET: the provider. */
+  oidc?: OidcSettings
 }
 
 /** The longest SESSION_DAYS: a session never lasts longer than a year after signing in anyway. */
@@ -35,9 +68,8 @@ const off = ['false', 'off', '0', 'no']
 /** The settings from env; throws with what to write for a value that isn't one, or a set that leaves no way in. */
 export function authSettings(env: Record<string, string | undefined> = process.env): AuthSettings {
   const auth = env.AUTH?.trim().toLowerCase() || 'accounts'
-  if (auth === 'header')
-    throw new Error('AUTH=header (sign-in by a trusted proxy) is not there yet in this version. Use AUTH=accounts or AUTH=none.')
-  if (auth !== 'accounts' && auth !== 'none') throw new Error(`Unknown AUTH "${env.AUTH}". Use accounts (the default) or none.`)
+  if (auth !== 'accounts' && auth !== 'none' && auth !== 'header')
+    throw new Error(`Unknown AUTH "${env.AUTH}". Use accounts (the default), header or none.`)
 
   const password = env.PASSWORD_LOGIN?.trim().toLowerCase() ?? ''
   if (!on.includes(password) && !off.includes(password))
@@ -58,17 +90,100 @@ export function authSettings(env: Record<string, string | undefined> = process.e
     sessionDays: Number(days),
     publicUrl: publicUrlOf(env.PUBLIC_URL),
     admin: adminOf(env.ADMIN_USERNAME, env.ADMIN_PASSWORD),
+    header: headerOf(auth, env),
+    oidc: oidcOf(auth, env),
   }
+  if (auth === 'header' && settings.admin)
+    throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD are not used with AUTH=header: AUTH_ADMINS names the admins. Remove them.')
+  if (settings.oidc && !settings.publicUrl)
+    throw new Error('OIDC needs PUBLIC_URL: the address the app is opened at, for the provider to send people back to (PUBLIC_URL/api/auth/oidc/callback).')
+  if (auth === 'accounts' && !settings.passwordLogin && settings.admin)
+    throw new Error('ADMIN_PASSWORD needs password sign-in, which PASSWORD_LOGIN=false switches off: remove ADMIN_USERNAME and ADMIN_PASSWORD (the setup link can be completed with OIDC).')
   // Without a way to sign in nobody could; the CLI's sign-in link is for emergencies, not a way to sign in every day.
   if (settings.mode === 'accounts' && signInMethods(settings).length === 0)
-    throw new Error('PASSWORD_LOGIN=false leaves no way to sign in (there is no other one yet): remove it, or set AUTH=none.')
+    throw new Error('PASSWORD_LOGIN=false leaves no way to sign in: set up OIDC (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET), remove it, or set AUTH=none.')
   return settings
 }
 
-/** The ways to sign in settings offer (none with AUTH=none). Later versions add passkeys and OIDC here. */
+/** The ways to sign in settings offer (none with AUTH=none or header). A later version adds passkeys here. */
 export function signInMethods(settings: AuthSettings): SignInMethod[] {
   if (settings.mode !== 'accounts') return []
-  return settings.passwordLogin ? ['password'] : []
+  return [...(settings.passwordLogin ? (['password'] as const) : []), ...(settings.oidc ? (['oidc'] as const) : [])]
+}
+
+/** Hosts an http:// issuer may have: this machine only (a provider next to the app, and the tests' stand-in). */
+const loopback = (host: string) => host === 'localhost' || host === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(host)
+
+/**
+ * OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET (all three, or none), OIDC_NAME: with AUTH=accounts only. The issuer
+ * is https (http only on this machine: the client secret and the tokens go there), without a query.
+ */
+function oidcOf(auth: AuthMode, env: Record<string, string | undefined>): OidcSettings | undefined {
+  const names = ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_NAME'] as const
+  const given = names.filter((name) => env[name]?.trim())
+  if (!given.length) return undefined
+  if (auth !== 'accounts') throw new Error(`${given.join(', ')}: OIDC is for AUTH=accounts (the app's own sign-in page), not AUTH=${auth}.`)
+  const missing = names.slice(0, 3).filter((name) => !env[name]?.trim())
+  if (missing.length) throw new Error(`OIDC needs OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together; ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing.`)
+  const issuer = env.OIDC_ISSUER!.trim()
+  let url: URL | undefined
+  try {
+    url = new URL(issuer)
+  } catch {
+    url = undefined
+  }
+  if (!url || !(url.protocol === 'https:' || (url.protocol === 'http:' && loopback(url.hostname))) || url.search || url.hash || url.username || url.password)
+    throw new Error(`OIDC_ISSUER must be the provider's issuer URL (https://…, as its /.well-known/openid-configuration says), not "${env.OIDC_ISSUER}".`)
+  const name = env.OIDC_NAME?.trim() || url.host
+  if (name.length > 60) throw new Error('OIDC_NAME is the name on the sign-in button: at most 60 characters.')
+  return { issuer, clientId: env.OIDC_CLIENT_ID!.trim(), clientSecret: env.OIDC_CLIENT_SECRET!.trim(), name }
+}
+
+/**
+ * A name a proxy's header gives, as it is kept and compared (identities, AUTH_ADMINS): trimmed and lower-case; or
+ * undefined when it is no name: empty, longer than 254 characters, anything but printable ASCII without spaces, or with
+ * a comma (Node joins a header sent twice with ", ": a proxy that adds its header to the client's instead of replacing
+ * it must not let the client's one count).
+ */
+export function headerName(value: string | undefined) {
+  const name = value?.trim().toLowerCase()
+  return name && /^[\x21-\x7e]{1,254}$/.test(name) && !name.includes(',') ? name : undefined
+}
+
+/** Headers that can't be AUTH_HEADER: the browser's, or this app's own, which a client sets as it likes. */
+const notAuthHeaders = ['host', 'cookie', 'origin', 'referer', 'user-agent', 'content-type', 'content-length', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-pumpernickel', 'x-pumpernickel-person', 'idempotency-key']
+
+/** AUTH_HEADER, AUTH_TRUSTED_PROXIES, AUTH_ADMINS: required with AUTH=header, refused with another mode (a typo). */
+function headerOf(auth: AuthMode, env: Record<string, string | undefined>): HeaderSettings | undefined {
+  const given = (['AUTH_HEADER', 'AUTH_TRUSTED_PROXIES', 'AUTH_ADMINS'] as const).filter((name) => env[name]?.trim())
+  if (auth !== 'header') {
+    if (given.length) throw new Error(`${given.join(', ')} ${given.length === 1 ? 'is' : 'are'} only for AUTH=header (sign-in by a trusted proxy). Remove ${given.length === 1 ? 'it' : 'them'}, or set AUTH=header.`)
+    return undefined
+  }
+  const header = env.AUTH_HEADER?.trim() ?? ''
+  if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(header) || notAuthHeaders.includes(header.toLowerCase()))
+    throw new Error(`AUTH=header needs AUTH_HEADER: the header in which the proxy names the person, such as Remote-User or Tailscale-User-Login${header ? `, not "${env.AUTH_HEADER}"` : ''}.`)
+  const proxies = (env.AUTH_TRUSTED_PROXIES ?? '').split(/[\s,]+/).filter(Boolean)
+  if (!proxies.length)
+    throw new Error('AUTH=header needs AUTH_TRUSTED_PROXIES: the addresses of the proxy in front (such as 127.0.0.1 or 172.16.0.0/12), the only ones whose header is believed.')
+  const trusted = new BlockList()
+  for (const proxy of proxies) {
+    const [address, bits, ...rest] = proxy.split('/')
+    const family = isIP(address)
+    const prefix = bits === undefined ? undefined : /^\d{1,3}$/.test(bits) ? Number(bits) : NaN
+    if (!family || rest.length || (prefix !== undefined && !(prefix >= 0 && prefix <= (family === 4 ? 32 : 128))))
+      throw new Error(`AUTH_TRUSTED_PROXIES: "${proxy}" is no IP address or range (such as 127.0.0.1, ::1 or 10.0.0.0/8).`)
+    if (prefix === undefined) trusted.addAddress(address, family === 4 ? 'ipv4' : 'ipv6')
+    else trusted.addSubnet(address, prefix, family === 4 ? 'ipv4' : 'ipv6')
+  }
+  const names = (env.AUTH_ADMINS ?? '').split(',').map((name) => name.trim()).filter(Boolean)
+  const admins = names.map(headerName)
+  if (!admins.length || admins.some((name) => !name))
+    throw new Error(
+      'AUTH=header needs AUTH_ADMINS: the names (as the proxy sends them, separated by commas) of the people who are admins' +
+        (admins.length ? `; "${names[admins.findIndex((name) => !name)]}" can't be one.` : '.'),
+    )
+  return { header, trustedProxies: proxies, trusted, admins: [...new Set(admins as string[])] }
 }
 
 /** PUBLIC_URL: http(s)://host[:port], a trailing slash allowed, no path; its origin. */

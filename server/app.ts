@@ -29,7 +29,9 @@ import { normalUsername } from './auth/passwords.ts'
 import { registerPeopleRoutes } from './auth/people.ts'
 import { registerAccountRoutes, registerSignInRoutes, type SignInOptions } from './auth/routes.ts'
 import { csrfGuard } from './auth/csrf.ts'
-import { authOf, deviceSessions } from './auth/sessions.ts'
+import { headerSignIn } from './auth/header.ts'
+import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth/oidc.ts'
+import { deviceSessions, personIdOf } from './auth/sessions.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './request-locale.ts'
@@ -65,11 +67,16 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   const app = express()
   app.set('trust proxy', options.trustProxy ?? false)
   const auth = options.auth ?? authSettings({})
-  const signIn: SignInOptions = { settings: auth, log: options.log ?? console.log }
+  const log = options.log ?? console.log
+  // The OpenID Connect provider (OIDC_*): its discovery begins now, and a provider that can't be reached never stops
+  // the start (auth/oidc.ts).
+  const signIn: SignInOptions = { settings: auth, log, oidc: auth.oidc && oidcProvider(auth.oidc, log) }
   // Who a request is for (request-em.ts): with AUTH=accounts the person of the device's active session, if any
-  // (auth/sessions.ts, found first of all: the rate limits count per person); with AUTH=none the first user, always.
-  const userOf: UserOfRequest = auth.mode === 'none' ? firstUserOfRequest : async (req) => authOf(req).session?.userId
+  // (auth/sessions.ts, found first of all: the rate limits count per person); with AUTH=header the person the trusted
+  // proxy's header names (auth/header.ts, found as early); with AUTH=none the first user, always.
+  const userOf: UserOfRequest = auth.mode === 'none' ? firstUserOfRequest : async (req) => personIdOf(req)
   if (auth.mode === 'accounts') app.use(deviceSessions(orm, auth))
+  if (auth.mode === 'header') app.use(headerSignIn(orm, auth, log))
 
   // Rate limits first, before anything reads a body or the database but the device's session above, one look-up by
   // the cookie (docs/reference.md, "Rate limits"). The general
@@ -88,11 +95,11 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
     // After signing in each person counts on their own; failed sign-ins per address and per username tried (or, for
     // a password change, the person's).
     {
-      person: (req) => authOf(req).session?.userId,
+      person: (req) => personIdOf(req),
       signInName: (req) => {
         const username = (req.body as { username?: unknown } | undefined)?.username
         // (At most 65 characters of it: a name is 64 at most, a longer one is nobody's and needs no count of its own.)
-        return typeof username === 'string' ? `name:${normalUsername(username).slice(0, 65)}` : `person:${authOf(req).session?.userId ?? ''}`
+        return typeof username === 'string' ? `name:${normalUsername(username).slice(0, 65)}` : `person:${personIdOf(req) ?? ''}`
       },
     },
   )
@@ -121,8 +128,10 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   })
   // Signing in (auth/routes.ts), for anyone; every other /api route only for a signed-in person (401 otherwise).
   registerSignInRoutes(app, signIn)
+  registerOidcRoutes(app, signIn, signIn.oidc)
   app.use('/api', requirePerson)
   registerAccountRoutes(app, signIn)
+  registerIdentityRoutes(app, signIn, signIn.oidc)
   registerPeopleRoutes(app, signIn) // the admin's management of people: /api/admin, admins only
   app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice (per person)
 

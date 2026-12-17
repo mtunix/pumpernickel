@@ -276,7 +276,8 @@ test('PASSWORD_LOGIN=false: the sign-in route refuses (a session made otherwise 
   const { orm, app, bea } = await setUp({ auth: settings })
   expect((await signIn(app, 'bea').expect(403)).body).toEqual({ error: 'Signing in with a password is switched off on this server.' })
   await request(app).get('/api/me').set('Cookie', await signedInCookie(orm, bea)).expect(200)
-  await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: [], setupPending: false })
+  // (A password is no way in then: no admin can sign in, so the setup is pending, as it is at a start: setup.ts.)
+  await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: [], setupPending: true })
 })
 
 test('AUTH=none: every request is the first person’s, without a cookie; the sign-in routes are not there', async () => {
@@ -334,6 +335,10 @@ const publicRoutes = [
   'POST /api/auth/invite',
   'GET /api/auth/reset',
   'POST /api/auth/reset',
+  // Signing in with the OIDC provider (oidc.ts): a flow begins before anyone is signed in, and the provider sends the
+  // browser back to the callback (oidc.test.ts; the link intent asks for a session itself).
+  'POST /api/auth/oidc/start',
+  'GET /api/auth/oidc/callback',
 ]
 
 test('every route but the public ones answers 401 without a session, also with the path in other letters or a trailing slash', async () => {

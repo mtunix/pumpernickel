@@ -28,4 +28,9 @@ export const app = {
     account: 'Name, password, signed-in devices, your data',
     users: 'Invite people, reset links, accounts',
   },
+  /** With AUTH=header (the proxy in front signs people in): no password, devices, invites or reset links here. */
+  moreByProxy: {
+    account: 'Name, your data',
+    users: 'Accounts: disable, delete, restore',
+  },
 }

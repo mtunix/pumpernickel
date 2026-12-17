@@ -5,7 +5,8 @@
 // - The instance's (instance_settings), the same for everyone: the food country (foods/country-setting.ts, one food
 //   import for all), setup_checked (db.ts: the one-time check of the data from before the setup wizard) and
 //   instance_setup_done (setup.ts: an admin finished the wizard, its instance's steps included), device_data_owner
-//   (db.ts: the account whose is what a device kept from before there were accounts).
+//   (db.ts: the account whose is what a device kept from before there were accounts), oidc_state_key (auth/oidc.ts: the
+//   key that signs the cookie of a sign-in with the OIDC provider; made once, never shown, exported or logged).
 import type { Express } from 'express'
 import { isLanguageSetting, type LanguageSetting } from './locale.ts'
 import { owner } from './owner.ts'
@@ -36,7 +37,7 @@ export const InstanceSetting = defineEntity({
 })
 
 /** The keys of the instance's settings (the migration that split app_settings moved them there). */
-export const instanceKeys = ['food_country', 'setup_checked', 'instance_setup_done', 'device_data_owner'] as const
+export const instanceKeys = ['food_country', 'setup_checked', 'instance_setup_done', 'device_data_owner', 'oidc_state_key'] as const
 export type InstanceKey = (typeof instanceKeys)[number]
 
 /** In the export as app_settings: the name of the table before it was split (export.ts). */
