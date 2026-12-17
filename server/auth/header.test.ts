@@ -139,6 +139,7 @@ test('AUTH_ADMINS at every request: named → admin, no longer named → member,
   const { orm } = await testDatabase()
   const before = await setUp({ AUTH_ADMINS: 'ann' }, {}, { orm })
   await as(before.app, 'ann').get('/api/me').expect(200) // the first admin
+  vi.setSystemTime(new Date('2026-12-17T10:00:01Z')) // (Bea's account a second later: the list's order, by creation, is certain)
   await as(before.app, 'bea').get('/api/me').expect(200)
   // AUTH_ADMINS changed (a restart): Bea is named, Ann not; Ann is the only admin who came, so she stays one, for now.
   const { app, logged } = await setUp({ AUTH_ADMINS: 'bea, cid' }, {}, { orm })
