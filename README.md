@@ -252,8 +252,9 @@ on localhost.
 - **Several people on one device** (a shared tablet, the family computer): with `AUTH=accounts`, more people can be
   signed in in one browser and switch between them. The button with your initials at the top right opens "Who's
   using this?": the others signed in here (with how many of their changes still wait to be sent), **Add person** (the
-  sign-in page; Cancel goes back), **Lock** (when you have a PIN: nobody is shown until someone picks themselves) and
-  sign out, you or another person. Switching needs a connection. Each person sees only their own data, also offline;
+  sign-in page; Cancel goes back to you, or with a PIN of yours it locks first, so going back asks it), **Lock** (when
+  you have a PIN: nobody is shown until someone picks themselves) and sign out, you or another person. To hand the
+  device to someone else safely, set a PIN, or Lock. Switching needs a connection. Each person sees only their own data, also offline;
   every tab follows a switch. **A PIN** (More → Account → PIN, 4 to 6 digits) is asked before anyone switches to you
   here. It keeps someone else at this browser from switching to you, and so from seeing your data in the app or
   changing it on the server through this device. After 5 wrong PINs you are signed out on that device and sign in

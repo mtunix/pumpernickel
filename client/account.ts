@@ -29,9 +29,10 @@ export type Account =
   /**
    * Nobody signed in, or the server can't be asked and nobody was signed in at the last start. previous: who was until
    * the server said nobody is (their session ended), for the sign-in page. refused: the server's words when the person
-   * is refused (AUTH=header: the proxy names an account that is disabled or deleted).
+   * is refused (AUTH=header: the proxy names an account that is disabled or deleted). adding: the switcher's "Add
+   * person" by someone with a PIN: locked first, the sign-in page shown (its way back: the people to pick from).
    */
-  | { status: 'signedOut'; previous?: Me; refused?: string }
+  | { status: 'signedOut'; previous?: Me; refused?: string; adding?: boolean }
 
 /**
  * What the sign-in page offers (GET /api/auth/config): the mode, the ways in that work now, whether the admin's setup
@@ -368,11 +369,11 @@ export async function switchTo(userId: string, pin?: string) {
 }
 
 /** Nobody active on this device (POST /api/auth/switch with null): the chooser, where each one's PIN is asked again. */
-export async function lock() {
+export async function lock(adding = false) {
   await askSwitcher('POST', '/api/auth/switch', { userId: null })
   signIns++
   await showDataOf(null)
-  set({ status: 'signedOut' })
+  set({ status: 'signedOut', ...(adding && { adding }) })
   home()
   announce()
 }
@@ -387,9 +388,15 @@ export async function signOutOther(userId: string) {
   announce()
 }
 
-/** The switcher's "Add person": the sign-in page, the person signed in now staying signed in (Cancel: back to them). */
-export function startAdding() {
-  if (account.status === 'signedIn') set({ ...account, adding: true })
+/**
+ * The switcher's "Add person": the sign-in page, the person signed in now staying signed in (Cancel: back to them).
+ * Someone with a PIN is locked first (lock(): needs a connection), so the way back to them asks their PIN: handing the
+ * device to someone to sign in leaves nobody's app open.
+ */
+export async function startAdding() {
+  if (account.status !== 'signedIn') return
+  if (account.me.hasPin) return lock(true)
+  set({ ...account, adding: true })
 }
 
 /** Back from adding a person to the person signed in now. */

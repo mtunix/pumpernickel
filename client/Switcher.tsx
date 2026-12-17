@@ -82,10 +82,17 @@ export function SwitcherButton({ me }: { me: Me }) {
               type="button"
               variant="outline"
               className="h-11"
-              onClick={() => {
-                setOpen(false)
-                startAdding()
-              }}
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  try {
+                    await startAdding()
+                    setOpen(false)
+                  } catch (e) {
+                    setError((e as Error).message)
+                  }
+                })
+              }
             >
               {t.add}
             </Button>
@@ -279,13 +286,13 @@ function PeopleList({ people, onChanged }: { people: DevicePerson[]; onChanged: 
 /**
  * Nobody using the app on this device (Root.tsx): with people still signed in on it (locked, or the one using it
  * signed out), "Who's using this?" and their names; else, or without a connection, the sign-in page. previous, refused:
- * as SignInPage's.
+ * as SignInPage's. adding: locked by "Add person" (the active person has a PIN): the sign-in page, back to the names.
  */
-export function SignedOutPage({ previous, refused }: { previous?: Me; refused?: string }) {
+export function SignedOutPage({ previous, refused, adding }: { previous?: Me; refused?: string; adding?: boolean }) {
   const all = useT().account
   const t = all.switcher
   const [people, setPeople] = useState<DevicePerson[] | null>() // undefined: asking; null: no answer
-  const [other, setOther] = useState(false)
+  const [other, setOther] = useState(adding ?? false) // (adding: locked by Add person, the sign-in page first)
 
   const load = async () => setPeople((await devicePeople()) ?? null)
 

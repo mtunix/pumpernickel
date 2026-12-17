@@ -296,6 +296,25 @@ test('Add person: the sign-in page, back to the one using the app; a password or
   expect(await peopleOnDevice()).toEqual(['ann', 'bea', 'cid'])
 })
 
+test("Add person by someone with a PIN locks first: the sign-in page with the people to pick from as its way back; back to Ann asks her PIN", async () => {
+  const { ids, setPin } = await device([])
+  await setPin('ann', '2468')
+  await act(() => signIn('ann', 'anns password'))
+  const sheet = await openSwitcher('Ann')
+  await userEvent.click(sheet.getByRole('button', { name: 'Add person' }))
+  const page = within(await screen.findByRole('region', { name: 'Sign in' }))
+  expect(getAccount()).toEqual({ status: 'signedOut', adding: true })
+  expect((await fetch('/api/me')).status).toBe(401) // nobody's app open on the device
+  expect(page.queryByRole('button', { name: 'Back to Ann' })).not.toBeInTheDocument()
+  await userEvent.click(page.getByRole('button', { name: "Who's using this?" }))
+  const chooser = within(await screen.findByRole('region', { name: "Who's using this?" }))
+  await userEvent.click(chooser.getByRole('button', { name: 'Switch to Ann' }))
+  const form = within(chooser.getByRole('form', { name: "Ann's PIN" }))
+  await userEvent.type(form.getByLabelText("Ann's PIN"), '2468')
+  await userEvent.click(form.getByRole('button', { name: 'Switch' }))
+  await vi.waitFor(() => expect(getAccount()).toMatchObject({ status: 'signedIn', me: { id: ids.ann } }))
+})
+
 test("signing out someone else on the device: the warning names their waiting changes; then their data here is gone, the one using the app stays", async () => {
   const { ids, goOffline, goOnline } = await device(['ann', 'bea'])
   await act(() => switchTo(ids.ann))

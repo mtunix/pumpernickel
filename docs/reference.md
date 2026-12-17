@@ -1070,7 +1070,8 @@ server, never by the page.
   device (a lock for those with a PIN, how many of their changes wait on this device: their IndexedDB queue, opened
   without creating it), tap to switch (the PIN asked in a dialog with the tries left; after the fifth: signed out
   there, sign in again), **Add person** (the sign-in page with Cancel back; any way of signing in there adds the
-  person next to the others), **Lock** (shown with a PIN), sign out oneself (as More → Sign out) or another (their
+  person next to the others; with a PIN the active person is locked first, so the way back is the chooser and their
+  PIN), **Lock** (shown with a PIN), sign out oneself (as More → Sign out) or another (their
   waiting changes counted first; then `logout { userId }` and their data on the device deleted). Switching needs a
   connection. While nobody is active and people are signed in on the device, every address shows the chooser
   ("Who's using this?", and "Sign in someone else"). Someone signed out by wrong PINs keeps their data on the device
