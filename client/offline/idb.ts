@@ -116,8 +116,9 @@ export async function deleteDatabase(name = person && databaseName(person)) {
 /**
  * Copies every record of the database `from` into the database `to` (made if need be), then deletes `from`. Nothing
  * happens when `from` isn't there. For the move of the app's one database to its first person (person-data.ts).
+ * change: what becomes of a store's records on the way (else they are copied as they are).
  */
-export async function moveDatabase(from: string, to: string) {
+export async function moveDatabase(from: string, to: string, change: Partial<Record<StoreName, (record: unknown) => unknown>> = {}) {
   const source = await openNamed(from, { create: false })
   if (!source) return
   try {
@@ -127,7 +128,7 @@ export async function moveDatabase(from: string, to: string) {
     const target = (await openNamed(to))!
     try {
       const transaction = target.transaction(storeNames, 'readwrite')
-      for (const [name, values] of records) for (const value of values) transaction.objectStore(name).put(value)
+      for (const [name, values] of records) for (const value of values) transaction.objectStore(name).put(change[name]?.(value) ?? value)
       await new Promise<void>((resolve, reject) => {
         transaction.oncomplete = () => resolve()
         transaction.onerror = () => reject(transaction.error)

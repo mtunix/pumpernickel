@@ -1319,7 +1319,9 @@ and the food data, but only an admin changes the country or starts the import.
   (`legacy-settings`; `units` and `check-in-dismissed` removed, `language` and `theme` stay as the device's; the
   marker `storage` = `per-person`). The **oldest account** (`Me.first`: the one the migration to accounts gave every
   row, kept by id in `device_data_owner`; removed, nobody inherits it) gets them when it signs in on the device, the database `training-offline` (copied into theirs, then deleted:
-  waiting changes included) and the cache `api` (likewise): the app had one person, that account now. Anyone else
+  waiting changes included) and the cache `api` (likewise): the app had one person, that account now. A waiting change
+  the app of before kept as refused is waiting again, and is sent: that app is still the one running when the server
+  has been updated, sends its queue, gets 401 "Please sign in." and knows that only as a refusal. Anyone else
   signing in first, another admin too, gets none of it (it waits for that account). The
   first start after the update needs a connection (nobody is known on the device yet). `AUTH=none` works the same,
   for the first person.

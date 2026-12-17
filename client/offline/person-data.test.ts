@@ -35,8 +35,8 @@ const databases = async () => (await indexedDB.databases()).map((db) => db.name!
 
 const weighIn = (kg: number) => api.put('/api/weights/2026-11-10', { kg })
 
-/** The app's one database from before there were people, with a change waiting and the saved foods in it. */
-async function legacyDatabase() {
+/** The app's one database from before there were people, with a change waiting (write: more of it) and the saved foods in it. */
+async function legacyDatabase(write: { error?: string } = {}) {
   const request = indexedDB.open(legacyDatabaseName, 1)
   request.onupgradeneeded = () => {
     request.result.createObjectStore('queue', { keyPath: 'seq', autoIncrement: true })
@@ -45,7 +45,7 @@ async function legacyDatabase() {
   }
   const db = await new Promise<IDBDatabase>((resolve) => (request.onsuccess = () => resolve(request.result)))
   const transaction = db.transaction(['queue', 'data'], 'readwrite')
-  transaction.objectStore('queue').put({ seq: 1, method: 'PUT', url: '/api/weights/2026-11-09', body: { kg: 79 }, key: 'k1', label: 'Weigh-in', createdAt: '2026-11-09T07:00:00Z', tempIds: [] })
+  transaction.objectStore('queue').put({ seq: 1, method: 'PUT', url: '/api/weights/2026-11-09', body: { kg: 79 }, key: 'k1', label: 'Weigh-in', createdAt: '2026-11-09T07:00:00Z', tempIds: [], ...write })
   transaction.objectStore('data').put({ key: 'foods', value: [{ foodId: 1, name: 'Skyr' }] })
   await new Promise((resolve) => (transaction.oncomplete = resolve))
   db.close()
@@ -103,6 +103,21 @@ test('what a device kept before there were people goes to the oldest account (Me
   expect(getUnits()).toBe('metric')
   await queueLoaded()
   expect(pendingWrites()).toEqual([])
+})
+
+test('a change the app of before kept as refused (the updated server asked for a sign-in) is sent as the first account\'s once they sign in', async () => {
+  // The app of before, still running after the server's update, sent its waiting weigh-in and got 401 "Please sign
+  // in.", which it knew only as a refusal.
+  await legacyDatabase({ error: 'Please sign in.' })
+  putLegacyAside()
+  const sent = recordingServer()
+  await showDataOf(bea) // someone else first: nothing of it is sent, nor shown as theirs
+  await queueLoaded()
+  expect(pendingWrites()).toEqual([])
+  await showDataOf(ann)
+  await queueLoaded()
+  await vi.waitFor(() => expect(sent).toEqual(['PUT /api/weights/2026-11-09 ann-id']))
+  await vi.waitFor(() => expect(pendingWrites()).toEqual([]))
 })
 
 test("people on one device: one's waiting changes and settings are never another's, and are there again for them", async () => {

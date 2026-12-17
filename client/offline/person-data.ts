@@ -5,7 +5,7 @@ import { showStoredPreferences } from '../app-settings.ts'
 import { forgetPersonal, legacyKeys, type Me, personalKey, setActivePerson, storage, takeLegacySettings } from '../person.ts'
 import * as idb from './idb.ts'
 import { resetLocalData } from './local-data.ts'
-import { resumeSync, unloadQueue } from './queue.ts'
+import { type QueuedWrite, resumeSync, unloadQueue } from './queue.ts'
 import { setStatus } from './status.ts'
 
 /** The service worker's cache of a person's API answers (sw.js), and the one of before there were people. */
@@ -71,7 +71,7 @@ export async function moveLegacyData(me: Me) {
     if ((legacyKeys as readonly string[]).includes(key) && typeof value === 'string' && storage.get(personalKey(me.id, key)) === null)
       storage.set(personalKey(me.id, key), value)
   try {
-    await idb.moveDatabase(idb.legacyDatabaseName, idb.databaseName(me.id))
+    await idb.moveDatabase(idb.legacyDatabaseName, idb.databaseName(me.id), { queue: notRefused })
   } catch (error) {
     console.warn('offline data: could not move the saved changes and foods of before', error)
   }
@@ -88,6 +88,17 @@ export async function moveLegacyData(me: Me) {
   } catch (error) {
     console.warn('offline data: could not move the saved answers of before', error)
   }
+}
+
+/**
+ * A waiting change of before, refused or not, waits to be sent again. The app of before knew no sign-in, and is still
+ * the one running when the server has been updated (until the new version takes over): it sends its waiting changes to
+ * a server that answers 401 "Please sign in." now, and keeps each as refused by that. So they are sent again as the
+ * first account's, without anyone having to tap Retry; a real refusal comes back as one.
+ */
+function notRefused(record: unknown) {
+  const { error: _refused, ...waiting } = record as QueuedWrite
+  return waiting
 }
 
 /**
