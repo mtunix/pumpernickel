@@ -237,6 +237,17 @@ test('changing the password: the current one is needed, the new one 10–256 cha
   expect(await orm.em.fork().count(Session, {})).toBe(3)
 })
 
+test('a first password (none before: a passkey or a linked login only) is a new way in: within 15 minutes of signing in, else sign in again first', async () => {
+  const { orm, app, bea } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: null })
+  const old = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000))
+  const change = (cookie: string) => request(app).post('/api/auth/password').set('Cookie', cookie).send({ next: 'a first password' })
+  expect((await change(old).expect(403)).body).toEqual({ error: 'Sign in again first: you signed in more than 15 minutes ago.', reason: 'reauth' })
+  expect((await orm.em.fork().findOneOrFail(User, { id: bea })).passwordHash).toBeNull()
+  await change(await signedInCookie(orm, bea, new Date(Date.now() - 14 * 60_000))).expect(200)
+  await signIn(app, 'bea', 'a first password').expect(200)
+})
+
 test("the person's sessions: listed (theirs only, this one marked), one ended by its id; another person's is no such session", async () => {
   const { app } = await setUp()
   const phone = cookieOf(await signIn(app, 'ann').set('User-Agent', 'Phone')).pair

@@ -22,7 +22,6 @@ import {
   deleteAccount,
   meChanged,
   passkeysHere,
-  signInWithPasskey,
   signOut,
   startOidc,
   useMe,
@@ -37,6 +36,7 @@ import { useT } from './i18n/index.ts'
 import { HttpError } from './offline/http.ts'
 import { Field, NewPasswordFields } from './signin/Frame.tsx'
 import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './signin/Passkey.tsx'
+import { SignInAgain } from './signin/SignInAgain.tsx'
 import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from './use-busy.ts'
 import { deviceOf } from './user-agent.ts'
@@ -325,11 +325,17 @@ function ErrorLine({ error }: { error: string }) {
  */
 function PasswordCard() {
   const t = useT().account
+  const [config, setConfig] = useState<AuthConfig>()
   const [current, setCurrent] = useState('')
   const [password, setPassword] = useState({ next: '', again: '' })
   const [error, setError] = useState('')
+  const [reauth, setReauth] = useState(false)
   const [done, setDone] = useState('')
   const [busy, run] = useBusy()
+
+  useEffect(() => {
+    void authConfig().then(setConfig)
+  }, [])
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault()
@@ -338,12 +344,15 @@ function PasswordCard() {
     void run(async () => {
       try {
         setError('')
+        setReauth(false)
         const { signedOut } = await api.post<{ signedOut: number }>('/api/auth/password', { ...(current && { current }), next: password.next })
         setCurrent('')
         setPassword({ next: '', again: '' })
         setDone(t.password.changed(signedOut))
       } catch (e) {
-        setError((e as Error).message)
+        // A first password is a new way in: more than 15 minutes after signing in, sign in again first (as for a passkey).
+        if (e instanceof HttpError && e.reason === 'reauth') setReauth(true)
+        else setError((e as Error).message)
       }
     })
   }
@@ -360,6 +369,7 @@ function PasswordCard() {
             <Input className="h-11" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
           </Field>
           <NewPasswordFields value={password} onChange={setPassword} />
+          {reauth && <SignInAgain config={config} text={t.password.reauth} onError={setError} onSignedIn={() => setReauth(false)} />}
           <ErrorLine error={error} />
           {done && (
             <p role="status" className="flex items-center gap-1.5 text-sm text-success">
@@ -372,50 +382,6 @@ function PasswordCard() {
         </form>
       </CardContent>
     </Card>
-  )
-}
-
-/**
- * After a 403 reauth (signed in more than 15 minutes ago, no password): sign in again, with a passkey or the OIDC
- * provider (back to this page), as the person's ways in offer; then adding or linking works.
- */
-function SignInAgain({ config, onError, onSignedIn }: { config: AuthConfig | undefined; onError: (error: string) => void; onSignedIn: () => void }) {
-  const all = useT().account
-  const t = all.passkeys.card
-  const [outcome, attempt] = usePasskeyOutcome()
-  const [busy, run] = useBusy()
-  const passkey = () =>
-    void run(() =>
-      attempt(async () => {
-        await signInWithPasskey()
-        onSignedIn()
-      }),
-    )
-  const provider = () =>
-    void run(async () => {
-      try {
-        await startOidc('signin')
-      } catch (e) {
-        onError((e as Error).message)
-      }
-    })
-  return (
-    <div className="flex flex-col gap-2" role="group" aria-label={t.reauth}>
-      <p className="text-sm">{t.reauth}</p>
-      <div className="flex flex-wrap gap-2">
-        {passkeysHere(config) === 'here' && (
-          <Button type="button" variant="outline" disabled={busy} onClick={passkey}>
-            {t.signInAgain}
-          </Button>
-        )}
-        {config?.oidc?.available && config.methods.includes('oidc') && (
-          <Button type="button" variant="outline" disabled={busy} onClick={provider}>
-            {t.signInAgainWith(config.oidc.name)}
-          </Button>
-        )}
-      </div>
-      <PasskeyOutcome outcome={outcome} />
-    </div>
   )
 }
 

@@ -193,6 +193,8 @@ export const account = {
       signedOut === 0
         ? 'Password changed.'
         : `Password changed. Signed out on ${signedOut === 1 ? '1 other device' : `${signedOut} other devices`}.`,
+    /** 403 reauth: a first password (none before) more than 15 minutes after signing in: sign in again first. */
+    reauth: 'You signed in more than 15 minutes ago: sign in again first, then set it.',
   },
   /** More → Account: the name the app shows. */
   name: {

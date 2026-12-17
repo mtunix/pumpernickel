@@ -151,6 +151,7 @@ export const account: Messages['account'] = {
       signedOut === 0
         ? 'Passwort geändert.'
         : `Passwort geändert. Auf ${signedOut === 1 ? '1 anderen Gerät' : `${signedOut} anderen Geräten`} abgemeldet.`,
+    reauth: 'Deine Anmeldung ist mehr als 15 Minuten her: Melde dich zuerst nochmal an, dann leg es fest.',
   },
   name: {
     title: 'Name',

@@ -19,6 +19,7 @@ import { requestEm } from '../request-em.ts'
 import { createUser, User } from '../users.ts'
 import { getInstanceSetting } from '../settings.ts'
 import { checkInvite, checkLink, useInvite, useLink, type LinkProblem } from './links.ts'
+import { signedInRecently } from './reauth.ts'
 import { hashPassword, normalUsername, passwordLength, passwordProblem, usernameLength, usernameProblem, verifyPassword } from './passwords.ts'
 import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut, signOutOther } from './sessions.ts'
 import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './people.ts'
@@ -366,8 +367,9 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
     res.json({ deleteAfter })
   })
 
-  // A new password: the current one is needed, unless there is none, or this session began with a sign-in link (the
-  // CLI's, for a forgotten password) less than 15 minutes ago. Every other session of the person ends.
+  // A new password: the current one is needed, unless this session began with a sign-in link (the CLI's, for a
+  // forgotten password) less than 15 minutes ago; without one (a first password), a sign-in less than 15 minutes ago.
+  // Every other session of the person ends.
   app.post('/api/auth/password', ...(options.passwordLimits ?? []), async (req, res) => {
     if (!accounts) return off(res)
     if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff }) // (a password would be no way in)
@@ -380,6 +382,9 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
       const { ok } = await verifyPassword(user.passwordHash, typeof current === 'string' ? current : '')
       if (!ok) return res.status(403).json({ error: t().auth.wrongCurrent })
     }
+    // A first password is a new way in, as a passkey (reauth.ts): only within 15 minutes of signing in; else sign in
+    // again first (someone using a session left open on a shared device mustn't add one).
+    if (!user.passwordHash && !fromLink && !signedInRecently(session)) return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
     const problem = passwordMessage(next)
     if (problem) return res.status(400).json({ error: problem })
     const passwordHash = await hashPassword(next as string)

@@ -6,6 +6,7 @@ import { userEvent } from '@testing-library/user-event'
 import { fakeAuthenticator, type FakeAuthenticator } from '../../server/auth/fake-authenticator.ts'
 import { authSettings } from '../../server/auth/settings.ts'
 import { Passkey, Session } from '../../server/auth/tables.ts'
+import { User } from '../../server/users.ts'
 import { signedInCookie } from '../../server/test-databases.ts'
 import { getAccount, resetAccount, startAccount } from '../account.ts'
 import { setLanguage } from '../i18n/index.ts'
@@ -233,6 +234,35 @@ test('without a password, after 15 minutes: "sign in again" with the passkey, th
   await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
   await vi.waitFor(() => expect(card().getAllByRole('listitem')).toHaveLength(2))
   expect(getAccount()).toMatchObject({ status: 'signedIn', me: { username: 'bea' } })
+})
+
+test('a first password (a passkey only before), more than 15 minutes after signing in: "sign in again" first, then it is set', async () => {
+  const server = await withPasskeys()
+  await givePasskey(server, 'bea', 'beas password')
+  await server.orm.em.fork().nativeUpdate(User, { id: server.ids.bea }, { passwordHash: null })
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date() })
+  await open('/')
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign in with a passkey' }))
+  await vi.waitFor(() => expect(getAccount()).toMatchObject({ status: 'signedIn', me: { username: 'bea', hasPassword: false } }))
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  window.history.replaceState(null, '', '/more/account')
+  window.dispatchEvent(new Event('popstate'))
+  const form = within(await screen.findByRole('form', { name: 'Password' }))
+  const fill = async () => {
+    await userEvent.type(form.getByLabelText('New password'), 'beas first password')
+    await userEvent.type(form.getByLabelText('New password again'), 'beas first password')
+    await userEvent.click(form.getByRole('button', { name: 'Change password' }))
+  }
+  await fill()
+  const again = within(await form.findByRole('group', { name: 'You signed in more than 15 minutes ago: sign in again first, then set it.' }))
+  expect((await server.orm.em.fork().findOneOrFail(User, { id: server.ids.bea })).passwordHash).toBeNull()
+  await userEvent.click(again.getByRole('button', { name: 'Sign in again with a passkey' }))
+  await vi.waitFor(() => expect(form.queryByRole('group')).not.toBeInTheDocument())
+  await userEvent.clear(form.getByLabelText('New password'))
+  await userEvent.clear(form.getByLabelText('New password again'))
+  await fill()
+  expect(await form.findByRole('status')).toHaveTextContent('Password changed.')
+  await server.api.post('/api/auth/login').send({ username: 'bea', password: 'beas first password' }).expect(200)
 })
 
 test('in German', async () => {
