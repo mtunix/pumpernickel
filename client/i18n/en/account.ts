@@ -24,8 +24,47 @@ export const account = {
     /** GET /api/auth/config: setupPending (no admin can sign in yet). */
     setupPending:
       "This server isn't set up yet. Open the setup link from the server's log (a new one is printed at every start) to choose the admin's username and password.",
-    /** PASSWORD_LOGIN=false and no other way offered by this version. */
+    /** PASSWORD_LOGIN=false and no other way offered (or the OIDC provider can't be reached). */
     passwordOff: 'Signing in with a password is switched off on this server.',
+  },
+  /** Signing in with an OpenID Connect provider (OIDC_NAME: name): the buttons, and what its callback said (?oidc=…). */
+  oidc: {
+    signIn: (name: string) => `Sign in with ${name}`,
+    signUp: (name: string) => `Sign up with ${name}`,
+    setUp: (name: string) => `Set up with ${name}`,
+    /** Between the password form and the provider's button. */
+    or: 'or',
+    /** The provider's discovery failed (the server tries again later): the button is off. */
+    unavailable: (name: string) => `${name} can't be reached right now. Try again in a while.`,
+    /** The invite or the setup link completed with the provider: the username and name come from it. */
+    useLogin: (name: string) => `With your ${name} login: your username and name come from it, and you sign in with it.`,
+    results: {
+      'not-invited': "This login has no account here. Ask your admin for an invite, then sign up with it from the invite's page.",
+      failed: 'Signing in with the provider did not work. Try again.',
+      cancelled: 'Signing in was cancelled at the provider.',
+      unavailable: "The provider can't be reached right now. Try again in a while.",
+      disabled: 'This account is disabled. Ask your admin.',
+      deleted: 'This account has been deleted: it is removed 30 days after that. Ask your admin if you want it back.',
+      taken: 'This login is linked to another account already.',
+      already: 'You have a login of this provider linked already: unlink it first.',
+      'signed-out': 'You were signed out meanwhile. Sign in, then link your login again.',
+      linked: 'Your login is linked: you can sign in with it now.',
+      'invite-unknown': 'This invite is not valid. Check that it was copied whole.',
+      'invite-used': 'This invite has been used already. Each invite works once.',
+      'invite-expired': 'This invite has expired. Ask for a new one.',
+      'link-unknown': 'This setup link is not valid.',
+      'link-used': 'This setup link has been used already.',
+      'link-expired': 'This setup link has expired: a restart of the server prints a new one in its log.',
+      'setup-closed': 'The setup is done already. Sign in instead.',
+    } as Record<string, string>,
+  },
+  /** AUTH=header: a proxy in front signs people in. */
+  header: {
+    title: 'Not signed in',
+    /** A 401: the proxy didn't name anyone (signed out there, or the app was opened past the proxy). */
+    text: 'The proxy in front of this server signs people in, and it did not say who you are: you may have been signed out by your proxy. Open the app at the proxy’s address, or sign in there again.',
+    /** More, instead of "Sign out". */
+    signedIn: 'Signed in by your proxy: you sign out there.',
   },
   /** /setup/admin?token=…: the admin's setup link from the server's log. */
   setup: {
@@ -123,6 +162,20 @@ export const account = {
       'You are signed out everywhere at once, and your data on this device is deleted from it. In 30 days everything of yours on the server is gone too.',
     confirm: 'Delete my account',
     keep: 'Keep it',
+  },
+  /** More → Account: the OIDC provider's logins linked (name: OIDC_NAME). */
+  identities: {
+    title: 'Linked sign-ins',
+    description: (name: string) => `Sign in with your ${name} login, instead of or as well as a password.`,
+    none: (name: string) => `No ${name} login is linked.`,
+    link: (name: string) => `Link my ${name} login`,
+    unlink: 'Unlink',
+    unlinkNamed: (what: string) => `Unlink ${what}`,
+    linked: (when: string) => `Linked ${when}`,
+    /** The provider's login without an e-mail address. */
+    login: (name: string) => `${name} login`,
+    /** Not removable: the person's last way in. */
+    last: 'Your last way to sign in: it stays until you have another (a password, or another login).',
   },
   devices: {
     title: 'Signed-in devices',

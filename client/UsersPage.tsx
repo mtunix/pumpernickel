@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
+import { useMe } from './account.ts'
 import { api } from './api.ts'
 import { formatMomentDate } from './dates.ts'
 import { type Messages, useT } from './i18n/index.ts'
@@ -55,10 +56,12 @@ export function UsersPage() {
   const [people, setPeople] = useState<Person[]>()
   const [invites, setInvites] = useState<Invite[]>()
   const [error, setError] = useState('')
+  // AUTH=header: the proxy lets people in and AUTH_ADMINS says who is an admin: no invites, roles or reset links here.
+  const proxy = useMe()?.auth === 'header'
 
   async function load() {
     try {
-      const [loadedPeople, loadedInvites] = await Promise.all([api.get<Person[]>('/api/admin/users'), api.get<Invite[]>('/api/admin/invites')])
+      const [loadedPeople, loadedInvites] = await Promise.all([api.get<Person[]>('/api/admin/users'), proxy ? [] : api.get<Invite[]>('/api/admin/invites')])
       setPeople(loadedPeople)
       setInvites(loadedInvites)
       setError('')
@@ -73,9 +76,9 @@ export function UsersPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <InviteCard onMade={() => void load()} />
-      {invites && <InvitesCard invites={invites} onChanged={() => void load()} />}
-      <PeopleCard people={people} onChanged={() => void load()} />
+      {!proxy && <InviteCard onMade={() => void load()} />}
+      {!proxy && invites && <InvitesCard invites={invites} onChanged={() => void load()} />}
+      <PeopleCard people={people} proxy={proxy} onChanged={() => void load()} />
       <ErrorLine error={error} />
     </div>
   )
@@ -243,7 +246,7 @@ function InvitesCard({ invites, onChanged }: { invites: Invite[]; onChanged: () 
 }
 
 /** The people, and what an admin does with each account. */
-function PeopleCard({ people, onChanged }: { people?: Person[]; onChanged: () => void }) {
+function PeopleCard({ people, proxy, onChanged }: { people?: Person[]; proxy: boolean; onChanged: () => void }) {
   const all = useT().people
   const t = all.list
   const [asking, setAsking] = useState<Change>()
@@ -282,11 +285,13 @@ function PeopleCard({ people, onChanged }: { people?: Person[]; onChanged: () =>
   function actionsOf(person: Person): { label: string; run: () => void }[] {
     const a = all.actions
     const ask = (action: Change['action']) => () => setAsking({ action, person })
-    const role = person.role === 'admin' ? { label: a.makeMember, run: ask('makeMember') } : { label: a.makeAdmin, run: ask('makeAdmin') }
-    if (person.you) return [role]
+    // (AUTH=header: no role and no reset link: AUTH_ADMINS and the proxy decide those.)
+    const role = proxy ? [] : [person.role === 'admin' ? { label: a.makeMember, run: ask('makeMember') } : { label: a.makeAdmin, run: ask('makeAdmin') }]
+    const reset = proxy ? [] : [{ label: a.resetLink, run: () => void resetLink(person) }]
+    if (person.you) return role
     if (person.deleteAfter) return [{ label: a.restore, run: () => void change({ action: 'restore', person }) }]
-    if (person.disabledAt) return [{ label: a.enable, run: () => void change({ action: 'enable', person }) }, role, { label: a.delete, run: ask('delete') }]
-    return [role, { label: a.resetLink, run: () => void resetLink(person) }, { label: a.disable, run: ask('disable') }, { label: a.delete, run: ask('delete') }]
+    if (person.disabledAt) return [{ label: a.enable, run: () => void change({ action: 'enable', person }) }, ...role, { label: a.delete, run: ask('delete') }]
+    return [...role, ...reset, { label: a.disable, run: ask('disable') }, { label: a.delete, run: ask('delete') }]
   }
 
   const question = asking && questionOf(all, asking)

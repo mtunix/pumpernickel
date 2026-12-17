@@ -262,7 +262,12 @@ test('PASSWORD_LOGIN=false with OIDC: only the provider’s button; a password i
   const made = await request(app).post('/api/admin/invites').set('Cookie', anns).send({ role: 'member' }).expect(201)
   const token = new URL(made.body.link).searchParams.get('token')!
   await request(app).post('/api/auth/invite').send({ token, username: 'cid', displayName: 'Cid', password: 'long enough password' }).expect(403)
-  expect((await flow(app, cid, { intent: 'invite', token })).headers.location).toBe('/')
+  const cids = cookie(await flow(app, cid, { intent: 'invite', token }), 'pn_device').pair
+  expect(cids).not.toBe('')
+  // Deleting one's account: the password not asked (it is no way in), even when there is one.
+  await orm.em.fork().nativeUpdate(User, { username: 'cid' }, { passwordHash: 'scrypt$stand-in' })
+  await request(app).post('/api/me/delete').set('Cookie', cids).send({}).expect(200)
+  await request(app).get('/api/me').set('Cookie', cids).expect(401)
 })
 
 test('the admin’s setup link completed with the provider (PASSWORD_LOGIN=false): the first admin, with the login linked; the setup closed', async () => {

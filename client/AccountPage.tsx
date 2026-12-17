@@ -15,33 +15,134 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { changesNotSent, deleteAccount, meChanged, signOut, useMe, type Me } from './account.ts'
+import { authConfig, changesNotSent, deleteAccount, meChanged, signOut, startOidc, useMe, type AuthConfig, type Me } from './account.ts'
 import { api } from './api.ts'
 import { formatMomentDate, formatTime } from './dates.ts'
 import { DownloadCard } from './DataPage.tsx'
 import { useT } from './i18n/index.ts'
 import { Field, NewPasswordFields } from './signin/Frame.tsx'
+import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from './use-busy.ts'
 import { deviceOf } from './user-agent.ts'
 
 /** A session of the person, as GET /api/auth/sessions answers (server/auth/routes.ts). */
 type Session = { id: string; current: boolean; userAgent: string | null; method: string; signedInAt: string; lastUsedAt: string; endsAt: string }
 
+/** A linked login of the OIDC provider, as GET /api/auth/identities answers (server/auth/oidc.ts). */
+type Identity = { id: string; provider: string; email: string | null; createdAt: string; removable: boolean }
+
 /**
- * More → Account (with sign-in, AUTH=accounts), every person's: the name shown, a new password, the devices signed
- * in, downloading one's data, and deleting the account.
+ * More → Account (with sign-in: AUTH=accounts or header), every person's: the name shown, a new password (while
+ * password sign-in is on), the linked logins of the OIDC provider (when there is one), the devices signed in,
+ * downloading one's data, and deleting the account. With AUTH=header the proxy signs people in and out: no password,
+ * no devices, a line saying so.
  */
 export function AccountPage() {
+  const me = useMe()
+  const accounts = me?.auth === 'accounts'
   return (
     <div className="flex flex-col gap-4">
       <NameCard />
-      <PasswordCard />
-      <DevicesCard />
-      {/* A later version adds its ways in here, before deleting the account: "Linked sign-ins" (OIDC: link or unlink a
-          provider's login) and "Passkeys" (add, name, remove; a person can't remove their last way in). */}
+      {accounts && me.methods.includes('password') && <PasswordCard />}
+      {accounts && me.methods.includes('oidc') && <IdentitiesCard />}
+      {/* A later version adds "Passkeys" here (add, name, remove; a person can't remove their last way in). */}
+      {accounts && <DevicesCard />}
       <DownloadCard />
       <DeleteCard />
     </div>
+  )
+}
+
+/**
+ * The OIDC provider's logins linked to the person: linking one (the provider's page, then back here with what came of
+ * it: ?oidc=…), unlinking one unless it is their last way in (the server says which).
+ */
+function IdentitiesCard() {
+  const all = useT().account
+  const t = all.identities
+  const [config, setConfig] = useState<AuthConfig>()
+  const [identities, setIdentities] = useState<Identity[]>()
+  const [error, setError] = useState('')
+  const result = useOidcResult()
+  const resultMessage = useOidcMessage(result)
+  const [busy, run] = useBusy()
+
+  const load = () =>
+    api
+      .get<Identity[]>('/api/auth/identities')
+      .then(setIdentities)
+      .catch((e: Error) => setError(e.message))
+
+  useEffect(() => {
+    void authConfig().then(setConfig)
+    void load()
+  }, [])
+
+  const name = config?.oidc?.name ?? ''
+  const link = () =>
+    void run(async () => {
+      try {
+        setError('')
+        await startOidc('link')
+      } catch (e) {
+        setError((e as Error).message)
+      }
+    })
+
+  async function unlink(id: string) {
+    try {
+      setError('')
+      await api.delete(`/api/auth/identities/${id}`)
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  return (
+    <Card role="region" aria-label={t.title}>
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
+        {name && <CardDescription>{t.description(name)}</CardDescription>}
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        {result === 'linked' ? (
+          <p role="status" className="flex items-center gap-1.5 text-sm text-success">
+            <CircleCheck className="size-4" aria-hidden /> {resultMessage}
+          </p>
+        ) : (
+          <ErrorLine error={resultMessage} />
+        )}
+        {identities && identities.length === 0 && name && <p className="text-sm text-muted-foreground">{t.none(name)}</p>}
+        {identities && identities.length > 0 && (
+          <ul className="flex flex-col divide-y" aria-label={t.title}>
+            {identities.map((identity) => {
+              const what = identity.email ?? t.login(identity.provider)
+              return (
+                <li key={identity.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                  <span className="flex flex-1 flex-col">
+                    <span className="font-medium break-all">{what}</span>
+                    <span className="text-sm text-muted-foreground">{identity.removable ? t.linked(formatMoment(identity.createdAt)) : t.last}</span>
+                  </span>
+                  {identity.removable && (
+                    <Button variant="outline" size="sm" aria-label={t.unlinkNamed(what)} onClick={() => void unlink(identity.id)}>
+                      {t.unlink}
+                    </Button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        {identities && identities.length === 0 && config?.oidc && (
+          <Button type="button" variant="outline" className="self-start" disabled={busy || !config.oidc.available} onClick={link}>
+            {t.link(name)}
+          </Button>
+        )}
+        {config?.oidc && !config.oidc.available && <p className="text-sm text-muted-foreground">{all.oidc.unavailable(name)}</p>}
+        <ErrorLine error={error} />
+      </CardContent>
+    </Card>
   )
 }
 
@@ -102,6 +203,9 @@ function NameCard() {
  */
 function DeleteCard() {
   const t = useT().account.delete
+  const me = useMe()
+  // The password, if it is a way in here (not with AUTH=header or PASSWORD_LOGIN=false: the server doesn't ask then).
+  const asksPassword = me?.auth === 'accounts' && me.methods.includes('password')
   const [password, setPassword] = useState('')
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState('')
@@ -134,9 +238,11 @@ function DeleteCard() {
             setAsking(true)
           }}
         >
-          <Field label={t.password} hint={t.passwordHint}>
-            <Input className="h-11" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
+          {asksPassword && (
+            <Field label={t.password} hint={t.passwordHint}>
+              <Input className="h-11" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+          )}
           <ErrorLine error={error} />
           <Button type="submit" variant="destructive" className="self-start" disabled={busy}>
             {t.button}

@@ -6,8 +6,8 @@ import { useT } from './i18n/index.ts'
 import type { MorePageName } from './router.ts'
 
 // The pages behind "More" (titles and descriptions: t.app.morePages, t.app.moreDescriptions). With sign-in
-// (AUTH=accounts) the person signed in is on top (their Account page), for an admin Users after the pages, and "Sign
-// out" at the bottom.
+// (AUTH=accounts, or header: by the proxy in front) the person signed in is on top (their Account page), for an admin
+// Users after the pages, and "Sign out" at the bottom (with AUTH=header a line: the proxy signs people out).
 const entries: { page: Exclude<MorePageName, 'account' | 'users'>; icon: typeof ListChecks }[] = [
   { page: 'plan', icon: CalendarDays },
   { page: 'exercises', icon: ListChecks },
@@ -22,7 +22,8 @@ const entries: { page: Exclude<MorePageName, 'account' | 'users'>; icon: typeof 
 export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {
   const t = useT()
   const me = useMe()
-  const accounts = me?.auth === 'accounts'
+  // Signed in: on the app's page (accounts) or by the proxy in front (header).
+  const accounts = me?.auth === 'accounts' || me?.auth === 'header'
   const shown: { page: Exclude<MorePageName, 'account'>; icon: typeof ListChecks }[] =
     accounts && me.role === 'admin' ? [...entries, { page: 'users', icon: Users }] : entries
   return (
@@ -66,11 +67,12 @@ export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {
           ))}
         </ul>
       </Card>
-      {accounts && (
+      {me?.auth === 'accounts' && (
         <Card className="gap-0 py-0">
           <SignOutButton />
         </Card>
       )}
+      {me?.auth === 'header' && <p className="px-1 text-sm text-muted-foreground">{t.account.header.signedIn}</p>}
     </div>
   )
 }

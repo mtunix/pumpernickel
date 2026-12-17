@@ -1,8 +1,9 @@
-import type { Express } from 'express'
+import express, { type Express } from 'express'
 import request from 'supertest'
 import { createApp, type AppOptions } from '../server/app.ts'
 import { createInvite, createLink } from '../server/auth/links.ts'
 import { hashPassword } from '../server/auth/passwords.ts'
+import { authSettings } from '../server/auth/settings.ts'
 import { Session } from '../server/auth/tables.ts'
 import { createUser, firstUserId, User } from '../server/users.ts'
 import type { FoodOptions } from '../server/foods/routes.ts'
@@ -28,13 +29,17 @@ export function startTestApi(foods: FoodOptions = {}, options: AppOptions = {}) 
   return request(app)
 }
 
+/** The real fetch: for the test's own OIDC provider on this machine (server/auth/fake-oidc.ts), which the server asks. */
+const machineFetch = globalThis.fetch
+
 /**
  * fetch() of the client answered by app. With cookies, the cookies it sets are kept and sent as a browser does (the
- * device cookie of signing in; only name=value, the server's own tests check the rest).
+ * device cookie of signing in; only name=value, the server's own tests check the rest). Requests to 127.0.0.1 (a test's
+ * OIDC provider, asked by the server) go there; nothing else leaves.
  */
 function routeFetchTo(app: Express, cookies?: Map<string, string>) {
-  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) =>
-    track(
+  vi.stubGlobal('fetch', (url: string | URL, init: RequestInit = {}) =>
+    String(url).startsWith('http://127.0.0.1:') ? machineFetch(url, init) : track(
       (async () => {
         const method = (init.method ?? 'GET').toLowerCase() as 'get' | 'post' | 'put' | 'delete'
         // JSON as a string, uploads (a File/Blob, e.g. the ONT zip) as bytes with their own Content-Type.
@@ -43,16 +48,17 @@ function routeFetchTo(app: Express, cookies?: Map<string, string>) {
         if (!headers.has('Content-Type')) headers.set('Content-Type', binary ? 'application/octet-stream' : 'application/json')
         const body = binary ? Buffer.from(await (init.body as Blob).arrayBuffer()) : (init.body as string)
         if (cookies?.size) headers.set('Cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '))
-        const response = await request(app)[method](url).set(Object.fromEntries(headers)).send(body)
+        const response = await request(app)[method](String(url)).set(Object.fromEntries(headers)).send(body)
         for (const cookie of ([] as string[]).concat(response.headers['set-cookie'] ?? [])) {
           const [, name, value] = cookie.match(/^([^=]+)=([^;]*)/) ?? []
           if (!cookies || !name) continue
           if (value && !/Max-Age=0/i.test(cookie)) cookies.set(name, value)
           else cookies.delete(name)
         }
-        // The headers the client reads: the body's type, and the rate limit's (offline/http.ts, retryAfterOf).
+        // The headers the client reads: the body's type, and the rate limit's (offline/http.ts, retryAfterOf); for
+        // tests, where a redirect goes (the OIDC callback's).
         const answerHeaders = Object.fromEntries(
-          ['content-type', 'retry-after', 'ratelimit', 'ratelimit-policy'].flatMap((name) =>
+          ['content-type', 'retry-after', 'ratelimit', 'ratelimit-policy', 'location'].flatMap((name) =>
             response.headers[name] === undefined ? [] : [[name, String(response.headers[name])]],
           ),
         )
@@ -91,6 +97,27 @@ export async function startAccountsTestApi(people: Record<string, string> = {}, 
     invite: async (role: 'admin' | 'member' = 'member') => (await createInvite(em(), { role, note: null, createdBy: await firstUserId(em()) })).token,
     resetLink: (username: string) => createLink(em(), 'reset', ids[username]),
   }
+}
+
+/**
+ * The test API behind a sign-in proxy (AUTH=header, Remote-User; the admins: ann): each request of the client gets the
+ * header of whoever proxy.user is (none: the proxy names nobody), as an auth proxy in front adds it. Returns the API (to
+ * fill the database: add the header), its ORM, and proxy.
+ */
+export function startHeaderTestApi() {
+  const orm = newSqliteDatabase()
+  const auth = authSettings({ AUTH: 'header', AUTH_HEADER: 'Remote-User', AUTH_TRUSTED_PROXIES: '127.0.0.1, ::1', AUTH_ADMINS: 'ann' })
+  const app = createApp(orm, { fetch: offline }, { auth, rateLimit: { scale: 0 }, log: () => {} })
+  const proxy: { user?: string } = { user: 'ann' }
+  const front = express()
+  front.use((req, _res, next) => {
+    delete req.headers['remote-user']
+    if (proxy.user) req.headers['remote-user'] = proxy.user
+    next()
+  })
+  front.use(app)
+  routeFetchTo(front)
+  return { api: request(app), orm, proxy }
 }
 
 /**

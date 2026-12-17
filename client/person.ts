@@ -18,7 +18,9 @@ export type Me = {
   role: 'admin' | 'member'
   /** The oldest account: what the device kept before there were accounts is theirs (person-data.ts moveLegacyData). */
   first?: boolean
-  auth: 'accounts' | 'none'
+  /** How people sign in here: on the app's own page (accounts), by the proxy in front (header), or not at all (none). */
+  auth: 'accounts' | 'none' | 'header'
+  /** The ways in the server offers (accounts): 'password', 'oidc'. */
   methods: string[]
 }
 

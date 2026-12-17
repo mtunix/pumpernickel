@@ -331,7 +331,10 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
     const em = requestEm()
     const user = await em.findOneOrFail(User, { id: userOf(em) })
     const password = (req.body as { password?: unknown } | undefined)?.password
-    if (user.passwordHash && !(await verifyPassword(user.passwordHash, typeof password === 'string' ? password : '')).ok)
+    // The password, to be sure it is them, if it is a way in (with AUTH=header or PASSWORD_LOGIN=false it isn't: the
+    // proxy or the provider signed them in; the app asks once more, as for everyone).
+    const asked = settings.mode === 'accounts' && settings.passwordLogin && user.passwordHash
+    if (asked && !(await verifyPassword(asked, typeof password === 'string' ? password : '')).ok)
       return res.status(403).json({ error: t().auth.wrongCurrent })
     try {
       await changeAccounts(em, settings, async (tx) => markDeleted(tx, await tx.findOneOrFail(User, { id: user.id }), new Date()))
