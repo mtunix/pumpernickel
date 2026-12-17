@@ -88,16 +88,16 @@ test('names that are no username (e-mail addresses) get one made from them; one 
   const other = (await as(app, 'ann.b').get('/api/me').expect(200)).body
   expect(other.id).not.toBe(ann.id)
   expect(other.username).toBe('ann.b-2')
-  const third = (await as(app, 'ann.b@other.org').get('/api/me').expect(200)).body
+  const third = (await as(app, 'ann.b@example.org').get('/api/me').expect(200)).body
   expect(third.username).toBe('ann.b-3')
   expect((await as(app, 'ANN.B@example.COM').get('/api/me').expect(200)).body.id).toBe(ann.id)
-  expect((await as(app, '+++@x.org').get('/api/me').expect(200)).body.username).toBe('person')
+  expect((await as(app, '+++@example.net').get('/api/me').expect(200)).body.username).toBe('person')
   const identities = await orm.em.fork().find(Identity, {}, { orderBy: { createdAt: 'asc' } })
   expect(identities.map((row) => [row.subject, row.email])).toEqual([
     ['ann.b@example.com', 'ann.b@example.com'],
     ['ann.b', null],
-    ['ann.b@other.org', 'ann.b@other.org'],
-    ['+++@x.org', '+++@x.org'],
+    ['ann.b@example.org', 'ann.b@example.org'],
+    ['+++@example.net', '+++@example.net'],
   ])
 })
 
