@@ -103,8 +103,8 @@ describe('your foods', () => {
     await request(app).post('/api/your-foods').send({ ...skyr, name: 'Quark', barcodes: [] })
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 150 }).expect(201)
 
-    await request(app).delete('/api/your-foods/2').expect(204)
-    await request(app).delete('/api/your-foods/1').expect(200, { archived: true })
+    await request(app).delete('/api/your-foods/2').set('X-Pumpernickel', '1').expect(204)
+    await request(app).delete('/api/your-foods/1').set('X-Pumpernickel', '1').expect(200, { archived: true })
     expect((await request(app).get('/api/your-foods').expect(200)).body).toEqual([])
     expect((await request(app).get('/api/your-foods?archived=1').expect(200)).body.map((f: { name: string }) => f.name)).toEqual(['Skyr natur'])
     // archived foods are left out of the search and the barcode lookup; the entry stays
@@ -245,7 +245,7 @@ describe('diary entries', () => {
 
     await request(app).put(`/api/diary/${entry.id}`).send({ amount: 0 }).expect(400)
     await request(app).put('/api/diary/99').send({ amount: 1 }).expect(404)
-    await request(app).delete(`/api/diary/${entry.id}`).expect(204)
+    await request(app).delete(`/api/diary/${entry.id}`).set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(63)
   })
 

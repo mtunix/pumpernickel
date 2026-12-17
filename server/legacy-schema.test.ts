@@ -252,7 +252,7 @@ test("an ONT import's weigh-ins, remembered by their rowid before: by their date
     ])
     // Importing the export again: the weigh-ins count as imported, so the one corrected by hand stays, also with replace.
     const app = appWithoutLogin(orm)
-    const upload = (query: string) => request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').send(ontFixtureZip())
+    const upload = (query: string) => request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').set('X-Pumpernickel', '1').send(ontFixtureZip())
     expect((await upload('?dryRun=1').expect(200)).body.weights, path).toMatchObject({ new: 0, alreadyImported: 3, conflictDates: [] })
     expect((await upload('?weights=replace').expect(200)).body.weights, path).toBe(0)
     expect((await request(app).get('/api/weights?from=2026-10-05&to=2026-10-07')).body.weighIns, path).toEqual([

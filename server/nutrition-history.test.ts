@@ -70,13 +70,13 @@ describe('adaptive TDEE', () => {
     expect(body.current.base).toBe(body.current.formulaBase)
     expect(body.differs).toBe(true) // the formula gives about 2,450
 
-    const accepted = (await request(app).post('/api/adaptive-tdee/2026-11-17/accept').expect(200)).body
+    const accepted = (await request(app).post('/api/adaptive-tdee/2026-11-17/accept').set('X-Pumpernickel', '1').expect(200)).body
     expect(accepted).toMatchObject({ current: { tdeeMode: 'adaptive', base: 2985, adaptiveBaseKcal: 2985 }, differs: false })
     expect((await request(app).get('/api/profile/versions')).body.map((v: { validFrom: string }) => v.validFrom)).toEqual(['2026-09-01', '2026-11-17'])
     expect((await request(app).get('/api/energy/2026-11-17')).body).toMatchObject({ tdeeSource: 'adaptive', base: 2985 })
     expect((await request(app).get('/api/energy/2026-11-16')).body).toMatchObject({ tdeeSource: 'formula' }) // the past is unchanged
 
-    const back = (await request(app).post('/api/adaptive-tdee/2026-11-17/formula').expect(200)).body
+    const back = (await request(app).post('/api/adaptive-tdee/2026-11-17/formula').set('X-Pumpernickel', '1').expect(200)).body
     expect(back.current).toMatchObject({ tdeeMode: 'formula' })
     expect(back.current.base).toBe(back.current.formulaBase)
   })
@@ -95,7 +95,7 @@ describe('adaptive TDEE', () => {
     expect(meanActivityKcal).toBeLessThan(75)
     expect(body.suggestedBase).toBe(Math.round(tdee - 0.5 * meanActivityKcal))
 
-    const accepted = (await request(app).post('/api/adaptive-tdee/2026-11-17/accept').expect(200)).body
+    const accepted = (await request(app).post('/api/adaptive-tdee/2026-11-17/accept').set('X-Pumpernickel', '1').expect(200)).body
     expect(accepted.current).toMatchObject({ tdeeMode: 'adaptive', adaptiveBaseKcal: 2985, adaptiveActivityKcal: meanActivityKcal, base: body.suggestedBase })
     expect(accepted.differs).toBe(false)
     const day = (await request(app).get('/api/energy/2026-11-17')).body
@@ -119,9 +119,9 @@ describe('adaptive TDEE', () => {
 
   test('cannot accept without an estimate or a profile', async () => {
     const app = await setup()
-    expect((await request(app).post('/api/adaptive-tdee/2026-11-17/accept').expect(400)).body.error).toBe('There is no estimate yet.')
+    expect((await request(app).post('/api/adaptive-tdee/2026-11-17/accept').set('X-Pumpernickel', '1').expect(400)).body.error).toBe('There is no estimate yet.')
     const empty = (await testApp()).app
-    expect((await request(empty).post('/api/adaptive-tdee/2026-11-17/formula').expect(400)).body.error).toBe('Set up your profile first.')
+    expect((await request(empty).post('/api/adaptive-tdee/2026-11-17/formula').set('X-Pumpernickel', '1').expect(400)).body.error).toBe('Set up your profile first.')
   })
 })
 

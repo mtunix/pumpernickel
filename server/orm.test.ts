@@ -232,7 +232,7 @@ describe.each(testDatabases)('$name', (database) => {
       for (const [i, kg] of kgs.entries()) await request(app).put(`/api/weights/2026-11-${String(i + 1).padStart(2, '0')}`).send({ kg })
       for (const [date, waist] of [['2026-11-02', { cm: 90.4, neckCm: 39.1 }], ['2026-11-09', { cm: 89.9 }], ['2026-11-16', { cm: 89.3, neckCm: 38.9 }]] as const)
         await request(app).put(`/api/waist/${date}`).send(waist)
-      await request(app).delete('/api/weights/2026-11-05')
+      await request(app).delete('/api/weights/2026-11-05').set('X-Pumpernickel', '1')
       const texts = []
       for (const path of [
         '/api/weights?from=2026-10-25&to=2026-11-20',

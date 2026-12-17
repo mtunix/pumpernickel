@@ -249,7 +249,7 @@ describe('extra exercises for one day', () => {
     const app = await appWithPlan()
     await request(app).put('/api/days/2026-11-02/exercises/2').send({ setsDone: 2 })
 
-    await request(app).delete('/api/days/2026-11-02/exercises/2').expect(204)
+    await request(app).delete('/api/days/2026-11-02/exercises/2').set('X-Pumpernickel', '1').expect(204)
 
     const monday = await request(app).get('/api/days/2026-11-02').expect(200)
     expect(monday.body.entries.map((entry: { name: string }) => entry.name)).toEqual(['Push-ups'])
@@ -262,11 +262,11 @@ describe('skipping', () => {
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
     await request(app).post('/api/plan').send({ weekday: 3, exerciseId: 1, sets: '4', reps: '', notes: '', optional: false })
 
-    await request(app).put('/api/days/2026-11-04/exercises/1/skip').expect(204)
+    await request(app).put('/api/days/2026-11-04/exercises/1/skip').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-04')).body.entries[0].skipped).toBe(true)
     expect((await request(app).get('/api/days/2026-11-11')).body.entries[0].skipped).toBe(false)
 
-    await request(app).delete('/api/days/2026-11-04/exercises/1/skip').expect(204)
+    await request(app).delete('/api/days/2026-11-04/exercises/1/skip').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-04')).body.entries[0].skipped).toBe(false)
   })
 })
@@ -506,7 +506,7 @@ describe('sets still planned this week', () => {
 
   test('leave out skipped exercises', async () => {
     const app = await appWithPlan()
-    await request(app).put('/api/days/2026-11-06/exercises/1/skip')
+    await request(app).put('/api/days/2026-11-06/exercises/1/skip').set('X-Pumpernickel', '1')
 
     const week = await request(app).get('/api/weeks/2026-11-02?from=2026-11-04').expect(200)
     expect(week.body.groups[0].setsPlanned).toBe(3)
@@ -607,13 +607,13 @@ describe('deleting', () => {
 
   test('a plan entry removes it from the plan', async () => {
     const app = await appWithLoggedPushUps()
-    await request(app).delete('/api/plan/1').expect(204)
+    await request(app).delete('/api/plan/1').set('X-Pumpernickel', '1').expect(204)
     await request(app).get('/api/plan').expect(200, [])
   })
 
   test('an exercise also removes its plan entries and logged sets', async () => {
     const app = await appWithLoggedPushUps()
-    await request(app).delete('/api/exercises/1').expect(204)
+    await request(app).delete('/api/exercises/1').set('X-Pumpernickel', '1').expect(204)
 
     await request(app).get('/api/exercises').expect(200, [])
     await request(app).get('/api/plan').expect(200, [])
@@ -623,7 +623,7 @@ describe('deleting', () => {
 
   test('a muscle group removes it from its exercises', async () => {
     const app = await appWithLoggedPushUps()
-    await request(app).delete('/api/groups/1').expect(204)
+    await request(app).delete('/api/groups/1').set('X-Pumpernickel', '1').expect(204)
 
     await request(app).get('/api/groups').expect(200, [{ id: 2, name: 'Triceps' }])
     const exercises = await request(app).get('/api/exercises')

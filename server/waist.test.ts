@@ -26,7 +26,7 @@ describe.each(testDatabases)('$name', (database) => {
       { date: '2026-11-09', cm: 88.5, neckCm: null, bodyFatPct: null },
     ])
 
-    await request(app).delete('/api/waist/2026-11-09').expect(204)
+    await request(app).delete('/api/waist/2026-11-09').set('X-Pumpernickel', '1').expect(204)
     await request(app).get('/api/waist').expect(200, [{ date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null }])
   })
 
@@ -74,7 +74,7 @@ describe.each(testDatabases)('$name', (database) => {
     await request(app).get('/api/waist/today').expect(400)
     await request(app).get('/api/waist?from=2026-11').expect(400)
     await request(app).get('/api/waist?to=x').expect(400)
-    await request(app).delete('/api/waist/today').expect(204) // nothing there to delete, as before
+    await request(app).delete('/api/waist/today').set('X-Pumpernickel', '1').expect(204) // nothing there to delete, as before
     await request(app).get('/api/waist?to=2026-11-02').expect(200, [{ date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null }])
   })
 

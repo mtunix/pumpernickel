@@ -109,10 +109,10 @@ describe('reminders (ntfy) in the stored language', () => {
 
   test('the test message too; its errors in the language of the request', async () => {
     const { app, sent } = await withNtfy()
-    expect((await request(app).post('/api/reminders/test').set(german).expect(400)).body.error).toBe('Gib zuerst den ntfy-Server ein.')
+    expect((await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set(german).expect(400)).body.error).toBe('Gib zuerst den ntfy-Server ein.')
     await request(app).put('/api/settings').send({ language: 'de-DE' })
     await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy:80' }).expect(200)
-    await request(app).post('/api/reminders/test').set('Accept-Language', 'en-GB').expect(200)
+    await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Accept-Language', 'en-GB').expect(200)
     expect(sent.map((s) => s.init.body)).toEqual(['Testnachricht: Erinnerungen kommen auf diesem Handy an.'])
   })
 })

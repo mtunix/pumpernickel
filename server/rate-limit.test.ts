@@ -93,8 +93,8 @@ describe('stricter groups, with the real numbers', () => {
   test('the OpenNutriTracker import: dry runs and imports, refused ones too', async () => {
     const app = await newApp()
     for (let i = 0; i < rateLimitRules.ontImport.limit; i++)
-      await request(app).post(`/api/import/ont${i % 2 ? '?dryRun=1' : ''}`).set('Content-Type', 'text/plain').send('x').expect(400)
-    await request(app).post('/api/import/ont?dryRun=1').set('Content-Type', 'application/zip').send(Buffer.from('PK')).expect(429)
+      await request(app).post(`/api/import/ont${i % 2 ? '?dryRun=1' : ''}`).set('Content-Type', 'text/plain').set('X-Pumpernickel', '1').send('x').expect(400)
+    await request(app).post('/api/import/ont?dryRun=1').set('Content-Type', 'application/zip').set('X-Pumpernickel', '1').send(Buffer.from('PK')).expect(429)
   })
 
   test('starting the food import, but not asking for its state (the page polls it)', async () => {

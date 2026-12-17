@@ -81,7 +81,7 @@ describe('manual activities', () => {
     const app = await newApp()
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
     await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 })
-    await request(app).delete('/api/activities/1').expect(204)
+    await request(app).delete('/api/activities/1').set('X-Pumpernickel', '1').expect(204)
     await request(app).get('/api/days/2026-11-10/activities').expect(200, [])
   })
 
@@ -163,7 +163,7 @@ describe('from training', () => {
     await request(app).put('/api/days/2026-11-11/exercises/3').send({ setsDone: 1 })
     expect((await request(app).get('/api/days/2026-11-11/activities')).body[0]).toMatchObject({ minutes: 90, overridden: false })
 
-    await request(app).delete('/api/days/2026-11-10/training-minutes/15534').expect(204)
+    await request(app).delete('/api/days/2026-11-10/training-minutes/15534').set('X-Pumpernickel', '1').expect(204)
     ;({ body } = await request(app).get('/api/days/2026-11-10/activities'))
     expect(body[0]).toMatchObject({ minutes: 180, overridden: false })
   })
@@ -260,9 +260,9 @@ describe.each(testDatabases)('on $name', (database) => {
       [first.id, first.kcal],
       [second.id, second.kcal],
     ])
-    for (const id of ['abc', '1.5', '99999999999']) await request(app).delete(`/api/activities/${id}`).expect(204)
+    for (const id of ['abc', '1.5', '99999999999']) await request(app).delete(`/api/activities/${id}`).set('X-Pumpernickel', '1').expect(204)
     expect(await day()).toHaveLength(2)
-    await request(app).delete(`/api/activities/${first.id}`).expect(204)
+    await request(app).delete(`/api/activities/${first.id}`).set('X-Pumpernickel', '1').expect(204)
     expect((await day()).map((a: { id: number }) => a.id)).toEqual([second.id])
   })
 
@@ -282,8 +282,8 @@ describe.each(testDatabases)('on $name', (database) => {
       ['02054', 20, null],
       ['15534', 90.5, null],
     ])
-    await request(app).delete('/api/days/nope/training-minutes/02054').expect(204)
-    await request(app).delete('/api/days/2026-11-10/training-minutes/02054').expect(204)
+    await request(app).delete('/api/days/nope/training-minutes/02054').set('X-Pumpernickel', '1').expect(204)
+    await request(app).delete('/api/days/2026-11-10/training-minutes/02054').set('X-Pumpernickel', '1').expect(204)
     expect(await day()).toEqual([['15534', 90.5, null]])
   })
 

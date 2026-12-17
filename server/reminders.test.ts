@@ -145,13 +145,13 @@ test('POST /api/reminders/test sends a test message or says why not', async () =
   const { orm } = await testDatabase()
   const fakeFetch = vi.fn(async () => new Response('{}')) as unknown as typeof fetch
   const app = appWithoutLogin(orm, { fetch: fakeFetch })
-  await request(app).post('/api/reminders/test').expect(400, { error: 'Enter the ntfy server first.' })
+  await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').expect(400, { error: 'Enter the ntfy server first.' })
   await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy.local' })
-  await request(app).post('/api/reminders/test').expect(200, { ok: true })
+  await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').expect(200, { ok: true })
   expect(fakeFetch).toHaveBeenCalledWith('http://ntfy.local/training', expect.objectContaining({ method: 'POST' }))
 
   const down = appWithoutLogin(orm, { fetch: (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch })
-  const answer = await request(down).post('/api/reminders/test').expect(502)
+  const answer = await request(down).post('/api/reminders/test').set('X-Pumpernickel', '1').expect(502)
   expect(answer.body.error).toBe('Could not reach ntfy at http://ntfy.local: ntfy answered 500')
 })
 

@@ -15,7 +15,8 @@ import { formatKcal, type ImportOptions, type ImportPlan, type ImportResult } fr
 async function upload<T>(file: File, query: string): Promise<T> {
   const response = await fetch(`/api/import/ont?${query}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/zip', ...languageHeaders() },
+    // (Not JSON: X-Pumpernickel says it is the app's own request, not another site's; server/auth/csrf.ts.)
+    headers: { 'Content-Type': 'application/zip', 'X-Pumpernickel': '1', ...languageHeaders() },
     body: file,
   })
   const body = await response.json().catch(() => ({}))

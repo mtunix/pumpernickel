@@ -39,6 +39,7 @@ function client(app: Express, cookie: string): Client {
     let r = request(app)[method](path).set('Cookie', cookie)
     if (key) r = r.set('Idempotency-Key', key)
     if (zip) r = r.set('Content-Type', 'application/zip')
+    if (zip || (method !== 'get' && body === undefined)) r = r.set('X-Pumpernickel', '1') // (not JSON: auth/csrf.ts)
     const answer = zip ? await r.send(ontFixtureZip()) : body === undefined ? await r : await r.send(body as object)
     return {
       status: answer.status,

@@ -76,7 +76,7 @@ test('an exercise is done once the lower end of its sets is reached', async () =
 test('sets logged for an exercise that is no longer planned show without a target', async () => {
   const api = await seedMondayPlan()
   await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 3 })
-  await api.delete('/api/plan/1')
+  await api.delete('/api/plan/1').set('X-Pumpernickel', '1')
   render(<TodayPage today="2026-11-02" />)
 
   const pushUps = await screen.findByRole('listitem', { name: 'Push-ups' })

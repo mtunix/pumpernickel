@@ -212,7 +212,7 @@ describe('combos', () => {
     expect((await request(app).get('/api/combos?archived=1')).body.map((c: { name: string }) => c.name)).toEqual(['C'])
 
     // deleting keeps the logged entries
-    await request(app).delete('/api/combos/1').expect(204)
+    await request(app).delete('/api/combos/1').set('X-Pumpernickel', '1').expect(204)
     await request(app).get('/api/combos/1').expect(404)
     expect((await request(app).get('/api/days/2026-11-01/diary')).body.totals.kcal).toBe(185)
   })
@@ -239,15 +239,15 @@ describe('foods used in recipes and combos', () => {
     await request(app).post('/api/combos').send({ name: 'Combo', items: [{ foodId: 2, amount: 10 }] })
     expect((await request(app).get('/api/your-foods/1')).body).toMatchObject({ uses: 0, usedIn: 1 })
 
-    await request(app).delete('/api/your-foods/1').expect(200, { archived: true })
-    await request(app).delete('/api/your-foods/2').expect(200, { archived: true })
-    await request(app).delete('/api/your-foods/3').expect(204)
+    await request(app).delete('/api/your-foods/1').set('X-Pumpernickel', '1').expect(200, { archived: true })
+    await request(app).delete('/api/your-foods/2').set('X-Pumpernickel', '1').expect(200, { archived: true })
+    await request(app).delete('/api/your-foods/3').set('X-Pumpernickel', '1').expect(204)
     // the recipe and the combo still work with their archived foods
     expect((await request(app).get('/api/recipes/4')).body.ingredients[0].food).toMatchObject({ name: 'In Rezept', archived: true })
     await request(app).post('/api/days/2026-11-10/diary/combo').send({ comboId: 1, meal: 'lunch' }).expect(201)
     // a recipe that was never logged is deleted with its ingredients
-    await request(app).delete('/api/your-foods/4').expect(204)
-    await request(app).delete('/api/your-foods/1').expect(204)
+    await request(app).delete('/api/your-foods/4').set('X-Pumpernickel', '1').expect(204)
+    await request(app).delete('/api/your-foods/1').set('X-Pumpernickel', '1').expect(204)
   })
 
   test('are in the JSON export', async () => {

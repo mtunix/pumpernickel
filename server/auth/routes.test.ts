@@ -4,11 +4,14 @@ import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
 import { IdempotencyKey } from '../idempotency.ts'
 import { userEm } from '../owner.ts'
-import { appWithoutLogin, signedInCookie, testDatabase } from '../test-databases.ts'
+import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
 import { hashPassword, scryptRuns } from './passwords.ts'
 import { authSettings } from './settings.ts'
 import { Device, Session } from './tables.ts'
+
+// Each password hashed or checked is ~80 ms of scrypt on a laptop, several times that on a Raspberry Pi.
+vi.setConfig({ testTimeout: longTest(30_000) })
 
 const password = 'right password 123'
 let stored: string

@@ -93,7 +93,7 @@ describe('the day effort (RPE)', () => {
       { exerciseId: 0, rpe: 7 },
       { exerciseId: 2, rpe: 8 },
     ])
-    await request(app).delete('/api/days/2026-11-20/efforts/0').expect(204)
+    await request(app).delete('/api/days/2026-11-20/efforts/0').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-20')).body.efforts).toEqual([{ exerciseId: 2, rpe: 8 }])
   })
 
@@ -127,7 +127,7 @@ describe('the day effort (RPE)', () => {
     const app = await withExercises()
     await request(app).put('/api/days/2026-11-20/efforts/2').send({ rpe: 8 })
     await request(app).put('/api/days/2026-11-20/efforts/0').send({ rpe: 6 })
-    await request(app).delete('/api/exercises/2').expect(204)
+    await request(app).delete('/api/exercises/2').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-20')).body.efforts).toEqual([{ exerciseId: 0, rpe: 6 }])
   })
 })

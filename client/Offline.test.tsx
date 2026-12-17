@@ -134,8 +134,8 @@ test('a queued change the server refuses shows its error and can be discarded', 
   await userEvent.click(screen.getByRole('button', { name: 'Add' }))
   expect(await screen.findByText('1 change waiting to sync')).toBeInTheDocument()
 
-  await server.delete('/api/weights/2026-11-09') // meanwhile: no weight on that day any more → the server refuses
-  for (let day = 3; day <= 8; day++) await server.delete(`/api/weights/2026-11-0${day}`)
+  await server.delete('/api/weights/2026-11-09').set('X-Pumpernickel', '1') // meanwhile: no weight on that day any more → the server refuses
+  for (let day = 3; day <= 8; day++) await server.delete(`/api/weights/2026-11-0${day}`).set('X-Pumpernickel', '1')
   goOnline()
   await act(() => flush())
   const alert = within(await screen.findByRole('alert'))

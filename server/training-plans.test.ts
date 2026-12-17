@@ -97,7 +97,7 @@ test('the week counts what is still planned from each day’s own plan', async (
   await request(app).post('/api/plans').send({ startsOn: '2026-12-09' }).expect(201) // Wednesday: no dips from then on
   const plan3 = (await request(app).get('/api/plan?plan=3')).body
   await request(app)
-    .delete(`/api/plan/${plan3.find((e: { exerciseId: number }) => e.exerciseId === 3).id}`)
+    .delete(`/api/plan/${plan3.find((e: { exerciseId: number }) => e.exerciseId === 3).id}`).set('X-Pumpernickel', '1')
     .expect(204)
   const { body } = await request(app).get('/api/weeks/2026-12-07?from=2026-12-07')
   expect(body.groups[0].setsPlanned).toBe(4) // Monday's narrow push-ups only
@@ -122,9 +122,9 @@ test('a new plan starts after the last one; dates stay in order', async () => {
 
 test('only the last plan can be deleted, never the only one; the one before goes on again', async () => {
   const app = await withTwoPlans()
-  await request(app).delete('/api/plans/1').expect(409)
-  await request(app).delete('/api/plans/2').expect(204)
-  await request(app).delete('/api/plans/1').expect(409)
+  await request(app).delete('/api/plans/1').set('X-Pumpernickel', '1').expect(409)
+  await request(app).delete('/api/plans/2').set('X-Pumpernickel', '1').expect(204)
+  await request(app).delete('/api/plans/1').set('X-Pumpernickel', '1').expect(409)
   await request(app)
     .get('/api/plans')
     .expect(200, [{ id: 1, startsOn: '2026-11-02', endsOn: null, note: '' }])
@@ -199,7 +199,7 @@ describe('the order within a day', () => {
     const plan1 = (await request(app).get('/api/plan?plan=1')).body.map((e: { exerciseId: number }) => e.exerciseId)
     expect(plan1).toEqual([3, 1, 3]) // Monday dips, push-ups; Wednesday dips
     expect(await namesOn(app, '2026-12-07')).toEqual(['Narrow push-ups']) // plan 2 keeps its own order
-    await request(app).delete('/api/plans/2').expect(204)
+    await request(app).delete('/api/plans/2').set('X-Pumpernickel', '1').expect(204)
     await request(app).post('/api/plans').send({ startsOn: '2026-12-07' }).expect(201)
     expect(await namesOn(app, '2026-12-07')).toEqual(['Dips', 'Push-ups'])
   })

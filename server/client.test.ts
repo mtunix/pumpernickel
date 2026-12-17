@@ -31,5 +31,5 @@ test('missing files and unknown API paths stay 404', async () => {
   const app = appWithClient()
   expect((await request(app).get('/assets/index-old.js')).status).toBe(404)
   expect((await request(app).get('/api/nothing')).status).toBe(404)
-  expect((await request(app).post('/more/profile')).status).toBe(404)
+  expect((await request(app).post('/more/profile').set('X-Pumpernickel', '1')).status).toBe(404)
 })

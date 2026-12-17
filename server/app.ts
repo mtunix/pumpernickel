@@ -26,6 +26,7 @@ import { registerReminderRoutes } from './reminders.ts'
 import { firstUserOfRequest, ormContext, requestEm, requirePerson, type UserOfRequest } from './request-em.ts'
 import { asUser } from './owner.ts'
 import { registerAccountRoutes, registerSignInRoutes } from './auth/routes.ts'
+import { csrfGuard } from './auth/csrf.ts'
 import { authOf, deviceSessions } from './auth/sessions.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
@@ -53,7 +54,7 @@ export type AppOptions = {
    * AUTH=accounts with passwords, so an app made without saying is never open to everyone.
    */
   auth?: AuthSettings
-  /** Hears what the log should have (a claimed setup, a sign-in link used). Default console.log. */
+  /** Hears what the log should have (a claimed setup, a sign-in link used, a change refused as another site's). Default console.log. */
   log?: (message: string) => void
 }
 
@@ -87,6 +88,9 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   app.get(['/api/foods/barcode/:code', '/api/foods/search-other', '/api/foods/ref/:id'], live)
   app.post('/api/reminders/test', live)
 
+  // A change (not GET, HEAD, OPTIONS) is JSON or says X-Pumpernickel: 1, and comes from this server's pages, not
+  // another site's (auth/csrf.ts); with or without a login.
+  app.use(csrfGuard(auth, signIn.log))
   app.use(express.json())
   // Each request its own EntityManager, the person's it is for (request-em.ts); after express.json, whose callback
   // would leave its context.
