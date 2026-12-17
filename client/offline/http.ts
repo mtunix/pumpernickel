@@ -113,13 +113,22 @@ export async function send(method: string, url: string, body?: unknown, idempote
   if (!response.ok) {
     if (isGatewayError(response)) throw new ServerUnreachable(response.status)
     const { error } = await response.json().catch(() => ({}))
-    const message = error ?? getT().offline.errors.requestFailed(response.status)
+    const message = refusedAsAnotherSite(response.status, error)
+      ? getT().offline.errors.anotherSite
+      : (error ?? getT().offline.errors.requestFailed(response.status))
     if (response.status === 429) throw new RateLimited(message, retryAfterOf(response))
     if (response.status === 401 && forPerson['X-Pumpernickel-Person']) for (const listener of unauthorized) listener()
     throw new HttpError(message, response.status)
   }
   return response
 }
+
+/**
+ * The server's refusal of a change as another site's (server/auth/csrf.ts, in English): the app's own requests are
+ * never that, unless a proxy in front changes the address the server sees.
+ */
+const refusedAsAnotherSite = (status: number, error: unknown) =>
+  status === 403 && typeof error === 'string' && (error.startsWith('A change needs Content-Type') || error.startsWith('This change comes from another site'))
 
 export async function json<T>(response: Response): Promise<T> {
   return response.status === 204 ? (undefined as T) : response.json()

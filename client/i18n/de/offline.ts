@@ -33,6 +33,8 @@ export const offline: Messages['offline'] = {
   },
   errors: {
     requestFailed: (status) => `Anfrage fehlgeschlagen (${status})`,
+    anotherSite:
+      'Der Server hat das als Anfrage einer anderen Website abgelehnt. Wenn die App über einen Proxy erreicht wird, stimmen vielleicht dessen Adress-Einstellungen nicht (PUBLIC_URL, TRUST_PROXY: siehe README).',
     unreachable: (status) => `Der Server ist nicht erreichbar (${status}).`,
     notLoaded: 'Keine Verbindung, und das wurde hier noch nie geladen.',
     needsConnection: 'Du bist offline. Dafür braucht es eine Verbindung.',

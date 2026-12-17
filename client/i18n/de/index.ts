@@ -40,8 +40,11 @@
 //   Archive / Archived / Active           Archivieren / Archiviert / Aktiv
 //   offline / sync / waiting to be sent   offline / synchronisieren / wartet aufs Senden
 //   setup / Welcome                       Einrichtung / Willkommen
+//   sign in / sign out / signed in        anmelden / abmelden / angemeldet
+//   username / password / account        Benutzername / Passwort / Konto
 import type { Messages } from '../en/index.ts'
 import { about } from './about.ts'
+import { account } from './account.ts'
 import { app } from './app.ts'
 import { barcode } from './barcode.ts'
 import { common } from './common.ts'
@@ -81,4 +84,5 @@ export const de: Messages = {
   about,
   history,
   offline,
+  account,
 }

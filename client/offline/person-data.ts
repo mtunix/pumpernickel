@@ -26,6 +26,7 @@ export function onDataShown(listener: () => void) {
  * preferences and queue are used. An admin gets what the device kept before there were people (moveLegacyData) first.
  */
 export async function showDataOf(me: Me | null) {
+  if (!me && showing === null) return
   if (me && me.id === showing) {
     setActivePerson(me)
     resumeSync()

@@ -6,6 +6,8 @@
 //   /more/<page>          a page behind More (plan, exercises, foods, profile, supplements, data, settings, about)
 //   /more/foods/<tab>     Foods on its Recipes or Combos tab
 //   /welcome              the first-run setup (full screen, no bottom bar; App opens it once for a new install)
+// Outside the app (Root.tsx): the sign-in page, at any address while nobody is signed in (after signing in, the page of
+// that address opens).
 // Opening a page adds a history entry; another day or another Foods tab replaces it (back leaves the page, not the day).
 // The server and the service worker answer every such path with index.html (server/client.ts, client/sw.js).
 import { useSyncExternalStore } from 'react'
