@@ -64,7 +64,9 @@ test('the setup link: the admin prefilled; the two passwords checked, a refused 
   window.dispatchEvent(new Event('popstate'))
   expect(await screen.findByText('The setup is done. Sign in instead.')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Open the app' }))
-  expect(window.location.pathname).toBe('/')
+  // The app: its start page, or its first-run setup (a new install), as soon as the app's check at start has answered,
+  // before or after the click.
+  expect(['/', '/welcome']).toContain(window.location.pathname)
 })
 
 test("a setup link that doesn't work says why and how to get a new one; offline, it says so", async () => {
