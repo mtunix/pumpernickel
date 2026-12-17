@@ -1,5 +1,6 @@
 import { createApp } from './app.ts'
 import { prepareAdmin } from './auth/setup.ts'
+import { startPurgingDeletedAccounts } from './auth/purge.ts'
 import { startPruningSignIns } from './auth/sessions.ts'
 import { authSettings } from './auth/settings.ts'
 import { serveClient } from './client.ts'
@@ -99,6 +100,7 @@ serveClient(app, 'dist')
 startReminders(orm) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
 startPruningIdempotencyKeys(orm) // answers kept for replayed offline writes go after 7 days, once an hour
 startPruningSignIns(orm, auth) // ended sessions, devices nobody uses and old links, once an hour
+startPurgingDeletedAccounts(orm) // accounts deleted 30 days ago, with all their data: at start, then once a day
 await startCompletingPastDays(orm) // a day with entries counts as complete once it is over, unless unmarked then
 // Outside requests: each check reads the food country on a fork of its own.
 startFoodImportSchedule(importRunner, {
