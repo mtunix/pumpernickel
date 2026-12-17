@@ -124,9 +124,10 @@ export function FoodImportProgress({ status }: { status: FoodImportStatus }) {
 
 /**
  * The import's part of a card: progress while it runs, the last failure with Retry, else Rebuild now (Build now
- * without a food database). Nothing when imports are off in the app (FOOD_IMPORT=off) or the state isn't known.
+ * without a food database; only with canStart: an admin's, the import is the instance's). Nothing when imports are off
+ * in the app (FOOD_IMPORT=off) or the state isn't known.
  */
-export function FoodImportPanel({ imports, databaseMissing }: { imports: FoodImport; databaseMissing?: boolean }) {
+export function FoodImportPanel({ imports, databaseMissing, canStart = true }: { imports: FoodImport; databaseMissing?: boolean; canStart?: boolean }) {
   const { status, start, startError } = imports
   const [busy, setBusy] = useState(false)
   const text = useT().data.foodImport
@@ -147,7 +148,7 @@ export function FoodImportPanel({ imports, databaseMissing }: { imports: FoodImp
           <AlertDescription>{text.failed(status.error)}</AlertDescription>
         </Alert>
       )}
-      {status.state !== 'running' && (
+      {status.state !== 'running' && canStart && (
         <Button variant="outline" className="h-11 self-start" disabled={busy} onClick={startNow}>
           <RefreshCw /> {status.state === 'failed' ? text.retry : databaseMissing ? text.build : text.rebuild}
         </Button>

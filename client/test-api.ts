@@ -70,9 +70,9 @@ function routeFetchTo(app: Express, cookies?: Map<string, string>) {
  * signed out on another device), the admin's setup link, a sign-in link from the command line, an admin's invite and
  * reset link.
  */
-export async function startAccountsTestApi(people: Record<string, string> = {}, options: AppOptions = {}) {
+export async function startAccountsTestApi(people: Record<string, string> = {}, options: AppOptions = {}, foods: FoodOptions = {}) {
   const orm = newSqliteDatabase()
-  const app = createApp(orm, { fetch: offline }, { rateLimit: { scale: 0 }, log: () => {}, ...options })
+  const app = createApp(orm, { fetch: offline, ...foods }, { rateLimit: { scale: 0 }, log: () => {}, ...options })
   routeFetchTo(app, new Map())
   const em = () => orm.em.fork()
   const ids: Record<string, string> = {}

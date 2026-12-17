@@ -4,6 +4,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { useMe } from './account.ts'
 import { api } from './api.ts'
 import type { FoodCountryInfo, FoodCountrySetting, FoodStatus } from './diary-types.ts'
 import { formatMomentDate } from './dates.ts'
@@ -23,7 +24,8 @@ export function mismatchText(country?: FoodCountryInfo, database?: FoodCountryIn
 /**
  * More → Data: the food country (a setting), which country the food database is for, when it was imported, what it
  * holds, and its import (FoodImport.tsx): progress, the last failure, Rebuild now. A new country is confirmed first,
- * since it starts the import (unless imports are off in the app).
+ * since it starts the import (unless imports are off in the app). Both are the instance's: a member sees them, an
+ * admin changes them.
  */
 export function FoodDatabaseCard() {
   const [status, setStatus] = useState<FoodStatus>()
@@ -35,6 +37,9 @@ export function FoodDatabaseCard() {
   const t = useT()
   const text = t.data.foodDatabase
   const importsOn = imports.status !== undefined && imports.status.mode !== 'off'
+  // The food country and its import are the instance's: an admin's to change (with AUTH=none, the one person is one).
+  const me = useMe()
+  const admin = !me || me.role === 'admin'
 
   // the status and the setting, both; current: false once the card is gone (an answer then is dropped)
   async function load(current = () => true) {
@@ -99,7 +104,7 @@ export function FoodDatabaseCard() {
             <label htmlFor="food-country" className="font-medium">
               {text.countryLabel}
             </label>
-            <NativeSelect id="food-country" value={setting.code} onChange={(e) => pick(e.target.value)}>
+            <NativeSelect id="food-country" value={setting.code} disabled={!admin} onChange={(e) => pick(e.target.value)}>
               {options.map((country) => (
                 <NativeSelectOption key={country.code} value={country.code}>
                   {country.name}
@@ -146,7 +151,8 @@ export function FoodDatabaseCard() {
             </ul>
           </>
         )}
-        <FoodImportPanel imports={imports} databaseMissing={status?.databaseMissing} />
+        <FoodImportPanel imports={imports} databaseMissing={status?.databaseMissing} canStart={admin} />
+        {!admin && <p className="text-muted-foreground">{text.adminOnly}</p>}
       </CardContent>
     </Card>
   )
