@@ -226,7 +226,7 @@ function InvitesCard({ invites, onChanged }: { invites: Invite[]; onChanged: () 
                 <li key={invite.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
                   <span className="flex flex-1 flex-col">
                     <span className="font-medium">{name}</span>
-                    <span className="text-sm text-muted-foreground">{t.line(role, date(invite.expiresAt), invite.createdBy)}</span>
+                    <span className="text-sm text-muted-foreground">{t.line(invite.note ? role : null, date(invite.expiresAt), invite.createdBy)}</span>
                   </span>
                   <Button variant="outline" size="sm" aria-label={t.withdrawNamed(name)} onClick={() => void withdraw(invite.id)}>
                     {t.withdraw}

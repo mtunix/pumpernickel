@@ -25,7 +25,7 @@ export const people: Messages['people'] = {
   invites: {
     title: 'Offene Einladungen',
     none: 'Keine offenen Einladungen.',
-    line: (role, until, by) => `${role} · bis ${until}${by ? ` · von ${by}` : ''}`,
+    line: (role, until, by) => `${role ? `${role} · ` : ''}bis ${until}${by ? ` · von ${by}` : ''}`,
     withdraw: 'Zurückziehen',
     withdrawNamed: (what) => `Einladung ${what} zurückziehen`,
   },

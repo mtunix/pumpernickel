@@ -28,7 +28,8 @@ export const people = {
     title: 'Open invites',
     none: 'No open invites.',
     /** "Member · for Bea · until 24 Dec 2026 · by ann" */
-    line: (role: string, until: string, by: string | null) => `${role} · until ${until}${by ? ` · by ${by}` : ''}`,
+    /** role: null when it is the line's title already (an invite without a note). */
+    line: (role: string | null, until: string, by: string | null) => `${role ? `${role} · ` : ''}until ${until}${by ? ` · by ${by}` : ''}`,
     withdraw: 'Withdraw',
     withdrawNamed: (what: string) => `Withdraw the invite ${what}`,
   },
