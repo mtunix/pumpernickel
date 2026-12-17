@@ -60,20 +60,24 @@ test('signing in: the person, and a device cookie (HttpOnly, SameSite=Lax, Path=
   await request(app).get('/api/weight/2026-12-01').expect(401)
 })
 
-test('a wrong password, an unknown or invalid name, no password, a disabled person: the same 401, after the same work', async () => {
+test('a wrong password, an unknown or invalid name, no password, a disabled person’s wrong password: the same 401, after the same work', async () => {
   const { orm, app } = await setUp()
   await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'member' }) // no password
   const dan = await createUser(orm.em.fork(), { username: 'dan', displayName: 'Dan', role: 'member' })
   await orm.em.fork().nativeUpdate(User, { id: dan }, { passwordHash: stored, disabledAt: '2026-12-01T00:00:00.000Z' })
   await signIn(app, 'warm-up') // (the dummy hash an unknown name is checked against is made once, at its first use)
   const answers = []
-  for (const [username, secret] of [['ann', 'wrong password'], ['zoe', password], ['cid', password], ['dan', password], ['not a name!', password], ['', password]]) {
+  for (const [username, secret] of [['ann', 'wrong password'], ['zoe', password], ['cid', password], ['dan', 'wrong password'], ['not a name!', password], ['', password]]) {
     const before = scryptRuns()
     const answer = await signIn(app, username, secret)
     answers.push({ status: answer.status, body: answer.body, cookie: cookieOf(answer).pair })
     expect(scryptRuns() - before, username).toBe(1)
   }
   expect(answers).toEqual(answers.map(() => ({ status: 401, body: { error: 'Wrong username or password.' }, cookie: '' })))
+  // The disabled person with the right password: told so (auth/invite.test.ts), after the same work; not signed in.
+  const before = scryptRuns()
+  expect((await signIn(app, 'dan', password).expect(403)).body.reason).toBe('disabled')
+  expect(scryptRuns() - before).toBe(1)
   expect(await orm.em.fork().count(Session, {})).toBe(0)
   await request(app).post('/api/auth/login').send({ username: 'ann' }).expect(400)
   expect((await signIn(app, 'ann', 'falsches Passwort').set('Accept-Language', 'de').expect(401)).body.error).toBe('Benutzername oder Passwort ist falsch.')
@@ -325,6 +329,10 @@ const publicRoutes = [
   'GET /api/auth/setup',
   'POST /api/auth/setup',
   'POST /api/auth/link',
+  'GET /api/auth/invite',
+  'POST /api/auth/invite',
+  'GET /api/auth/reset',
+  'POST /api/auth/reset',
 ]
 
 test('every route but the public ones answers 401 without a session, also with the path in other letters or a trailing slash', async () => {

@@ -1,22 +1,26 @@
 // The routes of signing in (docs/reference.md, "Accounts and sign-in", has their requests and answers):
 // - for anyone (registerSignInRoutes, before requirePerson): GET /api/auth/config, POST /api/auth/login,
 //   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link), POST /api/auth/link (a sign-in link
-//   from the command line, cli.ts);
+//   from the command line, cli.ts), GET + POST /api/auth/invite (an admin's invite: a new person), GET + POST
+//   /api/auth/reset (an admin's reset link: a new password);
 // - for the signed-in person (registerAccountRoutes, after it): GET /api/me, POST /api/auth/password,
 //   GET /api/auth/sessions, DELETE /api/auth/sessions/:id.
 // With AUTH=none nobody signs in: /api/me is the first user's, the config says so, the others answer 404.
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express, Request, RequestHandler, Response } from 'express'
 import { t } from '../i18n/index.ts'
-import { userOf } from '../owner.ts'
+import { startUser } from '../db.ts'
+import { userEmIn, userOf } from '../owner.ts'
 import { requestEm } from '../request-em.ts'
-import { User } from '../users.ts'
-import { useLink, checkLink, type LinkProblem } from './links.ts'
+import { createUser, User } from '../users.ts'
+import { checkInvite, checkLink, useInvite, useLink, type LinkProblem } from './links.ts'
 import { hashPassword, normalUsername, passwordLength, passwordProblem, usernameLength, usernameProblem, verifyPassword } from './passwords.ts'
 import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut } from './sessions.ts'
+import { endEverySession } from './people.ts'
 import { adminCanSignIn, adminToClaim } from './setup.ts'
 import { signInMethods, type AuthSettings } from './settings.ts'
 import { Device, Invite, Session } from './tables.ts'
+import { hashToken } from './tokens.ts'
 
 export type SignInOptions = {
   settings: AuthSettings
@@ -61,6 +65,24 @@ function usernameMessage(username: string) {
   return undefined
 }
 
+/** Whether someone (but the person except) has the username already. */
+const usernameTaken = async (em: EntityManager, username: string, except?: string) =>
+  !!(await em.findOne(User, except ? { username, id: { $ne: except } } : { username }, { fields: ['id'] }))
+
+/**
+ * A new account's (or the setup's) username, display name and password from body: the username normalised and the
+ * display name trimmed, or what is wrong with one of them, in the request's language.
+ */
+function accountFields(body: { username?: unknown; displayName?: unknown; password?: unknown }) {
+  const username = typeof body.username === 'string' ? normalUsername(body.username) : ''
+  const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : ''
+  const problem =
+    usernameMessage(username) ??
+    (displayName.length < 1 || displayName.length > displayNameLength ? t().auth.displayName(displayNameLength) : undefined) ??
+    passwordMessage(body.password)
+  return { username, displayName, problem }
+}
+
 /** The routes anyone may ask (no session needed): see the top. */
 export function registerSignInRoutes(app: Express, options: SignInOptions) {
   const { settings, log } = options
@@ -87,7 +109,12 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     const user = usernameProblem(name) ? null : await em.findOne(User, { username: name })
     // The same work, and the same answer, whether the name is someone's, has no password, or is disabled.
     const { ok, rehash } = await verifyPassword(user?.passwordHash, password)
-    if (!user || !ok || user.disabledAt) return res.status(401).json({ error: t().auth.wrongLogin })
+    if (!user || !ok) return res.status(401).json({ error: t().auth.wrongLogin })
+    // Disabled or deleted: said only after the right password (so it tells nothing about whether a name is someone's).
+    if (user.disabledAt) {
+      const reason = user.deleteAfter ? 'deleted' : 'disabled'
+      return res.status(403).json({ error: t().auth[reason], reason })
+    }
     if (rehash) await em.nativeUpdate(User, { id: user.id }, { passwordHash: await hashPassword(password) })
     await signIn(em, req, res, user.id, 'password', settings)
     res.json(await me(em, user.id, settings))
@@ -136,25 +163,113 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     const em = requestEm()
     if (!accounts || (await adminCanSignIn(em))) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
     const body = (req.body ?? {}) as { token?: unknown; username?: unknown; displayName?: unknown; password?: unknown }
-    const username = typeof body.username === 'string' ? normalUsername(body.username) : ''
-    const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : ''
-    const problem =
-      usernameMessage(username) ??
-      (displayName.length < 1 || displayName.length > displayNameLength ? t().auth.displayName(displayNameLength) : undefined) ??
-      passwordMessage(body.password)
+    const { username, displayName, problem } = accountFields(body)
     if (problem) return res.status(400).json({ error: problem }) // before the link is used: a typo doesn't spend it
     const checked = await checkLink(em, 'setup', body.token)
     if (!checked.ok) return linkRefused(res, checked.problem)
+    if (await usernameTaken(em, username, checked.personId)) return res.status(400).json({ error: t().auth.usernameTaken })
     const passwordHash = await hashPassword(body.password as string) // (outside the transaction: it takes a while)
-    const claimed = await em.transactional(async (tx) => {
-      const used = await useLink(tx, 'setup', body.token)
-      if (used.ok) await tx.nativeUpdate(User, { id: used.personId }, { username, displayName, passwordHash })
-      return used
-    })
+    let claimed
+    try {
+      claimed = await em.transactional(async (tx) => {
+        const used = await useLink(tx, 'setup', body.token)
+        if (used.ok) await tx.nativeUpdate(User, { id: used.personId }, { username, displayName, passwordHash })
+        return used
+      })
+    } catch (error) {
+      // Taken meanwhile (the unique index): the same answer, the link not spent (the transaction is undone).
+      if (await usernameTaken(em.fork(), username, checked.personId)) return res.status(400).json({ error: t().auth.usernameTaken })
+      throw error
+    }
     if (!claimed.ok) return linkRefused(res, claimed.problem)
     await signIn(em, req, res, claimed.personId, 'setup', settings)
     log(`Setup: the admin "${username}" was set up; the setup is closed.`)
     res.json(await me(em, claimed.personId, settings))
+  })
+
+  // An admin's invite (people.ts): whether it works, and the role it gives. Doesn't use it.
+  app.get('/api/auth/invite', async (req, res) => {
+    if (!accounts) return off(res)
+    const checked = await checkInvite(requestEm(), req.query.token)
+    if (!checked.ok) return linkRefused(res, checked.problem)
+    res.json({ role: checked.role })
+  })
+
+  // Accepts an invite: { token, username, displayName, password } makes the new person (with the invite's role and
+  // what every person starts with: db.ts startUser) and signs them in on this device. Each field is checked before
+  // the invite is used, so a typo or a taken username doesn't spend it.
+  app.post('/api/auth/invite', async (req, res) => {
+    if (!accounts) return off(res)
+    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff })
+    const em = requestEm()
+    const body = (req.body ?? {}) as { token?: unknown; username?: unknown; displayName?: unknown; password?: unknown }
+    const { username, displayName, problem } = accountFields(body)
+    if (problem) return res.status(400).json({ error: problem })
+    const checked = await checkInvite(em, body.token)
+    if (!checked.ok) return linkRefused(res, checked.problem)
+    if (await usernameTaken(em, username)) return res.status(400).json({ error: t().auth.usernameTaken })
+    const passwordHash = await hashPassword(body.password as string) // (outside the transaction: it takes a while)
+    let made
+    try {
+      made = await em.transactional(async (tx) => {
+        const used = await useInvite(tx, body.token)
+        if (!used.ok) return used
+        const id = await createUser(tx, { username, displayName, role: used.role, passwordHash })
+        await tx.nativeUpdate(Invite, { tokenHash: hashToken(body.token as string) }, { personId: id }) // who it made
+        await startUser(userEmIn(tx, id))
+        return { ok: true, id, role: used.role } as const
+      })
+    } catch (error) {
+      // Taken meanwhile (the unique index): the same answer, the invite not spent (the transaction is undone).
+      if (await usernameTaken(em.fork(), username)) return res.status(400).json({ error: t().auth.usernameTaken })
+      throw error
+    }
+    if (!made.ok) return linkRefused(res, made.problem)
+    await signIn(em, req, res, made.id, 'invite', settings)
+    log(`Invite used: "${username}" joined as ${made.role === 'admin' ? 'an admin' : 'a member'}.`)
+    res.json(await me(em, made.id, settings))
+  })
+
+  /** The person of a reset link that works, if they may still sign in (not disabled since it was made); else why not. */
+  async function resetPerson(em: EntityManager, token: unknown) {
+    const checked = await checkLink(em, 'reset', token)
+    if (!checked.ok) return checked
+    const person = await em.findOne(User, { id: checked.personId, disabledAt: null })
+    return person ? ({ ok: true, person } as const) : ({ ok: false, problem: 'unknown' } as const)
+  }
+
+  // An admin's reset link (people.ts): whether it works, and whose it is. Doesn't use it.
+  app.get('/api/auth/reset', async (req, res) => {
+    if (!accounts) return off(res)
+    const checked = await resetPerson(requestEm(), req.query.token)
+    if (!checked.ok) return linkRefused(res, checked.problem)
+    res.json({ username: checked.person.username, displayName: checked.person.displayName })
+  })
+
+  // Uses a reset link: { token, password } is the person's new password; every session of theirs ends (on every
+  // device), and they are signed in on this one. The password is checked before the link is used.
+  app.post('/api/auth/reset', async (req, res) => {
+    if (!accounts) return off(res)
+    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff })
+    const em = requestEm()
+    const body = (req.body ?? {}) as { token?: unknown; password?: unknown }
+    const problem = passwordMessage(body.password)
+    if (problem) return res.status(400).json({ error: problem })
+    const checked = await resetPerson(em, body.token)
+    if (!checked.ok) return linkRefused(res, checked.problem)
+    const passwordHash = await hashPassword(body.password as string) // (outside the transaction: it takes a while)
+    const reset = await em.transactional(async (tx) => {
+      const used = await useLink(tx, 'reset', body.token)
+      if (!used.ok) return used
+      if (!(await tx.findOne(User, { id: used.personId, disabledAt: null }))) return { ok: false, problem: 'unknown' } as const
+      await tx.nativeUpdate(User, { id: used.personId }, { passwordHash })
+      await endEverySession(tx, used.personId)
+      return used
+    })
+    if (!reset.ok) return linkRefused(res, reset.problem)
+    await signIn(em, req, res, reset.personId, 'reset', settings)
+    log(`Reset link used: "${checked.person.username}" set a new password.`)
+    res.json(await me(em, reset.personId, settings))
   })
 }
 

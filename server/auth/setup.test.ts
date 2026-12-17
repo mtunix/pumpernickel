@@ -94,7 +94,7 @@ test('what is typed is checked before the link is used: a mistake does not spend
   expect((await post({ displayName: 'x'.repeat(101) }).expect(400)).body.error).toBe('Enter a name to show, at most 100 characters.')
   expect((await post({ password: 'zu kurz' }).set('Accept-Language', 'de').expect(400)).body.error).toBe('Das Passwort muss mindestens 10 Zeichen lang sein.')
   await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' })
-  expect((await post({ username: 'bea' }).expect(400)).body).toEqual({ error: 'This name is already taken.' })
+  expect((await post({ username: 'bea' }).expect(400)).body).toEqual({ error: 'This username is taken already. Pick another one.' })
   expect(await orm.em.fork().count(Invite, { usedAt: null })).toBe(1)
   await post({}).expect(200)
   await request(app).post('/api/auth/setup').send({ token: 'x', ...claim }).expect(404)
