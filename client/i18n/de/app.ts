@@ -28,4 +28,8 @@ export const app: Messages['app'] = {
     account: 'Name, Passwort, angemeldete Geräte, deine Daten',
     users: 'Personen einladen, Passwörter zurücksetzen, Konten',
   },
+  moreByProxy: {
+    account: 'Name, deine Daten',
+    users: 'Konten: sperren, löschen, wiederherstellen',
+  },
 }

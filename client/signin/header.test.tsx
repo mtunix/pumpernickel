@@ -28,6 +28,8 @@ test('signed in by the proxy: More with the account and a line instead of "Sign 
   await vi.waitFor(() => expect(getAccount()).toMatchObject({ status: 'signedIn', me: { username: 'ann', role: 'admin', auth: 'header' } }))
   expect(await screen.findByText('Signed in by your proxy: you sign out there.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
+  expect(screen.getByText('Name, your data')).toBeInTheDocument() // no password or devices here
+  expect(screen.getByText('Accounts: disable, delete, restore')).toBeInTheDocument() // no invites or reset links
 
   await userEvent.click(screen.getByRole('button', { name: /^Signed in as/ }))
   expect(await screen.findByRole('region', { name: 'Your data' })).toBeInTheDocument()

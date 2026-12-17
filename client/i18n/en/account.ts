@@ -119,7 +119,7 @@ export const account = {
     button: 'Sign out',
     title: 'Sign out on this device?',
     /** Nothing waiting to be sent. */
-    text: "Your data on this device is deleted from it; it stays on the server. Next time, sign in with your username and password.",
+    text: "Your data on this device is deleted from it; it stays on the server. You sign in again next time.",
     /** Changes waiting (or refused) that would be lost. */
     waiting: (n: number) =>
       `${n === 1 ? '1 change was' : `${n} changes were`} not sent yet. Signing out now deletes ${n === 1 ? 'it' : 'them'} from this device: ${n === 1 ? 'it is' : 'they are'} lost. With a connection, wait until ${n === 1 ? 'it is' : 'they are'} sent.`,

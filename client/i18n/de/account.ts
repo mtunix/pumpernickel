@@ -93,7 +93,7 @@ export const account: Messages['account'] = {
   signOut: {
     button: 'Abmelden',
     title: 'Auf diesem Gerät abmelden?',
-    text: 'Deine Daten auf diesem Gerät werden von ihm gelöscht; auf dem Server bleiben sie. Nächstes Mal meldest du dich mit Benutzername und Passwort an.',
+    text: 'Deine Daten auf diesem Gerät werden von ihm gelöscht; auf dem Server bleiben sie. Nächstes Mal meldest du dich wieder an.',
     waiting: (n) =>
       `${n === 1 ? '1 Änderung wurde' : `${n} Änderungen wurden`} noch nicht gesendet. Wenn du dich jetzt abmeldest, ${n === 1 ? 'wird sie' : 'werden sie'} von diesem Gerät gelöscht und ${n === 1 ? 'ist' : 'sind'} verloren. Mit Verbindung: warte, bis ${n === 1 ? 'sie gesendet ist' : 'sie gesendet sind'}.`,
     confirm: 'Abmelden',
