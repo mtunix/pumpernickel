@@ -9,7 +9,7 @@ import { getT } from './i18n/index.ts'
 import { HttpError, isNetworkError, json, onUnauthorized, send } from './offline/http.ts'
 import { deleteDataOf, showDataOf } from './offline/person-data.ts'
 import { flush, pendingWrites } from './offline/queue.ts'
-import { activePerson, type Me } from './person.ts'
+import { activePerson, setActivePerson, type Me } from './person.ts'
 
 export type { Me }
 
@@ -145,9 +145,38 @@ export async function signOut() {
     if (isNetworkError(error)) throw new Error(getT().account.signOut.offline)
     throw error
   }
+  await forget(me)
+}
+
+/** Nobody signed in here any more: me's data on this device deleted, the sign-in page. */
+async function forget(me: Me) {
   signIns++ // an answer of GET /api/me asked before is out of date
   await deleteDataOf(me.id)
   set({ status: 'signedOut' })
+}
+
+/**
+ * Deletes the person's own account (POST /api/me/delete with their password; the server ends every session of theirs,
+ * this one too), then their data on this device, as signing out does: the sign-in page. Throws the server's refusal
+ * (a wrong password, the last admin), and nothing is deleted then.
+ */
+export async function deleteAccount(password: string) {
+  if (account.status !== 'signedIn') return
+  const { me } = account
+  try {
+    await json(await send('POST', '/api/me/delete', { password }, undefined, me.id))
+  } catch (error) {
+    if (isNetworkError(error)) throw new Error(getT().offline.errors.needsConnection)
+    throw error
+  }
+  await forget(me)
+}
+
+/** The person's account as the server answered a change of it (their name): shown at once, kept for the next start. */
+export function meChanged(me: Me) {
+  if (account.status !== 'signedIn' || account.me.id !== me.id) return
+  setActivePerson(me)
+  set({ status: 'signedIn', me })
 }
 
 /** For tests: as before a start. */

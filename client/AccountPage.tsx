@@ -15,9 +15,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { changesNotSent, signOut } from './account.ts'
+import { changesNotSent, deleteAccount, meChanged, signOut, useMe, type Me } from './account.ts'
 import { api } from './api.ts'
 import { formatMomentDate, formatTime } from './dates.ts'
+import { DownloadCard } from './DataPage.tsx'
 import { useT } from './i18n/index.ts'
 import { Field, NewPasswordFields } from './signin/Frame.tsx'
 import { useBusy } from './use-busy.ts'
@@ -26,13 +27,144 @@ import { deviceOf } from './user-agent.ts'
 /** A session of the person, as GET /api/auth/sessions answers (server/auth/routes.ts). */
 type Session = { id: string; current: boolean; userAgent: string | null; method: string; signedInAt: string; lastUsedAt: string; endsAt: string }
 
-/** More → Account (with sign-in, AUTH=accounts): a new password, and the devices signed in. */
+/**
+ * More → Account (with sign-in, AUTH=accounts), every person's: the name shown, a new password, the devices signed
+ * in, downloading one's data, and deleting the account.
+ */
 export function AccountPage() {
   return (
     <div className="flex flex-col gap-4">
+      <NameCard />
       <PasswordCard />
       <DevicesCard />
+      {/* A later version adds its ways in here, before deleting the account: "Linked sign-ins" (OIDC: link or unlink a
+          provider's login) and "Passkeys" (add, name, remove; a person can't remove their last way in). */}
+      <DownloadCard />
+      <DeleteCard />
     </div>
+  )
+}
+
+/** The name the app shows (PUT /api/me): shown at once everywhere (account.ts meChanged). */
+function NameCard() {
+  const t = useT().account.name
+  const me = useMe()
+  const [name, setName] = useState(me?.displayName ?? '')
+  const [error, setError] = useState('')
+  const [done, setDone] = useState(false)
+  const [busy, run] = useBusy()
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    setDone(false)
+    void run(async () => {
+      try {
+        setError('')
+        const changed = await api.put<Me>('/api/me', { displayName: name })
+        meChanged(changed)
+        setName(changed.displayName)
+        setDone(true)
+      } catch (e) {
+        setError((e as Error).message)
+      }
+    })
+  }
+
+  return (
+    <Card role="region" aria-label={t.title}>
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
+        <CardDescription>{t.description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form className="flex flex-col gap-3" aria-label={t.title} onSubmit={submit}>
+          <Field label={t.label}>
+            <Input className="h-11" autoComplete="name" maxLength={100} value={name} onChange={(e) => setName(e.target.value)} required />
+          </Field>
+          <ErrorLine error={error} />
+          {done && (
+            <p role="status" className="flex items-center gap-1.5 text-sm text-success">
+              <CircleCheck className="size-4" aria-hidden /> {t.saved}
+            </p>
+          )}
+          <Button type="submit" variant="outline" className="self-start" disabled={busy}>
+            {t.submit}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  )
+}
+
+/**
+ * Deleting one's own account (account.ts deleteAccount): the password, then asked once more; then signed out here
+ * with the data on this device deleted, the sign-in page. The server's refusal (wrong password, the last admin) shows.
+ */
+function DeleteCard() {
+  const t = useT().account.delete
+  const [password, setPassword] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, run] = useBusy()
+
+  const confirm = () =>
+    run(async () => {
+      try {
+        setError('')
+        await deleteAccount(password)
+      } catch (e) {
+        setAsking(false)
+        setError((e as Error).message)
+      }
+    })
+
+  return (
+    <Card role="region" aria-label={t.title}>
+      <CardHeader>
+        <h2 className="font-heading text-base font-semibold">{t.title}</h2>
+        <CardDescription>{t.description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          className="flex flex-col gap-3"
+          aria-label={t.title}
+          onSubmit={(event) => {
+            event.preventDefault()
+            setError('')
+            setAsking(true)
+          }}
+        >
+          <Field label={t.password} hint={t.passwordHint}>
+            <Input className="h-11" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <ErrorLine error={error} />
+          <Button type="submit" variant="destructive" className="self-start" disabled={busy}>
+            {t.button}
+          </Button>
+        </form>
+      </CardContent>
+      <AlertDialog open={asking} onOpenChange={setAsking}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t.confirmTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{t.confirmText}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t.keep}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={busy}
+              onClick={(event) => {
+                event.preventDefault() // closed by the sign-in page (or with the error)
+                void confirm()
+              }}
+            >
+              {t.confirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Card>
   )
 }
 

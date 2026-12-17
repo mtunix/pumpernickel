@@ -80,6 +80,26 @@ export const account: Messages['account'] = {
         ? 'Passwort geändert.'
         : `Passwort geändert. Auf ${signedOut === 1 ? '1 anderen Gerät' : `${signedOut} anderen Geräten`} abgemeldet.`,
   },
+  name: {
+    title: 'Name',
+    description: 'Wie die App dich zeigt (auch in der Personenliste des Admins). Dein Benutzername bleibt, wie er ist.',
+    label: 'Name zum Anzeigen',
+    submit: 'Name speichern',
+    saved: 'Name gespeichert.',
+  },
+  delete: {
+    title: 'Mein Konto löschen',
+    description:
+      'Du wirst auf allen Geräten abgemeldet und kannst dich nicht mehr anmelden. Nach 30 Tagen werden dein Konto und alle deine Daten endgültig entfernt; bis dahin kann ein Admin es rückgängig machen. Lade deine Daten vorher herunter, wenn du sie behalten willst.',
+    password: 'Dein Passwort',
+    passwordHint: 'Damit klar ist, dass du es bist. Leer lassen, wenn du keins hast.',
+    button: 'Mein Konto löschen …',
+    confirmTitle: 'Dein Konto löschen?',
+    confirmText:
+      'Du wirst sofort überall abgemeldet, und deine Daten auf diesem Gerät werden von ihm gelöscht. In 30 Tagen ist auch alles von dir auf dem Server weg.',
+    confirm: 'Mein Konto löschen',
+    keep: 'Behalten',
+  },
   devices: {
     title: 'Angemeldete Geräte',
     description: 'Wo du angemeldet bist. Ein Gerät abzumelden, das du nicht mehr nutzt (oder verloren hast), beendet seine Sitzung.',

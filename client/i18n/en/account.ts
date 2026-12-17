@@ -102,6 +102,28 @@ export const account = {
         ? 'Password changed.'
         : `Password changed. Signed out on ${signedOut === 1 ? '1 other device' : `${signedOut} other devices`}.`,
   },
+  /** More → Account: the name the app shows. */
+  name: {
+    title: 'Name',
+    description: 'How the app shows you (also in the admin’s list of people). Your username stays as it is.',
+    label: 'Name to show',
+    submit: 'Save name',
+    saved: 'Name saved.',
+  },
+  /** More → Account: deleting one's own account (30 days, as when an admin deletes it). */
+  delete: {
+    title: 'Delete my account',
+    description:
+      'You are signed out on every device and can’t sign in any more. After 30 days your account and all your data are removed for good; until then an admin can undo it. Download your data first if you want to keep it.',
+    password: 'Your password',
+    passwordHint: 'To be sure it is you. Leave it empty if you have none.',
+    button: 'Delete my account…',
+    confirmTitle: 'Delete your account?',
+    confirmText:
+      'You are signed out everywhere at once, and your data on this device is deleted from it. In 30 days everything of yours on the server is gone too.',
+    confirm: 'Delete my account',
+    keep: 'Keep it',
+  },
   devices: {
     title: 'Signed-in devices',
     description: 'Where you are signed in. Signing out a device you no longer use (or have lost) ends its session.',

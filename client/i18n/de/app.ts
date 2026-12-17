@@ -25,7 +25,7 @@ export const app: Messages['app'] = {
     data: 'Daten herunterladen, Import aus OpenNutriTracker, Lebensmitteldatenbank',
     settings: 'Sprache & Format, Einheiten, Farbschema',
     about: 'Lizenz, Quellcode und Datenquellen',
-    account: 'Passwort, angemeldete Geräte',
+    account: 'Name, Passwort, angemeldete Geräte, deine Daten',
     users: 'Personen einladen, Passwörter zurücksetzen, Konten',
   },
 }
