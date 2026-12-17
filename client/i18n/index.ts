@@ -1,7 +1,8 @@
 // Language & format: the `language` setting (More → Settings, the first question of the setup) decides the texts
 // (English or German) and how numbers, dates and times are written (server/locale.ts). 'auto' follows the browser.
-// Like the units (units.ts) it is loaded once per start (app-settings.ts) and kept in localStorage, so the first
-// render after a start, also offline, is already in the right language.
+// Like the units (units.ts) it is loaded once per start (app-settings.ts) and kept in localStorage, as the person's own
+// and as the device's last (the sign-in page's: person.ts), so the first render after a start, also offline, is
+// already in the right language.
 //
 // The texts: en/ is the source of truth, one file per page or feature, put together in en/index.ts; de/ has the same
 // shape (typed as Messages, so tsc fails when a German text is missing). Components use `const t = useT()` and
@@ -17,6 +18,7 @@ import {
   localeFromLanguages,
   setLocaleSource,
 } from '../../server/locale.ts'
+import { getPersonal, setPersonal, storage } from '../person.ts'
 import { de } from './de/index.ts'
 import { en, type Messages } from './en/index.ts'
 
@@ -39,16 +41,13 @@ export function browserLocale(): Locale {
 
 const resolve = (setting: LanguageSetting): Locale => (setting === 'auto' ? browserLocale() : setting)
 
-function stored(): LanguageSetting {
-  try {
-    const value = localStorage.getItem(storageKey)
-    return isLanguageSetting(value) ? value : 'auto'
-  } catch {
-    return 'auto' // storage blocked
-  }
+/** The active person's kept on this device, else the device's last (nobody signed in), else 'auto'. */
+export function storedLanguage(): LanguageSetting {
+  const value = getPersonal(storageKey) ?? storage.get(storageKey)
+  return isLanguageSetting(value) ? value : 'auto'
 }
 
-let setting = stored()
+let setting = storedLanguage()
 let locale = resolve(setting)
 setLocaleSource(() => locale) // formatNumber and shared server code (server/i18n) follow the app's setting
 markDocument()
@@ -69,11 +68,8 @@ export const getT = (): Messages => messages[languageOf(locale)]
 
 /** Shows the app in this language from now on (and after the next start). Saving it is the caller's (PUT /api/settings). */
 export function setLanguage(next: LanguageSetting) {
-  try {
-    localStorage.setItem(storageKey, next)
-  } catch {
-    // kept for this session only
-  }
+  setPersonal(storageKey, next)
+  storage.set(storageKey, next)
   const nextLocale = resolve(next)
   if (next === setting && nextLocale === locale) return
   setting = next

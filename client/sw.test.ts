@@ -2,8 +2,9 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { serviceWorkerSource } from '../sw-plugin.ts'
+import { fakeCaches } from './test-caches.ts'
 
-const origin = 'https://app.test'
+const origin = 'https://app.test' // (the fake caches' too)
 const source = readFileSync(path.resolve(import.meta.dirname, 'sw.js'), 'utf8')
 
 function build(files: Record<string, string>) {
@@ -16,32 +17,6 @@ const files = {
   'assets/zxing-detector-def.js': 'zxing()',
   'assets/zxing_reader-123.wasm': 'wasm',
   'icons/icon.svg': '<svg/>',
-}
-
-/** A minimal CacheStorage: requests are matched by URL. */
-function fakeCaches() {
-  const stores = new Map<string, Map<string, Response>>()
-  const open = async (name: string) => {
-    if (!stores.has(name)) stores.set(name, new Map())
-    const store = stores.get(name)!
-    const key = (request: Request | string) => new URL(typeof request === 'string' ? request : request.url, origin).href
-    return {
-      put: async (request: Request, response: Response) => void store.set(key(request), response),
-      match: async (request: Request | string) => store.get(key(request))?.clone(),
-      keys: async () => [...store.keys()].map((url) => new Request(url)),
-      delete: async (request: Request) => store.delete(key(request)),
-      addAll: async (requests: Request[]) => {
-        for (const request of requests) store.set(key(request), new Response(`cached ${new URL(request.url).pathname}`))
-      },
-    }
-  }
-  return {
-    stores,
-    open,
-    keys: async () => [...stores.keys()],
-    delete: async (name: string) => stores.delete(name),
-    match: async (request: string, options: { cacheName: string }) => (stores.has(options.cacheName) ? (await open(options.cacheName)).match(request) : undefined),
-  }
 }
 
 type Listener = (event: Record<string, unknown>) => void
@@ -80,6 +55,9 @@ function runWorker(code: string, caches: ReturnType<typeof fakeCaches>, network:
   return { self, listeners, waitUntil, request }
 }
 
+/** A request of Ann's page (offline/http.ts says whose data it is for). */
+const ann = { headers: { 'X-Pumpernickel-Person': 'ann-id' } }
+
 const online = async (request: Request) => new Response(`network ${new URL(request.url).pathname}${new URL(request.url).search}`)
 const offline = async () => {
   throw new TypeError('Failed to fetch')
@@ -110,19 +88,20 @@ test('API reads: network first and saved; offline the saved answer, marked; writ
   const caches = fakeCaches()
   let network = online
   const worker = runWorker(build(files), caches, (request) => network(request))
-  const first = await worker.request('/api/energy/2026-11-10')
+  const first = await worker.request('/api/energy/2026-11-10', ann)
   expect(await first!.text()).toBe('network /api/energy/2026-11-10')
   expect(first!.headers.get('X-Served-From')).toBeNull()
 
   network = offline
-  const saved = await worker.request('/api/energy/2026-11-10')
+  const saved = await worker.request('/api/energy/2026-11-10', ann)
   expect(await saved!.text()).toBe('network /api/energy/2026-11-10')
   expect(saved!.headers.get('X-Served-From')).toBe('cache')
-  expect((await worker.request('/api/energy/2026-11-11'))!.type).toBe('error') // never loaded: a network error for the page
+  expect((await worker.request('/api/energy/2026-11-11', ann))!.type).toBe('error') // never loaded: a network error for the page
+  expect([...caches.stores.keys()]).toEqual(['api-ann-id']) // Ann's own cache
 
-  expect(await worker.request('/api/diary/1', { method: 'DELETE' })).toBeUndefined()
-  expect(await worker.request('/api/foods/search?q=apfel')).toBeUndefined()
-  expect(await worker.request('/api/export.json')).toBeUndefined()
+  expect(await worker.request('/api/diary/1', { method: 'DELETE', ...ann })).toBeUndefined()
+  expect(await worker.request('/api/foods/search?q=apfel', ann)).toBeUndefined()
+  expect(await worker.request('/api/export.json', ann)).toBeUndefined()
 })
 
 test('the barcode reader is cached on first use; a new version drops old shells and lazy files no longer in use', async () => {
@@ -156,25 +135,48 @@ test('a 502 of the proxy (the server restarting) answers the saved copy; a JSON 
   const caches = fakeCaches()
   let network = online
   const worker = runWorker(build(files), caches, (request) => network(request))
-  await worker.request('/api/energy/2026-11-10')
+  await worker.request('/api/energy/2026-11-10', ann)
   network = async () => new Response('Bad Gateway', { status: 502, headers: { 'Content-Type': 'text/plain' } })
-  const saved = await worker.request('/api/energy/2026-11-10')
+  const saved = await worker.request('/api/energy/2026-11-10', ann)
   expect(saved!.headers.get('X-Served-From')).toBe('cache')
   expect(await saved!.text()).toBe('network /api/energy/2026-11-10')
   network = async () => Response.json({ error: 'ntfy down' }, { status: 502 })
-  expect((await worker.request('/api/energy/2026-11-10'))!.status).toBe(502)
+  expect((await worker.request('/api/energy/2026-11-10', ann))!.status).toBe(502)
 })
 
 test("a 429 of the server's rate limit answers the saved copy; without one the 429 is passed on", async () => {
   const caches = fakeCaches()
   let network = online
   const worker = runWorker(build(files), caches, (request) => network(request))
-  await worker.request('/api/energy/2026-11-10')
+  await worker.request('/api/energy/2026-11-10', ann)
   network = async () => Response.json({ error: 'Too many requests. Try again in a minute.' }, { status: 429, headers: { 'Retry-After': '42' } })
-  const saved = await worker.request('/api/energy/2026-11-10')
+  const saved = await worker.request('/api/energy/2026-11-10', ann)
   expect(saved!.headers.get('X-Served-From')).toBe('cache')
   expect(await saved!.text()).toBe('network /api/energy/2026-11-10')
-  const limited = await worker.request('/api/energy/2026-11-11') // never loaded
+  const limited = await worker.request('/api/energy/2026-11-11', ann) // never loaded
   expect(limited!.status).toBe(429)
   expect(limited!.headers.get('Retry-After')).toBe('42')
+})
+
+test("each person's answers in a cache of their own: never another's, none without a person; signing in isn't kept", async () => {
+  const caches = fakeCaches()
+  let network = online
+  const worker = runWorker(build(files), caches, (request) => network(request))
+  const bea = { headers: { 'X-Pumpernickel-Person': 'bea-id' } }
+  await worker.request('/api/energy/2026-11-10', ann)
+  expect([...caches.stores.get('api-ann-id')!.keys()]).toEqual([`${origin}/api/energy/2026-11-10`])
+
+  network = offline
+  expect((await worker.request('/api/energy/2026-11-10', bea))!.type).toBe('error') // Ann's saved answer is not Bea's
+  expect(await worker.request('/api/energy/2026-11-10')).toBeUndefined() // nobody's: the network's, the browser's to answer
+  expect(await worker.request('/api/energy/2026-11-10', { headers: { 'X-Pumpernickel-Person': '../api' } })).toBeUndefined()
+  expect((await worker.request('/api/energy/2026-11-10', ann))!.headers.get('X-Served-From')).toBe('cache')
+
+  network = online
+  for (const url of ['/api/me', '/api/auth/config', '/api/auth/sessions']) expect(await worker.request(url, ann), url).toBeUndefined()
+  // A 401 (Ann's session ended, or Bea signed in on the device meanwhile) is passed on and not kept.
+  network = async () => Response.json({ error: 'Please sign in.' }, { status: 401 })
+  expect((await worker.request('/api/energy/2026-11-12', ann))!.status).toBe(401)
+  expect([...caches.stores.keys()]).toEqual(['api-ann-id'])
+  expect([...caches.stores.get('api-ann-id')!.keys()]).toEqual([`${origin}/api/energy/2026-11-10`])
 })

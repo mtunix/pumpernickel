@@ -2,6 +2,8 @@ import request from 'supertest'
 import { type AppOptions } from '../server/app.ts'
 import type { FoodOptions } from '../server/foods/routes.ts'
 import { appWithoutLogin, newSqliteDatabase } from '../server/test-databases.ts'
+import { showDataOf } from './offline/person-data.ts'
+import type { Me } from './person.ts'
 import { track } from './test-requests.ts'
 
 // Live Open Food Facts calls must not reach the stubbed fetch below (or the internet).
@@ -38,4 +40,15 @@ export function startTestApi(foods: FoodOptions = {}, options: AppOptions = {}) 
     ),
   )
   return request(app)
+}
+
+/**
+ * The test API's person (AUTH=none: the first) shown as the app shows a signed-in person (offline/person-data.ts): their
+ * own database, preferences and keys in localStorage, and every request says it is theirs (X-Pumpernickel-Person).
+ * test-setup.ts makes it nobody again after each test.
+ */
+export async function showTestPerson(api: ReturnType<typeof startTestApi>) {
+  const me = (await api.get('/api/me')).body as Me
+  await showDataOf(me)
+  return me
 }

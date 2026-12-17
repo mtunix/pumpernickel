@@ -1,34 +1,30 @@
 // How the app looks: the colour theme (More → Settings, client/themes/) and light or dark as the phone is. Like the
-// units, the theme is kept in localStorage for the first render (also offline) and loaded from the server once per
-// start (app-settings.ts), as it may have been changed on another phone.
+// units, the theme is kept in localStorage for the first render (also offline), as the person's own and as the device's
+// last (the sign-in page's: person.ts), and loaded from the server once per start (app-settings.ts), as it may have been
+// changed on another phone.
 import { useSyncExternalStore } from 'react'
 import { defaultThemeId, isThemeId } from '../server/theme.ts'
+import { getPersonal, setPersonal, storage } from './person.ts'
 import { type Theme, themeById, themeCss } from './themes/index.ts'
 
 const storageKey = 'theme'
 const changed = new Set<() => void>()
 
-function stored(): string {
-  try {
-    const value = localStorage.getItem(storageKey)
-    return isThemeId(value) ? value : defaultThemeId
-  } catch {
-    return defaultThemeId // storage blocked
-  }
+/** The active person's kept on this device, else the device's last (nobody signed in), else the default. */
+export function storedThemeId(): string {
+  const value = getPersonal(storageKey) ?? storage.get(storageKey)
+  return isThemeId(value) ? value : defaultThemeId
 }
 
-let current = stored()
+let current = storedThemeId()
 
 /** The id of the chosen theme (it may name a theme this build does not have: then the default is shown). */
 export const getThemeId = () => current
 
 /** Shows the app in this theme from now on (and after the next start). Saving it is the caller's. */
 export function setThemeId(id: string) {
-  try {
-    localStorage.setItem(storageKey, id)
-  } catch {
-    // kept for this session only
-  }
+  setPersonal(storageKey, id)
+  storage.set(storageKey, id)
   if (id === current) return
   current = id
   paint()

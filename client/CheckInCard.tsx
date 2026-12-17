@@ -6,27 +6,14 @@ import { AdaptiveSuggestion } from './AdaptiveTdeeCard.tsx'
 import { api } from './api.ts'
 import { estimateReason, formatKcal, formatRange, signed, type CheckIn } from './history-types.ts'
 import { useT } from './i18n/index.ts'
+import { getPersonal, setPersonal } from './person.ts'
 import { formatWeight, useUnits } from './units.ts'
 import { goalLines } from './WeightCard.tsx'
 
-const dismissedKey = 'check-in-dismissed' // the Monday whose check-in was closed (this device only)
+const dismissedKey = 'check-in-dismissed' // the Monday whose check-in was closed (this device only; the person's own)
 
-function readDismissed() {
-  try {
-    return localStorage.getItem(dismissedKey)
-  } catch {
-    return null
-  }
-}
-
-function writeDismissed(value: string | null) {
-  try {
-    if (value === null) localStorage.removeItem(dismissedKey)
-    else localStorage.setItem(dismissedKey, value)
-  } catch {
-    // storage blocked: the card just shows again
-  }
-}
+const readDismissed = () => getPersonal(dismissedKey)
+const writeDismissed = (value: string | null) => setPersonal(dismissedKey, value)
 
 export const isMonday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay() === 1
 

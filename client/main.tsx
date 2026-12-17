@@ -1,11 +1,13 @@
 import { createRoot } from 'react-dom/client'
-import { App } from './App.tsx'
+import { startAccount } from './account.ts'
 import { api } from './api.ts'
 import { refreshOfflineData } from './offline/local-data.ts'
+import { onDataShown } from './offline/person-data.ts'
 import { startSync } from './offline/queue.ts'
 import { onSynced } from './offline/status.ts'
 import { registerServiceWorker } from './offline/updates.ts'
 import { watchKeyboard } from './keyboard.ts'
+import { Root } from './Root.tsx'
 import { startTheme } from './theme.ts'
 import './styles.css'
 
@@ -13,11 +15,13 @@ import './styles.css'
 startTheme()
 watchKeyboard()
 
-createRoot(document.getElementById('root')!).render(<App />)
+createRoot(document.getElementById('root')!).render(<Root />)
 
+// Who is signed in (the person of the last start at once, then the server's answer), and their data on the phone.
+void startAccount()
 // Offline: send what is waiting, keep your foods and combos on the phone, and the service worker (built app only).
 startSync()
 const refresh = () => refreshOfflineData(api.get)
-refresh()
+onDataShown(refresh)
 onSynced(refresh)
 if (import.meta.env.PROD) registerServiceWorker()

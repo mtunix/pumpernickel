@@ -1,0 +1,176 @@
+// Each person's data on the device apart (offline/person-data.ts, person.ts): the offline database, the settings kept
+// in localStorage, the saved API answers; the move of what a device kept before there were people to its first admin;
+// signing out deleting a person's.
+import { api } from '../api.ts'
+import { getLanguageSetting } from '../i18n/index.ts'
+import { personalKey, putLegacyAside, type Me } from '../person.ts'
+import { fakeCaches } from '../test-caches.ts'
+import { getThemeId } from '../theme.ts'
+import { getUnits, setUnits } from '../units.ts'
+import { databaseName, legacyDatabaseName } from './idb.ts'
+import { offlineAnswer } from './local-data.ts'
+import { deleteDataOf, showDataOf } from './person-data.ts'
+import { flush, pendingWrites, queueLoaded } from './queue.ts'
+
+const person = (id: string, role: Me['role'] = 'member'): Me => ({ id, username: id, displayName: id, role, auth: 'accounts', methods: ['password'] })
+const ann = person('ann-id', 'admin')
+const bea = person('bea-id')
+
+const noNetwork = (async () => {
+  throw new TypeError('Failed to fetch')
+}) as typeof fetch
+
+/** A server that takes every change, noting each request's method, url and whose data it said it is for. */
+function recordingServer() {
+  const sent: string[] = []
+  vi.stubGlobal('fetch', (async (url: string, init: RequestInit = {}) => {
+    sent.push(`${init.method ?? 'GET'} ${url} ${(init.headers as Record<string, string>)['X-Pumpernickel-Person'] ?? 'nobody'}`)
+    return Response.json({})
+  }) as typeof fetch)
+  return sent
+}
+
+/** The databases on the device (but the one of the tests that show nobody, test-setup.ts). */
+const databases = async () => (await indexedDB.databases()).map((db) => db.name!).filter((name) => name !== databaseName('tests')).sort()
+
+const weighIn = (kg: number) => api.put('/api/weights/2026-11-10', { kg })
+
+/** The app's one database from before there were people, with a change waiting and the saved foods in it. */
+async function legacyDatabase() {
+  const request = indexedDB.open(legacyDatabaseName, 1)
+  request.onupgradeneeded = () => {
+    request.result.createObjectStore('queue', { keyPath: 'seq', autoIncrement: true })
+    request.result.createObjectStore('ids', { keyPath: 'temp' })
+    request.result.createObjectStore('data', { keyPath: 'key' })
+  }
+  const db = await new Promise<IDBDatabase>((resolve) => (request.onsuccess = () => resolve(request.result)))
+  const transaction = db.transaction(['queue', 'data'], 'readwrite')
+  transaction.objectStore('queue').put({ seq: 1, method: 'PUT', url: '/api/weights/2026-11-09', body: { kg: 79 }, key: 'k1', label: 'Weigh-in', createdAt: '2026-11-09T07:00:00Z', tempIds: [] })
+  transaction.objectStore('data').put({ key: 'foods', value: [{ foodId: 1, name: 'Skyr' }] })
+  await new Promise((resolve) => (transaction.oncomplete = resolve))
+  db.close()
+}
+
+beforeEach(async () => {
+  localStorage.clear()
+  for (const name of await databases()) await new Promise((resolve) => (indexedDB.deleteDatabase(name).onsuccess = resolve))
+})
+
+test('what a device kept before there were people goes to the first admin signing in: settings, waiting changes, saved foods and answers', async () => {
+  // The device as the app left it before: unprefixed settings, the database training-offline, the cache "api".
+  localStorage.setItem('units', 'imperial')
+  localStorage.setItem('language', 'de-DE')
+  localStorage.setItem('theme', 'rye-field')
+  localStorage.setItem('check-in-dismissed', '2026-11-09')
+  await legacyDatabase()
+  const caches = fakeCaches()
+  vi.stubGlobal('caches', caches)
+  await (await caches.open('api')).put(new Request('https://app.test/api/energy/2026-11-09'), new Response('saved'))
+  vi.stubGlobal('fetch', noNetwork)
+
+  putLegacyAside() // (at the first start of this version, when person.ts loads)
+  expect(localStorage.getItem('units')).toBeNull()
+  expect(localStorage.getItem('language')).toBe('de-DE') // the sign-in page's
+
+  // A member signing in first gets none of it, and doesn't change what is put aside.
+  await showDataOf(bea)
+  expect(getUnits()).toBe('metric')
+  expect(getLanguageSetting()).toBe('de-DE') // (the device's last language until the server's arrives)
+  await queueLoaded()
+  expect(pendingWrites()).toEqual([])
+  setUnits('metric')
+  expect(await databases()).toEqual(['pumpernickel-offline-bea-id', legacyDatabaseName])
+
+  await showDataOf(ann)
+  expect(getUnits()).toBe('imperial')
+  expect(getLanguageSetting()).toBe('de-DE')
+  expect(getThemeId()).toBe('rye-field')
+  expect(localStorage.getItem(personalKey(ann.id, 'check-in-dismissed'))).toBe('2026-11-09')
+  expect(localStorage.getItem('check-in-dismissed')).toBeNull()
+  await queueLoaded()
+  expect(pendingWrites().map((write) => write.url)).toEqual(['/api/weights/2026-11-09'])
+  expect(await offlineAnswer('/api/your-foods')).toEqual([{ foodId: 1, name: 'Skyr' }])
+  expect(await databases()).toEqual(['pumpernickel-offline-ann-id', 'pumpernickel-offline-bea-id'])
+  expect([...caches.stores.keys()]).toEqual(['api-ann-id'])
+  expect(await (await caches.match('https://app.test/api/energy/2026-11-09', { cacheName: 'api-ann-id' }))!.text()).toBe('saved')
+
+  // Once only: nothing is left for a second admin.
+  await showDataOf(person('cem-id', 'admin'))
+  expect(getUnits()).toBe('metric')
+  await queueLoaded()
+  expect(pendingWrites()).toEqual([])
+})
+
+test("people on one device: one's waiting changes and settings are never another's, and are there again for them", async () => {
+  vi.stubGlobal('fetch', noNetwork)
+  await showDataOf(ann)
+  setUnits('imperial')
+  await weighIn(80)
+  expect(pendingWrites()).toHaveLength(1)
+
+  await showDataOf(bea)
+  expect(getUnits()).toBe('metric')
+  await queueLoaded()
+  expect(pendingWrites()).toEqual([])
+  await weighIn(61)
+  expect(pendingWrites().map((write) => write.body)).toEqual([{ kg: 61 }])
+
+  // Online again, Bea's are sent, as hers; Ann's wait.
+  const sent = recordingServer()
+  await flush()
+  expect(sent).toEqual(['PUT /api/weights/2026-11-10 bea-id'])
+
+  await showDataOf(ann)
+  expect(getUnits()).toBe('imperial')
+  await flush()
+  expect(sent).toEqual(['PUT /api/weights/2026-11-10 bea-id', 'PUT /api/weights/2026-11-10 ann-id'])
+  expect(pendingWrites()).toEqual([])
+})
+
+test("a 401 keeps the change waiting and stops sending; the same person shown again sends it", async () => {
+  await showDataOf(ann)
+  let answer = () => Response.json({ error: 'Please sign in.' }, { status: 401 })
+  const sent: string[] = []
+  vi.stubGlobal('fetch', (async (url: string, init: RequestInit = {}) => {
+    sent.push(`${init.method} ${url}`)
+    return answer()
+  }) as typeof fetch)
+  await weighIn(80) // sent, refused with 401: kept, not shown as refused
+  await weighIn(81)
+  expect(pendingWrites().map((write) => [write.body, write.error])).toEqual([
+    [{ kg: 80 }, undefined],
+    [{ kg: 81 }, undefined],
+  ])
+  await flush()
+  expect(sent).toEqual(['PUT /api/weights/2026-11-10']) // nothing more until they are signed in again
+
+  answer = () => Response.json({})
+  await showDataOf(ann) // signed in again
+  await vi.waitFor(() => expect(pendingWrites()).toEqual([]))
+  expect(sent).toHaveLength(3)
+})
+
+test("signing out deletes the person's data on the device, nobody else's", async () => {
+  const caches = fakeCaches()
+  vi.stubGlobal('caches', caches)
+  vi.stubGlobal('fetch', noNetwork)
+  for (const someone of [bea, ann]) {
+    await showDataOf(someone)
+    setUnits('imperial')
+    await weighIn(70)
+    await (await caches.open(`api-${someone.id}`)).put(new Request('https://app.test/api/settings'), new Response('{}'))
+  }
+  localStorage.setItem('appVersion', '0.2.0')
+
+  await deleteDataOf(ann.id)
+  expect(await databases()).toEqual([databaseName(bea.id)])
+  expect([...caches.stores.keys()]).toEqual(['api-bea-id'])
+  expect(Object.keys(localStorage).filter((key) => key.includes('ann-id'))).toEqual([])
+  expect(localStorage.getItem(personalKey(bea.id, 'units'))).toBe('imperial')
+  expect(localStorage.getItem('person')).toBeNull() // nobody is active now
+  expect(localStorage.getItem('appVersion')).toBe('0.2.0') // the device's
+
+  await showDataOf(bea)
+  await queueLoaded()
+  expect(pendingWrites()).toHaveLength(1)
+})

@@ -8,7 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { formatShortDay, formatTime } from './dates.ts'
 import { getT, useT } from './i18n/index.ts'
 import { formatCount, formatNumber, formatWeight, getUnits } from './units.ts'
-import { languageHeaders } from './offline/http.ts'
+import { languageHeaders, personHeaders } from './offline/http.ts'
 import { formatKcal, type ImportOptions, type ImportPlan, type ImportResult } from './history-types.ts'
 
 /** Sends the zip as the request body (no multipart): ?dryRun=1 for the summary, else the import with options. */
@@ -16,7 +16,7 @@ async function upload<T>(file: File, query: string): Promise<T> {
   const response = await fetch(`/api/import/ont?${query}`, {
     method: 'POST',
     // (Not JSON: X-Pumpernickel says it is the app's own request, not another site's; server/auth/csrf.ts.)
-    headers: { 'Content-Type': 'application/zip', 'X-Pumpernickel': '1', ...languageHeaders() },
+    headers: { 'Content-Type': 'application/zip', 'X-Pumpernickel': '1', ...languageHeaders(), ...personHeaders() },
     body: file,
   })
   const body = await response.json().catch(() => ({}))

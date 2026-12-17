@@ -1,11 +1,32 @@
 // The one place that calls fetch() for the API: JSON in and out, errors of the server as HttpError.
 import { getLocale, getT } from '../i18n/index.ts'
+import { activePerson } from '../person.ts'
 
 /**
  * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
  * 'auto' (server/request-locale.ts). Also for the few fetch() calls of their own (uploads, the barcode lookup).
  */
 export const languageHeaders = () => ({ 'Accept-Language': getLocale() })
+
+/**
+ * Whose data a request is for, as X-Pumpernickel-Person: the server answers 401 when someone else is the device's
+ * active person by now (signed in in another tab), and the service worker keeps the answer in that person's cache
+ * (sw.js). None with nobody signed in. personId: whose (the offline queue sends its own person's); default the active.
+ */
+export function personHeaders(personId: string | null = activePerson()?.id ?? null): Record<string, string> {
+  return personId ? { 'X-Pumpernickel-Person': personId } : {}
+}
+
+const unauthorized = new Set<() => void>()
+
+/**
+ * Hears every 401 of a request made for someone (with X-Pumpernickel-Person): their session ended, or someone else is
+ * signed in on the device now. account.ts asks then who is (GET /api/me).
+ */
+export function onUnauthorized(listener: () => void) {
+  unauthorized.add(listener)
+  return () => void unauthorized.delete(listener)
+}
 
 /** The server answered, but not with success (the message is the server's `error`). */
 export class HttpError extends Error {
@@ -75,8 +96,13 @@ const writeTimeout = 15_000
  */
 const readTimeout = 10_000
 
-export async function send(method: string, url: string, body?: unknown, idempotencyKey?: string) {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...languageHeaders() }
+/**
+ * A request to the API; throws HttpError (RateLimited, ServerUnreachable) unless it succeeded. person: whose data it is
+ * for (personHeaders; null: nobody's, e.g. GET /api/me and signing in), default the active person's.
+ */
+export async function send(method: string, url: string, body?: unknown, idempotencyKey?: string, person?: string | null) {
+  const forPerson = personHeaders(person)
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...languageHeaders(), ...forPerson }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   const response = await fetch(url, {
     method,
@@ -89,6 +115,7 @@ export async function send(method: string, url: string, body?: unknown, idempote
     const { error } = await response.json().catch(() => ({}))
     const message = error ?? getT().offline.errors.requestFailed(response.status)
     if (response.status === 429) throw new RateLimited(message, retryAfterOf(response))
+    if (response.status === 401 && forPerson['X-Pumpernickel-Person']) for (const listener of unauthorized) listener()
     throw new HttpError(message, response.status)
   }
   return response
