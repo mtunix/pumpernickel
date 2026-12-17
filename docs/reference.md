@@ -958,7 +958,8 @@ and `jose`).
   isn't signed in on the device any more), `setup-closed`, `invite-unknown|used|expired`, `link-unknown|used|expired`,
   `reauth-other` (signing in again with a login that isn't the person's), `stale` (signing in again, and the provider
   didn't ask anew).
-  The log says what was refused (never a token or code).
+  The log says what was refused (never a token or code; for the library's refusals only the error's kind, its name and
+  code, never its message: `errorKind`).
 - **Invited only**: a login signs in the account it is linked to (method `oidc`, a session like a password's; a
   disabled or deleted account is refused with its reason). Else, in a flow begun on an invite's page, it makes the
   invited person (the invite used in the same transaction; the username from `preferred_username` or the e-mail's

@@ -11,6 +11,7 @@ import { signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
 import { startFakeProvider, type FakeProvider, type ProviderUser } from './fake-oidc.ts'
 import { createInvite } from './links.ts'
+import { errorKind } from './oidc.ts'
 import { hashPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
 import { prepareAdmin } from './setup.ts'
@@ -208,7 +209,18 @@ test('the state, the nonce and the ID token are checked: a changed, missing or u
   await refused(await callback(app, begun.callback, begun.flow), 'ended')
   vi.useRealTimers()
   expect(await orm.em.fork().count(Session, {})).toBe(1) // (the one right flow)
-  expect(logged.filter((line) => line.startsWith('OIDC: a sign-in with Example ID'))).toHaveLength(11)
+  const lines = logged.filter((line) => line.startsWith('OIDC: a sign-in with Example ID'))
+  expect(lines).toHaveLength(11)
+  // In words of the log's own, with the error's kind: never the library's message (what the provider sent).
+  const failed = lines.filter((line) => line.includes(' failed'))
+  expect(failed.length).toBeGreaterThanOrEqual(5) // (the ID token's five)
+  for (const line of failed) expect(line).toMatch(/^OIDC: a sign-in with Example ID failed: its answer was refused \([A-Za-z_]{1,40}( [A-Za-z_]{1,40})?\)\.$/)
+})
+
+test("the log's words for an error: its name and code where they are plain words, never its message, never \"undefined\"", () => {
+  expect(errorKind(Object.assign(new TypeError('fetch failed: https://evil.example'), { code: 'ECONNREFUSED' }))).toBe('TypeError ECONNREFUSED')
+  expect(errorKind(new Error('a\nnew line'))).toBe('Error')
+  for (const thrown of ['a text thrown', undefined, null, 42, { name: 'two\nlines', code: 'x'.repeat(41) }, {}]) expect(errorKind(thrown)).toBe('of an unknown kind')
 })
 
 test('linking: only signed in, only for the one who began it, never a login linked to someone else; the list, and unlinking', async () => {

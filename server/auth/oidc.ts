@@ -59,6 +59,17 @@ export const flowMs = 10 * 60_000
  */
 export type Intent = 'signin' | 'invite' | 'link' | 'setup' | 'reauth'
 
+/**
+ * What kind of error error is, for the log: its name and code where they are plain words (an Error's name, the
+ * library's codes such as OAUTH_JWT_CLAIM_COMPARISON_FAILED), else "of an unknown kind". Never its message: it can hold
+ * what the provider or the browser sent.
+ */
+export function errorKind(error: unknown) {
+  const fields = typeof error === 'object' && error !== null ? (error as Record<string, unknown>) : {}
+  const words = [fields.name, fields.code].filter((word): word is string => typeof word === 'string' && /^[A-Za-z_]{1,40}$/.test(word))
+  return words.length ? words.join(' ') : 'of an unknown kind'
+}
+
 /** How far the provider's clock may be off ours, for a reauth's auth_time. */
 const clockSkewS = 60
 
@@ -118,7 +129,7 @@ export function oidcProvider(settings: OidcSettings, log: (message: string) => v
       log(`OIDC: ${settings.name} (${settings.issuer}) is ready for signing in.`)
     } catch (error) {
       retryAt = Date.now() + waitMs
-      log(`OIDC: ${settings.name} (${settings.issuer}) could not be reached (${(error as Error).message}); its button is hidden, tried again in ${Math.round(waitMs / 1000)} s.`)
+      log(`OIDC: ${settings.name} (${settings.issuer}) could not be reached (${errorKind(error)}); its button is hidden, tried again in ${Math.round(waitMs / 1000)} s.`)
       waitMs = Math.min(waitMs * 2, lastRetryMs)
     }
   }
@@ -258,7 +269,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       }
     } catch (error) {
       const cancelled = error instanceof client.AuthorizationResponseError && error.error === 'access_denied'
-      log(`OIDC: a sign-in with ${provider.settings.name} ${cancelled ? 'was cancelled at the provider' : `failed: ${(error as Error).message}`}.`)
+      log(`OIDC: a sign-in with ${provider.settings.name} ${cancelled ? 'was cancelled at the provider' : `failed: its answer was refused (${errorKind(error)})`}.`)
       return back(cancelled ? 'cancelled' : 'failed')
     }
     const issuer = provider.settings.issuer
