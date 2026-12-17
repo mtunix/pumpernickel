@@ -7,6 +7,7 @@ import type { Orm } from '../orm.ts'
 import { signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
 import { checkInvite, checkLink } from './links.ts'
+import { hashPassword } from './passwords.ts'
 import { changeAccounts, keepDeletedMs, LastAdmin } from './people.ts'
 import { authSettings } from './settings.ts'
 import { Device, Invite, Session } from './tables.ts'
@@ -155,6 +156,31 @@ test('a reset link: for a person, a day, once; not for a disabled one, nor witho
   const anns = await signedInCookie(orm, (await orm.em.fork().findOneOrFail(User, { username: 'ann' })).id)
   expect((await as(passkeys, anns).post(`/api/admin/users/${bea}/reset-link`).expect(200)).body.link).toMatch(/^https:\/\/pn\.example\/reset\?token=[\w-]{43}$/)
   expect((await as(passkeys, anns).post('/api/admin/invites', { role: 'member' }).expect(201)).body.link).toMatch(/^https:\/\/pn\.example\/invite\?token=[\w-]{43}$/)
+})
+
+test('a reset link (for anyone, oneself too) and an invite need a sign-in within 15 minutes, or the admin\'s password where it is a way in; else 403 reauth', async () => {
+  const { orm, app, ann, bea, logged } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: await hashPassword('ann has a long password') })
+  const old = as(app, await signedInCookie(orm, ann, new Date(Date.now() - 16 * 60_000)))
+  const wrong = { error: 'The current password is wrong.' }
+  for (const password of [undefined, 'not her password']) {
+    await old.post('/api/admin/invites', { role: 'member', password }).expect(403, wrong)
+    await old.post(`/api/admin/users/${bea}/reset-link`, { password }).expect(403, wrong)
+    await old.post(`/api/admin/users/${ann}/reset-link`, { password }).expect(403, wrong)
+  }
+  expect(await orm.em.fork().count(Invite, {})).toBe(0)
+  expect(logged).toEqual([])
+  await old.post('/api/admin/invites', { role: 'member', password: 'ann has a long password' }).expect(201)
+  await old.post(`/api/admin/users/${bea}/reset-link`, { password: 'ann has a long password' }).expect(200)
+  // No password that is a way in (a passkey or a login of the provider only): sign in again first.
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: null })
+  const reauth = { error: 'Sign in again first: you signed in more than 15 minutes ago.', reason: 'reauth' }
+  await old.post('/api/admin/invites', { role: 'member' }).expect(403, reauth)
+  await old.post(`/api/admin/users/${bea}/reset-link`).expect(403, reauth)
+  // Signed in just now: nothing asked.
+  const fresh = as(app, await signedInCookie(orm, ann))
+  await fresh.post('/api/admin/invites', { role: 'member' }).expect(201)
+  await fresh.post(`/api/admin/users/${bea}/reset-link`).expect(200)
 })
 
 test('roles: make admin, make member; never no admin who can sign in (also not oneself, the last)', async () => {

@@ -115,6 +115,35 @@ test('the people: roles and states; disabling and deleting are asked first; undo
   expect(await bea.findByText('Admin')).toBeInTheDocument()
 })
 
+test('more than 15 minutes after signing in, an invite or a reset link asks the admin\'s password first (a wrong one refused)', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date() })
+  try {
+    await signedInAt('ann', '/more/users')
+    vi.setSystemTime(Date.now() + 16 * 60_000)
+    const invite = within(await region('Invite someone'))
+    await userEvent.click(invite.getByRole('button', { name: 'Make an invite link' }))
+    const field = await invite.findByLabelText('Your password')
+    expect(invite.getByText('You signed in more than 15 minutes ago: to be sure it is you.')).toBeInTheDocument()
+    expect(invite.queryByRole('alert')).not.toBeInTheDocument() // (asked, not an error)
+    await userEvent.type(field, 'not her password')
+    await userEvent.click(invite.getByRole('button', { name: 'Make an invite link' }))
+    expect(await invite.findByRole('alert')).toHaveTextContent('The current password is wrong.')
+    await userEvent.clear(field)
+    await userEvent.type(field, 'anns password')
+    await userEvent.click(invite.getByRole('button', { name: 'Make an invite link' }))
+    expect(await invite.findByLabelText('The link')).toBeInTheDocument()
+
+    // A reset link for Bea: the same, under her name.
+    const bea = await person('Bea')
+    await userEvent.click(bea.getByRole('button', { name: 'Reset link' }))
+    await userEvent.type(await bea.findByLabelText('Your password'), 'anns password')
+    await userEvent.click(bea.getByRole('button', { name: 'Make the link' }))
+    expect(await bea.findByLabelText('The link')).toBeInTheDocument()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test('Users in German', async () => {
   await signedInAt('ann', '/more/users')
   await region('People')

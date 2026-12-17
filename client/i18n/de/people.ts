@@ -64,4 +64,10 @@ export const people: Messages['people'] = {
       'Die Person wird sofort auf allen Geräten abgemeldet und kann sich nicht mehr anmelden. Nach 30 Tagen werden das Konto und alle Daten endgültig entfernt; bis dahin kannst du es rückgängig machen.',
     cancel: 'Abbrechen',
   },
+  proof: {
+    password: 'Dein Passwort',
+    passwordHint: 'Deine Anmeldung ist mehr als 15 Minuten her: um sicher zu sein, dass du es bist.',
+    signInAgain: 'Deine Anmeldung ist mehr als 15 Minuten her: Melde dich zuerst nochmal an, dann erstell den Link.',
+    submit: 'Link erstellen',
+  },
 }
