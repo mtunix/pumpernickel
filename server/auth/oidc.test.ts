@@ -264,7 +264,7 @@ test('linking needs a sign-in within 15 minutes, or the password where it is a w
   const old = new Date(Date.now() - 16 * 60_000)
   // Bea (no password), signed in 16 minutes ago: sign in again first.
   await request(app).post('/api/auth/oidc/start').set('Cookie', await signedInCookie(orm, bea, old)).set('X-Pumpernickel-Person', bea).send({ intent: 'link' }).expect(403, {
-    error: 'Sign in again first: you signed in more than 15 minutes ago.',
+    error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.',
     reason: 'reauth',
   })
   // Cid has a password: a wrong one (or none) is refused, the right one starts the flow.

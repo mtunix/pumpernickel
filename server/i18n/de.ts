@@ -39,7 +39,7 @@ export const de: ServerMessages = {
     noSuchIdentity: 'Diese verknüpfte Anmeldung gibt es nicht.',
     lastWayIn: 'Das ist deine letzte Möglichkeit, dich anzumelden: Füg zuerst eine andere hinzu (ein Passwort, einen Passkey oder eine verknüpfte Anmeldung). Die letzte Möglichkeit, sich anzumelden, kann man nicht entfernen.',
     passkeysOff: 'Passkeys sind auf diesem Server nicht eingeschaltet.',
-    reauth: 'Melde dich zuerst nochmal an: Deine Anmeldung ist mehr als 15 Minuten her.',
+    reauth: 'Melde dich zuerst nochmal an: Deine Anmeldung ist mehr als 15 Minuten her, oder seitdem wurde zu dir gewechselt.',
     passkeysTooMany: (max) => `Du hast schon ${max} Passkeys: Entfern zuerst einen.`,
     passkeyFlow: 'Das hat zu lange gedauert oder wurde zweimal gesendet. Versuch es nochmal.',
     passkeyFailed: 'Der Passkey konnte nicht geprüft werden. Versuch es nochmal.',

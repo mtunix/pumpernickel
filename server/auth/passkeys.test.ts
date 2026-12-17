@@ -232,7 +232,7 @@ test('adding needs a session, a sign-in within 15 minutes or the password; the s
   const old = new Date(Date.now() - 16 * 60_000)
   const beas = await signedInCookie(orm, bea, old)
   await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(403, {
-    error: 'Sign in again first: you signed in more than 15 minutes ago.',
+    error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.',
     reason: 'reauth',
   })
   // Ann has a password: it is asked then (a wrong one, or none, refused), and the right one does it.

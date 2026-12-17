@@ -170,7 +170,7 @@ test('"Sign in again" with the provider (a first password, 16 minutes after sign
       return form
     }
     let form = await setPassword()
-    const again = within(await form.findByRole('group', { name: 'You signed in more than 15 minutes ago: sign in again first, then set it.' }))
+    const again = within(await form.findByRole('group', { name: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then set it.' }))
     // A provider that keeps its session of before: refused, back here with why.
     provider.behave.ignoresPrompt = true
     await userEvent.click(again.getByRole('button', { name: 'Sign in again with Example ID' }))

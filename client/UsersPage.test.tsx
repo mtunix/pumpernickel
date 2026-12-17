@@ -123,7 +123,7 @@ test('more than 15 minutes after signing in, an invite or a reset link asks the 
     const invite = within(await region('Invite someone'))
     await userEvent.click(invite.getByRole('button', { name: 'Make an invite link' }))
     const field = await invite.findByLabelText('Your password')
-    expect(invite.getByText('You signed in more than 15 minutes ago: to be sure it is you.')).toBeInTheDocument()
+    expect(invite.getByText('You signed in more than 15 minutes ago, or the app was switched to you since: to be sure it is you.')).toBeInTheDocument()
     expect(invite.queryByRole('alert')).not.toBeInTheDocument() // (asked, not an error)
     await userEvent.type(field, 'not her password')
     await userEvent.click(invite.getByRole('button', { name: 'Make an invite link' }))

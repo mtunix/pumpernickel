@@ -229,7 +229,7 @@ test('without a password, after 15 minutes: "sign in again" with the passkey, th
   const second = fakeAuthenticator(origin) // (a security key: another authenticator)
   vi.mocked(passkeys.create).mockImplementation(async (options) => second.create(options))
   await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
-  const again = within(await screen.findByRole('group', { name: 'You signed in more than 15 minutes ago: sign in again first, then add it.' }))
+  const again = within(await screen.findByRole('group', { name: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then add it.' }))
   await userEvent.click(again.getByRole('button', { name: 'Sign in again with a passkey' }))
   await vi.waitFor(() => expect(screen.queryByRole('group', { name: /sign in again first/ })).not.toBeInTheDocument()) // (signed in again: gone)
   await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
@@ -255,7 +255,7 @@ test('a first password (a passkey only before), more than 15 minutes after signi
     await userEvent.click(form.getByRole('button', { name: 'Change password' }))
   }
   await fill()
-  const again = within(await form.findByRole('group', { name: 'You signed in more than 15 minutes ago: sign in again first, then set it.' }))
+  const again = within(await form.findByRole('group', { name: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then set it.' }))
   expect((await server.orm.em.fork().findOneOrFail(User, { id: server.ids.bea })).passwordHash).toBeNull()
   await userEvent.click(again.getByRole('button', { name: 'Sign in again with a passkey' }))
   await vi.waitFor(() => expect(form.queryByRole('group')).not.toBeInTheDocument())

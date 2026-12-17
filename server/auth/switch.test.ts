@@ -372,7 +372,7 @@ test('a switch into a session ends its freshness: what needs a recent sign-in (i
     const env = { PUBLIC_URL: 'https://pn.example', OIDC_ISSUER: provider.issuer, OIDC_CLIENT_ID: 'pumpernickel', OIDC_CLIENT_SECRET: 'client secret' }
     const { orm, app, ann, bea } = await setUp(env)
     const post = (cookie: string, path: string, body: object = {}) => request(app).post(path).set('Cookie', cookie).set('X-Pumpernickel-Person', ann).send(body)
-    const reauth = { error: 'Sign in again first: you signed in more than 15 minutes ago.', reason: 'reauth' }
+    const reauth = { error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.', reason: 'reauth' }
     /** Everything that needs a recent sign-in, as Ann (no password: a passkey or a provider's login only). */
     const fresh = async (cookie: string) => {
       await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: null })

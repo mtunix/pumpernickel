@@ -242,7 +242,7 @@ test('a first password (none before: a passkey or a linked login only) is a new 
   await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: null })
   const old = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000))
   const change = (cookie: string) => request(app).post('/api/auth/password').set('Cookie', cookie).send({ next: 'a first password' })
-  expect((await change(old).expect(403)).body).toEqual({ error: 'Sign in again first: you signed in more than 15 minutes ago.', reason: 'reauth' })
+  expect((await change(old).expect(403)).body).toEqual({ error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.', reason: 'reauth' })
   expect((await orm.em.fork().findOneOrFail(User, { id: bea })).passwordHash).toBeNull()
   await change(await signedInCookie(orm, bea, new Date(Date.now() - 14 * 60_000))).expect(200)
   await signIn(app, 'bea', 'a first password').expect(200)

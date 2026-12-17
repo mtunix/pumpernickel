@@ -106,9 +106,9 @@ export const account = {
       last: 'Your last way to sign in: it stays until you have another (a password, another passkey or a linked login).',
       /** The password asked to add a way in, unless the person signed in recently. */
       password: 'Your password',
-      passwordHint: 'Not needed within 15 minutes of signing in.',
+      passwordHint: 'Not needed within 15 minutes of signing in, unless the app was switched to you since.',
       /** 403 reauth: signed in too long ago, and no password: sign in again (then adding works). */
-      reauth: 'You signed in more than 15 minutes ago: sign in again first, then add it.',
+      reauth: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then add it.',
       signInAgain: 'Sign in again with a passkey',
       signInAgainWith: (name: string) => `Sign in again with ${name}`,
     },
@@ -195,8 +195,8 @@ export const account = {
       signedOut === 0
         ? 'Password changed.'
         : `Password changed. Signed out on ${signedOut === 1 ? '1 other device' : `${signedOut} other devices`}.`,
-    /** 403 reauth: a first password (none before) more than 15 minutes after signing in: sign in again first. */
-    reauth: 'You signed in more than 15 minutes ago: sign in again first, then set it.',
+    /** 403 reauth: a first password (none before) more than 15 minutes after signing in, or after a switch to them: sign in again first. */
+    reauth: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then set it.',
   },
   /** More → Account: the name the app shows. */
   name: {

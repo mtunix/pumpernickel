@@ -82,8 +82,8 @@ export const account: Messages['account'] = {
       keep: 'Behalten',
       last: 'Deine letzte Möglichkeit, dich anzumelden: Sie bleibt, bis du eine andere hast (ein Passwort, einen weiteren Passkey oder eine verknüpfte Anmeldung).',
       password: 'Dein Passwort',
-      passwordHint: 'Innerhalb von 15 Minuten nach der Anmeldung nicht nötig.',
-      reauth: 'Deine Anmeldung ist mehr als 15 Minuten her: Melde dich zuerst nochmal an, dann füg ihn hinzu.',
+      passwordHint: 'Innerhalb von 15 Minuten nach der Anmeldung nicht nötig, außer seitdem wurde zu dir gewechselt.',
+      reauth: 'Deine Anmeldung ist mehr als 15 Minuten her, oder seitdem wurde zu dir gewechselt: Melde dich zuerst nochmal an, dann füg ihn hinzu.',
       signInAgain: 'Nochmal mit Passkey anmelden',
       signInAgainWith: (name) => `Nochmal mit ${name} anmelden`,
     },
@@ -153,7 +153,7 @@ export const account: Messages['account'] = {
       signedOut === 0
         ? 'Passwort geändert.'
         : `Passwort geändert. Auf ${signedOut === 1 ? '1 anderen Gerät' : `${signedOut} anderen Geräten`} abgemeldet.`,
-    reauth: 'Deine Anmeldung ist mehr als 15 Minuten her: Melde dich zuerst nochmal an, dann leg es fest.',
+    reauth: 'Deine Anmeldung ist mehr als 15 Minuten her, oder seitdem wurde zu dir gewechselt: Melde dich zuerst nochmal an, dann leg es fest.',
   },
   name: {
     title: 'Name',

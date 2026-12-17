@@ -174,7 +174,7 @@ test('a reset link (for anyone, oneself too) and an invite need a sign-in within
   await old.post(`/api/admin/users/${bea}/reset-link`, { password: 'ann has a long password' }).expect(200)
   // No password that is a way in (a passkey or a login of the provider only): sign in again first.
   await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: null })
-  const reauth = { error: 'Sign in again first: you signed in more than 15 minutes ago.', reason: 'reauth' }
+  const reauth = { error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.', reason: 'reauth' }
   await old.post('/api/admin/invites', { role: 'member' }).expect(403, reauth)
   await old.post(`/api/admin/users/${bea}/reset-link`).expect(403, reauth)
   // Signed in just now: nothing asked.
