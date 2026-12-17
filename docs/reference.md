@@ -891,7 +891,10 @@ Shapes as JSON; errors are `{ error }` in the request's language unless noted. `
 | `DELETE /api/auth/sessions/:id` | | 204 (the asking device's own: as signing out); 404 none of the person's |
 
 Every route behind the sign-in answers 401 `{ error: "Please sign in." }` without one; a change from another site 403
-(above).
+(above). A request may say whose data it is for with `X-Pumpernickel-Person: <user id>` (the app sends it with every
+request of a signed-in person's page and offline queue): when someone else is the device's active person by now (signed
+in in another tab), it is answered 401 `{ error, reason: "person" }` instead, so a page or a queued change of one person
+never reads or writes another's data. Without the header, the active person's answer as before.
 
 - Tests: `server/auth/` — `passwords.test.ts`, `cookies.test.ts`, `settings.test.ts`, `tables.test.ts` (on every
   database), `routes.test.ts` (sign-in and out, the cookie's flags, expiry, last use, two people on a device, the

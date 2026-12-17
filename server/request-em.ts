@@ -37,13 +37,23 @@ export function requestEm(): EntityManager {
 }
 
 /**
- * After the routes that need nobody signed in (health, signing in: server/auth/routes.ts), before every other /api
- * route: a request without a person is answered 401, in the request's language. Installed with app.use('/api', …), so
- * it matches every path the routes after it match (Express compares paths case-insensitively and ignores a trailing
- * slash, for both alike).
+ * The header with which the app says whose data a request is for (client/offline/http.ts): the person whose page,
+ * offline queue and saved answers it comes from. When someone else is the device's active person by now (signed in in
+ * another tab), the request is answered 401 rather than with their data, or written into it (requirePerson).
  */
-export function requirePerson(_req: Request, res: Response, next: NextFunction) {
-  if (!personOf(requestEm())) return void res.status(401).json({ error: t().auth.signIn })
+export const personHeader = 'X-Pumpernickel-Person'
+
+/**
+ * After the routes that need nobody signed in (health, signing in: server/auth/routes.ts), before every other /api
+ * route: a request without a person is answered 401, in the request's language; so is one whose X-Pumpernickel-Person
+ * names someone else (reason "person"). Installed with app.use('/api', …), so it matches every path the routes after it
+ * match (Express compares paths case-insensitively and ignores a trailing slash, for both alike).
+ */
+export function requirePerson(req: Request, res: Response, next: NextFunction) {
+  const person = personOf(requestEm())
+  if (!person) return void res.status(401).json({ error: t().auth.signIn })
+  const expected = req.get(personHeader)
+  if (expected !== undefined && expected !== person) return void res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
   next()
 }
 

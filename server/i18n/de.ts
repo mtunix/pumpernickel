@@ -25,6 +25,7 @@ export const de: ServerMessages = {
 
   auth: {
     signIn: 'Bitte melde dich an.',
+    otherPerson: 'Auf diesem Gerät ist jetzt jemand anderes angemeldet.',
     wrongLogin: 'Benutzername oder Passwort ist falsch.',
     tooManySignIns: (minutes) =>
       minutes <= 1

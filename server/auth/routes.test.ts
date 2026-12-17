@@ -189,6 +189,27 @@ test('a disabled person’s sessions end at their next request', async () => {
   expect(await orm.em.fork().count(Session, {})).toBe(0)
 })
 
+test("X-Pumpernickel-Person: a request for someone who isn't the device's active person is answered 401, never with the other's data", async () => {
+  const { app, ann, bea } = await setUp()
+  const anns = cookieOf(await signIn(app, 'ann')).pair
+  await request(app).put('/api/weights/2026-12-01').set('Cookie', anns).set('X-Pumpernickel-Person', ann).send({ kg: 80 }).expect(200)
+  const device = cookieOf(await signIn(app, 'bea', password, anns)).pair // Bea signs in on the same device (another tab)
+  const other = { error: 'Someone else is signed in on this device now.', reason: 'person' }
+  await request(app).get('/api/weight/2026-12-01').set('Cookie', device).set('X-Pumpernickel-Person', ann).expect(401, other)
+  await request(app).put('/api/weights/2026-12-02').set('Cookie', device).set('X-Pumpernickel-Person', ann).send({ kg: 81 }).expect(401, other)
+  await request(app).get('/api/me').set('Cookie', device).set('X-Pumpernickel-Person', ann).expect(401, other)
+  expect((await request(app).get('/api/weight/2026-12-01').set('Cookie', device).set('X-Pumpernickel-Person', bea).expect(200)).body).toBeNull() // (Ann's 80 is hers)
+  expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body.id).toBe(bea) // without it: whoever is active
+  // Nobody signed in: the 401 of signing in, whatever the header says.
+  await request(app).get('/api/me').set('X-Pumpernickel-Person', ann).expect(401, { error: 'Please sign in.' })
+  // AUTH=none: the first person's id goes, another is refused.
+  const { orm } = await testDatabase()
+  const open = appWithoutLogin(orm)
+  const first = await firstUserId(orm.em.fork())
+  await request(open).get('/api/me').set('X-Pumpernickel-Person', first).expect(200)
+  await request(open).get('/api/me').set('X-Pumpernickel-Person', bea).expect(401)
+})
+
 test('changing the password: the current one is needed, the new one 10–256 characters; every other session ends', async () => {
   const { orm, app } = await setUp()
   const phone = cookieOf(await signIn(app, 'ann')).pair

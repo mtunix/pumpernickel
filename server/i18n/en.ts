@@ -28,6 +28,8 @@ export const en = {
   auth: {
     /** 401: a request of someone's data without a signed-in person (or their session ended). */
     signIn: 'Please sign in.',
+    /** 401: the app asked for one person's data, but someone else is signed in on the device now (another tab). */
+    otherPerson: 'Someone else is signed in on this device now.',
     /** A wrong username or password: the same answer whether the name exists or not. */
     wrongLogin: 'Wrong username or password.',
     /** Too many failed sign-ins from this address or for this name (HTTP 429); minutes until it may try again. */
