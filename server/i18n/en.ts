@@ -51,8 +51,8 @@ export const en = {
     lastWayIn: "This is your last way to sign in: add another one first (a password, a passkey or a linked login). A person can't remove their last way in.",
     /** A passkey route where passkeys are off (PASSKEYS=false, or PUBLIC_URL not https). */
     passkeysOff: 'Passkeys are not switched on on this server.',
-    /** Adding a passkey without a recent sign-in, for someone without a password: sign in again first. */
-    passkeyReauth: 'To add a passkey, sign in again first (you signed in more than 15 minutes ago).',
+    /** Adding a passkey or linking a login without a recent sign-in, for someone without a password: sign in again first. */
+    reauth: 'Sign in again first: you signed in more than 15 minutes ago.',
     /** Adding a passkey to someone who has max already. */
     passkeysTooMany: (max: number) => `You have ${max} passkeys already: remove one first.`,
     /** A passkey's answer without its flow (no cookie, a changed or ended one, or one used before). */

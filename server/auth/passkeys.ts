@@ -34,7 +34,7 @@ import {
   type VerifiedRegistrationResponse,
 } from '@simplewebauthn/server'
 import { isoBase64URL } from '@simplewebauthn/server/helpers'
-import type { Express, NextFunction, Request, RequestHandler, Response } from 'express'
+import type { Express, Request, Response } from 'express'
 import { startUser } from '../db.ts'
 import { t } from '../i18n/index.ts'
 import { userEmIn, userOf } from '../owner.ts'
@@ -42,7 +42,6 @@ import { requestEm } from '../request-em.ts'
 import { createUser, User } from '../users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
-import { verifyPassword } from './passwords.ts'
 import { changeAccounts, endEverySession, LastAdmin } from './people.ts'
 import { accountFields, linkRefused, me, offIn, resetPerson, usernameTaken, type SignInOptions } from './routes.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
@@ -51,6 +50,7 @@ import type { AuthSettings, PasskeySettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Invite, Passkey, type PasskeyRow } from './tables.ts'
 import { hashToken } from './tokens.ts'
+import { forIntent, recentSignIn } from './reauth.ts'
 import { LastWayIn, waysIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the passkey routes only. */
@@ -58,8 +58,6 @@ export const passkeyCookie = 'pn_passkey'
 const flowPath = '/api/auth/passkeys'
 /** How long a flow may take, from the start to the finish (the browser's own timeout is the same). */
 export const passkeyFlowMs = 5 * 60_000
-/** How recent a sign-in must be to add a passkey (or link a provider's login: oidc.ts) without the password. */
-export const recentSignInMs = 15 * 60_000
 /** The most passkeys a person can have (for this RP ID). */
 export const maxPasskeys = 20
 /** A passkey's name: trimmed, 1 to this many characters. */
@@ -88,9 +86,6 @@ type Flow = {
   username?: string
   displayName?: string
 }
-
-/** Whether the session began recently enough to add a way in without the password (recentSignInMs). */
-export const signedInRecently = (session: { createdAt: string }, now = Date.now()) => now - Date.parse(session.createdAt) < recentSignInMs
 
 /** The id a passkey stores for its person (WebAuthn's user.id, its user handle): the UTF-8 bytes of their UUID. */
 const userHandleOf = (userId: string) => new TextEncoder().encode(userId)
@@ -145,22 +140,10 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
   const cookieHeader = (req: Request, value: string, maxAge: number) =>
     setCookie(passkeyCookie, value, { maxAge, path: flowPath, sameSite: 'Strict', secure: settings.cookieSecure === 'auto' ? req.secure : settings.cookieSecure })
 
-  /** The password limits (failed tries per address and person), only for intent add: the one that checks a password. */
-  const passwordLimits = (req: Request, res: Response, next: NextFunction) => {
-    if ((req.body as { intent?: unknown } | undefined)?.intent !== 'add') return next()
-    const chain = [...(options.passwordLimits ?? [])]
-    const step = (error?: unknown): void => {
-      if (error) return next(error)
-      const handler = chain.shift()
-      if (!handler) return next()
-      void (handler as RequestHandler)(req, res, step)
-    }
-    step()
-  }
-
   // { intent, token?, username?, displayName?, password? }: a new flow; answers { options } (for the browser) and sets
   // the flow's cookie.
-  app.post(`${flowPath}/start`, passwordLimits, async (req, res) => {
+  // (The password limits, failed tries per address and person, for intent add only: the one that checks a password.)
+  app.post(`${flowPath}/start`, forIntent('add', options.passwordLimits), async (req, res) => {
     const passkeys = settings.passkeys
     if (settings.mode !== 'accounts' || !passkeys) return passkeysOff(settings, res)
     const body = (req.body ?? {}) as { intent?: unknown; token?: unknown; username?: unknown; displayName?: unknown; password?: unknown }
@@ -178,13 +161,10 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
         const { session } = authOf(req)
         if (!session) return res.status(401).json({ error: t().auth.signIn })
         const person = await em.findOneOrFail(User, { id: session.userId })
-        if (!signedInRecently(session)) {
-          // Not signed in recently: the password, where it is a way in; else sign in again first.
-          const password = settings.passwordLogin ? person.passwordHash : null
-          if (!password) return res.status(403).json({ error: t().auth.passkeyReauth, reason: 'reauth' })
-          if (!(await verifyPassword(password, typeof body.password === 'string' ? body.password : '')).ok)
-            return res.status(403).json({ error: t().auth.wrongCurrent })
-        }
+        // Signed in recently, or the password (where it is a way in); else sign in again first (reauth.ts).
+        const recent = await recentSignIn(em, settings, session, body.password)
+        if (recent === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
+        if (recent === 'wrong') return res.status(403).json({ error: t().auth.wrongCurrent })
         if ((await em.count(Passkey, { personId: person.id, rpId: passkeys.rpId })) >= maxPasskeys)
           return res.status(409).json({ error: t().auth.passkeysTooMany(maxPasskeys), reason: 'too-many' })
         user = person

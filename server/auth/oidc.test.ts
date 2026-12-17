@@ -11,6 +11,7 @@ import { signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
 import { startFakeProvider, type FakeProvider, type ProviderUser } from './fake-oidc.ts'
 import { createInvite } from './links.ts'
+import { hashPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
 import { prepareAdmin } from './setup.ts'
 import { Identity, Invite, Session } from './tables.ts'
@@ -242,6 +243,24 @@ test('linking: only signed in, only for the one who began it, never a login link
   await request(app).delete(`/api/auth/identities/${list[0].id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(204)
   expect(await orm.em.fork().count(Identity, { personId: bea })).toBe(0)
   expect((await flow(app, cid)).headers.location).toBe('/?oidc=not-invited')
+})
+
+test('linking needs a sign-in within 15 minutes, or the password where it is a way in (as adding a passkey)', async () => {
+  const { orm, app, bea } = await setUp()
+  const old = new Date(Date.now() - 16 * 60_000)
+  // Bea (no password), signed in 16 minutes ago: sign in again first.
+  await request(app).post('/api/auth/oidc/start').set('Cookie', await signedInCookie(orm, bea, old)).send({ intent: 'link' }).expect(403, {
+    error: 'Sign in again first: you signed in more than 15 minutes ago.',
+    reason: 'reauth',
+  })
+  // Cid has a password: a wrong one (or none) is refused, the right one starts the flow.
+  const cid = await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'member', passwordHash: await hashPassword('cid has a long password') })
+  const cids = await signedInCookie(orm, cid, old)
+  for (const password of [undefined, 'not his password'])
+    await request(app).post('/api/auth/oidc/start').set('Cookie', cids).send({ intent: 'link', password }).expect(403, { error: 'The current password is wrong.' })
+  expect((await flow(app, { sub: 'sub-cid' }, { intent: 'link', password: 'cid has a long password' }, cids)).headers.location).toBe('/more/account?oidc=linked')
+  // Signed in just now: no password needed.
+  expect((await flow(app, { sub: 'sub-bea' }, { intent: 'link' }, await signedInCookie(orm, bea))).headers.location).toBe('/more/account?oidc=linked')
 })
 
 test('PASSWORD_LOGIN=false with OIDC: only the provider’s button; a password is no way in (nor for the last-way-in rule); invites work', async () => {

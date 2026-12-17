@@ -35,11 +35,12 @@ import { changeAccounts, LastAdmin } from './people.ts'
 import type { SignInOptions } from './routes.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
-import { personIdOf, signIn } from './sessions.ts'
+import { authOf, personIdOf, signIn } from './sessions.ts'
 import type { AuthSettings, OidcSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Identity, Invite } from './tables.ts'
 import { hashToken } from './tokens.ts'
+import { forIntent, recentSignIn } from './reauth.ts'
 import { LastWayIn, waysIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the flow's routes only. */
@@ -152,19 +153,24 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
   const cookieHeader = (req: Request, value: string, maxAge: number) =>
     setCookie(flowCookie, value, { maxAge, path: flowPath, secure: settings.cookieSecure === 'auto' ? req.secure : settings.cookieSecure })
 
-  // { intent, token?, returnTo? }: a new flow; answers { url } (the provider's page) and sets the flow's cookie.
-  app.post('/api/auth/oidc/start', async (req, res) => {
+  // { intent, token?, returnTo?, password? }: a new flow; answers { url } (the provider's page) and sets the flow's
+  // cookie. (The password limits for intent link only: the one that may check a password.)
+  app.post('/api/auth/oidc/start', forIntent('link', options.passwordLimits), async (req, res) => {
     if (!provider) return off(res)
-    const body = (req.body ?? {}) as { intent?: unknown; token?: unknown; returnTo?: unknown }
+    const body = (req.body ?? {}) as { intent?: unknown; token?: unknown; returnTo?: unknown; password?: unknown }
     const intent = body.intent
     if (intent !== 'signin' && intent !== 'invite' && intent !== 'link' && intent !== 'setup') return res.status(400).json({ error: 'intent is signin, invite, link or setup.' })
     const em = requestEm()
     const flow: Partial<Flow> = { intent }
     if (intent === 'link') {
-      // Only for the person signed in on this device, who must still be the one at the callback.
-      const userId = personIdOf(req)
-      if (!userId) return res.status(401).json({ error: t().auth.signIn })
-      flow.userId = userId
+      // Only for the person signed in on this device, who must still be the one at the callback; signed in recently,
+      // or with their password (reauth.ts): a lasting way into the account.
+      const { session } = authOf(req)
+      if (!session) return res.status(401).json({ error: t().auth.signIn })
+      const recent = await recentSignIn(em, settings, session, body.password)
+      if (recent === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
+      if (recent === 'wrong') return res.status(403).json({ error: t().auth.wrongCurrent })
+      flow.userId = session.userId
     } else if (intent === 'invite') {
       const checked = await checkInvite(em, body.token)
       if (!checked.ok) return res.status(404).json({ error: t().auth[`link${problemName(checked.problem)}`], reason: checked.problem })
