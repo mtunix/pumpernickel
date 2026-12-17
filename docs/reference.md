@@ -1052,18 +1052,24 @@ server, never by the page.
   they enabled, else whatever is left of it goes: 404 `signed-out`; already active: 200 `Me`), no new device token.
   `{ userId: null }` is **Lock**: nobody active (204); the chooser shows, and each PIN is asked again.
 - **The PIN** (`PUT /api/me/pin { pin }`, 4 to 6 digits, `DELETE /api/me/pin`; the active person's, no password
-  asked: the worst someone using the session can do is keep the owner from switching, and a sign-in cures it): stored
-  as a password is (scrypt) in `users.switch_pin_hash`; `Me.hasPin`. Without a PIN sent: 403 `reason: "pin"`, not
+  asked): stored as a password is (scrypt) in `users.switch_pin_hash`; `Me.hasPin`. It is the **person's, not the
+  device's**: it is asked on every device they are signed in on. Someone using a person's session without a PIN can
+  set one for them: the owner then can't switch to themselves on any of their devices without it, until they sign in
+  again (a full sign-in asks no PIN) and change or remove it in More → Account. That is the worst it allows. Without a PIN sent: 403 `reason: "pin"`, not
   counted. A try is **counted before it is checked** (`sessions.pin_failures`, compare-and-set): tries sent at once
   never get more than five checked (a sixth is answered "wait", unchecked); a wrong one 403 `{ reason: "pin",
   triesLeft }`; the fifth wrong one ends that session (`pin-locked`, logged with the username, never the PIN; the
-  cookie deleted if nobody is left). A right one, or a new sign-in, sets the count back to 0. Switching counts in no
+  cookie deleted if nobody is left). The count is per session, so per device: five wrong ones on one device end only
+  the session on that device, the person's sessions elsewhere stay. A right one, or a new sign-in, sets the count
+  back to 0. Switching counts in no
   sign-in limit (a household's shared address), only the general one. A PIN is never a way in: not accepted where a
   password is, not counted by `waysIn` or `adminCanSignIn`.
 - **What it protects**: someone else at this browser can't switch to a person with a PIN, and so can't see their data
   in the app or change it on the server through this device. It doesn't encrypt what the device keeps for them
   offline (IndexedDB, Cache, localStorage: readable with the browser's developer tools), and is no way in from
-  anywhere else. Without a PIN, anyone at the device switches to them with one tap, admins included (an admin gains
+  anywhere else. Without a PIN, anyone at the device switches to them with one tap, admins included; so does whoever
+  has the device's cookie (`pn_device`, stolen from the browser): it reaches every person signed in there without a
+  PIN, not only the active one (an admin gains
   nothing there a member doesn't). A 4-digit PIN guessed in 5 tries: 0.05 %; whoever has the database can try all of
   them against the hash in hours, so a PIN should not be one used elsewhere. Who needs more uses their own browser
   profile or device.

@@ -257,10 +257,14 @@ on localhost.
   device to someone else safely, set a PIN, or Lock. Switching needs a connection. Each person sees only their own data, also offline;
   every tab follows a switch. **A PIN** (More → Account → PIN, 4 to 6 digits) is asked before anyone switches to you
   here. It keeps someone else at this browser from switching to you, and so from seeing your data in the app or
-  changing it on the server through this device. After 5 wrong PINs you are signed out on that device and sign in
-  again. It does not encrypt what the device keeps for you offline (someone with the browser's developer tools can
+  changing it on the server through this device. The PIN is yours, not the device's: it is asked on every device
+  you are signed in on. After 5 wrong PINs on one device you are signed out on that device only, and sign in again
+  there. It does not encrypt what the device keeps for you offline (someone with the browser's developer tools can
   read it), and it is no way in from anywhere else. People who need more should use their own browser profile or
-  device. Without a PIN, anyone at the device can switch to you with one tap — admins included. Don't reuse a PIN
+  device. Without a PIN, anyone at the device can switch to you with one tap — admins included — and someone who
+  stole the browser's sign-in cookie reaches everyone signed in there without a PIN. Someone using your session can
+  also set a PIN for you (none is asked to set one); you then sign in again and change or remove it in More →
+  Account. Don't reuse a PIN
   from elsewhere (a bank card's, a phone's): it is stored hashed, but someone who got hold of the database could find
   a short PIN quickly.
 - **HTTPS**: a device stays signed in with a cookie (`pn_device`, HttpOnly, SameSite=Lax). Over HTTPS it is `Secure`,
