@@ -90,7 +90,8 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
       person: (req) => authOf(req).session?.userId,
       signInName: (req) => {
         const username = (req.body as { username?: unknown } | undefined)?.username
-        return typeof username === 'string' ? `name:${normalUsername(username)}` : `person:${authOf(req).session?.userId ?? ''}`
+        // (At most 65 characters of it: a name is 64 at most, a longer one is nobody's and needs no count of its own.)
+        return typeof username === 'string' ? `name:${normalUsername(username).slice(0, 65)}` : `person:${authOf(req).session?.userId ?? ''}`
       },
     },
   )

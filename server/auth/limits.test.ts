@@ -57,6 +57,13 @@ test('10 failed sign-ins for one name, from any addresses: the 11th is refused, 
   await signIn('10.2.0.1', 'ann', password).expect(200) // the address and other names are fine
 })
 
+test('a long name tried (nobody has one longer than 64 characters) counts by its first 65 characters', async () => {
+  const { signIn } = await setUp()
+  for (let i = 0; i < 10; i++) await signIn(`10.4.0.${i}`, 'x'.repeat(65) + i).expect(401)
+  await signIn('10.4.1.1', 'x'.repeat(5000)).expect(429, tooMany)
+  await signIn('10.4.1.1', 'x'.repeat(64)).expect(401)
+})
+
 test('a right password does not count; wrong ones before it still do', async () => {
   const { signIn } = await setUp()
   for (let i = 0; i < 9; i++) await signIn('10.0.0.1', 'bea').expect(401)
