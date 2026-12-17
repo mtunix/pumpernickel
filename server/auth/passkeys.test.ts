@@ -8,7 +8,7 @@ import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
 import type { Orm } from '../orm.ts'
 import { getInstanceSetting } from '../settings.ts'
-import { signedInCookie, testDatabase } from '../test-databases.ts'
+import { longTest, signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
 import { fakeAuthenticator, type FakeAuthenticator, type Knobs } from './fake-authenticator.ts'
 import { createInvite, createLink } from './links.ts'
@@ -19,6 +19,8 @@ import { authSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Invite, Passkey, Session } from './tables.ts'
 import { waysIn } from './ways-in.ts'
+
+vi.setConfig({ testTimeout: longTest(30_000) }) // (passwords hashed, several ceremonies a test: slow on PGlite)
 
 afterEach(() => {
   vi.useRealTimers()
