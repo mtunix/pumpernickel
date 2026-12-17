@@ -216,6 +216,24 @@ test('adding needs a session, a sign-in within 15 minutes or the password; the s
   expect(await orm.em.fork().count(Passkey, { personId: bea })).toBe(1)
 })
 
+test("a page of someone else (X-Pumpernickel-Person: another person than the one using the app) adds no passkey: 401 person at the start and at the finish", async () => {
+  const { orm, app, ann, bea } = await setUp()
+  const authenticator = fakeAuthenticator(origin)
+  const beas = await signedInCookie(orm, bea)
+  const otherPerson = { error: 'Someone else is signed in on this device now.', reason: 'person' }
+  await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', ann).send({ intent: 'add' }).expect(401, otherPerson)
+  // Begun by Bea's page, finished by a page of Ann's (the flow's cookie is the browser's): refused, nothing written.
+  const call = request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea)
+  const begun = await call.send({ intent: 'add' }).expect(200)
+  const flow = cookie(begun, 'pn_passkey').pair
+  await request(app).post('/api/auth/passkeys/finish').set('Cookie', join(flow, beas)).set('X-Pumpernickel-Person', ann).send({ response: authenticator.create(begun.body.options) }).expect(401, otherPerson)
+  expect(await count(orm)).toBe(0)
+  // Bea's own page: added.
+  const again = await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(200)
+  await request(app).post('/api/auth/passkeys/finish').set('Cookie', join(cookie(again, 'pn_passkey').pair, beas)).set('X-Pumpernickel-Person', bea).send({ response: authenticator.create(again.body.options) }).expect(201)
+  expect(await orm.em.fork().count(Passkey, { personId: bea })).toBe(1)
+})
+
 test('a credential is one person\'s (409, race-safe by the unique index); at most 20 a person', async () => {
   const { orm, app, ann, bea } = await setUp()
   const anns = await signedInCookie(orm, ann)

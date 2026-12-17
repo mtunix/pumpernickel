@@ -7,8 +7,9 @@ import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { fakeAuthenticator } from '../server/auth/fake-authenticator.ts'
 import { authSettings } from '../server/auth/settings.ts'
+import { Passkey } from '../server/auth/tables.ts'
 import { signedInCookie } from '../server/test-databases.ts'
-import { getAccount, resetAccount, signIn, startAccount, switchTo, waitingChangesOf } from './account.ts'
+import { addPasskey, getAccount, resetAccount, signIn, signOut, startAccount, switchTo, waitingChangesOf } from './account.ts'
 import { api } from './api.ts'
 import { applySettings, type AppSettings } from './app-settings.ts'
 import { localToday } from './dates.ts'
@@ -442,3 +443,25 @@ test('a change made in the moment between the queue of the person before put awa
   expect(await waitingChangesOf(ids.ann)).toBe(0)
   expect(outcome).toBe('Someone else is using the app now.')
 })
+
+test("a page of Ann's after another tab switched to Bea: adding a passkey adds nothing to Bea (401 person, the page follows to Bea); signing out signs Ann out, not Bea", async () => {
+  const origin = window.location.origin
+  const authenticator = fakeAuthenticator(origin)
+  vi.spyOn(passkeys, 'supported').mockReturnValue(true)
+  vi.spyOn(passkeys, 'create').mockImplementation(async (options) => authenticator.create(options))
+  const { ids, orm } = await device(['bea', 'ann'], { PUBLIC_URL: origin })
+  // Another tab switches to Bea (the server's active person); this one hasn't heard of it yet.
+  const otherTab = () => fetch('/api/auth/switch', { method: 'POST', body: JSON.stringify({ userId: ids.bea }) })
+  await otherTab()
+  await expect(addPasskey()).rejects.toMatchObject({ status: 401, reason: 'person' })
+  expect(await orm.em.fork().count(Passkey, {})).toBe(0)
+  await vi.waitFor(() => expect(getAccount()).toMatchObject({ me: { id: ids.bea } })) // (it asked who is: Bea)
+
+  // Ann again here, Bea in the other tab; this one signs out (it shows Ann): Ann is signed out, Bea stays.
+  await act(() => switchTo(ids.ann))
+  await otherTab()
+  await act(() => signOut())
+  expect(await peopleOnDevice()).toEqual(['bea'])
+  expect((await (await fetch('/api/me')).json()).id).toBe(ids.bea)
+})
+

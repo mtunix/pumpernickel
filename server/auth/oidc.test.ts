@@ -263,6 +263,16 @@ test('linking needs a sign-in within 15 minutes, or the password where it is a w
   expect((await flow(app, { sub: 'sub-bea' }, { intent: 'link' }, await signedInCookie(orm, bea))).headers.location).toBe('/more/account?oidc=linked')
 })
 
+test("a page of someone else (X-Pumpernickel-Person: not the one using the app) links no login: 401 person", async () => {
+  const { orm, app, ann: annId, bea } = await setUp()
+  const beas = await signedInCookie(orm, bea)
+  await request(app).post('/api/auth/oidc/start').set('Cookie', beas).set('X-Pumpernickel-Person', annId).send({ intent: 'link' }).expect(401, {
+    error: 'Someone else is signed in on this device now.',
+    reason: 'person',
+  })
+  await request(app).post('/api/auth/oidc/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'link' }).expect(200)
+})
+
 test('PASSWORD_LOGIN=false with OIDC: only the provider’s button; a password is no way in (nor for the last-way-in rule); invites work', async () => {
   expect(() => authSettings({ PASSWORD_LOGIN: 'false' })).toThrow('PASSWORD_LOGIN=false leaves no way to sign in')
   const { orm, app, ann: annId } = await setUp({ PASSWORD_LOGIN: 'false' })

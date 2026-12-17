@@ -147,10 +147,13 @@ export async function startAccount() {
   await checkMe()
 }
 
-/** A request of the sign-in pages: as nobody in particular; no connection in the person's words. */
-export async function ask<T>(method: string, url: string, body?: unknown): Promise<T> {
+/**
+ * A request of the sign-in pages: as nobody in particular (person: as that person, for adding a way into their account:
+ * the server refuses it when someone else uses the app by now); no connection in the person's words.
+ */
+export async function ask<T>(method: string, url: string, body?: unknown, person: string | null = null): Promise<T> {
   try {
-    return await json<T>(await send(method, url, body, undefined, null))
+    return await json<T>(await send(method, url, body, undefined, person))
   } catch (error) {
     if (isNetworkError(error)) throw new Error(getT().account.offline)
     throw error
@@ -179,7 +182,9 @@ export async function startOidc(intent: 'signin' | 'invite' | 'setup' | 'link', 
   const here = new URL(window.location.href)
   here.searchParams.delete('oidc')
   const returnTo = intent === 'signin' ? here.pathname + here.search : undefined
-  const { url } = await ask<{ url: string }>('POST', '/api/auth/oidc/start', { intent, token, returnTo, ...(password && { password }) })
+  // (Linking: as the person whose page it is, never into someone who uses the app by now.)
+  const person = intent === 'link' ? (activePerson()?.id ?? null) : null
+  const { url } = await ask<{ url: string }>('POST', '/api/auth/oidc/start', { intent, token, returnTo, ...(password && { password }) }, person)
   away.to(url)
 }
 
@@ -189,9 +194,11 @@ export async function startOidc(intent: 'signin' | 'invite' | 'setup' | 'link', 
  * browser's (signin/webauthn.ts ceremonyEnd says which is a cancel).
  */
 async function passkeyCeremony<T>(intent: 'signin' | 'add' | 'invite' | 'setup' | 'reset', body: object = {}, name?: string): Promise<T> {
-  const { options } = await ask<{ options: never }>('POST', '/api/auth/passkeys/start', { intent, ...body })
+  // (Adding: as the person whose page it is, never to someone who uses the app by now.)
+  const person = intent === 'add' ? (activePerson()?.id ?? null) : null
+  const { options } = await ask<{ options: never }>('POST', '/api/auth/passkeys/start', { intent, ...body }, person)
   const response = intent === 'signin' ? await passkeys.get(options) : await passkeys.create(options)
-  return ask<T>('POST', '/api/auth/passkeys/finish', { response, ...(name && { name }) })
+  return ask<T>('POST', '/api/auth/passkeys/finish', { response, ...(name && { name }) }, person)
 }
 
 /** The name a new passkey gets unless the person gives one: this browser ("Firefox on Android"). */
@@ -266,7 +273,9 @@ export async function signOut() {
   if (account.status !== 'signedIn') return
   const { me } = account
   try {
-    await send('POST', '/api/auth/logout', undefined, undefined, null)
+    // (Named: a page of someone who used the app before a switch in another tab signs out that person, not the one
+    // using it now.)
+    await send('POST', '/api/auth/logout', { userId: me.id }, undefined, null)
   } catch (error) {
     if (isNetworkError(error)) throw new Error(getT().account.signOut.offline)
     throw error

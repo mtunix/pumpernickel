@@ -27,7 +27,7 @@ import * as client from 'openid-client'
 import { startUser } from '../db.ts'
 import { t } from '../i18n/index.ts'
 import { userEmIn, userOf } from '../owner.ts'
-import { requestEm } from '../request-em.ts'
+import { namesSomeoneElse, requestEm } from '../request-em.ts'
 import { createUser, freeUsername, User } from '../users.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
 import { normalUsername } from './passwords.ts'
@@ -167,6 +167,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       // or with their password (reauth.ts): a lasting way into the account.
       const { session } = authOf(req)
       if (!session) return res.status(401).json({ error: t().auth.signIn })
+      if (namesSomeoneElse(req, session.userId)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
       const recent = await recentSignIn(em, settings, session, body.password)
       if (recent === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
       if (recent === 'wrong') return res.status(403).json({ error: t().auth.wrongCurrent })
