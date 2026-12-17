@@ -239,7 +239,7 @@ test('deleting: disabled now, removed after 30 days, signed out everywhere; undo
 test('account changes run one at a time: two that each leave the other admin, at once, can’t both be done', async () => {
   const { orm, ann, bea } = await setUp()
   await orm.em.fork().nativeUpdate(User, { id: bea }, { role: 'admin' })
-  const demote = (id: string) => changeAccounts(orm.em.fork(), (tx) => tx.nativeUpdate(User, { id }, { role: 'member' }))
+  const demote = (id: string) => changeAccounts(orm.em.fork(), authSettings({}), (tx) => tx.nativeUpdate(User, { id }, { role: 'member' }))
   const results = await Promise.allSettled([demote(ann), demote(bea)])
   expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
   expect(results.find((result) => result.status === 'rejected')?.reason).toBeInstanceOf(LastAdmin)

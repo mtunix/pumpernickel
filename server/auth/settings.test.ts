@@ -1,4 +1,4 @@
-import { authSettings, signInMethods } from './settings.ts'
+import { authSettings, headerName, signInMethods } from './settings.ts'
 
 test('defaults: accounts, password sign-in on, Secure when HTTPS, 30 days, no public address, no admin', () => {
   const settings = authSettings({})
@@ -6,12 +6,42 @@ test('defaults: accounts, password sign-in on, Secure when HTTPS, 30 days, no pu
   expect(signInMethods(settings)).toEqual(['password'])
 })
 
-test('AUTH: accounts or none; header is a later version; anything else stops the start', () => {
+test('AUTH: accounts, header or none; anything else stops the start', () => {
   expect(authSettings({ AUTH: ' None ' }).mode).toBe('none')
   expect(signInMethods(authSettings({ AUTH: 'none' }))).toEqual([])
   expect(authSettings({ AUTH: 'accounts' }).mode).toBe('accounts')
-  expect(() => authSettings({ AUTH: 'header' })).toThrow('AUTH=header (sign-in by a trusted proxy) is not there yet')
-  expect(() => authSettings({ AUTH: 'off' })).toThrow('Unknown AUTH "off". Use accounts (the default) or none.')
+  expect(() => authSettings({ AUTH: 'off' })).toThrow('Unknown AUTH "off". Use accounts (the default), header or none.')
+})
+
+const header = { AUTH: 'header', AUTH_HEADER: 'Remote-User', AUTH_TRUSTED_PROXIES: '127.0.0.1', AUTH_ADMINS: 'ann' }
+
+test('AUTH=header: the header, the proxies (addresses and ranges, v4 and v6) and the admins (as names are kept), all needed', () => {
+  const settings = authSettings({ ...header, AUTH_TRUSTED_PROXIES: ' 127.0.0.1, 172.16.0.0/12 ::1  fd00::/8', AUTH_ADMINS: ' Ann@Example.com , bea,ann@example.com' })
+  expect(settings.mode).toBe('header')
+  expect(signInMethods(settings)).toEqual([]) // (no sign-in page)
+  expect(settings.header).toMatchObject({ header: 'Remote-User', trustedProxies: ['127.0.0.1', '172.16.0.0/12', '::1', 'fd00::/8'], admins: ['ann@example.com', 'bea'] })
+  const trusted = settings.header!.trusted
+  expect([trusted.check('127.0.0.1'), trusted.check('172.20.1.2'), trusted.check('172.32.0.1'), trusted.check('::1', 'ipv6'), trusted.check('fd12::1', 'ipv6'), trusted.check('10.0.0.1')]).toEqual([true, true, false, true, true, false])
+  expect(() => authSettings({ ...header, AUTH_HEADER: '' })).toThrow('AUTH=header needs AUTH_HEADER')
+  for (const bad of ['Remote User', 'Cookie', 'x-forwarded-for', 'X-Pumpernickel-Person', 'Host']) expect(() => authSettings({ ...header, AUTH_HEADER: bad }), bad).toThrow(`not "${bad}"`)
+  expect(() => authSettings({ ...header, AUTH_TRUSTED_PROXIES: '' })).toThrow('AUTH=header needs AUTH_TRUSTED_PROXIES')
+  for (const bad of ['localhost', '10.0.0.0/33', '::1/129', '10.0.0.1/8/1', '10.0.0/8', '1.2.3.4/x'])
+    expect(() => authSettings({ ...header, AUTH_TRUSTED_PROXIES: bad }), bad).toThrow(`AUTH_TRUSTED_PROXIES: "${bad}" is no IP address or range`)
+  expect(() => authSettings({ ...header, AUTH_ADMINS: ' , ' })).toThrow('AUTH=header needs AUTH_ADMINS')
+  expect(() => authSettings({ ...header, AUTH_ADMINS: 'ann, two words' })).toThrow(`"two words" can't be one.`)
+  expect(() => authSettings({ ...header, ADMIN_USERNAME: 'ann', ADMIN_PASSWORD: 'long enough secret' })).toThrow('are not used with AUTH=header')
+})
+
+test('the AUTH=header settings with another AUTH: a typo, refused', () => {
+  expect(() => authSettings({ AUTH_HEADER: 'Remote-User' })).toThrow('AUTH_HEADER is only for AUTH=header')
+  expect(() => authSettings({ AUTH: 'none', AUTH_TRUSTED_PROXIES: '127.0.0.1', AUTH_ADMINS: 'ann' })).toThrow('AUTH_TRUSTED_PROXIES, AUTH_ADMINS are only for AUTH=header')
+})
+
+test('a name from the header: trimmed, lower-case, printable ASCII, no comma (a header sent twice), at most 254', () => {
+  expect(headerName('  Ann@Example.COM ')).toBe('ann@example.com')
+  expect(headerName('a'.repeat(254))).toBe('a'.repeat(254))
+  for (const bad of [undefined, '', '   ', 'a'.repeat(255), 'ann, bea', 'two words', 'tab\there', 'ünï', 'x\u0000'])
+    expect(headerName(bad), String(bad)).toBeUndefined()
 })
 
 test('PASSWORD_LOGIN=false leaves no way to sign in yet: the start stops (with AUTH=none it is fine)', () => {

@@ -20,8 +20,8 @@ import { firstUserId } from './users.ts'
 
 // FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference.md, "Food data").
 // RATE_LIMIT: off or a scale of the rate limits; TRUST_PROXY: the reverse proxy in front (docs/reference.md, "Rate limits").
-// AUTH, PASSWORD_LOGIN, COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME/ADMIN_PASSWORD: signing in
-// (docs/reference.md, "Accounts and sign-in"). A typo stops the start, with what to pick from.
+// AUTH, PASSWORD_LOGIN, COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME/ADMIN_PASSWORD, AUTH_HEADER,
+// AUTH_TRUSTED_PROXIES, AUTH_ADMINS: signing in (docs/reference.md, "Accounts and sign-in"). A typo stops the start, with what to pick from.
 let countryFallback: ReturnType<typeof envFoodCountry>
 let importMode: ReturnType<typeof foodImportMode>
 let limitScale: number
@@ -64,6 +64,11 @@ try {
   console.error((error as Error).message)
   process.exit(1)
 }
+if (auth.header)
+  console.log(
+    `AUTH=header: people are signed in by the proxy at ${auth.header.trustedProxies.join(', ')}, which names them in the ` +
+      `header ${auth.header.header} (from any other address it is ignored); admins: ${auth.header.admins.join(', ')}.`,
+  )
 if (auth.mode === 'none')
   console.warn(
     'AUTH=none: nobody signs in; everyone who can reach this server reads and changes the first person\'s data. ' +

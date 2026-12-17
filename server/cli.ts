@@ -21,6 +21,7 @@ export async function runCli(args: string[], env: Record<string, string | undefi
   if (command !== 'login-link' || !username || rest.length > 0) return { out: usage, code: 2 }
   const auth = authSettings(env)
   if (auth.mode === 'none') return { out: 'AUTH=none: nobody signs in, so there are no sign-in links.', code: 1 }
+  if (auth.mode === 'header') return { out: 'AUTH=header: the proxy in front signs people in, so there are no sign-in links.', code: 1 }
   const orm = await openDatabase(databaseConfig(env))
   try {
     const em = orm.em.fork()

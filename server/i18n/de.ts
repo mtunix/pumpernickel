@@ -33,6 +33,7 @@ export const de: ServerMessages = {
         : `Zu viele fehlgeschlagene Anmeldungen. Versuch es in ${minutes} Minuten nochmal.`,
     passwordOff: 'Die Anmeldung mit Passwort ist auf diesem Server ausgeschaltet.',
     off: 'Auf diesem Server meldet sich niemand an: Er ist offen für alle, die ihn erreichen (AUTH=none).',
+    proxy: 'Der Proxy vor diesem Server meldet dich an und ab (AUTH=header).',
     wrongCurrent: 'Das aktuelle Passwort ist falsch.',
     passwordShort: (min) => `Das Passwort muss mindestens ${min} Zeichen lang sein.`,
     passwordLong: (max) => `Das Passwort darf höchstens ${max} Zeichen lang sein.`,
@@ -59,6 +60,8 @@ export const de: ServerMessages = {
     disabledNoLink: 'Dieses Konto ist gesperrt: Entsperr es zuerst.',
     deletedRestore: 'Dieses Konto ist gelöscht: Mach stattdessen das Löschen rückgängig.',
     notDeleted: 'Dieses Konto ist nicht gelöscht.',
+    proxyRoles: 'Wer Admin ist, legt AUTH_ADMINS auf diesem Server fest (AUTH=header), nicht diese Seite.',
+    proxyLinks: 'Der Proxy vor diesem Server lässt die Leute herein (AUTH=header): Es gibt keine Einladungen oder Links zum Zurücksetzen.',
   },
 
   body: {

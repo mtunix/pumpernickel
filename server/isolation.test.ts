@@ -13,6 +13,7 @@ import type { Express } from 'express'
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { hashPassword } from './auth/passwords.ts'
+import { authSettings } from './auth/settings.ts'
 import { startUser } from './db.ts'
 import { ontFixtureZip } from './import-ont/fixture-zip.ts'
 import { ownedEntities, sqliteOrm, type Orm } from './orm.ts'
@@ -34,9 +35,9 @@ type Ids = Awaited<ReturnType<typeof seed>>
 /** A client of the app acting as one person: their device, signed in (its Cookie header). */
 type Client = (c: Call) => Promise<{ status: number; text: string; body: any; type: string; disposition: string }>
 
-function client(app: Express, cookie: string): Client {
+function client(app: Express, headers: Record<string, string>): Client {
   return async ({ method, path, body, key, zip }) => {
-    let r = request(app)[method](path).set('Cookie', cookie)
+    let r = request(app)[method](path).set(headers)
     if (key) r = r.set('Idempotency-Key', key)
     if (zip) r = r.set('Content-Type', 'application/zip')
     if (zip || (method !== 'get' && body === undefined)) r = r.set('X-Pumpernickel', '1') // (not JSON: auth/csrf.ts)
@@ -424,11 +425,16 @@ function routesOf(app: Express) {
 /** Fake fetch for the live OFF lookups and ntfy: nothing found, every message taken. */
 const offline = (async (url: string) => new Response(String(url).includes('ntfy') ? '' : '{}', { status: String(url).includes('ntfy') ? 200 : 404 })) as unknown as typeof fetch
 
-/** A database with the people in order (B first, so B's ids are the same with and without A), each seeded. */
-async function world(database: TestDatabase, people: ('A' | 'B')[]) {
+/**
+ * A database with the people in order (B first, so B's ids are the same with and without A), each seeded. mode
+ * 'header': AUTH=header, every request through the trusted proxy with the person's name (their account of before:
+ * auth/header.ts).
+ */
+async function world(database: TestDatabase, people: ('A' | 'B')[], mode: 'accounts' | 'header' = 'accounts') {
   const { orm } = await database.open()
   // Signing in (AUTH=accounts, the default): each person signs in with their password, on a device of their own.
-  const app = createApp(orm, { fetch: offline }, { rateLimit: { scale: 0 } })
+  const header = { AUTH: 'header', AUTH_HEADER: 'Remote-User', AUTH_TRUSTED_PROXIES: '127.0.0.1, ::1', AUTH_ADMINS: 'nobody-here' }
+  const app = createApp(orm, { fetch: offline }, { rateLimit: { scale: 0 }, ...(mode === 'header' && { auth: authSettings(header), log: () => {} }) })
   const as: Record<string, Client> = {}
   const ids: Partial<Record<'A' | 'B', Ids>> = {}
   const users: Partial<Record<'A' | 'B', string>> = {}
@@ -437,9 +443,14 @@ async function world(database: TestDatabase, people: ('A' | 'B')[]) {
     await orm.em.fork().nativeUpdate(User, { id }, { passwordHash: await hashPassword(`${who} password, long enough`) })
     await startUser(userEm(orm, id))
     users[who] = id
-    const signedIn = await request(app).post('/api/auth/login').send({ username: who, password: `${who} password, long enough` }).expect(200)
-    expect(signedIn.body.id).toBe(id)
-    as[who] = client(app, String(signedIn.headers['set-cookie']).split(';')[0])
+    if (mode === 'header') {
+      as[who] = client(app, { 'Remote-User': who })
+      expect((await request(app).get('/api/me').set('Remote-User', who).expect(200)).body.id).toBe(id)
+    } else {
+      const signedIn = await request(app).post('/api/auth/login').send({ username: who, password: `${who} password, long enough` }).expect(200)
+      expect(signedIn.body.id).toBe(id)
+      as[who] = client(app, { Cookie: String(signedIn.headers['set-cookie']).split(';')[0] })
+    }
     ids[who] = await seed(as[who], who)
   }
   return { orm, app, as, ids, users }
@@ -465,8 +476,18 @@ describe.each(testDatabases)('on $name', (database) => {
   const timeout = database.kind === 'postgres' ? 900_000 : 180_000
 
   test("as B, every route answers as if B were alone: nothing of A's, A's ids are no rows, A's keys B's own", async () => {
+    await asIfAlone(database, 'accounts')
+  }, timeout)
+
+  // AUTH=header: the same, the two named by the proxy's header (on one database: who a request is for is the same there).
+  if (database.name === 'SQLite')
+    test("AUTH=header: as B, every route answers as if B were alone", async () => {
+      await asIfAlone(database, 'header')
+    }, timeout)
+
+  async function asIfAlone(database: TestDatabase, mode: 'accounts' | 'header') {
     // With A: B's answers, then A's ids, then B's writes under A's keys; A's data before and after.
-    const both = await world(database, ['B', 'A'])
+    const both = await world(database, ['B', 'A'], mode)
     const a = both.ids.A!
     const b = both.ids.B!
     const readsOfA = reads(a)
@@ -481,7 +502,7 @@ describe.each(testDatabases)('on $name', (database) => {
     for (const text of withA.reads) expect(text, "an answer to B with A's data in it").not.toMatch(/Ann/)
 
     // Without A: B alone, the same data, the same requests (A's ids are no row's here).
-    const alone = await world(database, ['B'])
+    const alone = await world(database, ['B'], mode)
     expect(alone.ids.B).toEqual(b)
     const withoutA = {
       reads: await answers(alone.as.B, reads(b)),
@@ -493,7 +514,7 @@ describe.each(testDatabases)('on $name', (database) => {
     expect(withA.foreign).toEqual(withoutA.foreign)
     expect(withA.same).toEqual(withoutA.same)
     expect(withA.after).toEqual(withoutA.after)
-  }, timeout)
+  }
 
   test("deleting a person deletes every row of theirs, through every table (ON DELETE CASCADE), and nobody else's", async () => {
     const { orm, as, ids, users } = await world(database, ['B', 'A'])

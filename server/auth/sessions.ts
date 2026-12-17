@@ -32,13 +32,31 @@ const cookieMaxAge = sessionMaxMs / 1000
 /** The signed-in session answering a request. */
 export type SignedIn = { sessionId: string; userId: string; method: SignedInWith; createdAt: string }
 
-/** What a request's cookie stands for: a device of ours (and its token), and the session that answers, if any. */
-export type RequestAuth = { deviceId?: string; session?: SignedIn }
+/**
+ * AUTH=header: the person the trusted proxy's header names (auth/header.ts), or why they are refused (their account
+ * is disabled, or deleted).
+ */
+export type HeaderPerson = { userId: string } | { refused: 'disabled' | 'deleted' }
+
+/**
+ * What a request's cookie stands for: a device of ours (and its token), and the session that answers, if any; with
+ * AUTH=header instead, whom the proxy's header names.
+ */
+export type RequestAuth = { deviceId?: string; session?: SignedIn; header?: HeaderPerson }
 
 const auths = new WeakMap<Request, RequestAuth>()
 
-/** What deviceSessions found for req (nothing when it didn't run: AUTH=none). */
+/** What deviceSessions (or with AUTH=header headerSignIn) found for req (nothing when neither ran: AUTH=none). */
 export const authOf = (req: Request): RequestAuth => auths.get(req) ?? {}
+
+/** Keeps what was found for req (auth/header.ts). */
+export const setAuthOf = (req: Request, auth: RequestAuth) => void auths.set(req, auth)
+
+/** The person req is for, signed in by a session or by the proxy's header; undefined: nobody (AUTH=none: see app.ts). */
+export function personIdOf(req: Request) {
+  const { session, header } = authOf(req)
+  return session?.userId ?? (header && 'userId' in header ? header.userId : undefined)
+}
 
 /** Whether a session has ended at now: SESSION_DAYS after its last use, or at its latest end. */
 export function sessionEnded(session: { lastUsedAt: string; expiresAt: string }, settings: AuthSettings, now: Date) {

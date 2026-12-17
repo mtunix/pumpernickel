@@ -93,6 +93,9 @@ export const Identity = defineEntity({
   indexes: [{ name: 'identities_user', properties: ['personId'] }],
 })
 
+/** Identity.provider of the trusted proxy's names (AUTH=header); an OIDC provider's is its issuer, a URL. */
+export const headerProvider = 'header'
+
 /** The sign-in tables: the instance's, nobody's data (not owned, not exported). */
 export const signInEntities = [Device, Session, Invite, Identity]
 

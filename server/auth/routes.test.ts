@@ -276,7 +276,8 @@ test('PASSWORD_LOGIN=false: the sign-in route refuses (a session made otherwise 
   const { orm, app, bea } = await setUp({ auth: settings })
   expect((await signIn(app, 'bea').expect(403)).body).toEqual({ error: 'Signing in with a password is switched off on this server.' })
   await request(app).get('/api/me').set('Cookie', await signedInCookie(orm, bea)).expect(200)
-  await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: [], setupPending: false })
+  // (A password is no way in then: no admin can sign in, so the setup is pending, as it is at a start: setup.ts.)
+  await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: [], setupPending: true })
 })
 
 test('AUTH=none: every request is the first person’s, without a cookie; the sign-in routes are not there', async () => {
