@@ -361,6 +361,7 @@ const exempt: Record<string, string> = {
   'POST /api/auth/logout': "ends the asking device's session (auth/routes.test.ts)",
   'GET /api/auth/setup': "the admin's setup link (auth/setup.test.ts)",
   'POST /api/auth/setup': "the admin's setup link (auth/setup.test.ts)",
+  'POST /api/auth/link': 'a sign-in link from the command line (auth/link.test.ts)',
   'GET /api/me': 'the signed-in person (auth/routes.test.ts)',
   'POST /api/auth/password': "the signed-in person's password; ends their other sessions (auth/routes.test.ts)",
   'GET /api/auth/sessions': "the signed-in person's sessions, nobody else's (auth/routes.test.ts)",

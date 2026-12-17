@@ -1,6 +1,7 @@
 // The routes of signing in (docs/reference.md, "Accounts and sign-in", has their requests and answers):
 // - for anyone (registerSignInRoutes, before requirePerson): GET /api/auth/config, POST /api/auth/login,
-//   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link);
+//   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link), POST /api/auth/link (a sign-in link
+//   from the command line, cli.ts);
 // - for the signed-in person (registerAccountRoutes, after it): GET /api/me, POST /api/auth/password,
 //   GET /api/auth/sessions, DELETE /api/auth/sessions/:id.
 // With AUTH=none nobody signs in: /api/me is the first user's, the config says so, the others answer 404.
@@ -97,6 +98,27 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     if (!accounts) return off(res)
     await signOut(requestEm(), req, res, settings)
     res.status(204).end()
+  })
+
+  // A sign-in link from the command line (cli.ts): signs its person in, once, within 15 minutes; also with
+  // PASSWORD_LOGIN=false (it is how someone without a password, or who forgot it, gets in). The page at the link's
+  // address sends it here (a POST, so a preview of the address doesn't spend it). The log says it was used, never
+  // the token.
+  app.post('/api/auth/link', async (req, res) => {
+    if (!accounts) return off(res)
+    const em = requestEm()
+    const token = (req.body as { token?: unknown } | undefined)?.token
+    const used = await em.transactional(async (tx) => {
+      const link = await useLink(tx, 'login', token)
+      if (!link.ok) return link
+      // Disabled since the link was made: as if it never was (and it is spent).
+      const person = await tx.findOne(User, { id: link.personId, disabledAt: null })
+      return person ? { ...link, username: person.username } : ({ ok: false, problem: 'unknown' } as const)
+    })
+    if (!used.ok) return linkRefused(res, used.problem)
+    await signIn(em, req, res, used.personId, 'link', settings)
+    log(`Sign-in link used: "${used.username}" signed in.`)
+    res.json(await me(em, used.personId, settings))
   })
 
   // The admin's setup link (setup.ts): whether it works, and the admin it claims.

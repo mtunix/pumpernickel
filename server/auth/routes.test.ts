@@ -301,6 +301,7 @@ const publicRoutes = [
   'POST /api/auth/logout',
   'GET /api/auth/setup',
   'POST /api/auth/setup',
+  'POST /api/auth/link',
 ]
 
 test('every route but the public ones answers 401 without a session, also with the path in other letters or a trailing slash', async () => {
