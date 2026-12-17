@@ -3,8 +3,9 @@
 //   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link), POST /api/auth/link (a sign-in link
 //   from the command line, cli.ts), GET + POST /api/auth/invite (an admin's invite: a new person), GET + POST
 //   /api/auth/reset (an admin's reset link: a new password);
-// - for the signed-in person (registerAccountRoutes, after it): GET /api/me, POST /api/auth/password,
-//   GET /api/auth/sessions, DELETE /api/auth/sessions/:id.
+// - for the signed-in person (registerAccountRoutes, after it): GET + PUT /api/me (the display name),
+//   POST /api/me/delete (deleting one's own account), POST /api/auth/password, GET /api/auth/sessions,
+//   DELETE /api/auth/sessions/:id.
 // With AUTH=none nobody signs in: /api/me is the first user's, the config says so, the others answer 404.
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express, Request, RequestHandler, Response } from 'express'
@@ -16,7 +17,7 @@ import { createUser, User } from '../users.ts'
 import { checkInvite, checkLink, useInvite, useLink, type LinkProblem } from './links.ts'
 import { hashPassword, normalUsername, passwordLength, passwordProblem, usernameLength, usernameProblem, verifyPassword } from './passwords.ts'
 import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut } from './sessions.ts'
-import { endEverySession } from './people.ts'
+import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './people.ts'
 import { adminCanSignIn, adminToClaim } from './setup.ts'
 import { signInMethods, type AuthSettings } from './settings.ts'
 import { Device, Invite, Session } from './tables.ts'
@@ -275,13 +276,45 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
 
 /** The routes of the signed-in person (after requirePerson): see the top. */
 export function registerAccountRoutes(app: Express, options: SignInOptions) {
-  const { settings } = options
+  const { settings, log } = options
   const accounts = settings.mode === 'accounts'
   const off = (res: Response) => res.status(404).json({ error: t().auth.off })
 
   app.get('/api/me', async (_req, res) => {
     const em = requestEm()
     res.json(await me(em, userOf(em), settings))
+  })
+
+  // { displayName }: the name the app shows for the person (also in the admin's list).
+  app.put('/api/me', async (req, res) => {
+    const name = (req.body as { displayName?: unknown } | undefined)?.displayName
+    const displayName = typeof name === 'string' ? name.trim() : ''
+    if (displayName.length < 1 || displayName.length > displayNameLength) return res.status(400).json({ error: t().auth.displayName(displayNameLength) })
+    const em = requestEm()
+    await em.nativeUpdate(User, { id: userOf(em) }, { displayName })
+    res.json(await me(em, userOf(em), settings))
+  })
+
+  // Deletes the person's own account ({ password }: their current one, if they have one): as an admin's delete
+  // (people.ts), disabled now and removed with all their data after 30 days, which an admin can undo until then; every
+  // session of theirs ends, this one too. Not the last admin who can sign in (409).
+  app.post('/api/me/delete', ...(options.passwordLimits ?? []), async (req, res) => {
+    if (!accounts) return off(res)
+    const em = requestEm()
+    const user = await em.findOneOrFail(User, { id: userOf(em) })
+    const password = (req.body as { password?: unknown } | undefined)?.password
+    if (user.passwordHash && !(await verifyPassword(user.passwordHash, typeof password === 'string' ? password : '')).ok)
+      return res.status(403).json({ error: t().auth.wrongCurrent })
+    try {
+      await changeAccounts(em, async (tx) => markDeleted(tx, await tx.findOneOrFail(User, { id: user.id }), new Date()))
+    } catch (error) {
+      if (error instanceof LastAdmin) return res.status(409).json({ error: t().people.lastAdmin })
+      throw error
+    }
+    await signOut(em, req, res, settings) // (the session is gone already: the cookie goes when no one is left on the device)
+    const { deleteAfter } = await em.fork().findOneOrFail(User, { id: user.id })
+    log(`Account: "${user.username}" deleted their own account (removed in 30 days).`)
+    res.json({ deleteAfter })
   })
 
   // A new password: the current one is needed, unless there is none, or this session began with a sign-in link (the
