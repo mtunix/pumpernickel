@@ -366,6 +366,18 @@ const exempt: Record<string, string> = {
   'POST /api/auth/password': "the signed-in person's password; ends their other sessions (auth/routes.test.ts)",
   'GET /api/auth/sessions': "the signed-in person's sessions, nobody else's (auth/routes.test.ts)",
   'DELETE /api/auth/sessions/:id': "one of the signed-in person's sessions; another's is no such session (auth/routes.test.ts)",
+  // The admin's management of people (auth/people.ts): accounts and invites, nobody's data; admins only, every route
+  // refused to a member (auth/people.test.ts, which walks them); an admin's own data stays their own (admin-data.test.ts).
+  'GET /api/admin/users': 'the accounts (no data of anyone’s): admins only',
+  'PUT /api/admin/users/:id/role': "an account's role: admins only",
+  'POST /api/admin/users/:id/disable': 'disables an account: admins only',
+  'POST /api/admin/users/:id/enable': 'enables an account: admins only',
+  'POST /api/admin/users/:id/delete': 'deletes an account (30 days): admins only',
+  'POST /api/admin/users/:id/restore': 'undoes deleting an account: admins only',
+  'POST /api/admin/users/:id/reset-link': "a reset link for a person's password: admins only",
+  'GET /api/admin/invites': 'the open invites: admins only',
+  'POST /api/admin/invites': 'a new invite: admins only',
+  'DELETE /api/admin/invites/:id': 'withdraws an invite: admins only',
 }
 
 /** Numbers that are ids of rows (id, food_id, foodId, groupIds, …) as #: for answers that show new rows. */
@@ -525,6 +537,8 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
   const withIds = new Set(foreignIds(ids, ids).map((c) => routes.find((r) => r.method === c.method && r.pattern.test(c.path.split('?')[0]) && !r.regexp)!.name))
   // A reference food's id ("bls:C133000"): foods.db, nobody's. A session's id: auth/routes.test.ts tries another's.
   const notRows = ['GET /api/foods/ref/:id', 'DELETE /api/auth/sessions/:id']
+  // A person's or an invite's id: accounts, not rows of anyone's data (auth/people.test.ts).
+  notRows.push(...routes.filter((r) => r.name.includes(' /api/admin/')).map((r) => r.name))
   const takeIds = routes.filter((r) => /:(id|exerciseId)\b/.test(r.name) && !notRows.includes(r.name)).map((r) => r.name)
   const bodyIds = ['POST /api/exercises', 'PUT /api/exercises/:id', 'POST /api/plan', 'PUT /api/plan/:id', 'PUT /api/plans/:id/days/:weekday/order', 'POST /api/milestones', 'PUT /api/milestones/:id', 'POST /api/days/:date/diary', 'POST /api/recipes', 'PUT /api/recipes/:id', 'POST /api/combos', 'PUT /api/combos/:id', 'POST /api/days/:date/diary/combo']
   expect([...takeIds, ...bodyIds].filter((name) => !withIds.has(name)), "routes with ids not tried with A's").toEqual([])

@@ -62,9 +62,14 @@ export function requirePerson(req: Request, res: Response, next: NextFunction) {
  * starting the food import): only an admin's request goes on; anyone else's is answered 403. (docs/reference.md, "Users
  * and ownership", lists the routes.)
  */
-export async function requireAdmin(_req: Request, res: Response, next: NextFunction) {
-  const em = requestEm()
-  const user = await em.findOne(User, { id: userOf(em) }, { fields: ['role'] })
-  if (user?.role !== 'admin') return void res.status(403).json({ error: t().adminOnly })
-  next()
+export const requireAdmin = adminOnly(() => t().adminOnly)
+
+/** requireAdmin with message as the 403's text (the admin's management of people has its own: auth/people.ts). */
+export function adminOnly(message: () => string) {
+  return async (_req: Request, res: Response, next: NextFunction) => {
+    const em = requestEm()
+    const user = await em.findOne(User, { id: userOf(em) }, { fields: ['role'] })
+    if (user?.role !== 'admin') return void res.status(403).json({ error: message() })
+    next()
+  }
 }

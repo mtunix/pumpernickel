@@ -26,6 +26,7 @@ import { registerReminderRoutes } from './reminders.ts'
 import { firstUserOfRequest, ormContext, requestEm, requirePerson, type UserOfRequest } from './request-em.ts'
 import { asUser } from './owner.ts'
 import { normalUsername } from './auth/passwords.ts'
+import { registerPeopleRoutes } from './auth/people.ts'
 import { registerAccountRoutes, registerSignInRoutes, type SignInOptions } from './auth/routes.ts'
 import { csrfGuard } from './auth/csrf.ts'
 import { authOf, deviceSessions } from './auth/sessions.ts'
@@ -122,6 +123,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   registerSignInRoutes(app, signIn)
   app.use('/api', requirePerson)
   registerAccountRoutes(app, signIn)
+  registerPeopleRoutes(app, signIn) // the admin's management of people: /api/admin, admins only
   app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice (per person)
 
   registerExportRoutes(app)

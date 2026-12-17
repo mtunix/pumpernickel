@@ -44,6 +44,21 @@ export const de: ServerMessages = {
     linkExpired: 'Dieser Link ist abgelaufen. Lass dir einen neuen geben.',
     setupClosed: 'Die Einrichtung ist abgeschlossen. Melde dich stattdessen an.',
     noSuchSession: 'Diese Sitzung gibt es nicht.',
+    usernameTaken: 'Diesen Benutzernamen hat schon jemand. Wähl einen anderen.',
+    disabled: 'Dieses Konto ist gesperrt. Frag deinen Admin.',
+    deleted: 'Dieses Konto wurde gelöscht: Es wird 30 Tage danach entfernt. Frag deinen Admin, wenn du es zurückhaben willst.',
+  },
+
+  people: {
+    adminOnly: 'Nur ein Admin kann die Personen hier verwalten.',
+    noSuchPerson: 'Diese Person gibt es nicht.',
+    noSuchInvite: 'Diese Einladung gibt es nicht: Sie wurde benutzt oder zurückgezogen, oder sie ist abgelaufen.',
+    note: (max) => `Die Notiz darf höchstens ${max} Zeichen lang sein.`,
+    lastAdmin: 'Dann könnte sich niemand mehr als Admin anmelden. Mach zuerst jemand anderen zum Admin.',
+    notYourself: 'Nicht dein eigenes Konto hier: Du löschst es unter Mehr → Konto.',
+    disabledNoLink: 'Dieses Konto ist gesperrt: Entsperr es zuerst.',
+    deletedRestore: 'Dieses Konto ist gelöscht: Mach stattdessen das Löschen rückgängig.',
+    notDeleted: 'Dieses Konto ist nicht gelöscht.',
   },
 
   body: {
