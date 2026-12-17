@@ -101,8 +101,9 @@ either completes or leaves the file unchanged. Back up `training.db` before that
 **Upgrading to a version with sign-in**: after the update the app asks you to sign in. Nobody has a password yet, so
 the server prints a setup link in its log at start (`docker compose logs pumpernickel | grep Setup`). Open it and
 choose your username and password: the data already there is yours. Or set `ADMIN_USERNAME` and `ADMIN_PASSWORD` for
-that first start instead. To keep the app open without signing in, as before, set `AUTH=none` (only on a private
-network, see Security).
+that first start instead. What a phone kept for working offline (changes waiting to be sent, saved data, settings)
+becomes yours when you first sign in on it; the first start of the new version there needs a connection. To keep the
+app open without signing in, as before, set `AUTH=none` (only on a private network, see Security).
 
 ### Configuration
 
@@ -190,7 +191,8 @@ only listens on localhost.
   in your address for `<this server>`, or set `PUBLIC_URL`), choose a username and a password, and you are signed in.
   The link works once and for 24 hours; a restart prints a new one. Whoever opens it first becomes the admin and gets
   the data already there, so don't share the log. Instead of the link: set `ADMIN_USERNAME` and `ADMIN_PASSWORD` for
-  the first start; they are used only while no admin has a password and never overwrite one.
+  the first start; they are used only while no admin has a password and never overwrite one. Once you can sign in,
+  remove them from the environment again: they aren't used any more, and stay readable there (`docker inspect`).
 - **Passwords**: 10 to 256 characters, any characters. They are stored as scrypt hashes. Usernames are 1 to 64
   characters, the letters a–z, digits, `.`, `_` and `-`; capitals are read as small letters.
 - **Locked out?** On the server: `docker compose exec pumpernickel node server/cli.ts login-link <username>` prints
@@ -201,7 +203,14 @@ only listens on localhost.
   so the server knows the request came over HTTPS, or `COOKIE_SECURE=true`. Over plain HTTP (localhost, a VPN) the
   cookie works without `Secure`.
 - **Sessions**: a device stays signed in for `SESSION_DAYS` (30) after it was last used, and a year at most. Changing
-  your password signs out your other devices.
+  your password signs out your other devices. More → Account changes your password and lists the devices you are
+  signed in on (sign out one you no longer use from there).
+- **On a device**: what the app keeps on a phone or computer for working offline (changes waiting to be sent, saved
+  data, your settings) is kept per person who signs in there, and never shown or sent as anyone else's. When your
+  session ends while the app is open, it shows the sign-in page; changes still waiting stay on the device and are sent
+  once you sign in again. **More → Sign out** ends the session and deletes your data from that device (it stays on the
+  server); with changes not sent yet, it says how many and that they would be lost, so wait until they are sent if you
+  can. Signing out needs a connection.
 - **Guessing**: after 10 failed sign-ins in 15 minutes from one address, or for one username (whether anyone has it
   or not), the server refuses more for the rest of the 15 minutes. Behind a proxy that needs `TRUST_PROXY`, or
   everyone shares one count.

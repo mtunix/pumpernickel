@@ -4,8 +4,8 @@
 //   again); none while nobody is signed in;
 // - localStorage `person:<id>:<key>`: a person's own (units, language, theme, the check-in closed: getPersonal);
 // - localStorage `language`, `theme`: the last chosen on this device, for the sign-in page (nobody is known there yet);
-//   `appVersion`: the server's version last seen (AboutPage.tsx); `storage`: that the settings of before there were
-//   people were put aside (putLegacyAside);
+//   `appVersion`: the server's version last seen (AboutPage.tsx); `storage`, `legacy-settings`: the settings of before
+//   there were people, put aside for the first admin (putLegacyAside);
 // - IndexedDB `pumpernickel-offline-<id>`: a person's offline queue and saved foods (offline/idb.ts);
 // - the service worker's cache `api-<id>`: a person's saved API answers (sw.js, by the X-Pumpernickel-Person header).
 // offline/person-data.ts switches between people and deletes a person's data on signing out.

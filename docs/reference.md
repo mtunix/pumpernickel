@@ -139,8 +139,8 @@ cooked weight and portion weight. Nutrients stay per 100 g, and the own-food for
 85.05 g), so it shows as typed again; a converted profile field, recipe or combo amount left as shown keeps its stored
 value. The server's
 messages with weights or lengths follow the setting too (limits rounded inwards: "between 44.1 and 881.8 lb"). The
-client keeps the setting in localStorage, so a start (also offline) uses the last value known, and asks the server once
-per start. Conversions, unit labels, the load step and number + unit formatting are all in `server/units.ts` (shared
+client keeps the setting in localStorage (the person's own on that device, see Accounts and sign-in, "The app"), so a
+start (also offline) uses the last value known, and asks the server once per start. Conversions, unit labels, the load step and number + unit formatting are all in `server/units.ts` (shared
 with the server), the setting app-wide in `client/units.ts` (`useUnits`, `getUnits`). Things the user names stay as
 typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's free-text targets.
 
@@ -722,6 +722,8 @@ The app keeps working without a connection to the server (no network, VPN down, 
   `sw-plugin.ts`, so no workbox). On install it caches the app shell: `index.html`, the JS/CSS bundles, fonts, icons and
   the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
   new build still uses the same file.
+- **Each person's own**: with sign-in, everything below is kept per person on the device (the saved answers, the
+  queue, the saved foods): see Accounts and sign-in, "The app".
 - **Reading**: `GET /api/*` goes to the network first and the answer is saved; without a network (or no answer within
   6 s, or a 502/503/504 of the proxy while the app restarts, or a 429 of the rate limit, see Rate limits) the saved answer of that exact URL is used, so Today, Training and History show the data last seen. The page
   then shows "Offline — showing saved data". Searches, exports and `/api/foods/*` are not saved. The page gives up on any
@@ -902,6 +904,72 @@ never reads or writes another's data. Without the header, the active person's an
   `limits.test.ts` (failed sign-ins with the real numbers), `sessions.test.ts` (pruning, on every database). The other
   tests run with `AUTH=none` (`appWithoutLogin`, `server/test-databases.ts`) or a signed-in person
   (`signedInCookie`); `server/isolation.test.ts` signs A and B in through `POST /api/auth/login`.
+
+### The app
+
+**Pages outside the app** (`client/Root.tsx`, `client/signin/`): while nobody is signed in on the device, every address
+shows the sign-in page; once signed in, the page of that address opens. It is shown in the device's last language and
+theme, offers what `GET /api/auth/config` lists (a password form; a later version adds other ways below it), and says
+when there is no connection (instead of a failed sign-in; it tries again when the browser is back online), when the
+server isn't set up yet (`setupPending`: a note on the setup link, the form stays for others), when password sign-in is
+off (no form), and the server's refusals (wrong password, too many tries). No "forgot password": a hint to ask the admin
+(a reset link, a later version; until then the command line's link). `/setup/admin?token=…` and `/login/link?token=…`
+are the links' pages, whoever is signed in: the setup page fills in the admin (`GET /api/auth/setup`), asks a name to
+show and a new password twice (compared on the device, the rest checked by the server, a refused field leaves the link
+working) and signs them in; the link page sends the token once when it opens (`POST /api/auth/link`), then offers to
+set a password with no current one ("Not now" opens the app). A link that doesn't work says why and how to get a new
+one. `account.ts` holds who is signed in: at start the person of the last start at once (so the app opens offline),
+then `GET /api/me`.
+
+**More** (with `AUTH=accounts` only): the person on top ("Signed in as", display name, username, Admin), opening
+**More → Account** (`client/AccountPage.tsx`): a new password (current, new, new again; the current may stay empty, the
+server decides; then how many other devices were signed out), and the signed-in devices (`GET /api/auth/sessions`:
+browser and system from the User-Agent, `client/user-agent.ts`; last used; this device marked; another one signed out
+with `DELETE /api/auth/sessions/:id`). **Sign out** is at the bottom of More.
+
+**On the device**, each person's data is kept apart, under their user id (`client/person.ts`,
+`client/offline/person-data.ts`):
+
+| What | Before sign-in | Now | The device's own |
+|---|---|---|---|
+| Who the app is for | (one person) | localStorage `person` (their `Me`; none while nobody is signed in) | yes |
+| Units | localStorage `units` | `person:<id>:units` | |
+| Language | `language` | `person:<id>:language` | `language`: the last chosen on the device, for the sign-in page |
+| Theme | `theme` | `person:<id>:theme` | `theme`: as the language |
+| The Monday check-in closed | `check-in-dismissed` | `person:<id>:check-in-dismissed` | |
+| The server's version last seen | `appVersion` | `appVersion` | yes (not a person's) |
+| The offline queue, temporary ids, saved foods and suggestions | IndexedDB `training-offline` | IndexedDB `pumpernickel-offline-<id>` | |
+| Saved API answers | Cache `api` | Cache `api-<id>` | |
+
+- Every request of a person's page and offline queue says whose data it is for, `X-Pumpernickel-Person: <id>` (also
+  the ONT upload and the barcode lookup, which use `fetch` directly). The server answers 401 when someone else is the
+  device's active person (above), and the service worker keeps the answer in that person's cache and answers only from
+  it; a request without the header (nobody signed in, `GET /api/me`, signing in) goes to the network only, and
+  `/api/me` and `/api/auth/*` are never kept.
+- **A 401** of any request made for the person: the app asks `GET /api/me` again (without the header). Nobody signed
+  in: the sign-in page, saying they were signed out, the username filled in; everything of theirs stays on the device
+  and their queue waits (a write refused with 401 is kept, not shown as refused). It is sent when they sign in again,
+  and only then: someone else signing in gets their own database, settings and cache, and never sees or sends the
+  first one's. Someone else signed in on the device meanwhile (another tab): the page shows that person's data. A
+  change the server refuses as another site's (a proxy changing the address, CSRF above) shows a message about the
+  proxy settings, not the sign-in page.
+- **Signing out** (More → Sign out): the queue is sent first if it can be; then the app asks, and with changes still
+  not sent says how many and that they are lost ("Sign out anyway"). `POST /api/auth/logout` (needs a connection:
+  offline it says so and deletes nothing), then the person's data on the device is deleted: their IndexedDB database
+  (queue included), cache `api-<id>` and `person:<id>:*` keys. Nobody is signed in then; the device's `language`,
+  `theme` and `appVersion` stay.
+- **From before sign-in**: at the first start of this version the unprefixed settings are put aside
+  (`legacy-settings`; `units` and `check-in-dismissed` removed, `language` and `theme` stay as the device's; the
+  marker `storage` = `per-person`). The first **admin** who signs in on the device gets them, the database
+  `training-offline` (copied into theirs, then deleted: waiting changes included) and the cache `api` (likewise): the
+  app had one person, the first admin now. A member signing in first gets none of it (it waits for an admin). The
+  first start after the update needs a connection (nobody is known on the device yet). `AUTH=none` works the same,
+  for the first person.
+- Tests: `client/account.test.tsx` (signing in, a session ending mid-way, someone else signing in, another tab, offline,
+  AUTH=none, German), `client/signin/pages.test.tsx` (the setup and sign-in links), `client/AccountPage.test.tsx`
+  (More → Account, signing out with and without waiting changes), `client/offline/person-data.test.ts` (the move from
+  before sign-in, people apart, a 401 in the queue, deleting a person's), `client/sw.test.ts` (a cache per person),
+  against the real API in `AUTH=accounts` (`startAccountsTestApi`, `client/test-api.ts`).
 
 ## Rate limits
 
@@ -1159,10 +1227,15 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `StarterPlans` (the starter plan cards, on an empty Plan and in the setup), `LibrarySheet` (Add from library),
   `food-data.ts` (the food data's state in words), `setup-types.ts`.
   `client/EmptyDay.tsx`: Training on a day with nothing on it (no plan yet, or a rest day and the next planned one).
+- Signing in (see Accounts and sign-in, "The app"): `client/Root.tsx` (the app or a page outside it), `account.ts` (who
+  is signed in, signing in and out), `person.ts` (the active person, each person's localStorage keys),
+  `signin/` (`SignInPage`, `SetupPage`, `LinkPage`, `Frame` with their shared pieces), `AccountPage.tsx` (More →
+  Account, `SignOutButton`), `user-agent.ts`.
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
   entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with the
-  server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB), `status.ts` (online, waiting,
+  server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB, a database per person), `person-data.ts` (switching
+  between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
 - Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy),
