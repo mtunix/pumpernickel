@@ -13,6 +13,7 @@ import { authSettings } from './settings.ts'
 import { startFakeProvider } from './fake-oidc.ts'
 import { createLink } from './links.ts'
 import { adminCanSignIn } from './setup.ts'
+import { countSeam } from './switch.ts'
 import { Device, Session } from './tables.ts'
 import { waysIn } from './ways-in.ts'
 
@@ -194,14 +195,30 @@ test('six wrong PINs at once: at most five are checked (each counted before it i
   await switchTo(app, d, ann).expect(200)
   await setPin(app, d, '2468').expect(204)
   await switchTo(app, d, bea).expect(200)
+  // The six read the count before any writes it (held between the read and the write until all six have read): so a
+  // count that isn't compare-and-set would give each the same count, and check all six.
+  let reads = 0
+  let release!: () => void
+  const allRead = new Promise<void>((resolve) => (release = resolve))
+  setTimeout(release, 5000) // (never stuck, should fewer than six get there)
+  vi.spyOn(countSeam, 'read').mockImplementation(async () => {
+    if (++reads > 6) return
+    if (reads === 6) release()
+    await allRead
+  })
   const before = scryptRuns()
   const answers = await Promise.all(Array.from({ length: 6 }, () => switchTo(app, d, ann, '1357')))
+  expect(reads).toBeGreaterThan(6) // (five read again: their compare-and-set found the count changed)
   expect(scryptRuns() - before).toBeLessThanOrEqual(5)
   // Each answer: a wrong PIN with tries left, the fifth (once), a sixth counted while five were being checked (not
   // checked: wait), or one after her session ended.
   const reasons = answers.map((answer) => `${answer.status} ${answer.body.reason} ${answer.body.triesLeft ?? ''}`.trim())
   expect(reasons.filter((reason) => reason === '403 pin-locked')).toHaveLength(1)
   expect(reasons.every((reason) => /^(403 pin [0-4]|403 pin-locked|404 signed-out)$/.test(reason)), reasons.join(', ')).toBe(true)
+  // Never two tries with the same count: the wrong ones with tries left left each a different number.
+  const left = reasons.filter((reason) => /^403 pin [1-4]$/.test(reason))
+  expect(new Set(left).size, reasons.join(', ')).toBe(left.length)
+  vi.restoreAllMocks()
   expect(await orm.em.fork().count(Session, { personId: ann })).toBe(0)
   expect(await meOf(app, d)).toBe('bea')
   // Two right ones at once (a double tap): both switch, the count back to 0.

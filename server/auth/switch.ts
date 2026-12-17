@@ -23,6 +23,9 @@ import { me, offIn, type SignInOptions } from './routes.ts'
 import { authOf, deviceCookieHeader, endSession, sessionEnded } from './sessions.ts'
 import { Device, Session } from './tables.ts'
 
+/** A test's way in between countTry's read and its write (switch.test.ts holds tries there, so they read at once). */
+export const countSeam = { read: async () => {} }
+
 /** Wrong PINs in a row that end the session. */
 export const pinTries = 5
 
@@ -40,6 +43,7 @@ const isUuid = (text: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 async function countTry(em: EntityManager, sessionId: string): Promise<number | false | undefined> {
   for (;;) {
     const row = await em.fork().findOne(Session, { id: sessionId }, { fields: ['pinFailures'] })
+    await countSeam.read()
     if (!row) return undefined
     if (row.pinFailures >= pinTries) return false
     if ((await em.nativeUpdate(Session, { id: sessionId, pinFailures: row.pinFailures }, { pinFailures: row.pinFailures + 1 })) === 1)
