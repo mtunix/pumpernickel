@@ -25,7 +25,8 @@ import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes } from './reminders.ts'
 import { firstUserOfRequest, ormContext, requestEm, requirePerson, type UserOfRequest } from './request-em.ts'
 import { asUser } from './owner.ts'
-import { registerAccountRoutes, registerSignInRoutes } from './auth/routes.ts'
+import { normalUsername } from './auth/passwords.ts'
+import { registerAccountRoutes, registerSignInRoutes, type SignInOptions } from './auth/routes.ts'
 import { csrfGuard } from './auth/csrf.ts'
 import { authOf, deviceSessions } from './auth/sessions.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
@@ -63,7 +64,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   const app = express()
   app.set('trust proxy', options.trustProxy ?? false)
   const auth = options.auth ?? authSettings({})
-  const signIn = { settings: auth, log: options.log ?? console.log }
+  const signIn: SignInOptions = { settings: auth, log: options.log ?? console.log }
   // Who a request is for (request-em.ts): with AUTH=accounts the person of the device's active session, if any
   // (auth/sessions.ts, found first of all: the rate limits count per person); with AUTH=none the first user, always.
   const userOf: UserOfRequest = auth.mode === 'none' ? firstUserOfRequest : async (req) => authOf(req).session?.userId
@@ -75,11 +76,24 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   // count only their routes, on top. A 429 is in the request's language like the other errors.
   // (Before the request's own EntityManager exists, ormContext below: so the 429 reads the person's language on a fork
   // of its own.)
-  const limits = rateLimitOptions(options.rateLimit ?? {}, async (req, minutes) => {
-    const em = orm.em.fork()
-    const userId = await userOf(req, em)
-    return withLocale(await localeOf(userId ? asUser(em, userId) : em, req), () => t().tooManyRequests(minutes))
-  })
+  const limits = rateLimitOptions(
+    options.rateLimit ?? {},
+    async (req, minutes, name) => {
+      const em = orm.em.fork()
+      const userId = await userOf(req, em)
+      const text = () => (name === 'signIn' || name === 'signInName' ? t().auth.tooManySignIns(minutes) : t().tooManyRequests(minutes))
+      return withLocale(await localeOf(userId ? asUser(em, userId) : em, req), text)
+    },
+    // After signing in each person counts on their own; failed sign-ins per address and per username tried (or, for
+    // a password change, the person's).
+    {
+      person: (req) => authOf(req).session?.userId,
+      signInName: (req) => {
+        const username = (req.body as { username?: unknown } | undefined)?.username
+        return typeof username === 'string' ? `name:${normalUsername(username)}` : `person:${authOf(req).session?.userId ?? ''}`
+      },
+    },
+  )
   app.use(rateLimit(limits.general))
   app.post('/api/import/ont', rateLimit(limits.ontImport))
   app.post('/api/foods/import', rateLimit(limits.foodImport))
@@ -87,6 +101,8 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   const live = rateLimit(limits.live)
   app.get(['/api/foods/barcode/:code', '/api/foods/search-other', '/api/foods/ref/:id'], live)
   app.post('/api/reminders/test', live)
+  // (Sign-in's own: on its routes, after the body is read, auth/routes.ts.)
+  signIn.passwordLimits = [rateLimit(limits.signIn), rateLimit(limits.signInName)]
 
   // A change (not GET, HEAD, OPTIONS) is JSON or says X-Pumpernickel: 1, and comes from this server's pages, not
   // another site's (auth/csrf.ts); with or without a login.
