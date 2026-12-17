@@ -44,6 +44,11 @@ export async function startDatabase(orm: Orm) {
     }
     // Until known: whether an admin finished the wizard before its instance's steps were told apart (setup.ts).
     await markInstanceSetupDone(em, users.filter((user) => user.role === 'admin').map((user) => userEmIn(em, user.id)))
+    // Once: the oldest account, the one the migration to accounts gave every row there was, owns what a device kept
+    // from before there were accounts (Me.first, client/offline/person-data.ts). Kept by id, so that if that account
+    // is ever removed nobody else becomes its owner.
+    if ((await getInstanceSetting(em, 'device_data_owner')) === undefined && users[0])
+      await setInstanceSetting(em, 'device_data_owner', users[0].id)
   })
 }
 

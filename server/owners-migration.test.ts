@@ -120,6 +120,7 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     expect(withoutOwner).toEqual(data)
     // The settings: the instance's, the rest the first user's.
     expect(await connection.execute('select key, value from instance_settings order by key')).toEqual([
+      { key: 'device_data_owner', value: JSON.stringify(first) }, // (db.ts: at the first start)
       { key: 'food_country', value: '"AT"' },
       { key: 'setup_checked', value: 'true' },
     ])

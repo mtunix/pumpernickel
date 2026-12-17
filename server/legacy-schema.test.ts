@@ -153,6 +153,7 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   expect(instance_settings).toEqual([
     { row_id_: 1, key: 'setup_checked', value: 'true' },
     { row_id_: 2, key: 'food_country', value: '"AT"' },
+    { row_id_: 3, key: 'device_data_owner', value: JSON.stringify(first) }, // (db.ts: at the first start)
   ])
   expect(user_settings).toEqual([
     { row_id_: 1, user_id: users[0].id, key: 'units', value: '"metric"' },

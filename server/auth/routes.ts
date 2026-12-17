@@ -14,6 +14,7 @@ import { startUser } from '../db.ts'
 import { userEmIn, userOf } from '../owner.ts'
 import { requestEm } from '../request-em.ts'
 import { createUser, User } from '../users.ts'
+import { getInstanceSetting } from '../settings.ts'
 import { checkInvite, checkLink, useInvite, useLink, type LinkProblem } from './links.ts'
 import { hashPassword, normalUsername, passwordLength, passwordProblem, usernameLength, usernameProblem, verifyPassword } from './passwords.ts'
 import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut } from './sessions.ts'
@@ -40,16 +41,16 @@ export const displayNameLength = 100
 /** The person as GET /api/me (and a sign-in) answers. */
 async function me(em: EntityManager, userId: string, settings: AuthSettings) {
   const user = await em.findOneOrFail(User, { id: userId })
-  // first: whether this is the oldest account, the one the migration to accounts gave every row there was: what a
-  // device kept from before there were accounts (its offline queue, saved answers, settings) is theirs, and moves to
-  // them on the device (client/offline/person-data.ts), never to anyone else, an admin included.
-  const [oldest] = await em.find(User, {}, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], limit: 1, fields: ['id'] })
+  // first: whether this is the account the migration to accounts gave every row there was (db.ts keeps its id): what
+  // a device kept from before there were accounts (its offline queue, saved answers, settings) is theirs, and moves
+  // to them on the device (client/offline/person-data.ts), never to anyone else, an admin included.
+  const owner = await getInstanceSetting<string>(em, 'device_data_owner')
   return {
     id: user.id,
     username: user.username,
     displayName: user.displayName,
     role: user.role,
-    first: oldest?.id === user.id,
+    first: owner === user.id,
     auth: settings.mode,
     methods: signInMethods(settings),
   }

@@ -54,7 +54,7 @@ describe.each(testDatabases)('on $name', (database) => {
     expect(await userEm(orm, first).count(UserSetting, { key: 'food_country' })).toBe(0)
     expect((await as(second).get('/api/export.json')).body.app_settings.map((row: { key: string }) => row.key)).not.toContain('food_country')
     expect((await as(first).get('/api/export.json')).body.app_settings.map((row: { key: string }) => row.key)).not.toContain('food_country')
-    expect((await orm.em.fork().find(InstanceSetting, {}, { orderBy: { key: 'asc' } })).map((row) => row.key)).toEqual(['food_country', 'setup_checked'])
+    expect((await orm.em.fork().find(InstanceSetting, {}, { orderBy: { key: 'asc' } })).map((row) => row.key)).toEqual(['device_data_owner', 'food_country', 'setup_checked'])
   })
 
   test('getSetting and setSetting are the person’s of the EntityManager, and need one', async () => {

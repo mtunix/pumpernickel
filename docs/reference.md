@@ -1060,7 +1060,7 @@ and the food data, but only an admin changes the country or starts the import.
 - **From before sign-in**: at the first start of this version the unprefixed settings are put aside
   (`legacy-settings`; `units` and `check-in-dismissed` removed, `language` and `theme` stay as the device's; the
   marker `storage` = `per-person`). The **oldest account** (`Me.first`: the one the migration to accounts gave every
-  row) gets them when it signs in on the device, the database `training-offline` (copied into theirs, then deleted:
+  row, kept by id in `device_data_owner`; removed, nobody inherits it) gets them when it signs in on the device, the database `training-offline` (copied into theirs, then deleted:
   waiting changes included) and the cache `api` (likewise): the app had one person, that account now. Anyone else
   signing in first, another admin too, gets none of it (it waits for that account). The
   first start after the update needs a connection (nobody is known on the device yet). `AUTH=none` works the same,
@@ -1187,7 +1187,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   no row has (the foreign-key error, 400 in a route), so an answer doesn't tell whether it exists. The database's
   foreign keys are on the id alone and would let it through.
 - **Settings** are a person's (`user_settings`: language, theme, units, uses, setup) or the instance's
-  (`instance_settings`: the food country, `setup_checked`, `instance_setup_done`). Background work (reminders,
+  (`instance_settings`: the food country, `setup_checked`, `instance_setup_done`, `device_data_owner`: set once at
+  start to the oldest account, whose is what a device kept from before there were accounts, `Me.first`). Background work (reminders,
   completing past days, pruning idempotency keys, start-up) runs for each person, on an EntityManager of theirs; but for
   pruning, nothing for a disabled (or deleted) person. Deleted people are removed with all their rows 30 days after
   the delete (Accounts and sign-in, "People"). A failed food import is sent to every admin who is not disabled, in their language.
@@ -1364,7 +1365,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
 - Server, first run (see First run): `settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,
   the language, the theme and `GET/PUT /api/settings`; the instance's in `instance_settings`, the food country,
-  `setup_checked` and `instance_setup_done`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
+  `setup_checked`, `instance_setup_done` and `device_data_owner`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, the instance's step of the setup, `POST /api/setup/starter`, and the
   one-time `setup_done` for a database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as

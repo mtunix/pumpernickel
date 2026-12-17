@@ -3,6 +3,7 @@ import type { Express } from 'express'
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
 import { IdempotencyKey } from '../idempotency.ts'
+import { startDatabase } from '../db.ts'
 import { userEm } from '../owner.ts'
 import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
@@ -354,9 +355,13 @@ test('every route but the public ones answers 401 without a session, also with t
   expect(await orm.em.fork().count(Device, {})).toBe(before)
 })
 
-test("Me.first: only the oldest account (whose is what a device kept before there were accounts), not another admin", async () => {
-  const { orm, app, bea } = await setUp()
+test("Me.first: only the account that had every row before accounts (whose is what a device kept then), never another", async () => {
+  const { orm, app, ann, bea } = await setUp()
   await orm.em.fork().nativeUpdate(User, { id: bea }, { role: 'admin' })
   expect((await signIn(app, 'ann').expect(200)).body.first).toBe(true)
+  expect((await signIn(app, 'bea').expect(200)).body.first).toBe(false)
+  // That account removed (the purge), the next oldest doesn't become its owner, also after a restart.
+  await orm.em.fork().nativeDelete(User, { id: ann })
+  await startDatabase(orm)
   expect((await signIn(app, 'bea').expect(200)).body.first).toBe(false)
 })
