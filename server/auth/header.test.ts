@@ -137,6 +137,9 @@ test('an account of before (AUTH=accounts) whose username is the name is theirs;
 test('AUTH_ADMINS at every request: named → admin, no longer named → member, but never while they are the last admin who came', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T10:00:00Z') })
   const { orm } = await testDatabase()
+  // The first admin (Ann's, below) was made by the migrations at the real time, which may be later than this test's
+  // clock: made an hour before it, so that the list's order (by creation) doesn't depend on when the test runs.
+  await orm.em.fork().nativeUpdate(User, { id: await firstUserId(orm.em.fork()) }, { createdAt: '2026-12-17T09:00:00.000Z' })
   const before = await setUp({ AUTH_ADMINS: 'ann' }, {}, { orm })
   await as(before.app, 'ann').get('/api/me').expect(200) // the first admin
   vi.setSystemTime(new Date('2026-12-17T10:00:01Z')) // (Bea's account a second later: the list's order, by creation, is certain)
