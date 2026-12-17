@@ -39,14 +39,14 @@ export type UserRow = InferEntity<typeof User>
 export type Role = 'admin' | 'member'
 
 /**
- * Adds a person (id: a new UUID, now as created_at) and returns their id. The username is stored lower-case. Only
+ * Adds a person (id: a new UUID unless given, now as created_at) and returns their id. The username is stored lower-case. Only
  * the row: what every person needs to start (their first plan) is startUser's (db.ts).
  */
 export async function createUser(
   em: EntityManager,
-  user: { username: string; displayName: string; role: Role; createdAt?: string; passwordHash?: string },
+  user: { id?: string; username: string; displayName: string; role: Role; createdAt?: string; passwordHash?: string },
 ) {
-  const id = randomUUID()
+  const id = user.id ?? randomUUID()
   await em.insert(User, {
     id,
     username: user.username.toLowerCase(),

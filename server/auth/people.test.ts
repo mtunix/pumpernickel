@@ -129,7 +129,7 @@ test('invites: made with a role and a note, listed while open (never the link), 
   for (const line of logged) expect(line).not.toContain(token)
 })
 
-test('a reset link: for a person, a day, once; not for a disabled one, nor without password sign-in', async () => {
+test('a reset link: for a person, a day, once; not for a disabled one, nor without password sign-in or passkeys', async () => {
   const { orm, app, bea, cookies, logged } = await setUp()
   const admin = as(app, cookies.ann)
   const made = (await admin.post(`/api/admin/users/${bea}/reset-link`).expect(200)).body
@@ -145,10 +145,16 @@ test('a reset link: for a person, a day, once; not for a disabled one, nor witho
   expect(await checkLink(orm.em.fork(), 'reset', token)).toEqual({ ok: false, problem: 'unknown' }) // ended with the sessions
   await admin.post(`/api/admin/users/${bea}/reset-link`).expect(409, { error: 'This account is disabled: enable it first.' })
 
-  // (PASSWORD_LOGIN=false can't start this version, with no other way in yet: the settings as a later one would have them.)
+  // (PASSWORD_LOGIN=false without another way in can't start: the settings made here as if it could.)
   const off = createApp(orm, {}, { auth: { ...authSettings({}), passwordLogin: false }, rateLimit: { scale: 0 } })
   await as(off, cookies.ann).post(`/api/admin/users/${bea}/reset-link`).expect(403)
   await as(off, cookies.ann).post('/api/admin/invites', { role: 'member' }).expect(403)
+  // PASSWORD_LOGIN=false with passkeys: invites and reset links (completed with a passkey: passkeys.test.ts).
+  const passkeys = createApp(orm, {}, { auth: authSettings({ PASSWORD_LOGIN: 'false', PUBLIC_URL: 'https://pn.example' }), rateLimit: { scale: 0 } })
+  await admin.post(`/api/admin/users/${bea}/enable`).expect(200)
+  const anns = await signedInCookie(orm, (await orm.em.fork().findOneOrFail(User, { username: 'ann' })).id)
+  expect((await as(passkeys, anns).post(`/api/admin/users/${bea}/reset-link`).expect(200)).body.link).toMatch(/^https:\/\/pn\.example\/reset\?token=[\w-]{43}$/)
+  expect((await as(passkeys, anns).post('/api/admin/invites', { role: 'member' }).expect(201)).body.link).toMatch(/^https:\/\/pn\.example\/invite\?token=[\w-]{43}$/)
 })
 
 test('roles: make admin, make member; never no admin who can sign in (also not oneself, the last)', async () => {

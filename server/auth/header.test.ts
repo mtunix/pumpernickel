@@ -63,7 +63,7 @@ test('from the proxy: a new name gets an account (a member, its own start), the 
   expect(logged).toEqual([expect.stringMatching(/^AUTH=header: the proxy at 127\.0\.0\.1 sent no Remote-User header; nobody is signed in/)])
   const first = await as(app, ' Bea ').get('/api/me').expect(200)
   expect(first.headers['set-cookie']).toBeUndefined()
-  expect(first.body).toEqual({ id: first.body.id, username: 'bea', displayName: 'bea', role: 'member', first: false, auth: 'header', methods: [] })
+  expect(first.body).toEqual({ id: first.body.id, username: 'bea', displayName: 'bea', role: 'member', first: false, auth: 'header', methods: [], hasPassword: false, hasPin: false })
   expect(logged[1]).toBe('AUTH=header: the proxy\'s "bea" came for the first time: a new account "bea" (a member).')
   expect((await as(app, 'BEA').get('/api/me').expect(200)).body.id).toBe(first.body.id)
   expect(await orm.em.fork().count(Session, {})).toBe(0)
@@ -113,7 +113,7 @@ test('the first admin (never claimed) becomes the first name of AUTH_ADMINS to c
   expect((await as(app, 'admin').get('/api/weight/2026-12-01').expect(200)).body).toBeNull()
   // Then Ann (named in AUTH_ADMINS): the first admin, the same account, its data, and what the device kept (first).
   const ann = (await as(app, 'ann@example.com').get('/api/me').expect(200)).body
-  expect(ann).toEqual({ id: first, username: 'ann', displayName: 'Admin', role: 'admin', first: true, auth: 'header', methods: [] })
+  expect(ann).toEqual({ id: first, username: 'ann', displayName: 'Admin', role: 'admin', first: true, auth: 'header', methods: [], hasPassword: false, hasPin: false })
   expect((await as(app, 'ann@example.com').get('/api/weight/2026-12-01').expect(200)).body.weighIn).toBe(81)
   expect(logged).toContain('AUTH=header: the proxy\'s "ann@example.com" came for the first time: they are the first admin now ("ann", with the data there was).')
   expect(await users(orm)).toEqual(['ann:admin', 'cid:member', 'admin-2:member'])

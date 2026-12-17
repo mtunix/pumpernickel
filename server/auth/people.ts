@@ -5,8 +5,8 @@
 // - GET /api/admin/users: the people: username, display name, role, created, last sign-in, disabled, deleted (until
 //   when). Nothing of anyone's data, not even how much of it there is: an admin manages accounts, never data.
 // - PUT /api/admin/users/:id/role, POST …/disable, …/enable, …/delete, …/restore: the account's role and state.
-// - POST /api/admin/users/:id/reset-link: a link (a day, once) with which the person sets a new password; the admin
-//   never sets or sees a password.
+// - POST /api/admin/users/:id/reset-link: a link (a day, once) with which the person sets a new password (or adds a
+//   passkey); the admin never sets or sees a password.
 // - GET, POST /api/admin/invites, DELETE /api/admin/invites/:id: the open invites (a week, once), a new one, withdrawn.
 // The rule over all of it: never leave the instance without an admin who can sign in (setup.ts adminCanSignIn); a
 // change that would is refused (409) and changes nothing. Disabling or deleting someone ends their sessions on every
@@ -204,12 +204,13 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     }),
   )
 
-  // A reset link for the person (a day, once; a new one replaces an unused one): they set a new password with it and
-  // are signed out everywhere else (routes.ts). Not for a disabled person; not without password sign-in.
+  // A reset link for the person (a day, once; a new one replaces an unused one): they set a new password with it, or
+  // add a passkey, and are signed out everywhere else (routes.ts, passkeys.ts). Not for a disabled person; not without
+  // password sign-in or passkeys.
   app.post('/api/admin/users/:id/reset-link', async (req, res) => {
     const em = requestEm()
     if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })
-    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff })
+    if (!settings.passwordLogin && !settings.passkeys) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to set)
     const user = await personFor(req, res, em)
     if (!user) return
     if (user.disabledAt) return res.status(409).json({ error: t().people.disabledNoLink })
@@ -241,7 +242,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   // { role, note? }: a new invite; its link is in this answer only.
   app.post('/api/admin/invites', async (req, res) => {
     if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })
-    if (!settings.passwordLogin && !settings.oidc) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to accept it with)
+    if (!settings.passwordLogin && !settings.oidc && !settings.passkeys) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to accept it with)
     const { role, note } = (req.body ?? {}) as { role?: unknown; note?: unknown }
     if (role !== 'admin' && role !== 'member') return res.status(400).json({ error: 'role is admin or member.' })
     if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ error: 'note is text.' })

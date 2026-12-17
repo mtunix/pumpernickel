@@ -43,7 +43,7 @@ test('an invite: GET says its role; POST makes the person with it, signed in, wi
 
   const answer = await request(app).post('/api/auth/invite').send({ token, ...bea }).expect(200)
   const id = answer.body.id
-  expect(answer.body).toEqual({ id, username: 'bea', displayName: 'Bea', role: 'member', first: false, auth: 'accounts', methods: ['password'] })
+  expect(answer.body).toEqual({ id, username: 'bea', displayName: 'Bea', role: 'member', first: false, auth: 'accounts', methods: ['password'], hasPassword: true, hasPin: false })
   const cookie = cookieOf(answer)
   expect((await request(app).get('/api/me').set('Cookie', cookie).expect(200)).body.username).toBe('bea')
   const row = await orm.em.fork().findOneOrFail(User, { id })

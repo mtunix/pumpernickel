@@ -31,6 +31,7 @@ import { registerAccountRoutes, registerSignInRoutes, type SignInOptions } from 
 import { csrfGuard } from './auth/csrf.ts'
 import { headerSignIn } from './auth/header.ts'
 import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth/oidc.ts'
+import { registerPasskeyFlowRoutes, registerPasskeyRoutes } from './auth/passkeys.ts'
 import { deviceSessions, personIdOf } from './auth/sessions.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
@@ -111,7 +112,10 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   app.get(['/api/foods/barcode/:code', '/api/foods/search-other', '/api/foods/ref/:id'], live)
   app.post('/api/reminders/test', live)
   // (Sign-in's own: on its routes, after the body is read, auth/routes.ts.)
-  signIn.passwordLimits = [rateLimit(limits.signIn), rateLimit(limits.signInName)]
+  // (A passkey's sign-in has no username: it counts per address only, with the same count as passwords.)
+  const signInLimit = rateLimit(limits.signIn)
+  signIn.passwordLimits = [signInLimit, rateLimit(limits.signInName)]
+  signIn.addressLimits = [signInLimit]
 
   // A change (not GET, HEAD, OPTIONS) is JSON or says X-Pumpernickel: 1, and comes from this server's pages, not
   // another site's (auth/csrf.ts); with or without a login.
@@ -129,9 +133,11 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   // Signing in (auth/routes.ts), for anyone; every other /api route only for a signed-in person (401 otherwise).
   registerSignInRoutes(app, signIn)
   registerOidcRoutes(app, signIn, signIn.oidc)
+  registerPasskeyFlowRoutes(app, signIn)
   app.use('/api', requirePerson)
   registerAccountRoutes(app, signIn)
   registerIdentityRoutes(app, signIn, signIn.oidc)
+  registerPasskeyRoutes(app, signIn)
   registerPeopleRoutes(app, signIn) // the admin's management of people: /api/admin, admins only
   app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice (per person)
 

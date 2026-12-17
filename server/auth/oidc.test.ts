@@ -232,7 +232,7 @@ test('linking: only signed in, only for the one who began it, never a login link
   expect((await request(app).get('/api/me').set('Cookie', cookie(signedIn, 'pn_device').pair).expect(200)).body.id).toBe(bea)
   // Her last way in (no password): not unlinked. Another's login: no such one.
   await request(app).delete(`/api/auth/identities/${list[0].id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(409, {
-    error: "This is your last way to sign in: set a password (or link another login) first. A person can't remove their last way in.",
+    error: "This is your last way to sign in: add another one first (a password, a passkey or a linked login). A person can't remove their last way in.",
   })
   const annsLogin = (await request(app).get('/api/auth/identities').set('Cookie', anns).expect(200)).body[0]
   expect(annsLogin.removable).toBe(true) // (Ann has a password)

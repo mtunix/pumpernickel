@@ -51,7 +51,7 @@ test('signing in: the person, and a device cookie (HttpOnly, SameSite=Lax, Path=
   expect((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt).toBeNull()
   const answer = await signIn(app, '  ANN ').expect(200)
   expect(Date.now() - Date.parse((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt!)).toBeLessThan(60_000) // (the admin's list)
-  expect(answer.body).toEqual({ id: ann, username: 'ann', displayName: 'Ann', role: 'admin', first: true, auth: 'accounts', methods: ['password'] })
+  expect(answer.body).toEqual({ id: ann, username: 'ann', displayName: 'Ann', role: 'admin', first: true, auth: 'accounts', methods: ['password'], hasPassword: true, hasPin: false })
   const { pair, header } = cookieOf(answer)
   expect(pair).toMatch(/^pn_device=[\w-]{43}$/)
   expect(header).toBe(`${pair}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`)
@@ -284,7 +284,7 @@ test('AUTH=none: every request is the first person’s, without a cookie; the si
   const { orm } = await testDatabase()
   const app = appWithoutLogin(orm)
   const admin = await firstUserId(orm.em.fork())
-  expect((await request(app).get('/api/me').expect(200)).body).toEqual({ id: admin, username: 'admin', displayName: 'Admin', role: 'admin', first: true, auth: 'none', methods: [] })
+  expect((await request(app).get('/api/me').expect(200)).body).toEqual({ id: admin, username: 'admin', displayName: 'Admin', role: 'admin', first: true, auth: 'none', methods: [], hasPassword: false, hasPin: false })
   await request(app).put('/api/weights/2026-12-01').send({ kg: 80 }).expect(200)
   const off = { error: 'Nobody signs in on this server: it is open to everyone who can reach it (AUTH=none).' }
   await request(app).post('/api/auth/login').send({ username: 'admin', password }).expect(404, off)
@@ -339,6 +339,11 @@ const publicRoutes = [
   // browser back to the callback (oidc.test.ts; the link intent asks for a session itself).
   'POST /api/auth/oidc/start',
   'GET /api/auth/oidc/callback',
+  // A passkey's flow (passkeys.ts): signing in with one, or an invite, the setup or a reset link completed with one,
+  // begins and ends before anyone is signed in (passkeys.test.ts; the add intent asks for a session itself, at the
+  // start and at the finish).
+  'POST /api/auth/passkeys/start',
+  'POST /api/auth/passkeys/finish',
 ]
 
 test('every route but the public ones answers 401 without a session, also with the path in other letters or a trailing slash', async () => {

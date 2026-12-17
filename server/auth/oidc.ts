@@ -10,7 +10,7 @@
 //
 // A flow: POST /api/auth/oidc/start (a JSON request of this app's page: CSRF-checked) makes a PKCE verifier, a state
 // and a nonce, keeps them (with what the flow is for) in a cookie of 10 minutes, pn_oidc, signed with a key of this
-// instance (HMAC-SHA256; instance_settings oidc_state_key, made once), and answers the provider's address, which the
+// instance (sealed.ts, HMAC-SHA256; instance_settings oidc_state_key, made once), and answers the provider's address, which the
 // page opens. The provider sends the browser back to PUBLIC_URL/api/auth/oidc/callback with a code and the state;
 // openid-client checks the state against the cookie's, sends the code with the verifier, and checks the ID token (its
 // signature by the provider's keys, issuer, audience, expiry, and the nonce). The cookie is deleted then, and its state can't come
@@ -20,7 +20,7 @@
 // The provider's discovery document is fetched at start and kept; while the provider can't be reached, the button is
 // hidden (GET /api/auth/config: oidc.available false) and discovery is tried again at the next config request after
 // 30 seconds, then after twice as long each time, up to 15 minutes. The server starts either way.
-import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import type { Express, Request, Response } from 'express'
 import * as client from 'openid-client'
@@ -28,13 +28,13 @@ import { startUser } from '../db.ts'
 import { t } from '../i18n/index.ts'
 import { userEmIn, userOf } from '../owner.ts'
 import { requestEm } from '../request-em.ts'
-import { getInstanceSetting, InstanceSetting } from '../settings.ts'
 import { createUser, freeUsername, User } from '../users.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
 import { normalUsername } from './passwords.ts'
 import { changeAccounts, LastAdmin } from './people.ts'
 import type { SignInOptions } from './routes.ts'
 import { parseCookies, setCookie } from './cookies.ts'
+import { instanceKey, opened, sealed } from './sealed.ts'
 import { personIdOf, signIn } from './sessions.ts'
 import type { AuthSettings, OidcSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
@@ -125,41 +125,6 @@ export function oidcProvider(settings: OidcSettings, log: (message: string) => v
   }
 }
 
-/** The instance's key for the flow cookie: made once (instance_settings oidc_state_key), never shown. */
-async function stateKey(em: EntityManager): Promise<Buffer> {
-  const stored = await getInstanceSetting<string>(em, 'oidc_state_key')
-  if (stored) return Buffer.from(stored, 'base64url')
-  try {
-    await em.fork().insert(InstanceSetting, { key: 'oidc_state_key', value: JSON.stringify(randomBytes(32).toString('base64url')) })
-  } catch {
-    // made meanwhile by another request: that one counts
-  }
-  return Buffer.from((await getInstanceSetting<string>(em.fork(), 'oidc_state_key'))!, 'base64url')
-}
-
-const sign = (key: Buffer, payload: string) => createHmac('sha256', key).update(payload).digest('base64url') // 43 characters
-
-/** The cookie's value: the flow as base64url JSON, then its signature (43 characters, no separator: a cookie value). */
-const sealed = (key: Buffer, flow: Flow) => {
-  const payload = Buffer.from(JSON.stringify(flow)).toString('base64url')
-  return payload + sign(key, payload)
-}
-
-/** The flow of a cookie's value, if it is one this instance signed and it hasn't ended; else undefined. */
-function opened(key: Buffer, value: string | undefined, now: number): Flow | undefined {
-  if (!value || value.length <= 43 || value.length > 4000) return undefined
-  const payload = value.slice(0, -43)
-  const given = Buffer.from(value.slice(-43))
-  const expected = Buffer.from(sign(key, payload))
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return undefined
-  try {
-    const flow = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Flow
-    return typeof flow.expires === 'number' && flow.expires > now ? flow : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** A path of this app to open after signing in, or undefined: one slash, not the API, nothing odd. */
 function appPath(value: unknown) {
   return typeof value === 'string' && value.length <= 500 && /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !/^\/api(\/|$)/i.test(value) ? value : undefined
@@ -222,7 +187,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       state: full.state,
       nonce: full.nonce,
     })
-    res.append('Set-Cookie', cookieHeader(req, sealed(await stateKey(em), full), flowMs / 1000))
+    res.append('Set-Cookie', cookieHeader(req, sealed(await instanceKey(em, 'oidc_state_key'), 'oidc', full), flowMs / 1000))
     res.json({ url: url.href })
   })
 
@@ -234,7 +199,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
     res.set('Cache-Control', 'no-store')
     res.append('Set-Cookie', cookieHeader(req, '', 0)) // the flow is over, whatever comes of it
     for (const [state, until] of used) if (until <= now) used.delete(state)
-    const flow = opened(await stateKey(em), parseCookies(req.get('Cookie')).get(flowCookie), now)
+    const flow = opened<Flow>(await instanceKey(em, 'oidc_state_key'), 'oidc', parseCookies(req.get('Cookie')).get(flowCookie), now)
     const back = (code: string, intent = flow?.intent) => res.redirect(`${intent === 'link' ? '/more/account' : '/'}?oidc=${code}`)
     if (!flow || used.has(flow.state)) {
       log(`OIDC: a sign-in with ${provider.settings.name} came back without its flow (no cookie, a changed or ended one, or one used before): refused.`)

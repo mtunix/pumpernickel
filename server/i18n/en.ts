@@ -48,7 +48,26 @@ export const en = {
     /** DELETE /api/auth/identities/:id with an id that isn't one of the person's linked logins. */
     noSuchIdentity: 'There is no such linked login.',
     /** Unlinking (or removing) the person's last way to sign in. */
-    lastWayIn: "This is your last way to sign in: set a password (or link another login) first. A person can't remove their last way in.",
+    lastWayIn: "This is your last way to sign in: add another one first (a password, a passkey or a linked login). A person can't remove their last way in.",
+    /** A passkey route where passkeys are off (PASSKEYS=false, or PUBLIC_URL not https). */
+    passkeysOff: 'Passkeys are not switched on on this server.',
+    /** Adding a passkey without a recent sign-in, for someone without a password: sign in again first. */
+    passkeyReauth: 'To add a passkey, sign in again first (you signed in more than 15 minutes ago).',
+    /** Adding a passkey to someone who has max already. */
+    passkeysTooMany: (max: number) => `You have ${max} passkeys already: remove one first.`,
+    /** A passkey's answer without its flow (no cookie, a changed or ended one, or one used before). */
+    passkeyFlow: 'That took too long, or was sent twice. Try again.',
+    /** A passkey's answer that doesn't check out (signature, origin, user verification, counter). */
+    passkeyFailed: "The passkey couldn't be checked. Try again.",
+    /** Signing in with a passkey that no account here has (for this address). */
+    passkeyUnknown: "This passkey isn't known here. Sign in another way, then add it in More → Account.",
+    /** Adding a passkey, but by the time it was made someone else was signed in on the device (or nobody). */
+    passkeySignedOut: 'Someone else is signed in on this device now (or nobody): the passkey was not added.',
+    /** A passkey that is someone's already (its credential id). */
+    passkeyTaken: 'This passkey is added already.',
+    /** A passkey route with an id that isn't one of the person's passkeys. */
+    noSuchPasskey: 'There is no such passkey.',
+    passkeyName: (max: number) => `Enter a name for the passkey, at most ${max} characters.`,
     /** Changing the password: the current one given is wrong. */
     wrongCurrent: 'The current password is wrong.',
     passwordShort: (min: number) => `The password must be at least ${min} characters long.`,

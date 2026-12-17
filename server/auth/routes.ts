@@ -1,5 +1,5 @@
 // The routes of signing in (docs/reference.md, "Accounts and sign-in", has their requests and answers):
-// - for anyone (registerSignInRoutes, before requirePerson; the OIDC provider's: oidc.ts): GET /api/auth/config, POST /api/auth/login,
+// - for anyone (registerSignInRoutes, before requirePerson; the OIDC provider's: oidc.ts; passkeys': passkeys.ts): GET /api/auth/config, POST /api/auth/login,
 //   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link), POST /api/auth/link (a sign-in link
 //   from the command line, cli.ts), GET + POST /api/auth/invite (an admin's invite: a new person), GET + POST
 //   /api/auth/reset (an admin's reset link: a new password);
@@ -33,6 +33,11 @@ export type SignInOptions = {
   log: (message: string) => void
   /** Before the routes that check a password (sign-in, password change): the rate limits of failed tries. */
   passwordLimits?: RequestHandler[]
+  /**
+   * Before a sign-in without a username (a passkey's): the limit of failed tries per address only (per name it would
+   * be one count for every such request, so anyone could stop everyone's).
+   */
+  addressLimits?: RequestHandler[]
   /** The OpenID Connect provider (oidc.ts), with OIDC_* set. */
   oidc?: OidcProvider
 }
@@ -43,8 +48,11 @@ const isUuid = (text: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 /** A display name: trimmed, 1 to 100 characters. */
 export const displayNameLength = 100
 
-/** The person as GET /api/me (and a sign-in) answers. */
-async function me(em: EntityManager, userId: string, settings: AuthSettings) {
+/**
+ * The person as GET /api/me (and a sign-in) answers. hasPassword: they have a password and it is a way in now;
+ * hasPin: they set a PIN for the account switcher (AUTH=accounts only).
+ */
+export async function me(em: EntityManager, userId: string, settings: AuthSettings) {
   const user = await em.findOneOrFail(User, { id: userId })
   // first: whether this is the account the migration to accounts gave every row there was (db.ts keeps its id): what
   // a device kept from before there were accounts (its offline queue, saved answers, settings) is theirs, and moves
@@ -58,6 +66,8 @@ async function me(em: EntityManager, userId: string, settings: AuthSettings) {
     first: owner === user.id,
     auth: settings.mode,
     methods: signInMethods(settings),
+    hasPassword: settings.mode === 'accounts' && settings.passwordLogin && !!user.passwordHash,
+    hasPin: settings.mode === 'accounts' && !!user.switchPinHash,
   }
 }
 
@@ -65,11 +75,11 @@ async function me(em: EntityManager, userId: string, settings: AuthSettings) {
  * The answer of a route of signing in that settings' mode has not: 404 with why (AUTH=none: nobody signs in;
  * AUTH=header: the proxy does, reason "proxy").
  */
-const offIn = (settings: AuthSettings) => (res: Response) =>
+export const offIn = (settings: AuthSettings) => (res: Response) =>
   settings.mode === 'header' ? res.status(404).json({ error: t().auth.proxy, reason: 'proxy' }) : res.status(404).json({ error: t().auth.off })
 
 /** The answer to a link that doesn't work: 404 with why. */
-const linkRefused = (res: Response, problem: LinkProblem) => {
+export const linkRefused = (res: Response, problem: LinkProblem) => {
   const error = { unknown: t().auth.linkUnknown, used: t().auth.linkUsed, expired: t().auth.linkExpired }[problem]
   res.status(404).json({ error, reason: problem })
 }
@@ -92,21 +102,30 @@ function usernameMessage(username: string) {
 }
 
 /** Whether someone (but the person except) has the username already. */
-const usernameTaken = async (em: EntityManager, username: string, except?: string) =>
+export const usernameTaken = async (em: EntityManager, username: string, except?: string) =>
   !!(await em.findOne(User, except ? { username, id: { $ne: except } } : { username }, { fields: ['id'] }))
 
 /**
- * A new account's (or the setup's) username, display name and password from body: the username normalised and the
- * display name trimmed, or what is wrong with one of them, in the request's language.
+ * A new account's (or the setup's) username, display name and password from body (without the password: with a
+ * passkey instead): the username normalised and the display name trimmed, or what is wrong with one of them, in the
+ * request's language.
  */
-function accountFields(body: { username?: unknown; displayName?: unknown; password?: unknown }) {
+export function accountFields(body: { username?: unknown; displayName?: unknown; password?: unknown }, { password = true } = {}) {
   const username = typeof body.username === 'string' ? normalUsername(body.username) : ''
   const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : ''
   const problem =
     usernameMessage(username) ??
     (displayName.length < 1 || displayName.length > displayNameLength ? t().auth.displayName(displayNameLength) : undefined) ??
-    passwordMessage(body.password)
+    (password ? passwordMessage(body.password) : undefined)
   return { username, displayName, problem }
+}
+
+/** The person of a reset link that works, if they may still sign in (not disabled since it was made); else why not. */
+export async function resetPerson(em: EntityManager, token: unknown) {
+  const checked = await checkLink(em, 'reset', token)
+  if (!checked.ok) return checked
+  const person = await em.findOne(User, { id: checked.personId, disabledAt: null })
+  return person ? ({ ok: true, person } as const) : ({ ok: false, problem: 'unknown' } as const)
 }
 
 /** The routes anyone may ask (no session needed): see the top. */
@@ -261,14 +280,6 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     log(`Invite used: "${username}" joined as ${made.role === 'admin' ? 'an admin' : 'a member'}.`)
     res.json(await me(em, made.id, settings))
   })
-
-  /** The person of a reset link that works, if they may still sign in (not disabled since it was made); else why not. */
-  async function resetPerson(em: EntityManager, token: unknown) {
-    const checked = await checkLink(em, 'reset', token)
-    if (!checked.ok) return checked
-    const person = await em.findOne(User, { id: checked.personId, disabledAt: null })
-    return person ? ({ ok: true, person } as const) : ({ ok: false, problem: 'unknown' } as const)
-  }
 
   // An admin's reset link (people.ts): whether it works, and whose it is. Doesn't use it.
   app.get('/api/auth/reset', async (req, res) => {
