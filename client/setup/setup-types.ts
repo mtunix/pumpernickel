@@ -13,8 +13,8 @@ export type FoodsStatus =
 
 export type Uses = { training: boolean; nutrition: boolean }
 
-/** GET /api/setup */
-export type Setup = { needed: boolean; uses: Uses | null; foods: FoodsStatus }
+/** GET /api/setup. instanceSteps: the wizard's steps of the instance (the food data) are this person's to see. */
+export type Setup = { needed: boolean; uses: Uses | null; instanceSteps: boolean; foods: FoodsStatus }
 
 /** POST /api/setup/starter: how many rows were added. */
 export type StarterResult = { groups: number; exercises: number; entries: number }

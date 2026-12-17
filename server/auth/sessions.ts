@@ -99,8 +99,8 @@ export function deviceCookieHeader(req: Request, settings: AuthSettings, token?:
 
 /**
  * Signs the person userId in on req's device (a new device when req names none of ours), as its active person, and
- * sets the device cookie with a new token on res; a session of theirs on this device before is replaced. Returns the
- * session. em: nobody's or anyone's (the tables are not owned).
+ * sets the device cookie with a new token on res; a session of theirs on this device before is replaced; their last
+ * sign-in is now. Returns the session. em: nobody's or anyone's (the tables are not owned).
  */
 export async function signIn(em: EntityManager, req: Request, res: Response, userId: string, method: SignedInWith, settings: AuthSettings, now = new Date()) {
   const at = now.toISOString()
@@ -126,6 +126,7 @@ export async function signIn(em: EntityManager, req: Request, res: Response, use
       lastUsedAt: at,
       expiresAt: new Date(now.getTime() + sessionMaxMs).toISOString(),
     })
+    await tx.nativeUpdate(User, { id: userId }, { lastSignInAt: at }) // (for the admin's list of people)
     auths.set(req, { deviceId, session })
   })
   res.append('Set-Cookie', deviceCookieHeader(req, settings, token))

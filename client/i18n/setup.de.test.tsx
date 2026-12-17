@@ -19,7 +19,7 @@ test('the setup in German: steps, units, "About you" with a decimal comma, the k
   render(<WelcomePage today="2026-12-16" />)
 
   const welcome = await step('Willkommen')
-  expect(screen.getByRole('list', { name: 'Schritt 1 von 6' })).toBeInTheDocument()
+  expect(await screen.findByRole('list', { name: 'Schritt 1 von 6' })).toBeInTheDocument() // (once the server said the food step is this admin's)
   expect(screen.getByRole('button', { name: 'Einrichtung überspringen' })).toBeInTheDocument()
   await click(welcome, /Los geht’s/)
 

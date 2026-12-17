@@ -1,0 +1,247 @@
+// The admin's management of people (people.ts): admins only, nothing of anyone's data, the last-admin rule, invites,
+// reset links, disabling, deleting and undoing it; sessions ended at once.
+import type { Express } from 'express'
+import request from 'supertest'
+import { createApp } from '../app.ts'
+import type { Orm } from '../orm.ts'
+import { signedInCookie, testDatabase } from '../test-databases.ts'
+import { createUser, firstUserId, User } from '../users.ts'
+import { checkInvite, checkLink } from './links.ts'
+import { changeAccounts, keepDeletedMs, LastAdmin } from './people.ts'
+import { authSettings } from './settings.ts'
+import { Device, Invite, Session } from './tables.ts'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+/** The admin ann (with a password: she can sign in), the member bea; signed in each; the app, and its log. */
+async function setUp(env: Record<string, string> = {}) {
+  const { orm } = await testDatabase()
+  const ann = await firstUserId(orm.em.fork())
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { username: 'ann', displayName: 'Ann', passwordHash: 'scrypt$stand-in' })
+  const bea = await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' })
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: 'scrypt$stand-in' })
+  const logged: string[] = []
+  const app = createApp(orm, {}, { auth: authSettings(env), rateLimit: { scale: 0 }, log: (line) => logged.push(line) })
+  const cookies = { ann: await signedInCookie(orm, ann), bea: await signedInCookie(orm, bea) }
+  return { orm, app, ann, bea, cookies, logged }
+}
+
+/** A request as the person whose cookie it carries (writes say X-Pumpernickel: 1, bodiless ones too). */
+function as(app: Express, cookie: string) {
+  return {
+    get: (path: string) => request(app).get(path).set('Cookie', cookie),
+    post: (path: string, body?: object) => request(app).post(path).set('Cookie', cookie).set('X-Pumpernickel', '1').send(body),
+    put: (path: string, body?: object) => request(app).put(path).set('Cookie', cookie).set('X-Pumpernickel', '1').send(body),
+    delete: (path: string) => request(app).delete(path).set('Cookie', cookie).set('X-Pumpernickel', '1'),
+  }
+}
+
+/** The routes of the app under /api/admin, read from its router: "PUT /api/admin/users/:id/role". */
+function adminRoutes(app: Express) {
+  const stack = (app as unknown as { router: { stack: { route?: { path: unknown; methods: Record<string, boolean> } }[] } }).router.stack
+  return stack.flatMap((layer) =>
+    layer.route && String(layer.route.path).startsWith('/api/admin')
+      ? Object.keys(layer.route.methods).map((method) => ({ method: method as 'get' | 'put' | 'post' | 'delete', path: String(layer.route!.path) }))
+      : [],
+  )
+}
+
+const user = (orm: Orm, id: string) => orm.em.fork().findOneOrFail(User, { id })
+
+test('every route under /api/admin: a member gets 403 and changes nothing; with AUTH=none none is there (404)', async () => {
+  const { orm, app, ann, bea, cookies } = await setUp()
+  const routes = adminRoutes(app)
+  expect(routes.map((route) => `${route.method.toUpperCase()} ${route.path}`).sort()).toEqual([
+    'DELETE /api/admin/invites/:id',
+    'GET /api/admin/invites',
+    'GET /api/admin/users',
+    'POST /api/admin/invites',
+    'POST /api/admin/users/:id/delete',
+    'POST /api/admin/users/:id/disable',
+    'POST /api/admin/users/:id/enable',
+    'POST /api/admin/users/:id/reset-link',
+    'POST /api/admin/users/:id/restore',
+    'PUT /api/admin/users/:id/role',
+  ])
+  const invite = (await as(app, cookies.ann).post('/api/admin/invites', { role: 'member' }).expect(201)).body.invite.id
+  const before = { users: await orm.em.fork().find(User, {}, { orderBy: { username: 'asc' } }), invites: await orm.em.fork().count(Invite, {}) }
+  for (const route of routes) {
+    // The member's own id and the admin's, an open invite: what each route could act on.
+    for (const id of [bea, ann, invite]) {
+      const path = route.path.replace(':id', id)
+      const answer = await as(app, cookies.bea)[route.method](path, { role: 'admin' })
+      expect(answer.status, `${route.method} ${path}`).toBe(403)
+      expect(answer.body).toEqual({ error: 'Only an admin can manage the people here.' })
+    }
+    // In other letters, with a trailing slash: the same check (it is on the prefix, as Express matches it).
+    const odd = `${route.path.replace(':id', bea).replace('/api/admin', '/API/Admin')}/`
+    expect((await as(app, cookies.bea)[route.method](odd, { role: 'admin' })).status, odd).toBe(403)
+  }
+  expect(await orm.em.fork().find(User, {}, { orderBy: { username: 'asc' } })).toEqual(before.users)
+  expect(await orm.em.fork().count(Invite, {})).toBe(before.invites)
+  await as(app, cookies.bea).put('/api/settings', { language: 'de-DE' }).expect(200)
+  expect((await as(app, cookies.bea).get('/api/admin/users').expect(403)).body.error).toBe('Nur ein Admin kann die Personen hier verwalten.')
+
+  const none = createApp(orm, {}, { auth: authSettings({ AUTH: 'none' }), rateLimit: { scale: 0 } })
+  for (const route of routes) expect((await request(none)[route.method](route.path.replace(':id', bea)).set('X-Pumpernickel', '1')).status).toBe(404)
+})
+
+test('the list of people: their accounts only (no data, no counts), the admin asking marked', async () => {
+  const { orm, app, ann, bea, cookies } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { lastSignInAt: '2026-12-16T20:00:00.000Z' })
+  await as(app, cookies.bea).put('/api/weights/2026-12-01', { kg: 70 }).expect(200) // data of bea's: never in the list
+  const list = (await as(app, cookies.ann).get('/api/admin/users').expect(200)).body
+  const created = (id: string) => user(orm, id).then((row) => row.createdAt)
+  expect(list).toEqual([
+    { id: ann, username: 'ann', displayName: 'Ann', role: 'admin', createdAt: await created(ann), lastSignInAt: null, disabledAt: null, deleteAfter: null, you: true },
+    { id: bea, username: 'bea', displayName: 'Bea', role: 'member', createdAt: await created(bea), lastSignInAt: '2026-12-16T20:00:00.000Z', disabledAt: null, deleteAfter: null, you: false },
+  ])
+})
+
+test('invites: made with a role and a note, listed while open (never the link), withdrawn; the token never in the log', async () => {
+  const { orm, app, cookies, logged } = await setUp({ PUBLIC_URL: 'https://pumpernickel.example' })
+  const admin = as(app, cookies.ann)
+  await admin.post('/api/admin/invites', { role: 'owner' }).expect(400, { error: 'role is admin or member.' })
+  expect((await admin.post('/api/admin/invites', { role: 'member', note: 'x'.repeat(101) }).expect(400)).body.error).toBe('The note can be at most 100 characters long.')
+  const made = (await admin.post('/api/admin/invites', { role: 'member', note: '  For Bea  ' }).expect(201)).body
+  const token = made.link.match(/^https:\/\/pumpernickel\.example\/invite\?token=([\w-]{43})$/)?.[1]
+  expect(token).toBeDefined()
+  expect(made.invite).toEqual({ id: expect.stringMatching(/^[0-9a-f]{64}$/), role: 'member', note: 'For Bea', createdAt: expect.any(String), expiresAt: expect.any(String), createdBy: 'ann' })
+  expect(Date.parse(made.invite.expiresAt) - Date.parse(made.invite.createdAt)).toBe(7 * 86_400_000)
+  const second = (await admin.post('/api/admin/invites', { role: 'admin' }).expect(201)).body.invite
+  const open = (await admin.get('/api/admin/invites').expect(200)).body
+  expect(open.map((invite: { role: string }) => invite.role).sort()).toEqual(['admin', 'member'])
+  expect(JSON.stringify(open)).not.toContain(token)
+
+  await admin.delete(`/api/admin/invites/${made.invite.id}`).expect(204)
+  expect(await checkInvite(orm.em.fork(), token)).toEqual({ ok: false, problem: 'unknown' })
+  await admin.delete(`/api/admin/invites/${made.invite.id}`).expect(404, { error: 'There is no such invite: it was used or withdrawn, or it has expired.' })
+  await admin.delete('/api/admin/invites/not-an-id').expect(404)
+  expect((await admin.get('/api/admin/invites').expect(200)).body).toEqual([second])
+  // Expired: no longer listed.
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(second.expiresAt) })
+  expect((await admin.get('/api/admin/invites').expect(200)).body).toEqual([])
+  vi.useRealTimers()
+
+  expect(logged).toEqual(['People: "ann" made an invite (member).', 'People: "ann" made an invite (admin).', 'People: "ann" withdrew an invite.'])
+  for (const line of logged) expect(line).not.toContain(token)
+})
+
+test('a reset link: for a person, a day, once; not for a disabled one, nor without password sign-in', async () => {
+  const { orm, app, bea, cookies, logged } = await setUp()
+  const admin = as(app, cookies.ann)
+  const made = (await admin.post(`/api/admin/users/${bea}/reset-link`).expect(200)).body
+  const token = made.link.match(/^\/reset\?token=([\w-]{43})$/)?.[1] // (no PUBLIC_URL: the page adds its own address)
+  expect(await checkLink(orm.em.fork(), 'reset', token)).toEqual({ ok: true, personId: bea })
+  expect(Date.parse(made.expiresAt) - Date.now()).toBeGreaterThan(86_400_000 - 60_000)
+  expect(Date.parse(made.expiresAt) - Date.now()).toBeLessThanOrEqual(86_400_000)
+  expect(logged).toEqual(['People: "ann" made a reset link for "bea".'])
+  await admin.post('/api/admin/users/00000000-0000-4000-8000-000000000000/reset-link').expect(404, { error: 'There is no such person.' })
+  await admin.post('/api/admin/users/bea/reset-link').expect(404)
+
+  await admin.post(`/api/admin/users/${bea}/disable`).expect(200)
+  expect(await checkLink(orm.em.fork(), 'reset', token)).toEqual({ ok: false, problem: 'unknown' }) // ended with the sessions
+  await admin.post(`/api/admin/users/${bea}/reset-link`).expect(409, { error: 'This account is disabled: enable it first.' })
+
+  // (PASSWORD_LOGIN=false can't start this version, with no other way in yet: the settings as a later one would have them.)
+  const off = createApp(orm, {}, { auth: { ...authSettings({}), passwordLogin: false }, rateLimit: { scale: 0 } })
+  await as(off, cookies.ann).post(`/api/admin/users/${bea}/reset-link`).expect(403)
+  await as(off, cookies.ann).post('/api/admin/invites', { role: 'member' }).expect(403)
+})
+
+test('roles: make admin, make member; never no admin who can sign in (also not oneself, the last)', async () => {
+  const { orm, app, ann, bea, cookies, logged } = await setUp()
+  const admin = as(app, cookies.ann)
+  const lastAdmin = { error: 'Then nobody could sign in as an admin. Make someone else an admin first.' }
+  await admin.put(`/api/admin/users/${ann}/role`, { role: 'member' }).expect(409, lastAdmin)
+  await admin.put(`/api/admin/users/${bea}/role`, { role: 'owner' }).expect(400)
+  expect((await admin.put(`/api/admin/users/${bea}/role`, { role: 'admin' }).expect(200)).body).toMatchObject({ id: bea, role: 'admin', you: false })
+  expect(logged).toEqual(['People: "ann" made "bea" an admin.'])
+  // Bea can sign in (a password): Ann may step down; then Bea is the last.
+  expect((await admin.put(`/api/admin/users/${ann}/role`, { role: 'member' }).expect(200)).body).toMatchObject({ role: 'member', you: true })
+  await admin.get('/api/admin/users').expect(403) // a member now
+  const beaAdmin = as(app, cookies.bea)
+  await beaAdmin.put(`/api/admin/users/${bea}/role`, { role: 'member' }).expect(409, lastAdmin)
+  // An admin without a password can't sign in: no help.
+  const cid = await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'admin' })
+  await beaAdmin.put(`/api/admin/users/${bea}/role`, { role: 'member' }).expect(409, lastAdmin)
+  // Nor a disabled one.
+  await orm.em.fork().nativeUpdate(User, { id: cid }, { passwordHash: 'scrypt$stand-in', disabledAt: '2026-12-01T00:00:00.000Z' })
+  await beaAdmin.put(`/api/admin/users/${bea}/role`, { role: 'member' }).expect(409, lastAdmin)
+  expect((await user(orm, bea)).role).toBe('admin')
+})
+
+test('two admins demoting each other at the same time: one of them is left', async () => {
+  const { orm, app, ann, bea, cookies } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { role: 'admin' })
+  const [one, two] = await Promise.all([
+    as(app, cookies.ann).put(`/api/admin/users/${bea}/role`, { role: 'member' }),
+    as(app, cookies.bea).put(`/api/admin/users/${ann}/role`, { role: 'member' }),
+  ])
+  // The second is refused by the rule (409), or, once the first is done, as a member (403).
+  expect([[200, 403], [200, 409]]).toContainEqual([one.status, two.status].sort())
+  expect((await orm.em.fork().find(User, { role: 'admin' })).length).toBe(1)
+})
+
+test('disabling: signed out everywhere at once, can’t sign in; enabling again; never oneself, never the last admin', async () => {
+  const { orm, app, ann, bea, cookies, logged } = await setUp()
+  const admin = as(app, cookies.ann)
+  const phone = await signedInCookie(orm, bea)
+  await as(app, phone).get('/api/me').expect(200)
+  const disabled = (await admin.post(`/api/admin/users/${bea}/disable`).expect(200)).body
+  expect(disabled.disabledAt).toEqual(expect.any(String))
+  expect(disabled.deleteAfter).toBeNull()
+  expect(await orm.em.fork().count(Session, { personId: bea })).toBe(0)
+  // Both of her devices: nobody active on them from their next request.
+  for (const cookie of [cookies.bea, phone]) await as(app, cookie).get('/api/me').expect(401)
+  expect((await orm.em.fork().find(Device, { activePersonId: bea })).length).toBe(0)
+  // Disabling again keeps the first moment.
+  expect((await admin.post(`/api/admin/users/${bea}/disable`).expect(200)).body.disabledAt).toBe(disabled.disabledAt)
+
+  await admin.post(`/api/admin/users/${ann}/disable`).expect(409, { error: 'Not your own account here: you delete it under More → Account.' })
+  // Another admin can't disable the last one either.
+  const cid = await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'admin' })
+  await as(app, await signedInCookie(orm, cid)).post(`/api/admin/users/${ann}/disable`).expect(409, { error: 'Then nobody could sign in as an admin. Make someone else an admin first.' })
+  expect((await user(orm, ann)).disabledAt).toBeNull()
+
+  expect((await admin.post(`/api/admin/users/${bea}/enable`).expect(200)).body).toMatchObject({ disabledAt: null, deleteAfter: null })
+  expect(logged).toEqual(['People: "ann" disabled "bea".', 'People: "ann" disabled "bea".', 'People: "ann" enabled "bea".'])
+})
+
+test('deleting: disabled now, removed after 30 days, signed out everywhere; undoing it within them; enable is not undo', async () => {
+  const { orm, app, ann, bea, cookies, logged } = await setUp()
+  const admin = as(app, cookies.ann)
+  const deleted = (await admin.post(`/api/admin/users/${bea}/delete`).expect(200)).body
+  expect(Date.parse(deleted.deleteAfter) - Date.parse(deleted.disabledAt)).toBe(keepDeletedMs)
+  expect(keepDeletedMs).toBe(30 * 86_400_000)
+  await as(app, cookies.bea).get('/api/me').expect(401)
+  // A second delete keeps the first date; enable is refused (undo is restore).
+  expect((await admin.post(`/api/admin/users/${bea}/delete`).expect(200)).body.deleteAfter).toBe(deleted.deleteAfter)
+  await admin.post(`/api/admin/users/${bea}/enable`).expect(409, { error: 'This account is deleted: undo the delete instead.' })
+  await admin.post(`/api/admin/users/${ann}/delete`).expect(409)
+  expect((await admin.post(`/api/admin/users/${bea}/restore`).expect(200)).body).toMatchObject({ disabledAt: null, deleteAfter: null })
+  await admin.post(`/api/admin/users/${bea}/restore`).expect(409, { error: 'This account is not deleted.' })
+  // A disabled person deleted: the moment they were disabled stays.
+  await admin.post(`/api/admin/users/${bea}/disable`).expect(200)
+  const before = (await user(orm, bea)).disabledAt
+  expect((await admin.post(`/api/admin/users/${bea}/delete`).expect(200)).body.disabledAt).toBe(before)
+  expect(logged).toEqual([
+    'People: "ann" deleted "bea" (removed in 30 days).',
+    'People: "ann" deleted "bea" (removed in 30 days).',
+    'People: "ann" undid the delete of "bea".',
+    'People: "ann" disabled "bea".',
+    'People: "ann" deleted "bea" (removed in 30 days).',
+  ])
+})
+
+test('account changes run one at a time: two that each leave the other admin, at once, can’t both be done', async () => {
+  const { orm, ann, bea } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { role: 'admin' })
+  const demote = (id: string) => changeAccounts(orm.em.fork(), (tx) => tx.nativeUpdate(User, { id }, { role: 'member' }))
+  const results = await Promise.allSettled([demote(ann), demote(bea)])
+  expect(results.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected'])
+  expect(results.find((result) => result.status === 'rejected')?.reason).toBeInstanceOf(LastAdmin)
+  expect((await orm.em.fork().find(User, { role: 'admin' })).length).toBe(1)
+})

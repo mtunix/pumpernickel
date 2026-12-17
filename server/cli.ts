@@ -27,7 +27,8 @@ export async function runCli(args: string[], env: Record<string, string | undefi
     const name = normalUsername(username)
     const person = await em.findOne(User, { username: name })
     if (!person) return { out: `Nobody has the username "${name}".`, code: 1 }
-    if (person.disabledAt) return { out: `"${name}" is disabled: an admin enables them again first.`, code: 1 }
+    if (person.deleteAfter) return { out: `"${name}" is deleted: an admin undoes the delete first (More → Users).`, code: 1 }
+    if (person.disabledAt) return { out: `"${name}" is disabled: an admin enables them again first (More → Users).`, code: 1 }
     const token = await createLink(em, 'login', person.id)
     const minutes = linkLifetimeMs.login / 60_000
     return {

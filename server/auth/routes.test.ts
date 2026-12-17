@@ -3,6 +3,7 @@ import type { Express } from 'express'
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
 import { IdempotencyKey } from '../idempotency.ts'
+import { startDatabase } from '../db.ts'
 import { userEm } from '../owner.ts'
 import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
@@ -45,10 +46,12 @@ const signIn = (app: Express, username: string, secret = password, cookie?: stri
 }
 
 test('signing in: the person, and a device cookie (HttpOnly, SameSite=Lax, Path=/, a year); then the requests are theirs', async () => {
-  const { app, ann } = await setUp()
+  const { orm, app, ann } = await setUp()
   await request(app).get('/api/me').expect(401, { error: 'Please sign in.' })
+  expect((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt).toBeNull()
   const answer = await signIn(app, '  ANN ').expect(200)
-  expect(answer.body).toEqual({ id: ann, username: 'ann', displayName: 'Ann', role: 'admin', auth: 'accounts', methods: ['password'] })
+  expect(Date.now() - Date.parse((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt!)).toBeLessThan(60_000) // (the admin's list)
+  expect(answer.body).toEqual({ id: ann, username: 'ann', displayName: 'Ann', role: 'admin', first: true, auth: 'accounts', methods: ['password'] })
   const { pair, header } = cookieOf(answer)
   expect(pair).toMatch(/^pn_device=[\w-]{43}$/)
   expect(header).toBe(`${pair}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`)
@@ -58,20 +61,24 @@ test('signing in: the person, and a device cookie (HttpOnly, SameSite=Lax, Path=
   await request(app).get('/api/weight/2026-12-01').expect(401)
 })
 
-test('a wrong password, an unknown or invalid name, no password, a disabled person: the same 401, after the same work', async () => {
+test('a wrong password, an unknown or invalid name, no password, a disabled person’s wrong password: the same 401, after the same work', async () => {
   const { orm, app } = await setUp()
   await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'member' }) // no password
   const dan = await createUser(orm.em.fork(), { username: 'dan', displayName: 'Dan', role: 'member' })
   await orm.em.fork().nativeUpdate(User, { id: dan }, { passwordHash: stored, disabledAt: '2026-12-01T00:00:00.000Z' })
   await signIn(app, 'warm-up') // (the dummy hash an unknown name is checked against is made once, at its first use)
   const answers = []
-  for (const [username, secret] of [['ann', 'wrong password'], ['zoe', password], ['cid', password], ['dan', password], ['not a name!', password], ['', password]]) {
+  for (const [username, secret] of [['ann', 'wrong password'], ['zoe', password], ['cid', password], ['dan', 'wrong password'], ['not a name!', password], ['', password]]) {
     const before = scryptRuns()
     const answer = await signIn(app, username, secret)
     answers.push({ status: answer.status, body: answer.body, cookie: cookieOf(answer).pair })
     expect(scryptRuns() - before, username).toBe(1)
   }
   expect(answers).toEqual(answers.map(() => ({ status: 401, body: { error: 'Wrong username or password.' }, cookie: '' })))
+  // The disabled person with the right password: told so (auth/invite.test.ts), after the same work; not signed in.
+  const before = scryptRuns()
+  expect((await signIn(app, 'dan', password).expect(403)).body.reason).toBe('disabled')
+  expect(scryptRuns() - before).toBe(1)
   expect(await orm.em.fork().count(Session, {})).toBe(0)
   await request(app).post('/api/auth/login').send({ username: 'ann' }).expect(400)
   expect((await signIn(app, 'ann', 'falsches Passwort').set('Accept-Language', 'de').expect(401)).body.error).toBe('Benutzername oder Passwort ist falsch.')
@@ -276,7 +283,7 @@ test('AUTH=none: every request is the first person’s, without a cookie; the si
   const { orm } = await testDatabase()
   const app = appWithoutLogin(orm)
   const admin = await firstUserId(orm.em.fork())
-  expect((await request(app).get('/api/me').expect(200)).body).toEqual({ id: admin, username: 'admin', displayName: 'Admin', role: 'admin', auth: 'none', methods: [] })
+  expect((await request(app).get('/api/me').expect(200)).body).toEqual({ id: admin, username: 'admin', displayName: 'Admin', role: 'admin', first: true, auth: 'none', methods: [] })
   await request(app).put('/api/weights/2026-12-01').send({ kg: 80 }).expect(200)
   const off = { error: 'Nobody signs in on this server: it is open to everyone who can reach it (AUTH=none).' }
   await request(app).post('/api/auth/login').send({ username: 'admin', password }).expect(404, off)
@@ -323,6 +330,10 @@ const publicRoutes = [
   'GET /api/auth/setup',
   'POST /api/auth/setup',
   'POST /api/auth/link',
+  'GET /api/auth/invite',
+  'POST /api/auth/invite',
+  'GET /api/auth/reset',
+  'POST /api/auth/reset',
 ]
 
 test('every route but the public ones answers 401 without a session, also with the path in other letters or a trailing slash', async () => {
@@ -342,4 +353,15 @@ test('every route but the public ones answers 401 without a session, also with t
     }
   }
   expect(await orm.em.fork().count(Device, {})).toBe(before)
+})
+
+test("Me.first: only the account that had every row before accounts (whose is what a device kept then), never another", async () => {
+  const { orm, app, ann, bea } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { role: 'admin' })
+  expect((await signIn(app, 'ann').expect(200)).body.first).toBe(true)
+  expect((await signIn(app, 'bea').expect(200)).body.first).toBe(false)
+  // That account removed (the purge), the next oldest doesn't become its owner, also after a restart.
+  await orm.em.fork().nativeDelete(User, { id: ann })
+  await startDatabase(orm)
+  expect((await signIn(app, 'bea').expect(200)).body.first).toBe(false)
 })

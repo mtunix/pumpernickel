@@ -42,6 +42,8 @@
 //   setup / Welcome                       Einrichtung / Willkommen
 //   sign in / sign out / signed in        anmelden / abmelden / angemeldet
 //   username / password / account        Benutzername / Passwort / Konto
+//   admin / member / invite / reset link  Admin / Mitglied / Einladung / Link zum Zurücksetzen
+//   disabled / deleted / Users (More)    gesperrt / gelöscht / Personen
 import type { Messages } from '../en/index.ts'
 import { about } from './about.ts'
 import { account } from './account.ts'
@@ -54,6 +56,7 @@ import { exercises } from './exercises.ts'
 import { foods } from './foods.ts'
 import { history } from './history.ts'
 import { offline } from './offline.ts'
+import { people } from './people.ts'
 import { plan } from './plan.ts'
 import { profile } from './profile.ts'
 import { records } from './records.ts'
@@ -85,4 +88,5 @@ export const de: Messages = {
   history,
   offline,
   account,
+  people,
 }

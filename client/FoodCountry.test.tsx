@@ -3,7 +3,9 @@ import { userEvent } from '@testing-library/user-event'
 import { FoodDatabaseCard } from './FoodDatabaseCard.tsx'
 import { FoodSearch } from './FoodSearch.tsx'
 import { buildTestFoodsDb } from './test-foods.ts'
-import { startTestApi } from './test-api.ts'
+import { startAccountsTestApi, startTestApi } from './test-api.ts'
+import { resetAccount, signIn, startAccount } from './account.ts'
+import type { FoodImportRunner } from '../server/foods/import-runner.ts'
 
 let germanDb: string
 let britishDb: string
@@ -124,4 +126,23 @@ describe('More → Data: food database', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Saved.')
     expect((await api.get('/api/foods/country')).body).toMatchObject({ code: 'FR', from: 'stored' })
   })
+})
+
+test('the food country and its import are the instance’s: a member sees them, only an admin changes them', async () => {
+  resetAccount()
+  const importRunner = { start: () => ({ started: true }), status: () => ({ state: 'idle', mode: 'manual' }) } as unknown as FoodImportRunner
+  await startAccountsTestApi({ ann: 'anns password', bea: 'beas password' }, {}, { importRunner })
+  await startAccount()
+  await signIn('bea', 'beas password')
+  const { unmount } = render(<FoodDatabaseCard />)
+  expect(await screen.findByLabelText('Food country')).toBeDisabled()
+  expect(screen.getByText('An admin chooses the food country and starts its import: they are the same for everyone here.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Build now|Rebuild now/ })).not.toBeInTheDocument()
+  unmount()
+
+  await signIn('ann', 'anns password')
+  render(<FoodDatabaseCard />)
+  expect(await screen.findByRole('button', { name: /Build now|Rebuild now/ })).toBeInTheDocument()
+  expect(screen.getByLabelText('Food country')).toBeEnabled()
+  expect(screen.queryByText(/An admin chooses the food country/)).not.toBeInTheDocument()
 })

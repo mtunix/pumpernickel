@@ -63,7 +63,7 @@ async function freshSchema() {
 const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
 
 /** The migrations after the baseline, by the end of their names, in their order. */
-const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth']
+const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth', 'people']
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
   afterBaseline.map((name) => expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_${name}$`)))
@@ -153,6 +153,7 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   expect(instance_settings).toEqual([
     { row_id_: 1, key: 'setup_checked', value: 'true' },
     { row_id_: 2, key: 'food_country', value: '"AT"' },
+    { row_id_: 3, key: 'device_data_owner', value: JSON.stringify(first) }, // (db.ts: at the first start)
   ])
   expect(user_settings).toEqual([
     { row_id_: 1, user_id: users[0].id, key: 'units', value: '"metric"' },

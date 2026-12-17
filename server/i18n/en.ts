@@ -54,6 +54,31 @@ export const en = {
     setupClosed: 'The setup is done. Sign in instead.',
     /** DELETE /api/auth/sessions/:id with an id that isn't one of the person's sessions. */
     noSuchSession: 'There is no such session.',
+    /** The setup or an invite: someone else has the username already. */
+    usernameTaken: 'This username is taken already. Pick another one.',
+    /** Signing in with the right password to an account an admin disabled (said only after a right password). */
+    disabled: 'This account is disabled. Ask your admin.',
+    /** As disabled, for a deleted account (removed 30 days after it was deleted). */
+    deleted: 'This account has been deleted: it is removed 30 days after that. Ask your admin if you want it back.',
+  },
+
+  /** auth/people.ts: the admin's management of people (More → Users). */
+  people: {
+    /** 403: a member asked for a route of the people's management. */
+    adminOnly: 'Only an admin can manage the people here.',
+    noSuchPerson: 'There is no such person.',
+    noSuchInvite: 'There is no such invite: it was used or withdrawn, or it has expired.',
+    note: (max: number) => `The note can be at most ${max} characters long.`,
+    /** A change that would leave no admin who can sign in. */
+    lastAdmin: 'Then nobody could sign in as an admin. Make someone else an admin first.',
+    /** An admin disabling or deleting their own account in the list of people. */
+    notYourself: 'Not your own account here: you delete it under More → Account.',
+    /** A reset link for a disabled (or deleted) person. */
+    disabledNoLink: 'This account is disabled: enable it first.',
+    /** Enabling a deleted person: undoing the delete does that. */
+    deletedRestore: 'This account is deleted: undo the delete instead.',
+    /** Undoing the delete of someone not deleted. */
+    notDeleted: 'This account is not deleted.',
   },
 
   body: {

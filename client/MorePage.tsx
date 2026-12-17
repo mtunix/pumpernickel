@@ -1,4 +1,4 @@
-import { Apple, CalendarDays, ChevronRight, CircleUserRound, HardDriveDownload, Info, ListChecks, Pill, Settings, UserRound } from 'lucide-react'
+import { Apple, CalendarDays, ChevronRight, CircleUserRound, HardDriveDownload, Info, ListChecks, Pill, Settings, UserRound, Users } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { useMe } from './account.ts'
 import { SignOutButton } from './AccountPage.tsx'
@@ -6,8 +6,9 @@ import { useT } from './i18n/index.ts'
 import type { MorePageName } from './router.ts'
 
 // The pages behind "More" (titles and descriptions: t.app.morePages, t.app.moreDescriptions). With sign-in
-// (AUTH=accounts) the person signed in is on top (their Account page) and "Sign out" at the bottom.
-const entries: { page: Exclude<MorePageName, 'account'>; icon: typeof ListChecks }[] = [
+// (AUTH=accounts) the person signed in is on top (their Account page), for an admin Users after the pages, and "Sign
+// out" at the bottom.
+const entries: { page: Exclude<MorePageName, 'account' | 'users'>; icon: typeof ListChecks }[] = [
   { page: 'plan', icon: CalendarDays },
   { page: 'exercises', icon: ListChecks },
   { page: 'foods', icon: Apple },
@@ -22,6 +23,8 @@ export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {
   const t = useT()
   const me = useMe()
   const accounts = me?.auth === 'accounts'
+  const shown: { page: Exclude<MorePageName, 'account'>; icon: typeof ListChecks }[] =
+    accounts && me.role === 'admin' ? [...entries, { page: 'users', icon: Users }] : entries
   return (
     <div className="flex flex-col gap-4">
       {accounts && (
@@ -45,7 +48,7 @@ export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {
       )}
       <Card className="gap-0 py-0">
         <ul className="divide-y">
-          {entries.map(({ page, icon: Icon }) => (
+          {shown.map(({ page, icon: Icon }) => (
             <li key={page}>
               <button
                 type="button"

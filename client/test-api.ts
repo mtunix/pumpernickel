@@ -1,7 +1,7 @@
 import type { Express } from 'express'
 import request from 'supertest'
 import { createApp, type AppOptions } from '../server/app.ts'
-import { createLink } from '../server/auth/links.ts'
+import { createInvite, createLink } from '../server/auth/links.ts'
 import { hashPassword } from '../server/auth/passwords.ts'
 import { Session } from '../server/auth/tables.ts'
 import { createUser, firstUserId, User } from '../server/users.ts'
@@ -67,11 +67,12 @@ function routeFetchTo(app: Express, cookies?: Map<string, string>) {
  * browser does. people: username → password; the first becomes the admin the migrations made (with the data), the
  * others members ({} : the admin has no password yet, as before the setup). Returns the API to fill the database (as
  * nobody: add a cookie), its ORM, the ids by username, and what happens elsewhere: every session ending (expired,
- * signed out on another device), the admin's setup link, a sign-in link from the command line.
+ * signed out on another device), the admin's setup link, a sign-in link from the command line, an admin's invite and
+ * reset link.
  */
-export async function startAccountsTestApi(people: Record<string, string> = {}, options: AppOptions = {}) {
+export async function startAccountsTestApi(people: Record<string, string> = {}, options: AppOptions = {}, foods: FoodOptions = {}) {
   const orm = newSqliteDatabase()
-  const app = createApp(orm, { fetch: offline }, { rateLimit: { scale: 0 }, log: () => {}, ...options })
+  const app = createApp(orm, { fetch: offline, ...foods }, { rateLimit: { scale: 0 }, log: () => {}, ...options })
   routeFetchTo(app, new Map())
   const em = () => orm.em.fork()
   const ids: Record<string, string> = {}
@@ -87,6 +88,8 @@ export async function startAccountsTestApi(people: Record<string, string> = {}, 
     endSessions: () => em().nativeDelete(Session, {}),
     setupLink: async () => createLink(em(), 'setup', await firstUserId(em())),
     signInLink: (username: string) => createLink(em(), 'login', ids[username]),
+    invite: async (role: 'admin' | 'member' = 'member') => (await createInvite(em(), { role, note: null, createdBy: await firstUserId(em()) })).token,
+    resetLink: (username: string) => createLink(em(), 'reset', ids[username]),
   }
 }
 

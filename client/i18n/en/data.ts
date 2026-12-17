@@ -78,6 +78,7 @@ export const data = {
 
   /** The food country and the food database (FoodDatabaseCard.tsx); country names in German from Intl. */
   foodDatabase: {
+    adminOnly: 'An admin chooses the food country and starts its import: they are the same for everyone here.',
     title: 'Food database',
     description: 'Generic foods and products for the food search, for one country. Rebuilt monthly from the sources.',
     countryLabel: 'Food country',

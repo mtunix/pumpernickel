@@ -35,14 +35,18 @@ import { StarterPlans } from './StarterPlans.tsx'
 
 type Step = 'welcome' | 'uses' | 'you' | 'training' | 'food' | 'done'
 
-/** The steps for what the app is used for: "You" and food data only for nutrition, the plan only for training. */
-export function stepsFor(uses: Uses): Step[] {
+/**
+ * The steps for what the app is used for: "You" and food data only for nutrition, the plan only for training. The food
+ * data is the instance's step (its import is one for everyone): only with instanceSteps, an admin's while no admin has
+ * finished the setup (server/setup.ts).
+ */
+export function stepsFor(uses: Uses, instanceSteps = true): Step[] {
   return [
     'welcome',
     'uses',
     ...(uses.nutrition ? (['you'] as const) : []),
     ...(uses.training ? (['training'] as const) : []),
-    ...(uses.nutrition ? (['food'] as const) : []),
+    ...(uses.nutrition && instanceSteps ? (['food'] as const) : []),
     'done',
   ]
 }
@@ -57,7 +61,8 @@ export function WelcomePage({ today }: { today: string }) {
   const [uses, setUses] = useState<Uses>({ training: true, nutrition: true })
   const [step, setStep] = useState<Step>('welcome')
   const [setup, setSetup] = useState<Setup>()
-  const steps = stepsFor(uses)
+  const instanceSteps = setup?.instanceSteps === true // (not known yet: none; the food step comes after the others)
+  const steps = stepsFor(uses, instanceSteps)
   const index = steps.indexOf(step)
 
   // reloaded when the food import finishes (the food step then says what the food data holds)
@@ -116,7 +121,7 @@ export function WelcomePage({ today }: { today: string }) {
                 setUnits(units) // the next steps ask in these units already
                 api.put<AppSettings>('/api/settings', { units }).catch(() => {}) // else it can be set under More → Settings
               }
-              setStep(stepsFor(picked)[2])
+              setStep(stepsFor(picked, instanceSteps)[2])
               window.scrollTo?.({ top: 0 })
             }}
           />

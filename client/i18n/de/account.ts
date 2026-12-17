@@ -39,6 +39,21 @@ export const account: Messages['account'] = {
     notNow: 'Nicht jetzt',
     newLink: 'Jeder Link funktioniert einmal, 15 Minuten lang. Der Admin des Servers erstellt einen neuen mit: node server/cli.ts login-link <benutzername>',
   },
+  invite: {
+    title: 'Bei Pumpernickel mitmachen',
+    description: (admin) =>
+      admin
+        ? 'Du bist als Admin eingeladen. Wähl deinen Benutzernamen und dein Passwort: Deine Daten hier gehören dir, niemand sonst sieht sie.'
+        : 'Du bist eingeladen. Wähl deinen Benutzernamen und dein Passwort: Deine Daten hier gehören dir, niemand sonst sieht sie.',
+    submit: 'Mein Konto anlegen',
+    newLink: 'Jede Einladung funktioniert einmal, 7 Tage lang. Lass dir von der Person, die sie geschickt hat, eine neue geben.',
+  },
+  reset: {
+    title: 'Neues Passwort setzen',
+    description: (name, username) => `Für ${name} (${username}). Danach bist du hier angemeldet und auf allen anderen Geräten abgemeldet.`,
+    submit: 'Passwort setzen und anmelden',
+    newLink: 'Jeder Link zum Zurücksetzen funktioniert einmal, 24 Stunden lang. Lass dir von deinem Admin einen neuen geben.',
+  },
   more: {
     signedInAs: 'Angemeldet als',
     admin: 'Admin',
@@ -64,6 +79,26 @@ export const account: Messages['account'] = {
       signedOut === 0
         ? 'Passwort geändert.'
         : `Passwort geändert. Auf ${signedOut === 1 ? '1 anderen Gerät' : `${signedOut} anderen Geräten`} abgemeldet.`,
+  },
+  name: {
+    title: 'Name',
+    description: 'Wie die App dich zeigt (auch in der Personenliste des Admins). Dein Benutzername bleibt, wie er ist.',
+    label: 'Name zum Anzeigen',
+    submit: 'Name speichern',
+    saved: 'Name gespeichert.',
+  },
+  delete: {
+    title: 'Mein Konto löschen',
+    description:
+      'Du wirst auf allen Geräten abgemeldet und kannst dich nicht mehr anmelden. Nach 30 Tagen werden dein Konto und alle deine Daten endgültig entfernt; bis dahin kann ein Admin es rückgängig machen. Lade deine Daten vorher herunter, wenn du sie behalten willst.',
+    password: 'Dein Passwort',
+    passwordHint: 'Damit klar ist, dass du es bist. Leer lassen, wenn du keins hast.',
+    button: 'Mein Konto löschen …',
+    confirmTitle: 'Dein Konto löschen?',
+    confirmText:
+      'Du wirst sofort überall abgemeldet, und deine Daten auf diesem Gerät werden von ihm gelöscht. In 30 Tagen ist auch alles von dir auf dem Server weg.',
+    confirm: 'Mein Konto löschen',
+    keep: 'Behalten',
   },
   devices: {
     title: 'Angemeldete Geräte',

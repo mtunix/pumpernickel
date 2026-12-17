@@ -51,6 +51,26 @@ export const account = {
     /** The link doesn't work (unknown, used, expired). */
     newLink: 'Each link works once, for 15 minutes. The admin of the server makes a new one with: node server/cli.ts login-link <username>',
   },
+  /** /invite?token=…: an admin's invite (More → Users): a new account. */
+  invite: {
+    title: 'Join Pumpernickel',
+    description: (admin: boolean): string =>
+      admin
+        ? 'You are invited as an admin. Choose your username and password: your data here is your own, nobody else sees it.'
+        : 'You are invited. Choose your username and password: your data here is your own, nobody else sees it.',
+    submit: 'Create my account',
+    /** The invite doesn't work (unknown, used, expired). */
+    newLink: 'Each invite works once, for 7 days. Ask whoever sent it for a new one.',
+  },
+  /** /reset?token=…: an admin's reset link for a person (More → Users). */
+  reset: {
+    title: 'Set a new password',
+    description: (name: string, username: string) =>
+      `For ${name} (${username}). Then you are signed in here, and signed out on every other device.`,
+    submit: 'Set the password and sign in',
+    /** The link doesn't work (unknown, used, expired, or the account was disabled). */
+    newLink: 'Each reset link works once, for 24 hours. Ask your admin for a new one.',
+  },
   /** More: the person signed in (opens More → Account), and signing out. */
   more: {
     signedInAs: 'Signed in as',
@@ -81,6 +101,28 @@ export const account = {
       signedOut === 0
         ? 'Password changed.'
         : `Password changed. Signed out on ${signedOut === 1 ? '1 other device' : `${signedOut} other devices`}.`,
+  },
+  /** More → Account: the name the app shows. */
+  name: {
+    title: 'Name',
+    description: 'How the app shows you (also in the admin’s list of people). Your username stays as it is.',
+    label: 'Name to show',
+    submit: 'Save name',
+    saved: 'Name saved.',
+  },
+  /** More → Account: deleting one's own account (30 days, as when an admin deletes it). */
+  delete: {
+    title: 'Delete my account',
+    description:
+      'You are signed out on every device and can’t sign in any more. After 30 days your account and all your data are removed for good; until then an admin can undo it. Download your data first if you want to keep it.',
+    password: 'Your password',
+    passwordHint: 'To be sure it is you. Leave it empty if you have none.',
+    button: 'Delete my account…',
+    confirmTitle: 'Delete your account?',
+    confirmText:
+      'You are signed out everywhere at once, and your data on this device is deleted from it. In 30 days everything of yours on the server is gone too.',
+    confirm: 'Delete my account',
+    keep: 'Keep it',
   },
   devices: {
     title: 'Signed-in devices',

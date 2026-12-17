@@ -26,7 +26,8 @@ export const Device = defineEntity({
 /**
  * A person signed in on a device: one per person and device (a device can hold several people; its active one
  * answers). Ends SESSION_DAYS after lastUsedAt, and at expiresAt (a year after signing in) at the latest. method: how
- * the person signed in ('password', 'link' for the CLI's sign-in link, 'setup' for the admin's setup link).
+ * the person signed in ('password', 'link' for the CLI's sign-in link, 'setup' for the admin's setup link, 'invite'
+ * for an invite, 'reset' for a reset link).
  */
 export const Session = defineEntity({
   name: 'Session',
@@ -45,9 +46,10 @@ export const Session = defineEntity({
 })
 
 /**
- * A one-time link: its token's hash, what it does (kind), for whom (personId) and by whom (createdBy), until when,
- * and when it was used (single use). 'setup': claims the first admin (printed at start); 'login': signs a person in
- * (the CLI's link); 'invite' and 'reset' are a later version's (role: the new person's).
+ * A one-time link (links.ts): its token's hash, what it does (kind), for whom (personId) and by whom (createdBy), until
+ * when, and when it was used (single use). 'setup': claims the first admin (printed at start); 'login': signs a person
+ * in (the CLI's link); 'invite': makes a new person with role (an admin's; note: for whom, as the admin typed it;
+ * personId: none until used, then who it made); 'reset': sets a person's password (an admin's link for them).
  */
 export const Invite = defineEntity({
   name: 'Invite',
@@ -56,6 +58,7 @@ export const Invite = defineEntity({
     tokenHash: p.text().primary(),
     kind: p.text(),
     role: p.text().nullable(),
+    note: p.text().nullable(),
     personId: () => p.manyToOne(User).mapToPk().fieldName('user_id').nullable().deleteRule('cascade').updateRule('no action'),
     createdBy: () => p.manyToOne(User).mapToPk().fieldName('created_by').nullable().deleteRule('set null').updateRule('no action'),
     createdAt: p.text(), // ISO timestamp
@@ -75,4 +78,4 @@ export const signInEntities = [Device, Session, Invite]
 export type DeviceRow = InferEntity<typeof Device>
 export type SessionRow = InferEntity<typeof Session>
 export type InviteKind = 'invite' | 'reset' | 'login' | 'setup'
-export type SignedInWith = 'password' | 'link' | 'setup'
+export type SignedInWith = 'password' | 'link' | 'setup' | 'invite' | 'reset'

@@ -74,6 +74,7 @@ export const data: Messages['data'] = {
   },
 
   foodDatabase: {
+    adminOnly: 'Das Lebensmittel-Land und seinen Import wählt ein Admin: Sie sind hier für alle gleich.',
     title: 'Lebensmitteldatenbank',
     description:
       'Allgemeine Lebensmittel und Produkte für die Lebensmittelsuche, für ein Land. Wird monatlich aus den Quellen neu aufgebaut.',
