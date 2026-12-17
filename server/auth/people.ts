@@ -5,9 +5,11 @@
 // - GET /api/admin/users: the people: username, display name, role, created, last sign-in, disabled, deleted (until
 //   when). Nothing of anyone's data, not even how much of it there is: an admin manages accounts, never data.
 // - PUT /api/admin/users/:id/role, POST …/disable, …/enable, …/delete, …/restore: the account's role and state.
-// - POST /api/admin/users/:id/reset-link: a link (a day, once) with which the person sets a new password; the admin
-//   never sets or sees a password.
+// - POST /api/admin/users/:id/reset-link: a link (a day, once) with which the person sets a new password (or adds a
+//   passkey); the admin never sets or sees a password.
 // - GET, POST /api/admin/invites, DELETE /api/admin/invites/:id: the open invites (a week, once), a new one, withdrawn.
+// A reset link and an invite let someone in: they need a sign-in less than 15 minutes ago, or the admin's password
+// where it is a way in (reauth.ts; 403 reason reauth: sign in again). The command line's links (cli.ts) don't.
 // The rule over all of it: never leave the instance without an admin who can sign in (setup.ts adminCanSignIn); a
 // change that would is refused (409) and changes nothing. Disabling or deleting someone ends their sessions on every
 // device at once. A deleted person is disabled, and removed with all their data 30 days later (purge.ts) unless an
@@ -19,7 +21,9 @@ import { userOf } from '../owner.ts'
 import { adminOnly, requestEm } from '../request-em.ts'
 import { User, type Role, type UserRow } from '../users.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
+import { recentSignIn } from './reauth.ts'
 import type { SignInOptions } from './routes.ts'
+import { authOf } from './sessions.ts'
 import { adminCanSignIn } from './setup.ts'
 import type { AuthSettings } from './settings.ts'
 import { Invite, Session } from './tables.ts'
@@ -108,6 +112,23 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     if (settings.mode === 'none') return void res.status(404).json({ error: t().auth.off })
     onlyAdmins(req, res, next).catch(next)
   })
+
+  /**
+   * A link that lets someone in (a reset link: into that account; an invite: a new one) only from an admin who signed in
+   * less than 15 minutes ago, or gives their password where it is a way in (reauth.ts): not from someone using an
+   * admin's session left open. Else answered 403 (reason reauth: sign in again) and false.
+   */
+  async function recentEnough(req: Request, res: Response, em: EntityManager) {
+    const { session } = authOf(req)
+    if (!session) return true // (AUTH=none has no admin routes; AUTH=header no links)
+    const recent = await recentSignIn(em, settings, session, (req.body as { password?: unknown } | undefined)?.password)
+    if (recent === 'reauth') res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
+    if (recent === 'wrong') {
+      res.locals.wrongPassword = true // (the one answer of these routes that counts as a failed sign-in: app.ts)
+      res.status(403).json({ error: t().auth.wrongCurrent })
+    }
+    return recent === 'ok'
+  }
 
   /** The admin asking: their username, for the log. */
   const adminName = async (em: EntityManager) => (await em.findOneOrFail(User, { id: userOf(em) })).username
@@ -204,12 +225,14 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     }),
   )
 
-  // A reset link for the person (a day, once; a new one replaces an unused one): they set a new password with it and
-  // are signed out everywhere else (routes.ts). Not for a disabled person; not without password sign-in.
-  app.post('/api/admin/users/:id/reset-link', async (req, res) => {
+  // A reset link for the person (a day, once; a new one replaces an unused one): they set a new password with it, or
+  // add a passkey, and are signed out everywhere else (routes.ts, passkeys.ts). Not for a disabled person; not without
+  // password sign-in or passkeys.
+  app.post('/api/admin/users/:id/reset-link', ...(options.linkLimits ?? []), async (req, res) => {
     const em = requestEm()
     if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })
-    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff })
+    if (!settings.passwordLogin && !settings.passkeys) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to set)
+    if (!(await recentEnough(req, res, em))) return
     const user = await personFor(req, res, em)
     if (!user) return
     if (user.disabledAt) return res.status(409).json({ error: t().people.disabledNoLink })
@@ -239,9 +262,10 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   })
 
   // { role, note? }: a new invite; its link is in this answer only.
-  app.post('/api/admin/invites', async (req, res) => {
+  app.post('/api/admin/invites', ...(options.linkLimits ?? []), async (req, res) => {
     if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })
-    if (!settings.passwordLogin && !settings.oidc) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to accept it with)
+    if (!settings.passwordLogin && !settings.oidc && !settings.passkeys) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to accept it with)
+    if (!(await recentEnough(req, res, requestEm()))) return
     const { role, note } = (req.body ?? {}) as { role?: unknown; note?: unknown }
     if (role !== 'admin' && role !== 'member') return res.status(400).json({ error: 'role is admin or member.' })
     if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ error: 'note is text.' })

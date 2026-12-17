@@ -7,6 +7,7 @@ import type { Orm } from '../orm.ts'
 import { signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
 import { checkInvite, checkLink } from './links.ts'
+import { hashPassword } from './passwords.ts'
 import { changeAccounts, keepDeletedMs, LastAdmin } from './people.ts'
 import { authSettings } from './settings.ts'
 import { Device, Invite, Session } from './tables.ts'
@@ -129,7 +130,7 @@ test('invites: made with a role and a note, listed while open (never the link), 
   for (const line of logged) expect(line).not.toContain(token)
 })
 
-test('a reset link: for a person, a day, once; not for a disabled one, nor without password sign-in', async () => {
+test('a reset link: for a person, a day, once; not for a disabled one, nor without password sign-in or passkeys', async () => {
   const { orm, app, bea, cookies, logged } = await setUp()
   const admin = as(app, cookies.ann)
   const made = (await admin.post(`/api/admin/users/${bea}/reset-link`).expect(200)).body
@@ -145,10 +146,41 @@ test('a reset link: for a person, a day, once; not for a disabled one, nor witho
   expect(await checkLink(orm.em.fork(), 'reset', token)).toEqual({ ok: false, problem: 'unknown' }) // ended with the sessions
   await admin.post(`/api/admin/users/${bea}/reset-link`).expect(409, { error: 'This account is disabled: enable it first.' })
 
-  // (PASSWORD_LOGIN=false can't start this version, with no other way in yet: the settings as a later one would have them.)
+  // (PASSWORD_LOGIN=false without another way in can't start: the settings made here as if it could.)
   const off = createApp(orm, {}, { auth: { ...authSettings({}), passwordLogin: false }, rateLimit: { scale: 0 } })
   await as(off, cookies.ann).post(`/api/admin/users/${bea}/reset-link`).expect(403)
   await as(off, cookies.ann).post('/api/admin/invites', { role: 'member' }).expect(403)
+  // PASSWORD_LOGIN=false with passkeys: invites and reset links (completed with a passkey: passkeys.test.ts).
+  const passkeys = createApp(orm, {}, { auth: authSettings({ PASSWORD_LOGIN: 'false', PUBLIC_URL: 'https://pn.example' }), rateLimit: { scale: 0 } })
+  await admin.post(`/api/admin/users/${bea}/enable`).expect(200)
+  const anns = await signedInCookie(orm, (await orm.em.fork().findOneOrFail(User, { username: 'ann' })).id)
+  expect((await as(passkeys, anns).post(`/api/admin/users/${bea}/reset-link`).expect(200)).body.link).toMatch(/^https:\/\/pn\.example\/reset\?token=[\w-]{43}$/)
+  expect((await as(passkeys, anns).post('/api/admin/invites', { role: 'member' }).expect(201)).body.link).toMatch(/^https:\/\/pn\.example\/invite\?token=[\w-]{43}$/)
+})
+
+test('a reset link (for anyone, oneself too) and an invite need a sign-in within 15 minutes, or the admin\'s password where it is a way in; else 403 reauth', async () => {
+  const { orm, app, ann, bea, logged } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: await hashPassword('ann has a long password') })
+  const old = as(app, await signedInCookie(orm, ann, new Date(Date.now() - 16 * 60_000)))
+  const wrong = { error: 'The current password is wrong.' }
+  for (const password of [undefined, 'not her password']) {
+    await old.post('/api/admin/invites', { role: 'member', password }).expect(403, wrong)
+    await old.post(`/api/admin/users/${bea}/reset-link`, { password }).expect(403, wrong)
+    await old.post(`/api/admin/users/${ann}/reset-link`, { password }).expect(403, wrong)
+  }
+  expect(await orm.em.fork().count(Invite, {})).toBe(0)
+  expect(logged).toEqual([])
+  await old.post('/api/admin/invites', { role: 'member', password: 'ann has a long password' }).expect(201)
+  await old.post(`/api/admin/users/${bea}/reset-link`, { password: 'ann has a long password' }).expect(200)
+  // No password that is a way in (a passkey or a login of the provider only): sign in again first.
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: null })
+  const reauth = { error: 'Sign in again first: you signed in more than 15 minutes ago.', reason: 'reauth' }
+  await old.post('/api/admin/invites', { role: 'member' }).expect(403, reauth)
+  await old.post(`/api/admin/users/${bea}/reset-link`).expect(403, reauth)
+  // Signed in just now: nothing asked.
+  const fresh = as(app, await signedInCookie(orm, ann))
+  await fresh.post('/api/admin/invites', { role: 'member' }).expect(201)
+  await fresh.post(`/api/admin/users/${bea}/reset-link`).expect(200)
 })
 
 test('roles: make admin, make member; never no admin who can sign in (also not oneself, the last)', async () => {

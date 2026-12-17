@@ -1,4 +1,4 @@
-// The tables of signing in (docs/reference.md, "Accounts and sign-in"): devices, sessions, invites, identities. They are the
+// The tables of signing in (docs/reference.md, "Accounts and sign-in"): devices, sessions, invites, identities, passkeys. They are the
 // instance's, not anyone's data: no owner() (owner.ts), so the owner filter doesn't apply to them, no export has them,
 // and no route of someone's data reaches them (only server/auth/ reads and writes them). Their column for the person
 // is user_id like everywhere, but the property is personId, not userId: userId is what marks a table as someone's data
@@ -27,7 +27,11 @@ export const Device = defineEntity({
  * A person signed in on a device: one per person and device (a device can hold several people; its active one
  * answers). Ends SESSION_DAYS after lastUsedAt, and at expiresAt (a year after signing in) at the latest. method: how
  * the person signed in ('password', 'link' for the CLI's sign-in link, 'setup' for the admin's setup link, 'invite'
- * for an invite, 'reset' for a reset link, 'oidc' with the OpenID Connect provider).
+ * for an invite, 'reset' for a reset link, 'oidc' with the OpenID Connect provider, 'passkey' with a passkey, also
+ * where a passkey completed an invite, the setup or a reset link). pinFailures: the wrong PINs tried for the person at
+ * this device's account switcher since the last right one (auth/switch.ts; a new sign-in starts at 0). switchedInAt:
+ * when the account switcher last made the person active on the device (not a sign-in): from then on the session is no
+ * proof that the person is at the device (reauth.ts), whoever switched.
  */
 export const Session = defineEntity({
   name: 'Session',
@@ -40,6 +44,8 @@ export const Session = defineEntity({
     createdAt: p.text(), // ISO timestamp: signing in
     lastUsedAt: p.text(), // ISO timestamp, written at most once a minute
     expiresAt: p.text(), // ISO timestamp: the latest end, whatever the use
+    pinFailures: p.integer().default(0), // wrong PINs in a row at the account switcher (switch.ts): the fifth ends the session
+    switchedInAt: p.text().nullable(), // ISO timestamp: the switcher made the person active on the device (switch.ts)
   },
   uniques: [{ name: 'sessions_device_user_unique', properties: ['deviceId', 'personId'] }],
   indexes: [{ name: 'sessions_user', properties: ['personId'] }],
@@ -96,11 +102,39 @@ export const Identity = defineEntity({
 /** Identity.provider of the trusted proxy's names (AUTH=header); an OIDC provider's is its issuer, a URL. */
 export const headerProvider = 'header'
 
+/**
+ * A person's passkey (a WebAuthn credential, auth/passkeys.ts): its id as the authenticator gave it (base64url; one
+ * credential is one person's), the RP ID it was made for (PUBLIC_URL's host then: one made for another counts for
+ * nothing), its public key (base64url of the COSE key), the signature counter it last sent (64 bits: an authenticator
+ * may count up to 2^32 - 1, beyond Postgres's integer), the transports it said it has (a JSON array, or none), whether
+ * it is synced (device_type multiDevice, backed_up), the name the person gave it, and when it was made and last used.
+ */
+export const Passkey = defineEntity({
+  name: 'Passkey',
+  tableName: 'passkeys',
+  properties: {
+    id: p.uuid().primary(),
+    credentialId: p.text().unique(),
+    personId: () => p.manyToOne(User).mapToPk().fieldName('user_id').deleteRule('cascade').updateRule('no action'),
+    rpId: p.text(),
+    publicKey: p.text(),
+    counter: p.bigint('number'),
+    transports: p.text().nullable(),
+    deviceType: p.text(),
+    backedUp: p.boolean(),
+    name: p.text(),
+    createdAt: p.text(), // ISO timestamp
+    lastUsedAt: p.text().nullable(), // ISO timestamp
+  },
+  indexes: [{ name: 'passkeys_user', properties: ['personId'] }],
+})
+
 /** The sign-in tables: the instance's, nobody's data (not owned, not exported). */
-export const signInEntities = [Device, Session, Invite, Identity]
+export const signInEntities = [Device, Session, Invite, Identity, Passkey]
 
 export type DeviceRow = InferEntity<typeof Device>
 export type SessionRow = InferEntity<typeof Session>
 export type IdentityRow = InferEntity<typeof Identity>
+export type PasskeyRow = InferEntity<typeof Passkey>
 export type InviteKind = 'invite' | 'reset' | 'login' | 'setup'
-export type SignedInWith = 'password' | 'link' | 'setup' | 'invite' | 'reset' | 'oidc'
+export type SignedInWith = 'password' | 'link' | 'setup' | 'invite' | 'reset' | 'oidc' | 'passkey'

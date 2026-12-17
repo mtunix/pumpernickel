@@ -4,6 +4,7 @@ import { keepForOffline, offlineAnswer } from './offline/local-data.ts'
 import { pendingWrites, queueLoaded, realId, write } from './offline/queue.ts'
 import { setStatus } from './offline/status.ts'
 import { applyPending, isQueueable, type Method } from './offline/writes.ts'
+import { activePerson } from './person.ts'
 
 // The raw answers of this session: the energy overlay reads the day's diary from here, and they are the last
 // resort when there is no network and the service worker has no saved copy either.
@@ -19,9 +20,13 @@ export const forgetSeen = () => seen.clear()
  */
 async function get<T>(url: string): Promise<T> {
   let data: unknown
+  const asked = activePerson()?.id ?? null // whose answer it is (send's X-Pumpernickel-Person)
   try {
     const response = await send('GET', url)
     data = await response.json()
+    // Someone else uses the app by now (the account switcher, account.ts): the answer is the person's before, kept
+    // for neither the session nor offline use (it would land among the new person's), and the page that asked is gone.
+    if ((activePerson()?.id ?? null) !== asked) throw new Error(getT().offline.errors.otherPerson)
     const fromCache = response.headers.get('X-Served-From') === 'cache'
     setStatus({ online: !fromCache, stale: fromCache })
     seen.set(url, data)

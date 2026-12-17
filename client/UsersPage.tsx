@@ -15,11 +15,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { useMe } from './account.ts'
+import { authConfig, useMe, type AuthConfig } from './account.ts'
 import { api } from './api.ts'
 import { formatMomentDate } from './dates.ts'
 import { type Messages, useT } from './i18n/index.ts'
+import { HttpError } from './offline/http.ts'
 import { ErrorLine, Field, Note } from './signin/Frame.tsx'
+import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
+import { SignInAgain } from './signin/SignInAgain.tsx'
 import { useBusy } from './use-busy.ts'
 
 // More → Users, an admin's (server/auth/people.ts): invite someone, the open invites, the people with their role and
@@ -56,8 +59,10 @@ export function UsersPage() {
   const [people, setPeople] = useState<Person[]>()
   const [invites, setInvites] = useState<Invite[]>()
   const [error, setError] = useState('')
+  const [config, setConfig] = useState<AuthConfig>()
   // AUTH=header: the proxy lets people in and AUTH_ADMINS says who is an admin: no invites, roles or reset links here.
   const proxy = useMe()?.auth === 'header'
+  const oidcMessage = useOidcMessage(useOidcResult()) // (back from signing in again with the provider: what went wrong)
 
   async function load() {
     try {
@@ -72,16 +77,59 @@ export function UsersPage() {
 
   useEffect(() => {
     void load()
+    if (!proxy) void authConfig().then(setConfig)
   }, [])
 
   return (
     <div className="flex flex-col gap-4">
-      {!proxy && <InviteCard onMade={() => void load()} />}
+      <ErrorLine error={oidcMessage} />
+      {!proxy && <InviteCard config={config} onMade={() => void load()} />}
       {!proxy && invites && <InvitesCard invites={invites} onChanged={() => void load()} />}
-      <PeopleCard people={people} proxy={proxy} onChanged={() => void load()} />
+      <PeopleCard people={people} proxy={proxy} config={config} onChanged={() => void load()} />
       <ErrorLine error={error} />
     </div>
   )
+}
+
+/**
+ * A link lets someone in (server/auth/people.ts): more than 15 minutes after signing in, the server asks the admin's
+ * password where it is a way in, else a sign-in again (403 reauth). asked: what it asked; handled(error): whether the
+ * error was that (then the field or "sign in again" shows instead of it; a wrong password stays an error).
+ */
+function useProof() {
+  const me = useMe()
+  const [asked, setAsked] = useState<'password' | 'signin'>()
+  const [password, setPassword] = useState('')
+  return {
+    asked,
+    password,
+    setPassword,
+    setAsked,
+    body: () => (asked === 'password' && password ? { password } : {}),
+    handled(error: unknown) {
+      if (!(error instanceof HttpError) || error.status !== 403) return false
+      if (error.reason === 'reauth') return setAsked('signin'), true
+      if (me?.hasPassword && !(asked === 'password' && password)) return setAsked('password'), true // (none sent: asked)
+      return false
+    },
+    done() {
+      setAsked(undefined)
+      setPassword('')
+    },
+  }
+}
+
+/** What useProof asked: the password field, or signing in again. */
+function ProofFields({ proof, config, onError }: { proof: ReturnType<typeof useProof>; config: AuthConfig | undefined; onError: (error: string) => void }) {
+  const t = useT().people.proof
+  if (proof.asked === 'password')
+    return (
+      <Field label={t.password} hint={t.passwordHint}>
+        <Input className="h-11" type="password" autoComplete="current-password" autoFocus value={proof.password} onChange={(e) => proof.setPassword(e.target.value)} />
+      </Field>
+    )
+  if (proof.asked === 'signin') return <SignInAgain config={config} text={t.signInAgain} onError={onError} onSignedIn={() => proof.setAsked(undefined)} />
+  return null
 }
 
 /** A link just made, shown once: to copy, with what it does. */
@@ -145,13 +193,14 @@ function RoleChoice({ value, onChange }: { value: Role; onChange: (role: Role) =
 }
 
 /** Invite someone: a role, a note for whom; the link once. */
-function InviteCard({ onMade }: { onMade: () => void }) {
+function InviteCard({ config, onMade }: { config: AuthConfig | undefined; onMade: () => void }) {
   const all = useT().people
   const t = all.invite
   const [role, setRole] = useState<Role>('member')
   const [note, setNote] = useState('')
   const [link, setLink] = useState('')
   const [error, setError] = useState('')
+  const proof = useProof()
   const [busy, run] = useBusy()
 
   const submit = (event: React.FormEvent) => {
@@ -159,13 +208,14 @@ function InviteCard({ onMade }: { onMade: () => void }) {
     void run(async () => {
       try {
         setError('')
-        const made = await api.post<{ link: string }>('/api/admin/invites', { role, note })
+        const made = await api.post<{ link: string }>('/api/admin/invites', { role, note, ...proof.body() })
+        proof.done()
         setLink(made.link)
         setNote('')
         setRole('member')
         onMade()
       } catch (e) {
-        setError((e as Error).message)
+        if (!proof.handled(e)) setError((e as Error).message)
       }
     })
   }
@@ -185,6 +235,7 @@ function InviteCard({ onMade }: { onMade: () => void }) {
             <Field label={t.note} hint={t.noteHint}>
               <Input className="h-11" maxLength={100} value={note} onChange={(e) => setNote(e.target.value)} />
             </Field>
+            <ProofFields proof={proof} config={config} onError={setError} />
             <ErrorLine error={error} />
             <Button type="submit" className="self-start" disabled={busy}>
               {t.submit}
@@ -246,12 +297,14 @@ function InvitesCard({ invites, onChanged }: { invites: Invite[]; onChanged: () 
 }
 
 /** The people, and what an admin does with each account. */
-function PeopleCard({ people, proxy, onChanged }: { people?: Person[]; proxy: boolean; onChanged: () => void }) {
+function PeopleCard({ people, proxy, config, onChanged }: { people?: Person[]; proxy: boolean; config: AuthConfig | undefined; onChanged: () => void }) {
   const all = useT().people
   const t = all.list
   const [asking, setAsking] = useState<Change>()
   const [reset, setReset] = useState<{ person: Person; link: string }>()
   const [error, setError] = useState<{ id: string; text: string }>()
+  const proof = useProof()
+  const [proofFor, setProofFor] = useState<Person>() // whose reset link asked it
   const [busy, run] = useBusy()
 
   /** Runs a change (asked first where it matters: the dialog below) and loads the list again. */
@@ -274,10 +327,13 @@ function PeopleCard({ people, proxy, onChanged }: { people?: Person[]; proxy: bo
     run(async () => {
       try {
         setError(undefined)
-        const made = await api.post<{ link: string }>(`/api/admin/users/${person.id}/reset-link`, {})
+        const made = await api.post<{ link: string }>(`/api/admin/users/${person.id}/reset-link`, proof.body())
+        proof.done()
+        setProofFor(undefined)
         setReset({ person, link: made.link })
       } catch (e) {
-        setError({ id: person.id, text: (e as Error).message })
+        if (!proof.handled(e)) return setError({ id: person.id, text: (e as Error).message })
+        setProofFor(person)
       }
     })
 
@@ -328,6 +384,16 @@ function PeopleCard({ people, proxy, onChanged }: { people?: Person[]; proxy: bo
                 </div>
                 {reset?.person.id === person.id && (
                   <MadeLink link={reset.link} text={all.link.resetOnce(person.displayName)} onDone={() => setReset(undefined)} />
+                )}
+                {proofFor?.id === person.id && proof.asked && (
+                  <div className="flex flex-col gap-2">
+                    <ProofFields proof={proof} config={config} onError={(text) => setError({ id: person.id, text })} />
+                    {proof.asked === 'password' && (
+                      <Button type="button" variant="outline" size="sm" className="self-start" disabled={busy} onClick={() => void resetLink(person)}>
+                        {all.proof.submit}
+                      </Button>
+                    )}
+                  </div>
                 )}
                 {error?.id === person.id && <ErrorLine error={error.text} />}
               </li>

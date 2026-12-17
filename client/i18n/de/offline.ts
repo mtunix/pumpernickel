@@ -39,5 +39,6 @@ export const offline: Messages['offline'] = {
     notLoaded: 'Keine Verbindung, und das wurde hier noch nie geladen.',
     needsConnection: 'Du bist offline. Dafür braucht es eine Verbindung.',
     neverSaved: 'Das ändert einen Eintrag, der nie gespeichert wurde.',
+    otherPerson: 'Jemand anderes nutzt die App jetzt.',
   },
 }

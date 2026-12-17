@@ -10,13 +10,13 @@ import { User } from '../users.ts'
 import { createLink } from './links.ts'
 import { hashPassword } from './passwords.ts'
 import type { AuthSettings } from './settings.ts'
-import { headerProvider, Identity, Invite } from './tables.ts'
+import { headerProvider, Identity, Invite, Passkey } from './tables.ts'
 
 /**
  * Whether an admin can sign in (and so the setup is closed, and a change of accounts may go ahead: people.ts): one who
  * isn't disabled and has a way in that settings offer:
- * - AUTH=accounts: a password while password sign-in is on, or a login of the OIDC provider (an identity at its
- *   issuer) while OIDC is set up (a later version adds passkeys);
+ * - AUTH=accounts: a password while password sign-in is on, a login of the OIDC provider (an identity at its
+ *   issuer) while OIDC is set up, or a passkey for the current RP ID while passkeys are on;
  * - AUTH=header: the proxy's identity, i.e. they came through the proxy at least once. (Every name in AUTH_ADMINS
  *   becomes an admin at its first request, but a name that never came can't be told from a typo, and an account the
  *   proxy names stays usable only while it isn't disabled: so only those who came count, which keeps an admin who came
@@ -28,7 +28,8 @@ export async function adminCanSignIn(em: EntityManager, settings: AuthSettings) 
   const ids = admins.map((admin) => admin.id)
   if (settings.mode === 'header') return (await em.count(Identity, { provider: headerProvider, personId: { $in: ids } })) > 0
   if (settings.passwordLogin && admins.some((admin) => admin.passwordHash)) return true
-  return !!settings.oidc && (await em.count(Identity, { provider: settings.oidc.issuer, personId: { $in: ids } })) > 0
+  if (settings.oidc && (await em.count(Identity, { provider: settings.oidc.issuer, personId: { $in: ids } })) > 0) return true
+  return !!settings.passkeys && (await em.count(Passkey, { rpId: settings.passkeys.rpId, personId: { $in: ids } })) > 0
 }
 
 /** The admin the setup claims: the oldest who isn't disabled (the one the migrations made, with the data). */
@@ -68,8 +69,10 @@ export async function prepareAdmin(orm: Orm, settings: AuthSettings, log: (messa
     return
   }
   const token = await createLink(em, 'setup', admin.id, now)
+  // (With PASSWORD_LOGIN=false and OIDC only, the provider's login: the page offers it.)
+  const secret = !settings.passkeys ? 'password' : settings.passwordLogin ? 'a password or a passkey' : 'a passkey'
   log(
-    `Setup: open ${linkBase(settings)}/setup/admin?token=${token} to choose the admin's username and password ` +
+    `Setup: open ${linkBase(settings)}/setup/admin?token=${token} to choose the admin's username and ${secret} ` +
       '(valid 24 hours, once; a restart makes a new link). The data already here becomes theirs.',
   )
 }

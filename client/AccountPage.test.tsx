@@ -200,7 +200,7 @@ test('the account page has the downloads of one’s data, and the place of the w
   const downloads = within(await screen.findByRole('region', { name: 'Your data' }))
   expect(downloads.getByRole('link', { name: /All data \(JSON\)/ })).toHaveAttribute('href', '/api/export.json')
   // (the cards in order: the later ones go between the devices and the downloads)
-  expect(screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'))).toEqual(['Name', 'Password', 'Signed-in devices', 'Your data', 'Delete my account'])
+  expect(screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'))).toEqual(['Name', 'Password', 'PIN for switching', 'Signed-in devices', 'Your data', 'Delete my account'])
 })
 
 test('deleting one’s account: the password, asked once more, then signed out with the data here gone; signing in says it was deleted', async () => {

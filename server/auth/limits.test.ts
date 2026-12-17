@@ -6,6 +6,7 @@ import { rateLimitRules } from '../rate-limit.ts'
 import { longTest, signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
 import { hashPassword } from './passwords.ts'
+import { authSettings } from './settings.ts'
 
 // Every try is a password checked (~80 ms of scrypt on a laptop, several times that on a Raspberry Pi).
 vi.setConfig({ testTimeout: longTest(60_000) })
@@ -80,6 +81,38 @@ test("a password change's wrong current password counts for the address and for 
   for (let i = 0; i < 10; i++) await change(`10.3.0.${i}`).expect(403)
   await change('10.3.1.1').expect(429, tooMany)
   await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.3.1.1').send({ username: 'bea', password }).expect(200) // (the name's own count)
+})
+
+test('on the routes of a signed-in person a username in the body picks no count of its own: their wrong passwords count per person, from any address', async () => {
+  const { orm, app, bea } = await setUp({ auth: authSettings({ PUBLIC_URL: 'https://pn.example' }) })
+  const cookie = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000)) // (adding a passkey asks the password then)
+  const from = (address: string) => ({ 'X-Forwarded-For': address, Cookie: cookie })
+  for (let i = 0; i < 10; i++)
+    await request(app).post('/api/auth/password').set(from(`10.5.0.${i}`)).send({ current: 'not it at all', next: 'a new password', username: `name${i}` }).expect(403)
+  await request(app).post('/api/auth/password').set(from('10.5.1.1')).send({ current: 'not it at all', next: 'a new password', username: 'name10' }).expect(429, tooMany)
+  // One count for the person on every such route: deleting the account and adding a passkey are refused at once now.
+  await request(app).post('/api/me/delete').set(from('10.5.1.2')).send({ password: 'not it at all', username: 'name11' }).expect(429, tooMany)
+  await request(app).post('/api/auth/passkeys/start').set(from('10.5.1.3')).send({ intent: 'add', password: 'not it at all', username: 'name12' }).expect(429, tooMany)
+  // A sign-in with her username has its own count.
+  await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.5.1.4').send({ username: 'bea', password }).expect(200)
+})
+
+test("an admin's reset link and invite: only a wrong password counts, per person; a 404, a 409 or a 400 counts nothing, and failed sign-ins at the address don't block them", async () => {
+  const { orm, app, ann, bea, signIn } = await setUp()
+  const old = await signedInCookie(orm, ann, new Date(Date.now() - 16 * 60_000))
+  const post = (path: string, body: object, from = '10.0.0.1') => request(app).post(path).set('Cookie', old).set('X-Forwarded-For', from).send(body)
+  // Mistakes that are no guess: many, with the right password.
+  for (let i = 0; i < 12; i++) {
+    await post('/api/admin/users/00000000-0000-4000-8000-000000000000/reset-link', { password }).expect(404)
+    await post('/api/admin/invites', { role: 'owner', password }).expect(400)
+  }
+  // The household's failed sign-ins at the same address: the admin's links still work.
+  for (let i = 0; i < 10; i++) await signIn('10.0.0.1', `name${i}`).expect(401, wrong)
+  await signIn('10.0.0.1', 'bea', password).expect(429, tooMany)
+  await post(`/api/admin/users/${bea}/reset-link`, { password }).expect(200)
+  // Wrong passwords count per person, from any address: the 11th is refused, a right one too.
+  for (let i = 0; i < 10; i++) await post('/api/admin/invites', { role: 'member', password: 'wrong password' }, `10.0.1.${i}`).expect(403)
+  await post('/api/admin/invites', { role: 'member', password }, '10.0.2.1').expect(429, tooMany)
 })
 
 test('the 429 of failed sign-ins is in the language of the request', async () => {

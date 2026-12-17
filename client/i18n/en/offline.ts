@@ -49,5 +49,7 @@ export const offline = {
     needsConnection: "You're offline. This needs a connection.",
     /** A queued change to an entry made offline whose own creation was discarded. */
     neverSaved: 'It changes an entry that was never saved.',
+    /** An answer or a change of the person who used the app before a switch (account.ts): dropped. */
+    otherPerson: 'Someone else is using the app now.',
   },
 }

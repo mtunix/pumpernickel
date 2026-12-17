@@ -1,5 +1,6 @@
 // The routes of signing in (docs/reference.md, "Accounts and sign-in", has their requests and answers):
-// - for anyone (registerSignInRoutes, before requirePerson; the OIDC provider's: oidc.ts): GET /api/auth/config, POST /api/auth/login,
+// - for anyone (registerSignInRoutes, before requirePerson; the OIDC provider's: oidc.ts; passkeys': passkeys.ts; the
+//   account switcher's: switch.ts): GET /api/auth/config, POST /api/auth/login,
 //   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link), POST /api/auth/link (a sign-in link
 //   from the command line, cli.ts), GET + POST /api/auth/invite (an admin's invite: a new person), GET + POST
 //   /api/auth/reset (an admin's reset link: a new password);
@@ -18,8 +19,9 @@ import { requestEm } from '../request-em.ts'
 import { createUser, User } from '../users.ts'
 import { getInstanceSetting } from '../settings.ts'
 import { checkInvite, checkLink, useInvite, useLink, type LinkProblem } from './links.ts'
+import { signedInRecently } from './reauth.ts'
 import { hashPassword, normalUsername, passwordLength, passwordProblem, usernameLength, usernameProblem, verifyPassword } from './passwords.ts'
-import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut } from './sessions.ts'
+import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut, signOutOther } from './sessions.ts'
 import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './people.ts'
 import { adminCanSignIn, adminToClaim } from './setup.ts'
 import { signInMethods, type AuthSettings } from './settings.ts'
@@ -31,8 +33,21 @@ export type SignInOptions = {
   settings: AuthSettings
   /** Hears what the log should have: a claimed setup, a sign-in link used. */
   log: (message: string) => void
-  /** Before the routes that check a password (sign-in, password change): the rate limits of failed tries. */
+  /** Before the sign-in with a password: the rate limits of failed tries, per address and per username tried. */
   passwordLimits?: RequestHandler[]
+  /**
+   * Before the routes of a signed-in person that check their password (a password change, deleting the account, adding
+   * a way in): per address and per person, never per a username in the body (a new one each try
+   * would be a new count each time).
+   */
+  reauthLimits?: RequestHandler[]
+  /** An admin's reset link and invite (people.ts): only a wrong password of re-authentication counts, per person. */
+  linkLimits?: RequestHandler[]
+  /**
+   * Before a sign-in without a username (a passkey's): the limit of failed tries per address only (per name it would
+   * be one count for every such request, so anyone could stop everyone's).
+   */
+  addressLimits?: RequestHandler[]
   /** The OpenID Connect provider (oidc.ts), with OIDC_* set. */
   oidc?: OidcProvider
 }
@@ -43,8 +58,11 @@ const isUuid = (text: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 /** A display name: trimmed, 1 to 100 characters. */
 export const displayNameLength = 100
 
-/** The person as GET /api/me (and a sign-in) answers. */
-async function me(em: EntityManager, userId: string, settings: AuthSettings) {
+/**
+ * The person as GET /api/me (and a sign-in) answers. hasPassword: they have a password and it is a way in now;
+ * hasPin: they set a PIN for the account switcher (AUTH=accounts only).
+ */
+export async function me(em: EntityManager, userId: string, settings: AuthSettings) {
   const user = await em.findOneOrFail(User, { id: userId })
   // first: whether this is the account the migration to accounts gave every row there was (db.ts keeps its id): what
   // a device kept from before there were accounts (its offline queue, saved answers, settings) is theirs, and moves
@@ -58,6 +76,8 @@ async function me(em: EntityManager, userId: string, settings: AuthSettings) {
     first: owner === user.id,
     auth: settings.mode,
     methods: signInMethods(settings),
+    hasPassword: settings.mode === 'accounts' && settings.passwordLogin && !!user.passwordHash,
+    hasPin: settings.mode === 'accounts' && !!user.switchPinHash,
   }
 }
 
@@ -65,11 +85,11 @@ async function me(em: EntityManager, userId: string, settings: AuthSettings) {
  * The answer of a route of signing in that settings' mode has not: 404 with why (AUTH=none: nobody signs in;
  * AUTH=header: the proxy does, reason "proxy").
  */
-const offIn = (settings: AuthSettings) => (res: Response) =>
+export const offIn = (settings: AuthSettings) => (res: Response) =>
   settings.mode === 'header' ? res.status(404).json({ error: t().auth.proxy, reason: 'proxy' }) : res.status(404).json({ error: t().auth.off })
 
 /** The answer to a link that doesn't work: 404 with why. */
-const linkRefused = (res: Response, problem: LinkProblem) => {
+export const linkRefused = (res: Response, problem: LinkProblem) => {
   const error = { unknown: t().auth.linkUnknown, used: t().auth.linkUsed, expired: t().auth.linkExpired }[problem]
   res.status(404).json({ error, reason: problem })
 }
@@ -92,21 +112,30 @@ function usernameMessage(username: string) {
 }
 
 /** Whether someone (but the person except) has the username already. */
-const usernameTaken = async (em: EntityManager, username: string, except?: string) =>
+export const usernameTaken = async (em: EntityManager, username: string, except?: string) =>
   !!(await em.findOne(User, except ? { username, id: { $ne: except } } : { username }, { fields: ['id'] }))
 
 /**
- * A new account's (or the setup's) username, display name and password from body: the username normalised and the
- * display name trimmed, or what is wrong with one of them, in the request's language.
+ * A new account's (or the setup's) username, display name and password from body (without the password: with a
+ * passkey instead): the username normalised and the display name trimmed, or what is wrong with one of them, in the
+ * request's language.
  */
-function accountFields(body: { username?: unknown; displayName?: unknown; password?: unknown }) {
+export function accountFields(body: { username?: unknown; displayName?: unknown; password?: unknown }, { password = true } = {}) {
   const username = typeof body.username === 'string' ? normalUsername(body.username) : ''
   const displayName = typeof body.displayName === 'string' ? body.displayName.trim() : ''
   const problem =
     usernameMessage(username) ??
     (displayName.length < 1 || displayName.length > displayNameLength ? t().auth.displayName(displayNameLength) : undefined) ??
-    passwordMessage(body.password)
+    (password ? passwordMessage(body.password) : undefined)
   return { username, displayName, problem }
+}
+
+/** The person of a reset link that works, if they may still sign in (not disabled since it was made); else why not. */
+export async function resetPerson(em: EntityManager, token: unknown) {
+  const checked = await checkLink(em, 'reset', token)
+  if (!checked.ok) return checked
+  const person = await em.findOne(User, { id: checked.personId, disabledAt: null })
+  return person ? ({ ok: true, person } as const) : ({ ok: false, problem: 'unknown' } as const)
 }
 
 /** The routes anyone may ask (no session needed): see the top. */
@@ -116,7 +145,8 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
   const off = offIn(settings)
 
   // What the sign-in page offers: nothing secret. methods: the ways in that work now (the OIDC provider only while it
-  // can be reached: oidc.ts); oidc: its name, and whether it can be reached (else its button is hidden).
+  // can be reached: oidc.ts); oidc: its name, and whether it can be reached (else its button is hidden); passkeys:
+  // where they work.
   app.get('/api/auth/config', async (_req, res) => {
     const available = !!options.oidc && !!(await options.oidc.configuration())
     res.json({
@@ -124,6 +154,8 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
       methods: signInMethods(settings).filter((method) => method !== 'oidc' || available),
       setupPending: accounts && !(await adminCanSignIn(requestEm(), settings)),
       ...(options.oidc && { oidc: { name: options.oidc.settings.name, available } }),
+      // passkeys: the one page address they work at (PUBLIC_URL's origin); the page at another offers none.
+      ...(settings.passkeys && { passkeys: { origin: settings.passkeys.origin } }),
     })
   })
 
@@ -148,10 +180,13 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     res.json(await me(em, user.id, settings))
   })
 
-  // Ends this person's session on this device (nothing to end: fine as well).
+  // Ends this person's session on this device (nothing to end: fine as well). { userId }: someone else's on this
+  // device (the account switcher's list: switch.ts), whoever is active.
   app.post('/api/auth/logout', async (req, res) => {
     if (!accounts) return off(res)
-    await signOut(requestEm(), req, res, settings)
+    const userId = (req.body as { userId?: unknown } | undefined)?.userId
+    if (typeof userId === 'string' && userId.toLowerCase() !== authOf(req).session?.userId) await signOutOther(requestEm(), req, res, userId, settings)
+    else await signOut(requestEm(), req, res, settings)
     res.status(204).end()
   })
 
@@ -259,14 +294,6 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     res.json(await me(em, made.id, settings))
   })
 
-  /** The person of a reset link that works, if they may still sign in (not disabled since it was made); else why not. */
-  async function resetPerson(em: EntityManager, token: unknown) {
-    const checked = await checkLink(em, 'reset', token)
-    if (!checked.ok) return checked
-    const person = await em.findOne(User, { id: checked.personId, disabledAt: null })
-    return person ? ({ ok: true, person } as const) : ({ ok: false, problem: 'unknown' } as const)
-  }
-
   // An admin's reset link (people.ts): whether it works, and whose it is. Doesn't use it.
   app.get('/api/auth/reset', async (req, res) => {
     if (!accounts) return off(res)
@@ -326,7 +353,7 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
   // Deletes the person's own account ({ password }: their current one, if they have one): as an admin's delete
   // (people.ts), disabled now and removed with all their data after 30 days, which an admin can undo until then; every
   // session of theirs ends, this one too. Not the last admin who can sign in (409).
-  app.post('/api/me/delete', ...(options.passwordLimits ?? []), async (req, res) => {
+  app.post('/api/me/delete', ...(options.reauthLimits ?? []), async (req, res) => {
     if (settings.mode === 'none') return off(res)
     const em = requestEm()
     const user = await em.findOneOrFail(User, { id: userOf(em) })
@@ -348,20 +375,24 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
     res.json({ deleteAfter })
   })
 
-  // A new password: the current one is needed, unless there is none, or this session began with a sign-in link (the
-  // CLI's, for a forgotten password) less than 15 minutes ago. Every other session of the person ends.
-  app.post('/api/auth/password', ...(options.passwordLimits ?? []), async (req, res) => {
+  // A new password: the current one is needed, unless this session began with a sign-in link (the CLI's, for a
+  // forgotten password) less than 15 minutes ago; without one (a first password), a sign-in less than 15 minutes ago.
+  // Every other session of the person ends.
+  app.post('/api/auth/password', ...(options.reauthLimits ?? []), async (req, res) => {
     if (!accounts) return off(res)
     if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff }) // (a password would be no way in)
     const em = requestEm()
     const { session } = authOf(req) as { session: NonNullable<ReturnType<typeof authOf>['session']> }
     const user = await em.findOneOrFail(User, { id: userOf(em) })
     const { current, next } = (req.body ?? {}) as { current?: unknown; next?: unknown }
-    const fromLink = session.method === 'link' && Date.now() - Date.parse(session.createdAt) < 15 * 60_000
+    const fromLink = session.method === 'link' && signedInRecently(session) // (not after a switch into it: reauth.ts)
     if (user.passwordHash && !fromLink) {
       const { ok } = await verifyPassword(user.passwordHash, typeof current === 'string' ? current : '')
       if (!ok) return res.status(403).json({ error: t().auth.wrongCurrent })
     }
+    // A first password is a new way in, as a passkey (reauth.ts): only within 15 minutes of signing in; else sign in
+    // again first (someone using a session left open on a shared device mustn't add one).
+    if (!user.passwordHash && !fromLink && !signedInRecently(session)) return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
     const problem = passwordMessage(next)
     if (problem) return res.status(400).json({ error: problem })
     const passwordHash = await hashPassword(next as string)

@@ -45,6 +45,24 @@ export function requestEm(): EntityManager {
 export const personHeader = 'X-Pumpernickel-Person'
 
 /**
+ * Whether req names someone else than personId in X-Pumpernickel-Person (none named: no). For the routes before
+ * requirePerson that act for the person signed in (adding a passkey, linking a login: auth/passkeys.ts, auth/oidc.ts):
+ * a page of the person before a switch (another tab, the account switcher) must not add a way into the one using the
+ * app now. They answer as requirePerson does (401, reason "person").
+ */
+export const namesSomeoneElse = (req: Request, personId: string) => {
+  const named = req.get(personHeader)
+  return named !== undefined && named !== personId
+}
+
+/**
+ * Whether req isn't a page of personId's: its X-Pumpernickel-Person is missing or names someone else. For what adds a
+ * lasting way into the account (a passkey, a linked login: auth/passkeys.ts, auth/oidc.ts), where the app always sends
+ * it: a page that doesn't (an old version of it, a script) is refused too.
+ */
+export const notTheirPage = (req: Request, personId: string) => req.get(personHeader) !== personId
+
+/**
  * After the routes that need nobody signed in (health, signing in: server/auth/routes.ts), before every other /api
  * route: a request without a person is answered 401, in the request's language; so is one whose X-Pumpernickel-Person
  * names someone else (reason "person"). With AUTH=header, a person the proxy names whose account is disabled or
@@ -59,8 +77,7 @@ export function requirePerson(req: Request, res: Response, next: NextFunction) {
     if (header && 'refused' in header) return void res.status(403).json({ error: t().auth[header.refused], reason: header.refused })
     return void res.status(401).json({ error: t().auth.signIn })
   }
-  const expected = req.get(personHeader)
-  if (expected !== undefined && expected !== person) return void res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
+  if (namesSomeoneElse(req, person)) return void res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
   next()
 }
 

@@ -22,6 +22,7 @@ import { SettingsPage } from './SettingsPage.tsx'
 import { setupNeeded } from './setup/setup-check.ts'
 import { WelcomePage } from './setup/WelcomePage.tsx'
 import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute } from './router.ts'
+import { SwitcherButton } from './Switcher.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
 import { TodayPage } from './TodayPage.tsx'
@@ -80,6 +81,7 @@ export function App() {
             <img src="/icons/icon.svg" alt="" className="size-8 shrink-0" />
           )}
           <h1 className="font-semibold">{title}</h1>
+          {me?.auth === 'accounts' && <SwitcherButton me={me} />}
         </div>
       </header>
       <SyncStatus />

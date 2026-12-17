@@ -6,6 +6,7 @@ import { forgetPersonal, legacyKeys, type Me, personalKey, setActivePerson, stor
 import * as idb from './idb.ts'
 import { resetLocalData } from './local-data.ts'
 import { resumeSync, unloadQueue } from './queue.ts'
+import { setStatus } from './status.ts'
 
 /** The service worker's cache of a person's API answers (sw.js), and the one of before there were people. */
 export const apiCacheName = (personId: string) => `api-${personId}`
@@ -41,9 +42,10 @@ async function switchTo(me: Me | null) {
     resumeSync()
     return
   }
-  await unloadQueue() // nothing of the one before is sent from now on
+  await unloadQueue() // nothing of the one before is sent from now on (and the status bar's count is theirs no more)
   resetLocalData()
   forgetSeen()
+  setStatus({ stale: false }) // (whether the last answer shown was a saved one: the one before's)
   setActivePerson(me)
   idb.setDatabasePerson(me?.id ?? null)
   showing = me?.id ?? null

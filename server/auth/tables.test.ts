@@ -5,7 +5,7 @@ import { ownedEntities } from '../orm.ts'
 import { testDatabases } from '../test-databases.ts'
 import { Weight } from '../weight.ts'
 import { createUser, firstUserId, User } from '../users.ts'
-import { Device, Identity, Invite, Session, signInEntities } from './tables.ts'
+import { Device, Identity, Invite, Passkey, Session, signInEntities } from './tables.ts'
 
 const now = '2026-12-17T10:00:00.000Z'
 
@@ -59,9 +59,25 @@ describe.each(testDatabases)('on $name', (database) => {
     await expect(em.insert(Identity, { id: randomUUID(), ...identity })).rejects.toThrow(/UNIQUE|unique/)
     await em.insert(Identity, { id: randomUUID(), ...identity, provider: 'header' })
     expect(await em.count(Identity, {})).toBe(2)
+    // A passkey (its credential id) is one person's, wherever it was made for.
+    const passkey = { credentialId: 'cred-1', personId: admin, rpId: 'pn.example', publicKey: 'pk', counter: 0, deviceType: 'singleDevice', backedUp: false, name: 'Phone', createdAt: now }
+    await em.insert(Passkey, { id: randomUUID(), ...passkey })
+    await expect(em.insert(Passkey, { id: randomUUID(), ...passkey, rpId: 'other.example' })).rejects.toThrow(/UNIQUE|unique/)
   })
 
-  test("deleting a person ends their sessions, links and identities; a device they were active on has nobody active; links they made stay", async () => {
+  test('a passkey\'s counter is 64 bits: 2^32 - 1 (an authenticator\'s highest) goes in and comes back a number; the flags and transports as written', async () => {
+    const { orm } = await database.open()
+    const admin = await firstUserId(orm.em.fork())
+    const id = randomUUID()
+    const row = { id, credentialId: 'cred-max', personId: admin, rpId: 'pn.example', publicKey: 'pk', counter: 4294967295, transports: '["internal","hybrid"]', deviceType: 'multiDevice', backedUp: true, name: 'Laptop', createdAt: now, lastUsedAt: null }
+    await orm.em.fork().insert(Passkey, row)
+    expect(await orm.em.fork().findOneOrFail(Passkey, { id })).toMatchObject({ ...row, lastUsedAt: null })
+    expect((await orm.em.fork().findOneOrFail(Passkey, { id })).counter).toBe(4294967295)
+    await orm.em.fork().nativeUpdate(Passkey, { id }, { counter: 2 ** 40, backedUp: false })
+    expect(await orm.em.fork().findOneOrFail(Passkey, { id })).toMatchObject({ counter: 2 ** 40, backedUp: false })
+  })
+
+  test("deleting a person ends their sessions, links, identities and passkeys; a device they were active on has nobody active; links they made stay", async () => {
     const { orm } = await database.open()
     const em = orm.em.fork()
     const admin = await firstUserId(em)
@@ -74,6 +90,7 @@ describe.each(testDatabases)('on $name', (database) => {
     await em.insert(Invite, { tokenHash: 'f'.repeat(64), kind: 'login', personId: ann, createdAt: now, expiresAt: now })
     await em.insert(Invite, { tokenHash: '0'.repeat(64), kind: 'invite', role: 'member', createdBy: ann, createdAt: now, expiresAt: now })
     await em.insert(Identity, { id: randomUUID(), provider: 'header', subject: 'ann', personId: ann, createdAt: now })
+    await em.insert(Passkey, { id: randomUUID(), credentialId: 'cred-ann', personId: ann, rpId: 'pn.example', publicKey: 'pk', counter: 0, deviceType: 'singleDevice', backedUp: false, name: 'Phone', createdAt: now })
 
     await em.nativeDelete(User, { id: ann })
     const fresh = orm.em.fork()
@@ -81,5 +98,6 @@ describe.each(testDatabases)('on $name', (database) => {
     expect((await fresh.find(Session, {})).map((row) => row.personId)).toEqual([admin])
     expect((await fresh.find(Invite, {})).map((row) => [row.kind, row.createdBy])).toEqual([['invite', null]])
     expect(await fresh.count(Identity, {})).toBe(0)
+    expect(await fresh.count(Passkey, {})).toBe(0)
   })
 })

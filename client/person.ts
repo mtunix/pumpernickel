@@ -1,5 +1,6 @@
-// Whose data the app shows on this device. Several people can use one browser (each signs in; a later version switches
-// between them), so what is a person's is kept under their id, and the device itself keeps only a little:
+// Whose data the app shows on this device. Several people can use one browser (each signs in; the account switcher
+// switches between them: Switcher.tsx), so what is a person's is kept under their id, and the device itself keeps only
+// a little:
 // - localStorage `person`: the person the app is for now (their `Me`, so a start without a connection shows them
 //   again); none while nobody is signed in;
 // - localStorage `person:<id>:<key>`: a person's own (units, language, theme, the check-in closed: getPersonal);
@@ -20,8 +21,12 @@ export type Me = {
   first?: boolean
   /** How people sign in here: on the app's own page (accounts), by the proxy in front (header), or not at all (none). */
   auth: 'accounts' | 'none' | 'header'
-  /** The ways in the server offers (accounts): 'password', 'oidc'. */
+  /** The ways in the server offers (accounts): 'password', 'oidc', 'passkey'. */
   methods: string[]
+  /** They have a password, and it is a way in now (so the server asks for it to delete the account or add a passkey). */
+  hasPassword: boolean
+  /** They set a PIN for switching to them on a shared device (AUTH=accounts). */
+  hasPin: boolean
 }
 
 const activeKey = 'person'

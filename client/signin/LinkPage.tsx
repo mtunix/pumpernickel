@@ -1,19 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { ask, signedIn, type Me } from '../account.ts'
+import { addPasskey, ask, authConfig, passkeysHere, signedIn, type AuthConfig, type Me } from '../account.ts'
 import { useT } from '../i18n/index.ts'
 import { HttpError, json, send } from '../offline/http.ts'
 import { navigate } from '../router.ts'
 import { useBusy } from '../use-busy.ts'
 import { ErrorLine, NewPasswordFields, Note, SignInFrame } from './Frame.tsx'
+import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './Passkey.tsx'
 
 const openApp = () => navigate({ tab: 'today' }, { replace: true })
 
 /**
  * /login/link?token=…: a sign-in link from the command line (server/cli.ts login-link), for someone without a password
  * or who forgot it. The page sends it once when it opens (a POST: a preview of the address doesn't use it up), which
- * signs them in, then offers to set a password right here: for 15 minutes no current one is asked for. A link that
+ * signs them in, then offers to set a password right here (with password sign-in on: for 15 minutes no current one
+ * is asked for), or to add a passkey (with passkeys on: the sign-in is new, so nothing else is asked). A link that
  * doesn't work says why and how to get a new one.
  */
 export function LinkPage() {
@@ -25,6 +27,9 @@ export function LinkPage() {
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
   const [busy, run] = useBusy()
+  const [config, setConfig] = useState<AuthConfig>()
+  const [outcome, attempt] = usePasskeyOutcome()
+  const [added, setAdded] = useState(false)
   const sent = useRef(false)
 
   async function use() {
@@ -35,6 +40,7 @@ export function LinkPage() {
       const person = await ask<Me>('POST', '/api/auth/link', { token })
       await signedIn(person)
       setMe(person)
+      setConfig(await authConfig())
     } catch (e) {
       const offline = !(e instanceof HttpError)
       if (offline) sent.current = false // not sent: may be tried again
@@ -60,6 +66,14 @@ export function LinkPage() {
       }
     })
   }
+
+  const passkey = () =>
+    void run(() =>
+      attempt(async () => {
+        await addPasskey()
+        setAdded(true)
+      }),
+    )
 
   if (problem)
     return (
@@ -87,18 +101,35 @@ export function LinkPage() {
           <CircleCheck className="size-4" aria-hidden /> {t.link.passwordSet}
         </p>
       ) : (
-        <form className="flex flex-col gap-3" aria-label={t.link.setPassword} onSubmit={submit}>
-          <h2 className="font-heading text-base font-semibold">{t.link.setPassword}</h2>
-          <p className="text-sm text-muted-foreground">{t.link.setPasswordHint}</p>
-          <NewPasswordFields value={password} onChange={setPassword} />
-          <ErrorLine error={error} />
-          <Button type="submit" className="h-11" disabled={busy}>
-            {t.link.setPassword}
-          </Button>
-        </form>
+        me.methods.includes('password') && (
+          <form className="flex flex-col gap-3" aria-label={t.link.setPassword} onSubmit={submit}>
+            <h2 className="font-heading text-base font-semibold">{t.link.setPassword}</h2>
+            <p className="text-sm text-muted-foreground">{t.link.setPasswordHint}</p>
+            <NewPasswordFields value={password} onChange={setPassword} />
+            <ErrorLine error={error} />
+            <Button type="submit" className="h-11" disabled={busy}>
+              {t.link.setPassword}
+            </Button>
+          </form>
+        )
       )}
-      <Button type="button" variant={done ? 'default' : 'outline'} className="h-11" onClick={openApp}>
-        {done ? t.openApp : t.link.notNow}
+      {passkeysHere(config) === 'here' &&
+        (added ? (
+          <p role="status" className="flex items-center gap-1.5 text-sm text-success">
+            <CircleCheck className="size-4" aria-hidden /> {t.passkeys.added}
+          </p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-muted-foreground">{t.passkeys.hint}</p>
+            <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={passkey}>
+              {t.passkeys.add}
+            </Button>
+            <PasskeyOutcome outcome={outcome} />
+          </div>
+        ))}
+      <PasskeysElsewhere config={config} />
+      <Button type="button" variant={done || added ? 'default' : 'outline'} className="h-11" onClick={openApp}>
+        {done || added ? t.openApp : t.link.notNow}
       </Button>
     </SignInFrame>
   )

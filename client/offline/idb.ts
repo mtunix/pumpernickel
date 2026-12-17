@@ -88,6 +88,24 @@ export async function clear(storeName: StoreName) {
   await done((await store(storeName, 'readwrite')).clear())
 }
 
+/**
+ * How many writes wait in personId's queue on this device (the account switcher's "N changes waiting"), without
+ * opening their database for the app or making it: 0 when it isn't there (or can't be read).
+ */
+export async function waitingIn(personId: string) {
+  try {
+    const db = await openNamed(databaseName(personId), { create: false })
+    if (!db) return 0
+    try {
+      return db.objectStoreNames.contains('queue') ? await done(db.transaction('queue', 'readonly').objectStore('queue').count()) : 0
+    } finally {
+      db.close()
+    }
+  } catch {
+    return 0
+  }
+}
+
 /** Deletes a database (a person's, signing out; for tests the open one): the connection to it is closed first. */
 export async function deleteDatabase(name = person && databaseName(person)) {
   if (!name) return

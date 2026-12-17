@@ -173,7 +173,9 @@ test("each person's answers in a cache of their own: never another's, none witho
   expect((await worker.request('/api/energy/2026-11-10', ann))!.headers.get('X-Served-From')).toBe('cache')
 
   network = online
-  for (const url of ['/api/me', '/api/auth/config', '/api/auth/sessions']) expect(await worker.request(url, ann), url).toBeUndefined()
+  // (Nor who is signed in on the device, for the account switcher: asked as nobody, but not kept even with a person.)
+  for (const url of ['/api/me', '/api/auth/config', '/api/auth/sessions', '/api/auth/device', '/api/auth/device?x=1'])
+    expect(await worker.request(url, ann), url).toBeUndefined()
   // A 401 (Ann's session ended, or Bea signed in on the device meanwhile) is passed on and not kept.
   network = async () => Response.json({ error: 'Please sign in.' }, { status: 401 })
   expect((await worker.request('/api/energy/2026-11-12', ann))!.status).toBe(401)

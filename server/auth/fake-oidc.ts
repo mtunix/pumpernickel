@@ -2,7 +2,8 @@
 // (JWKS), authorize (signs in whoever the test says, and sends the browser back with a code), token (checks the
 // client's secret, the redirect URI and the PKCE verifier; answers an ID token signed with RS256 or ES256) and
 // userinfo. What it does wrong on purpose (another issuer, audience, nonce, an expired token, a key not in its JWKS,
-// answering a code twice, being down) the test sets in `behave`.
+// answering a code twice, being down, not asking again on prompt=login / max_age=0, no auth_time) the test sets in
+// `behave`.
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
@@ -28,6 +29,14 @@ type Behave = {
   foreignKey?: boolean
   /** userinfo's e-mail address (none: the ID token has the user's). */
   userinfoEmail?: string
+  /**
+   * When the person signed in at the provider (auth_time, seconds; default an hour before the authorize): a provider
+   * keeps its own session. prompt=login or max_age=0 asks them again (auth_time: then), unless ignoresPrompt.
+   */
+  signedInAt?: number
+  ignoresPrompt?: boolean
+  /** The ID token without auth_time. */
+  noAuthTime?: boolean
 }
 
 export type FakeProvider = Awaited<ReturnType<typeof startFakeProvider>>
@@ -44,7 +53,7 @@ export async function startFakeProvider(clientId: string, clientSecret: string) 
   const behave: Behave = { down: false, reuseCodes: false, alg: 'RS256' }
   /** What it was sent: the authorize requests' parameters and the token requests' forms. */
   const seen = { authorize: [] as URLSearchParams[], token: [] as URLSearchParams[] }
-  const codes = new Map<string, { user: ProviderUser; nonce?: string; challenge?: string; method?: string; redirectUri: string }>()
+  const codes = new Map<string, { user: ProviderUser; nonce?: string; challenge?: string; method?: string; redirectUri: string; authTime: number }>()
   const tokens = new Map<string, ProviderUser>()
   let issuer = ''
 
@@ -88,7 +97,10 @@ export async function startFakeProvider(clientId: string, clientSecret: string) 
       return void res.redirect(back.href)
     }
     const code = randomBytes(16).toString('base64url')
-    codes.set(code, { user: behave.user, nonce: query.get('nonce') ?? undefined, challenge: query.get('code_challenge') ?? undefined, method: query.get('code_challenge_method') ?? undefined, redirectUri: query.get('redirect_uri')! })
+    const now = Math.floor(Date.now() / 1000)
+    const again = !behave.ignoresPrompt && ((query.get('prompt') ?? '').split(' ').includes('login') || query.get('max_age') === '0')
+    const authTime = again ? now : (behave.signedInAt ?? now - 3600)
+    codes.set(code, { user: behave.user, nonce: query.get('nonce') ?? undefined, challenge: query.get('code_challenge') ?? undefined, method: query.get('code_challenge_method') ?? undefined, redirectUri: query.get('redirect_uri')!, authTime })
     back.searchParams.set('code', code)
     res.redirect(back.href)
   })
@@ -121,6 +133,7 @@ export async function startFakeProvider(clientId: string, clientSecret: string) 
         iat: now,
         exp: behave.exp ?? now + 300,
         nonce: behave.nonce ?? entry.nonce,
+        ...(!behave.noAuthTime && { auth_time: entry.authTime }),
         ...(email && { email }),
         ...(name && { name }),
         ...(preferred_username && { preferred_username }),

@@ -69,4 +69,11 @@ export const people = {
       'They are signed out on every device at once and can’t sign in. After 30 days the account and all its data are removed for good; until then you can undo it.',
     cancel: 'Cancel',
   },
+  /** A link lets someone in: more than 15 minutes after signing in, the admin's password or a sign-in again first. */
+  proof: {
+    password: 'Your password',
+    passwordHint: 'You signed in more than 15 minutes ago: to be sure it is you.',
+    signInAgain: 'You signed in more than 15 minutes ago: sign in again first, then make the link.',
+    submit: 'Make the link',
+  },
 }

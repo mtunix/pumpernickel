@@ -281,7 +281,7 @@ describe.each(testDatabases)("the app's tables on $name", (database) => {
 
   test('every table but the users, the instance settings and the sign-in tables is someone’s, with the filter on', async () => {
     const owned = ownedEntities.map((entity) => entity.meta.tableName).sort()
-    const instance = ['users', 'instance_settings', 'devices', 'sessions', 'invites', 'identities']
+    const instance = ['users', 'instance_settings', 'devices', 'sessions', 'invites', 'identities', 'passkeys']
     const all = entities.map((entity) => entity.meta.tableName).filter((table) => !instance.includes(table))
     expect(owned).toEqual(all.sort())
     const { orm } = await database.open()

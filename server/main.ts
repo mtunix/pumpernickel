@@ -2,7 +2,7 @@ import { createApp } from './app.ts'
 import { prepareAdmin } from './auth/setup.ts'
 import { startPurgingDeletedAccounts } from './auth/purge.ts'
 import { startPruningSignIns } from './auth/sessions.ts'
-import { authSettings } from './auth/settings.ts'
+import { authSettings, passkeysOffNote } from './auth/settings.ts'
 import { serveClient } from './client.ts'
 import { openDatabase } from './db.ts'
 import { startCompletingPastDays } from './diary/diary.ts'
@@ -20,7 +20,7 @@ import { firstUserId } from './users.ts'
 
 // FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference.md, "Food data").
 // RATE_LIMIT: off or a scale of the rate limits; TRUST_PROXY: the reverse proxy in front (docs/reference.md, "Rate limits").
-// AUTH, PASSWORD_LOGIN, COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME/ADMIN_PASSWORD, AUTH_HEADER,
+// AUTH, PASSWORD_LOGIN, COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, PASSKEYS, ADMIN_USERNAME/ADMIN_PASSWORD, AUTH_HEADER,
 // AUTH_TRUSTED_PROXIES, AUTH_ADMINS: signing in (docs/reference.md, "Accounts and sign-in"). A typo stops the start, with what to pick from.
 let countryFallback: ReturnType<typeof envFoodCountry>
 let importMode: ReturnType<typeof foodImportMode>
@@ -69,6 +69,8 @@ if (auth.header)
     `AUTH=header: people are signed in by the proxy at ${auth.header.trustedProxies.join(', ')}, which names them in the ` +
       `header ${auth.header.header} (from any other address it is ignored); admins: ${auth.header.admins.join(', ')}.`,
   )
+const passkeysNote = passkeysOffNote(auth)
+if (passkeysNote) console.log(passkeysNote)
 if (auth.mode === 'none')
   console.warn(
     'AUTH=none: nobody signs in; everyone who can reach this server reads and changes the first person\'s data. ' +
