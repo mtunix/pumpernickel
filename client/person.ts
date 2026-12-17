@@ -16,6 +16,8 @@ export type Me = {
   username: string
   displayName: string
   role: 'admin' | 'member'
+  /** The oldest account: what the device kept before there were accounts is theirs (person-data.ts moveLegacyData). */
+  first?: boolean
   auth: 'accounts' | 'none'
   methods: string[]
 }

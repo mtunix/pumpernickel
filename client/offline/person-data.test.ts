@@ -12,8 +12,8 @@ import { offlineAnswer } from './local-data.ts'
 import { deleteDataOf, showDataOf } from './person-data.ts'
 import { flush, pendingWrites, queueLoaded } from './queue.ts'
 
-const person = (id: string, role: Me['role'] = 'member'): Me => ({ id, username: id, displayName: id, role, auth: 'accounts', methods: ['password'] })
-const ann = person('ann-id', 'admin')
+const person = (id: string, role: Me['role'] = 'member', first = false): Me => ({ id, username: id, displayName: id, role, first, auth: 'accounts', methods: ['password'] })
+const ann = person('ann-id', 'admin', true)
 const bea = person('bea-id')
 
 const noNetwork = (async () => {
@@ -56,7 +56,7 @@ beforeEach(async () => {
   for (const name of await databases()) await new Promise((resolve) => (indexedDB.deleteDatabase(name).onsuccess = resolve))
 })
 
-test('what a device kept before there were people goes to the first admin signing in: settings, waiting changes, saved foods and answers', async () => {
+test('what a device kept before there were people goes to the oldest account (Me.first) only: settings, waiting changes, saved foods and answers', async () => {
   // The device as the app left it before: unprefixed settings, the database training-offline, the cache "api".
   localStorage.setItem('units', 'imperial')
   localStorage.setItem('language', 'de-DE')
@@ -72,14 +72,18 @@ test('what a device kept before there were people goes to the first admin signin
   expect(localStorage.getItem('units')).toBeNull()
   expect(localStorage.getItem('language')).toBe('de-DE') // the sign-in page's
 
-  // A member signing in first gets none of it, and doesn't change what is put aside.
+  // Someone else signing in first, an admin too, gets none of it, and doesn't change what is put aside.
+  await showDataOf(person('dan-id', 'admin'))
+  expect(getUnits()).toBe('metric')
+  await queueLoaded()
+  expect(pendingWrites()).toEqual([])
   await showDataOf(bea)
   expect(getUnits()).toBe('metric')
   expect(getLanguageSetting()).toBe('de-DE') // (the device's last language until the server's arrives)
   await queueLoaded()
   expect(pendingWrites()).toEqual([])
   setUnits('metric')
-  expect(await databases()).toEqual(['pumpernickel-offline-bea-id', legacyDatabaseName])
+  expect(await databases()).toEqual(['pumpernickel-offline-bea-id', 'pumpernickel-offline-dan-id', legacyDatabaseName])
 
   await showDataOf(ann)
   expect(getUnits()).toBe('imperial')
@@ -90,12 +94,12 @@ test('what a device kept before there were people goes to the first admin signin
   await queueLoaded()
   expect(pendingWrites().map((write) => write.url)).toEqual(['/api/weights/2026-11-09'])
   expect(await offlineAnswer('/api/your-foods')).toEqual([{ foodId: 1, name: 'Skyr' }])
-  expect(await databases()).toEqual(['pumpernickel-offline-ann-id', 'pumpernickel-offline-bea-id'])
+  expect(await databases()).toEqual(['pumpernickel-offline-ann-id', 'pumpernickel-offline-bea-id', 'pumpernickel-offline-dan-id'])
   expect([...caches.stores.keys()]).toEqual(['api-ann-id'])
   expect(await (await caches.match('https://app.test/api/energy/2026-11-09', { cacheName: 'api-ann-id' }))!.text()).toBe('saved')
 
-  // Once only: nothing is left for a second admin.
-  await showDataOf(person('cem-id', 'admin'))
+  // Once only: nothing is left, even for one said to be first again.
+  await showDataOf(person('cem-id', 'admin', true))
   expect(getUnits()).toBe('metric')
   await queueLoaded()
   expect(pendingWrites()).toEqual([])

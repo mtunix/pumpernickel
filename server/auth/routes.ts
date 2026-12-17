@@ -40,7 +40,19 @@ export const displayNameLength = 100
 /** The person as GET /api/me (and a sign-in) answers. */
 async function me(em: EntityManager, userId: string, settings: AuthSettings) {
   const user = await em.findOneOrFail(User, { id: userId })
-  return { id: user.id, username: user.username, displayName: user.displayName, role: user.role, auth: settings.mode, methods: signInMethods(settings) }
+  // first: whether this is the oldest account, the one the migration to accounts gave every row there was: what a
+  // device kept from before there were accounts (its offline queue, saved answers, settings) is theirs, and moves to
+  // them on the device (client/offline/person-data.ts), never to anyone else, an admin included.
+  const [oldest] = await em.find(User, {}, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], limit: 1, fields: ['id'] })
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    first: oldest?.id === user.id,
+    auth: settings.mode,
+    methods: signInMethods(settings),
+  }
 }
 
 /** The answer to a link that doesn't work: 404 with why. */

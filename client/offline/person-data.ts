@@ -23,7 +23,8 @@ export function onDataShown(listener: () => void) {
  * Shows me's data from now on; null: nobody's. The same person again (e.g. signed in again after their session ended):
  * their Me is kept anew (the name may have changed) and their waiting changes are sent. Another person: what the page
  * holds of the one before is forgotten (it stays on the device, their queue waiting for them), and me's database,
- * preferences and queue are used. An admin gets what the device kept before there were people (moveLegacyData) first.
+ * preferences and queue are used. The oldest account (me.first) gets what the device kept before there were people
+ * (moveLegacyData) first.
  */
 export function showDataOf(me: Me | null) {
   const next = switching.then(() => switchTo(me)) // one after the other: a switch waits for the one before
@@ -46,7 +47,7 @@ async function switchTo(me: Me | null) {
   setActivePerson(me)
   idb.setDatabasePerson(me?.id ?? null)
   showing = me?.id ?? null
-  if (me?.role === 'admin') await moveLegacyData(me)
+  if (me?.first) await moveLegacyData(me)
   showStoredPreferences()
   if (!me) return
   resumeSync()
@@ -57,10 +58,11 @@ async function switchTo(me: Me | null) {
 export const shownPerson = () => showing
 
 /**
- * The device's data from before there were people, to the admin me (the app had one person then, who is the first
- * admin now: server/users.ts): the settings put aside (person.ts), the offline database `training-offline` (the queue,
- * the saved foods), the service worker's cache `api`. Each is moved once (then it is gone); a member signing in first
- * leaves them for an admin. A failure is tried again at the next sign-in or start.
+ * The device's data from before there were people, to me, the oldest account (the app had one person then, who got
+ * every row when accounts came: server/users.ts; the server says so, Me.first): the settings put aside (person.ts), the
+ * offline database `training-offline` (the queue, the saved foods), the service worker's cache `api`. Each is moved
+ * once (then it is gone); anyone else signing in first, an admin too, leaves them for that person. A failure is tried
+ * again at the next sign-in or start.
  */
 export async function moveLegacyData(me: Me) {
   for (const [key, value] of Object.entries(takeLegacySettings()))

@@ -932,8 +932,9 @@ change is never replayed as someone else's.
 ### The API
 
 Shapes as JSON; errors are `{ error }` in the request's language unless noted. `Me` is
-`{ id, username, displayName, role: "admin" | "member", auth: "accounts" | "none", methods: ["password"] }`
-(`methods`: the ways to sign in this server offers; empty with password login off or `AUTH=none`).
+`{ id, username, displayName, role: "admin" | "member", first, auth: "accounts" | "none", methods: ["password"] }`
+(`methods`: the ways to sign in this server offers; empty with password login off or `AUTH=none`; `first`: whether
+this is the oldest account, whose is what a device kept from before there were accounts).
 
 | Route | Request | Answers |
 |---|---|---|
@@ -1058,9 +1059,10 @@ and the food data, but only an admin changes the country or starts the import.
   `theme` and `appVersion` stay.
 - **From before sign-in**: at the first start of this version the unprefixed settings are put aside
   (`legacy-settings`; `units` and `check-in-dismissed` removed, `language` and `theme` stay as the device's; the
-  marker `storage` = `per-person`). The first **admin** who signs in on the device gets them, the database
-  `training-offline` (copied into theirs, then deleted: waiting changes included) and the cache `api` (likewise): the
-  app had one person, the first admin now. A member signing in first gets none of it (it waits for an admin). The
+  marker `storage` = `per-person`). The **oldest account** (`Me.first`: the one the migration to accounts gave every
+  row) gets them when it signs in on the device, the database `training-offline` (copied into theirs, then deleted:
+  waiting changes included) and the cache `api` (likewise): the app had one person, that account now. Anyone else
+  signing in first, another admin too, gets none of it (it waits for that account). The
   first start after the update needs a connection (nobody is known on the device yet). `AUTH=none` works the same,
   for the first person.
 - Tests: `client/account.test.tsx` (signing in, a session ending mid-way, someone else signing in, another tab, offline,

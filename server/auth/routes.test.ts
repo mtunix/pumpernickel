@@ -50,7 +50,7 @@ test('signing in: the person, and a device cookie (HttpOnly, SameSite=Lax, Path=
   expect((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt).toBeNull()
   const answer = await signIn(app, '  ANN ').expect(200)
   expect(Date.now() - Date.parse((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt!)).toBeLessThan(60_000) // (the admin's list)
-  expect(answer.body).toEqual({ id: ann, username: 'ann', displayName: 'Ann', role: 'admin', auth: 'accounts', methods: ['password'] })
+  expect(answer.body).toEqual({ id: ann, username: 'ann', displayName: 'Ann', role: 'admin', first: true, auth: 'accounts', methods: ['password'] })
   const { pair, header } = cookieOf(answer)
   expect(pair).toMatch(/^pn_device=[\w-]{43}$/)
   expect(header).toBe(`${pair}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`)
@@ -282,7 +282,7 @@ test('AUTH=none: every request is the first person’s, without a cookie; the si
   const { orm } = await testDatabase()
   const app = appWithoutLogin(orm)
   const admin = await firstUserId(orm.em.fork())
-  expect((await request(app).get('/api/me').expect(200)).body).toEqual({ id: admin, username: 'admin', displayName: 'Admin', role: 'admin', auth: 'none', methods: [] })
+  expect((await request(app).get('/api/me').expect(200)).body).toEqual({ id: admin, username: 'admin', displayName: 'Admin', role: 'admin', first: true, auth: 'none', methods: [] })
   await request(app).put('/api/weights/2026-12-01').send({ kg: 80 }).expect(200)
   const off = { error: 'Nobody signs in on this server: it is open to everyone who can reach it (AUTH=none).' }
   await request(app).post('/api/auth/login').send({ username: 'admin', password }).expect(404, off)
@@ -352,4 +352,11 @@ test('every route but the public ones answers 401 without a session, also with t
     }
   }
   expect(await orm.em.fork().count(Device, {})).toBe(before)
+})
+
+test("Me.first: only the oldest account (whose is what a device kept before there were accounts), not another admin", async () => {
+  const { orm, app, bea } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { role: 'admin' })
+  expect((await signIn(app, 'ann').expect(200)).body.first).toBe(true)
+  expect((await signIn(app, 'bea').expect(200)).body.first).toBe(false)
 })

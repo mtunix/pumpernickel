@@ -44,7 +44,7 @@ test('at start, while no admin can sign in: a setup link in the log, PUBLIC_URL 
 
   const admin = await firstUserId(orm.em.fork())
   const answer = await request(app).post('/api/auth/setup').send({ token, ...claim }).expect(200)
-  expect(answer.body).toEqual({ id: admin, username: 'ann', displayName: 'Ann B.', role: 'admin', auth: 'accounts', methods: ['password'] })
+  expect(answer.body).toEqual({ id: admin, username: 'ann', displayName: 'Ann B.', role: 'admin', first: true, auth: 'accounts', methods: ['password'] })
   const cookie = String(answer.headers['set-cookie']).split(';')[0]
   expect((await request(app).get('/api/me').set('Cookie', cookie).expect(200)).body.username).toBe('ann')
   const user = await orm.em.fork().findOneOrFail(User, { id: admin })
