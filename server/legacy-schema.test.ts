@@ -5,14 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
 import { ontFixtureZip } from './import-ont/fixture-zip.ts'
 import { tablesIn } from './legacy-schema.ts'
 import type { Migrator } from '@mikro-orm/migrations'
 import { entities, sqliteConnection, sqliteOrm } from './orm.ts'
 import { signInEntities } from './auth/tables.ts'
-import { legacyDatabase } from './test-databases.ts'
+import { appWithoutLogin, legacyDatabase } from './test-databases.ts'
 
 let dir: string
 beforeEach(() => {
@@ -173,7 +172,7 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
     { name: 'food_barcodes_barcode_key_unique' },
     { name: 'food_barcodes_food' },
   ])
-  const app = createApp(orm)
+  const app = appWithoutLogin(orm)
   await request(app).get('/api/foods/barcode/4000417025005').expect(200).expect((res) => expect(res.body.name).toBe('Oats'))
   const food = { name: 'Other', unit: 'g', nutrients: { kcal: 100 }, barcodes: ['4000417025005'] }
   await request(app).post('/api/your-foods').send(food).expect(400, { error: 'Barcode 4000417025005 already belongs to Oats.' })
@@ -216,7 +215,7 @@ test("a food's barcodes keep the order they were entered in (their rowids' befor
       { food_id: 1, barcode: '3000', position: 2 },
       { food_id: 2, barcode: '6000', position: 1 },
     ])
-    const app = createApp(orm)
+    const app = appWithoutLogin(orm)
     expect((await request(app).get('/api/your-foods/1').expect(200)).body.barcodes, path).toEqual(['5000', '0012345678905', '3000'])
     expect((await request(app).get('/api/your-foods/2').expect(200)).body.barcodes, path).toEqual(['7000', '6000'])
     await orm.close()
@@ -252,7 +251,7 @@ test("an ONT import's weigh-ins, remembered by their rowid before: by their date
       { rowid: 5, kind: 'weight', key: '2026-10-07', row_id: null },
     ])
     // Importing the export again: the weigh-ins count as imported, so the one corrected by hand stays, also with replace.
-    const app = createApp(orm)
+    const app = appWithoutLogin(orm)
     const upload = (query: string) => request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').send(ontFixtureZip())
     expect((await upload('?dryRun=1').expect(200)).body.weights, path).toMatchObject({ new: 0, alreadyImported: 3, conflictDates: [] })
     expect((await upload('?weights=replace').expect(200)).body.weights, path).toBe(0)

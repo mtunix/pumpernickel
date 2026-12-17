@@ -1,0 +1,186 @@
+// Devices and sessions (docs/reference.md, "Accounts and sign-in"). A browser is a device: the cookie pn_device holds
+// a random token (tokens.ts), the devices table its SHA-256. A device holds one session per person signed in on it;
+// the device's active person's session answers its requests. Who a request is for is decided here, once, before the
+// rate limits (which count per person after signing in) and the routes (request-em.ts).
+// - A session ends SESSION_DAYS after it was last used, and a year after signing in at the latest; last use is written
+//   at most once a minute per session, not on every request. An ended session is deleted when it is next presented
+//   (and by pruneSignIns).
+// - Signing in always gives the device a new token (a cookie a client chose, or one someone else knows, never becomes
+//   a signed-in one); a device the cookie names is kept, with the other people signed in on it.
+// - Signing out ends that person's session on the device; the cookie goes when no session is left on it.
+import { randomUUID } from 'node:crypto'
+import type { EntityManager } from '@mikro-orm/core'
+import type { NextFunction, Request, Response } from 'express'
+import type { Orm } from '../orm.ts'
+import { User } from '../users.ts'
+import { parseCookies, setCookie } from './cookies.ts'
+import type { AuthSettings } from './settings.ts'
+import { Device, Invite, Session, type SignedInWith } from './tables.ts'
+import { hashToken, isToken, newToken } from './tokens.ts'
+
+export const deviceCookie = 'pn_device'
+
+const minute = 60_000
+const day = 24 * 60 * minute
+/** The longest a session lasts after signing in, however often it is used. */
+export const sessionMaxMs = 365 * day
+/** Last use is written at most this often per session. */
+export const touchEveryMs = minute
+/** The device cookie's lifetime: as long as a session can be (set again at each sign-in). */
+const cookieMaxAge = sessionMaxMs / 1000
+
+/** The signed-in session answering a request. */
+export type SignedIn = { sessionId: string; userId: string; method: SignedInWith; createdAt: string }
+
+/** What a request's cookie stands for: a device of ours (and its token), and the session that answers, if any. */
+export type RequestAuth = { deviceId?: string; session?: SignedIn }
+
+const auths = new WeakMap<Request, RequestAuth>()
+
+/** What deviceSessions found for req (nothing when it didn't run: AUTH=none). */
+export const authOf = (req: Request): RequestAuth => auths.get(req) ?? {}
+
+/** Whether a session has ended at now: SESSION_DAYS after its last use, or at its latest end. */
+export function sessionEnded(session: { lastUsedAt: string; expiresAt: string }, settings: AuthSettings, now: Date) {
+  const idleEnd = Date.parse(session.lastUsedAt) + settings.sessionDays * day
+  return now.getTime() >= Math.min(idleEnd, Date.parse(session.expiresAt))
+}
+
+/** When a session ends if it isn't used again (ISO). */
+export const sessionEnd = (session: { lastUsedAt: string; expiresAt: string }, settings: AuthSettings) =>
+  new Date(Math.min(Date.parse(session.lastUsedAt) + settings.sessionDays * day, Date.parse(session.expiresAt))).toISOString()
+
+/**
+ * Who req is for: the device its cookie names, and that device's active session, if it hasn't ended and its person
+ * isn't disabled (else the session is deleted and nobody is active on the device). Writes last use at most once a
+ * minute. em: nobody's (the sign-in tables have no owner).
+ */
+export async function resolveRequest(em: EntityManager, req: Request, settings: AuthSettings, now = new Date()): Promise<RequestAuth> {
+  const token = parseCookies(req.get('Cookie')).get(deviceCookie)
+  if (!isToken(token)) return {}
+  const device = await em.findOne(Device, { tokenHash: hashToken(token) })
+  if (!device) return {}
+  if (!device.activePersonId) return { deviceId: device.id }
+  const session = await em.findOne(Session, { deviceId: device.id, personId: device.activePersonId })
+  const person = session && (await em.findOne(User, { id: session.personId }, { fields: ['disabledAt'] }))
+  if (!session || !person || person.disabledAt || sessionEnded(session, settings, now)) {
+    if (session) await em.nativeDelete(Session, { id: session.id })
+    await em.nativeUpdate(Device, { id: device.id }, { activePersonId: null })
+    return { deviceId: device.id }
+  }
+  if (now.getTime() - Date.parse(session.lastUsedAt) >= touchEveryMs) {
+    const at = now.toISOString()
+    await em.nativeUpdate(Session, { id: session.id }, { lastUsedAt: at })
+    await em.nativeUpdate(Device, { id: device.id }, { lastUsedAt: at })
+  }
+  return {
+    deviceId: device.id,
+    session: { sessionId: session.id, userId: session.personId, method: session.method as SignedInWith, createdAt: session.createdAt },
+  }
+}
+
+/** Middleware (first in createApp, with AUTH=accounts): resolveRequest for every request, kept for authOf. */
+export function deviceSessions(orm: Orm, settings: AuthSettings) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    resolveRequest(orm.em.fork(), req, settings).then((auth) => {
+      auths.set(req, auth)
+      next()
+    }, next)
+  }
+}
+
+/** Whether the device cookie gets Secure for req: COOKIE_SECURE, or with auto whether req came over HTTPS (TRUST_PROXY). */
+const secureFor = (req: Request, settings: AuthSettings) => (settings.cookieSecure === 'auto' ? req.secure : settings.cookieSecure)
+
+/** The device cookie with token, or (no token) deleting it. */
+export function deviceCookieHeader(req: Request, settings: AuthSettings, token?: string) {
+  return setCookie(deviceCookie, token ?? '', { maxAge: token ? cookieMaxAge : 0, secure: secureFor(req, settings) })
+}
+
+/**
+ * Signs the person userId in on req's device (a new device when req names none of ours), as its active person, and
+ * sets the device cookie with a new token on res; a session of theirs on this device before is replaced. Returns the
+ * session. em: nobody's or anyone's (the tables are not owned).
+ */
+export async function signIn(em: EntityManager, req: Request, res: Response, userId: string, method: SignedInWith, settings: AuthSettings, now = new Date()) {
+  const at = now.toISOString()
+  const { token, hash } = newToken()
+  const userAgent = req.get('User-Agent')?.slice(0, 300) ?? null
+  const session: SignedIn = { sessionId: randomUUID(), userId, method, createdAt: at }
+  await em.transactional(async (tx) => {
+    let deviceId = authOf(req).deviceId
+    // (The device could have gone since the request began: signed out in another tab.)
+    if (deviceId && (await tx.nativeUpdate(Device, { id: deviceId }, { tokenHash: hash, activePersonId: userId, userAgent, lastUsedAt: at })) === 0)
+      deviceId = undefined
+    if (!deviceId) {
+      deviceId = randomUUID()
+      await tx.insert(Device, { id: deviceId, tokenHash: hash, userAgent, activePersonId: userId, createdAt: at, lastUsedAt: at })
+    }
+    await tx.nativeDelete(Session, { deviceId, personId: userId })
+    await tx.insert(Session, {
+      id: session.sessionId,
+      deviceId,
+      personId: userId,
+      method,
+      createdAt: at,
+      lastUsedAt: at,
+      expiresAt: new Date(now.getTime() + sessionMaxMs).toISOString(),
+    })
+    auths.set(req, { deviceId, session })
+  })
+  res.append('Set-Cookie', deviceCookieHeader(req, settings, token))
+  return session
+}
+
+/**
+ * Ends the session sessionId on deviceId (the person's on that device; none: only looks), and nobody is active on the
+ * device then. Returns whether sessions are left on the device; when none is, the device goes too.
+ */
+export async function endSession(em: EntityManager, deviceId: string, sessionId?: string) {
+  return em.transactional(async (tx) => {
+    const session = sessionId ? await tx.findOne(Session, { id: sessionId, deviceId }) : null
+    if (session) {
+      await tx.nativeDelete(Session, { id: session.id })
+      await tx.nativeUpdate(Device, { id: deviceId, activePersonId: session.personId }, { activePersonId: null })
+    }
+    const left = await tx.count(Session, { deviceId })
+    if (!left) await tx.nativeDelete(Device, { id: deviceId })
+    return left > 0
+  })
+}
+
+/**
+ * Signs req's person out on its device: their session there ends; the cookie is deleted when no one else is signed
+ * in on the device (or it names no device of ours).
+ */
+export async function signOut(em: EntityManager, req: Request, res: Response, settings: AuthSettings) {
+  const { deviceId, session } = authOf(req)
+  const left = deviceId ? await endSession(em, deviceId, session?.sessionId) : false
+  auths.set(req, { deviceId: left ? deviceId : undefined })
+  if (!left && parseCookies(req.get('Cookie')).has(deviceCookie)) res.append('Set-Cookie', deviceCookieHeader(req, settings))
+}
+
+/**
+ * Deletes what has ended: sessions (SESSION_DAYS after their last use, or at their latest end), devices without a
+ * session unused for SESSION_DAYS, and links a month after they expired (used or not; until then a used one stays,
+ * so it can't be used again). Returns how many rows went.
+ */
+export async function pruneSignIns(orm: Orm, settings: AuthSettings, now = new Date()) {
+  const em = orm.em.fork()
+  const idle = new Date(now.getTime() - settings.sessionDays * day).toISOString()
+  const at = now.toISOString()
+  let pruned = await em.nativeDelete(Session, { $or: [{ lastUsedAt: { $lte: idle } }, { expiresAt: { $lte: at } }] })
+  const devices = await em.find(Device, { lastUsedAt: { $lte: idle } }, { fields: ['id'] })
+  for (const { id } of devices) if (!(await em.count(Session, { deviceId: id }))) pruned += await em.nativeDelete(Device, { id })
+  pruned += await em.nativeDelete(Invite, { expiresAt: { $lte: new Date(now.getTime() - 30 * day).toISOString() } })
+  return pruned
+}
+
+/** Prunes now and then once an hour; returns a function that stops it. */
+export function startPruningSignIns(orm: Orm, settings: AuthSettings, log: (message: string) => void = console.error) {
+  const prune = () => pruneSignIns(orm, settings).catch((error) => log(`pruning ended sessions failed: ${(error as Error).message}`))
+  void prune()
+  const timer = setInterval(() => void prune(), 3_600_000)
+  timer.unref()
+  return () => clearInterval(timer)
+}

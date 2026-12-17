@@ -1,11 +1,11 @@
-// The users table and the first user: made by the migrations on every database, the one every request is for until
-// there is a login (firstUserId).
+// The users table and the first user: made by the migrations on every database, the one every request is for with
+// AUTH=none (firstUserId); with AUTH=accounts, the signed-in person.
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { migrate, sqliteOrm } from './orm.ts'
 import { userOf } from './owner.ts'
 import { requestEm } from './request-em.ts'
-import { testDatabases } from './test-databases.ts'
+import { signedInCookie, testDatabases, withoutLogin } from './test-databases.ts'
 import { activeUsers, createUser, firstUserId, User } from './users.ts'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -68,27 +68,29 @@ describe.each(testDatabases)('a request on $name', (database) => {
   async function whoAsks(options: Parameters<typeof createApp>[2] = {}) {
     const { orm } = await database.open()
     const app = createApp(orm, {}, options)
-    app.get('/test/whoami', (_req, res) => {
+    app.get('/api/test/whoami', (_req, res) => {
       res.json({ userId: userOf(requestEm()) })
     })
     return { app, orm }
   }
 
-  test("is the first user's, until there is a login; with no admin it is not answered", async () => {
-    const { app, orm } = await whoAsks()
+  test("with AUTH=none, is the first user's, always; with no admin it is not answered", async () => {
+    const { app, orm } = await whoAsks({ auth: withoutLogin })
     const first = await firstUserId(orm.em.fork())
-    await request(app).get('/test/whoami').expect(200, { userId: first })
+    await request(app).get('/api/test/whoami').expect(200, { userId: first })
     await createUser(orm.em.fork(), { username: 'second', displayName: 'Second', role: 'member' })
-    await request(app).get('/test/whoami').expect(200, { userId: first })
+    await request(app).get('/api/test/whoami').expect(200, { userId: first })
     await orm.em.fork().nativeUpdate(User, {}, { role: 'member' })
-    await request(app).get('/test/whoami').expect(500)
+    await request(app).get('/api/test/whoami').expect(500)
     await request(app).get('/api/health').expect(500) // no answer at all, rather than one for nobody
   })
 
-  test("is another person's when a test says so (createApp's user, not reachable from outside)", async () => {
-    const { app, orm } = await whoAsks({ user: async (req) => String(req.get('X-Test-User')) })
+  test("with AUTH=accounts (the default), is the signed-in person's, and nobody's without a session (401)", async () => {
+    const { app, orm } = await whoAsks()
     const second = await createUser(orm.em.fork(), { username: 'second', displayName: 'Second', role: 'member' })
-    await request(app).get('/test/whoami').set('X-Test-User', second).expect(200, { userId: second })
+    await request(app).get('/api/test/whoami').set('Cookie', await signedInCookie(orm, second)).expect(200, { userId: second })
+    await request(app).get('/api/test/whoami').expect(401, { error: 'Please sign in.' })
+    await request(app).get('/api/health').expect(200) // (needs nobody)
   })
 })
 

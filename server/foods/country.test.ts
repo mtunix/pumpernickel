@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
-import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
 import { setInstanceSetting } from '../settings.ts'
 import { foodCountries, foodCountry } from './countries.ts'
@@ -13,7 +12,7 @@ import { importFoods, type ImportProgress } from './import.ts'
 import type { FoodItem } from './item.ts'
 import { emptyOffStats, offToRef, readOffCsv } from './off.ts'
 import type { FoodOptions } from './routes.ts'
-import { testDatabase } from '../test-databases.ts'
+import { appWithoutLogin, testDatabase } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const blsSample = join(fixtures, 'bls-sample.zip')
@@ -40,7 +39,7 @@ const offline = (async () => {
 
 async function newApp(options: FoodOptions = {}) {
   const { orm } = await testDatabase()
-  return createApp(orm, { dbPath: germanDb, fetch: offline, ...options })
+  return appWithoutLogin(orm, { dbPath: germanDb, fetch: offline, ...options })
 }
 
 /** A fake fetch answering with `body` (JSON) and recording the URLs. */

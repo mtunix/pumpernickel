@@ -1,7 +1,6 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { profileDefaults } from './body.ts'
-import { testApp, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, testApp, testDatabases } from './test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -99,7 +98,7 @@ describe.each(testDatabases)('$name', (database) => {
 
   async function newApp() {
     const { orm } = await database.open()
-    return createApp(orm)
+    return appWithoutLogin(orm)
   }
 
   describe('profile', () => {

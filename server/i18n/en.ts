@@ -24,6 +24,36 @@ export const en = {
   tooManyRequests: (minutes: number) =>
     minutes <= 1 ? 'Too many requests. Try again in a minute.' : `Too many requests. Try again in ${minutes} minutes.`,
 
+  /** server/auth/: signing in and out, the account, the setup and sign-in links. */
+  auth: {
+    /** 401: a request of someone's data without a signed-in person (or their session ended). */
+    signIn: 'Please sign in.',
+    /** A wrong username or password: the same answer whether the name exists or not. */
+    wrongLogin: 'Wrong username or password.',
+    /** Too many failed sign-ins from this address or for this name (HTTP 429); minutes until it may try again. */
+    tooManySignIns: (minutes: number) =>
+      minutes <= 1 ? 'Too many failed sign-ins. Try again in a minute.' : `Too many failed sign-ins. Try again in ${minutes} minutes.`,
+    /** POST /api/auth/login with PASSWORD_LOGIN=false. */
+    passwordOff: 'Signing in with a password is switched off on this server.',
+    /** A sign-in route with AUTH=none. */
+    off: 'Nobody signs in on this server: it is open to everyone who can reach it (AUTH=none).',
+    /** Changing the password: the current one given is wrong. */
+    wrongCurrent: 'The current password is wrong.',
+    passwordShort: (min: number) => `The password must be at least ${min} characters long.`,
+    passwordLong: (max: number) => `The password can be at most ${max} characters long.`,
+    usernameLength: (max: number) => `The username must be 1 to ${max} characters long.`,
+    usernameCharacters: "The username can have only the letters a–z, digits, '.', '_' and '-' (no spaces).",
+    displayName: (max: number) => `Enter a name to show, at most ${max} characters.`,
+    /** A setup or sign-in link that is no link, was used, or ran out. */
+    linkUnknown: 'This link is not valid. Check that it was copied whole.',
+    linkUsed: 'This link has been used already. Each link works once.',
+    linkExpired: 'This link has expired. Ask for a new one.',
+    /** The admin's setup once an admin can sign in. */
+    setupClosed: 'The setup is done. Sign in instead.',
+    /** DELETE /api/auth/sessions/:id with an id that isn't one of the person's sessions. */
+    noSuchSession: 'There is no such session.',
+  },
+
   body: {
     /** heightCm, pal, ratePct, fixedKcal, activityShare: limits already formatted. */
     height: (limits: string) => `The height must be between ${limits}.`,

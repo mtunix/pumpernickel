@@ -1,10 +1,9 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { creatineRules, daysUntil, nextSaturation, waterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import type { Orm } from './orm.ts'
 import { dueSupplementReminders, supplementAdherence } from './supplements.ts'
-import { firstUserEm, testApp, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, firstUserEm, testApp, testDatabases } from './test-databases.ts'
 
 const newApp = async () => (await testApp()).app
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
@@ -190,7 +189,7 @@ describe('doses in steps', () => {
 
 /** Supplements with intakes of every kind, through the routes; then what the routes and the reminders read back. */
 async function supplementAnswers(opened: { orm: Orm }) {
-  const app = createApp(opened.orm)
+  const app = appWithoutLogin(opened.orm)
   const post = async (body: object) => (await request(app).post('/api/supplements').send(body).expect(201)).body.id as number
   const creatineId = await post({ name: 'Creatine', dose: 5, unit: 'g', waterKg: 1 })
   const omega = await post({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' })

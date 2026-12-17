@@ -3,10 +3,9 @@
 // where SQLite stored what Postgres would round (1.5 → another row) or refuse, and where days before the year 1 or
 // after 9999 made loops that never ended.
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { firstDate, isDate, lastDate } from './dates.ts'
 import { storedAlike } from './orm-types.ts'
-import { firstUserEm, type TestDatabase, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, firstUserEm, type TestDatabase, testDatabases } from './test-databases.ts'
 import { maxHistoryWeeks, SetDetail, SetLog, SkippedExercise } from './training/log.ts'
 import { ExerciseGroup, PlanEntry } from './training/plan.ts'
 
@@ -34,7 +33,7 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
   /** Two groups, two exercises (ids 1 and 2), a plan entry for each on Monday, and three sets of exercise 2 on 2026-12-01. */
   async function setup() {
     const { orm } = await database.open()
-    const app = createApp(orm, {}, { rateLimit: { scale: 0 } })
+    const app = appWithoutLogin(orm, {}, { rateLimit: { scale: 0 } })
     for (const name of ['Back', 'Legs']) await request(app).post('/api/groups').send({ name }).expect(201)
     await request(app).post('/api/exercises').send({ name: 'Row', groupIds: [1] }).expect(201)
     await request(app).post('/api/exercises').send({ name: 'Squat', groupIds: [2] }).expect(201)

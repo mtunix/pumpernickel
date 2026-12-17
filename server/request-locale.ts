@@ -6,6 +6,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
 import { acceptedLanguages, type LanguageSetting, type Locale, localeFromLanguages, setScopedLocale } from './locale.ts'
+import { personOf } from './owner.ts'
 import { requestEm } from './request-em.ts'
 import { languageSettingOf } from './settings.ts'
 
@@ -24,9 +25,9 @@ export async function storedLocale(em: EntityManager): Promise<Locale> {
   return localeWithoutRequest(await languageSettingOf(em))
 }
 
-/** The locale of an answer to this request. */
+/** The locale of an answer to this request: em's person's setting; without a person (not signed in) as 'auto'. */
 export async function localeOf(em: EntityManager, req: Request): Promise<Locale> {
-  const setting = await languageSettingOf(em)
+  const setting = personOf(em) ? await languageSettingOf(em) : 'auto'
   if (setting !== 'auto') return setting
   return localeFromLanguages(acceptedLanguages(req.get('Accept-Language')))
 }

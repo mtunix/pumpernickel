@@ -16,7 +16,7 @@ import type { Locale } from './locale.ts'
 import { userEm } from './owner.ts'
 import { notifyAdmins, reminderChecker, ReminderSent } from './reminders.ts'
 import { withLocale } from './request-locale.ts'
-import { testDatabases } from './test-databases.ts'
+import { signedInCookie, testDatabases } from './test-databases.ts'
 import { createUser, firstUserId, User } from './users.ts'
 
 // Tests run with TZ=Europe/Berlin (vite.config.ts).
@@ -32,18 +32,20 @@ describe.each(testDatabases)('on $name', (database) => {
    * Ann (the first user, an admin, German), Bea (a member, English), Cid (an admin, disabled) and Dan (an admin,
    * English), each with reminders on, a topic and server of their own, and a supplement due at 20:00.
    */
-  async function people() {
+  async function people(more?: (as: (name: string) => { post: (path: string, body: object) => unknown }) => Promise<void>) {
     const { orm } = await database.open()
-    const app = createApp(orm, {}, { user: async (req) => req.get('X-Test-User')! })
+    const app = createApp(orm) // signing in (AUTH=accounts): each person through a session of theirs
     const ann = await firstUserId(orm.em.fork())
     const ids: Record<string, string> = { ann }
     for (const [name, role] of [['bea', 'member'], ['cid', 'admin'], ['dan', 'admin']] as const) {
       ids[name] = await createUser(orm.em.fork(), { username: name, displayName: name, role })
       await startUser(userEm(orm, ids[name]))
     }
+    const cookies: Record<string, string> = {}
+    for (const name of Object.keys(ids)) cookies[name] = await signedInCookie(orm, ids[name])
     const as = (name: string) => ({
-      put: (path: string, body: object) => request(app).put(path).set('X-Test-User', ids[name]).send(body).expect((r) => expect(r.status).toBeLessThan(300)),
-      post: (path: string, body: object) => request(app).post(path).set('X-Test-User', ids[name]).send(body).expect((r) => expect(r.status).toBeLessThan(300)),
+      put: (path: string, body: object) => request(app).put(path).set('Cookie', cookies[name]).send(body).expect((r) => expect(r.status).toBeLessThan(300)),
+      post: (path: string, body: object) => request(app).post(path).set('Cookie', cookies[name]).send(body).expect((r) => expect(r.status).toBeLessThan(300)),
     })
     const setups = {
       ann: { language: 'de-DE', reminders: { topic: 'ann', weighInBy: '10:00' }, supplement: ['Ann Omega-3', 2, 'capsule', 1] },
@@ -58,6 +60,7 @@ describe.each(testDatabases)('on $name', (database) => {
       const { id } = (await as(name).post('/api/supplements', { name: supplement, dose, unit, remindAt: '20:00' })).body
       await as(name).put(`/api/supplements/${id}/intake/2026-11-10`, { amount: taken })
     }
+    await more?.(as) // (a disabled person can't sign in: what is theirs is written before)
     await orm.em.fork().nativeUpdate(User, { id: ids.cid }, { disabledAt: '2026-11-01T00:00:00.000Z' })
     const sent: { url: string; title: string; text: string }[] = []
     const fetch = (async (url: string, init: RequestInit) => {
@@ -97,9 +100,10 @@ describe.each(testDatabases)('on $name', (database) => {
   })
 
   test("completing past days: each person's own days, from their own diary; not the disabled person's", async () => {
-    const { orm, ids, as } = await people()
-    for (const [name, date] of [['ann', '2026-11-08'], ['bea', '2026-11-09'], ['cid', '2026-11-07'], ['dan', '2026-11-06']])
-      await as(name).post(`/api/days/${date}/diary`, { meal: 'lunch', quick: { name: `${name}'s lunch`, nutrients: { kcal: 500 } } })
+    const { orm, ids } = await people(async (as) => {
+      for (const [name, date] of [['ann', '2026-11-08'], ['bea', '2026-11-09'], ['cid', '2026-11-07'], ['dan', '2026-11-06']])
+        await as(name).post(`/api/days/${date}/diary`, { meal: 'lunch', quick: { name: `${name}'s lunch`, nutrients: { kcal: 500 } } })
+    })
     const stop = await startCompletingPastDays(orm) // runs once before it returns
     stop()
     for (const [name, dates] of [['ann', ['2026-11-08']], ['bea', ['2026-11-09']], ['cid', []], ['dan', ['2026-11-06']]] as const)

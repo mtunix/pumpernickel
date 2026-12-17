@@ -1,4 +1,7 @@
 import { createApp } from './app.ts'
+import { prepareAdmin } from './auth/setup.ts'
+import { startPruningSignIns } from './auth/sessions.ts'
+import { authSettings } from './auth/settings.ts'
 import { serveClient } from './client.ts'
 import { openDatabase } from './db.ts'
 import { startCompletingPastDays } from './diary/diary.ts'
@@ -16,18 +19,21 @@ import { firstUserId } from './users.ts'
 
 // FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference.md, "Food data").
 // RATE_LIMIT: off or a scale of the rate limits; TRUST_PROXY: the reverse proxy in front (docs/reference.md, "Rate limits").
-// A typo stops the start, with what to pick from.
+// AUTH, PASSWORD_LOGIN, COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME/ADMIN_PASSWORD: signing in
+// (docs/reference.md, "Accounts and sign-in"). A typo stops the start, with what to pick from.
 let countryFallback: ReturnType<typeof envFoodCountry>
 let importMode: ReturnType<typeof foodImportMode>
 let limitScale: number
 let trustProxy: ReturnType<typeof trustProxySetting>
 let database: ReturnType<typeof databaseConfig>
+let auth: ReturnType<typeof authSettings>
 try {
   database = databaseConfig(process.env) // DATABASE_URL, else DB_PATH (orm.ts)
   countryFallback = envFoodCountry(process.env.FOOD_COUNTRY)
   importMode = foodImportMode(process.env.FOOD_IMPORT)
   limitScale = rateLimitScale(process.env.RATE_LIMIT)
   trustProxy = trustProxySetting(process.env.TRUST_PROXY)
+  auth = authSettings(process.env)
 } catch (error) {
   console.error((error as Error).message)
   process.exit(1)
@@ -37,7 +43,8 @@ if (trustProxy === true)
     'TRUST_PROXY=true believes any X-Forwarded-For, so a client can choose its own rate limit bucket: ' +
       'set the number of proxies in front (e.g. 1) or their addresses instead.',
   )
-if (limitScale === 0) console.warn('RATE_LIMIT=off: no rate limits.')
+if (limitScale === 0)
+  console.warn(auth.mode === 'accounts' ? 'RATE_LIMIT=off: no rate limits, also none on failed sign-ins.' : 'RATE_LIMIT=off: no rate limits.')
 
 const port = Number(process.env.PORT ?? 3000)
 // training.db: its tables brought up to date (an old SQLite file adopted first) and what every start checks (db.ts).
@@ -48,6 +55,20 @@ try {
   console.error(`The database could not be opened: ${(error as Error).message}`)
   process.exit(1)
 }
+// Signing in: the first admin's name and password from ADMIN_USERNAME/ADMIN_PASSWORD, or the setup link in the log, while
+// no admin can sign in (auth/setup.ts). With AUTH=none nobody signs in, and every request is the first user's.
+try {
+  await prepareAdmin(orm, auth, console.log)
+} catch (error) {
+  console.error((error as Error).message)
+  process.exit(1)
+}
+if (auth.mode === 'none')
+  console.warn(
+    'AUTH=none: nobody signs in; everyone who can reach this server reads and changes the first person\'s data. ' +
+      'Only on a private network (see README, "Security").',
+  )
+
 // foods.db lives next to the SQLite file; with Postgres, in DB_PATH's folder (data/ by default).
 const sqlitePath = database.kind === 'sqlite' ? database.path : (process.env.DB_PATH ?? 'data/training.db')
 const foodsDbPath = defaultFoodsDbPath(sqlitePath)
@@ -71,12 +92,13 @@ const languageChanged = () =>
 const app = createApp(
   orm,
   { dbPath: foodsDbPath, envCountry: process.env.FOOD_COUNTRY, importRunner },
-  { rateLimit: { scale: limitScale }, trustProxy, languageChanged },
+  { rateLimit: { scale: limitScale }, trustProxy, languageChanged, auth },
 )
 // The built React app (npm run build), index.html for its pages' addresses; behind createApp's general rate limit.
 serveClient(app, 'dist')
 startReminders(orm) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
 startPruningIdempotencyKeys(orm) // answers kept for replayed offline writes go after 7 days, once an hour
+startPruningSignIns(orm, auth) // ended sessions, devices nobody uses and old links, once an hour
 await startCompletingPastDays(orm) // a day with entries counts as complete once it is over, unless unmarked then
 // Outside requests: each check reads the food country on a fork of its own.
 startFoodImportSchedule(importRunner, {

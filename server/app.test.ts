@@ -3,11 +3,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
 import { entities } from './orm.ts'
 import { signInEntities } from './auth/tables.ts'
-import { legacyDatabase, testApp } from './test-databases.ts'
+import { appWithoutLogin, legacyDatabase, testApp } from './test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -658,7 +657,7 @@ describe('database', () => {
     old.exec("CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); INSERT INTO exercises (name) VALUES ('Dips')")
     old.close()
 
-    const app = createApp(await openDatabase(path))
+    const app = appWithoutLogin(await openDatabase(path))
 
     // Dips push the body plus kg: marked once, when the column is added.
     await request(app).get('/api/exercises').expect(200, [{ id: 1, name: 'Dips', groupIds: [], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: true, ownEffort: false, timer: null, setting: null, countsReps: false }])
@@ -678,7 +677,7 @@ describe('database', () => {
     `)
     db.close()
 
-    const tracks = (await request(createApp(await openDatabase(path))).get('/api/exercises')).body.map((e: { track: string }) => e.track)
+    const tracks = (await request(appWithoutLogin(await openDatabase(path))).get('/api/exercises')).body.map((e: { track: string }) => e.track)
     expect(tracks).toEqual(['weighted', 'amount', 'sets'])
     rmSync(path)
   })

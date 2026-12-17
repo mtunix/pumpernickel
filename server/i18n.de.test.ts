@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { createFoodImportRunner, type ImportChild } from './foods/import-runner.ts'
 import { t } from './i18n/index.ts'
 import { reminderChecker } from './reminders.ts'
@@ -15,7 +14,7 @@ import { starterGroups } from './starter/groups.ts'
 import { localStarter } from './starter/localized.ts'
 import { starterTemplates } from './starter/templates.ts'
 import { setRange } from './training/rules.ts'
-import { firstUserEm, testApp, testDatabase } from './test-databases.ts'
+import { appWithoutLogin, firstUserEm, testApp, testDatabase } from './test-databases.ts'
 
 const german = { 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8' }
 
@@ -69,7 +68,7 @@ describe('reminders (ntfy) in the stored language', () => {
       sent.push({ url, init })
       return new Response('{}', { status: 200 })
     }) as unknown as typeof fetch
-    const app = createApp(orm, { fetch: fakeFetch })
+    const app = appWithoutLogin(orm, { fetch: fakeFetch })
     const check = reminderChecker(orm, { fetch: fakeFetch, env: { NTFY_URL: 'http://ntfy.local' }, log: () => {} })
     return { app, sent, check }
   }
@@ -166,7 +165,7 @@ test("as main.ts wires it: the language read at start, then each one stored in t
   await setSetting(await firstUserEm(orm), 'language', 'de-DE')
   let locale = await storedLocale(await firstUserEm(orm))
   const runner = createFoodImportRunner({ out: join(dir, 'foods.db'), launch: () => child, database: () => null, log: () => {}, locale: () => locale })
-  const app = createApp(orm, {}, { languageChanged: (setting) => (locale = localeWithoutRequest(setting)) })
+  const app = appWithoutLogin(orm, {}, { languageChanged: (setting) => (locale = localeWithoutRequest(setting)) })
   const fail = () => {
     runner.start('manual', { code: 'DE', name: 'Germany', tag: 'en:germany', languages: ['de'], generic: 'bls' })
     exits.at(-1)!(1, null)

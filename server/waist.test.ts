@@ -1,6 +1,5 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { testApp, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, testApp, testDatabases } from './test-databases.ts'
 import { navyBodyFatPct } from './waist.ts'
 
 // On every database the ORM's tables are tested on (test-databases.ts).
@@ -9,7 +8,7 @@ describe.each(testDatabases)('$name', (database) => {
 
   async function newApp() {
     const { orm } = await database.open()
-    return createApp(orm)
+    return appWithoutLogin(orm)
   }
 
   test('one waist measurement per date: add, replace, read with the last one, delete', async () => {

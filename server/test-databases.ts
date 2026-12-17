@@ -11,6 +11,7 @@
 // startTestApi).
 //
 // testDatabases lists every kind, for the tests that prove the ORM on each of them (describe.each).
+import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,6 +19,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { MikroORM, type DefaultLogger, type EntityManager } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import { createApp, type AppOptions } from './app.ts'
+import { deviceCookie, sessionMaxMs } from './auth/sessions.ts'
+import { authSettings } from './auth/settings.ts'
+import { Device, Session } from './auth/tables.ts'
+import { newToken } from './auth/tokens.ts'
 import { localDate } from './dates.ts'
 import { openDatabase, startDatabase } from './db.ts'
 import type { FoodOptions } from './foods/routes.ts'
@@ -246,10 +251,34 @@ export function testDatabase() {
   return (fromEnvironment ?? sqliteInMemory).open()
 }
 
-/** createApp on a new testDatabase(); also its ORM, for tests that look into the tables. */
+/**
+ * AUTH=none: every request is the first user's, as before there was a login. The tests of what the routes do run so
+ * (testApp, appWithoutLogin); signing in has tests of its own (auth/), and isolation.test.ts runs every route as two
+ * people signed in.
+ */
+export const withoutLogin = authSettings({ AUTH: 'none' })
+
+/** createApp with AUTH=none (withoutLogin) unless options say otherwise. */
+export const appWithoutLogin = (orm: Orm, foods: FoodOptions = {}, options: AppOptions = {}) => createApp(orm, foods, { auth: withoutLogin, ...options })
+
+/** appWithoutLogin on a new testDatabase(); also its ORM, for tests that look into the tables. */
 export async function testApp(foods: FoodOptions = {}, options: AppOptions = {}) {
   const { orm } = await testDatabase()
-  return { app: createApp(orm, foods, options), orm }
+  return { app: appWithoutLogin(orm, foods, options), orm }
+}
+
+/**
+ * The Cookie header of a device on which userId is signed in (its session made as signing in makes one, without the
+ * password): for tests that act as several people through a real session (AUTH=accounts).
+ */
+export async function signedInCookie(orm: Orm, userId: string, now = new Date()) {
+  const { token, hash } = newToken()
+  const at = now.toISOString()
+  const em = orm.em.fork()
+  const deviceId = randomUUID()
+  await em.insert(Device, { id: deviceId, tokenHash: hash, userAgent: 'test', activePersonId: userId, createdAt: at, lastUsedAt: at })
+  await em.insert(Session, { id: randomUUID(), deviceId, personId: userId, method: 'password', createdAt: at, lastUsedAt: at, expiresAt: new Date(now.getTime() + sessionMaxMs).toISOString() })
+  return `${deviceCookie}=${token}`
 }
 
 /**

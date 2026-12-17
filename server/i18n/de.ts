@@ -23,6 +23,28 @@ export const de: ServerMessages = {
   tooManyRequests: (minutes: number) =>
     minutes <= 1 ? 'Zu viele Anfragen. Versuch es in einer Minute nochmal.' : `Zu viele Anfragen. Versuch es in ${minutes} Minuten nochmal.`,
 
+  auth: {
+    signIn: 'Bitte melde dich an.',
+    wrongLogin: 'Benutzername oder Passwort ist falsch.',
+    tooManySignIns: (minutes) =>
+      minutes <= 1
+        ? 'Zu viele fehlgeschlagene Anmeldungen. Versuch es in einer Minute nochmal.'
+        : `Zu viele fehlgeschlagene Anmeldungen. Versuch es in ${minutes} Minuten nochmal.`,
+    passwordOff: 'Die Anmeldung mit Passwort ist auf diesem Server ausgeschaltet.',
+    off: 'Auf diesem Server meldet sich niemand an: Er ist offen für alle, die ihn erreichen (AUTH=none).',
+    wrongCurrent: 'Das aktuelle Passwort ist falsch.',
+    passwordShort: (min) => `Das Passwort muss mindestens ${min} Zeichen lang sein.`,
+    passwordLong: (max) => `Das Passwort darf höchstens ${max} Zeichen lang sein.`,
+    usernameLength: (max) => `Der Benutzername muss 1 bis ${max} Zeichen lang sein.`,
+    usernameCharacters: "Der Benutzername darf nur die Buchstaben a–z, Ziffern und '.', '_' und '-' enthalten (keine Leerzeichen).",
+    displayName: (max) => `Gib einen Namen zum Anzeigen ein, höchstens ${max} Zeichen.`,
+    linkUnknown: 'Dieser Link ist nicht gültig. Prüf, ob er vollständig kopiert wurde.',
+    linkUsed: 'Dieser Link wurde schon benutzt. Jeder Link funktioniert nur einmal.',
+    linkExpired: 'Dieser Link ist abgelaufen. Lass dir einen neuen geben.',
+    setupClosed: 'Die Einrichtung ist abgeschlossen. Melde dich stattdessen an.',
+    noSuchSession: 'Diese Sitzung gibt es nicht.',
+  },
+
   body: {
     height: (limits) => `Die Größe muss zwischen ${limits} liegen.`,
     pal: (min, max) => `Der Aktivitätsfaktor (PAL) muss zwischen ${min} und ${max} liegen.`,

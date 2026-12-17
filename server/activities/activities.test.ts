@@ -3,12 +3,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
 import { compendium, searchCompendium } from './activities.ts'
 import { curatedCodes } from './curated.ts'
 import { Exercise } from '../training/plan.ts'
-import { firstUserEm, testApp, testDatabases } from '../test-databases.ts'
+import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -195,7 +194,7 @@ describe('from training', () => {
     `)
     old.close()
 
-    const app = createApp(await openDatabase(path))
+    const app = appWithoutLogin(await openDatabase(path))
     const expected = [
       { exerciseId: 1, activityCode: '02054', minutesPerSet: 3 },
       { exerciseId: 2, activityCode: '15537', minutesPerSet: 90 },
@@ -207,7 +206,7 @@ describe('from training', () => {
 
     // Opening again keeps what was changed since.
     await request(app).put('/api/training-activities/1').send({ activityCode: '02050', minutesPerSet: 4 })
-    const reopened = createApp(await openDatabase(path))
+    const reopened = appWithoutLogin(await openDatabase(path))
     expect((await request(reopened).get('/api/training-activities')).body[0]).toEqual({
       exerciseId: 1,
       activityCode: '02050',
@@ -233,7 +232,7 @@ describe('from training', () => {
     check.exec('DROP TRIGGER fail')
     check.close()
 
-    const app = createApp(await openDatabase(path))
+    const app = appWithoutLogin(await openDatabase(path))
     await request(app).get('/api/training-activities').expect(200, [{ exerciseId: 1, activityCode: '02024', minutesPerSet: 2 }])
     rmSync(path)
   })
@@ -246,7 +245,7 @@ describe.each(testDatabases)('on $name', (database) => {
 
   async function newApp() {
     const { orm } = await database.open()
-    return { app: createApp(orm), orm }
+    return { app: appWithoutLogin(orm), orm }
   }
 
   test('manual activities: the kcal snapshot, oldest first, deleted by id (not by an :id no row can have)', async () => {

@@ -2,10 +2,9 @@
 // table without an id in the order its rows were written (rowid), as the export always did; Postgres has no such
 // order and lists them by key.
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { exportColumns, exportTables } from './export.ts'
 import { migrate, sqliteConnection, sqliteOrm } from './orm.ts'
-import { testDatabases, type TestDatabase } from './test-databases.ts'
+import { appWithoutLogin, testDatabases, type TestDatabase } from './test-databases.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') })
@@ -15,7 +14,7 @@ afterEach(() => vi.useRealTimers())
 /** The export after rows were written out of the order of their keys, in tables with and without an id. */
 async function exported(database: TestDatabase) {
   const { orm } = await database.open()
-  const app = createApp(orm)
+  const app = appWithoutLogin(orm)
   const put = (path: string, body: object) => request(app).put(path).send(body).expect(200)
   const post = (path: string, body: object) => request(app).post(path).send(body).expect(201)
   for (const date of ['2026-11-09', '2026-11-03', '2026-11-07']) await put(`/api/weights/${date}`, { kg: 80 })

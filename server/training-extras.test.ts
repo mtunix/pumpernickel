@@ -1,8 +1,7 @@
 // Copying exercises, % of body weight, the hang timer's settings and the day's effort (RPE).
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
-import { testApp } from './test-databases.ts'
+import { appWithoutLogin, testApp } from './test-databases.ts'
 
 async function withExercises() {
   const app = (await testApp()).app
@@ -163,7 +162,7 @@ describe('database', () => {
     const old = new DatabaseSync(path)
     old.exec("CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); INSERT INTO exercises (name) VALUES ('Bouldering'), ('Weighted pull-ups'), ('Max hangs'), ('Push-ups')")
     old.close()
-    const exercises = (await request(createApp(await openDatabase(path))).get('/api/exercises')).body
+    const exercises = (await request(appWithoutLogin(await openDatabase(path))).get('/api/exercises')).body
     expect(exercises.map((e: { ownEffort: boolean; bodyweight: boolean }) => [e.ownEffort, e.bodyweight])).toEqual([
       [true, false],
       [false, true],
