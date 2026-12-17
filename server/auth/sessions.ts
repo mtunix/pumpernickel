@@ -7,7 +7,8 @@
 //   (and by pruneSignIns).
 // - Signing in always gives the device a new token (a cookie a client chose, or one someone else knows, never becomes
 //   a signed-in one); a device the cookie names is kept, with the other people signed in on it.
-// - Signing out ends that person's session on the device; the cookie goes when no session is left on it.
+// - Signing out ends that person's session on the device; the cookie goes when no session is left on it. Someone else
+//   signed in on the device can be signed out from it too (the account switcher: switch.ts).
 import { randomUUID } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
@@ -177,6 +178,21 @@ export async function signOut(em: EntityManager, req: Request, res: Response, se
   const left = deviceId ? await endSession(em, deviceId, session?.sessionId) : false
   auths.set(req, { deviceId: left ? deviceId : undefined })
   if (!left && parseCookies(req.get('Cookie')).has(deviceCookie)) res.append('Set-Cookie', deviceCookieHeader(req, settings))
+}
+
+/**
+ * Signs userId out on req's device when they are signed in there but not its active person (the account switcher's
+ * "Sign out" of someone else: ends access, grants none, so no PIN is asked); the cookie is deleted when no one is left
+ * on the device. (The active person signs out with signOut.)
+ */
+export async function signOutOther(em: EntityManager, req: Request, res: Response, userId: string, settings: AuthSettings) {
+  const deviceId = authOf(req).deviceId
+  if (!deviceId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) return
+  const session = await em.findOne(Session, { deviceId, personId: userId.toLowerCase() }, { fields: ['id'] })
+  if (session && !(await endSession(em, deviceId, session.id))) {
+    auths.set(req, {})
+    res.append('Set-Cookie', deviceCookieHeader(req, settings))
+  }
 }
 
 /**

@@ -68,6 +68,18 @@ export const en = {
     /** A passkey route with an id that isn't one of the person's passkeys. */
     noSuchPasskey: 'There is no such passkey.',
     passkeyName: (max: number) => `Enter a name for the passkey, at most ${max} characters.`,
+    /** The account switcher: switching to someone who isn't signed in on this device (any more). */
+    switchSignedOut: "They aren't signed in on this device any more. Sign in again.",
+    /** The account switcher: switching to someone with a PIN, without one. */
+    pinNeeded: 'Enter the PIN.',
+    /** The account switcher: a wrong PIN; tries left before they are signed out on this device. */
+    wrongPin: (left: number) => (left === 1 ? 'Wrong PIN. One try left.' : `Wrong PIN. ${left} tries left.`),
+    /** The account switcher: five tries were sent at once and are still being checked; this one wasn't. */
+    pinWait: 'The PINs sent before are still being checked. Try again in a moment.',
+    /** The account switcher: the last wrong PIN; their session on this device has ended. */
+    pinLocked: (tries: number) => `Signed out on this device after ${tries} wrong PINs: sign in again.`,
+    /** Setting a PIN that isn't 4 to 6 digits. */
+    pinFormat: 'A PIN is 4 to 6 digits.',
     /** Changing the password: the current one given is wrong. */
     wrongCurrent: 'The current password is wrong.',
     passwordShort: (min: number) => `The password must be at least ${min} characters long.`,

@@ -344,6 +344,10 @@ const publicRoutes = [
   // start and at the finish).
   'POST /api/auth/passkeys/start',
   'POST /api/auth/passkeys/finish',
+  // The account switcher (switch.ts): who is signed in on this device, and switching among them or locking, work while
+  // nobody is active on it (from the device cookie alone; without it: an empty list, 401; switch.test.ts).
+  'GET /api/auth/device',
+  'POST /api/auth/switch',
 ]
 
 test('every route but the public ones answers 401 without a session, also with the path in other letters or a trailing slash', async () => {

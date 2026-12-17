@@ -5567,6 +5567,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "pin_failures": {
+          "name": "pin_failures",
+          "type": "integer",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
         "user_id": {
           "name": "user_id",
           "type": "text",

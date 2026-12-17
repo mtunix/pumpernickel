@@ -32,6 +32,7 @@ import { csrfGuard } from './auth/csrf.ts'
 import { headerSignIn } from './auth/header.ts'
 import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth/oidc.ts'
 import { registerPasskeyFlowRoutes, registerPasskeyRoutes } from './auth/passkeys.ts'
+import { registerPinRoutes, registerSwitchRoutes } from './auth/switch.ts'
 import { deviceSessions, personIdOf } from './auth/sessions.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
@@ -134,10 +135,12 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   registerSignInRoutes(app, signIn)
   registerOidcRoutes(app, signIn, signIn.oidc)
   registerPasskeyFlowRoutes(app, signIn)
+  registerSwitchRoutes(app, signIn) // the account switcher: works while nobody is active on the device
   app.use('/api', requirePerson)
   registerAccountRoutes(app, signIn)
   registerIdentityRoutes(app, signIn, signIn.oidc)
   registerPasskeyRoutes(app, signIn)
+  registerPinRoutes(app, signIn) // (before idempotency: a PIN is kept nowhere but as its hash)
   registerPeopleRoutes(app, signIn) // the admin's management of people: /api/admin, admins only
   app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice (per person)
 

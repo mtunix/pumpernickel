@@ -386,6 +386,12 @@ const exempt: Record<string, string> = {
   'GET /api/auth/passkeys': "the signed-in person's passkeys, nobody else's (auth/passkeys.test.ts)",
   'PUT /api/auth/passkeys/:id': "renames one of the signed-in person's passkeys; another's is no such passkey (auth/passkeys.test.ts)",
   'DELETE /api/auth/passkeys/:id': "removes one of the signed-in person's passkeys; another's is no such passkey (auth/passkeys.test.ts)",
+  // The account switcher (auth/switch.ts): sign-in rows and names, nobody's data (auth/switch.test.ts: the device's
+  // people only, a request with the previous person's header after a switch refused and nothing written).
+  'GET /api/auth/device': 'who is signed in on the asking device: names only (auth/switch.test.ts)',
+  'POST /api/auth/switch': "makes another person signed in on the asking device its active one, their PIN first (auth/switch.test.ts)",
+  'PUT /api/me/pin': "the signed-in person's own PIN (auth/switch.test.ts)",
+  'DELETE /api/me/pin': "removes the signed-in person's own PIN (auth/switch.test.ts)",
   // The admin's management of people (auth/people.ts): accounts and invites, nobody's data; admins only, every route
   // refused to a member (auth/people.test.ts, which walks them); an admin's own data stays their own (admin-data.test.ts).
   'GET /api/admin/users': 'the accounts (no data of anyone’s): admins only',

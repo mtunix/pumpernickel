@@ -1,5 +1,6 @@
 // The routes of signing in (docs/reference.md, "Accounts and sign-in", has their requests and answers):
-// - for anyone (registerSignInRoutes, before requirePerson; the OIDC provider's: oidc.ts; passkeys': passkeys.ts): GET /api/auth/config, POST /api/auth/login,
+// - for anyone (registerSignInRoutes, before requirePerson; the OIDC provider's: oidc.ts; passkeys': passkeys.ts; the
+//   account switcher's: switch.ts): GET /api/auth/config, POST /api/auth/login,
 //   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link), POST /api/auth/link (a sign-in link
 //   from the command line, cli.ts), GET + POST /api/auth/invite (an admin's invite: a new person), GET + POST
 //   /api/auth/reset (an admin's reset link: a new password);
@@ -19,7 +20,7 @@ import { createUser, User } from '../users.ts'
 import { getInstanceSetting } from '../settings.ts'
 import { checkInvite, checkLink, useInvite, useLink, type LinkProblem } from './links.ts'
 import { hashPassword, normalUsername, passwordLength, passwordProblem, usernameLength, usernameProblem, verifyPassword } from './passwords.ts'
-import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut } from './sessions.ts'
+import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut, signOutOther } from './sessions.ts'
 import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './people.ts'
 import { adminCanSignIn, adminToClaim } from './setup.ts'
 import { signInMethods, type AuthSettings } from './settings.ts'
@@ -170,10 +171,13 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     res.json(await me(em, user.id, settings))
   })
 
-  // Ends this person's session on this device (nothing to end: fine as well).
+  // Ends this person's session on this device (nothing to end: fine as well). { userId }: someone else's on this
+  // device (the account switcher's list: switch.ts), whoever is active.
   app.post('/api/auth/logout', async (req, res) => {
     if (!accounts) return off(res)
-    await signOut(requestEm(), req, res, settings)
+    const userId = (req.body as { userId?: unknown } | undefined)?.userId
+    if (typeof userId === 'string' && userId.toLowerCase() !== authOf(req).session?.userId) await signOutOther(requestEm(), req, res, userId, settings)
+    else await signOut(requestEm(), req, res, settings)
     res.status(204).end()
   })
 

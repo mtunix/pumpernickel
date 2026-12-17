@@ -3,8 +3,8 @@
 // that made this table made that first user, and gave it every row there was.
 // password_hash is the sign-in's (auth/passwords.ts); a disabled person (disabled_at) can't sign in; a deleted one is
 // disabled with delete_after set, when the purge (auth/purge.ts) removes them and every row of theirs (30 days later).
-// switch_pin_hash is for a later version. The admin's list of people (auth/people.ts) shows these columns, never
-// anything of a person's data.
+// switch_pin_hash is the account switcher's PIN (auth/switch.ts), hashed as a password is. The admin's list of people
+// (auth/people.ts) shows these columns, never anything of a person's data.
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p, type EntityManager, type InferEntity } from '@mikro-orm/core'
 import { usernameLength, usernameProblem } from './auth/passwords.ts'
