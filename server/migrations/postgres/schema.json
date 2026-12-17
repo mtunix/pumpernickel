@@ -3125,6 +3125,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": "C",
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "role": {
           "name": "role",
           "type": "text",
@@ -6533,6 +6550,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "uuid"
+        },
+        "last_sign_in_at": {
+          "name": "last_sign_in_at",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": "C",
+          "enumItems": [],
+          "mappedType": "text"
         },
         "password_hash": {
           "name": "password_hash",

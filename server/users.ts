@@ -1,8 +1,10 @@
 // The people of an instance (users). Every row of someone's data has their user_id (owner.ts). A request is the
 // signed-in person's (auth/sessions.ts); with AUTH=none, the first user's: the oldest admin (firstUserId). The migration
 // that made this table made that first user, and gave it every row there was.
-// password_hash is the sign-in's (auth/passwords.ts); a disabled person (disabled_at) can't sign in. switch_pin_hash
-// and delete_after are for a later version.
+// password_hash is the sign-in's (auth/passwords.ts); a disabled person (disabled_at) can't sign in; a deleted one is
+// disabled with delete_after set, when the purge (auth/purge.ts) removes them and every row of theirs (30 days later).
+// switch_pin_hash is for a later version. The admin's list of people (auth/people.ts) shows these columns, never
+// anything of a person's data.
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p, type EntityManager, type InferEntity } from '@mikro-orm/core'
 
@@ -21,6 +23,7 @@ export const User = defineEntity({
     switchPinHash: p.text().nullable(), // the optional PIN of the account switcher
     role: p.text(), // 'admin' (manages the accounts, never sees anyone's data) or 'member'
     createdAt: p.text(), // ISO timestamp
+    lastSignInAt: p.text().nullable(), // ISO timestamp of the last sign-in (any way in), for the admin's list
     disabledAt: p.text().nullable(), // can't sign in; its data is kept until deleteAfter
     deleteAfter: p.text().nullable(), // ISO timestamp: when a closed account's data goes
   },

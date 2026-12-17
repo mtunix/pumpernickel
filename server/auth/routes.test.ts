@@ -45,9 +45,11 @@ const signIn = (app: Express, username: string, secret = password, cookie?: stri
 }
 
 test('signing in: the person, and a device cookie (HttpOnly, SameSite=Lax, Path=/, a year); then the requests are theirs', async () => {
-  const { app, ann } = await setUp()
+  const { orm, app, ann } = await setUp()
   await request(app).get('/api/me').expect(401, { error: 'Please sign in.' })
+  expect((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt).toBeNull()
   const answer = await signIn(app, '  ANN ').expect(200)
+  expect(Date.now() - Date.parse((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt!)).toBeLessThan(60_000) // (the admin's list)
   expect(answer.body).toEqual({ id: ann, username: 'ann', displayName: 'Ann', role: 'admin', auth: 'accounts', methods: ['password'] })
   const { pair, header } = cookieOf(answer)
   expect(pair).toMatch(/^pn_device=[\w-]{43}$/)
