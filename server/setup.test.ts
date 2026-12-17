@@ -32,14 +32,15 @@ const noFoods = { databaseMissing: true, country: { code: 'DE', name: 'Germany',
 describe('setup', () => {
   test('a new database needs the setup until it is done; uses are kept', async () => {
     const app = await newApp()
-    await request(app).get('/api/setup').expect(200, { needed: true, uses: null, foods: noFoods })
+    // (AUTH=none: the first user's, an admin: the instance's steps too, until done.)
+    await request(app).get('/api/setup').expect(200, { needed: true, uses: null, instanceSteps: true, foods: noFoods })
 
     await request(app)
       .put('/api/setup')
       .send({ uses: { training: true, nutrition: false } })
-      .expect(200, { needed: true, uses: { training: true, nutrition: false }, foods: noFoods })
+      .expect(200, { needed: true, uses: { training: true, nutrition: false }, instanceSteps: true, foods: noFoods })
     await request(app).put('/api/setup').send({ done: true }).expect(200)
-    await request(app).get('/api/setup').expect(200, { needed: false, uses: { training: true, nutrition: false }, foods: noFoods })
+    await request(app).get('/api/setup').expect(200, { needed: false, uses: { training: true, nutrition: false }, instanceSteps: false, foods: noFoods })
   })
 
   test('refuses what it does not understand', async () => {

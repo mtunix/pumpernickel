@@ -4,7 +4,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import { openPostgres, openSqlite, type DatabaseConfig, type Orm } from './orm.ts'
 import { userEmIn } from './owner.ts'
 import { getInstanceSetting, setInstanceSetting } from './settings.ts'
-import { markSetupDoneIfUsed } from './setup.ts'
+import { markInstanceSetupDone, markSetupDoneIfUsed } from './setup.ts'
 import { ensurePlan } from './training/plan.ts'
 import { User } from './users.ts'
 
@@ -28,7 +28,8 @@ export async function openDatabase(database: string | DatabaseConfig, log: (mess
 /**
  * What every start does once the tables are up to date, all or nothing: for every person, what they need to start
  * (startUser); and once for the instance (setup_checked), the setup wizard skipped for each person whose data was in
- * use before it existed. (Also for tests that copy a migrated database.)
+ * use before it existed; then the instance's steps of the wizard counted as done when an admin finished it
+ * (instance_setup_done). (Also for tests that copy a migrated database.)
  */
 export async function startDatabase(orm: Orm) {
   await orm.em.fork().transactional(async (em) => {
@@ -41,6 +42,8 @@ export async function startDatabase(orm: Orm) {
       for (const user of users) await markSetupDoneIfUsed(userEmIn(em, user.id))
       await setInstanceSetting(em, 'setup_checked', true)
     }
+    // Until known: whether an admin finished the wizard before its instance's steps were told apart (setup.ts).
+    await markInstanceSetupDone(em, users.filter((user) => user.role === 'admin').map((user) => userEmIn(em, user.id)))
   })
 }
 

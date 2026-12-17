@@ -1,7 +1,8 @@
 // The first-run setup, step by step: what each step saves, which steps follow from "What is it for?", skipping.
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { startTestApi } from '../test-api.ts'
+import { resetAccount, signIn, startAccount } from '../account.ts'
+import { startAccountsTestApi, startTestApi } from '../test-api.ts'
 import { stepsFor, WelcomePage } from './WelcomePage.tsx'
 
 const step = (title: string) => screen.findByRole('region', { name: title })
@@ -11,6 +12,8 @@ test('the steps follow what the app is used for', () => {
   expect(stepsFor({ training: true, nutrition: true })).toEqual(['welcome', 'uses', 'you', 'training', 'food', 'done'])
   expect(stepsFor({ training: true, nutrition: false })).toEqual(['welcome', 'uses', 'training', 'done'])
   expect(stepsFor({ training: false, nutrition: true })).toEqual(['welcome', 'uses', 'you', 'food', 'done'])
+  // Without the instance's steps (a member, or once an admin has finished the setup): no food data step.
+  expect(stepsFor({ training: true, nutrition: true }, false)).toEqual(['welcome', 'uses', 'you', 'training', 'done'])
 })
 
 test('both: profile and first weigh-in with the target, a starter plan, the food data, then the first set', async () => {
@@ -119,4 +122,24 @@ test('the OpenNutriTracker import is there from the first step', async () => {
   await click(await step('Welcome'), /I have OpenNutriTracker data/)
   expect(screen.getByRole('heading', { name: 'Import from OpenNutriTracker' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Get started/ })).toBeInTheDocument()
+})
+
+test("a member's setup: their own steps, not the instance's (no food data step); an admin's has it", async () => {
+  resetAccount()
+  await startAccountsTestApi({ ann: 'anns password', bea: 'beas password' })
+  await startAccount()
+  await signIn('bea', 'beas password')
+  const { unmount } = render(<WelcomePage today="2026-12-16" />)
+  await click(await step('Welcome'), /Get started/)
+  expect(await screen.findByRole('list', { name: 'Step 2 of 5' })).toBeInTheDocument()
+  await click(await step('What is it for?'), /Next/)
+  await click(await step('About you'), 'Skip this step')
+  await click(await step('Your training'), 'Skip this step')
+  expect(await step('All set')).toBeInTheDocument()
+  unmount()
+
+  await signIn('ann', 'anns password')
+  render(<WelcomePage today="2026-12-16" />)
+  await click(await step('Welcome'), /Get started/)
+  expect(await screen.findByRole('list', { name: 'Step 2 of 6' })).toBeInTheDocument()
 })
