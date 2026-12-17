@@ -123,7 +123,10 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     if (!session) return true // (AUTH=none has no admin routes; AUTH=header no links)
     const recent = await recentSignIn(em, settings, session, (req.body as { password?: unknown } | undefined)?.password)
     if (recent === 'reauth') res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
-    if (recent === 'wrong') res.status(403).json({ error: t().auth.wrongCurrent })
+    if (recent === 'wrong') {
+      res.locals.wrongPassword = true // (the one answer of these routes that counts as a failed sign-in: app.ts)
+      res.status(403).json({ error: t().auth.wrongCurrent })
+    }
     return recent === 'ok'
   }
 
@@ -225,7 +228,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   // A reset link for the person (a day, once; a new one replaces an unused one): they set a new password with it, or
   // add a passkey, and are signed out everywhere else (routes.ts, passkeys.ts). Not for a disabled person; not without
   // password sign-in or passkeys.
-  app.post('/api/admin/users/:id/reset-link', ...(options.reauthLimits ?? []), async (req, res) => {
+  app.post('/api/admin/users/:id/reset-link', ...(options.linkLimits ?? []), async (req, res) => {
     const em = requestEm()
     if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })
     if (!settings.passwordLogin && !settings.passkeys) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to set)
@@ -259,7 +262,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   })
 
   // { role, note? }: a new invite; its link is in this answer only.
-  app.post('/api/admin/invites', ...(options.reauthLimits ?? []), async (req, res) => {
+  app.post('/api/admin/invites', ...(options.linkLimits ?? []), async (req, res) => {
     if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })
     if (!settings.passwordLogin && !settings.oidc && !settings.passkeys) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to accept it with)
     if (!(await recentEnough(req, res, requestEm()))) return

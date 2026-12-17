@@ -37,10 +37,12 @@ export type SignInOptions = {
   passwordLimits?: RequestHandler[]
   /**
    * Before the routes of a signed-in person that check their password (a password change, deleting the account, adding
-   * a way in, an admin's links): per address and per person, never per a username in the body (a new one each try
+   * a way in): per address and per person, never per a username in the body (a new one each try
    * would be a new count each time).
    */
   reauthLimits?: RequestHandler[]
+  /** An admin's reset link and invite (people.ts): only a wrong password of re-authentication counts, per person. */
+  linkLimits?: RequestHandler[]
   /**
    * Before a sign-in without a username (a passkey's): the limit of failed tries per address only (per name it would
    * be one count for every such request, so anyone could stop everyone's).

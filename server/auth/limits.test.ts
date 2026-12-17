@@ -97,6 +97,24 @@ test('on the routes of a signed-in person a username in the body picks no count 
   await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.5.1.4').send({ username: 'bea', password }).expect(200)
 })
 
+test("an admin's reset link and invite: only a wrong password counts, per person; a 404, a 409 or a 400 counts nothing, and failed sign-ins at the address don't block them", async () => {
+  const { orm, app, ann, bea, signIn } = await setUp()
+  const old = await signedInCookie(orm, ann, new Date(Date.now() - 16 * 60_000))
+  const post = (path: string, body: object, from = '10.0.0.1') => request(app).post(path).set('Cookie', old).set('X-Forwarded-For', from).send(body)
+  // Mistakes that are no guess: many, with the right password.
+  for (let i = 0; i < 12; i++) {
+    await post('/api/admin/users/00000000-0000-4000-8000-000000000000/reset-link', { password }).expect(404)
+    await post('/api/admin/invites', { role: 'owner', password }).expect(400)
+  }
+  // The household's failed sign-ins at the same address: the admin's links still work.
+  for (let i = 0; i < 10; i++) await signIn('10.0.0.1', `name${i}`).expect(401, wrong)
+  await signIn('10.0.0.1', 'bea', password).expect(429, tooMany)
+  await post(`/api/admin/users/${bea}/reset-link`, { password }).expect(200)
+  // Wrong passwords count per person, from any address: the 11th is refused, a right one too.
+  for (let i = 0; i < 10; i++) await post('/api/admin/invites', { role: 'member', password: 'wrong password' }, `10.0.1.${i}`).expect(403)
+  await post('/api/admin/invites', { role: 'member', password }, '10.0.2.1').expect(429, tooMany)
+})
+
 test('the 429 of failed sign-ins is in the language of the request', async () => {
   const { signIn } = await setUp({ rateLimit: { rules: { signIn: { limit: 1, windowMs: 60_000 } } } })
   await signIn('10.0.0.1', 'bea').expect(401)

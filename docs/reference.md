@@ -989,7 +989,8 @@ reason: "reauth" }` (no password asked of them: sign in again) or 403 "The curre
 asks the password, or offers "Sign in again" with a passkey or the provider (`client/signin/SignInAgain.tsx`), after
 which it works. Someone using a session left open (a shared device) so can't add their own way in, nor make a link that
 would. Wrong passwords there count per address and per signed-in person (`reauthLimits`, Rate limits), never per a
-username in the body. The command line's links don't ask (whoever runs it has the server). Not asked: removing a
+username in the body; on an admin's reset link and invite only a wrong password counts, per person only
+(`linkLimits`). The command line's links don't ask (whoever runs it has the server). Not asked: removing a
 passkey or a login (not the last way in), a PIN, the name, deleting one's own account without a password (it asks the
 password where there is one; someone without one can delete from any session of theirs, also an old one: the account
 is only marked deleted, and an admin can undo it for 30 days).
@@ -1181,9 +1182,9 @@ you }`, `you`: the admin asking; times ISO; a member gets 403, `AUTH=none` 404):
 | `POST /api/admin/users/:id/enable` | | 200 `Person`; 404; 409 deleted (undo the delete instead) |
 | `POST /api/admin/users/:id/delete` | | 200 `Person` with `deleteAfter` 30 days on (a second time keeps it); 404; 409 oneself, or the last admin |
 | `POST /api/admin/users/:id/restore` | | 200 `Person`, enabled; 404; 409 not deleted |
-| `POST /api/admin/users/:id/reset-link` | `{ password? }` | 200 `{ link, expiresAt }` (`link`: `PUBLIC_URL/reset?token=…`, or `/reset?token=…` without it: the page adds its own address); 403 neither password sign-in nor passkeys on; 403 `reason: "reauth"` / wrong password (Re-authentication); 404; 409 disabled, or `AUTH=header`; 429 (per address and per person) |
+| `POST /api/admin/users/:id/reset-link` | `{ password? }` | 200 `{ link, expiresAt }` (`link`: `PUBLIC_URL/reset?token=…`, or `/reset?token=…` without it: the page adds its own address); 403 neither password sign-in nor passkeys on; 403 `reason: "reauth"` / wrong password (Re-authentication); 404; 409 disabled, or `AUTH=header`; 429 (wrong passwords, per person) |
 | `GET /api/admin/invites` | | 200 `[{ id, role, note, createdAt, expiresAt, createdBy }]`, the open ones (not used, withdrawn or expired), newest first; `id` is the token's SHA-256 (never the link), `createdBy` a username |
-| `POST /api/admin/invites` | `{ role, note?, password? }` | 201 `{ link, invite }` (the link only in this answer); 400 role, or a note over 100 characters; 403 no way to accept it (password sign-in off, no OIDC, no passkeys); 403 `reason: "reauth"` / wrong password (Re-authentication); 409 `AUTH=header`; 429 (per address and per person) |
+| `POST /api/admin/invites` | `{ role, note?, password? }` | 201 `{ link, invite }` (the link only in this answer); 400 role, or a note over 100 characters; 403 no way to accept it (password sign-in off, no OIDC, no passkeys); 403 `reason: "reauth"` / wrong password (Re-authentication); 409 `AUTH=header`; 429 (wrong passwords, per person) |
 | `DELETE /api/admin/invites/:id` | | 204; 404 no such open invite |
 
 Every route behind the sign-in answers 401 `{ error: "Please sign in." }` without one; a change from another site 403
@@ -1341,9 +1342,9 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
 | `foodImport` | `POST /api/foods/import` (More → Data → rebuild; not the `GET` the page polls) | 5 an hour |
 | `export` | `GET /api/export*` (JSON, training CSV, diary CSV) | 20 in 15 minutes |
 | `live` | calls to other servers: `GET /api/foods/barcode/:code`, `/api/foods/search-other`, `/api/foods/ref/:id` (Open Food Facts), `POST /api/reminders/test` (ntfy); one count for all four | 30 a minute |
-| `signIn` | failed tries of a password or a passkey: `POST /api/auth/login`, `POST /api/auth/passkeys/finish`, and the routes that ask a signed-in person's password (`POST /api/auth/password`, `POST /api/me/delete`, adding a passkey, linking a provider's login, an admin's reset link and invite) that don't succeed (a wrong password, a malformed request, a 403 `reauth`); per address | 10 in 15 minutes |
+| `signIn` | failed tries of a password or a passkey: `POST /api/auth/login`, `POST /api/auth/passkeys/finish`, and the routes that ask a signed-in person's password (`POST /api/auth/password`, `POST /api/me/delete`, adding a passkey, linking a provider's login) that don't succeed (a wrong password, a malformed request, a 403 `reauth`); per address | 10 in 15 minutes |
 | `signInName` | the same, per username tried (a name nobody has alike), from any address: `POST /api/auth/login` | 10 in 15 minutes |
-| `signInPerson` | the same for the routes of a signed-in person, per person (a username in the body counts for nothing there) | 10 in 15 minutes |
+| `signInPerson` | the same for the routes of a signed-in person, per person (a username in the body counts for nothing there); on an admin's reset link and invite only a wrong password counts, and only here (not per address) | 10 in 15 minutes |
 
 - **Why these numbers** (measured in the client tests, counting the requests against the real API): opening the app
   makes 8 API requests, plus about 25 for the built files on a first visit (the service worker caches the shell);

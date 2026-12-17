@@ -278,7 +278,8 @@ on localhost.
   can. Signing out needs a connection.
 - **Guessing**: after 10 failed sign-ins in 15 minutes from one address, or for one username (whether anyone has it
   or not), the server refuses more for the rest of the 15 minutes. Failed passkey sign-ins count per address; a wrong
-  password asked when you are signed in already (adding a passkey, a reset link) counts per address and per person. Behind a proxy that needs `TRUST_PROXY`, or
+  password asked when you are signed in already (adding a passkey, changing it) counts per address and per person (for
+  an admin's reset link or invite: per person only). Behind a proxy that needs `TRUST_PROXY`, or
   everyone shares one count.
 - **Other sites**: the server refuses a change (anything but reading) that is not JSON and lacks the app's own
   header, or that comes from another site's page (its `Origin`). That stops other pages you open from changing your
