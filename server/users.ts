@@ -1,8 +1,8 @@
-// The people of an instance (users). Every row of someone's data has their user_id (owner.ts). Until there is a login
-// (a later version), every request is the first user's: the oldest admin (firstUserId). The migration that made this
-// table made that first user, and gave it every row there was.
-// The columns for signing in (password_hash, switch_pin_hash) and for closing an account (disabled_at, delete_after)
-// are here already; nothing uses them yet.
+// The people of an instance (users). Every row of someone's data has their user_id (owner.ts). A request is the
+// signed-in person's (auth/sessions.ts); with AUTH=none, the first user's: the oldest admin (firstUserId). The migration
+// that made this table made that first user, and gave it every row there was.
+// password_hash is the sign-in's (auth/passwords.ts); a disabled person (disabled_at) can't sign in. switch_pin_hash
+// and delete_after are for a later version.
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p, type EntityManager, type InferEntity } from '@mikro-orm/core'
 
@@ -51,9 +51,9 @@ export async function createUser(em: EntityManager, user: { username: string; di
 }
 
 /**
- * The person every request is until there is a login: the oldest admin (by created_at, then id). Throws when there is
- * none: then no request can be answered (rather than be someone else's, or no one's). The one place a later version
- * replaces with the signed-in person.
+ * The first person: the oldest admin (by created_at, then id); every request's with AUTH=none, and (unless disabled)
+ * the one the setup claims. Throws when there is none: then no request can be answered (rather than be someone
+ * else's, or no one's).
  */
 export async function firstUserId(em: EntityManager) {
   const [first] = await em.find(User, { role: 'admin' }, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], limit: 1, fields: ['id'] })

@@ -784,12 +784,127 @@ to the topic (default `training`) in the ntfy app.
   (`reminders_sent`). ntfy not reachable: logged once per reminder and day, tried again the next minute, never a crash.
 - API: `GET/PUT /api/reminders` (PUT takes the fields to change), `POST /api/reminders/test`.
 
+## Accounts and sign-in
+
+People sign in with a username and password (`server/auth/`). `AUTH` chooses how the server knows who a request is
+for (README, "Configuration", has every setting):
+
+- **`accounts`** (the default): the device's signed-in person. Every `/api/*` route but the public ones below answers
+  `401 { error: "Please sign in." }` without one. The pages and built files need no sign-in (the app shows its own
+  sign-in page); the data behind them does.
+- **`none`**: nobody signs in; every request is the first person's (the oldest admin, `firstUserId`), as before
+  there was a login. The server warns at start. The sign-in routes answer 404, `GET /api/me` the first person.
+- `header` (a trusted proxy names the person) comes in a later version: it stops the start for now, as does any other
+  value.
+
+**Public routes** (no sign-in): `GET /api/health`, `GET /api/auth/config`, `POST /api/auth/login`,
+`POST /api/auth/logout`, `GET` + `POST /api/auth/setup`, `POST /api/auth/link`. `server/auth/routes.test.ts` walks the
+Express app's routes and fails on any other that answers without a sign-in.
+
+**Passwords** (`server/auth/passwords.ts`): scrypt with N=2^15, r=8, p=1 (32 MB each; ~80 ms on a laptop), a random
+16-byte salt, stored as `scrypt$N$r$p$salt$hash` (base64), compared with `timingSafeEqual`. A hash made with a lower
+cost than the current one is made again at the next sign-in. A sign-in with a name nobody has, a person without a
+password or a disabled one does the same work against a stand-in hash and gets the same answer. At most 2 hashes run
+at once (the others wait), so a burst of sign-ins can't take a small server's memory. Passwords: 10 to 256 characters
+(code points, after Unicode NFC), nothing else required. Usernames: trimmed and lower-cased, 1 to 64 of `a–z`, `0–9`,
+`.`, `_`, `-`. The display name is free text (1 to 100 characters).
+
+**Devices and sessions** (`server/auth/sessions.ts`, tables `devices`, `sessions`):
+
+- A browser is a **device**: the cookie `pn_device` holds 32 random bytes (base64url); the table keeps only their
+  SHA-256. Cookie: `HttpOnly; SameSite=Lax; Path=/`, `Max-Age` a year, `Secure` per `COOKIE_SECURE` (`auto`: when the
+  request came over HTTPS, `req.secure`, which believes `X-Forwarded-Proto` only with `TRUST_PROXY`; `true`; `false`).
+- A device holds one **session** per person signed in on it; its active person's session answers. A session ends
+  `SESSION_DAYS` (30) after its last use and a year after signing in at the latest. Last use is written at most once
+  a minute per session. An ended session, or one of a disabled person, is deleted when it is next presented; the rest
+  are pruned once an hour (with devices without a session unused for `SESSION_DAYS`, and links a month after they
+  expired).
+- **Signing in** always gives the device a new token: a cookie the client chose, or one someone else knows, never
+  becomes a signed-in one. A device the old cookie names is kept, with the others signed in on it; the person's
+  earlier session on it is replaced. **Signing out** ends the person's session on the device; nobody is active then,
+  and the cookie is deleted once no session is left on the device. **Changing the password** ends the person's other
+  sessions (and their unused sign-in links).
+
+**The first admin** (`server/auth/setup.ts`): the migrations made an admin `admin` without a password, who holds the
+data there was. At start, while no admin who isn't disabled has a password:
+
+- with `ADMIN_USERNAME` and `ADMIN_PASSWORD` set, they become that admin's username and password (the log says so;
+  a username someone else has stops the start). Once an admin has a password they are not used (the log says so too):
+  a password is never overwritten.
+- else the log gets a **setup link**: `Setup: open <PUBLIC_URL or http://<this server>>/setup/admin?token=… to choose
+  the admin's username and password (valid 24 hours, once; a restart makes a new link). The data already here becomes
+  theirs.` Each start makes a new one, and the ones before stop working. The page there asks
+  `GET /api/auth/setup?token=` and sends `POST /api/auth/setup`. Once an admin can sign in, the setup is closed: both
+  answer 404 with `reason: "closed"`, and `GET /api/auth/config` says `setupPending: false`.
+
+**Sign-in link from the command line** (`server/cli.ts`): `node server/cli.ts login-link <username>` (in the
+container: `docker compose exec pumpernickel node server/cli.ts login-link <username>`) prints
+`<PUBLIC_URL or http://<this server>>/login/link?token=…`. It reads the server's own environment (`DATABASE_URL` or
+`DB_PATH`, `AUTH`, `PUBLIC_URL`) and may run while the server runs (SQLite waits up to 5 seconds for the other's
+lock). The link works once, for 15 minutes; a newer one for the person replaces it; a disabled person gets none. The
+page there sends `POST /api/auth/link` (a POST: a preview of the address doesn't use it up). It works with password
+login off too. Signed in by it, the person may set a new password without the current one for 15 minutes. The
+server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`), 2
+(usage).
+
+Links (setup and sign-in) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry, when
+used. A link is marked used in the same transaction as what it does, only where it wasn't yet, so of two requests with
+one link only one gets through. The table also has the kinds `invite` and `reset` for a later version.
+
+**`PASSWORD_LOGIN=false`** switches the password off on `POST /api/auth/login` (403). There is no other way to sign
+in yet (the command line's link is for emergencies, not a way to sign in), so the server refuses to start with it:
+a later version adds passkeys and OIDC to `signInMethods` (`server/auth/settings.ts`).
+
+**Other sites** (`server/auth/csrf.ts`): before a body is read, with and without sign-in, every request but `GET`,
+`HEAD` and `OPTIONS` needs `Content-Type: application/json` or the header `X-Pumpernickel: 1` (403 `{ error }`
+otherwise, in English): a form on another site can send neither, and a script on another site can't without CORS,
+which the server never allows. The app's one change that isn't JSON, the ONT upload (`application/zip`), sends the
+header. A sent `Origin` must be this server's (else 403): the same scheme, host and port as the request (the
+forwarded ones where `TRUST_PROXY` believes the proxy), or `https` where the server itself sees `http` (a proxy that
+does HTTPS without `TRUST_PROXY`), or `PUBLIC_URL`'s. `Origin: null` is refused. A request without `Origin` is judged
+by its content type alone. The first refusal from each `Origin` is logged, with what to set if it is the app itself
+behind a proxy that changes the host name. `SameSite=Lax` keeps the cookie off other sites' requests as well.
+
+**Rate limits** (see Rate limits): failed sign-ins (and wrong current passwords) count per address and per username.
+
+**Offline changes**: the offline queue's changes are replayed with the device's cookie. When the session ended in
+between, they get 401 like any request: idempotency keys are per person and looked up after the sign-in check, so a
+change is never replayed as someone else's.
+
+### The API
+
+Shapes as JSON; errors are `{ error }` in the request's language unless noted. `Me` is
+`{ id, username, displayName, role: "admin" | "member", auth: "accounts" | "none", methods: ["password"] }`
+(`methods`: the ways to sign in this server offers; empty with password login off or `AUTH=none`).
+
+| Route | Request | Answers |
+|---|---|---|
+| `GET /api/auth/config` | | 200 `{ auth: "accounts" \| "none", methods, setupPending }` (`setupPending`: no admin can sign in yet; open the setup link from the log) |
+| `POST /api/auth/login` | `{ username, password }` | 200 `Me` + cookie; 400 (not two strings, English); 401 "Wrong username or password." (also for a name nobody has, no password, disabled); 403 password login off; 404 `AUTH=none`; 429 too many failed sign-ins |
+| `POST /api/auth/logout` | | 204 (also when nobody was signed in); the cookie is deleted when no session is left on the device; 404 `AUTH=none` |
+| `GET /api/auth/setup?token=` | | 200 `{ username, displayName }` (the admin it claims); 404 `{ error, reason: "closed" \| "unknown" \| "used" \| "expired" }` |
+| `POST /api/auth/setup` | `{ token, username, displayName, password }` | 200 `Me` + cookie (method `setup`); 400 a field that isn't right (checked first: the link isn't spent); 404 as above |
+| `POST /api/auth/link` | `{ token }` | 200 `Me` + cookie (method `link`); 404 `{ error, reason: "unknown" \| "used" \| "expired" }` (also a person disabled since); 404 `AUTH=none` |
+| `GET /api/me` | | 200 `Me`; 401 not signed in |
+| `POST /api/auth/password` | `{ current, next }` | 200 `{ signedOut }` (the number of other sessions ended); 403 wrong current; 400 `next` too short or long; 429; `current` is not needed when there is no password yet, or within 15 minutes of signing in by a link |
+| `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
+| `DELETE /api/auth/sessions/:id` | | 204 (the asking device's own: as signing out); 404 none of the person's |
+
+Every route behind the sign-in answers 401 `{ error: "Please sign in." }` without one; a change from another site 403
+(above).
+
+- Tests: `server/auth/` — `passwords.test.ts`, `cookies.test.ts`, `settings.test.ts`, `tables.test.ts` (on every
+  database), `routes.test.ts` (sign-in and out, the cookie's flags, expiry, last use, two people on a device, the
+  password, sessions, the 401 for every route), `setup.test.ts`, `link.test.ts` (the command line), `csrf.test.ts`,
+  `limits.test.ts` (failed sign-ins with the real numbers), `sessions.test.ts` (pruning, on every database). The other
+  tests run with `AUTH=none` (`appWithoutLogin`, `server/test-databases.ts`) or a signed-in person
+  (`signedInCookie`); `server/isolation.test.ts` signs A and B in through `POST /api/auth/login`.
+
 ## Rate limits
 
 The server limits how many requests one client may make (`server/rate-limit.ts`, with
 [express-rate-limit](https://github.com/express-rate-limit/express-rate-limit)). It is on by default. It slows down
-abuse and keeps one client from starving the others; it is no login (see README, "Security"). A login, once there is
-one, gets a stricter group of its own.
+abuse and keeps one client from starving the others. Failed sign-ins have stricter groups of their own.
 
 | Group | Routes | Per client |
 |---|---|---|
@@ -798,6 +913,8 @@ one, gets a stricter group of its own.
 | `foodImport` | `POST /api/foods/import` (More → Data → rebuild; not the `GET` the page polls) | 5 an hour |
 | `export` | `GET /api/export*` (JSON, training CSV, diary CSV) | 20 in 15 minutes |
 | `live` | calls to other servers: `GET /api/foods/barcode/:code`, `/api/foods/search-other`, `/api/foods/ref/:id` (Open Food Facts), `POST /api/reminders/test` (ntfy); one count for all four | 30 a minute |
+| `signIn` | failed tries of a password: `POST /api/auth/login` and `POST /api/auth/password` that don't succeed (a wrong password, a malformed request); per address | 10 in 15 minutes |
+| `signInName` | the same, per username tried (a name nobody has alike), from any address; for a password change, per person | 10 in 15 minutes |
 
 - **Why these numbers** (measured in the client tests, counting the requests against the real API): opening the app
   makes 8 API requests, plus about 25 for the built files on a first visit (the service worker caches the shell);
@@ -821,9 +938,16 @@ one, gets a stricter group of its own.
   (`client/offline/queue.ts`); a change sent straight away is queued the same way. A read shows the saved data if
   there is any (the service worker's copy or this session's answer, "Offline — showing saved data"), else the
   server's message. Other writes (foods, plan, …), the barcode lookup and the ONT upload show the server's message.
-- **Who a client is**: its IP address (IPv6: its /56 network) as Express sees it. Behind a reverse proxy that is the
-  proxy's address, so **all clients share one count**: fine for one person, but set `TRUST_PROXY` when others can
-  reach the app. It is passed to Express's `trust proxy` and says which `X-Forwarded-For` entries to believe: `1` (the
+- **Failed sign-ins**: `signIn` and `signInName` count only answers of 400 and above (express-rate-limit's
+  `skipSuccessfulRequests`), so a right password never uses one up. Over either, the sign-in is refused (429, "Too many
+  failed sign-ins. Try again in 15 minutes.") even with the right password, until the window ends. The answers to a
+  name nobody has and to someone's are the same, counts included. 10 in 15 minutes leaves 960 guesses a day per address
+  and per name. A household behind one address shares the `signIn` count: one person typing wrong 10 times locks the
+  others out for up to 15 minutes.
+- **Who a client is**: the signed-in person (`person:<id>`), wherever the requests come from; else (not signed in,
+  `AUTH=none`) its IP address (IPv6: its /56 network) as Express sees it. Behind a reverse proxy that is the proxy's
+  address, so **all clients share one count**: fine for one person, but set `TRUST_PROXY` when others can reach the
+  app. It is passed to Express's `trust proxy` and says which `X-Forwarded-For` entries to believe: `1` (the
   number of proxies in front, usually 1), or the proxies' addresses, subnets and Express's keywords (`loopback`,
   `linklocal`, `uniquelocal`), comma-separated; `false` or unset: none (the default). Set it only when every request
   comes through the proxy: one that reaches the app directly could name its own address. `true` believes all of them,
@@ -831,10 +955,12 @@ one, gets a stricter group of its own.
   Express can't read stops the start with a message. express-rate-limit's own checks of `trust proxy`,
   `X-Forwarded-For` and `Forwarded` are switched off on purpose (they would log the shared count behind a proxy,
   which is intended without `TRUST_PROXY`).
-- **`RATE_LIMIT`**: unset or `on` → the limits above; `off` → none (the server says so at start); a number above 0 →
+- **`RATE_LIMIT`**: unset or `on` → the limits above; `off` → none, failed sign-ins included (the server says so at
+  start); a number above 0 →
   every limit times it (`2` for twice as many, e.g. a household behind one address). A typo stops the start.
 - Tests: `server/rate-limit.test.ts` (headers, 429 and its language, pages, `/api/health`, the stricter groups with
-  the real numbers, clients behind a proxy, `RATE_LIMIT`, `TRUST_PROXY`); `client/offline/queue.test.ts` (a 429 keeps
+  the real numbers, clients behind a proxy, `RATE_LIMIT`, `TRUST_PROXY`); `server/auth/limits.test.ts` (failed
+  sign-ins, per person after signing in); `client/offline/queue.test.ts` (a 429 keeps
   changes queued and they go out after `Retry-After`; reads); `client/offline/http.test.ts`; `client/sw.test.ts`.
   `createApp(orm, foods, { rateLimit: { rules, scale } })` takes other numbers for a test.
 
@@ -870,13 +996,15 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 **Users and ownership.** Everything someone enters is theirs; nobody else's request reads it, changes it or names it.
 
 - **People in the data**: a `users` table (`server/users.ts`; ids are UUIDs, `uuid` on PostgreSQL, text on SQLite),
-  and `user_id` on every table of someone's data, child tables included (not on `users`, `instance_settings` and the
+  and `user_id` on every table of someone's data, child tables included (not on `users`, `instance_settings`, the sign-in tables and the
   migrations' list): NOT NULL, a foreign key to `users` with ON DELETE CASCADE, the first column of the table's keys
   (a date is unique per person, a name of an exercise, group or supplement per person, a barcode per person, …).
   Integer ids stay unique across everyone. Deleting a person deletes every row of theirs, in every table, and nothing
   of anyone else's. The migrations make the first person, an admin `admin` without a password, also in a new
-  database, and give them every row there was. Until there is a login every request is the first person's (the
-  oldest admin, `firstUserId`).
+  database, and give them every row there was. A request is the signed-in person's (Accounts and sign-in); with
+  `AUTH=none`, the first person's (the oldest admin, `firstUserId`). The sign-in tables (`devices`, `sessions`,
+  `invites`) are the instance's: no `user_id` of the owner filter (their person column is `personId` in the entities,
+  `user_id` in the table), not in the exports, reached only by `server/auth/`.
 - **Whose rows** (`server/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
   `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
   row written gets their `user_id`; an EntityManager without a person refuses both. Writing a row as another person's,
@@ -923,7 +1051,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
   SQLite or PostgreSQL, migrations, then the start-up fix-ups), `orm.ts` the ORM (entities, options, migrations,
   conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
-  `orm-sqlite.ts` its SQLite driver, `users.ts` the people, `owner.ts` whose rows (see Database),
+  `orm-sqlite.ts` its SQLite driver, `users.ts` the people, `owner.ts` whose rows (see Database), `auth/` signing in
+  (`settings.ts`, `passwords.ts`, `cookies.ts`, `tokens.ts`, `tables.ts`, `sessions.ts`, `links.ts`, `setup.ts`,
+  `routes.ts`, `csrf.ts`; see Accounts and sign-in), `cli.ts` the command line (`login-link`),
   `legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
   `export.ts` `/api/export.json`, `version.ts` the version this server runs
