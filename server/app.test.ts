@@ -6,6 +6,7 @@ import request from 'supertest'
 import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
 import { entities } from './orm.ts'
+import { signInEntities } from './auth/tables.ts'
 import { legacyDatabase, testApp } from './test-databases.ts'
 
 async function newApp() {
@@ -566,11 +567,12 @@ describe('export', () => {
       'app_settings',
       'imported_items',
     ])
-    // Every table of yours: all but the idempotency cache, the users and the instance's settings (and the migrations'
-    // list, which is no entity's); your settings under their old name.
+    // Every table of yours: all but the idempotency cache, the users, the instance's settings and the sign-in tables
+    // (and the migrations' list, which is no entity's); your settings under their old name.
+    const notYours = ['idempotency_keys', 'users', 'instance_settings', ...signInEntities.map((entity) => entity.meta.tableName)]
     const all = entities
       .map((entity) => (entity.meta.tableName === 'user_settings' ? 'app_settings' : entity.meta.tableName))
-      .filter((table) => !['idempotency_keys', 'users', 'instance_settings'].includes(table))
+      .filter((table) => !notYours.includes(table))
     expect(Object.keys(data).sort()).toEqual(all.sort())
     expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20, easier_reps: null, timed_reps: null }])
   })

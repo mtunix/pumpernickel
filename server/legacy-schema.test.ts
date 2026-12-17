@@ -11,6 +11,7 @@ import { ontFixtureZip } from './import-ont/fixture-zip.ts'
 import { tablesIn } from './legacy-schema.ts'
 import type { Migrator } from '@mikro-orm/migrations'
 import { entities, sqliteConnection, sqliteOrm } from './orm.ts'
+import { signInEntities } from './auth/tables.ts'
 import { legacyDatabase } from './test-databases.ts'
 
 let dir: string
@@ -63,7 +64,7 @@ async function freshSchema() {
 const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
 
 /** The migrations after the baseline, by the end of their names, in their order. */
-const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners']
+const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth']
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
   afterBaseline.map((name) => expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_${name}$`)))
@@ -125,8 +126,8 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   old.exec(everyTable)
   const before = rowsOf(old)
   old.close()
-  // Really every table (but users, and the settings in app_settings then).
-  expect(Object.keys(before)).toHaveLength(entities.length - 2)
+  // Really every table (but users, the settings in app_settings then, and the sign-in tables).
+  expect(Object.keys(before)).toHaveLength(entities.length - 2 - signInEntities.length)
   for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
   const log: string[] = []
@@ -137,9 +138,10 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   ])
   // Every row kept, but the imported weigh-in's rowid: its key, the date, says which it is.
   const importedWeight = { ...before.imported_items[0], row_id: null }
-  const { users, user_settings, instance_settings, ...after } = rowsOf(db)
+  const { users, user_settings, instance_settings, devices, sessions, invites, ...after } = rowsOf(db)
   const { app_settings, ...kept } = before
   expect(users).toEqual([expect.objectContaining({ username: 'admin', role: 'admin' })]) // the first user, new
+  expect([devices, sessions, invites]).toEqual([[], [], []]) // nobody signed in yet
   // Every row of every table, with its rowid and its columns as they were, and now the first user's.
   const first = users[0].id
   expect(Object.keys(after)).toEqual(Object.keys(kept))

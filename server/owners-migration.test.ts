@@ -12,6 +12,7 @@ import request from 'supertest'
 import { createApp } from './app.ts'
 import { startDatabase } from './db.ts'
 import { baseOptions, entities, migrate, sqliteOrm, type Orm } from './orm.ts'
+import { signInEntities } from './auth/tables.ts'
 
 /** One row (two for weights, barcodes and settings) in every table, as the version before people wrote them. */
 const everyTable = `
@@ -63,8 +64,9 @@ const everyTable = `
   INSERT INTO app_settings (key, value) VALUES ('setup_checked', 'true'), ('units', '"imperial"'), ('food_country', '"AT"'), ('language', '"en-US"');
 `
 
-const dataTables = entities.map((entity) => entity.meta.tableName).filter((table) => !['users', 'user_settings', 'instance_settings'].includes(table))
-const ownersMigrations = 3 // users, settings, owners
+// (Not the sign-in tables either: made by a later migration, and nobody's.)
+const notData = ['users', 'user_settings', 'instance_settings', ...signInEntities.map((entity) => entity.meta.tableName)]
+const dataTables = entities.map((entity) => entity.meta.tableName).filter((table) => !notData.includes(table))
 
 /** Every row of the tables, by their keys (so the same on both databases), as plain objects; user_id kept apart. */
 async function rowsOf(orm: Orm, tables: string[]) {
@@ -98,7 +100,7 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     onTestFinished(() => orm.close())
     const migrator = orm.migrator as Migrator
     const pending = await migrator.getPending()
-    await migrator.up({ to: pending[pending.length - ownersMigrations - 1].name }) // up to imported_weight_key
+    await migrator.up({ to: pending.find((migration) => migration.name.endsWith('_imported_weight_key'))!.name })
     const connection = orm.em.getConnection()
     for (const statement of everyTable.split(';').map((sql) => sql.trim()).filter(Boolean)) await connection.execute(statement)
     const before = await rowsOf(orm, [...dataTables, 'app_settings'])
