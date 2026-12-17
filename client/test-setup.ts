@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto' // the offline queue and food data (client/offline/) keep their data in IndexedDB
 import { configure } from '@testing-library/react'
 import { setDatabasePerson } from './offline/idb.ts'
-import { resetShown } from './offline/person-data.ts'
+import { resetShown, shownPerson } from './offline/person-data.ts'
 import { resetQueue } from './offline/queue.ts'
 import { activePerson, setActivePerson } from './person.ts'
 import { settleRequests } from './test-requests.ts'
@@ -16,8 +16,9 @@ import { defaultThemeId } from '../server/theme.ts'
 // whose data it is for (X-Pumpernickel-Person); the tests of signing in (account.test.tsx) set it as the app does.
 setDatabasePerson('tests')
 afterEach(async () => {
-  if (activePerson() === null) return
-  // a test showed a person (showTestPerson, the sign-in tests): nobody again, and the stand-in's queue, sending
+  if (activePerson() === null && shownPerson() === undefined) return
+  // a test showed a person, or nobody (showTestPerson, the sign-in tests): as at the start again, with the stand-in's
+  // queue, sending
   setActivePerson(null)
   resetShown()
   setDatabasePerson('tests')
