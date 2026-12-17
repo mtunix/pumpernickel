@@ -4,7 +4,7 @@
 //   /history              History
 //   /more                 More
 //   /more/<page>          a page behind More (plan, exercises, foods, profile, supplements, data, settings, about,
-//                         account)
+//                         account; users: an admin's)
 //   /more/foods/<tab>     Foods on its Recipes or Combos tab
 //   /welcome              the first-run setup (full screen, no bottom bar; App opens it once for a new install)
 // Outside the app (Root.tsx): the sign-in page, at any address while nobody is signed in (after signing in, the page of
@@ -17,7 +17,7 @@ import { useSyncExternalStore } from 'react'
 export const tabNames = ['today', 'training', 'history', 'more'] as const
 export type Tab = (typeof tabNames)[number]
 
-export const morePageNames = ['plan', 'exercises', 'foods', 'profile', 'supplements', 'data', 'settings', 'about', 'account'] as const
+export const morePageNames = ['plan', 'exercises', 'foods', 'profile', 'supplements', 'data', 'settings', 'about', 'account', 'users'] as const
 export type MorePageName = (typeof morePageNames)[number]
 
 export const foodsTabNames = ['foods', 'recipes', 'combos'] as const

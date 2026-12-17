@@ -14,6 +14,7 @@ export const app: Messages['app'] = {
     settings: 'Einstellungen',
     about: 'Über',
     account: 'Konto',
+    users: 'Personen',
   },
   moreDescriptions: {
     plan: 'Der Wochenplan fürs Training',
@@ -25,5 +26,6 @@ export const app: Messages['app'] = {
     settings: 'Sprache & Format, Einheiten, Farbschema',
     about: 'Lizenz, Quellcode und Datenquellen',
     account: 'Passwort, angemeldete Geräte',
+    users: 'Personen einladen, Passwörter zurücksetzen, Konten',
   },
 }

@@ -20,7 +20,8 @@
 //   about      More → About                                            (AboutPage.tsx)
 //   history    History                                                 (HistoryPage.tsx, LineChart.tsx, NutritionHistory.tsx, NutritionCharts.tsx, WeightHistory.tsx, WaistHistory.tsx, history-types.ts)
 //   offline    sync status, offline messages                           (SyncStatus.tsx, offline/, api.ts, day-data.ts)
-//   account    signing in, the account                                 (signin/, account.ts)
+//   account    signing in, the account                                 (signin/, account.ts, AccountPage.tsx)
+//   people     More → Users: an admin's people, invites, reset links   (UsersPage.tsx)
 import { about } from './about.ts'
 import { account } from './account.ts'
 import { app } from './app.ts'
@@ -32,6 +33,7 @@ import { exercises } from './exercises.ts'
 import { foods } from './foods.ts'
 import { history } from './history.ts'
 import { offline } from './offline.ts'
+import { people } from './people.ts'
 import { plan } from './plan.ts'
 import { profile } from './profile.ts'
 import { records } from './records.ts'
@@ -63,6 +65,7 @@ export const en = {
   history,
   offline,
   account,
+  people,
 }
 
 export type Messages = typeof en

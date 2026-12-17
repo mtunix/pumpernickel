@@ -14,6 +14,7 @@ export const app = {
     settings: 'Settings',
     about: 'About',
     account: 'Account',
+    users: 'Users',
   },
   moreDescriptions: {
     plan: 'The weekly training plan',
@@ -25,5 +26,6 @@ export const app = {
     settings: 'Language & format, units, theme',
     about: 'Licence, source code and data sources',
     account: 'Password, signed-in devices',
+    users: 'Invite people, reset links, accounts',
   },
 }

@@ -25,6 +25,7 @@ import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
 import { TodayPage } from './TodayPage.tsx'
+import { UsersPage } from './UsersPage.tsx'
 
 const tabs = [
   { name: 'today', icon: House },
@@ -39,8 +40,9 @@ export function App() {
   const t = useT() // a change of language renders the whole app again
   const { tab, page: routePage } = route
   const me = useMe()
-  // More → Account only with sign-in (AUTH=accounts); else its address shows More.
-  const morePage = routePage === 'account' && me?.auth !== 'accounts' ? undefined : routePage
+  // More → Account only with sign-in (AUTH=accounts), More → Users only for an admin then; else their address shows More.
+  const accounts = me?.auth === 'accounts'
+  const morePage = (routePage === 'account' && !accounts) || (routePage === 'users' && !(accounts && me?.role === 'admin')) ? undefined : routePage
   const today = localToday()
 
   // Once per start: a new install opens the setup. Offline or without an answer the app opens as usual. The units and
@@ -109,6 +111,7 @@ export function App() {
         {tab === 'more' && morePage === 'settings' && <SettingsPage />}
         {tab === 'more' && morePage === 'about' && <AboutPage />}
         {tab === 'more' && morePage === 'account' && <AccountPage />}
+        {tab === 'more' && morePage === 'users' && <UsersPage />}
       </main>
       <nav
         aria-label={t.app.mainNav}
