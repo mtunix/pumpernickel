@@ -1,6 +1,6 @@
 // How people sign in (docs/reference.md, "Accounts and sign-in"), from the environment: AUTH, PASSWORD_LOGIN,
-// COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME + ADMIN_PASSWORD; with AUTH=header AUTH_HEADER,
-// AUTH_TRUSTED_PROXIES, AUTH_ADMINS. A typo, or a setting that leaves no way to sign in, stops the start with what to
+// COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME + ADMIN_PASSWORD, OIDC_ISSUER + OIDC_CLIENT_ID +
+// OIDC_CLIENT_SECRET (+ OIDC_NAME); with AUTH=header AUTH_HEADER, AUTH_TRUSTED_PROXIES, AUTH_ADMINS. A typo, or a setting that leaves no way to sign in, stops the start with what to
 // write (as FOOD_IMPORT and RATE_LIMIT do).
 import { BlockList, isIP } from 'node:net'
 import { passwordProblem, usernameProblem, normalUsername } from './passwords.ts'
@@ -24,8 +24,22 @@ export type HeaderSettings = {
   admins: string[]
 }
 
-/** A way to sign in an instance offers. Later versions add 'passkey' and 'oidc'. (The CLI's link is none: break-glass.) */
-export type SignInMethod = 'password'
+/**
+ * A way to sign in an instance offers: a password, or an OpenID Connect provider's login (OIDC_*). A later version
+ * adds 'passkey'. (The CLI's link is none: break-glass.)
+ */
+export type SignInMethod = 'password' | 'oidc'
+
+/** OIDC_*: the OpenID Connect provider people may sign in with (auth/oidc.ts), with AUTH=accounts. */
+export type OidcSettings = {
+  /** OIDC_ISSUER: the provider's issuer, exactly as its discovery document says it (also the identities' provider). */
+  issuer: string
+  /** OIDC_CLIENT_ID, OIDC_CLIENT_SECRET: this app's client at the provider. */
+  clientId: string
+  clientSecret: string
+  /** OIDC_NAME: the provider's name on the buttons ("Sign in with …"); default the issuer's host. */
+  name: string
+}
 
 export type AuthSettings = {
   mode: AuthMode
@@ -41,6 +55,8 @@ export type AuthSettings = {
   admin?: { username: string; password: string }
   /** AUTH=header: the header, the proxies and the admins. */
   header?: HeaderSettings
+  /** AUTH=accounts with OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET: the provider. */
+  oidc?: OidcSettings
 }
 
 /** The longest SESSION_DAYS: a session never lasts longer than a year after signing in anyway. */
@@ -75,19 +91,52 @@ export function authSettings(env: Record<string, string | undefined> = process.e
     publicUrl: publicUrlOf(env.PUBLIC_URL),
     admin: adminOf(env.ADMIN_USERNAME, env.ADMIN_PASSWORD),
     header: headerOf(auth, env),
+    oidc: oidcOf(auth, env),
   }
   if (auth === 'header' && settings.admin)
     throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD are not used with AUTH=header: AUTH_ADMINS names the admins. Remove them.')
+  if (settings.oidc && !settings.publicUrl)
+    throw new Error('OIDC needs PUBLIC_URL: the address the app is opened at, for the provider to send people back to (PUBLIC_URL/api/auth/oidc/callback).')
+  if (auth === 'accounts' && !settings.passwordLogin && settings.admin)
+    throw new Error('ADMIN_PASSWORD needs password sign-in, which PASSWORD_LOGIN=false switches off: remove ADMIN_USERNAME and ADMIN_PASSWORD (the setup link can be completed with OIDC).')
   // Without a way to sign in nobody could; the CLI's sign-in link is for emergencies, not a way to sign in every day.
   if (settings.mode === 'accounts' && signInMethods(settings).length === 0)
-    throw new Error('PASSWORD_LOGIN=false leaves no way to sign in (there is no other one yet): remove it, or set AUTH=none.')
+    throw new Error('PASSWORD_LOGIN=false leaves no way to sign in: set up OIDC (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET), remove it, or set AUTH=none.')
   return settings
 }
 
-/** The ways to sign in settings offer (none with AUTH=none). Later versions add passkeys and OIDC here. */
+/** The ways to sign in settings offer (none with AUTH=none or header). A later version adds passkeys here. */
 export function signInMethods(settings: AuthSettings): SignInMethod[] {
   if (settings.mode !== 'accounts') return []
-  return settings.passwordLogin ? ['password'] : []
+  return [...(settings.passwordLogin ? (['password'] as const) : []), ...(settings.oidc ? (['oidc'] as const) : [])]
+}
+
+/** Hosts an http:// issuer may have: this machine only (a provider next to the app, and the tests' stand-in). */
+const loopback = (host: string) => host === 'localhost' || host === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(host)
+
+/**
+ * OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET (all three, or none), OIDC_NAME: with AUTH=accounts only. The issuer
+ * is https (http only on this machine: the client secret and the tokens go there), without a query.
+ */
+function oidcOf(auth: AuthMode, env: Record<string, string | undefined>): OidcSettings | undefined {
+  const names = ['OIDC_ISSUER', 'OIDC_CLIENT_ID', 'OIDC_CLIENT_SECRET', 'OIDC_NAME'] as const
+  const given = names.filter((name) => env[name]?.trim())
+  if (!given.length) return undefined
+  if (auth !== 'accounts') throw new Error(`${given.join(', ')}: OIDC is for AUTH=accounts (the app's own sign-in page), not AUTH=${auth}.`)
+  const missing = names.slice(0, 3).filter((name) => !env[name]?.trim())
+  if (missing.length) throw new Error(`OIDC needs OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together; ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing.`)
+  const issuer = env.OIDC_ISSUER!.trim()
+  let url: URL | undefined
+  try {
+    url = new URL(issuer)
+  } catch {
+    url = undefined
+  }
+  if (!url || !(url.protocol === 'https:' || (url.protocol === 'http:' && loopback(url.hostname))) || url.search || url.hash || url.username || url.password)
+    throw new Error(`OIDC_ISSUER must be the provider's issuer URL (https://…, as its /.well-known/openid-configuration says), not "${env.OIDC_ISSUER}".`)
+  const name = env.OIDC_NAME?.trim() || url.host
+  if (name.length > 60) throw new Error('OIDC_NAME is the name on the sign-in button: at most 60 characters.')
+  return { issuer, clientId: env.OIDC_CLIENT_ID!.trim(), clientSecret: env.OIDC_CLIENT_SECRET!.trim(), name }
 }
 
 /**

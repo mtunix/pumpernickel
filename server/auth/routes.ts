@@ -1,5 +1,5 @@
 // The routes of signing in (docs/reference.md, "Accounts and sign-in", has their requests and answers):
-// - for anyone (registerSignInRoutes, before requirePerson): GET /api/auth/config, POST /api/auth/login,
+// - for anyone (registerSignInRoutes, before requirePerson; the OIDC provider's: oidc.ts): GET /api/auth/config, POST /api/auth/login,
 //   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link), POST /api/auth/link (a sign-in link
 //   from the command line, cli.ts), GET + POST /api/auth/invite (an admin's invite: a new person), GET + POST
 //   /api/auth/reset (an admin's reset link: a new password);
@@ -23,6 +23,7 @@ import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut } from '.
 import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './people.ts'
 import { adminCanSignIn, adminToClaim } from './setup.ts'
 import { signInMethods, type AuthSettings } from './settings.ts'
+import type { OidcProvider } from './oidc.ts'
 import { Device, Invite, Session } from './tables.ts'
 import { hashToken } from './tokens.ts'
 
@@ -32,6 +33,8 @@ export type SignInOptions = {
   log: (message: string) => void
   /** Before the routes that check a password (sign-in, password change): the rate limits of failed tries. */
   passwordLimits?: RequestHandler[]
+  /** The OpenID Connect provider (oidc.ts), with OIDC_* set. */
+  oidc?: OidcProvider
 }
 
 /** Whether text is a UUID (session ids; anything else would be an error in Postgres's uuid column, not "none"). */
@@ -112,12 +115,15 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
   const accounts = settings.mode === 'accounts'
   const off = offIn(settings)
 
-  // What the sign-in page offers: nothing secret.
+  // What the sign-in page offers: nothing secret. methods: the ways in that work now (the OIDC provider only while it
+  // can be reached: oidc.ts); oidc: its name, and whether it can be reached (else its button is hidden).
   app.get('/api/auth/config', async (_req, res) => {
+    const available = !!options.oidc && !!(await options.oidc.configuration())
     res.json({
       auth: settings.mode,
-      methods: signInMethods(settings),
+      methods: signInMethods(settings).filter((method) => method !== 'oidc' || available),
       setupPending: accounts && !(await adminCanSignIn(requestEm(), settings)),
+      ...(options.oidc && { oidc: { name: options.oidc.settings.name, available } }),
     })
   })
 
@@ -184,6 +190,7 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
   app.post('/api/auth/setup', async (req, res) => {
     const em = requestEm()
     if (!accounts || (await adminCanSignIn(em, settings))) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
+    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff }) // (with OIDC: oidc.ts)
     const body = (req.body ?? {}) as { token?: unknown; username?: unknown; displayName?: unknown; password?: unknown }
     const { username, displayName, problem } = accountFields(body)
     if (problem) return res.status(400).json({ error: problem }) // before the link is used: a typo doesn't spend it
@@ -342,6 +349,7 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
   // CLI's, for a forgotten password) less than 15 minutes ago. Every other session of the person ends.
   app.post('/api/auth/password', ...(options.passwordLimits ?? []), async (req, res) => {
     if (!accounts) return off(res)
+    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff }) // (a password would be no way in)
     const em = requestEm()
     const { session } = authOf(req) as { session: NonNullable<ReturnType<typeof authOf>['session']> }
     const user = await em.findOneOrFail(User, { id: userOf(em) })

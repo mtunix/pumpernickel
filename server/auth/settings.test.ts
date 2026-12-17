@@ -44,8 +44,28 @@ test('a name from the header: trimmed, lower-case, printable ASCII, no comma (a 
     expect(headerName(bad), String(bad)).toBeUndefined()
 })
 
-test('PASSWORD_LOGIN=false leaves no way to sign in yet: the start stops (with AUTH=none it is fine)', () => {
-  expect(() => authSettings({ PASSWORD_LOGIN: 'false' })).toThrow('PASSWORD_LOGIN=false leaves no way to sign in')
+const oidc = { OIDC_ISSUER: 'https://id.example.com/realms/home', OIDC_CLIENT_ID: 'pumpernickel', OIDC_CLIENT_SECRET: ' secret ', PUBLIC_URL: 'https://pn.example.com' }
+
+test('OIDC: issuer, client id and secret together, PUBLIC_URL, https (http only on this machine); the button’s name', () => {
+  const settings = authSettings(oidc)
+  expect(settings.oidc).toEqual({ issuer: 'https://id.example.com/realms/home', clientId: 'pumpernickel', clientSecret: 'secret', name: 'id.example.com' })
+  expect(signInMethods(settings)).toEqual(['password', 'oidc'])
+  expect(authSettings({ ...oidc, OIDC_NAME: ' Home ID ' }).oidc?.name).toBe('Home ID')
+  expect(() => authSettings({ ...oidc, OIDC_NAME: 'x'.repeat(61) })).toThrow('OIDC_NAME is the name on the sign-in button')
+  expect(() => authSettings({ ...oidc, OIDC_CLIENT_SECRET: '' })).toThrow('OIDC needs OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together; OIDC_CLIENT_SECRET is missing.')
+  expect(() => authSettings({ OIDC_NAME: 'Home ID' })).toThrow('OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET are missing')
+  expect(() => authSettings({ ...oidc, PUBLIC_URL: '' })).toThrow('OIDC needs PUBLIC_URL')
+  for (const bad of ['id.example.com', 'http://id.example.com', 'https://id.example.com/?x=1', 'https://user:pw@id.example.com', 'ftp://id.example.com'])
+    expect(() => authSettings({ ...oidc, OIDC_ISSUER: bad }), bad).toThrow('OIDC_ISSUER must be the provider')
+  for (const good of ['http://localhost:9000', 'http://127.0.0.1:9000/', 'http://[::1]:9000']) expect(authSettings({ ...oidc, OIDC_ISSUER: good }).oidc?.issuer, good).toBe(good)
+  expect(() => authSettings({ ...oidc, AUTH: 'none' })).toThrow('OIDC is for AUTH=accounts')
+  expect(() => authSettings({ ...oidc, AUTH: 'header', AUTH_HEADER: 'Remote-User', AUTH_TRUSTED_PROXIES: '127.0.0.1', AUTH_ADMINS: 'ann' })).toThrow('OIDC is for AUTH=accounts')
+})
+
+test('PASSWORD_LOGIN=false: with OIDC only the provider; without, no way in is left: the start stops (with AUTH=none it is fine)', () => {
+  expect(signInMethods(authSettings({ ...oidc, PASSWORD_LOGIN: 'false' }))).toEqual(['oidc'])
+  expect(() => authSettings({ ...oidc, PASSWORD_LOGIN: 'false', ADMIN_USERNAME: 'ann', ADMIN_PASSWORD: 'long enough secret' })).toThrow('ADMIN_PASSWORD needs password sign-in')
+  expect(() => authSettings({ PASSWORD_LOGIN: 'false' })).toThrow('PASSWORD_LOGIN=false leaves no way to sign in: set up OIDC')
   expect(authSettings({ PASSWORD_LOGIN: 'false', AUTH: 'none' }).passwordLogin).toBe(false)
   expect(authSettings({ PASSWORD_LOGIN: 'TRUE' }).passwordLogin).toBe(true)
   expect(() => authSettings({ PASSWORD_LOGIN: 'maybe' })).toThrow('PASSWORD_LOGIN must be true or false, not "maybe".')

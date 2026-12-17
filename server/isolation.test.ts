@@ -373,6 +373,12 @@ const exempt: Record<string, string> = {
   'POST /api/auth/password': "the signed-in person's password; ends their other sessions (auth/routes.test.ts)",
   'GET /api/auth/sessions': "the signed-in person's sessions, nobody else's (auth/routes.test.ts)",
   'DELETE /api/auth/sessions/:id': "one of the signed-in person's sessions; another's is no such session (auth/routes.test.ts)",
+  // Signing in with the OIDC provider (auth/oidc.ts): identities are sign-in rows, nobody's data (auth/oidc.test.ts
+  // links, lists and unlinks them, and tries another person's).
+  'POST /api/auth/oidc/start': 'begins a sign-in with the OIDC provider (auth/oidc.test.ts)',
+  'GET /api/auth/oidc/callback': 'the OIDC provider sends the browser back here (auth/oidc.test.ts)',
+  'GET /api/auth/identities': "the signed-in person's linked logins, nobody else's (auth/oidc.test.ts)",
+  'DELETE /api/auth/identities/:id': "unlinks one of the signed-in person's logins; another's is no such login (auth/oidc.test.ts)",
   // The admin's management of people (auth/people.ts): accounts and invites, nobody's data; admins only, every route
   // refused to a member (auth/people.test.ts, which walks them); an admin's own data stays their own (admin-data.test.ts).
   'GET /api/admin/users': 'the accounts (no data of anyone’s): admins only',
@@ -563,7 +569,7 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
   // Routes taking a row's id (:id, :exerciseId) must be tried with A's (foreignIds); so must those taking ids in the body.
   const withIds = new Set(foreignIds(ids, ids).map((c) => routes.find((r) => r.method === c.method && r.pattern.test(c.path.split('?')[0]) && !r.regexp)!.name))
   // A reference food's id ("bls:C133000"): foods.db, nobody's. A session's id: auth/routes.test.ts tries another's.
-  const notRows = ['GET /api/foods/ref/:id', 'DELETE /api/auth/sessions/:id']
+  const notRows = ['GET /api/foods/ref/:id', 'DELETE /api/auth/sessions/:id', 'DELETE /api/auth/identities/:id']
   // A person's or an invite's id: accounts, not rows of anyone's data (auth/people.test.ts).
   notRows.push(...routes.filter((r) => r.name.includes(' /api/admin/')).map((r) => r.name))
   const takeIds = routes.filter((r) => /:(id|exerciseId)\b/.test(r.name) && !notRows.includes(r.name)).map((r) => r.name)

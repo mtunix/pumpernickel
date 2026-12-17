@@ -27,7 +27,7 @@ export const Device = defineEntity({
  * A person signed in on a device: one per person and device (a device can hold several people; its active one
  * answers). Ends SESSION_DAYS after lastUsedAt, and at expiresAt (a year after signing in) at the latest. method: how
  * the person signed in ('password', 'link' for the CLI's sign-in link, 'setup' for the admin's setup link, 'invite'
- * for an invite, 'reset' for a reset link).
+ * for an invite, 'reset' for a reset link, 'oidc' with the OpenID Connect provider).
  */
 export const Session = defineEntity({
   name: 'Session',
@@ -103,4 +103,4 @@ export type DeviceRow = InferEntity<typeof Device>
 export type SessionRow = InferEntity<typeof Session>
 export type IdentityRow = InferEntity<typeof Identity>
 export type InviteKind = 'invite' | 'reset' | 'login' | 'setup'
-export type SignedInWith = 'password' | 'link' | 'setup' | 'invite' | 'reset'
+export type SignedInWith = 'password' | 'link' | 'setup' | 'invite' | 'reset' | 'oidc'

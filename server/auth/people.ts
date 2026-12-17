@@ -241,7 +241,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   // { role, note? }: a new invite; its link is in this answer only.
   app.post('/api/admin/invites', async (req, res) => {
     if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })
-    if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to accept it with)
+    if (!settings.passwordLogin && !settings.oidc) return res.status(403).json({ error: t().auth.passwordOff }) // (nothing to accept it with)
     const { role, note } = (req.body ?? {}) as { role?: unknown; note?: unknown }
     if (role !== 'admin' && role !== 'member') return res.status(400).json({ error: 'role is admin or member.' })
     if (note !== undefined && note !== null && typeof note !== 'string') return res.status(400).json({ error: 'note is text.' })

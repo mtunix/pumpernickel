@@ -24,8 +24,8 @@ import type { NextFunction, Request, Response } from 'express'
 import { startUser } from '../db.ts'
 import type { Orm } from '../orm.ts'
 import { userEmIn } from '../owner.ts'
-import { createUser, User, type UserRow } from '../users.ts'
-import { usernameLength, usernameProblem } from './passwords.ts'
+import { createUser, freeUsername, User, type UserRow } from '../users.ts'
+import { usernameProblem } from './passwords.ts'
 import { changeAccounts, LastAdmin, oneAtATime } from './people.ts'
 import { setAuthOf, touchEveryMs, type HeaderPerson } from './sessions.ts'
 import { headerName, type AuthSettings } from './settings.ts'
@@ -107,23 +107,6 @@ async function unclaimedFirstAdmin(em: EntityManager) {
   const admin = await adminToClaim(em)
   if (!admin || admin.passwordHash || (await em.count(Identity, { personId: admin.id }))) return undefined
   return admin
-}
-
-/**
- * A username for the name nobody (but except) has: the name itself where a username can be it; else (an e-mail
- * address, say) its part before the @ with what a username can't have made '-'; with -2, -3, … where taken. Only shown
- * (nobody types it in header mode): the identity, not the username, says who someone is.
- */
-export async function freeUsername(em: EntityManager, name: string, except?: string) {
-  const base = !usernameProblem(name)
-    ? name
-    : name.split('@')[0].replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, usernameLength.max - 8) || 'person'
-  const taken = async (username: string) => !!(await em.findOne(User, except ? { username, id: { $ne: except } } : { username }, { fields: ['id'] }))
-  if (!(await taken(base))) return base
-  for (let n = 2; ; n++) {
-    const username = `${base.slice(0, usernameLength.max - 8)}-${n}`
-    if (!(await taken(username))) return username
-  }
 }
 
 /** Finds the name's account by the rules at the top, 2. to 4. (the identity, 1., is looked for first), with its identity. */

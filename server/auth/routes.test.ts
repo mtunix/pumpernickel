@@ -335,6 +335,10 @@ const publicRoutes = [
   'POST /api/auth/invite',
   'GET /api/auth/reset',
   'POST /api/auth/reset',
+  // Signing in with the OIDC provider (oidc.ts): a flow begins before anyone is signed in, and the provider sends the
+  // browser back to the callback (oidc.test.ts; the link intent asks for a session itself).
+  'POST /api/auth/oidc/start',
+  'GET /api/auth/oidc/callback',
 ]
 
 test('every route but the public ones answers 401 without a session, also with the path in other letters or a trailing slash', async () => {

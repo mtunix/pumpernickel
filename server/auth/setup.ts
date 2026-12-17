@@ -15,7 +15,8 @@ import { headerProvider, Identity, Invite } from './tables.ts'
 /**
  * Whether an admin can sign in (and so the setup is closed, and a change of accounts may go ahead: people.ts): one who
  * isn't disabled and has a way in that settings offer:
- * - AUTH=accounts: a password, while password sign-in is on (a later version adds passkeys, and OIDC identities);
+ * - AUTH=accounts: a password while password sign-in is on, or a login of the OIDC provider (an identity at its
+ *   issuer) while OIDC is set up (a later version adds passkeys);
  * - AUTH=header: the proxy's identity, i.e. they came through the proxy at least once. (Every name in AUTH_ADMINS
  *   becomes an admin at its first request, but a name that never came can't be told from a typo, and an account the
  *   proxy names stays usable only while it isn't disabled: so only those who came count, which keeps an admin who came
@@ -24,8 +25,10 @@ import { headerProvider, Identity, Invite } from './tables.ts'
 export async function adminCanSignIn(em: EntityManager, settings: AuthSettings) {
   const admins = await em.find(User, { role: 'admin', disabledAt: null }, { fields: ['id', 'passwordHash'] })
   if (!admins.length) return false
-  if (settings.mode === 'header') return (await em.count(Identity, { provider: headerProvider, personId: { $in: admins.map((admin) => admin.id) } })) > 0
-  return settings.passwordLogin && admins.some((admin) => admin.passwordHash)
+  const ids = admins.map((admin) => admin.id)
+  if (settings.mode === 'header') return (await em.count(Identity, { provider: headerProvider, personId: { $in: ids } })) > 0
+  if (settings.passwordLogin && admins.some((admin) => admin.passwordHash)) return true
+  return !!settings.oidc && (await em.count(Identity, { provider: settings.oidc.issuer, personId: { $in: ids } })) > 0
 }
 
 /** The admin the setup claims: the oldest who isn't disabled (the one the migrations made, with the data). */

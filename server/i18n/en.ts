@@ -41,6 +41,14 @@ export const en = {
     off: 'Nobody signs in on this server: it is open to everyone who can reach it (AUTH=none).',
     /** A route of signing in or out (password, links, sessions) with AUTH=header: the proxy in front does that. */
     proxy: 'The proxy in front of this server signs you in and out (AUTH=header).',
+    /** A route of signing in with an OpenID Connect provider where none is set up (OIDC_*). */
+    oidcOff: 'Signing in with an OpenID Connect provider is not set up on this server.',
+    /** The provider's discovery document could not be fetched (yet): the button is hidden until it can. */
+    oidcUnavailable: (name: string) => `${name} can't be reached right now. Try again in a while.`,
+    /** DELETE /api/auth/identities/:id with an id that isn't one of the person's linked logins. */
+    noSuchIdentity: 'There is no such linked login.',
+    /** Unlinking (or removing) the person's last way to sign in. */
+    lastWayIn: "This is your last way to sign in: set a password (or link another login) first. A person can't remove their last way in.",
     /** Changing the password: the current one given is wrong. */
     wrongCurrent: 'The current password is wrong.',
     passwordShort: (min: number) => `The password must be at least ${min} characters long.`,
