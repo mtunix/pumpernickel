@@ -13,11 +13,11 @@ import { api } from './api.ts'
 import { applySettings, type AppSettings } from './app-settings.ts'
 import { localToday } from './dates.ts'
 import { getLanguageSetting, setLanguage } from './i18n/index.ts'
-import { databaseName, databasePerson } from './offline/idb.ts'
+import { databaseName, databasePerson, setDatabasePerson } from './offline/idb.ts'
 import { offlineAnswer } from './offline/local-data.ts'
-import { flush, pendingWrites, queueLoaded, resetQueue } from './offline/queue.ts'
+import { flush, pendingWrites, queueLoaded, resetQueue, resumeSync, unloadQueue } from './offline/queue.ts'
 import { getStatus } from './offline/status.ts'
-import { activePerson, personalKey } from './person.ts'
+import { activePerson, personalKey, setActivePerson } from './person.ts'
 import { Root } from './Root.tsx'
 import { passkeys } from './signin/webauthn.ts'
 import { startAccountsTestApi } from './test-api.ts'
@@ -389,4 +389,56 @@ test('in German: the switcher, the PIN prompt, the chooser, the PIN card', async
   expect(card.getByRole('button', { name: 'PIN festlegen' })).toBeInTheDocument()
   expect(card.getByText(/Ohne PIN kann jede Person am Gerät mit einem Tipp zu dir wechseln, auch Admins\./)).toBeInTheDocument()
   expect(getAccount()).toMatchObject({ me: { id: ids.bea } })
+})
+
+test("an answer of the person before that arrives after a switch: kept for nobody (not among the new person's answers or offline foods); their changes on the way stay theirs", async () => {
+  const { ids, weighIn, sent } = await device(['bea', 'ann'])
+  await api.post('/api/your-foods', { name: 'Anns Skyr', unit: 'g', nutrients: { kcal: 76 } })
+  // Ann's page asks for her foods: the answer (hers: the server still has Ann using the app) arrives after the switch.
+  // Two changes of her page wait for the switch to reach the server first.
+  const through = globalThis.fetch
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let switched = () => {}
+  const serverSwitched = new Promise<void>((resolve) => (switched = resolve))
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/weights/')) await serverSwitched
+    const response = await through(url, init)
+    if (url === '/api/auth/switch') switched()
+    if (url === '/api/your-foods') await held
+    return response
+  })
+  const late = api.get('/api/your-foods')
+  const changes = [api.put('/api/weights/2026-11-09', { kg: 79 }), api.put('/api/weights/2026-11-10', { kg: 80 })]
+  await act(() => switchTo(ids.bea))
+  release()
+  await expect(late).rejects.toThrow('Someone else is using the app now.')
+  await Promise.all(changes)
+  // Nothing of Ann's among Bea's answers of this session or her offline foods.
+  expect(await offlineAnswer('/api/your-foods')).toBeUndefined()
+  vi.stubGlobal('fetch', noNetwork)
+  await expect(api.get('/api/your-foods')).rejects.toThrow()
+  vi.stubGlobal('fetch', through)
+  // Ann's changes: refused as Ann's (Bea uses the app on the server), waiting in Ann's queue; none in Bea's or her account.
+  await queueLoaded()
+  expect(pendingWrites()).toEqual([])
+  expect(await waitingChangesOf(ids.ann)).toBe(2)
+  expect(sent.filter((line) => line.startsWith('PUT /api/weights/') && !line.endsWith(ids.ann))).toEqual([])
+  expect([await weighIn('bea', '2026-11-09'), await weighIn('bea', '2026-11-10')]).toEqual([null, null])
+})
+
+test('a change made in the moment between the queue of the person before put away and the next one shown: refused, kept in neither queue', async () => {
+  const { ids } = await device(['bea', 'ann'])
+  const bea = { ...activePerson()!, id: ids.bea, username: 'bea', displayName: 'Bea' }
+  await unloadQueue() // (as person-data.ts does first at a switch)
+  const change = api.put('/api/weights/2026-11-10', { kg: 80 }) // Ann's page, still Ann's
+  setActivePerson(bea) // (then, at once, as person-data.ts goes on)
+  setDatabasePerson(ids.bea)
+  resumeSync()
+  const outcome = await change.then(() => 'queued', (error: Error) => error.message)
+  await queueLoaded()
+  expect(pendingWrites()).toEqual([])
+  expect(await waitingChangesOf(ids.bea)).toBe(0) // (without the check: Ann's change in Bea's queue, sent as hers later)
+  expect(await waitingChangesOf(ids.ann)).toBe(0)
+  expect(outcome).toBe('Someone else is using the app now.')
 })

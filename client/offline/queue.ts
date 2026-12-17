@@ -55,21 +55,32 @@ async function persist(work: () => Promise<unknown>) {
 }
 
 async function load() {
+  const loads = ++loaded
   owner = activePerson()?.id ?? null
   try {
-    items = (await idb.getAll<QueuedWrite>('queue')).sort((a, b) => a.seq - b.seq)
+    const read = (await idb.getAll<QueuedWrite>('queue')).sort((a, b) => a.seq - b.seq)
     const month = new Date(Date.now() - 30 * 86_400_000).toISOString()
+    const known: [number, number][] = []
     for (const { temp, real, at } of await idb.getAll<{ temp: number; real: number; at: string }>('ids')) {
       if (at < month) await idb.remove('ids', temp) // nothing refers to them any more
-      else ids.set(temp, real)
+      else known.push([temp, real])
     }
+    if (loads !== loaded) return // forgotten meanwhile (another person's data is shown): theirs isn't this
+    items = read
+    for (const [temp, real] of known) ids.set(temp, real)
   } catch (error) {
     console.warn('offline queue: could not read the saved changes', error)
   }
   publish()
 }
 
-const ready = () => (loading ??= load())
+let loaded = 0 // loads begun or forgotten: a load's reading counts only while it is the last of them
+
+/** The queue read (once); read anew when it is another person's than the active one (the account switcher). */
+const ready = () => {
+  if (loading && owner !== (activePerson()?.id ?? null)) forgetLoaded()
+  return (loading ??= load())
+}
 
 /** Resolves once the saved queue is read (after a reload the pages must wait for it to show the waiting changes). */
 export const queueLoaded = ready
@@ -128,11 +139,12 @@ export async function write<T>(method: Method, url: string, body?: unknown, opti
   // One write at a time: one sent while an earlier one is still on its way could overtake it (and if the earlier one
   // then fails for lack of a network, it would be queued and sent after it), e.g. "day complete" on, off.
   const earlier = writing
+  const person = activePerson()?.id ?? null // whose change it is: the person using the app when it was made
   let done = () => {}
   writing = new Promise<void>((resolve) => (done = resolve))
   try {
     await earlier
-    return await writeNow(method, url, body, options)
+    return await writeNow(method, url, body, options, person)
   } finally {
     done()
   }
@@ -140,8 +152,11 @@ export async function write<T>(method: Method, url: string, body?: unknown, opti
 
 let writing: Promise<void> = Promise.resolve()
 
-async function writeNow<T>(method: Method, url: string, body: unknown, options: { optimistic?: T }): Promise<T> {
+async function writeNow<T>(method: Method, url: string, body: unknown, options: { optimistic?: T }, person: string | null): Promise<T> {
   await ready()
+  // Someone else uses the app by now (the account switcher): the change of the one before is neither sent as the new
+  // person's nor kept in their queue.
+  if (owner !== person || (activePerson()?.id ?? null) !== person) throw new Error(getT().offline.errors.otherPerson)
   url = resolveUrl(url)
   const key = newKey()
   if (!items.length && !tempIdsIn(url).length && navigator.onLine !== false && Date.now() >= notBefore && !paused) {
@@ -312,6 +327,7 @@ export function resumeSync() {
 }
 
 function forgetLoaded() {
+  loaded++
   items = []
   ids.clear()
   loading = undefined
