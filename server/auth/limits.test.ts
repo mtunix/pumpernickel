@@ -6,6 +6,7 @@ import { rateLimitRules } from '../rate-limit.ts'
 import { longTest, signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
 import { hashPassword } from './passwords.ts'
+import { authSettings } from './settings.ts'
 
 // Every try is a password checked (~80 ms of scrypt on a laptop, several times that on a Raspberry Pi).
 vi.setConfig({ testTimeout: longTest(60_000) })
@@ -80,6 +81,20 @@ test("a password change's wrong current password counts for the address and for 
   for (let i = 0; i < 10; i++) await change(`10.3.0.${i}`).expect(403)
   await change('10.3.1.1').expect(429, tooMany)
   await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.3.1.1').send({ username: 'bea', password }).expect(200) // (the name's own count)
+})
+
+test('on the routes of a signed-in person a username in the body picks no count of its own: their wrong passwords count per person, from any address', async () => {
+  const { orm, app, bea } = await setUp({ auth: authSettings({ PUBLIC_URL: 'https://pn.example' }) })
+  const cookie = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000)) // (adding a passkey asks the password then)
+  const from = (address: string) => ({ 'X-Forwarded-For': address, Cookie: cookie })
+  for (let i = 0; i < 10; i++)
+    await request(app).post('/api/auth/password').set(from(`10.5.0.${i}`)).send({ current: 'not it at all', next: 'a new password', username: `name${i}` }).expect(403)
+  await request(app).post('/api/auth/password').set(from('10.5.1.1')).send({ current: 'not it at all', next: 'a new password', username: 'name10' }).expect(429, tooMany)
+  // One count for the person on every such route: deleting the account and adding a passkey are refused at once now.
+  await request(app).post('/api/me/delete').set(from('10.5.1.2')).send({ password: 'not it at all', username: 'name11' }).expect(429, tooMany)
+  await request(app).post('/api/auth/passkeys/start').set(from('10.5.1.3')).send({ intent: 'add', password: 'not it at all', username: 'name12' }).expect(429, tooMany)
+  // A sign-in with her username has its own count.
+  await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.5.1.4').send({ username: 'bea', password }).expect(200)
 })
 
 test('the 429 of failed sign-ins is in the language of the request', async () => {

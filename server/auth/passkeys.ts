@@ -161,7 +161,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
   // { intent, token?, username?, displayName?, password? }: a new flow; answers { options } (for the browser) and sets
   // the flow's cookie.
   // (The password limits, failed tries per address and person, for intent add only: the one that checks a password.)
-  app.post(`${flowPath}/start`, forIntent('add', options.passwordLimits), async (req, res) => {
+  app.post(`${flowPath}/start`, forIntent('add', options.reauthLimits), async (req, res) => {
     const passkeys = settings.passkeys
     if (settings.mode !== 'accounts' || !passkeys) return passkeysOff(settings, res)
     const body = (req.body ?? {}) as { intent?: unknown; token?: unknown; username?: unknown; displayName?: unknown; password?: unknown }

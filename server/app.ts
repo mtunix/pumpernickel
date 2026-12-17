@@ -94,8 +94,8 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
       const text = () => (name === 'signIn' || name === 'signInName' ? t().auth.tooManySignIns(minutes) : t().tooManyRequests(minutes))
       return withLocale(await localeOf(userId ? asUser(em, userId) : em, req), text)
     },
-    // After signing in each person counts on their own; failed sign-ins per address and per username tried (or, for
-    // a password change, the person's).
+    // After signing in each person counts on their own; failed sign-ins per address and per username tried (the
+    // routes of a signed-in person count per person: reauthLimits below).
     {
       person: (req) => personIdOf(req),
       signInName: (req) => {
@@ -116,6 +116,8 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   // (A passkey's sign-in has no username: it counts per address only, with the same count as passwords.)
   const signInLimit = rateLimit(limits.signIn)
   signIn.passwordLimits = [signInLimit, rateLimit(limits.signInName)]
+  // (A signed-in person's password: counted per person, whatever username a body names.)
+  signIn.reauthLimits = [signInLimit, rateLimit({ ...limits.signInName, identifier: 'signInPerson', keyGenerator: (req) => `person:${personIdOf(req) ?? ''}` })]
   signIn.addressLimits = [signInLimit]
 
   // A change (not GET, HEAD, OPTIONS) is JSON or says X-Pumpernickel: 1, and comes from this server's pages, not

@@ -167,7 +167,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
 
   // { intent, token?, returnTo?, password? }: a new flow; answers { url } (the provider's page) and sets the flow's
   // cookie. (The password limits for intent link only: the one that may check a password.)
-  app.post('/api/auth/oidc/start', forIntent('link', options.passwordLimits), async (req, res) => {
+  app.post('/api/auth/oidc/start', forIntent('link', options.reauthLimits), async (req, res) => {
     if (!provider) return off(res)
     const body = (req.body ?? {}) as { intent?: unknown; token?: unknown; returnTo?: unknown; password?: unknown }
     const intent = body.intent

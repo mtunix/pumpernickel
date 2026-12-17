@@ -33,8 +33,14 @@ export type SignInOptions = {
   settings: AuthSettings
   /** Hears what the log should have: a claimed setup, a sign-in link used. */
   log: (message: string) => void
-  /** Before the routes that check a password (sign-in, password change): the rate limits of failed tries. */
+  /** Before the sign-in with a password: the rate limits of failed tries, per address and per username tried. */
   passwordLimits?: RequestHandler[]
+  /**
+   * Before the routes of a signed-in person that check their password (a password change, deleting the account, adding
+   * a way in, an admin's links): per address and per person, never per a username in the body (a new one each try
+   * would be a new count each time).
+   */
+  reauthLimits?: RequestHandler[]
   /**
    * Before a sign-in without a username (a passkey's): the limit of failed tries per address only (per name it would
    * be one count for every such request, so anyone could stop everyone's).
@@ -345,7 +351,7 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
   // Deletes the person's own account ({ password }: their current one, if they have one): as an admin's delete
   // (people.ts), disabled now and removed with all their data after 30 days, which an admin can undo until then; every
   // session of theirs ends, this one too. Not the last admin who can sign in (409).
-  app.post('/api/me/delete', ...(options.passwordLimits ?? []), async (req, res) => {
+  app.post('/api/me/delete', ...(options.reauthLimits ?? []), async (req, res) => {
     if (settings.mode === 'none') return off(res)
     const em = requestEm()
     const user = await em.findOneOrFail(User, { id: userOf(em) })
@@ -370,7 +376,7 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
   // A new password: the current one is needed, unless this session began with a sign-in link (the CLI's, for a
   // forgotten password) less than 15 minutes ago; without one (a first password), a sign-in less than 15 minutes ago.
   // Every other session of the person ends.
-  app.post('/api/auth/password', ...(options.passwordLimits ?? []), async (req, res) => {
+  app.post('/api/auth/password', ...(options.reauthLimits ?? []), async (req, res) => {
     if (!accounts) return off(res)
     if (!settings.passwordLogin) return res.status(403).json({ error: t().auth.passwordOff }) // (a password would be no way in)
     const em = requestEm()
