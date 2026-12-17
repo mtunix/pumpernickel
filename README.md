@@ -125,7 +125,7 @@ Environment variables of the `pumpernickel` service:
 | `RATE_LIMIT` | on | `off`, or a number every rate limit is multiplied by (`2` allows twice as many requests). `off` also lifts the limit on failed sign-ins. |
 | `AUTH` | `accounts` | `accounts`: people sign in. `none`: nobody signs in, everyone who reaches the app uses the first person's data (only on a private network). |
 | `PASSWORD_LOGIN` | `true` | `false` switches signing in with a password off. There is no other way to sign in yet, so the server refuses to start with it. |
-| `PUBLIC_URL` | none | The address you open the app at, e.g. `https://pumpernickel.example.com`: the start of the setup and sign-in links, and the one address (besides the server's own) changes may come from. Set it when a proxy in front changes the host name. |
+| `PUBLIC_URL` | none | The address you open the app at, e.g. `https://pumpernickel.example.com`: the start of the setup, sign-in, invite and reset links, and the one address (besides the server's own) changes may come from. Set it when a proxy in front changes the host name. |
 | `ADMIN_USERNAME`, `ADMIN_PASSWORD` | none | The first admin's username and password (10 to 256 characters), set at start while no admin has a password. Never overwrites a password. Both or neither. |
 | `SESSION_DAYS` | `30` | How long a device stays signed in without being used (1 to 365). Each use extends it; after a year it ends anyway. |
 | `COOKIE_SECURE` | `auto` | The sign-in cookie's `Secure` flag: `auto` sets it when the request came over HTTPS (behind a proxy: with `TRUST_PROXY`), `true` always, `false` never. |
@@ -195,16 +195,33 @@ only listens on localhost.
   remove them from the environment again: they aren't used any more, and stay readable there (`docker inspect`).
 - **Passwords**: 10 to 256 characters, any characters. They are stored as scrypt hashes. Usernames are 1 to 64
   characters, the letters a–z, digits, `.`, `_` and `-`; capitals are read as small letters.
-- **Locked out?** On the server: `docker compose exec pumpernickel node server/cli.ts login-link <username>` prints
-  a link that signs that person in on the device that opens it, once, within 15 minutes. Signed in by it, they can set
-  a new password without the old one (for 15 minutes). The server's log says that a link was used, never the link.
+- **Several people**: an admin invites them in **More → Users → Invite someone** (as a member or an admin). The app
+  shows the invite link once: send it to them (a chat, a message). It works once, for 7 days; there they choose their
+  username and password and start with their own setup. Open invites are listed there and can be withdrawn. Everyone
+  sees and changes only their own data, admins too: an admin manages the accounts, the food country and the food
+  import, never anyone's data. The list of people shows names, roles and when they last signed in, nothing more.
+- **Forgot a password?** An admin makes a **reset link** for them in More → Users. It works once, for 24 hours (send it
+  the same day); they set a new password there, and every device they were signed in on is signed out. The admin never
+  sees or sets the password.
+- **Roles and disabling**: an admin can make someone an admin or a member, and **disable** an account (they can't
+  sign in and are signed out everywhere at once; their data stays) or enable it again. There is always an admin who
+  can sign in: the app refuses to demote, disable or delete the last one.
+- **Deleting an account**: an admin deletes someone in More → Users, or anyone deletes their own in More → Account
+  (with their password). They are signed out everywhere and can't sign in; **30 days later** the account and all its
+  data are removed for good (the server checks at start and once a day). Until then an admin can undo the delete.
+  Someone who wants their data after all: undo the delete, they sign in and download it (More → Account), delete
+  again. A disabled or deleted account is told so only after the right password.
+- **Locked out as the admin?** On the server: `docker compose exec pumpernickel node server/cli.ts login-link <username>`
+  prints a link that signs that person in on the device that opens it, once, within 15 minutes. Signed in by it, they
+  can set a new password without the old one (for 15 minutes). The server's log says that a link was used, never the
+  link.
 - **HTTPS**: a device stays signed in with a cookie (`pn_device`, HttpOnly, SameSite=Lax). Over HTTPS it is `Secure`,
   so the browser never sends it unencrypted. Behind a reverse proxy that does the HTTPS, set `TRUST_PROXY` (e.g. `1`)
   so the server knows the request came over HTTPS, or `COOKIE_SECURE=true`. Over plain HTTP (localhost, a VPN) the
   cookie works without `Secure`.
 - **Sessions**: a device stays signed in for `SESSION_DAYS` (30) after it was last used, and a year at most. Changing
-  your password signs out your other devices. More → Account changes your password and lists the devices you are
-  signed in on (sign out one you no longer use from there).
+  your password signs out your other devices. More → Account changes your name and password, lists the devices you are
+  signed in on (sign out one you no longer use from there), downloads your data and deletes your account.
 - **On a device**: what the app keeps on a phone or computer for working offline (changes waiting to be sent, saved
   data, your settings) is kept per person who signs in there, and never shown or sent as anyone else's. When your
   session ends while the app is open, it shows the sign-in page; changes still waiting stay on the device and are sent
@@ -220,7 +237,10 @@ only listens on localhost.
   comes from another site"), the proxy changes the host name: set `PUBLIC_URL` to the address you open, or
   `TRUST_PROXY` so the forwarded host counts.
 - **Without signing in**: `AUTH=none` turns sign-in off: anyone who can reach the app reads and changes the first
-  person's data, as before there was a login. Only on a private network you trust.
+  person's data, as before there was a login. Only on a private network you trust. There are no other people then
+  (no invites, no More → Users).
+- **Invite and reset links** are only ever shown to the admin who made them (never in the log); set `PUBLIC_URL` so
+  they carry the address people open (without it, the address the admin's browser used).
 
 The server also limits how many requests one client may make, with stricter limits for imports, exports, lookups on
 other servers and failed sign-ins (see [Rate limits](docs/reference.md#rate-limits)). Behind a reverse proxy, set

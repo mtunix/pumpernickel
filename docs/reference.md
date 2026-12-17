@@ -194,6 +194,14 @@ kept in the person's settings (`uses`, `setup_done`). Once per database (the ins
 person who already has a profile, an exercise, a logged set, a weigh-in or a diary entry gets `setup_done` at once: an
 install from before the setup existed never sees it. Data added later does not end an open setup; only finishing or skipping it does.
 
+**With several people** each has their own setup (their `setup_done`, once: someone who finished it never sees it
+again) and their own starter content (a new person starts with an empty plan of their own, like the first, and adds
+the starter plans and library as their own rows). The setup's **instance step**, the food data (its import is one for
+everyone), is an admin's and the instance's once: `GET /api/setup` says `instanceSteps: true` only to an admin while no
+admin has finished the setup (the instance setting `instance_setup_done`, set when an admin's `PUT /api/setup` says
+`done`; at start it is set for an instance whose admin finished before it existed). A member's setup has no food step,
+nor an admin's once another admin finished theirs. The food country is in More → Data, an admin's (not in the setup).
+
 Starter content (`server/starter/`) is ordinary data, edited, archived or deleted like anything typed in by hand:
 
 - 12 muscle groups: Chest, Shoulders, Triceps, Back & lats, Biceps, Quads, Glutes, Hamstrings, Calves, Core,
@@ -232,7 +240,7 @@ progress dots at the top, every step can be skipped and "Skip setup" ends it (an
    shows the day's kcal target from `/api/energy/:date`.
 4. **Your training** (training): the starter plans with a preview of the picked one's week, and "Also add the exercise
    library" (off by default). A plan that has entries already is refused with the reason.
-5. **Food data** (nutrition): the state from `/api/foods/status` in plain words and, while it runs, the food import
+5. **Food data** (nutrition; the instance's step: only with `instanceSteps`): the state from `/api/foods/status` in plain words and, while it runs, the food import
    the server started at its first start (its progress, as in More → Data; see Food data), else "Build now".
 6. **All set**: marks the setup done on arrival; "Log your first set" (→ Training) and/or "Log your first meal" (→ Today).
 
@@ -800,13 +808,25 @@ for (README, "Configuration", has every setting):
   value.
 
 **Public routes** (no sign-in): `GET /api/health`, `GET /api/auth/config`, `POST /api/auth/login`,
-`POST /api/auth/logout`, `GET` + `POST /api/auth/setup`, `POST /api/auth/link`. `server/auth/routes.test.ts` walks the
-Express app's routes and fails on any other that answers without a sign-in.
+`POST /api/auth/logout`, `GET` + `POST /api/auth/setup`, `POST /api/auth/link`, `GET` + `POST /api/auth/invite`,
+`GET` + `POST /api/auth/reset`. `server/auth/routes.test.ts` walks the Express app's routes and fails on any other that
+answers without a sign-in.
+
+**Roles**: `admin` or `member`. Both use the app with their own data, and nobody, an admin neither, ever reads anyone
+else's: the owner filter is the same for both (no role in it), and an admin's export holds only the admin's rows
+(`server/admin-data.test.ts`). An admin also manages the accounts (More → Users, below), changes the food country and
+starts the food import (the instance's, `requireAdmin`). The instance always keeps **an admin who can sign in** (not
+disabled, with a password: `adminCanSignIn`, `server/auth/setup.ts`): a change of roles or states that would leave none
+is refused (409, nothing changed), also one's own, so the setup link (which comes back at start while no admin can sign
+in) can't be reached from the app.
 
 **Passwords** (`server/auth/passwords.ts`): scrypt with N=2^15, r=8, p=1 (32 MB each; ~80 ms on a laptop), a random
 16-byte salt, stored as `scrypt$N$r$p$salt$hash` (base64), compared with `timingSafeEqual`. A hash made with a lower
 cost than the current one is made again at the next sign-in. A sign-in with a name nobody has, a person without a
-password or a disabled one does the same work against a stand-in hash and gets the same answer. At most 2 hashes run
+password does the same work against a stand-in hash and gets the same answer; so does a disabled or deleted person
+with a wrong password. Only with the right password is a disabled or deleted person told so (403 `reason: "disabled"`
+or `"deleted"`, "ask your admin"): that tells nothing about whether a name is someone's to anyone without the
+password. At most 2 hashes run
 at once (the others wait), so a burst of sign-ins can't take a small server's memory. Passwords: 10 to 256 characters
 (code points, after Unicode NFC), nothing else required. Usernames: trimmed and lower-cased, 1 to 64 of `a–z`, `0–9`,
 `.`, `_`, `-`. The display name is free text (1 to 100 characters).
@@ -843,15 +863,51 @@ data there was. At start, while no admin who isn't disabled has a password:
 container: `docker compose exec pumpernickel node server/cli.ts login-link <username>`) prints
 `<PUBLIC_URL or http://<this server>>/login/link?token=…`. It reads the server's own environment (`DATABASE_URL` or
 `DB_PATH`, `AUTH`, `PUBLIC_URL`) and may run while the server runs (SQLite waits up to 5 seconds for the other's
-lock). The link works once, for 15 minutes; a newer one for the person replaces it; a disabled person gets none. The
+lock). The link works once, for 15 minutes; a newer one for the person replaces it; a disabled (or deleted) person gets none. The
 page there sends `POST /api/auth/link` (a POST: a preview of the address doesn't use it up). It works with password
 login off too. Signed in by it, the person may set a new password without the current one for 15 minutes. The
 server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`), 2
 (usage).
 
-Links (setup and sign-in) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry, when
-used. A link is marked used in the same transaction as what it does, only where it wasn't yet, so of two requests with
-one link only one gets through. The table also has the kinds `invite` and `reset` for a later version.
+**Links** (`server/auth/links.ts`) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry,
+when used (and for an invite its role, the admin's note, and once used, the person it made). The token is only ever in
+the link: the server's log and the admin's lists never show it. A link is marked used in the same transaction as what
+it does, only where it wasn't yet, so of two requests with one link only one gets through; what is typed is checked
+before it is spent (a typo or a taken username leaves it working). The kinds and how long they work:
+
+| Kind | Made by | Works | Does |
+|---|---|---|---|
+| `setup` | the server at start, while no admin can sign in | 24 hours | claims the first admin |
+| `login` | `node server/cli.ts login-link <username>` | 15 minutes | signs the person in (a new password without the old one for 15 minutes) |
+| `invite` | an admin, More → Users | 7 days | makes one new person with the invite's role, signs them in |
+| `reset` | an admin, for a person, More → Users | 24 hours | sets the person's new password, ends every session of theirs, signs them in |
+
+A reset link works a day rather than a week: whoever holds it can take the account over, so it should not lie around;
+a day is enough to send it through a chat and use it. A new `login` or `reset` link for a person replaces their unused
+one; several invites may be open at once. Disabling or deleting a person, and a password change, end their unused
+`login` and `reset` links. Links are pruned a month after they expired (used or not, kept until then so a page can say
+"used" or "expired" rather than "not valid").
+
+**People** (`server/auth/people.ts`, admins only): every route is under `/api/admin`, behind one check for the whole
+prefix (`app.use`, so another case or a trailing slash meets it too): a member gets 403 "Only an admin can manage the
+people here.", `AUTH=none` 404. The list shows each person's username, display name, role, when they joined and last
+signed in, and whether they are disabled or deleted (until when): nothing of their data, not even how much there is.
+
+- **Disable**: they can't sign in, every session of theirs ends at once (on every device: the device has nobody active
+  from its next request on), and the background work (reminders, completing past days) skips them. Their data stays.
+  **Enable** undoes it.
+- **Delete** (an admin's, or the person's own in More → Account with their password): disabled now, with
+  `delete_after` = 30 days later; signed out everywhere. Until then an admin can **undo the delete** (the account is
+  enabled again, as it was). Then the purge (`server/auth/purge.ts`, at start and once a day) removes the account and
+  every row of theirs in every table (ON DELETE CASCADE from `users`), their sessions and links; invites they made stay,
+  without their maker. The log says how many accounts went, never whose (the delete itself was logged with the username
+  when it was made). During the 30 days the person can't sign in, so not export either: whoever wants their data first
+  asks an admin to undo the delete, signs in, downloads it (More → Account or Data) and deletes again. Deleting one's
+  own account asks to download first.
+- An admin can't disable or delete **their own** account in the list (More → Account deletes it, with the password),
+  and nobody can disable, delete or demote **the last admin who can sign in**. Changes of accounts run one at a time
+  in the server (one process), so two admins demoting each other at once can't both get through.
+- The log hears every admin action with both usernames (`People: "ann" disabled "bea".`), never a link.
 
 **`PASSWORD_LOGIN=false`** switches the password off on `POST /api/auth/login` (403). There is no other way to sign
 in yet (the command line's link is for emergencies, not a way to sign in), so the server refuses to start with it:
@@ -882,15 +938,37 @@ Shapes as JSON; errors are `{ error }` in the request's language unless noted. `
 | Route | Request | Answers |
 |---|---|---|
 | `GET /api/auth/config` | | 200 `{ auth: "accounts" \| "none", methods, setupPending }` (`setupPending`: no admin can sign in yet; open the setup link from the log) |
-| `POST /api/auth/login` | `{ username, password }` | 200 `Me` + cookie; 400 (not two strings, English); 401 "Wrong username or password." (also for a name nobody has, no password, disabled); 403 password login off; 404 `AUTH=none`; 429 too many failed sign-ins |
+| `POST /api/auth/login` | `{ username, password }` | 200 `Me` + cookie; 400 (not two strings, English); 401 "Wrong username or password." (also for a name nobody has, no password, or a disabled person's wrong password); 403 `{ error, reason: "disabled" \| "deleted" }` the right password of a disabled or deleted account; 403 password login off; 404 `AUTH=none`; 429 too many failed sign-ins |
 | `POST /api/auth/logout` | | 204 (also when nobody was signed in); the cookie is deleted when no session is left on the device; 404 `AUTH=none` |
 | `GET /api/auth/setup?token=` | | 200 `{ username, displayName }` (the admin it claims); 404 `{ error, reason: "closed" \| "unknown" \| "used" \| "expired" }` |
-| `POST /api/auth/setup` | `{ token, username, displayName, password }` | 200 `Me` + cookie (method `setup`); 400 a field that isn't right (checked first: the link isn't spent); 404 as above |
+| `POST /api/auth/setup` | `{ token, username, displayName, password }` | 200 `Me` + cookie (method `setup`); 400 a field that isn't right, or a username someone else has (checked first: the link isn't spent); 404 as above |
 | `POST /api/auth/link` | `{ token }` | 200 `Me` + cookie (method `link`); 404 `{ error, reason: "unknown" \| "used" \| "expired" }` (also a person disabled since); 404 `AUTH=none` |
+| `GET /api/auth/invite?token=` | | 200 `{ role }`; 404 `{ error, reason: "unknown" \| "used" \| "expired" }`; 404 `AUTH=none` |
+| `POST /api/auth/invite` | `{ token, username, displayName, password }` | 200 `Me` + cookie (method `invite`): the new person, with the invite's role and their own first plan; 400 a field that isn't right, or "This username is taken already." (checked first: the invite isn't spent; only after the invite was found valid, so only its holder learns whether a name is taken); 403 password login off; 404 as above |
+| `GET /api/auth/reset?token=` | | 200 `{ username, displayName }`; 404 as above (also a person disabled since) |
+| `POST /api/auth/reset` | `{ token, password }` | 200 `Me` + cookie (method `reset`); every other session of theirs ended; 400 the password; 403 password login off; 404 as above |
 | `GET /api/me` | | 200 `Me`; 401 not signed in |
+| `PUT /api/me` | `{ displayName }` | 200 `Me`; 400 not 1 to 100 characters |
+| `POST /api/me/delete` | `{ password }` | 200 `{ deleteAfter }`: deleted (30 days), every session ended, this one too (the cookie deleted when nobody is left on the device); 403 wrong password (not asked without one); 409 the last admin who can sign in; 429; 404 `AUTH=none` |
 | `POST /api/auth/password` | `{ current, next }` | 200 `{ signedOut }` (the number of other sessions ended); 403 wrong current; 400 `next` too short or long; 429; `current` is not needed when there is no password yet, or within 15 minutes of signing in by a link |
-| `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
+| `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup" \| "invite" \| "reset", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
 | `DELETE /api/auth/sessions/:id` | | 204 (the asking device's own: as signing out); 404 none of the person's |
+
+The admin's routes (`Person` = `{ id, username, displayName, role, createdAt, lastSignInAt, disabledAt, deleteAfter,
+you }`, `you`: the admin asking; times ISO; a member gets 403, `AUTH=none` 404):
+
+| Route | Request | Answers |
+|---|---|---|
+| `GET /api/admin/users` | | 200 `[Person]`, oldest first |
+| `PUT /api/admin/users/:id/role` | `{ role: "admin" \| "member" }` | 200 `Person`; 400 role (English); 404 no such person; 409 the last admin who can sign in |
+| `POST /api/admin/users/:id/disable` | | 200 `Person` (a second time keeps the first moment); 404; 409 oneself, or the last admin |
+| `POST /api/admin/users/:id/enable` | | 200 `Person`; 404; 409 deleted (undo the delete instead) |
+| `POST /api/admin/users/:id/delete` | | 200 `Person` with `deleteAfter` 30 days on (a second time keeps it); 404; 409 oneself, or the last admin |
+| `POST /api/admin/users/:id/restore` | | 200 `Person`, enabled; 404; 409 not deleted |
+| `POST /api/admin/users/:id/reset-link` | | 200 `{ link, expiresAt }` (`link`: `PUBLIC_URL/reset?token=…`, or `/reset?token=…` without it: the page adds its own address); 403 password login off; 404; 409 disabled |
+| `GET /api/admin/invites` | | 200 `[{ id, role, note, createdAt, expiresAt, createdBy }]`, the open ones (not used, withdrawn or expired), newest first; `id` is the token's SHA-256 (never the link), `createdBy` a username |
+| `POST /api/admin/invites` | `{ role, note? }` | 201 `{ link, invite }` (the link only in this answer); 400 role, or a note over 100 characters; 403 password login off |
+| `DELETE /api/admin/invites/:id` | | 204; 404 no such open invite |
 
 Every route behind the sign-in answers 401 `{ error: "Please sign in." }` without one; a change from another site 403
 (above). A request may say whose data it is for with `X-Pumpernickel-Person: <user id>` (the app sends it with every
@@ -901,7 +979,13 @@ never reads or writes another's data. Without the header, the active person's an
 - Tests: `server/auth/` — `passwords.test.ts`, `cookies.test.ts`, `settings.test.ts`, `tables.test.ts` (on every
   database), `routes.test.ts` (sign-in and out, the cookie's flags, expiry, last use, two people on a device, the
   password, sessions, the 401 for every route), `setup.test.ts`, `link.test.ts` (the command line), `csrf.test.ts`,
-  `limits.test.ts` (failed sign-ins with the real numbers), `sessions.test.ts` (pruning, on every database). The other
+  `limits.test.ts` (failed sign-ins with the real numbers), `sessions.test.ts` (pruning, on every database),
+  `links.test.ts` (invites and reset links: lifetimes, once), `people.test.ts` (every `/api/admin` route refused to a
+  member, the list, invites, reset links, roles and the last admin, disabling, deleting, one change at a time),
+  `invite.test.ts` (using an invite and a reset link; signing in disabled or deleted), `account.test.ts` (the name,
+  deleting one's own account), `purge.test.ts` (on every database: only after the 30 days, every row of theirs and
+  nobody else's). `server/admin-data.test.ts`: an admin's answers and export hold only their own rows;
+  `server/setup-people.test.ts`: the first run's steps per person and per instance, starter content per person. The other
   tests run with `AUTH=none` (`appWithoutLogin`, `server/test-databases.ts`) or a signed-in person
   (`signedInCookie`); `server/isolation.test.ts` signs A and B in through `POST /api/auth/login`.
 
@@ -912,9 +996,12 @@ shows the sign-in page; once signed in, the page of that address opens. It is sh
 theme, offers what `GET /api/auth/config` lists (a password form; a later version adds other ways below it), and says
 when there is no connection (instead of a failed sign-in; it tries again when the browser is back online), when the
 server isn't set up yet (`setupPending`: a note on the setup link, the form stays for others), when password sign-in is
-off (no form), and the server's refusals (wrong password, too many tries). No "forgot password": a hint to ask the admin
-(a reset link, a later version; until then the command line's link). `/setup/admin?token=…` and `/login/link?token=…`
-are the links' pages, whoever is signed in: the setup page fills in the admin (`GET /api/auth/setup`), asks a name to
+off (no form), and the server's refusals (wrong password, too many tries, a disabled or deleted account). No "forgot
+password": a hint to ask the admin for a reset link. `/setup/admin?token=…`, `/login/link?token=…`, `/invite?token=…`
+and `/reset?token=…` are the links' pages, whoever is signed in. The invite page asks `GET /api/auth/invite` (it says
+whether the invite is an admin's), then a username, a name to show and a new password twice, and signs the new person
+in: the app then opens their own first run. The reset page shows whose account it is (`GET /api/auth/reset`), asks a new
+password twice and signs them in. Both say why a link doesn't work and that each works once (7 days, 24 hours). the setup page fills in the admin (`GET /api/auth/setup`), asks a name to
 show and a new password twice (compared on the device, the rest checked by the server, a refused field leaves the link
 working) and signs them in; the link page sends the token once when it opens (`POST /api/auth/link`), then offers to
 set a password with no current one ("Not now" opens the app). A link that doesn't work says why and how to get a new
@@ -922,10 +1009,21 @@ one. `account.ts` holds who is signed in: at start the person of the last start 
 then `GET /api/me`.
 
 **More** (with `AUTH=accounts` only): the person on top ("Signed in as", display name, username, Admin), opening
-**More → Account** (`client/AccountPage.tsx`): a new password (current, new, new again; the current may stay empty, the
-server decides; then how many other devices were signed out), and the signed-in devices (`GET /api/auth/sessions`:
-browser and system from the User-Agent, `client/user-agent.ts`; last used; this device marked; another one signed out
-with `DELETE /api/auth/sessions/:id`). **Sign out** is at the bottom of More.
+**More → Account** (`client/AccountPage.tsx`), every person's: the name to show (`PUT /api/me`, shown at once on More),
+a new password (current, new, new again; the current may stay empty, the server decides; then how many other devices
+were signed out), the signed-in devices (`GET /api/auth/sessions`: browser and system from the User-Agent,
+`client/user-agent.ts`; last used; this device marked; another one signed out with `DELETE /api/auth/sessions/:id`),
+the downloads of one's data (as on More → Data), and **Delete my account** (the password, asked once more; then as
+signing out: the person's data on the device deleted, the sign-in page). A later version adds "Linked sign-ins" and
+"Passkeys" between the devices and the downloads (marked in the code). **Sign out** is at the bottom of More.
+
+**More → Users** (`client/UsersPage.tsx`, an admin's; at its address a member sees More): **Invite someone** (member or
+admin, for whom; the link shown once with Copy, then gone), **Open invites** (role, for whom, until when, by whom;
+Withdraw), and **People** (name, username, You, Admin, Disabled or Deleted with the day its data goes; joined, last
+signed in). Per person, by state: Make admin / Make member, Reset link (shown once under them), Disable, Delete; a
+disabled one Enable; a deleted one Undo delete; one's own row only the role. Disabling, deleting and a role change are
+asked first. The server's refusal (the last admin) shows under the person. More → Data shows a member the food country
+and the food data, but only an admin changes the country or starts the import.
 
 **On the device**, each person's data is kept apart, under their user id (`client/person.ts`,
 `client/offline/person-data.ts`):
@@ -966,8 +1064,9 @@ with `DELETE /api/auth/sessions/:id`). **Sign out** is at the bottom of More.
   first start after the update needs a connection (nobody is known on the device yet). `AUTH=none` works the same,
   for the first person.
 - Tests: `client/account.test.tsx` (signing in, a session ending mid-way, someone else signing in, another tab, offline,
-  AUTH=none, German), `client/signin/pages.test.tsx` (the setup and sign-in links), `client/AccountPage.test.tsx`
-  (More → Account, signing out with and without waiting changes), `client/offline/person-data.test.ts` (the move from
+  AUTH=none, German), `client/signin/pages.test.tsx` (the setup, sign-in, invite and reset links; signing in disabled), `client/AccountPage.test.tsx`
+  (More → Account: the name, the password, devices, downloads, deleting one's account; signing out with and without
+  waiting changes), `client/UsersPage.test.tsx` (More → Users), `client/offline/person-data.test.ts` (the move from
   before sign-in, people apart, a 401 in the queue, deleting a person's), `client/sw.test.ts` (a cache per person),
   against the real API in `AUTH=accounts` (`startAccountsTestApi`, `client/test-api.ts`).
 
@@ -1086,12 +1185,14 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   no row has (the foreign-key error, 400 in a route), so an answer doesn't tell whether it exists. The database's
   foreign keys are on the id alone and would let it through.
 - **Settings** are a person's (`user_settings`: language, theme, units, uses, setup) or the instance's
-  (`instance_settings`: the food country, `setup_checked`). Background work (reminders, completing past days, pruning
-  idempotency keys, start-up) runs for each person, on an EntityManager of theirs; but for pruning, nothing for a
-  disabled person. A failed food import is sent to every admin who is not disabled, in their language.
+  (`instance_settings`: the food country, `setup_checked`, `instance_setup_done`). Background work (reminders,
+  completing past days, pruning idempotency keys, start-up) runs for each person, on an EntityManager of theirs; but for
+  pruning, nothing for a disabled (or deleted) person. Deleted people are removed with all their rows 30 days after
+  the delete (Accounts and sign-in, "People"). A failed food import is sent to every admin who is not disabled, in their language.
 - **The instance's routes**: two routes change what is everyone's, and only an admin's request does
   (`requireAdmin`, `server/request-em.ts`; anyone else's is answered 403): `PUT /api/foods/country` and
-  `POST /api/foods/import`. Reading them (`GET /api/foods/country`, `GET /api/foods/import`) is anyone's.
+  `POST /api/foods/import`. Reading them (`GET /api/foods/country`, `GET /api/foods/import`) is anyone's. The admin's
+  management of accounts (`/api/admin/*`, Accounts and sign-in) reads and writes only `users` and `invites`.
 - **Rules for new code**:
   - The person comes from the EntityManager, never from a request's body or query: `requestEm()` in a route, an
     EntityManager handed in to a data function, `userEm(orm, id)` (or `userEmIn(em, id)` in a transaction) for work
@@ -1260,10 +1361,10 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `server/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
   content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
 - Server, first run (see First run): `settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,
-  the language, the theme and `GET/PUT /api/settings`; the instance's in `instance_settings`, the food country and
-  `setup_checked`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
-  (`setup_done` and `uses`, `GET/PUT /api/setup`, `POST /api/setup/starter`, and the one-time `setup_done` for a
-  database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
+  the language, the theme and `GET/PUT /api/settings`; the instance's in `instance_settings`, the food country,
+  `setup_checked` and `instance_setup_done`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
+  (`setup_done` and `uses`, `GET/PUT /api/setup`, the instance's step of the setup, `POST /api/setup/starter`, and the
+  one-time `setup_done` for a database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as
   ordinary rows).
 - `server/foods/` — food data: `import.ts` (import job), `import-runner.ts` (the import run by the server, in a child
