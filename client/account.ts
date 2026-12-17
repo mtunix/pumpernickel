@@ -56,6 +56,7 @@ async function show(me: Me) {
 }
 
 let checking: Promise<void> | undefined
+let signIns = 0 // signed in on this page so far: an answer of GET /api/me asked before the last is out of date
 
 /**
  * Asks the server who is signed in (GET /api/me, as nobody in particular) and shows it; nobody: the sign-in page, the
@@ -64,9 +65,12 @@ let checking: Promise<void> | undefined
  */
 export function checkMe() {
   checking ??= (async () => {
+    const asked = signIns
     try {
-      await show(await json<Me>(await send('GET', '/api/me', undefined, undefined, null)))
+      const me = await json<Me>(await send('GET', '/api/me', undefined, undefined, null))
+      if (asked === signIns) await show(me)
     } catch (error) {
+      if (asked !== signIns) return // (e.g. a sign-in link's page signed someone in meanwhile)
       if (error instanceof HttpError && error.status === 401) {
         const previous = account.status === 'signedIn' ? account.me : account.status === 'signedOut' ? account.previous : undefined
         await showDataOf(null)
@@ -88,7 +92,7 @@ export async function startAccount() {
 }
 
 /** A request of the sign-in pages: as nobody in particular; no connection in the person's words. */
-async function ask<T>(method: string, url: string, body?: unknown): Promise<T> {
+export async function ask<T>(method: string, url: string, body?: unknown): Promise<T> {
   try {
     return await json<T>(await send(method, url, body, undefined, null))
   } catch (error) {
@@ -112,7 +116,10 @@ export async function signIn(username: string, password: string) {
 }
 
 /** Shows the person the server just signed in (signing in, the setup and sign-in links). */
-export const signedIn = (me: Me) => show(me)
+export function signedIn(me: Me) {
+  signIns++
+  return show(me)
+}
 
 /** For tests: as before a start. */
 export function resetAccount() {

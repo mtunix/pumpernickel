@@ -1,8 +1,10 @@
 // The pieces of the pages outside the app (signing in, the admin's setup link, a sign-in link): a frame with the app's
-// name and one card, a labelled field, the error and note lines.
+// name and one card, a labelled field, a new password twice, the error and note lines.
 import { CircleAlert, Info } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { useT } from '../i18n/index.ts'
 
 /** The page: the app's icon and name above one card with a title. */
 export function SignInFrame(props: { title: string; description?: string; children: React.ReactNode }) {
@@ -56,5 +58,34 @@ export function Note({ children }: { children: React.ReactNode }) {
       <Info />
       <AlertDescription>{children}</AlertDescription>
     </Alert>
+  )
+}
+
+/** A new password, twice (the caller checks they are the same; the server, its length). */
+export function NewPasswordFields(props: { value: { next: string; again: string }; onChange: (value: { next: string; again: string }) => void }) {
+  const t = useT().account
+  return (
+    <>
+      <Field label={t.newPassword} hint={t.passwordHint}>
+        <Input
+          className="h-11"
+          type="password"
+          autoComplete="new-password"
+          value={props.value.next}
+          onChange={(e) => props.onChange({ ...props.value, next: e.target.value })}
+          required
+        />
+      </Field>
+      <Field label={t.newPasswordAgain}>
+        <Input
+          className="h-11"
+          type="password"
+          autoComplete="new-password"
+          value={props.value.again}
+          onChange={(e) => props.onChange({ ...props.value, again: e.target.value })}
+          required
+        />
+      </Field>
+    </>
   )
 }

@@ -28,12 +28,14 @@ export function onUnauthorized(listener: () => void) {
   return () => void unauthorized.delete(listener)
 }
 
-/** The server answered, but not with success (the message is the server's `error`). */
+/** The server answered, but not with success (the message is the server's `error`; reason: its `reason`, if any). */
 export class HttpError extends Error {
   status: number
-  constructor(message: string, status: number) {
+  reason?: string
+  constructor(message: string, status: number, reason?: string) {
     super(message)
     this.status = status
+    this.reason = reason
   }
 }
 
@@ -112,13 +114,13 @@ export async function send(method: string, url: string, body?: unknown, idempote
   })
   if (!response.ok) {
     if (isGatewayError(response)) throw new ServerUnreachable(response.status)
-    const { error } = await response.json().catch(() => ({}))
+    const { error, reason } = await response.json().catch(() => ({}))
     const message = refusedAsAnotherSite(response.status, error)
       ? getT().offline.errors.anotherSite
       : (error ?? getT().offline.errors.requestFailed(response.status))
     if (response.status === 429) throw new RateLimited(message, retryAfterOf(response))
     if (response.status === 401 && forPerson['X-Pumpernickel-Person']) for (const listener of unauthorized) listener()
-    throw new HttpError(message, response.status)
+    throw new HttpError(message, response.status, typeof reason === 'string' ? reason : undefined)
   }
   return response
 }

@@ -7,7 +7,8 @@
 //   /more/foods/<tab>     Foods on its Recipes or Combos tab
 //   /welcome              the first-run setup (full screen, no bottom bar; App opens it once for a new install)
 // Outside the app (Root.tsx): the sign-in page, at any address while nobody is signed in (after signing in, the page of
-// that address opens).
+// that address opens); /setup/admin?token=… (the admin's setup link from the server's log) and /login/link?token=… (a
+// sign-in link from the command line), whoever is signed in.
 // Opening a page adds a history entry; another day or another Foods tab replaces it (back leaves the page, not the day).
 // The server and the service worker answer every such path with index.html (server/client.ts, client/sw.js).
 import { useSyncExternalStore } from 'react'
@@ -94,6 +95,9 @@ export function navigateUp(route: Route) {
   if ((window.history.state as EntryState)?.previous === routeUrl(route)) window.history.back()
   else navigate(route, { replace: true })
 }
+
+/** The path of the current URL (Root.tsx: the pages outside the app); the component renders again when it changes. */
+export const usePathname = () => useSyncExternalStore(subscribe, () => window.location.pathname)
 
 /** The route of the current URL; the component renders again when it changes. */
 export function useRoute(): Route {

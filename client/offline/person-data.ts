@@ -25,7 +25,15 @@ export function onDataShown(listener: () => void) {
  * holds of the one before is forgotten (it stays on the device, their queue waiting for them), and me's database,
  * preferences and queue are used. An admin gets what the device kept before there were people (moveLegacyData) first.
  */
-export async function showDataOf(me: Me | null) {
+export function showDataOf(me: Me | null) {
+  const next = switching.then(() => switchTo(me)) // one after the other: a switch waits for the one before
+  switching = next.catch(() => {})
+  return next
+}
+
+let switching = Promise.resolve()
+
+async function switchTo(me: Me | null) {
   if (!me && showing === null) return
   if (me && me.id === showing) {
     setActivePerson(me)
