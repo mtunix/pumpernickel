@@ -129,8 +129,9 @@ export function registerSwitchRoutes(app: Express, options: SignInOptions) {
       }
     }
     const at = new Date().toISOString()
-    // (The session could have ended meanwhile: a fifth wrong PIN at the same time, signed out in another tab.)
-    if ((await em.nativeUpdate(Session, { id: session.id }, { pinFailures: 0, lastUsedAt: at })) === 0) return signedOut()
+    // (The session could have ended meanwhile: a fifth wrong PIN at the same time, signed out in another tab.) Switched
+    // into, it is no proof any more that the person is here (reauth.ts).
+    if ((await em.nativeUpdate(Session, { id: session.id }, { pinFailures: 0, lastUsedAt: at, switchedInAt: at })) === 0) return signedOut()
     await em.nativeUpdate(Device, { id: deviceId }, { activePersonId: id, lastUsedAt: at })
     res.json(await me(em, id, settings))
   })

@@ -215,8 +215,8 @@ on localhost.
 - **Forgot a password?** An admin makes a **reset link** for them in More → Users. It works once, for 24 hours (send it
   the same day); they set a new password there (or make a new passkey, "Use a passkey instead"), and every device they
   were signed in on is signed out. The admin never sees or sets the password. A reset link and an invite let someone
-  in, so the app asks the admin to have signed in within the last 15 minutes, or for their password, before it makes
-  one. A reset done with a new passkey leaves a password the person had valid: they change it in More → Account if
+  in, so the app asks the admin to have signed in within the last 15 minutes (on this device, and nobody switched to
+  them since), or for their password, before it makes one. A reset done with a new passkey leaves a password the person had valid: they change it in More → Account if
   someone else might know it.
 - **Roles and disabling**: an admin can make someone an admin or a member, and **disable** an account (they can't
   sign in and are signed out everywhere at once; their data stays) or enable it again. There is always an admin who
@@ -237,7 +237,8 @@ on localhost.
   Account → Passkeys** (up to 20; list, rename, remove there), or on the sign-in link's page; new people can sign up
   with one on their invite's page, and the admin's setup link can be completed with one. Adding one needs a sign-in
   within the last 15 minutes, or your password (where you have one), so that someone using your open session can't
-  add a lasting way in; the same goes for linking a provider's login. Someone with passkeys only (no password) is
+  add a lasting way in; the same goes for linking a provider's login. A switch to you on a shared device (below) is
+  no such sign-in, even within the 15 minutes: after one, the app asks your password, or to sign in again. Someone with passkeys only (no password) is
   fine: the app never asks them for one. **Lost the device with your only passkey?** An admin makes a reset link: there
   you make a new passkey ("Use a passkey instead"), and every device you were signed in on is signed out (your other
   passkeys stay: remove the lost one in More → Account). Or the command line's sign-in link above, then add a passkey.

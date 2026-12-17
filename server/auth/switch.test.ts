@@ -10,6 +10,8 @@ import { createUser, firstUserId, User } from '../users.ts'
 import { Weight } from '../weight.ts'
 import { hashPassword, scryptRuns, verifyPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
+import { startFakeProvider } from './fake-oidc.ts'
+import { createLink } from './links.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Device, Session } from './tables.ts'
 import { waysIn } from './ways-in.ts'
@@ -344,6 +346,72 @@ test('the PIN never reaches a log line: setting it, wrong and right tries, the l
   for (const line of [...logged, ...lines]) {
     expect(line).not.toContain(pin)
     expect(line).not.toContain(pin.slice(0, 5))
+  }
+})
+
+test('a switch into a session ends its freshness: what needs a recent sign-in (invite, reset link, a passkey, a linked login, a first password, the sign-in link\'s password) answers 403 then, with or without a PIN; a sign-in is fresh', async () => {
+  const provider = await startFakeProvider('pumpernickel', 'client secret')
+  try {
+    const env = { PUBLIC_URL: 'https://pn.example', OIDC_ISSUER: provider.issuer, OIDC_CLIENT_ID: 'pumpernickel', OIDC_CLIENT_SECRET: 'client secret' }
+    const { orm, app, ann, bea } = await setUp(env)
+    const post = (cookie: string, path: string, body: object = {}) => request(app).post(path).set('Cookie', cookie).set('X-Pumpernickel-Person', ann).send(body)
+    const reauth = { error: 'Sign in again first: you signed in more than 15 minutes ago.', reason: 'reauth' }
+    /** Everything that needs a recent sign-in, as Ann (no password: a passkey or a provider's login only). */
+    const fresh = async (cookie: string) => {
+      await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: null })
+      const answers = [
+        (await post(cookie, '/api/admin/invites', { role: 'admin' })).status,
+        (await post(cookie, `/api/admin/users/${ann}/reset-link`)).status,
+        (await post(cookie, '/api/auth/passkeys/start', { intent: 'add' })).status,
+        (await post(cookie, '/api/auth/oidc/start', { intent: 'link' })).status,
+        (await post(cookie, '/api/auth/password', { next: 'a first password 123' })).status,
+      ]
+      await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: stored })
+      return answers
+    }
+    const refused = async (cookie: string) => {
+      await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: null })
+      for (const [path, body] of [
+        ['/api/admin/invites', { role: 'admin' }],
+        [`/api/admin/users/${ann}/reset-link`, {}],
+        ['/api/auth/passkeys/start', { intent: 'add' }],
+        ['/api/auth/oidc/start', { intent: 'link' }],
+        ['/api/auth/password', { next: 'a first password 123' }],
+      ] as const)
+        await post(cookie, path, body).expect(403, reauth)
+      // With a password: only the password proves it (the right one works).
+      await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: stored })
+      await post(cookie, '/api/admin/invites', { role: 'member' }).expect(403, { error: 'The current password is wrong.' })
+      await post(cookie, '/api/admin/invites', { role: 'member', password }).expect(201)
+    }
+
+    // Ann signs in, then "Add person": Bea signs in next to her, and switches to Ann (no PIN) a minute later.
+    const tablet = await device(app, 'ann', 'bea')
+    expect((await switchTo(app, tablet, ann).expect(200)).body.username).toBe('ann')
+    await refused(tablet)
+    // With a PIN, typed by whoever saw it: the same.
+    await setPin(app, tablet, '2468').set('X-Pumpernickel-Person', ann).expect(204)
+    await switchTo(app, tablet, bea).expect(200)
+    await switchTo(app, tablet, ann, '2468').expect(200)
+    await refused(tablet)
+    // Signing in again (here with the password) makes a new session: fresh.
+    const again = cookieOf(await request(app).post('/api/auth/login').set('Cookie', tablet).send({ username: 'ann', password }).expect(200)).pair!
+    expect(await fresh(again)).toEqual([201, 200, 200, 200, 200])
+
+    // A sign-in, the last on the device, is fresh: nobody switched into it.
+    expect(await fresh(await device(app, 'bea', 'ann'))).toEqual([201, 200, 200, 200, 200])
+
+    // The sign-in link's password without the current one: not after a switch into it.
+    const token = await createLink(orm.em.fork(), 'login', ann)
+    const linked = cookieOf(await request(app).post('/api/auth/link').set('Cookie', await device(app, 'bea')).send({ token }).expect(200)).pair!
+    await switchTo(app, linked, bea).expect(200)
+    await switchTo(app, linked, ann, '2468').expect(200)
+    await post(linked, '/api/auth/password', { next: 'a new password 1234' }).expect(403, { error: 'The current password is wrong.' })
+    const token2 = await createLink(orm.em.fork(), 'login', ann)
+    const linked2 = cookieOf(await request(app).post('/api/auth/link').send({ token: token2 }).expect(200)).pair!
+    await post(linked2, '/api/auth/password', { next: 'a new password 1234' }).expect(200)
+  } finally {
+    provider.close()
   }
 })
 

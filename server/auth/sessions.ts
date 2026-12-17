@@ -31,7 +31,7 @@ export const touchEveryMs = minute
 const cookieMaxAge = sessionMaxMs / 1000
 
 /** The signed-in session answering a request. */
-export type SignedIn = { sessionId: string; userId: string; method: SignedInWith; createdAt: string }
+export type SignedIn = { sessionId: string; userId: string; method: SignedInWith; createdAt: string; switchedInAt?: string | null }
 
 /**
  * AUTH=header: the person the trusted proxy's header names (auth/header.ts), or why they are refused (their account
@@ -94,7 +94,7 @@ export async function resolveRequest(em: EntityManager, req: Request, settings: 
   }
   return {
     deviceId: device.id,
-    session: { sessionId: session.id, userId: session.personId, method: session.method as SignedInWith, createdAt: session.createdAt },
+    session: { sessionId: session.id, userId: session.personId, method: session.method as SignedInWith, createdAt: session.createdAt, switchedInAt: session.switchedInAt ?? null },
   }
 }
 

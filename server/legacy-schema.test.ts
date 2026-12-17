@@ -63,7 +63,7 @@ async function freshSchema() {
 const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
 
 /** The migrations after the baseline, by the end of their names, in their order. */
-const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth', 'people', 'identities', 'passkeys', 'switch_pin']
+const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth', 'people', 'identities', 'passkeys', 'switch_pin', 'switched_in']
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
   afterBaseline.map((name) => expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_${name}$`)))

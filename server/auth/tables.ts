@@ -29,7 +29,9 @@ export const Device = defineEntity({
  * the person signed in ('password', 'link' for the CLI's sign-in link, 'setup' for the admin's setup link, 'invite'
  * for an invite, 'reset' for a reset link, 'oidc' with the OpenID Connect provider, 'passkey' with a passkey, also
  * where a passkey completed an invite, the setup or a reset link). pinFailures: the wrong PINs tried for the person at
- * this device's account switcher since the last right one (auth/switch.ts; a new sign-in starts at 0).
+ * this device's account switcher since the last right one (auth/switch.ts; a new sign-in starts at 0). switchedInAt:
+ * when the account switcher last made the person active on the device (not a sign-in): from then on the session is no
+ * proof that the person is at the device (reauth.ts), whoever switched.
  */
 export const Session = defineEntity({
   name: 'Session',
@@ -43,6 +45,7 @@ export const Session = defineEntity({
     lastUsedAt: p.text(), // ISO timestamp, written at most once a minute
     expiresAt: p.text(), // ISO timestamp: the latest end, whatever the use
     pinFailures: p.integer().default(0), // wrong PINs in a row at the account switcher (switch.ts): the fifth ends the session
+    switchedInAt: p.text().nullable(), // ISO timestamp: the switcher made the person active on the device (switch.ts)
   },
   uniques: [{ name: 'sessions_device_user_unique', properties: ['deviceId', 'personId'] }],
   indexes: [{ name: 'sessions_user', properties: ['personId'] }],

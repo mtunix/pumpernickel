@@ -383,7 +383,7 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
     const { session } = authOf(req) as { session: NonNullable<ReturnType<typeof authOf>['session']> }
     const user = await em.findOneOrFail(User, { id: userOf(em) })
     const { current, next } = (req.body ?? {}) as { current?: unknown; next?: unknown }
-    const fromLink = session.method === 'link' && Date.now() - Date.parse(session.createdAt) < 15 * 60_000
+    const fromLink = session.method === 'link' && signedInRecently(session) // (not after a switch into it: reauth.ts)
     if (user.passwordHash && !fromLink) {
       const { ok } = await verifyPassword(user.passwordHash, typeof current === 'string' ? current : '')
       if (!ok) return res.status(403).json({ error: t().auth.wrongCurrent })

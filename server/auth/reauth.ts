@@ -2,6 +2,8 @@
 // be the person and not someone using a session they left open (a shared device): they signed in less than 15 minutes
 // ago, or they give their password where it is a way in. Someone without one (a passkey or a provider's login only)
 // signs in again first. Removing a way in, or the switcher's PIN, needs none of this: neither lets anyone in elsewhere.
+// A session the account switcher switched into (switch.ts) is never recent: whoever tapped the name (or knew the PIN)
+// need not be the person, so only the password or a new sign-in proves it then.
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, RequestHandler, Response } from 'express'
 import { User } from '../users.ts'
@@ -12,8 +14,9 @@ import type { AuthSettings } from './settings.ts'
 /** How recent a sign-in must be to add a way in without the password. */
 export const recentSignInMs = 15 * 60_000
 
-/** Whether the session began recently enough (recentSignInMs). */
-export const signedInRecently = (session: Pick<SignedIn, 'createdAt'>, now = Date.now()) => now - Date.parse(session.createdAt) < recentSignInMs
+/** Whether the session began recently enough (recentSignInMs), and the switcher hasn't switched into it since. */
+export const signedInRecently = (session: Pick<SignedIn, 'createdAt' | 'switchedInAt'>, now = Date.now()) =>
+  !session.switchedInAt && now - Date.parse(session.createdAt) < recentSignInMs
 
 /**
  * Whether session's person may add a way in now: 'ok' (signed in recently, or password is theirs), 'wrong' (a password

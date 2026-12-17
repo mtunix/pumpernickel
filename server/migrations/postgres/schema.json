@@ -5616,6 +5616,23 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "switched_in_at": {
+          "name": "switched_in_at",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": "C",
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",

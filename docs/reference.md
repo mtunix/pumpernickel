@@ -873,7 +873,8 @@ container: `docker compose exec pumpernickel node server/cli.ts login-link <user
 `DB_PATH`, `AUTH`, `PUBLIC_URL`) and may run while the server runs (SQLite waits up to 5 seconds for the other's
 lock). The link works once, for 15 minutes; a newer one for the person replaces it; a disabled (or deleted) person gets none. The
 page there sends `POST /api/auth/link` (a POST: a preview of the address doesn't use it up). It works with password
-login off too. Signed in by it, the person may set a new password without the current one for 15 minutes. The
+login off too. Signed in by it, the person may set a new password without the current one for 15 minutes (not once
+the switcher switched into that session: Re-authentication). The
 server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`), 2
 (usage).
 
@@ -980,8 +981,9 @@ and `jose`).
   issuer (after `OIDC_ISSUER` changed) are kept but don't sign in.
 
 **Re-authentication** (`server/auth/reauth.ts`): what makes a lasting way into an account, or lets someone in,
-needs a session that signed in less than 15 minutes ago, or the person's password where it is a way in
-(`recentSignIn`): adding a passkey, linking a provider's login, setting a first password (none before: a passkey or a
+needs a session that signed in less than 15 minutes ago and that the switcher hasn't switched into since
+(`sessions.switched_in_at`: whoever tapped the name, or knew the PIN, need not be the person), or the person's password
+where it is a way in (`recentSignIn`, `signedInRecently`): adding a passkey, linking a provider's login, setting a first password (none before: a passkey or a
 provider's login only), and an admin's reset link (for anyone, oneself too) and invite. Otherwise 403 `{ error,
 reason: "reauth" }` (no password asked of them: sign in again) or 403 "The current password is wrong."; the app then
 asks the password, or offers "Sign in again" with a passkey or the provider (`client/signin/SignInAgain.tsx`), after
@@ -1432,7 +1434,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `invites`, `identities`, `passkeys`) are the instance's: no `user_id` of the owner filter (their person column is
   `personId` in the entities, `user_id` in the table), not in the exports, reached only by `server/auth/`.
   `devices.active_user_id`: who is active on the device (The switcher). `sessions.pin_failures` (integer, 0): wrong
-  PINs in a row for that person on that device. `users.switch_pin_hash`: the PIN's scrypt hash, or null.
+  PINs in a row for that person on that device. `sessions.switched_in_at` (or null): when the switcher last made
+  the person active there (from then on the session is never a recent sign-in). `users.switch_pin_hash`: the PIN's scrypt hash, or null.
   `passkeys`: `id`, `credential_id` (unique), `user_id` (ON DELETE CASCADE), `rp_id` (the RP ID it was made for),
   `public_key` (COSE, base64url), `counter` (64 bits), `transports` (JSON, or null), `device_type`, `backed_up`,
   `name`, `created_at`, `last_used_at`; index on `user_id`.
