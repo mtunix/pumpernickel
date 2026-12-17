@@ -174,16 +174,17 @@ export const away = { to: (url: string) => window.location.assign(url) }
 
 /**
  * Begins signing in with the OIDC provider (POST /api/auth/oidc/start), for intent: signing in (back to this page
- * afterwards), an invite's or the setup link's token, or linking the signed-in person's login; then opens the
+ * afterwards), an invite's or the setup link's token, linking the signed-in person's login, or the signed-in person
+ * signing in again (reauth: the provider asks them anew; back to this page); then opens the
  * provider's page. The provider sends the browser back to the server, which opens the app's page (with ?oidc=… when
  * something went wrong: oidcResult). Throws the server's refusal (a used invite, the provider not reachable).
  */
-export async function startOidc(intent: 'signin' | 'invite' | 'setup' | 'link', token?: string, password?: string) {
+export async function startOidc(intent: 'signin' | 'invite' | 'setup' | 'link' | 'reauth', token?: string, password?: string) {
   const here = new URL(window.location.href)
   here.searchParams.delete('oidc')
-  const returnTo = intent === 'signin' ? here.pathname + here.search : undefined
-  // (Linking: as the person whose page it is, never into someone who uses the app by now.)
-  const person = intent === 'link' ? (activePerson()?.id ?? null) : null
+  const returnTo = intent === 'signin' || intent === 'reauth' ? here.pathname + here.search : undefined
+  // (Linking, signing in again: as the person whose page it is, never for someone who uses the app by now.)
+  const person = intent === 'link' || intent === 'reauth' ? (activePerson()?.id ?? null) : null
   const { url } = await ask<{ url: string }>('POST', '/api/auth/oidc/start', { intent, token, returnTo, ...(password && { password }) }, person)
   away.to(url)
 }

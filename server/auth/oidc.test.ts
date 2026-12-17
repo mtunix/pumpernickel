@@ -22,7 +22,7 @@ beforeAll(async () => {
 })
 afterAll(() => provider.close())
 beforeEach(() => {
-  Object.assign(provider.behave, { user: undefined, down: false, reuseCodes: false, alg: 'RS256', iss: undefined, aud: undefined, nonce: undefined, exp: undefined, foreignKey: undefined, userinfoEmail: undefined })
+  Object.assign(provider.behave, { user: undefined, down: false, reuseCodes: false, alg: 'RS256', iss: undefined, aud: undefined, nonce: undefined, exp: undefined, foreignKey: undefined, userinfoEmail: undefined, signedInAt: undefined, ignoresPrompt: undefined, noAuthTime: undefined })
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -271,6 +271,41 @@ test("a page of someone else (X-Pumpernickel-Person: not the one using the app) 
     reason: 'person',
   })
   await request(app).post('/api/auth/oidc/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'link' }).expect(200)
+})
+
+test('signing in again (reauth): the provider asked to ask anew (prompt=login, max_age=0); its auth_time must be after the start, the login the person\'s own; then adding works without the password', async () => {
+  const { orm, app, ann: annId, bea, logged } = await setUp()
+  await linkAnn(orm, annId)
+  const old = await signedInCookie(orm, annId, new Date(Date.now() - 16 * 60_000))
+  const addStart = (device: string) => request(app).post('/api/auth/passkeys/start').set('Cookie', device).send({ intent: 'add' })
+  await addStart(old).expect(403) // (her password is asked: signed in 16 minutes ago)
+  await request(app).post('/api/auth/oidc/start').send({ intent: 'reauth' }).expect(401)
+  await request(app).post('/api/auth/oidc/start').set('Cookie', old).set('X-Pumpernickel-Person', bea).send({ intent: 'reauth' }).expect(401, { error: 'Someone else is signed in on this device now.', reason: 'person' })
+  // A provider that keeps its session of before (auth_time an hour ago) despite being asked: refused as stale.
+  provider.behave.ignoresPrompt = true
+  const stale = await flow(app, ann, { intent: 'reauth', returnTo: '/more/users' }, old)
+  expect(stale.headers.location).toBe('/more/users?oidc=stale')
+  expect(Object.fromEntries(provider.seen.authorize.at(-1)!)).toMatchObject({ prompt: 'login', max_age: '0' })
+  expect(cookie(stale, 'pn_device').pair).toBe('')
+  expect(logged.at(-1)).toBe('OIDC: a sign-in again with Example ID was refused: the provider did not ask anew (auth_time before the start).')
+  provider.behave.noAuthTime = true
+  expect((await flow(app, ann, { intent: 'reauth' }, old)).headers.location).toBe('/more/account?oidc=stale')
+  expect(logged.at(-1)).toMatch(/auth_time missing/)
+  await addStart(old).expect(403)
+  // Another person's login: not a sign-in again of Ann's.
+  Object.assign(provider.behave, { ignoresPrompt: undefined, noAuthTime: undefined })
+  await orm.em.fork().insert(Identity, { id: crypto.randomUUID(), provider: provider.issuer, subject: cid.sub, personId: bea, email: null, createdAt: new Date().toISOString() })
+  expect((await flow(app, cid, { intent: 'reauth' }, old)).headers.location).toBe('/more/account?oidc=reauth-other')
+  // The provider asked her anew: signed in again here (a new session), back to the page; adding works now.
+  const done = await flow(app, ann, { intent: 'reauth', returnTo: '/more/account' }, old)
+  expect(done.headers.location).toBe('/more/account')
+  const renewed = cookie(done, 'pn_device').pair
+  expect(renewed).not.toBe('')
+  await addStart(renewed).expect(200)
+  // An ordinary sign-in asks nothing of the kind.
+  await begin(app, { intent: 'signin' })
+  expect(provider.seen.authorize.at(-1)!.has('prompt')).toBe(false)
+  expect(provider.seen.authorize.at(-1)!.has('max_age')).toBe(false)
 })
 
 test('PASSWORD_LOGIN=false with OIDC: only the provider’s button; a password is no way in (nor for the last-way-in rule); invites work', async () => {

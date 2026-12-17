@@ -1,6 +1,7 @@
 // After a 403 reauth (server/auth/reauth.ts: signed in more than 15 minutes ago, and no password that is a way in):
-// signing in again, with a passkey or the OIDC provider (back to this page), as the person's ways in offer; then what
-// was refused works for 15 minutes (adding a passkey, linking a login, a first password, an admin's link).
+// signing in again, with a passkey or the OIDC provider (which is asked to ask them anew: server/auth/oidc.ts; back to
+// this page), as the person's ways in offer; then what was refused works for 15 minutes (adding a passkey, linking a
+// login, a first password, an admin's link).
 import { Button } from '@/components/ui/button'
 import { passkeysHere, signInWithPasskey, startOidc, type AuthConfig } from '../account.ts'
 import { useT } from '../i18n/index.ts'
@@ -32,7 +33,7 @@ export function SignInAgain({
   const provider = () =>
     void run(async () => {
       try {
-        await startOidc('signin')
+        await startOidc('reauth')
       } catch (e) {
         onError((e as Error).message)
       }

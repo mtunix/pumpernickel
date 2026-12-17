@@ -150,6 +150,47 @@ test('More → Account: linking the login (the provider, then back with what cam
   expect(await again.findByText('No Example ID login is linked.')).toBeInTheDocument()
 })
 
+test('"Sign in again" with the provider (a first password, 16 minutes after signing in): the provider is asked to ask anew; one that doesn\'t is refused as stale; then the password is set', async () => {
+  const server = await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc() })
+  await server.api.put('/api/setup').set('Cookie', await signedInCookie(server.orm, server.ids.ann)).send({ done: true })
+  await linkAnn(server)
+  await server.orm.em.fork().nativeUpdate(User, { id: server.ids.ann }, { passwordHash: null })
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date() })
+  try {
+    await open('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in with Example ID' }))
+    await atProvider(ann)
+    vi.setSystemTime(Date.now() + 16 * 60_000)
+    await open('/more/account')
+    const setPassword = async () => {
+      const form = within(await screen.findByRole('form', { name: 'Password' }))
+      await userEvent.type(form.getByLabelText('New password'), 'anns first password')
+      await userEvent.type(form.getByLabelText('New password again'), 'anns first password')
+      await userEvent.click(form.getByRole('button', { name: 'Change password' }))
+      return form
+    }
+    let form = await setPassword()
+    const again = within(await form.findByRole('group', { name: 'You signed in more than 15 minutes ago: sign in again first, then set it.' }))
+    // A provider that keeps its session of before: refused, back here with why.
+    provider.behave.ignoresPrompt = true
+    await userEvent.click(again.getByRole('button', { name: 'Sign in again with Example ID' }))
+    await vi.waitFor(() => expect(left).toHaveLength(1))
+    expect(new URL(left[0]).searchParams.get('prompt')).toBe('login')
+    expect(new URL(left[0]).searchParams.get('max_age')).toBe('0')
+    expect(await atProvider(ann)).toBe('/more/account?oidc=stale')
+    expect(await screen.findByText(/The provider didn't ask you to sign in anew/)).toBeInTheDocument()
+    // One that asks anew: signed in again, back at the page; the password is set now.
+    provider.behave.ignoresPrompt = false
+    form = await setPassword()
+    await userEvent.click(within(await form.findByRole('group')).getByRole('button', { name: 'Sign in again with Example ID' }))
+    expect(await atProvider(ann)).toBe('/more/account')
+    form = await setPassword()
+    expect(await form.findByRole('status')).toHaveTextContent('Password changed.')
+  } finally {
+    provider.behave.ignoresPrompt = undefined
+  }
+})
+
 test('the provider’s words in German: the button, what the callback said', async () => {
   await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc() })
   window.history.replaceState(null, '', '/?oidc=not-invited')

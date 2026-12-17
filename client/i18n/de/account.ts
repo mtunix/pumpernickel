@@ -44,6 +44,8 @@ export const account: Messages['account'] = {
       'link-used': 'Dieser Einrichtungslink wurde schon benutzt.',
       'link-expired': 'Dieser Einrichtungslink ist abgelaufen: Ein Neustart des Servers gibt einen neuen in seinem Log aus.',
       'setup-closed': 'Die Einrichtung ist schon abgeschlossen. Melde dich stattdessen an.',
+      stale: 'Der Anbieter hat dich nicht neu anmelden lassen und kann so nicht bestätigen, dass du es bist. Melde dich beim Anbieter ab und versuch es nochmal.',
+      'reauth-other': 'Diese Anmeldung gehört hier nicht zu dir: Melde dich nochmal mit deiner eigenen an.',
     },
   },
   passkeys: {

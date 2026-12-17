@@ -56,6 +56,8 @@ export const account = {
       'link-used': 'This setup link has been used already.',
       'link-expired': 'This setup link has expired: a restart of the server prints a new one in its log.',
       'setup-closed': 'The setup is done already. Sign in instead.',
+      stale: "The provider didn't ask you to sign in anew, so it can't confirm it is you. Sign out at the provider, then try again.",
+      'reauth-other': 'That login is not yours here: sign in again with your own.',
     } as Record<string, string>,
   },
   /** Passkeys (server/auth/passkeys.ts): the buttons of the sign-in pages, and More → Account's card. */

@@ -6,7 +6,10 @@
 // Invited only: a provider's login signs in the account it was linked to; else, in a flow that began on an invite's
 // page, it makes the invited account with it (as the password invite does: routes.ts); else it is refused, and nothing
 // is made. A signed-in person links their provider's login in More → Account, and may unlink it unless it is their
-// last way in. The admin's setup link (setup.ts) can be completed with it too.
+// last way in. The admin's setup link (setup.ts) can be completed with it too. "Sign in again" (intent reauth: before
+// something that needs a recent sign-in, reauth.ts) asks the provider to ask the person anew (prompt=login, max_age=0)
+// and takes only an ID token whose auth_time is after the flow began (60 s of clock skew): a provider that answers from
+// its session of before is refused ("stale"), else the sign-in would prove nothing.
 //
 // A flow: POST /api/auth/oidc/start (a JSON request of this app's page: CSRF-checked) makes a PKCE verifier, a state
 // and a nonce, keeps them (with what the flow is for) in a cookie of 10 minutes, pn_oidc, signed with a key of this
@@ -49,8 +52,15 @@ const flowPath = '/api/auth/oidc'
 /** How long a flow may take, from the start to the callback. */
 export const flowMs = 10 * 60_000
 
-/** What a flow is for: signing in, making an invited account, linking the signed-in person's login, the admin's setup. */
-export type Intent = 'signin' | 'invite' | 'link' | 'setup'
+/**
+ * What a flow is for: signing in, making an invited account, linking the signed-in person's login, the admin's setup;
+ * reauth: the signed-in person signing in again (the provider asked to ask them anew), before something that needs a
+ * recent sign-in (reauth.ts).
+ */
+export type Intent = 'signin' | 'invite' | 'link' | 'setup' | 'reauth'
+
+/** How far the provider's clock may be off ours, for a reauth's auth_time. */
+const clockSkewS = 60
 
 /** What the cookie keeps of a flow. */
 type Flow = {
@@ -60,10 +70,12 @@ type Flow = {
   intent: Intent
   /** invite, setup: the link's token. */
   token?: string
-  /** link: who started it (still the one signed in at the callback, or refused). */
+  /** link: who started it (still the one signed in at the callback, or refused); reauth: whose login it must be. */
   userId?: string
-  /** signin: the app's page to open afterwards (a path of this app). */
+  /** signin, reauth: the app's page to open afterwards (a path of this app). */
   returnTo?: string
+  /** reauth: when it began (ms): the provider's sign-in (auth_time) must be no older. */
+  begun?: number
   /** When the flow ends (ms). */
   expires: number
 }
@@ -159,7 +171,8 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
     if (!provider) return off(res)
     const body = (req.body ?? {}) as { intent?: unknown; token?: unknown; returnTo?: unknown; password?: unknown }
     const intent = body.intent
-    if (intent !== 'signin' && intent !== 'invite' && intent !== 'link' && intent !== 'setup') return res.status(400).json({ error: 'intent is signin, invite, link or setup.' })
+    if (intent !== 'signin' && intent !== 'invite' && intent !== 'link' && intent !== 'setup' && intent !== 'reauth')
+      return res.status(400).json({ error: 'intent is signin, invite, link, setup or reauth.' })
     const em = requestEm()
     const flow: Partial<Flow> = { intent }
     if (intent === 'link') {
@@ -172,6 +185,12 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       if (recent === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
       if (recent === 'wrong') return res.status(403).json({ error: t().auth.wrongCurrent })
       flow.userId = session.userId
+    } else if (intent === 'reauth') {
+      // The person signed in on this device, signing in again: the provider is asked to ask them anew.
+      const { session } = authOf(req)
+      if (!session) return res.status(401).json({ error: t().auth.signIn })
+      if (namesSomeoneElse(req, session.userId)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
+      Object.assign(flow, { userId: session.userId, returnTo: appPath(body.returnTo), begun: Date.now() })
     } else if (intent === 'invite') {
       const checked = await checkInvite(em, body.token)
       if (!checked.ok) return res.status(404).json({ error: t().auth[`link${problemName(checked.problem)}`], reason: checked.problem })
@@ -193,6 +212,8 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       code_challenge_method: 'S256',
       state: full.state,
       nonce: full.nonce,
+      // (A sign-in again: not the provider's own session of before, the person is asked now; checked at the callback.)
+      ...(intent === 'reauth' && { prompt: 'login', max_age: '0' }),
     })
     res.append('Set-Cookie', cookieHeader(req, sealed(await instanceKey(em, 'oidc_state_key'), 'oidc', full), flowMs / 1000))
     res.json({ url: url.href })
@@ -207,7 +228,12 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
     res.append('Set-Cookie', cookieHeader(req, '', 0)) // the flow is over, whatever comes of it
     for (const [state, until] of used) if (until <= now) used.delete(state)
     const flow = opened<Flow>(await instanceKey(em, 'oidc_state_key'), 'oidc', parseCookies(req.get('Cookie')).get(flowCookie), now)
-    const back = (code: string, intent = flow?.intent) => res.redirect(`${intent === 'link' ? '/more/account' : '/'}?oidc=${code}`)
+    const back = (code: string, intent = flow?.intent) => {
+      if (intent !== 'reauth') return res.redirect(`${intent === 'link' ? '/more/account' : '/'}?oidc=${code}`)
+      const page = new URL(flow?.returnTo ?? '/more/account', 'http://app')
+      page.searchParams.set('oidc', code)
+      res.redirect(page.pathname + page.search)
+    }
     if (!flow || used.has(flow.state)) {
       log(`OIDC: a sign-in with ${provider.settings.name} came back without its flow (no cookie, a changed or ended one, or one used before): refused.`)
       return back('failed')
@@ -254,6 +280,21 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       const { username } = await em.findOneOrFail(User, { id: userId })
       log(`OIDC: "${username}" linked their ${provider.settings.name} login.`)
       return back('linked')
+    }
+
+    if (flow.intent === 'reauth') {
+      // The person who started it, with their own login, and asked by the provider since (auth_time; a provider that
+      // keeps its session of before despite prompt=login and max_age=0 is refused: the sign-in would prove nothing).
+      if (!identity || identity.personId !== flow.userId) return back('reauth-other')
+      const authTime = claims.auth_time
+      if (typeof authTime !== 'number' || authTime < Math.floor(flow.begun! / 1000) - clockSkewS) {
+        log(`OIDC: a sign-in again with ${provider.settings.name} was refused: the provider did not ask anew (auth_time ${typeof authTime === 'number' ? 'before the start' : 'missing'}).`)
+        return back('stale')
+      }
+      const user = await em.findOneOrFail(User, { id: identity.personId })
+      if (user.disabledAt) return back(user.deleteAfter ? 'deleted' : 'disabled')
+      await signIn(em, req, res, user.id, 'oidc', settings)
+      return res.redirect(flow.returnTo ?? '/more/account')
     }
 
     if (flow.intent === 'setup') {
