@@ -5,7 +5,7 @@ import { ownedEntities } from '../orm.ts'
 import { testDatabases } from '../test-databases.ts'
 import { Weight } from '../weight.ts'
 import { createUser, firstUserId, User } from '../users.ts'
-import { Device, Invite, Session, signInEntities } from './tables.ts'
+import { Device, Identity, Invite, Session, signInEntities } from './tables.ts'
 
 const now = '2026-12-17T10:00:00.000Z'
 
@@ -53,9 +53,15 @@ describe.each(testDatabases)('on $name', (database) => {
     await expect(em.insert(Invite, { tokenHash: 'd'.repeat(64), kind: 'magic', ...invite })).rejects.toThrow(/CHECK|check/)
     await expect(em.insert(Invite, { tokenHash: 'd'.repeat(64), kind: 'invite', role: 'owner', ...invite })).rejects.toThrow(/CHECK|check/)
     await em.insert(Invite, { tokenHash: 'd'.repeat(64), kind: 'invite', role: 'member', ...invite })
+    // An identity (a provider's subject) is one person's; the same subject at another provider is another identity.
+    const identity = { provider: 'https://id.example.com', subject: 'abc', personId: admin, email: null, createdAt: now }
+    await em.insert(Identity, { id: randomUUID(), ...identity })
+    await expect(em.insert(Identity, { id: randomUUID(), ...identity })).rejects.toThrow(/UNIQUE|unique/)
+    await em.insert(Identity, { id: randomUUID(), ...identity, provider: 'header' })
+    expect(await em.count(Identity, {})).toBe(2)
   })
 
-  test("deleting a person ends their sessions and links; a device they were active on has nobody active; links they made stay", async () => {
+  test("deleting a person ends their sessions, links and identities; a device they were active on has nobody active; links they made stay", async () => {
     const { orm } = await database.open()
     const em = orm.em.fork()
     const admin = await firstUserId(em)
@@ -67,11 +73,13 @@ describe.each(testDatabases)('on $name', (database) => {
     await em.insert(Session, { id: randomUUID(), personId: admin, ...session })
     await em.insert(Invite, { tokenHash: 'f'.repeat(64), kind: 'login', personId: ann, createdAt: now, expiresAt: now })
     await em.insert(Invite, { tokenHash: '0'.repeat(64), kind: 'invite', role: 'member', createdBy: ann, createdAt: now, expiresAt: now })
+    await em.insert(Identity, { id: randomUUID(), provider: 'header', subject: 'ann', personId: ann, createdAt: now })
 
     await em.nativeDelete(User, { id: ann })
     const fresh = orm.em.fork()
     expect((await fresh.findOneOrFail(Device, { id: device })).activePersonId).toBeNull()
     expect((await fresh.find(Session, {})).map((row) => row.personId)).toEqual([admin])
     expect((await fresh.find(Invite, {})).map((row) => [row.kind, row.createdBy])).toEqual([['invite', null]])
+    expect(await fresh.count(Identity, {})).toBe(0)
   })
 })
