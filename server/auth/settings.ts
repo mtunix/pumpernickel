@@ -1,7 +1,7 @@
 // How people sign in (docs/reference.md, "Accounts and sign-in"), from the environment: AUTH, PASSWORD_LOGIN,
 // COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME + ADMIN_PASSWORD, OIDC_ISSUER + OIDC_CLIENT_ID +
-// OIDC_CLIENT_SECRET (+ OIDC_NAME); with AUTH=header AUTH_HEADER, AUTH_TRUSTED_PROXIES, AUTH_ADMINS. A typo, or a setting that leaves no way to sign in, stops the start with what to
-// write (as FOOD_IMPORT and RATE_LIMIT do).
+// OIDC_CLIENT_SECRET (+ OIDC_NAME), PASSKEYS; with AUTH=header AUTH_HEADER, AUTH_TRUSTED_PROXIES, AUTH_ADMINS. A typo, or a
+// setting that leaves no way to sign in, stops the start with what to write (as FOOD_IMPORT and RATE_LIMIT do).
 import { BlockList, isIP } from 'node:net'
 import { passwordProblem, usernameProblem, normalUsername } from './passwords.ts'
 
@@ -25,10 +25,17 @@ export type HeaderSettings = {
 }
 
 /**
- * A way to sign in an instance offers: a password, or an OpenID Connect provider's login (OIDC_*). A later version
- * adds 'passkey'. (The CLI's link is none: break-glass.)
+ * A way to sign in an instance offers: a password, an OpenID Connect provider's login (OIDC_*), or a passkey (PASSKEYS,
+ * PUBLIC_URL). (The CLI's link is none: break-glass.)
  */
-export type SignInMethod = 'password' | 'oidc'
+export type SignInMethod = 'password' | 'oidc' | 'passkey'
+
+/**
+ * Passkeys (WebAuthn, auth/passkeys.ts), from PUBLIC_URL only, never from a request's Host or X-Forwarded-*: rpId, the
+ * domain passkeys are made for and checked against (PUBLIC_URL's hostname); origin, the one page address a passkey
+ * is used at (PUBLIC_URL's origin).
+ */
+export type PasskeySettings = { rpId: string; origin: string }
 
 /** OIDC_*: the OpenID Connect provider people may sign in with (auth/oidc.ts), with AUTH=accounts. */
 export type OidcSettings = {
@@ -57,6 +64,11 @@ export type AuthSettings = {
   header?: HeaderSettings
   /** AUTH=accounts with OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET: the provider. */
   oidc?: OidcSettings
+  /**
+   * AUTH=accounts with PASSKEYS not false and a PUBLIC_URL WebAuthn works at (https://<domain>, or http://localhost):
+   * passkeys are on, for that RP ID and origin.
+   */
+  passkeys?: PasskeySettings
 }
 
 /** The longest SESSION_DAYS: a session never lasts longer than a year after signing in anyway. */
@@ -93,22 +105,66 @@ export function authSettings(env: Record<string, string | undefined> = process.e
     header: headerOf(auth, env),
     oidc: oidcOf(auth, env),
   }
+  settings.passkeys = passkeysOf(auth, env.PASSKEYS, settings.publicUrl)
   if (auth === 'header' && settings.admin)
     throw new Error('ADMIN_USERNAME and ADMIN_PASSWORD are not used with AUTH=header: AUTH_ADMINS names the admins. Remove them.')
   if (settings.oidc && !settings.publicUrl)
     throw new Error('OIDC needs PUBLIC_URL: the address the app is opened at, for the provider to send people back to (PUBLIC_URL/api/auth/oidc/callback).')
   if (auth === 'accounts' && !settings.passwordLogin && settings.admin)
-    throw new Error('ADMIN_PASSWORD needs password sign-in, which PASSWORD_LOGIN=false switches off: remove ADMIN_USERNAME and ADMIN_PASSWORD (the setup link can be completed with OIDC).')
+    throw new Error('ADMIN_PASSWORD needs password sign-in, which PASSWORD_LOGIN=false switches off: remove ADMIN_USERNAME and ADMIN_PASSWORD (the setup link can be completed with OIDC or a passkey).')
   // Without a way to sign in nobody could; the CLI's sign-in link is for emergencies, not a way to sign in every day.
   if (settings.mode === 'accounts' && signInMethods(settings).length === 0)
-    throw new Error('PASSWORD_LOGIN=false leaves no way to sign in: set up OIDC (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET), remove it, or set AUTH=none.')
+    throw new Error('PASSWORD_LOGIN=false leaves no way to sign in: set up OIDC (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET) or passkeys (PUBLIC_URL https://…), remove it, or set AUTH=none.')
   return settings
 }
 
-/** The ways to sign in settings offer (none with AUTH=none or header). A later version adds passkeys here. */
+/** The ways to sign in settings offer (none with AUTH=none or header). */
 export function signInMethods(settings: AuthSettings): SignInMethod[] {
   if (settings.mode !== 'accounts') return []
-  return [...(settings.passwordLogin ? (['password'] as const) : []), ...(settings.oidc ? (['oidc'] as const) : [])]
+  return [
+    ...(settings.passwordLogin ? (['password'] as const) : []),
+    ...(settings.oidc ? (['oidc'] as const) : []),
+    ...(settings.passkeys ? (['passkey'] as const) : []),
+  ]
+}
+
+/**
+ * Why PUBLIC_URL can't be where passkeys are used, or undefined when it can: WebAuthn works only in a secure context
+ * (https, or http on this machine: localhost), and its RP ID is a domain, never an IP address.
+ */
+export function passkeyUrlProblem(publicUrl: string | undefined) {
+  if (!publicUrl) return 'PUBLIC_URL is not set'
+  const url = new URL(publicUrl)
+  const host = url.hostname
+  const ip = isIP(host.replace(/^\[|\]$/g, '')) !== 0
+  if (url.protocol === 'http:' && !(host === 'localhost' || host.endsWith('.localhost'))) return `PUBLIC_URL ${publicUrl} is not https`
+  if (ip) return `PUBLIC_URL ${publicUrl} is an IP address, which can't be a passkey's domain`
+  return undefined
+}
+
+/** The start's line when passkeys are off only because PUBLIC_URL can't be where they are used (PASSKEYS unset); else undefined. */
+export function passkeysOffNote(settings: AuthSettings, env: Record<string, string | undefined> = process.env) {
+  if (settings.mode !== 'accounts' || settings.passkeys || off.includes(env.PASSKEYS?.trim().toLowerCase() ?? '')) return undefined
+  return `Passkeys are off: PUBLIC_URL must be https://… (or http://localhost) (${passkeyUrlProblem(settings.publicUrl)}).`
+}
+
+/**
+ * PASSKEYS: unset, true or false (the words of PASSWORD_LOGIN). With AUTH=accounts passkeys are on unless false, if
+ * PUBLIC_URL can be where they are used (passkeyUrlProblem); unset with a PUBLIC_URL that can't: off (main.ts logs
+ * it); true with one that can't, or with another mode: the start stops.
+ */
+function passkeysOf(auth: AuthMode, value: string | undefined, publicUrl: string | undefined): PasskeySettings | undefined {
+  const text = value?.trim().toLowerCase() ?? ''
+  if (!on.includes(text) && !off.includes(text)) throw new Error(`PASSKEYS must be true or false, not "${value}".`)
+  const wanted = text !== '' && on.includes(text)
+  if (wanted && auth !== 'accounts') throw new Error(`PASSKEYS=true is for AUTH=accounts (the app's own sign-in page), not AUTH=${auth}. Remove it.`)
+  if (auth !== 'accounts' || off.includes(text)) return undefined
+  const problem = passkeyUrlProblem(publicUrl)
+  if (problem && wanted)
+    throw new Error(`PASSKEYS=true needs PUBLIC_URL to be the https:// address the app is opened at (or http://localhost on this machine): ${problem}.`)
+  if (problem) return undefined
+  const url = new URL(publicUrl!)
+  return { rpId: url.hostname, origin: url.origin }
 }
 
 /** Hosts an http:// issuer may have: this machine only (a provider next to the app, and the tests' stand-in). */

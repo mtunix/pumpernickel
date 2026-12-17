@@ -116,7 +116,8 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
   const off = offIn(settings)
 
   // What the sign-in page offers: nothing secret. methods: the ways in that work now (the OIDC provider only while it
-  // can be reached: oidc.ts); oidc: its name, and whether it can be reached (else its button is hidden).
+  // can be reached: oidc.ts); oidc: its name, and whether it can be reached (else its button is hidden); passkeys:
+  // where they work.
   app.get('/api/auth/config', async (_req, res) => {
     const available = !!options.oidc && !!(await options.oidc.configuration())
     res.json({
@@ -124,6 +125,8 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
       methods: signInMethods(settings).filter((method) => method !== 'oidc' || available),
       setupPending: accounts && !(await adminCanSignIn(requestEm(), settings)),
       ...(options.oidc && { oidc: { name: options.oidc.settings.name, available } }),
+      // passkeys: the one page address they work at (PUBLIC_URL's origin); the page at another offers none.
+      ...(settings.passkeys && { passkeys: { origin: settings.passkeys.origin } }),
     })
   })
 

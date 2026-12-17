@@ -63,7 +63,7 @@ async function freshSchema() {
 const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
 
 /** The migrations after the baseline, by the end of their names, in their order. */
-const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth', 'people', 'identities']
+const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth', 'people', 'identities', 'passkeys']
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
   afterBaseline.map((name) => expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_${name}$`)))
@@ -137,10 +137,10 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   ])
   // Every row kept, but the imported weigh-in's rowid: its key, the date, says which it is.
   const importedWeight = { ...before.imported_items[0], row_id: null }
-  const { users, user_settings, instance_settings, devices, sessions, invites, identities, ...after } = rowsOf(db)
+  const { users, user_settings, instance_settings, devices, sessions, invites, identities, passkeys, ...after } = rowsOf(db)
   const { app_settings, ...kept } = before
   expect(users).toEqual([expect.objectContaining({ username: 'admin', role: 'admin' })]) // the first user, new
-  expect([devices, sessions, invites]).toEqual([[], [], []]) // nobody signed in yet
+  expect([devices, sessions, invites, identities, passkeys]).toEqual([[], [], [], [], []]) // nobody signed in yet
   // Every row of every table, with its rowid and its columns as they were, and now the first user's.
   const first = users[0].id
   expect(Object.keys(after)).toEqual(Object.keys(kept))

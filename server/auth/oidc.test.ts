@@ -80,7 +80,7 @@ async function linkAnn(orm: Orm, annId: string) {
 
 test('the flow: the code with PKCE (S256), a state and a nonce, the scopes; the flow in a signed cookie of 10 minutes; the config shows the button', async () => {
   const { orm, app, ann: annId } = await setUp()
-  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({ auth: 'accounts', methods: ['password', 'oidc'], setupPending: false, oidc: { name: 'Example ID', available: true } })
+  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({ auth: 'accounts', methods: ['password', 'oidc', 'passkey'], setupPending: false, oidc: { name: 'Example ID', available: true }, passkeys: { origin: 'https://pn.example' } })
   await linkAnn(orm, annId)
   provider.behave.user = ann
   const begun = await begin(app, { intent: 'signin', returnTo: '/history' })
@@ -101,7 +101,7 @@ test('the flow: the code with PKCE (S256), a state and a nonce, the scopes; the 
   // The token request had the verifier whose S256 is the challenge (the provider checks it, and answered).
   expect(provider.seen.token.at(-1)!.get('code_verifier')).toMatch(/^[\w-]{43}$/)
   const device = cookie(done, 'pn_device').pair
-  expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body).toMatchObject({ id: annId, auth: 'accounts', methods: ['password', 'oidc'] })
+  expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body).toMatchObject({ id: annId, auth: 'accounts', methods: ['password', 'oidc', 'passkey'] })
   expect((await request(app).get('/api/auth/sessions').set('Cookie', device).expect(200)).body[0].method).toBe('oidc')
   // The key that signs the flows is the instance's, made once; never in an export.
   const key = await getInstanceSetting<string>(orm.em.fork(), 'oidc_state_key')
@@ -248,7 +248,7 @@ test('PASSWORD_LOGIN=false with OIDC: only the provider’s button; a password i
   expect(() => authSettings({ PASSWORD_LOGIN: 'false' })).toThrow('PASSWORD_LOGIN=false leaves no way to sign in')
   const { orm, app, ann: annId } = await setUp({ PASSWORD_LOGIN: 'false' })
   // No admin can sign in yet (Ann's password doesn't count): the setup is pending.
-  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({ auth: 'accounts', methods: ['oidc'], setupPending: true, oidc: { name: 'Example ID', available: true } })
+  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({ auth: 'accounts', methods: ['oidc', 'passkey'], setupPending: true, oidc: { name: 'Example ID', available: true }, passkeys: { origin: 'https://pn.example' } })
   await linkAnn(orm, annId)
   expect((await request(app).get('/api/auth/config').expect(200)).body.setupPending).toBe(false)
   await request(app).post('/api/auth/login').send({ username: 'ann', password: 'whatever, long' }).expect(403)
@@ -299,14 +299,14 @@ test('a provider down at the start: the server starts, the button is hidden; aft
   vi.useFakeTimers({ toFake: ['Date'], now: new Date() })
   provider.behave.down = true
   const { app, logged } = await setUp()
-  const down = { auth: 'accounts', methods: ['password'], setupPending: false, oidc: { name: 'Example ID', available: false } }
+  const down = { auth: 'accounts', methods: ['password', 'passkey'], setupPending: false, oidc: { name: 'Example ID', available: false }, passkeys: { origin: 'https://pn.example' } }
   expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual(down)
   expect(logged).toEqual([expect.stringMatching(/^OIDC: Example ID \(http:\/\/127\.0\.0\.1:\d+\) could not be reached \(.+\); its button is hidden, tried again in 30 s\.$/)])
   await request(app).post('/api/auth/oidc/start').send({ intent: 'signin' }).expect(503, { error: "Example ID can't be reached right now. Try again in a while.", reason: 'unavailable' })
   provider.behave.down = false
   expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual(down) // (not before the wait)
   vi.setSystemTime(Date.now() + 30_001)
-  expect((await request(app).get('/api/auth/config').expect(200)).body).toMatchObject({ methods: ['password', 'oidc'], oidc: { available: true } })
+  expect((await request(app).get('/api/auth/config').expect(200)).body).toMatchObject({ methods: ['password', 'oidc', 'passkey'], oidc: { available: true } })
   expect(logged.at(-1)).toMatch(/^OIDC: Example ID .* is ready for signing in\.$/)
 })
 

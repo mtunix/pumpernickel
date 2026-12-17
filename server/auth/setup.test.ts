@@ -36,15 +36,16 @@ const claim = { username: 'Ann', displayName: '  Ann B.  ', password: 'a good lo
 test('at start, while no admin can sign in: a setup link in the log, PUBLIC_URL in it; it claims the admin once, then setup is closed', async () => {
   const { orm, app, logged, start } = await fresh({ PUBLIC_URL: 'https://pumpernickel.example.com' })
   const [line] = await start()
-  expect(line).toMatch(/^Setup: open https:\/\/pumpernickel\.example\.com\/setup\/admin\?token=[\w-]{43} to choose the admin's username and password \(valid 24 hours, once; a restart makes a new link\)\. The data already here becomes theirs\.$/)
+  expect(line).toMatch(/^Setup: open https:\/\/pumpernickel\.example\.com\/setup\/admin\?token=[\w-]{43} to choose the admin's username and a password or a passkey \(valid 24 hours, once; a restart makes a new link\)\. The data already here becomes theirs\.$/)
   const token = tokenIn(line)!
   expect(await orm.em.fork().count(Invite, { tokenHash: token })).toBe(0) // only its hash is stored
-  await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: ['password'], setupPending: true })
+  const passkeys = { origin: 'https://pumpernickel.example.com' } // (PUBLIC_URL is https: passkeys are on)
+  await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: ['password', 'passkey'], setupPending: true, passkeys })
   await request(app).get(`/api/auth/setup?token=${token}`).expect(200, { username: 'admin', displayName: 'Admin' })
 
   const admin = await firstUserId(orm.em.fork())
   const answer = await request(app).post('/api/auth/setup').send({ token, ...claim }).expect(200)
-  expect(answer.body).toEqual({ id: admin, username: 'ann', displayName: 'Ann B.', role: 'admin', first: true, auth: 'accounts', methods: ['password'] })
+  expect(answer.body).toEqual({ id: admin, username: 'ann', displayName: 'Ann B.', role: 'admin', first: true, auth: 'accounts', methods: ['password', 'passkey'] })
   const cookie = String(answer.headers['set-cookie']).split(';')[0]
   expect((await request(app).get('/api/me').set('Cookie', cookie).expect(200)).body.username).toBe('ann')
   const user = await orm.em.fork().findOneOrFail(User, { id: admin })
@@ -55,7 +56,7 @@ test('at start, while no admin can sign in: a setup link in the log, PUBLIC_URL 
   const closed = { error: 'The setup is done. Sign in instead.', reason: 'closed' }
   await request(app).get(`/api/auth/setup?token=${token}`).expect(404, closed)
   await request(app).post('/api/auth/setup').send({ token, ...claim, username: 'mallory' }).expect(404, closed)
-  await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: ['password'], setupPending: false })
+  await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: ['password', 'passkey'], setupPending: false, passkeys })
   expect(await start()).toEqual([])
   expect(await orm.em.fork().count(Invite, {})).toBe(0)
   await request(app).post('/api/auth/login').send({ username: 'ann', password: claim.password }).expect(200)

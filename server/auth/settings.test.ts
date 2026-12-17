@@ -1,4 +1,4 @@
-import { authSettings, headerName, signInMethods } from './settings.ts'
+import { authSettings, headerName, passkeysOffNote, signInMethods } from './settings.ts'
 
 test('defaults: accounts, password sign-in on, Secure when HTTPS, 30 days, no public address, no admin', () => {
   const settings = authSettings({})
@@ -49,7 +49,8 @@ const oidc = { OIDC_ISSUER: 'https://id.example.com/realms/home', OIDC_CLIENT_ID
 test('OIDC: issuer, client id and secret together, PUBLIC_URL, https (http only on this machine); the button’s name', () => {
   const settings = authSettings(oidc)
   expect(settings.oidc).toEqual({ issuer: 'https://id.example.com/realms/home', clientId: 'pumpernickel', clientSecret: 'secret', name: 'id.example.com' })
-  expect(signInMethods(settings)).toEqual(['password', 'oidc'])
+  expect(signInMethods(settings)).toEqual(['password', 'oidc', 'passkey']) // (PUBLIC_URL is https: passkeys too)
+  expect(signInMethods(authSettings({ ...oidc, PASSKEYS: 'false' }))).toEqual(['password', 'oidc'])
   expect(authSettings({ ...oidc, OIDC_NAME: ' Home ID ' }).oidc?.name).toBe('Home ID')
   expect(() => authSettings({ ...oidc, OIDC_NAME: 'x'.repeat(61) })).toThrow('OIDC_NAME is the name on the sign-in button')
   expect(() => authSettings({ ...oidc, OIDC_CLIENT_SECRET: '' })).toThrow('OIDC needs OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together; OIDC_CLIENT_SECRET is missing.')
@@ -63,7 +64,7 @@ test('OIDC: issuer, client id and secret together, PUBLIC_URL, https (http only 
 })
 
 test('PASSWORD_LOGIN=false: with OIDC only the provider; without, no way in is left: the start stops (with AUTH=none it is fine)', () => {
-  expect(signInMethods(authSettings({ ...oidc, PASSWORD_LOGIN: 'false' }))).toEqual(['oidc'])
+  expect(signInMethods(authSettings({ ...oidc, PASSWORD_LOGIN: 'false', PASSKEYS: 'false' }))).toEqual(['oidc'])
   expect(() => authSettings({ ...oidc, PASSWORD_LOGIN: 'false', ADMIN_USERNAME: 'ann', ADMIN_PASSWORD: 'long enough secret' })).toThrow('ADMIN_PASSWORD needs password sign-in')
   expect(() => authSettings({ PASSWORD_LOGIN: 'false' })).toThrow('PASSWORD_LOGIN=false leaves no way to sign in: set up OIDC')
   expect(authSettings({ PASSWORD_LOGIN: 'false', AUTH: 'none' }).passwordLogin).toBe(false)
@@ -93,4 +94,41 @@ test('ADMIN_USERNAME and ADMIN_PASSWORD: both or neither, a valid name (made low
   expect(() => authSettings({ ADMIN_PASSWORD: 'long enough secret' })).toThrow('ADMIN_USERNAME and ADMIN_PASSWORD go together')
   expect(() => authSettings({ ADMIN_USERNAME: 'ann b', ADMIN_PASSWORD: 'long enough secret' })).toThrow('ADMIN_USERNAME must be 1 to 64')
   expect(() => authSettings({ ADMIN_USERNAME: 'ann', ADMIN_PASSWORD: 'short' })).toThrow('ADMIN_PASSWORD must be 10 to 256 characters long.')
+})
+
+test('PASSKEYS: on with AUTH=accounts where PUBLIC_URL can be a passkey\'s address (https://<domain>, http://localhost); never an IP', () => {
+  const on = authSettings({ PUBLIC_URL: 'https://Pn.Example.com:8443/' })
+  expect(on.passkeys).toEqual({ rpId: 'pn.example.com', origin: 'https://pn.example.com:8443' })
+  expect(signInMethods(on)).toEqual(['password', 'passkey'])
+  expect(passkeysOffNote(on, {})).toBeUndefined()
+  expect(authSettings({ PUBLIC_URL: 'http://localhost:3000' }).passkeys).toEqual({ rpId: 'localhost', origin: 'http://localhost:3000' })
+  expect(authSettings({ PUBLIC_URL: 'http://pn.localhost' }).passkeys).toEqual({ rpId: 'pn.localhost', origin: 'http://pn.localhost' })
+  expect(authSettings({ PUBLIC_URL: 'https://pn.example.com', PASSKEYS: 'TRUE' }).passkeys?.rpId).toBe('pn.example.com')
+  // Off, said at the start, where PUBLIC_URL can't be: http on another host, an IP address (http or https), none.
+  for (const url of ['http://192.168.1.2:3000', 'http://pn.example.com', 'https://192.168.1.2', 'https://[fd00::1]', 'http://127.0.0.1:3000', undefined]) {
+    const settings = authSettings({ PUBLIC_URL: url })
+    expect(settings.passkeys, url).toBeUndefined()
+    expect(signInMethods(settings), url).toEqual(['password'])
+    expect(passkeysOffNote(settings, {}), url).toMatch(/^Passkeys are off: PUBLIC_URL must be https:\/\/… \(or http:\/\/localhost\) \(/)
+    // With PASSKEYS=true that stops the start, saying why.
+    expect(() => authSettings({ PUBLIC_URL: url, PASSKEYS: 'true' }), url).toThrow('PASSKEYS=true needs PUBLIC_URL to be the https:// address')
+  }
+  expect(passkeysOffNote(authSettings({ PUBLIC_URL: 'http://192.168.1.2' }), {})).toContain('is not https')
+  expect(passkeysOffNote(authSettings({ PUBLIC_URL: 'https://192.168.1.2' }), {})).toContain("is an IP address, which can't be a passkey's domain")
+  expect(passkeysOffNote(authSettings({}), {})).toContain('PUBLIC_URL is not set')
+  // PASSKEYS=false: off, and nothing said.
+  const offSettings = authSettings({ PUBLIC_URL: 'https://pn.example.com', PASSKEYS: 'false' })
+  expect(offSettings.passkeys).toBeUndefined()
+  expect(passkeysOffNote(offSettings, { PASSKEYS: 'false' })).toBeUndefined()
+  expect(() => authSettings({ PASSKEYS: 'maybe' })).toThrow('PASSKEYS must be true or false, not "maybe".')
+  // Not with AUTH=header or none.
+  expect(() => authSettings({ ...header, PUBLIC_URL: 'https://pn.example.com', PASSKEYS: 'true' })).toThrow('PASSKEYS=true is for AUTH=accounts')
+  expect(() => authSettings({ AUTH: 'none', PUBLIC_URL: 'https://pn.example.com', PASSKEYS: 'true' })).toThrow('PASSKEYS=true is for AUTH=accounts')
+  expect(authSettings({ ...header, PUBLIC_URL: 'https://pn.example.com' }).passkeys).toBeUndefined()
+  expect(passkeysOffNote(authSettings({ AUTH: 'none' }), {})).toBeUndefined()
+  // A passkey-only instance: PASSWORD_LOGIN=false with passkeys is a way in; ADMIN_PASSWORD still needs passwords.
+  const only = authSettings({ PUBLIC_URL: 'https://pn.example.com', PASSWORD_LOGIN: 'false' })
+  expect(signInMethods(only)).toEqual(['passkey'])
+  expect(() => authSettings({ PUBLIC_URL: 'https://pn.example.com', PASSWORD_LOGIN: 'false', ADMIN_USERNAME: 'ann', ADMIN_PASSWORD: 'long enough secret' })).toThrow('(the setup link can be completed with OIDC or a passkey)')
+  expect(() => authSettings({ PUBLIC_URL: 'https://pn.example.com', PASSWORD_LOGIN: 'false', PASSKEYS: 'false' })).toThrow('PASSWORD_LOGIN=false leaves no way to sign in')
 })

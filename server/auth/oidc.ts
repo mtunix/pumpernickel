@@ -40,6 +40,7 @@ import type { AuthSettings, OidcSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Identity, Invite } from './tables.ts'
 import { hashToken } from './tokens.ts'
+import { LastWayIn, waysIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the flow's routes only. */
 export const flowCookie = 'pn_oidc'
@@ -162,13 +163,6 @@ function opened(key: Buffer, value: string | undefined, now: number): Flow | und
 /** A path of this app to open after signing in, or undefined: one slash, not the API, nothing odd. */
 function appPath(value: unknown) {
   return typeof value === 'string' && value.length <= 500 && /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !/^\/api(\/|$)/i.test(value) ? value : undefined
-}
-
-/** Ways in the person userId has with settings (a later version adds passkeys): a password while it is on, identities at the provider. */
-export async function waysIn(em: EntityManager, settings: AuthSettings, userId: string) {
-  const user = await em.findOneOrFail(User, { id: userId }, { fields: ['passwordHash'] })
-  const identities = settings.oidc ? await em.count(Identity, { personId: userId, provider: settings.oidc.issuer }) : 0
-  return (settings.passwordLogin && user.passwordHash ? 1 : 0) + identities
 }
 
 /** What the provider says of the person, for a new account: a username and a name to show. */
@@ -390,6 +384,3 @@ export function registerIdentityRoutes(app: Express, options: SignInOptions, pro
     res.status(204).end()
   })
 }
-
-/** Refused: the person would have no way in left. */
-class LastWayIn extends Error {}
