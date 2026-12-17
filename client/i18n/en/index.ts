@@ -20,7 +20,9 @@
 //   about      More → About                                            (AboutPage.tsx)
 //   history    History                                                 (HistoryPage.tsx, LineChart.tsx, NutritionHistory.tsx, NutritionCharts.tsx, WeightHistory.tsx, WaistHistory.tsx, history-types.ts)
 //   offline    sync status, offline messages                           (SyncStatus.tsx, offline/, api.ts, day-data.ts)
+//   account    signing in, the account                                 (signin/, account.ts)
 import { about } from './about.ts'
+import { account } from './account.ts'
 import { app } from './app.ts'
 import { barcode } from './barcode.ts'
 import { common } from './common.ts'
@@ -60,6 +62,7 @@ export const en = {
   about,
   history,
   offline,
+  account,
 }
 
 export type Messages = typeof en

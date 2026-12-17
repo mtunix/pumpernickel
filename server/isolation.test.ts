@@ -1,5 +1,6 @@
 // Isolation between people, through every route of the app, on every database: two people, A and B, each with a full
-// set of data made through the API (every table of someone's data). Acting as B:
+// set of data made through the API (every table of someone's data), each signed in with a password on a device of
+// their own (POST /api/auth/login: every request goes through the device cookie and its session). Acting as B:
 // - every GET answers byte for byte what it answers when B is the only person (B's rows are made first, so their ids
 //   are the same in both), and nothing of A's is in it (A's names all start with "Ann");
 // - every route given an id of A's (in its path or its body) answers as for an id no row has (the same request where
@@ -11,6 +12,7 @@
 import type { Express } from 'express'
 import request from 'supertest'
 import { createApp } from './app.ts'
+import { hashPassword } from './auth/passwords.ts'
 import { startUser } from './db.ts'
 import { ontFixtureZip } from './import-ont/fixture-zip.ts'
 import { ownedEntities, sqliteOrm, type Orm } from './orm.ts'
@@ -18,7 +20,7 @@ import { userEm } from './owner.ts'
 import { testDatabases, type TestDatabase } from './test-databases.ts'
 import { ReminderSent } from './reminders.ts'
 import { SupplementReminderSent } from './supplements.ts'
-import { createUser, firstUserId, User } from './users.ts'
+import { createUser, User } from './users.ts'
 
 type Method = 'get' | 'put' | 'post' | 'delete'
 /** A request: method, path (with its query), body; zip: the ONT export as the body. */
@@ -29,14 +31,15 @@ const call = (method: Method, path: string, body?: unknown, key?: string): Call 
 /** The ids of one person's rows, as their seed made them. */
 type Ids = Awaited<ReturnType<typeof seed>>
 
-/** A client of the app acting as one person (X-Test-User). */
+/** A client of the app acting as one person: their device, signed in (its Cookie header). */
 type Client = (c: Call) => Promise<{ status: number; text: string; body: any; type: string; disposition: string }>
 
-function client(app: Express, userId: string): Client {
+function client(app: Express, cookie: string): Client {
   return async ({ method, path, body, key, zip }) => {
-    let r = request(app)[method](path).set('X-Test-User', userId)
+    let r = request(app)[method](path).set('Cookie', cookie)
     if (key) r = r.set('Idempotency-Key', key)
     if (zip) r = r.set('Content-Type', 'application/zip')
+    if (zip || (method !== 'get' && body === undefined)) r = r.set('X-Pumpernickel', '1') // (not JSON: auth/csrf.ts)
     const answer = zip ? await r.send(ontFixtureZip()) : body === undefined ? await r : await r.send(body as object)
     return {
       status: answer.status,
@@ -351,6 +354,18 @@ function sameKeys(a: Ids, b: Ids): Call[] {
 const exempt: Record<string, string> = {
   'PUT /api/foods/country': "the instance's food country: admins only (admin.test.ts), nobody's data",
   'POST /api/foods/import': "starts the instance's food import (foods.db, nobody's): admins only (admin.test.ts)",
+  // Signing in (auth/routes.ts): the sign-in tables are nobody's data. Whose sessions each shows and ends:
+  // auth/routes.test.ts ("two people", "sessions"); this suite signs A and B in through POST /api/auth/login.
+  'GET /api/auth/config': 'what the sign-in page offers: nothing of anyone’s',
+  'POST /api/auth/login': 'signs a person in (used by this suite for A and B; auth/routes.test.ts)',
+  'POST /api/auth/logout': "ends the asking device's session (auth/routes.test.ts)",
+  'GET /api/auth/setup': "the admin's setup link (auth/setup.test.ts)",
+  'POST /api/auth/setup': "the admin's setup link (auth/setup.test.ts)",
+  'POST /api/auth/link': 'a sign-in link from the command line (auth/link.test.ts)',
+  'GET /api/me': 'the signed-in person (auth/routes.test.ts)',
+  'POST /api/auth/password': "the signed-in person's password; ends their other sessions (auth/routes.test.ts)",
+  'GET /api/auth/sessions': "the signed-in person's sessions, nobody else's (auth/routes.test.ts)",
+  'DELETE /api/auth/sessions/:id': "one of the signed-in person's sessions; another's is no such session (auth/routes.test.ts)",
 }
 
 /** Numbers that are ids of rows (id, food_id, foodId, groupIds, …) as #: for answers that show new rows. */
@@ -394,15 +409,19 @@ const offline = (async (url: string) => new Response(String(url).includes('ntfy'
 /** A database with the people in order (B first, so B's ids are the same with and without A), each seeded. */
 async function world(database: TestDatabase, people: ('A' | 'B')[]) {
   const { orm } = await database.open()
-  const app = createApp(orm, { fetch: offline }, { rateLimit: { scale: 0 }, user: async (req, em) => req.get('X-Test-User') ?? firstUserId(em) })
+  // Signing in (AUTH=accounts, the default): each person signs in with their password, on a device of their own.
+  const app = createApp(orm, { fetch: offline }, { rateLimit: { scale: 0 } })
   const as: Record<string, Client> = {}
   const ids: Partial<Record<'A' | 'B', Ids>> = {}
   const users: Partial<Record<'A' | 'B', string>> = {}
   for (const who of people) {
     const id = await createUser(orm.em.fork(), { username: who.toLowerCase(), displayName: who, role: 'member' })
+    await orm.em.fork().nativeUpdate(User, { id }, { passwordHash: await hashPassword(`${who} password, long enough`) })
     await startUser(userEm(orm, id))
     users[who] = id
-    as[who] = client(app, id)
+    const signedIn = await request(app).post('/api/auth/login').send({ username: who, password: `${who} password, long enough` }).expect(200)
+    expect(signedIn.body.id).toBe(id)
+    as[who] = client(app, String(signedIn.headers['set-cookie']).split(';')[0])
     ids[who] = await seed(as[who], who)
   }
   return { orm, app, as, ids, users }
@@ -504,7 +523,8 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
   }
   // Routes taking a row's id (:id, :exerciseId) must be tried with A's (foreignIds); so must those taking ids in the body.
   const withIds = new Set(foreignIds(ids, ids).map((c) => routes.find((r) => r.method === c.method && r.pattern.test(c.path.split('?')[0]) && !r.regexp)!.name))
-  const notRows = ['GET /api/foods/ref/:id'] // a reference food's id ("bls:C133000"): foods.db, nobody's
+  // A reference food's id ("bls:C133000"): foods.db, nobody's. A session's id: auth/routes.test.ts tries another's.
+  const notRows = ['GET /api/foods/ref/:id', 'DELETE /api/auth/sessions/:id']
   const takeIds = routes.filter((r) => /:(id|exerciseId)\b/.test(r.name) && !notRows.includes(r.name)).map((r) => r.name)
   const bodyIds = ['POST /api/exercises', 'PUT /api/exercises/:id', 'POST /api/plan', 'PUT /api/plan/:id', 'PUT /api/plans/:id/days/:weekday/order', 'POST /api/milestones', 'PUT /api/milestones/:id', 'POST /api/days/:date/diary', 'POST /api/recipes', 'PUT /api/recipes/:id', 'POST /api/combos', 'PUT /api/combos/:id', 'POST /api/days/:date/diary/combo']
   expect([...takeIds, ...bodyIds].filter((name) => !withIds.has(name)), "routes with ids not tried with A's").toEqual([])

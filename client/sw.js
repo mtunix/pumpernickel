@@ -4,7 +4,10 @@
 //   Opening any page's address (client/router.ts) gets index.html from it.
 // - The barcode reader's chunk and wasm (~1 MB) are cached the first time they are used and kept while still current.
 // - GET /api/* goes to the network first; without one (or on a 429 of the rate limit), the last answer is served,
-//   marked X-Served-From: cache.
+//   marked X-Served-From: cache. Each person's answers are kept apart, in the cache api-<user id>: the page says whose
+//   data a request is for (X-Pumpernickel-Person, client/offline/http.ts; the server refuses it with 401 when someone
+//   else is signed in on the device by now), so one person's saved answers are never another's. A request without it
+//   (nobody signed in, signing in) goes to the network only. Signing out deletes the person's cache (person-data.ts).
 //   Writes are never touched here: the page queues them (client/offline/queue.ts).
 // - A new version waits until the page tells it to take over (a "Reload" button, or right away on the next launch).
 
@@ -14,7 +17,12 @@ const LAZY = __LAZY__
 
 const SHELL = `shell-${VERSION}`
 const ASSETS = 'assets'
-const API = 'api'
+const personHeader = 'X-Pumpernickel-Person'
+/** The cache of a person's API answers; none for a request without a person (or with an odd one). */
+function apiCache(request) {
+  const person = request.headers.get(personHeader)
+  return person && /^[\w-]{1,64}$/.test(person) ? `api-${person}` : undefined
+}
 const apiTimeout = 6000 // a bad connection falls back to the saved answer after this long
 const apiEntries = 400 // at most this many saved API answers (oldest go first)
 
@@ -37,9 +45,16 @@ self.addEventListener('message', (event) => {
   if (event.data === 'skipWaiting') self.skipWaiting()
 })
 
-/** API answers worth keeping for offline: not downloads, not searches (the page searches its saved foods). */
+/** API answers worth keeping for offline: not downloads, not searches (the page searches its saved foods), not signing in. */
 function savable(url) {
-  return !url.pathname.startsWith('/api/export') && !url.pathname.startsWith('/api/foods/') && !url.searchParams.has('q') && url.pathname !== '/api/health'
+  return (
+    !url.pathname.startsWith('/api/export') &&
+    !url.pathname.startsWith('/api/foods/') &&
+    !url.searchParams.has('q') &&
+    url.pathname !== '/api/health' &&
+    url.pathname !== '/api/me' &&
+    !url.pathname.startsWith('/api/auth/')
+  )
 }
 
 self.addEventListener('fetch', (event) => {
@@ -48,7 +63,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api/')) {
-    if (savable(url)) event.respondWith(networkFirst(request))
+    const cache = apiCache(request)
+    if (cache && savable(url)) event.respondWith(networkFirst(request, cache))
     return
   }
   // Every page's address (/, /training, /more/profile, see router.ts) is the app: index.html, offline too.
@@ -70,9 +86,9 @@ async function cacheFirst(request) {
   return response
 }
 
-/** The saved answer, marked so the page can say it shows saved data. */
-async function saved(request) {
-  const cached = await (await caches.open(API)).match(request)
+/** The saved answer (in the person's cache), marked so the page can say it shows saved data. */
+async function saved(request, cacheName) {
+  const cached = await caches.match(request, { cacheName }) // (opening it would make an empty one)
   if (!cached) return undefined
   const headers = new Headers(cached.headers)
   headers.set('X-Served-From', 'cache')
@@ -85,11 +101,11 @@ const unreachable = (response) => [502, 503, 504].includes(response.status) && !
 /** Also a 429 of the server's rate limit (server/rate-limit.ts): like the server being down, the saved answer if any. */
 const temporary = (response) => unreachable(response) || response.status === 429
 
-async function networkFirst(request) {
+async function networkFirst(request, cacheName) {
   const network = fetch(request).then(async (response) => {
-    if (temporary(response)) return (await saved(request)) ?? response
+    if (temporary(response)) return (await saved(request, cacheName)) ?? response
     if (response.ok) {
-      const cache = await caches.open(API)
+      const cache = await caches.open(cacheName)
       await cache.put(request, response.clone())
       const keys = await cache.keys()
       for (const old of keys.slice(0, Math.max(0, keys.length - apiEntries))) await cache.delete(old)
@@ -98,11 +114,11 @@ async function networkFirst(request) {
   })
   network.catch(() => {}) // handled below; no "unhandled rejection" when the saved copy answered first
   // Slow network: answer from the saved copy after apiTimeout, if there is one (the network answer still updates it).
-  const slow = new Promise((resolve) => setTimeout(resolve, apiTimeout)).then(() => saved(request))
+  const slow = new Promise((resolve) => setTimeout(resolve, apiTimeout)).then(() => saved(request, cacheName))
   try {
     const first = await Promise.race([network, slow])
     return first ?? (await network)
   } catch {
-    return (await saved(request)) ?? Response.error()
+    return (await saved(request, cacheName)) ?? Response.error()
   }
 }

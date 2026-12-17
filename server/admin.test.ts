@@ -5,7 +5,7 @@ import request from 'supertest'
 import { createApp } from './app.ts'
 import type { FoodImportRunner } from './foods/import-runner.ts'
 import { getInstanceSetting } from './settings.ts'
-import { testDatabases } from './test-databases.ts'
+import { signedInCookie, testDatabases } from './test-databases.ts'
 import { createUser, firstUserId } from './users.ts'
 
 /** The routes that change the instance: every one of them is an admin's. */
@@ -26,25 +26,26 @@ describe.each(testDatabases)('on $name', (database) => {
       start: (trigger: string, country: { code: string }) => (started.push(`${trigger} ${country.code}`), { started: true }),
       status: () => ({ state: 'running', mode: 'manual' }),
     } as unknown as FoodImportRunner
-    const app = createApp(orm, { importRunner }, { user: async (req) => req.get('X-Test-User')! })
-    const as = (user: string, { method, path, body }: (typeof instanceWide)[number]) => request(app)[method](path).set('X-Test-User', user).send(body)
+    const app = createApp(orm, { importRunner }) // signing in (AUTH=accounts): each person through a session of theirs
+    const cookie = { [admin]: await signedInCookie(orm, admin), [member]: await signedInCookie(orm, member) }
+    const as = (user: string, { method, path, body }: (typeof instanceWide)[number]) => request(app)[method](path).set('Cookie', cookie[user]).send(body)
 
     for (const route of instanceWide) {
       const answer = await as(member, route).expect(403)
       expect(answer.body).toEqual({ error: 'Only an admin can change this, as it is the same for everyone here.' })
     }
-    await request(app).put('/api/settings').set('X-Test-User', member).send({ language: 'de-DE' }).expect(200)
+    await request(app).put('/api/settings').set('Cookie', cookie[member]).send({ language: 'de-DE' }).expect(200)
     expect((await as(member, instanceWide[0]).expect(403)).body.error).toBe('Das kann nur ein Admin ändern, weil es hier für alle gleich ist.')
     expect(await getInstanceSetting(orm.em.fork(), 'food_country')).toBeUndefined()
     expect(started).toEqual([])
     // Reading them is everyone's.
-    await request(app).get('/api/foods/country').set('X-Test-User', member).expect(200)
-    await request(app).get('/api/foods/import').set('X-Test-User', member).expect(200)
+    await request(app).get('/api/foods/country').set('Cookie', cookie[member]).expect(200)
+    await request(app).get('/api/foods/import').set('Cookie', cookie[member]).expect(200)
 
     await as(admin, instanceWide[0]).expect(200)
     await as(admin, instanceWide[1]).expect(202)
     expect(await getInstanceSetting(orm.em.fork(), 'food_country')).toBe('FR')
     expect(started).toEqual(['manual FR'])
-    expect((await request(app).get('/api/foods/country').set('X-Test-User', member).expect(200)).body.code).toBe('FR')
+    expect((await request(app).get('/api/foods/country').set('Cookie', cookie[member]).expect(200)).body.code).toBe('FR')
   })
 })

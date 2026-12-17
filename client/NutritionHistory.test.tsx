@@ -3,7 +3,8 @@ import { userEvent } from '@testing-library/user-event'
 import { addDays } from './dates.ts'
 import { HistoryPage } from './HistoryPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
-import { startTestApi } from './test-api.ts'
+import { personalKey } from './person.ts'
+import { showTestPerson, startTestApi } from './test-api.ts'
 import { TodayOverview } from './TodayOverview.tsx'
 
 const person = { validFrom: '2026-09-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
@@ -94,9 +95,9 @@ test('the profile page says why there is no estimate yet', async () => {
   expect(screen.queryByRole('button', { name: 'Use this estimate' })).not.toBeInTheDocument()
 })
 
-test('Today shows the weekly check-in on Mondays until it is closed; History opens it again', async () => {
+test("Today shows the weekly check-in on Mondays until it is closed (the person's own, on this device); History opens it again", async () => {
   localStorage.clear()
-  await seed()
+  const me = await showTestPerson(await seed())
   const { unmount } = render(<TodayOverview today="2026-11-16" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
 
   const checkIn = await screen.findByRole('region', { name: 'Weekly check-in' })
@@ -120,7 +121,7 @@ test('Today shows the weekly check-in on Mondays until it is closed; History ope
   render(<HistoryPage today="2026-11-16" />)
   await userEvent.click(await screen.findByRole('button', { name: 'Weekly check-in' }))
   expect(await screen.findByRole('region', { name: 'Weekly check-in' })).toBeInTheDocument()
-  expect(localStorage.getItem('check-in-dismissed')).toBeNull()
+  expect(localStorage.getItem(personalKey(me.id, 'check-in-dismissed'))).toBeNull()
 })
 
 test('no check-in on other days', async () => {

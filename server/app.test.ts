@@ -3,10 +3,10 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
 import { entities } from './orm.ts'
-import { legacyDatabase, testApp } from './test-databases.ts'
+import { signInEntities } from './auth/tables.ts'
+import { appWithoutLogin, legacyDatabase, testApp } from './test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -249,7 +249,7 @@ describe('extra exercises for one day', () => {
     const app = await appWithPlan()
     await request(app).put('/api/days/2026-11-02/exercises/2').send({ setsDone: 2 })
 
-    await request(app).delete('/api/days/2026-11-02/exercises/2').expect(204)
+    await request(app).delete('/api/days/2026-11-02/exercises/2').set('X-Pumpernickel', '1').expect(204)
 
     const monday = await request(app).get('/api/days/2026-11-02').expect(200)
     expect(monday.body.entries.map((entry: { name: string }) => entry.name)).toEqual(['Push-ups'])
@@ -262,11 +262,11 @@ describe('skipping', () => {
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
     await request(app).post('/api/plan').send({ weekday: 3, exerciseId: 1, sets: '4', reps: '', notes: '', optional: false })
 
-    await request(app).put('/api/days/2026-11-04/exercises/1/skip').expect(204)
+    await request(app).put('/api/days/2026-11-04/exercises/1/skip').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-04')).body.entries[0].skipped).toBe(true)
     expect((await request(app).get('/api/days/2026-11-11')).body.entries[0].skipped).toBe(false)
 
-    await request(app).delete('/api/days/2026-11-04/exercises/1/skip').expect(204)
+    await request(app).delete('/api/days/2026-11-04/exercises/1/skip').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-04')).body.entries[0].skipped).toBe(false)
   })
 })
@@ -506,7 +506,7 @@ describe('sets still planned this week', () => {
 
   test('leave out skipped exercises', async () => {
     const app = await appWithPlan()
-    await request(app).put('/api/days/2026-11-06/exercises/1/skip')
+    await request(app).put('/api/days/2026-11-06/exercises/1/skip').set('X-Pumpernickel', '1')
 
     const week = await request(app).get('/api/weeks/2026-11-02?from=2026-11-04').expect(200)
     expect(week.body.groups[0].setsPlanned).toBe(3)
@@ -566,11 +566,12 @@ describe('export', () => {
       'app_settings',
       'imported_items',
     ])
-    // Every table of yours: all but the idempotency cache, the users and the instance's settings (and the migrations'
-    // list, which is no entity's); your settings under their old name.
+    // Every table of yours: all but the idempotency cache, the users, the instance's settings and the sign-in tables
+    // (and the migrations' list, which is no entity's); your settings under their old name.
+    const notYours = ['idempotency_keys', 'users', 'instance_settings', ...signInEntities.map((entity) => entity.meta.tableName)]
     const all = entities
       .map((entity) => (entity.meta.tableName === 'user_settings' ? 'app_settings' : entity.meta.tableName))
-      .filter((table) => !['idempotency_keys', 'users', 'instance_settings'].includes(table))
+      .filter((table) => !notYours.includes(table))
     expect(Object.keys(data).sort()).toEqual(all.sort())
     expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20, easier_reps: null, timed_reps: null }])
   })
@@ -606,13 +607,13 @@ describe('deleting', () => {
 
   test('a plan entry removes it from the plan', async () => {
     const app = await appWithLoggedPushUps()
-    await request(app).delete('/api/plan/1').expect(204)
+    await request(app).delete('/api/plan/1').set('X-Pumpernickel', '1').expect(204)
     await request(app).get('/api/plan').expect(200, [])
   })
 
   test('an exercise also removes its plan entries and logged sets', async () => {
     const app = await appWithLoggedPushUps()
-    await request(app).delete('/api/exercises/1').expect(204)
+    await request(app).delete('/api/exercises/1').set('X-Pumpernickel', '1').expect(204)
 
     await request(app).get('/api/exercises').expect(200, [])
     await request(app).get('/api/plan').expect(200, [])
@@ -622,7 +623,7 @@ describe('deleting', () => {
 
   test('a muscle group removes it from its exercises', async () => {
     const app = await appWithLoggedPushUps()
-    await request(app).delete('/api/groups/1').expect(204)
+    await request(app).delete('/api/groups/1').set('X-Pumpernickel', '1').expect(204)
 
     await request(app).get('/api/groups').expect(200, [{ id: 2, name: 'Triceps' }])
     const exercises = await request(app).get('/api/exercises')
@@ -656,7 +657,7 @@ describe('database', () => {
     old.exec("CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); INSERT INTO exercises (name) VALUES ('Dips')")
     old.close()
 
-    const app = createApp(await openDatabase(path))
+    const app = appWithoutLogin(await openDatabase(path))
 
     // Dips push the body plus kg: marked once, when the column is added.
     await request(app).get('/api/exercises').expect(200, [{ id: 1, name: 'Dips', groupIds: [], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: true, ownEffort: false, timer: null, setting: null, countsReps: false }])
@@ -676,7 +677,7 @@ describe('database', () => {
     `)
     db.close()
 
-    const tracks = (await request(createApp(await openDatabase(path))).get('/api/exercises')).body.map((e: { track: string }) => e.track)
+    const tracks = (await request(appWithoutLogin(await openDatabase(path))).get('/api/exercises')).body.map((e: { track: string }) => e.track)
     expect(tracks).toEqual(['weighted', 'amount', 'sets'])
     rmSync(path)
   })

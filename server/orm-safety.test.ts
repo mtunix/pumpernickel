@@ -4,11 +4,10 @@
 // conditions (also with operators, and through plainRows' query builder), and no other row of any table changes.
 import request from 'supertest'
 import type { EntityManager } from '@mikro-orm/core'
-import { createApp } from './app.ts'
 import { Food } from './diary/foods.ts'
 import { MealName } from './diary/meals.ts'
 import { plainRows } from './orm-types.ts'
-import { firstUserEm, longTest, type TestDatabase, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from './test-databases.ts'
 
 /** Quotes, backslashes, placeholders, dollar quoting, an E string, a tautology, a comment, odd unicode, identifiers. */
 const hostile = [
@@ -53,7 +52,7 @@ async function everything(em: EntityManager, except: string[]) {
 
 async function seeded(database: TestDatabase) {
   const { orm } = await database.open()
-  const app = createApp(orm)
+  const app = appWithoutLogin(orm)
   // Rows in other tables, which must stay as they are.
   await request(app).put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }).expect(200)
   await request(app).put('/api/weights/2026-11-02').send({ kg: 80.5 }).expect(200)

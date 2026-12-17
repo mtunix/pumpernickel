@@ -7,7 +7,6 @@ import { defineEntity, MikroORM, p, RequestContext, type EntityManager, type Opt
 import { PgliteDriver } from '@mikro-orm/pglite'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { Profile } from './body.ts'
 import { openDatabase } from './db.ts'
 import { Combo, ComboItem } from './diary/combos.ts'
@@ -16,7 +15,7 @@ import { Food } from './diary/foods.ts'
 import { RecipeIngredient } from './diary/recipes.ts'
 import { databaseConfig, migrate, sqliteConnection, sqliteOptions, sqliteOrm, type Orm } from './orm.ts'
 import { requestEm } from './request-em.ts'
-import { captureQueries, firstUserEm, testDatabases, type TestDatabase } from './test-databases.ts'
+import { appWithoutLogin, captureQueries, firstUserEm, testDatabases, type TestDatabase } from './test-databases.ts'
 import { userOf } from './owner.ts'
 import { SetDetail, SetLog } from './training/log.ts'
 import { Exercise } from './training/plan.ts'
@@ -226,14 +225,14 @@ describe.each(testDatabases)('$name', (database) => {
 
   test('the answers of the weight and waist routes are the same, byte for byte, as on SQLite in memory', async () => {
     async function answers(opened: { orm: Orm }) {
-      const app = createApp(opened.orm)
+      const app = appWithoutLogin(opened.orm)
       await request(app).put('/api/profile').send({ validFrom: '2026-10-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
       // Numbers whose sums need the compensated mean (weight.ts) to come out as SQLite's avg() did.
       const kgs = [80.3, 80.2, 80.35, 80.1, 79.95, 80.05, 79.9, 80.15, 79.85, 79.8, 80.25, 79.7, 79.75, 79.65]
       for (const [i, kg] of kgs.entries()) await request(app).put(`/api/weights/2026-11-${String(i + 1).padStart(2, '0')}`).send({ kg })
       for (const [date, waist] of [['2026-11-02', { cm: 90.4, neckCm: 39.1 }], ['2026-11-09', { cm: 89.9 }], ['2026-11-16', { cm: 89.3, neckCm: 38.9 }]] as const)
         await request(app).put(`/api/waist/${date}`).send(waist)
-      await request(app).delete('/api/weights/2026-11-05')
+      await request(app).delete('/api/weights/2026-11-05').set('X-Pumpernickel', '1')
       const texts = []
       for (const path of [
         '/api/weights?from=2026-10-25&to=2026-11-20',
@@ -259,7 +258,7 @@ describe("the ORM's own connection to a SQLite file", () => {
 
   test('requests that write at the same time all succeed', async () => {
     const { orm, base } = await opened(sqlite)
-    const app = createApp(orm)
+    const app = appWithoutLogin(orm)
     const day = (i: number) => `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`
     const responses = await Promise.all(
       Array.from({ length: 120 }, (_, i) =>

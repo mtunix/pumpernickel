@@ -286,7 +286,7 @@ test('weight folds once weighed in and the waist measured in the last 7 days; it
   expect(screen.getByRole('button', { name: 'Weight summary' })).toBeInTheDocument()
 
   // The waist last measured over a week ago: stays open (the waist is due).
-  await api.delete('/api/waist/2026-11-05')
+  await api.delete('/api/waist/2026-11-05').set('X-Pumpernickel', '1')
   await api.put('/api/waist/2026-11-02').send({ cm: 85 })
   await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
   await userEvent.click(screen.getByRole('button', { name: 'Next day' }))

@@ -23,8 +23,13 @@ import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
 import type { Orm } from './orm.ts'
 import { idempotency } from './idempotency.ts'
 import { registerReminderRoutes } from './reminders.ts'
-import { firstUserOfRequest, ormContext, requestEm, type UserOfRequest } from './request-em.ts'
+import { firstUserOfRequest, ormContext, requestEm, requirePerson, type UserOfRequest } from './request-em.ts'
 import { asUser } from './owner.ts'
+import { normalUsername } from './auth/passwords.ts'
+import { registerAccountRoutes, registerSignInRoutes, type SignInOptions } from './auth/routes.ts'
+import { csrfGuard } from './auth/csrf.ts'
+import { authOf, deviceSessions } from './auth/sessions.ts'
+import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './request-locale.ts'
 import { registerAppSettingsRoutes, type SettingsOptions } from './settings.ts'
@@ -46,27 +51,50 @@ export type AppOptions = {
   /** Told the language setting whenever it is stored (PUT /api/settings). */
   languageChanged?: SettingsOptions['languageChanged']
   /**
-   * Tests only: who a request is for (request-em.ts). Default the first user, for every request, until there is a
-   * login. Never set from the environment or a request.
+   * How people sign in (auth/settings.ts, from the environment in main.ts). Default: as with no settings at all,
+   * AUTH=accounts with passwords, so an app made without saying is never open to everyone.
    */
-  user?: UserOfRequest
+  auth?: AuthSettings
+  /** Hears what the log should have (a claimed setup, a sign-in link used, a change refused as another site's). Default console.log. */
+  log?: (message: string) => void
 }
 
 /** The app on training.db (orm: main.ts opens it, db.ts) and foods.db (foods). */
 export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions = {}) {
   const app = express()
   app.set('trust proxy', options.trustProxy ?? false)
-  const userOf = options.user ?? firstUserOfRequest
+  const auth = options.auth ?? authSettings({})
+  const signIn: SignInOptions = { settings: auth, log: options.log ?? console.log }
+  // Who a request is for (request-em.ts): with AUTH=accounts the person of the device's active session, if any
+  // (auth/sessions.ts, found first of all: the rate limits count per person); with AUTH=none the first user, always.
+  const userOf: UserOfRequest = auth.mode === 'none' ? firstUserOfRequest : async (req) => authOf(req).session?.userId
+  if (auth.mode === 'accounts') app.use(deviceSessions(orm, auth))
 
-  // Rate limits first, before anything reads a body or the database (docs/reference.md, "Rate limits"). The general
+  // Rate limits first, before anything reads a body or the database but the device's session above, one look-up by
+  // the cookie (docs/reference.md, "Rate limits"). The general
   // one covers every request, also the built app that main.ts adds after the API (client.ts); the stricter ones
   // count only their routes, on top. A 429 is in the request's language like the other errors.
   // (Before the request's own EntityManager exists, ormContext below: so the 429 reads the person's language on a fork
   // of its own.)
-  const limits = rateLimitOptions(options.rateLimit ?? {}, async (req, minutes) => {
-    const em = orm.em.fork()
-    return withLocale(await localeOf(asUser(em, await userOf(req, em)), req), () => t().tooManyRequests(minutes))
-  })
+  const limits = rateLimitOptions(
+    options.rateLimit ?? {},
+    async (req, minutes, name) => {
+      const em = orm.em.fork()
+      const userId = await userOf(req, em)
+      const text = () => (name === 'signIn' || name === 'signInName' ? t().auth.tooManySignIns(minutes) : t().tooManyRequests(minutes))
+      return withLocale(await localeOf(userId ? asUser(em, userId) : em, req), text)
+    },
+    // After signing in each person counts on their own; failed sign-ins per address and per username tried (or, for
+    // a password change, the person's).
+    {
+      person: (req) => authOf(req).session?.userId,
+      signInName: (req) => {
+        const username = (req.body as { username?: unknown } | undefined)?.username
+        // (At most 65 characters of it: a name is 64 at most, a longer one is nobody's and needs no count of its own.)
+        return typeof username === 'string' ? `name:${normalUsername(username).slice(0, 65)}` : `person:${authOf(req).session?.userId ?? ''}`
+      },
+    },
+  )
   app.use(rateLimit(limits.general))
   app.post('/api/import/ont', rateLimit(limits.ontImport))
   app.post('/api/foods/import', rateLimit(limits.foodImport))
@@ -74,18 +102,27 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   const live = rateLimit(limits.live)
   app.get(['/api/foods/barcode/:code', '/api/foods/search-other', '/api/foods/ref/:id'], live)
   app.post('/api/reminders/test', live)
+  // (Sign-in's own: on its routes, after the body is read, auth/routes.ts.)
+  signIn.passwordLimits = [rateLimit(limits.signIn), rateLimit(limits.signInName)]
 
+  // A change (not GET, HEAD, OPTIONS) is JSON or says X-Pumpernickel: 1, and comes from this server's pages, not
+  // another site's (auth/csrf.ts); with or without a login.
+  app.use(csrfGuard(auth, signIn.log))
   app.use(express.json())
   // Each request its own EntityManager, the person's it is for (request-em.ts); after express.json, whose callback
   // would leave its context.
   app.use(ormContext(orm, userOf))
   app.use(localeMiddleware()) // the request's language & format for its messages (request-locale.ts)
-  app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice
 
   // The Docker healthcheck asks only for a 200; More → About shows the version (server/version.ts).
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, version: appVersion() })
   })
+  // Signing in (auth/routes.ts), for anyone; every other /api route only for a signed-in person (401 otherwise).
+  registerSignInRoutes(app, signIn)
+  app.use('/api', requirePerson)
+  registerAccountRoutes(app, signIn)
+  app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice (per person)
 
   registerExportRoutes(app)
   registerPlanRoutes(app)

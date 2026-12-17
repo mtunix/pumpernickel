@@ -1,10 +1,10 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { startUser } from './db.ts'
 import { IdempotencyKey, pruneIdempotencyKeys } from './idempotency.ts'
 import { sqliteConnection } from './orm.ts'
 import { userEm } from './owner.ts'
-import { testApp, testDatabase, testDatabases } from './test-databases.ts'
+import { createApp } from './app.ts'
+import { appWithoutLogin, signedInCookie, testApp, testDatabase, testDatabases } from './test-databases.ts'
 import { createUser, firstUserId, User } from './users.ts'
 
 async function newApp() {
@@ -37,8 +37,8 @@ test('without a key nothing changes: every POST counts', async () => {
 test('empty answers (204) are replayed too', async () => {
   const { app } = await newApp()
   const { body: entry } = await request(app).post('/api/days/2026-11-10/diary').send(quick)
-  await request(app).delete(`/api/diary/${entry.id}`).set('Idempotency-Key', 'd1').expect(204)
-  const replay = await request(app).delete(`/api/diary/${entry.id}`).set('Idempotency-Key', 'd1').expect(204)
+  await request(app).delete(`/api/diary/${entry.id}`).set('X-Pumpernickel', '1').set('Idempotency-Key', 'd1').expect(204)
+  const replay = await request(app).delete(`/api/diary/${entry.id}`).set('X-Pumpernickel', '1').set('Idempotency-Key', 'd1').expect(204)
   expect(replay.headers['idempotent-replay']).toBe('true')
 
 })
@@ -102,10 +102,12 @@ test("the same key from two people: each their own answer, neither waits for the
     if (calls++ === 0) await held
     return new Response('', { status: 200 })
   }) as unknown as typeof globalThis.fetch
-  const app = createApp(orm, { fetch }, { user: async (req, em) => req.get('X-Test-User') ?? firstUserId(em) })
-  const as = (user: string | undefined) => (call: request.Test) => (user ? call.set('X-Test-User', user) : call)
+  // Each person signed in (AUTH=accounts); undefined: the first person.
+  const app = createApp(orm, { fetch })
+  const cookie = { first: await signedInCookie(orm, await firstUserId(orm.em.fork())), other: await signedInCookie(orm, other) }
+  const as = (user: string | undefined) => (call: request.Test) => call.set('Cookie', user ? cookie.other : cookie.first)
   for (const user of [undefined, other]) await as(user)(request(app).put('/api/reminders')).send({ serverUrl: 'http://ntfy.test' }).expect(200)
-  const test = (user: string | undefined) => as(user)(request(app).post('/api/reminders/test').set('Idempotency-Key', 'same'))
+  const test = (user: string | undefined) => as(user)(request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Idempotency-Key', 'same'))
   const mine = test(undefined).then((answer) => answer)
   while (calls === 0) await new Promise((resolve) => setTimeout(resolve, 5))
   await test(other).expect(200, { ok: true }) // not 409: the running key is the first person's
@@ -118,20 +120,20 @@ test("the same key from two people: each their own answer, neither waits for the
   const put = (user: string | undefined, kg: number) => as(user)(request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'w')).send({ kg })
   await put(undefined, 80).expect(200)
   await put(other, 60).expect(200)
-  expect((await request(app).get('/api/weight/2026-11-10')).body.weighIn).toBe(80)
-  expect((await request(app).get('/api/weight/2026-11-10').set('X-Test-User', other)).body.weighIn).toBe(60)
+  expect((await as(undefined)(request(app).get('/api/weight/2026-11-10'))).body.weighIn).toBe(80)
+  expect((await as(other)(request(app).get('/api/weight/2026-11-10'))).body.weighIn).toBe(60)
 })
 
 // On SQLite in memory whatever TEST_DATABASE_URL says: the trigger's error is SQLite's (a 400 with its message).
 test('a write whose answer cannot be stored answers with that error; the write stays', async () => {
   const { orm } = await testDatabases[0].open()
-  const app = createApp(orm)
+  const app = appWithoutLogin(orm)
   ;(await sqliteConnection(orm)).exec("CREATE TRIGGER refuse BEFORE INSERT ON idempotency_keys BEGIN SELECT RAISE(ABORT, 'no room'); END")
   await request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'f1').send({ kg: 80 }).expect(400, { error: 'no room' })
   expect((await request(app).get('/api/weight/2026-11-10')).body.weighIn).toBe(80)
   await request(app).post('/api/days/2026-11-10/diary').set('Idempotency-Key', 'f2').send(quick).expect(400, { error: 'no room' })
   const [entry] = (await request(app).get('/api/days/2026-11-10/diary')).body.meals[0].entries
-  await request(app).delete(`/api/diary/${entry.id}`).set('Idempotency-Key', 'f3').expect(400, { error: 'no room' })
+  await request(app).delete(`/api/diary/${entry.id}`).set('X-Pumpernickel', '1').set('Idempotency-Key', 'f3').expect(400, { error: 'no room' })
   expect((await request(app).get('/api/days/2026-11-10/diary')).body.meals[0].entries).toEqual([])
 })
 
@@ -144,12 +146,12 @@ test('the same key while the first is still running gets 409; once answered, the
   }) as unknown as typeof globalThis.fetch
   const { app } = await testApp({ fetch })
   await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy.local' }).expect(200)
-  const first = request(app).post('/api/reminders/test').set('Idempotency-Key', 't1').then((res) => res)
+  const first = request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Idempotency-Key', 't1').then((res) => res)
   await new Promise((resolve) => setTimeout(resolve, 50)) // the first is waiting for ntfy now
-  const second = await request(app).post('/api/reminders/test').set('Idempotency-Key', 't1').expect(409)
+  const second = await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Idempotency-Key', 't1').expect(409)
   expect(second.body.error).toMatch(/still/i)
   release()
   expect((await first).status).toBe(200)
-  const again = await request(app).post('/api/reminders/test').set('Idempotency-Key', 't1').expect(200, { ok: true })
+  const again = await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Idempotency-Key', 't1').expect(200, { ok: true })
   expect(again.headers['idempotent-replay']).toBe('true')
 })

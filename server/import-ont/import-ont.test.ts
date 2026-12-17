@@ -22,7 +22,7 @@ async function setup() {
 }
 
 const upload = (app: ReturnType<typeof createApp>, query: string, zip = ontFixtureZip()) =>
-  request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').send(zip)
+  request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').set('X-Pumpernickel', '1').send(zip)
 
 test('files a timestamp under its diary day like ONT', () => {
   expect(ontDay('2026-10-06T01:30:00.000', 240)).toBe('2026-10-05') // before the 04:00 boundary
@@ -143,14 +143,14 @@ test('importing again does not bring back what you deleted since', async () => {
   await upload(app, '').expect(200)
   const entries = () => plainRows(em(), DiaryEntry, {}, { fields: ['id', 'name', 'foodId'], orderBy: { id: 'asc' } })
   const deleted = (await entries()).find((entry) => entry.name === 'Kernige Haferflocken')!
-  await request(app).delete(`/api/diary/${deleted.id}`).expect(204)
+  await request(app).delete(`/api/diary/${deleted.id}`).set('X-Pumpernickel', '1').expect(204)
   // Chili sin Carne: its entry, then the food itself
   const chili = (await entries()).find((entry) => entry.name === 'Chili sin Carne')!
-  await request(app).delete(`/api/diary/${chili.id}`).expect(204)
-  await request(app).delete(`/api/your-foods/${chili.foodId}`).expect(204)
+  await request(app).delete(`/api/diary/${chili.id}`).set('X-Pumpernickel', '1').expect(204)
+  await request(app).delete(`/api/your-foods/${chili.foodId}`).set('X-Pumpernickel', '1').expect(204)
   const [activity] = await plainRows(em(), Activity, {}, { fields: ['id'], orderBy: { id: 'asc' }, limit: 1 })
-  await request(app).delete(`/api/activities/${activity.id}`).expect(204)
-  await request(app).delete('/api/weights/2026-10-05').expect(204)
+  await request(app).delete(`/api/activities/${activity.id}`).set('X-Pumpernickel', '1').expect(204)
+  await request(app).delete('/api/weights/2026-10-05').set('X-Pumpernickel', '1').expect(204)
   await request(app).put('/api/weights/2026-10-06').send({ kg: 81 }).expect(200) // corrected by hand
   const left = (await entries()).length
 
@@ -300,7 +300,7 @@ test('refuses files that are not an ONT export', async () => {
   expect((await upload(app, '?dryRun=1', other)).body.error).toMatch(/not an OpenNutriTracker export/)
   const broken = zipFiles({ ...fixtureFiles('json'), 'user_intake.json': '[{' })
   expect((await upload(app, '?dryRun=1', broken)).body.error).toBe('user_intake.json is not valid JSON.')
-  expect((await request(app).post('/api/import/ont?dryRun=1')).status).toBe(400)
+  expect((await request(app).post('/api/import/ont?dryRun=1').set('X-Pumpernickel', '1')).status).toBe(400)
 })
 
 test('refuses an export that unpacks to more data than fits in memory', async () => {

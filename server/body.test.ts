@@ -1,7 +1,6 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { profileDefaults } from './body.ts'
-import { testApp, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, testApp, testDatabases } from './test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -99,7 +98,7 @@ describe.each(testDatabases)('$name', (database) => {
 
   async function newApp() {
     const { orm } = await database.open()
-    return createApp(orm)
+    return appWithoutLogin(orm)
   }
 
   describe('profile', () => {
@@ -148,7 +147,7 @@ describe.each(testDatabases)('$name', (database) => {
         { date: '2026-11-11', kg: 79.9 },
       ])
 
-      await request(app).delete('/api/weights/2026-11-10').expect(204)
+      await request(app).delete('/api/weights/2026-11-10').set('X-Pumpernickel', '1').expect(204)
       expect((await request(app).get('/api/weights?from=2026-11-10&to=2026-11-11')).body.weighIns).toEqual([
         { date: '2026-11-11', kg: 79.9 },
       ])
@@ -232,7 +231,7 @@ describe.each(testDatabases)('$name', (database) => {
   test('a date that is not one deletes nothing and fails nothing, as before', async () => {
     const app = await newApp()
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 }).expect(200)
-    await request(app).delete('/api/weights/today').expect(204) // Postgres would take 'today' for a date
+    await request(app).delete('/api/weights/today').set('X-Pumpernickel', '1').expect(204) // Postgres would take 'today' for a date
     await request(app).get('/api/weight/2026-11-10').expect(200).expect((res) => expect(res.body.weighIn).toBe(80))
   })
 })
@@ -251,6 +250,6 @@ test('dates that are not real calendar dates are refused, and so are unbounded r
   await request(app).put('/api/days/2026-02-30/training-minutes/02054').send({ minutes: 10 }).expect(400)
   await request(app).put('/api/days/2026-11-10/training-minutes/nope').send({ minutes: 10 }).expect(400)
   await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person }).expect(200)
-  await request(app).post('/api/adaptive-tdee/2026-02-30/formula').expect(400)
+  await request(app).post('/api/adaptive-tdee/2026-02-30/formula').set('X-Pumpernickel', '1').expect(400)
   expect((await request(app).get('/api/profile/versions')).body.map((v: { validFrom: string }) => v.validFrom)).toEqual(['2026-11-01'])
 })

@@ -2,6 +2,9 @@
 // they show meanwhile is writes.ts) are kept on the phone when there is no connection and sent later, in order. Each carries an Idempotency-Key, so a resend after a lost
 // answer is not stored twice (server/idempotency.ts). Entries created offline get temporary (negative) ids; the
 // server's answer maps them to the real ones, and later changes to them are sent with the real id.
+// The queue is a person's (their database, idb.ts): it is sent as theirs (X-Pumpernickel-Person), so the server refuses
+// it (401) rather than take it as someone else's; after a 401 it waits (pauseSync) until that person signs in again.
+import { activePerson } from '../person.ts'
 import * as idb from './idb.ts'
 import { HttpError, isNetworkError, json, RateLimited, send } from './http.ts'
 import { getT } from '../i18n/index.ts'
@@ -25,6 +28,8 @@ let flushing: Promise<void> | undefined
 let flushAgain = false // asked to send while sending: go round once more (the connection may be back)
 let notBefore = 0 // the server's rate limit said "not now" (429): nothing is sent before this time
 let laterTimer: ReturnType<typeof setTimeout> | undefined
+let owner: string | null = null // whose queue it is (read when loaded): sent as theirs
+let paused = false // a 401: nothing is sent until the person is signed in again (resumeSync)
 
 /**
  * A 429 of the server's rate limit: the change stays queued, not refused, and the queue is sent again once the
@@ -50,6 +55,7 @@ async function persist(work: () => Promise<unknown>) {
 }
 
 async function load() {
+  owner = activePerson()?.id ?? null
   try {
     items = (await idb.getAll<QueuedWrite>('queue')).sort((a, b) => a.seq - b.seq)
     const month = new Date(Date.now() - 30 * 86_400_000).toISOString()
@@ -138,13 +144,14 @@ async function writeNow<T>(method: Method, url: string, body: unknown, options: 
   await ready()
   url = resolveUrl(url)
   const key = newKey()
-  if (!items.length && !tempIdsIn(url).length && navigator.onLine !== false && Date.now() >= notBefore) {
+  if (!items.length && !tempIdsIn(url).length && navigator.onLine !== false && Date.now() >= notBefore && !paused) {
     try {
-      const answer = await json<T>(await send(method, url, body, key))
+      const answer = await json<T>(await send(method, url, body, key, owner))
       setStatus({ online: true })
       return answer
     } catch (error) {
       if (error instanceof RateLimited) sendLater(error.retryAfter)
+      else if (isUnauthorized(error)) paused = true // kept for when they are signed in again
       else if (!isNetworkError(error)) throw error
       else setStatus({ online: false })
     }
@@ -198,9 +205,13 @@ export function flush(): Promise<void> {
   return flushing
 }
 
+/** A 401: the person's session ended, or someone else is signed in on the device now. Not a refusal of the change. */
+const isUnauthorized = (error: unknown) => error instanceof HttpError && error.status === 401
+
 async function sendQueued() {
   await ready()
   if (Date.now() < notBefore) return // the rate limit's timer sends them (sendLater)
+  if (paused) return
   let sent = 0
   try {
     while (items.length && !items[0].error) {
@@ -212,7 +223,7 @@ async function sendQueued() {
         break
       }
       try {
-        const answer = await json(await send(item.method, url, item.body, item.key))
+        const answer = await json(await send(item.method, url, item.body, item.key, owner))
         setStatus({ online: true })
         const real = realIdsOf(answer)
         for (const [i, temp] of item.tempIds.entries()) {
@@ -232,6 +243,10 @@ async function sendQueued() {
           break
         }
         if (error instanceof HttpError && error.status === 409) break // the first try is still running on the server
+        if (isUnauthorized(error)) {
+          paused = true // stays queued for when they are signed in again (resumeSync)
+          break
+        }
         await replaceItem(item, { ...item, error: (error as Error).message })
         break
       }
@@ -267,9 +282,11 @@ export async function retry(seq: number) {
   await flush()
 }
 
-/** Sends what is waiting now, when the connection comes back, when the app is opened again, and every 30 s. */
+/**
+ * Sends what is waiting when the connection comes back, when the app is opened again, and every 30 s; the first time
+ * when a person's data is shown (offline/person-data.ts, resumeSync).
+ */
 export function startSync() {
-  void ready().then(flush)
   window.addEventListener('online', () => {
     setStatus({ online: true })
     void flush()
@@ -283,14 +300,44 @@ export function startSync() {
   }, 30_000)
 }
 
-/** For tests: an empty queue, nothing loaded; with keepSaved like a reload of the page (the saved queue stays). */
-export async function resetQueue({ keepSaved = false } = {}) {
-  await flushing
+/** Sends nothing until resumeSync (after a 401: until the person is signed in again). */
+export function pauseSync() {
+  paused = true
+}
+
+/** Sends again what is waiting (the person is signed in again, or another person's queue was loaded). */
+export function resumeSync() {
+  paused = false
+  void flush()
+}
+
+function forgetLoaded() {
   items = []
   ids.clear()
   loading = undefined
+  owner = null
   notBefore = 0
   clearTimeout(laterTimer)
+}
+
+/**
+ * Before another person's data is shown (offline/person-data.ts): stops sending, waits for what is on its way, and
+ * forgets the queue in memory (it stays saved in its person's database). The next use reads the then active person's;
+ * resumeSync sends it.
+ */
+export async function unloadQueue() {
+  paused = true
+  await flushing
+  await writing
+  forgetLoaded()
+  publish()
+}
+
+/** For tests: an empty queue, nothing loaded, sending; with keepSaved like a reload of the page (the saved queue stays). */
+export async function resetQueue({ keepSaved = false } = {}) {
+  await flushing
+  forgetLoaded()
+  paused = false
   if (!keepSaved) await persist(() => Promise.all([idb.clear('queue'), idb.clear('ids')]))
   publish()
 }

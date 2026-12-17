@@ -13,6 +13,7 @@ export const app: Messages['app'] = {
     data: 'Daten',
     settings: 'Einstellungen',
     about: 'Über',
+    account: 'Konto',
   },
   moreDescriptions: {
     plan: 'Der Wochenplan fürs Training',
@@ -23,5 +24,6 @@ export const app: Messages['app'] = {
     data: 'Daten herunterladen, Import aus OpenNutriTracker, Lebensmitteldatenbank',
     settings: 'Sprache & Format, Einheiten, Farbschema',
     about: 'Lizenz, Quellcode und Datenquellen',
+    account: 'Passwort, angemeldete Geräte',
   },
 }

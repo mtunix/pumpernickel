@@ -5,25 +5,27 @@
 import type { NextFunction, Request, Response } from 'express'
 import { RequestContext, type EntityManager, type MikroORM } from '@mikro-orm/core'
 import { t } from './i18n/index.ts'
-import { asUser, userOf } from './owner.ts'
+import { asUser, personOf, userOf } from './owner.ts'
 import { firstUserId, User } from './users.ts'
 
 /**
- * Who a request is for: their user id. Until there is a login, the first user (firstUserId) for every request: the
- * one place a later version replaces. (Tests give createApp another one, to act as a second person.)
+ * Who a request is for: their user id, or undefined when nobody is signed in (then the request's EntityManager has no
+ * person, and only the routes that need none answer: requirePerson). With AUTH=accounts the person of the
+ * device's active session (server/auth/sessions.ts); with AUTH=none the first user (firstUserOfRequest), for every
+ * request.
  */
-export type UserOfRequest = (req: Request, em: EntityManager) => Promise<string>
+export type UserOfRequest = (req: Request, em: EntityManager) => Promise<string | undefined>
 
 export const firstUserOfRequest: UserOfRequest = (_req, em) => firstUserId(em)
 
-export function ormContext(orm: MikroORM, userOf: UserOfRequest = firstUserOfRequest) {
+export function ormContext(orm: MikroORM, userOf: UserOfRequest) {
   return (req: Request, _res: Response, next: NextFunction) =>
     RequestContext.create(orm.em, () => {
       const em = requestEm()
       userOf(req, em).then((userId) => {
-        asUser(em, userId)
+        if (userId) asUser(em, userId)
         next()
-      }, next) // no person, no answer (rather than one for no one, or for all)
+      }, next) // the person can't be known (no admin with AUTH=none): no answer, rather than one for no one, or for all
     })
 }
 
@@ -35,10 +37,30 @@ export function requestEm(): EntityManager {
 }
 
 /**
+ * The header with which the app says whose data a request is for (client/offline/http.ts): the person whose page,
+ * offline queue and saved answers it comes from. When someone else is the device's active person by now (signed in in
+ * another tab), the request is answered 401 rather than with their data, or written into it (requirePerson).
+ */
+export const personHeader = 'X-Pumpernickel-Person'
+
+/**
+ * After the routes that need nobody signed in (health, signing in: server/auth/routes.ts), before every other /api
+ * route: a request without a person is answered 401, in the request's language; so is one whose X-Pumpernickel-Person
+ * names someone else (reason "person"). Installed with app.use('/api', …), so it matches every path the routes after it
+ * match (Express compares paths case-insensitively and ignores a trailing slash, for both alike).
+ */
+export function requirePerson(req: Request, res: Response, next: NextFunction) {
+  const person = personOf(requestEm())
+  if (!person) return void res.status(401).json({ error: t().auth.signIn })
+  const expected = req.get(personHeader)
+  if (expected !== undefined && expected !== person) return void res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
+  next()
+}
+
+/**
  * Before a route that changes the instance rather than someone's data (instance_settings, foods.db: the food country,
- * starting the food import): only an admin's request goes on; anyone else's is answered 403. Until there is a login
- * every request is the first user's, an admin, so nothing changes for now. (docs/reference.md, "Users and ownership",
- * lists the routes.)
+ * starting the food import): only an admin's request goes on; anyone else's is answered 403. (docs/reference.md, "Users
+ * and ownership", lists the routes.)
  */
 export async function requireAdmin(_req: Request, res: Response, next: NextFunction) {
   const em = requestEm()

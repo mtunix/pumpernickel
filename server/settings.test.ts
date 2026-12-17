@@ -4,21 +4,22 @@ import request from 'supertest'
 import { createApp } from './app.ts'
 import { NoUser, userEm } from './owner.ts'
 import { getInstanceSetting, getSetting, InstanceSetting, setSetting, UserSetting } from './settings.ts'
-import { testDatabases } from './test-databases.ts'
+import { signedInCookie, testDatabases } from './test-databases.ts'
 import { createUser, firstUserId } from './users.ts'
 
 describe.each(testDatabases)('on $name', (database) => {
   beforeAll(() => database.prepare(), 120_000)
 
-  /** The app, its requests as the first user or (with X-Test-User) as another; and a second person. */
+  /** The app, its requests as the first user or as a second person, each signed in (AUTH=accounts). */
   async function twoPeople() {
     const { orm } = await database.open()
     const first = await firstUserId(orm.em.fork())
     const second = await createUser(orm.em.fork(), { username: 'second', displayName: 'Second', role: 'member' })
-    const app = createApp(orm, {}, { user: async (req, em) => req.get('X-Test-User') ?? firstUserId(em) })
+    const app = createApp(orm)
+    const cookie = { [first]: await signedInCookie(orm, first), [second]: await signedInCookie(orm, second) }
     const as = (user: string) => ({
-      get: (path: string) => request(app).get(path).set('X-Test-User', user),
-      put: (path: string, body: object) => request(app).put(path).set('X-Test-User', user).send(body),
+      get: (path: string) => request(app).get(path).set('Cookie', cookie[user]),
+      put: (path: string, body: object) => request(app).put(path).set('Cookie', cookie[user]).send(body),
     })
     return { orm, first, second, as }
   }

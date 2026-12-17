@@ -31,8 +31,8 @@ test('milestones: add, change, list newest first, delete; an exercise or a note 
   await request(app).post('/api/milestones').send({ date: '2026-11-01', exerciseId: 1, reps: 1.5 }).expect(400)
   await request(app).put('/api/milestones/9').send(max).expect(404)
 
-  await request(app).delete('/api/milestones/2').expect(204)
-  await request(app).delete('/api/exercises/1').expect(204) // its milestones go with it
+  await request(app).delete('/api/milestones/2').set('X-Pumpernickel', '1').expect(204)
+  await request(app).delete('/api/exercises/1').set('X-Pumpernickel', '1').expect(204) // its milestones go with it
   await request(app).get('/api/milestones').expect(200, [])
 })
 

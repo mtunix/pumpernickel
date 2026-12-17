@@ -3,12 +3,11 @@ import { DatabaseSync } from 'node:sqlite'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createApp } from '../app.ts'
 import { openDatabase } from '../db.ts'
 import { compendium, searchCompendium } from './activities.ts'
 import { curatedCodes } from './curated.ts'
 import { Exercise } from '../training/plan.ts'
-import { firstUserEm, testApp, testDatabases } from '../test-databases.ts'
+import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -82,7 +81,7 @@ describe('manual activities', () => {
     const app = await newApp()
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
     await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 })
-    await request(app).delete('/api/activities/1').expect(204)
+    await request(app).delete('/api/activities/1').set('X-Pumpernickel', '1').expect(204)
     await request(app).get('/api/days/2026-11-10/activities').expect(200, [])
   })
 
@@ -164,7 +163,7 @@ describe('from training', () => {
     await request(app).put('/api/days/2026-11-11/exercises/3').send({ setsDone: 1 })
     expect((await request(app).get('/api/days/2026-11-11/activities')).body[0]).toMatchObject({ minutes: 90, overridden: false })
 
-    await request(app).delete('/api/days/2026-11-10/training-minutes/15534').expect(204)
+    await request(app).delete('/api/days/2026-11-10/training-minutes/15534').set('X-Pumpernickel', '1').expect(204)
     ;({ body } = await request(app).get('/api/days/2026-11-10/activities'))
     expect(body[0]).toMatchObject({ minutes: 180, overridden: false })
   })
@@ -195,7 +194,7 @@ describe('from training', () => {
     `)
     old.close()
 
-    const app = createApp(await openDatabase(path))
+    const app = appWithoutLogin(await openDatabase(path))
     const expected = [
       { exerciseId: 1, activityCode: '02054', minutesPerSet: 3 },
       { exerciseId: 2, activityCode: '15537', minutesPerSet: 90 },
@@ -207,7 +206,7 @@ describe('from training', () => {
 
     // Opening again keeps what was changed since.
     await request(app).put('/api/training-activities/1').send({ activityCode: '02050', minutesPerSet: 4 })
-    const reopened = createApp(await openDatabase(path))
+    const reopened = appWithoutLogin(await openDatabase(path))
     expect((await request(reopened).get('/api/training-activities')).body[0]).toEqual({
       exerciseId: 1,
       activityCode: '02050',
@@ -233,7 +232,7 @@ describe('from training', () => {
     check.exec('DROP TRIGGER fail')
     check.close()
 
-    const app = createApp(await openDatabase(path))
+    const app = appWithoutLogin(await openDatabase(path))
     await request(app).get('/api/training-activities').expect(200, [{ exerciseId: 1, activityCode: '02024', minutesPerSet: 2 }])
     rmSync(path)
   })
@@ -246,7 +245,7 @@ describe.each(testDatabases)('on $name', (database) => {
 
   async function newApp() {
     const { orm } = await database.open()
-    return { app: createApp(orm), orm }
+    return { app: appWithoutLogin(orm), orm }
   }
 
   test('manual activities: the kcal snapshot, oldest first, deleted by id (not by an :id no row can have)', async () => {
@@ -261,9 +260,9 @@ describe.each(testDatabases)('on $name', (database) => {
       [first.id, first.kcal],
       [second.id, second.kcal],
     ])
-    for (const id of ['abc', '1.5', '99999999999']) await request(app).delete(`/api/activities/${id}`).expect(204)
+    for (const id of ['abc', '1.5', '99999999999']) await request(app).delete(`/api/activities/${id}`).set('X-Pumpernickel', '1').expect(204)
     expect(await day()).toHaveLength(2)
-    await request(app).delete(`/api/activities/${first.id}`).expect(204)
+    await request(app).delete(`/api/activities/${first.id}`).set('X-Pumpernickel', '1').expect(204)
     expect((await day()).map((a: { id: number }) => a.id)).toEqual([second.id])
   })
 
@@ -283,8 +282,8 @@ describe.each(testDatabases)('on $name', (database) => {
       ['02054', 20, null],
       ['15534', 90.5, null],
     ])
-    await request(app).delete('/api/days/nope/training-minutes/02054').expect(204)
-    await request(app).delete('/api/days/2026-11-10/training-minutes/02054').expect(204)
+    await request(app).delete('/api/days/nope/training-minutes/02054').set('X-Pumpernickel', '1').expect(204)
+    await request(app).delete('/api/days/2026-11-10/training-minutes/02054').set('X-Pumpernickel', '1').expect(204)
     expect(await day()).toEqual([['15534', 90.5, null]])
   })
 

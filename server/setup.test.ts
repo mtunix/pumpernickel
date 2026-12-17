@@ -3,14 +3,13 @@ import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
 import { sqliteConnection } from './orm.ts'
 import { getSetting } from './settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { userEm, userOf } from './owner.ts'
 import { addStarter, PlanNotEmpty } from './starter/starter.ts'
-import { firstUserEm, legacyDatabase, testApp, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, firstUserEm, legacyDatabase, testApp, testDatabases } from './test-databases.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './training/plan.ts'
 import { Weight } from './weight.ts'
 
@@ -22,7 +21,7 @@ afterEach(() => vi.useRealTimers())
 const newApp = async () => (await testApp()).app
 
 /** Every row of the tables starter content writes to, to compare before and after. */
-async function snapshot(app: ReturnType<typeof createApp>) {
+async function snapshot(app: ReturnType<typeof appWithoutLogin>) {
   const { body } = await request(app).get('/api/export.json')
   return JSON.stringify([body.muscle_groups, body.exercises, body.exercise_groups, body.plans, body.plan_entries])
 }
@@ -63,7 +62,7 @@ describe('setup', () => {
     old.exec(`DROP TABLE app_settings; ${sql}`) // as before app_settings existed
     old.close()
 
-    const app = createApp(await openDatabase(path))
+    const app = appWithoutLogin(await openDatabase(path))
     expect((await request(app).get('/api/setup')).body.needed).toBe(false)
     rmSync(path)
   })
@@ -75,7 +74,7 @@ describe('setup', () => {
     const old = legacyDatabase(path)
     old.exec(`INSERT INTO app_settings VALUES ('food_country', '"DE"'); INSERT INTO exercises (name) VALUES ('Squat')`)
     old.close()
-    expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(false)
+    expect((await request(appWithoutLogin(await openDatabase(path))).get('/api/setup')).body.needed).toBe(false)
     rmSync(path)
   })
 
@@ -85,7 +84,7 @@ describe('setup', () => {
     const old = legacyDatabase(path)
     old.exec('DROP TABLE app_settings')
     old.close()
-    expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
+    expect((await request(appWithoutLogin(await openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
     rmSync(path)
   })
 
@@ -95,7 +94,7 @@ describe('setup', () => {
     const first = await openDatabase(path)
     ;(await sqliteConnection(first)).exec("INSERT INTO exercises (name, user_id) VALUES ('Squat', (SELECT id FROM users))")
     await first.close()
-    expect((await request(createApp(await openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
+    expect((await request(appWithoutLogin(await openDatabase(path))).get('/api/setup')).body.needed).toBe(true)
     rmSync(path)
   })
 })

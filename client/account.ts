@@ -1,0 +1,158 @@
+// Who is signed in on this device, as the server says (GET /api/me), and so what the page shows (Root.tsx): the app
+// with that person's data (offline/person-data.ts), or, with nobody, the sign-in page. A start shows the person of the
+// last start at once (also offline) and asks the server meanwhile. Any 401 of a request made for the person (their
+// session ended, or someone else signed in on the device in another tab) asks again: nobody → the sign-in page, with
+// everything of theirs kept on the device (their waiting changes are sent when they sign in again, and only then);
+// someone else → that person's data.
+import { useSyncExternalStore } from 'react'
+import { getT } from './i18n/index.ts'
+import { HttpError, isNetworkError, json, onUnauthorized, send } from './offline/http.ts'
+import { deleteDataOf, showDataOf } from './offline/person-data.ts'
+import { flush, pendingWrites } from './offline/queue.ts'
+import { activePerson, type Me } from './person.ts'
+
+export type { Me }
+
+export type Account =
+  /** Nobody known on this device yet: asking the server. */
+  | { status: 'starting' }
+  | { status: 'signedIn'; me: Me }
+  /**
+   * Nobody signed in, or the server can't be asked and nobody was signed in at the last start. previous: who was until
+   * the server said nobody is (their session ended), for the sign-in page.
+   */
+  | { status: 'signedOut'; previous?: Me }
+
+/** What the sign-in page offers (GET /api/auth/config). */
+export type AuthConfig = { auth: 'accounts' | 'none'; methods: string[]; setupPending: boolean }
+
+let account: Account = { status: 'starting' }
+const changed = new Set<() => void>()
+
+function set(next: Account) {
+  account = next
+  for (const onChange of changed) onChange()
+}
+
+export const getAccount = () => account
+
+function subscribe(onChange: () => void) {
+  changed.add(onChange)
+  return () => changed.delete(onChange)
+}
+
+/** The account; the component renders again when it changes. */
+export const useAccount = () => useSyncExternalStore(subscribe, getAccount)
+
+/** The person signed in now, or undefined. */
+export const useMe = () => {
+  const now = useAccount()
+  return now.status === 'signedIn' ? now.me : undefined
+}
+
+/** Shows me's data and the app. */
+async function show(me: Me) {
+  await showDataOf(me)
+  set({ status: 'signedIn', me })
+}
+
+let checking: Promise<void> | undefined
+let signIns = 0 // signed in on this page so far: an answer of GET /api/me asked before the last is out of date
+
+/**
+ * Asks the server who is signed in (GET /api/me, as nobody in particular) and shows it; nobody: the sign-in page, the
+ * data of the one before kept on the device. Without an answer the page stays as it is (the person of the last start,
+ * offline). One question at a time (a 401 often comes for several requests at once).
+ */
+export function checkMe() {
+  checking ??= (async () => {
+    const asked = signIns
+    try {
+      const me = await json<Me>(await send('GET', '/api/me', undefined, undefined, null))
+      if (asked === signIns) await show(me)
+    } catch (error) {
+      if (asked !== signIns) return // (e.g. a sign-in link's page signed someone in meanwhile)
+      if (error instanceof HttpError && error.status === 401) {
+        const previous = account.status === 'signedIn' ? account.me : account.status === 'signedOut' ? account.previous : undefined
+        await showDataOf(null)
+        set({ status: 'signedOut', previous })
+      } else if (account.status === 'starting') set({ status: 'signedOut' })
+    }
+  })().finally(() => (checking = undefined))
+  return checking
+}
+
+let stopListening: (() => void) | undefined
+
+/** At start (main.tsx): the person of the last start at once, then the server's answer; again after any 401. */
+export async function startAccount() {
+  stopListening ??= onUnauthorized(() => void checkMe())
+  const stored = activePerson()
+  if (stored) await show(stored)
+  await checkMe()
+}
+
+/** A request of the sign-in pages: as nobody in particular; no connection in the person's words. */
+export async function ask<T>(method: string, url: string, body?: unknown): Promise<T> {
+  try {
+    return await json<T>(await send(method, url, body, undefined, null))
+  } catch (error) {
+    if (isNetworkError(error)) throw new Error(getT().account.offline)
+    throw error
+  }
+}
+
+/** What the sign-in page offers; undefined without a connection. */
+export async function authConfig(): Promise<AuthConfig | undefined> {
+  try {
+    return await ask<AuthConfig>('GET', '/api/auth/config')
+  } catch {
+    return undefined
+  }
+}
+
+/** Signs in with a password (POST /api/auth/login) and shows that person's data. Throws the server's refusal. */
+export async function signIn(username: string, password: string) {
+  await signedIn(await ask<Me>('POST', '/api/auth/login', { username, password }))
+}
+
+/** Shows the person the server just signed in (signing in, the setup and sign-in links). */
+export function signedIn(me: Me) {
+  signIns++
+  return show(me)
+}
+
+/**
+ * Before signing out: sends what is waiting, if it can; answers how many of the person's changes are still not sent
+ * (no connection, or refused): signing out deletes them.
+ */
+export async function changesNotSent() {
+  await flush().catch(() => {})
+  return pendingWrites().length
+}
+
+/**
+ * Signs the person out (POST /api/auth/logout), then deletes their data on this device (their offline database, queue
+ * included, saved answers and own settings; changesNotSent says what would be lost): the sign-in page then, nobody
+ * signed in. Without a connection it throws, and nothing is deleted.
+ */
+export async function signOut() {
+  if (account.status !== 'signedIn') return
+  const { me } = account
+  try {
+    await send('POST', '/api/auth/logout', undefined, undefined, null)
+  } catch (error) {
+    if (isNetworkError(error)) throw new Error(getT().account.signOut.offline)
+    throw error
+  }
+  signIns++ // an answer of GET /api/me asked before is out of date
+  await deleteDataOf(me.id)
+  set({ status: 'signedOut' })
+}
+
+/** For tests: as before a start. */
+export function resetAccount() {
+  account = { status: 'starting' }
+  stopListening?.()
+  stopListening = undefined
+}

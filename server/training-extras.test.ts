@@ -1,8 +1,7 @@
 // Copying exercises, % of body weight, the hang timer's settings and the day's effort (RPE).
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { openDatabase } from './db.ts'
-import { testApp } from './test-databases.ts'
+import { appWithoutLogin, testApp } from './test-databases.ts'
 
 async function withExercises() {
   const app = (await testApp()).app
@@ -94,7 +93,7 @@ describe('the day effort (RPE)', () => {
       { exerciseId: 0, rpe: 7 },
       { exerciseId: 2, rpe: 8 },
     ])
-    await request(app).delete('/api/days/2026-11-20/efforts/0').expect(204)
+    await request(app).delete('/api/days/2026-11-20/efforts/0').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-20')).body.efforts).toEqual([{ exerciseId: 2, rpe: 8 }])
   })
 
@@ -128,7 +127,7 @@ describe('the day effort (RPE)', () => {
     const app = await withExercises()
     await request(app).put('/api/days/2026-11-20/efforts/2').send({ rpe: 8 })
     await request(app).put('/api/days/2026-11-20/efforts/0').send({ rpe: 6 })
-    await request(app).delete('/api/exercises/2').expect(204)
+    await request(app).delete('/api/exercises/2').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-20')).body.efforts).toEqual([{ exerciseId: 0, rpe: 6 }])
   })
 })
@@ -163,7 +162,7 @@ describe('database', () => {
     const old = new DatabaseSync(path)
     old.exec("CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); INSERT INTO exercises (name) VALUES ('Bouldering'), ('Weighted pull-ups'), ('Max hangs'), ('Push-ups')")
     old.close()
-    const exercises = (await request(createApp(await openDatabase(path))).get('/api/exercises')).body
+    const exercises = (await request(appWithoutLogin(await openDatabase(path))).get('/api/exercises')).body
     expect(exercises.map((e: { ownEffort: boolean; bodyweight: boolean }) => [e.ownEffort, e.bodyweight])).toEqual([
       [true, false],
       [false, true],

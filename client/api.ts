@@ -9,6 +9,9 @@ import { applyPending, isQueueable, type Method } from './offline/writes.ts'
 // resort when there is no network and the service worker has no saved copy either.
 const seen = new Map<string, unknown>()
 
+/** Forgets the answers of this session (another person's data is shown: offline/person-data.ts). */
+export const forgetSeen = () => seen.clear()
+
 /**
  * GET: from the server; without a network from the service worker's saved copy (it marks those with
  * X-Served-From: cache) or the offline food data. The same when the server's rate limit says "not now" (429): the

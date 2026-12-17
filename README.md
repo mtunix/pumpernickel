@@ -55,8 +55,9 @@ mkdir -p data && sudo chown 1000:1000 data   # the container runs as uid 1000
 docker compose up -d                         # pulls the newest release
 ```
 
-Then open http://localhost:3000 and follow the setup. To install it on a phone it must be served over HTTPS (see
-Security). More → About shows the version you run.
+Then open the setup link the server prints in its log (`docker compose logs pumpernickel`): there you choose the
+admin's username and password (see Security). Then follow the app's setup. To install it on a phone it must be served
+over HTTPS (see Security). More → About shows the version you run.
 
 The image tags:
 
@@ -97,6 +98,13 @@ build from source. The database schema is updated on start.
 `training.db` is adopted automatically: its tables are brought to the new shape, with all your data, in one step that
 either completes or leaves the file unchanged. Back up `training.db` before that first start (see Data and backups).
 
+**Upgrading to a version with sign-in**: after the update the app asks you to sign in. Nobody has a password yet, so
+the server prints a setup link in its log at start (`docker compose logs pumpernickel | grep Setup`). Open it and
+choose your username and password: the data already there is yours. Or set `ADMIN_USERNAME` and `ADMIN_PASSWORD` for
+that first start instead. What a phone kept for working offline (changes waiting to be sent, saved data, settings)
+becomes yours when you first sign in on it; the first start of the new version there needs a connection. To keep the
+app open without signing in, as before, set `AUTH=none` (only on a private network, see Security).
+
 ### Configuration
 
 Environment variables of the `pumpernickel` service:
@@ -113,8 +121,14 @@ Environment variables of the `pumpernickel` service:
 | `NTFY_TOKEN` | none | Token, if the ntfy topic needs one. |
 | `APP_URL` | none | Address opened when a reminder is tapped. |
 | `PORT` | `3000` | Port inside the container. |
-| `TRUST_PROXY` | not trusted | The reverse proxy in front, so the rate limits count each client on its own: `1` for one proxy (the number of proxies), or their addresses or subnets. Without it, everyone behind the proxy counts as one client. That is fine for one person; set it when others can reach the app. |
-| `RATE_LIMIT` | on | `off`, or a number every rate limit is multiplied by (`2` allows twice as many requests). |
+| `TRUST_PROXY` | not trusted | The reverse proxy in front, so the rate limits count each client on its own: `1` for one proxy (the number of proxies), or their addresses or subnets. Without it, everyone behind the proxy counts as one client. Set it behind a proxy, also for the sign-in cookie's `Secure` (see Security). |
+| `RATE_LIMIT` | on | `off`, or a number every rate limit is multiplied by (`2` allows twice as many requests). `off` also lifts the limit on failed sign-ins. |
+| `AUTH` | `accounts` | `accounts`: people sign in. `none`: nobody signs in, everyone who reaches the app uses the first person's data (only on a private network). |
+| `PASSWORD_LOGIN` | `true` | `false` switches signing in with a password off. There is no other way to sign in yet, so the server refuses to start with it. |
+| `PUBLIC_URL` | none | The address you open the app at, e.g. `https://pumpernickel.example.com`: the start of the setup and sign-in links, and the one address (besides the server's own) changes may come from. Set it when a proxy in front changes the host name. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | none | The first admin's username and password (10 to 256 characters), set at start while no admin has a password. Never overwrites a password. Both or neither. |
+| `SESSION_DAYS` | `30` | How long a device stays signed in without being used (1 to 365). Each use extends it; after a year it ends anyway. |
+| `COOKIE_SECURE` | `auto` | The sign-in cookie's `Secure` flag: `auto` sets it when the request came over HTTPS (behind a proxy: with `TRUST_PROXY`), `true` always, `false` never. |
 
 Memory: about 105 MB at rest, plus about 400 MB while the food import runs (it runs in a child process at low
 priority). The compose file sets `mem_limit: 768m`.
@@ -167,14 +181,50 @@ More → Data also exports everything as JSON or CSV.
 
 ### Security
 
-Pumpernickel has **no login**: anyone who can reach it can read and change all its data. It is meant for one person
-on a private network. The default compose file only listens on localhost. Reach it through a VPN (such as Tailscale
-or WireGuard), or put a reverse proxy with authentication and HTTPS in front of it. Don't expose it to the internet
-as it is.
+People sign in with a username and password (`AUTH=accounts`, the default). Every request for someone's data needs a
+signed-in person; everyone sees and changes only their own data. Still, keep the app off the open internet where you
+can: reach it through a VPN (such as Tailscale or WireGuard) or a reverse proxy with HTTPS. The default compose file
+only listens on localhost.
 
-The server limits how many requests one client may make, with stricter limits for imports, exports and lookups on
-other servers (see [Rate limits](docs/reference.md#rate-limits)). That slows down abuse, but it is no login: a login
-is not there yet. Behind a reverse proxy, set `TRUST_PROXY` so each client counts on its own.
+- **The first admin**: while no admin has a password, the server prints a setup link at start:
+  `Setup: open http://<this server>/setup/admin?token=… to choose the admin's username and password`. Open it (put
+  in your address for `<this server>`, or set `PUBLIC_URL`), choose a username and a password, and you are signed in.
+  The link works once and for 24 hours; a restart prints a new one. Whoever opens it first becomes the admin and gets
+  the data already there, so don't share the log. Instead of the link: set `ADMIN_USERNAME` and `ADMIN_PASSWORD` for
+  the first start; they are used only while no admin has a password and never overwrite one. Once you can sign in,
+  remove them from the environment again: they aren't used any more, and stay readable there (`docker inspect`).
+- **Passwords**: 10 to 256 characters, any characters. They are stored as scrypt hashes. Usernames are 1 to 64
+  characters, the letters a–z, digits, `.`, `_` and `-`; capitals are read as small letters.
+- **Locked out?** On the server: `docker compose exec pumpernickel node server/cli.ts login-link <username>` prints
+  a link that signs that person in on the device that opens it, once, within 15 minutes. Signed in by it, they can set
+  a new password without the old one (for 15 minutes). The server's log says that a link was used, never the link.
+- **HTTPS**: a device stays signed in with a cookie (`pn_device`, HttpOnly, SameSite=Lax). Over HTTPS it is `Secure`,
+  so the browser never sends it unencrypted. Behind a reverse proxy that does the HTTPS, set `TRUST_PROXY` (e.g. `1`)
+  so the server knows the request came over HTTPS, or `COOKIE_SECURE=true`. Over plain HTTP (localhost, a VPN) the
+  cookie works without `Secure`.
+- **Sessions**: a device stays signed in for `SESSION_DAYS` (30) after it was last used, and a year at most. Changing
+  your password signs out your other devices. More → Account changes your password and lists the devices you are
+  signed in on (sign out one you no longer use from there).
+- **On a device**: what the app keeps on a phone or computer for working offline (changes waiting to be sent, saved
+  data, your settings) is kept per person who signs in there, and never shown or sent as anyone else's. When your
+  session ends while the app is open, it shows the sign-in page; changes still waiting stay on the device and are sent
+  once you sign in again. **More → Sign out** ends the session and deletes your data from that device (it stays on the
+  server); with changes not sent yet, it says how many and that they would be lost, so wait until they are sent if you
+  can. Signing out needs a connection.
+- **Guessing**: after 10 failed sign-ins in 15 minutes from one address, or for one username (whether anyone has it
+  or not), the server refuses more for the rest of the 15 minutes. Behind a proxy that needs `TRUST_PROXY`, or
+  everyone shares one count.
+- **Other sites**: the server refuses a change (anything but reading) that is not JSON and lacks the app's own
+  header, or that comes from another site's page (its `Origin`). That stops other pages you open from changing your
+  data through your browser, also with `AUTH=none`. If the app's own changes are refused behind a proxy ("This change
+  comes from another site"), the proxy changes the host name: set `PUBLIC_URL` to the address you open, or
+  `TRUST_PROXY` so the forwarded host counts.
+- **Without signing in**: `AUTH=none` turns sign-in off: anyone who can reach the app reads and changes the first
+  person's data, as before there was a login. Only on a private network you trust.
+
+The server also limits how many requests one client may make, with stricter limits for imports, exports, lookups on
+other servers and failed sign-ins (see [Rate limits](docs/reference.md#rate-limits)). Behind a reverse proxy, set
+`TRUST_PROXY` so each client counts on its own. All the details: [Accounts and sign-in](docs/reference.md#accounts-and-sign-in).
 
 ## Develop
 

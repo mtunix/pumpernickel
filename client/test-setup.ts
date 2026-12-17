@@ -1,11 +1,29 @@
 import '@testing-library/jest-dom/vitest'
 import 'fake-indexeddb/auto' // the offline queue and food data (client/offline/) keep their data in IndexedDB
 import { configure } from '@testing-library/react'
+import { setDatabasePerson } from './offline/idb.ts'
+import { resetShown, shownPerson } from './offline/person-data.ts'
+import { resetQueue } from './offline/queue.ts'
+import { activePerson, setActivePerson } from './person.ts'
 import { settleRequests } from './test-requests.ts'
 import { setLanguage } from './i18n/index.ts'
 import { setUnits } from './units.ts'
 import { setThemeId } from './theme.ts'
 import { defaultThemeId } from '../server/theme.ts'
+
+// The offline queue and food data are a person's (offline/idb.ts): the tests that render pages without signing in keep
+// theirs in one database of a stand-in person. Nobody is the active person (person.ts) there, so no request says
+// whose data it is for (X-Pumpernickel-Person); the tests of signing in (account.test.tsx) set it as the app does.
+setDatabasePerson('tests')
+afterEach(async () => {
+  if (activePerson() === null && shownPerson() === undefined) return
+  // a test showed a person, or nobody (showTestPerson, the sign-in tests): as at the start again, with the stand-in's
+  // queue, sending
+  setActivePerson(null)
+  resetShown()
+  setDatabasePerson('tests')
+  await resetQueue({ keepSaved: true })
+})
 
 // findBy…/waitFor give up after 1 s by default: too little on a busy machine or a Raspberry Pi (the image build runs the tests).
 configure({ asyncUtilTimeout: 5000 })

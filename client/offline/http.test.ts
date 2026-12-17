@@ -1,4 +1,4 @@
-import { retryAfterOf } from './http.ts'
+import { onUnauthorized, retryAfterOf, send } from './http.ts'
 
 const answer = (headers: Record<string, string>) => new Response(null, { status: 429, headers })
 
@@ -9,4 +9,24 @@ test('the wait after a 429: Retry-After in seconds or as a date, else the RateLi
   expect(retryAfterOf(answer({ 'Retry-After': inTwoMinutes }))).toBeLessThanOrEqual(120)
   expect(retryAfterOf(answer({ RateLimit: '"general"; r=0; t=17' }))).toBe(17)
   expect(retryAfterOf(answer({}))).toBe(60)
+})
+
+test("a change refused as another site's (a proxy changing the address) says so, not the server's English", async () => {
+  for (const error of ['A change needs Content-Type: application/json or the header X-Pumpernickel: 1.', 'This change comes from another site (its Origin) and is refused.']) {
+    vi.stubGlobal('fetch', async () => Response.json({ error }, { status: 403 }))
+    await expect(send('PUT', '/api/weights/2026-12-16', { kg: 80 })).rejects.toThrow(/^The server refused this as coming from another site\./)
+  }
+  vi.stubGlobal('fetch', async () => Response.json({ error: 'Only an admin can do this.' }, { status: 403 }))
+  await expect(send('PUT', '/api/food-country', { country: 'DE' })).rejects.toThrow('Only an admin can do this.')
+})
+
+test('a 401 of a request made for someone is told (account.ts asks who is signed in then); one made for nobody is not', async () => {
+  const heard = vi.fn()
+  const stop = onUnauthorized(heard)
+  vi.stubGlobal('fetch', async () => Response.json({ error: 'Please sign in.' }, { status: 401 }))
+  await expect(send('GET', '/api/settings', undefined, undefined, 'ann-id')).rejects.toThrow('Please sign in.')
+  expect(heard).toHaveBeenCalledTimes(1)
+  await expect(send('POST', '/api/auth/login', {}, undefined, null)).rejects.toThrow('Please sign in.') // (a wrong password)
+  expect(heard).toHaveBeenCalledTimes(1)
+  stop()
 })

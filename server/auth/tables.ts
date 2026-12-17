@@ -1,0 +1,78 @@
+// The tables of signing in (docs/reference.md, "Accounts and sign-in"): devices, sessions, invites. They are the
+// instance's, not anyone's data: no owner() (owner.ts), so the owner filter doesn't apply to them, no export has them,
+// and no route of someone's data reaches them (only server/auth/ reads and writes them). Their column for the person
+// is user_id like everywhere, but the property is personId, not userId: userId is what marks a table as someone's data
+// (owner.ts isOwned), which these are not. Tokens are never stored, only their SHA-256 (tokens.ts).
+import { defineEntity, p, type InferEntity } from '@mikro-orm/core'
+import { User } from '../users.ts'
+
+/**
+ * A browser (a device cookie, pn_device): the hash of its token, which browser it said it was, and whose of its
+ * sessions answers its requests (activePersonId; none when nobody is signed in on it, or the person signed out).
+ */
+export const Device = defineEntity({
+  name: 'Device',
+  tableName: 'devices',
+  properties: {
+    id: p.uuid().primary(),
+    tokenHash: p.text().unique(),
+    userAgent: p.text().nullable(),
+    activePersonId: () => p.manyToOne(User).mapToPk().fieldName('active_user_id').nullable().deleteRule('set null').updateRule('no action'),
+    createdAt: p.text(), // ISO timestamp
+    lastUsedAt: p.text(), // ISO timestamp, written at most once a minute
+  },
+})
+
+/**
+ * A person signed in on a device: one per person and device (a device can hold several people; its active one
+ * answers). Ends SESSION_DAYS after lastUsedAt, and at expiresAt (a year after signing in) at the latest. method: how
+ * the person signed in ('password', 'link' for the CLI's sign-in link, 'setup' for the admin's setup link).
+ */
+export const Session = defineEntity({
+  name: 'Session',
+  tableName: 'sessions',
+  properties: {
+    id: p.uuid().primary(),
+    deviceId: () => p.manyToOne(Device).mapToPk().fieldName('device_id').deleteRule('cascade').updateRule('no action'),
+    personId: () => p.manyToOne(User).mapToPk().fieldName('user_id').deleteRule('cascade').updateRule('no action'),
+    method: p.text(),
+    createdAt: p.text(), // ISO timestamp: signing in
+    lastUsedAt: p.text(), // ISO timestamp, written at most once a minute
+    expiresAt: p.text(), // ISO timestamp: the latest end, whatever the use
+  },
+  uniques: [{ name: 'sessions_device_user_unique', properties: ['deviceId', 'personId'] }],
+  indexes: [{ name: 'sessions_user', properties: ['personId'] }],
+})
+
+/**
+ * A one-time link: its token's hash, what it does (kind), for whom (personId) and by whom (createdBy), until when,
+ * and when it was used (single use). 'setup': claims the first admin (printed at start); 'login': signs a person in
+ * (the CLI's link); 'invite' and 'reset' are a later version's (role: the new person's).
+ */
+export const Invite = defineEntity({
+  name: 'Invite',
+  tableName: 'invites',
+  properties: {
+    tokenHash: p.text().primary(),
+    kind: p.text(),
+    role: p.text().nullable(),
+    personId: () => p.manyToOne(User).mapToPk().fieldName('user_id').nullable().deleteRule('cascade').updateRule('no action'),
+    createdBy: () => p.manyToOne(User).mapToPk().fieldName('created_by').nullable().deleteRule('set null').updateRule('no action'),
+    createdAt: p.text(), // ISO timestamp
+    expiresAt: p.text(), // ISO timestamp
+    usedAt: p.text().nullable(), // ISO timestamp; set once
+  },
+  checks: [
+    { name: 'invites_kind_check', expression: "kind IN ('invite', 'reset', 'login', 'setup')" },
+    { name: 'invites_role_check', expression: "role IS NULL OR role IN ('admin', 'member')" },
+  ],
+  indexes: [{ name: 'invites_user', properties: ['personId'] }],
+})
+
+/** The sign-in tables: the instance's, nobody's data (not owned, not exported). */
+export const signInEntities = [Device, Session, Invite]
+
+export type DeviceRow = InferEntity<typeof Device>
+export type SessionRow = InferEntity<typeof Session>
+export type InviteKind = 'invite' | 'reset' | 'login' | 'setup'
+export type SignedInWith = 'password' | 'link' | 'setup'

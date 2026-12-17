@@ -1,10 +1,9 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { creatineRules, daysUntil, nextSaturation, waterLog } from './creatine.ts'
 import { addDays } from './dates.ts'
 import type { Orm } from './orm.ts'
 import { dueSupplementReminders, supplementAdherence } from './supplements.ts'
-import { firstUserEm, testApp, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, firstUserEm, testApp, testDatabases } from './test-databases.ts'
 
 const newApp = async () => (await testApp()).app
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
@@ -58,11 +57,11 @@ describe('supplements', () => {
     await request(app).post('/api/supplements').send(creatine)
     await request(app).post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' })
     await request(app).put(`/api/supplements/1/intake/${today}`).send({}).expect(200)
-    expect((await request(app).delete('/api/supplements/1').expect(200)).body).toEqual({ archived: true })
-    await request(app).delete('/api/supplements/2').expect(204)
+    expect((await request(app).delete('/api/supplements/1').set('X-Pumpernickel', '1').expect(200)).body).toEqual({ archived: true })
+    await request(app).delete('/api/supplements/2').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/supplements')).body).toEqual([])
     expect((await request(app).get('/api/supplements?archived=1')).body.map((s: { id: number }) => s.id)).toEqual([1])
-    await request(app).delete('/api/supplements/1').expect(204)
+    await request(app).delete('/api/supplements/1').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/supplements?archived=1')).body).toEqual([])
   })
 
@@ -80,7 +79,7 @@ describe('supplements', () => {
       { supplementId: 1, name: 'Creatine', saturationPct: 16, waterKg: 0.2, maxWaterKg: 1, taking: true, dose: 5, daysTo: { full: 16 } },
     ])
 
-    await request(app).delete(`/api/supplements/2/intake/${today}`).expect(204)
+    await request(app).delete(`/api/supplements/2/intake/${today}`).set('X-Pumpernickel', '1').expect(204)
     await request(app).put('/api/supplements/1').send({ archived: true })
     day = (await request(app).get(`/api/supplements/day/${today}`)).body
     // Archived but taken that day: still listed there; not on other days.
@@ -190,7 +189,7 @@ describe('doses in steps', () => {
 
 /** Supplements with intakes of every kind, through the routes; then what the routes and the reminders read back. */
 async function supplementAnswers(opened: { orm: Orm }) {
-  const app = createApp(opened.orm)
+  const app = appWithoutLogin(opened.orm)
   const post = async (body: object) => (await request(app).post('/api/supplements').send(body).expect(201)).body.id as number
   const creatineId = await post({ name: 'Creatine', dose: 5, unit: 'g', waterKg: 1 })
   const omega = await post({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' })
@@ -203,9 +202,9 @@ async function supplementAnswers(opened: { orm: Orm }) {
   }
   await request(app).post(`/api/supplements/${vitaminD}/period`).send({ from: '2026-10-20', to: '2026-11-16' }).expect(200)
   await request(app).post(`/api/supplements/${vitaminD}/period`).send({ from: '2026-11-01', to: '2026-11-03', amount: null }).expect(200)
-  await request(app).delete(`/api/supplements/${creatineId}/intake/2026-11-10`).expect(204)
+  await request(app).delete(`/api/supplements/${creatineId}/intake/2026-11-10`).set('X-Pumpernickel', '1').expect(204)
   await request(app).put(`/api/supplements/${zinc}/intake/2026-11-05`).send({ amount: 5 })
-  await request(app).delete(`/api/supplements/${zinc}`).expect(200, { archived: true }) // taken once: archived
+  await request(app).delete(`/api/supplements/${zinc}`).set('X-Pumpernickel', '1').expect(200, { archived: true }) // taken once: archived
   await request(app).put(`/api/supplements/${omega}`).send({ name: 'Omega-3 EPA' }).expect(200)
   const texts = []
   for (const [method, path, body] of [

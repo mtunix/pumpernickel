@@ -34,7 +34,9 @@ export class NodeSqliteDialect extends SqliteDialect {
   constructor(open: SqliteOpen) {
     super({
       database: async () => {
-        const db = typeof open === 'string' ? new DatabaseSync(open) : open()
+        // A file another process writes at the same time (the command line next to the server, cli.ts): wait up to 5
+        // seconds for its lock rather than failing at once with "database is locked".
+        const db = typeof open === 'string' ? new DatabaseSync(open, { timeout: 5000 }) : open()
         db.exec('PRAGMA foreign_keys = ON')
         this.connection = db
         return {

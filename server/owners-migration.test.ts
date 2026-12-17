@@ -9,9 +9,11 @@ import { MikroORM } from '@mikro-orm/core'
 import type { Migrator } from '@mikro-orm/migrations'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { startDatabase } from './db.ts'
 import { baseOptions, entities, migrate, sqliteOrm, type Orm } from './orm.ts'
+import { signInEntities } from './auth/tables.ts'
+import { createApp } from './app.ts'
+import { appWithoutLogin, signedInCookie } from './test-databases.ts'
 
 /** One row (two for weights, barcodes and settings) in every table, as the version before people wrote them. */
 const everyTable = `
@@ -63,8 +65,9 @@ const everyTable = `
   INSERT INTO app_settings (key, value) VALUES ('setup_checked', 'true'), ('units', '"imperial"'), ('food_country', '"AT"'), ('language', '"en-US"');
 `
 
-const dataTables = entities.map((entity) => entity.meta.tableName).filter((table) => !['users', 'user_settings', 'instance_settings'].includes(table))
-const ownersMigrations = 3 // users, settings, owners
+// (Not the sign-in tables either: made by a later migration, and nobody's.)
+const notData = ['users', 'user_settings', 'instance_settings', ...signInEntities.map((entity) => entity.meta.tableName)]
+const dataTables = entities.map((entity) => entity.meta.tableName).filter((table) => !notData.includes(table))
 
 /** Every row of the tables, by their keys (so the same on both databases), as plain objects; user_id kept apart. */
 async function rowsOf(orm: Orm, tables: string[]) {
@@ -98,7 +101,7 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     onTestFinished(() => orm.close())
     const migrator = orm.migrator as Migrator
     const pending = await migrator.getPending()
-    await migrator.up({ to: pending[pending.length - ownersMigrations - 1].name }) // up to imported_weight_key
+    await migrator.up({ to: pending.find((migration) => migration.name.endsWith('_imported_weight_key'))!.name })
     const connection = orm.em.getConnection()
     for (const statement of everyTable.split(';').map((sql) => sql.trim()).filter(Boolean)) await connection.execute(statement)
     const before = await rowsOf(orm, [...dataTables, 'app_settings'])
@@ -128,22 +131,23 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
 
     // The app sees all of it as the first user's, and goes on writing (a second reminder settings row needs a new id).
     const offline = { fetch: (async () => { throw new Error('no network in tests') }) as typeof fetch }
-    const app = createApp(orm, offline)
+    const app = appWithoutLogin(orm, offline)
     await request(app).get('/api/settings').expect(200, { units: 'imperial', language: 'en-US', theme: 'pumpernickel' })
     expect((await request(app).get('/api/reminders').expect(200)).body).toMatchObject({ enabled: true, weighInBy: '09:00', loggedBy: null })
     await request(app).put('/api/reminders').send({ enabled: false, serverUrl: null, topic: 'mine', weighInBy: null, loggedBy: null }).expect(200)
     expect(await connection.execute('select id, topic from reminder_settings')).toEqual([{ id: 1, topic: 'mine' }])
     await connection.execute(`insert into users (id, username, display_name, role, created_at) values ('${crypto.randomUUID()}', 'second', 'Second', 'member', 'z')`)
     const second = String((await connection.execute("select id from users where username = 'second'"))[0].id)
-    const asSecond = createApp(orm, offline, { user: async () => second })
-    await request(asSecond).put('/api/reminders').send({ enabled: true, serverUrl: null, topic: 'theirs', weighInBy: null, loggedBy: null }).expect(200)
+    const asSecond = createApp(orm, offline) // signing in (AUTH=accounts), as the second person
+    const secondCookie = await signedInCookie(orm, second)
+    await request(asSecond).put('/api/reminders').set('Cookie', secondCookie).send({ enabled: true, serverUrl: null, topic: 'theirs', weighInBy: null, loggedBy: null }).expect(200)
     // (Its id is whatever comes next: on Postgres an upsert that updated used one up too.)
     expect(await connection.execute('select id, topic from reminder_settings order by id')).toEqual([
       { id: 1, topic: 'mine' },
       { id: expect.any(Number), topic: 'theirs' },
     ])
     expect((await request(app).get('/api/foods/barcode/4000417025005').expect(200)).body.name).toBe('Oats')
-    await request(asSecond).get('/api/foods/barcode/4000417025005').expect(404)
+    await request(asSecond).get('/api/foods/barcode/4000417025005').set('Cookie', secondCookie).expect(404)
   },
   120_000,
 )

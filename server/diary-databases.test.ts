@@ -14,9 +14,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createApp } from './app.ts'
 import { importFoods } from './foods/import.ts'
-import { longTest, type TestDatabase, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, longTest, type TestDatabase, testDatabases } from './test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'foods', 'fixtures')
 let dir: string
@@ -54,7 +53,7 @@ const fetch = (async (url: string) =>
 /** Every answer of the scenario: method, path, body, status, content type and disposition, text. */
 async function diaryAnswers(database: TestDatabase) {
   const { orm } = await database.open()
-  const app = createApp(orm, { dbPath: foodsDb, fetch })
+  const app = appWithoutLogin(orm, { dbPath: foodsDb, fetch })
   const texts: string[] = []
   async function call(method: 'get' | 'put' | 'post' | 'delete', path: string, body?: unknown) {
     const r = request(app)[method](path)

@@ -13,6 +13,7 @@ export const app = {
     data: 'Data',
     settings: 'Settings',
     about: 'About',
+    account: 'Account',
   },
   moreDescriptions: {
     plan: 'The weekly training plan',
@@ -23,5 +24,6 @@ export const app = {
     data: 'Download your data, import from OpenNutriTracker, food database',
     settings: 'Language & format, units, theme',
     about: 'Licence, source code and data sources',
+    account: 'Password, signed-in devices',
   },
 }

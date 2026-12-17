@@ -92,7 +92,7 @@ describe('the setting of an exercise', () => {
     expect(copy.setting).toEqual(feet)
     await request(app).put(`/api/days/2026-11-24/exercises/${copy.id}`).send({ setsDone: 1 })
     expect((await request(app).get('/api/days/2026-11-24')).body.entries[0].setting).toBeNull()
-    await request(app).delete('/api/exercises/1').expect(204)
+    await request(app).delete('/api/exercises/1').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/export.json')).text).toContain('"setting_changes": []')
   })
 

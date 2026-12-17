@@ -1,0 +1,107 @@
+import { useEffect, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { ask, signedIn, type Me } from '../account.ts'
+import { useT } from '../i18n/index.ts'
+import { HttpError } from '../offline/http.ts'
+import { navigate } from '../router.ts'
+import { useBusy } from '../use-busy.ts'
+import { ErrorLine, Field, NewPasswordFields, Note, SignInFrame } from './Frame.tsx'
+
+type Admin = { username: string; displayName: string }
+
+/** Back to the app: the sign-in page, or the app if someone is signed in (Root.tsx). */
+const openApp = () => navigate({ tab: 'today' }, { replace: true })
+
+/**
+ * /setup/admin?token=…: the admin's setup link from the server's log (server/auth/setup.ts). Asks the link's admin
+ * (GET /api/auth/setup) to fill in the name; username, display name and a password (twice) claim them, and sign them
+ * in. A field the server refuses leaves the link usable; a link that doesn't work (used, expired, unknown) or a setup
+ * that is done says so, with what to do.
+ */
+export function SetupPage() {
+  const t = useT().account
+  const token = new URLSearchParams(window.location.search).get('token') ?? ''
+  const [admin, setAdmin] = useState<Admin>()
+  const [problem, setProblem] = useState<{ error: string; reason?: string }>()
+  const [password, setPassword] = useState({ next: '', again: '' })
+  const [error, setError] = useState('')
+  const [busy, run] = useBusy()
+
+  async function load() {
+    try {
+      setProblem(undefined)
+      setAdmin(await ask<Admin>('GET', `/api/auth/setup?token=${encodeURIComponent(token)}`))
+    } catch (e) {
+      setProblem({ error: (e as Error).message, reason: e instanceof HttpError ? e.reason : 'offline' })
+    }
+  }
+
+  useEffect(() => {
+    void load()
+  }, [])
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!admin) return
+    if (password.next !== password.again) return setError(t.passwordsDiffer)
+    void run(async () => {
+      try {
+        setError('')
+        await signedIn(await ask<Me>('POST', '/api/auth/setup', { token, ...admin, password: password.next }))
+        openApp()
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 404) setProblem({ error: e.message, reason: e.reason })
+        else setError((e as Error).message)
+      }
+    })
+  }
+
+  if (problem)
+    return (
+      <SignInFrame title={t.setup.title}>
+        <ErrorLine error={problem.error} />
+        {problem.reason === 'offline' ? (
+          <Button type="button" variant="outline" className="h-11" onClick={() => void load()}>
+            {t.signIn.retry}
+          </Button>
+        ) : problem.reason === 'closed' ? (
+          <Button type="button" className="h-11" onClick={openApp}>
+            {t.openApp}
+          </Button>
+        ) : (
+          <Note>{t.setup.newLink}</Note>
+        )}
+      </SignInFrame>
+    )
+
+  return (
+    <SignInFrame title={t.setup.title} description={t.setup.description}>
+      {admin && (
+        <form className="flex flex-col gap-3" aria-label={t.setup.title} onSubmit={submit}>
+          <Field label={t.signIn.username} hint={t.setup.usernameHint}>
+            <Input
+              className="h-11"
+              name="username"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={admin.username}
+              onChange={(e) => setAdmin({ ...admin, username: e.target.value })}
+              required
+            />
+          </Field>
+          <Field label={t.setup.displayName} hint={t.setup.displayNameHint}>
+            <Input className="h-11" autoComplete="name" value={admin.displayName} onChange={(e) => setAdmin({ ...admin, displayName: e.target.value })} required />
+          </Field>
+          <NewPasswordFields value={password} onChange={setPassword} />
+          <ErrorLine error={error} />
+          <Button type="submit" className="h-11" disabled={busy}>
+            {t.setup.submit}
+          </Button>
+        </form>
+      )}
+    </SignInFrame>
+  )
+}

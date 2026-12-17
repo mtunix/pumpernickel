@@ -1,0 +1,121 @@
+// Whose data the app shows on this device. Several people can use one browser (each signs in; a later version switches
+// between them), so what is a person's is kept under their id, and the device itself keeps only a little:
+// - localStorage `person`: the person the app is for now (their `Me`, so a start without a connection shows them
+//   again); none while nobody is signed in;
+// - localStorage `person:<id>:<key>`: a person's own (units, language, theme, the check-in closed: getPersonal);
+// - localStorage `language`, `theme`: the last chosen on this device, for the sign-in page (nobody is known there yet);
+//   `appVersion`: the server's version last seen (AboutPage.tsx); `storage`, `legacy-settings`: the settings of before
+//   there were people, put aside for the first admin (putLegacyAside);
+// - IndexedDB `pumpernickel-offline-<id>`: a person's offline queue and saved foods (offline/idb.ts);
+// - the service worker's cache `api-<id>`: a person's saved API answers (sw.js, by the X-Pumpernickel-Person header).
+// offline/person-data.ts switches between people and deletes a person's data on signing out.
+
+/** The signed-in person, as GET /api/me (and signing in) answers. */
+export type Me = {
+  id: string
+  username: string
+  displayName: string
+  role: 'admin' | 'member'
+  auth: 'accounts' | 'none'
+  methods: string[]
+}
+
+const activeKey = 'person'
+
+/** localStorage, or nothing when the browser blocks it (then what would be kept lasts for this page only). */
+export const storage = {
+  get(key: string): string | null {
+    try {
+      return localStorage.getItem(key)
+    } catch {
+      return null
+    }
+  },
+  set(key: string, value: string | null) {
+    try {
+      if (value === null) localStorage.removeItem(key)
+      else localStorage.setItem(key, value)
+    } catch {
+      // storage blocked
+    }
+  },
+  keys(): string[] {
+    try {
+      return Object.keys(localStorage)
+    } catch {
+      return []
+    }
+  },
+}
+
+const isMe = (value: unknown): value is Me =>
+  typeof value === 'object' && value !== null && typeof (value as Me).id === 'string' && typeof (value as Me).username === 'string'
+
+function storedActive(): Me | null {
+  try {
+    const value: unknown = JSON.parse(storage.get(activeKey) ?? 'null')
+    return isMe(value) ? value : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The settings kept on a device before there were people (`units`, `language`, `theme`, `check-in-dismissed`, unprefixed),
+ * put aside once, at the first start of this version, as `legacy-settings`: they are the first admin's who signs in
+ * here (the app had one person then: offline/person-data.ts, moveLegacyData). `language` and `theme` stay the device's
+ * as well. Done before anything reads or writes them, so a person who signs in first doesn't change what is put aside.
+ */
+export const legacyKeys = ['units', 'language', 'theme', 'check-in-dismissed'] as const
+const versionKey = 'storage'
+
+/** (Run once below, at load; exported for tests.) */
+export function putLegacyAside() {
+  if (storage.get(versionKey) === 'per-person') return
+  const kept = Object.fromEntries(legacyKeys.flatMap((key) => (storage.get(key) === null ? [] : [[key, storage.get(key)]])))
+  if (Object.keys(kept).length) storage.set('legacy-settings', JSON.stringify(kept))
+  storage.set('units', null)
+  storage.set('check-in-dismissed', null)
+  storage.set(versionKey, 'per-person')
+}
+
+/** The settings put aside (putLegacyAside), once: they are gone after this. */
+export function takeLegacySettings(): Partial<Record<(typeof legacyKeys)[number], string>> {
+  const value = storage.get('legacy-settings')
+  storage.set('legacy-settings', null)
+  try {
+    const parsed: unknown = JSON.parse(value ?? '{}')
+    return typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+putLegacyAside()
+let active = storedActive()
+
+/** The person the app is for now (also after a start without a connection), or null. */
+export const activePerson = () => active
+
+/** Whom the app is for from now on (kept for the next start); null: nobody. person-data.ts's showDataOf calls it. */
+export function setActivePerson(me: Me | null) {
+  active = me
+  storage.set(activeKey, me && JSON.stringify(me))
+}
+
+/** The localStorage key of a person's own `key`. */
+export const personalKey = (personId: string, key: string) => `person:${personId}:${key}`
+
+/** The active person's own `key`; null when it isn't set, or nobody is signed in. */
+export const getPersonal = (key: string) => (active ? storage.get(personalKey(active.id, key)) : null)
+
+/** Keeps the active person's own `key` (null: removes it); with nobody signed in, nothing is kept. */
+export function setPersonal(key: string, value: string | null) {
+  if (active) storage.set(personalKey(active.id, key), value)
+}
+
+/** Deletes everything the person keeps in localStorage (signing out). */
+export function forgetPersonal(personId: string) {
+  const prefix = personalKey(personId, '')
+  for (const key of storage.keys()) if (key.startsWith(prefix)) storage.set(key, null)
+}

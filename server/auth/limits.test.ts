@@ -1,0 +1,112 @@
+// Rate limits and signing in (rate-limit.ts): failed sign-ins per address and per username, with the real numbers;
+// after signing in, the general limits count per person.
+import request from 'supertest'
+import { createApp, type AppOptions } from '../app.ts'
+import { rateLimitRules } from '../rate-limit.ts'
+import { longTest, signedInCookie, testDatabase } from '../test-databases.ts'
+import { createUser, firstUserId, User } from '../users.ts'
+import { hashPassword } from './passwords.ts'
+
+// Every try is a password checked (~80 ms of scrypt on a laptop, several times that on a Raspberry Pi).
+vi.setConfig({ testTimeout: longTest(60_000) })
+
+const password = 'right password 123'
+let stored: string
+beforeAll(async () => {
+  stored = await hashPassword(password)
+})
+
+const tooMany = { error: 'Too many failed sign-ins. Try again in 15 minutes.' }
+const wrong = { error: 'Wrong username or password.' }
+
+/** Ann (admin) and Bea, with `password`, behind one trusted proxy: X-Forwarded-For is the client's address. */
+async function setUp(options: AppOptions = {}) {
+  const { orm } = await testDatabase()
+  const ann = await firstUserId(orm.em.fork())
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { username: 'ann', passwordHash: stored })
+  const bea = await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' })
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: stored })
+  const app = createApp(orm, {}, { trustProxy: 1, ...options })
+  const signIn = (from: string, username: string, secret = 'wrong password') =>
+    request(app).post('/api/auth/login').set('X-Forwarded-For', from).send({ username, password: secret })
+  return { orm, app, ann, bea, signIn }
+}
+
+test('10 failed sign-ins from one address in 15 minutes, whatever the names: the 11th try is refused, a right one too', async () => {
+  expect(rateLimitRules.signIn).toEqual({ limit: 10, windowMs: 15 * 60_000 })
+  const { signIn } = await setUp()
+  for (let i = 0; i < 10; i++) await signIn('10.0.0.1', `name${i}`).expect(401, wrong)
+  const refused = await signIn('10.0.0.1', 'ann', password).expect(429, tooMany)
+  expect(Number(refused.headers['retry-after'])).toBeGreaterThan(14 * 60)
+  await signIn('10.0.0.2', 'ann', password).expect(200) // another address
+})
+
+test('10 failed sign-ins for one name, from any addresses: the 11th is refused, for a name nobody has alike', async () => {
+  expect(rateLimitRules.signInName).toEqual({ limit: 10, windowMs: 15 * 60_000 })
+  const { signIn } = await setUp()
+  const answers: Record<string, unknown[]> = { bea: [], zoe: [] }
+  for (const [n, name] of ['bea', 'zoe'].entries()) {
+    for (let i = 0; i < 10; i++) {
+      const answer = await signIn(`10.1.${n}.${i}`, i % 2 ? name.toUpperCase() : ` ${name}`).expect(401)
+      answers[name].push([answer.body, answer.headers.ratelimit?.replace(/t=\d+/g, 't=?')]) // (seconds left: timing)
+    }
+    const last = await signIn(`10.2.${n}.1`, name, password).expect(429, tooMany)
+    answers[name].push([last.body, last.headers.ratelimit?.replace(/t=\d+/g, 't=?')])
+  }
+  expect(answers.zoe).toEqual(answers.bea) // the same answers and counts: they don't tell whether the name is someone's
+  await signIn('10.2.0.1', 'ann', password).expect(200) // the address and other names are fine
+})
+
+test('a long name tried (nobody has one longer than 64 characters) counts by its first 65 characters', async () => {
+  const { signIn } = await setUp()
+  for (let i = 0; i < 10; i++) await signIn(`10.4.0.${i}`, 'x'.repeat(65) + i).expect(401)
+  await signIn('10.4.1.1', 'x'.repeat(5000)).expect(429, tooMany)
+  await signIn('10.4.1.1', 'x'.repeat(64)).expect(401)
+})
+
+test('a right password does not count; wrong ones before it still do', async () => {
+  const { signIn } = await setUp()
+  for (let i = 0; i < 9; i++) await signIn('10.0.0.1', 'bea').expect(401)
+  for (let i = 0; i < 3; i++) await signIn('10.0.0.1', 'bea', password).expect(200)
+  await signIn('10.0.0.1', 'bea').expect(401) // the 10th failure
+  await signIn('10.0.0.1', 'bea', password).expect(429, tooMany)
+})
+
+test("a password change's wrong current password counts for the address and for the person", async () => {
+  const { orm, app, bea } = await setUp()
+  const cookie = await signedInCookie(orm, bea)
+  const change = (from: string) =>
+    request(app).post('/api/auth/password').set('Cookie', cookie).set('X-Forwarded-For', from).send({ current: 'not it at all', next: 'a new password' })
+  for (let i = 0; i < 10; i++) await change(`10.3.0.${i}`).expect(403)
+  await change('10.3.1.1').expect(429, tooMany)
+  await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.3.1.1').send({ username: 'bea', password }).expect(200) // (the name's own count)
+})
+
+test('the 429 of failed sign-ins is in the language of the request', async () => {
+  const { signIn } = await setUp({ rateLimit: { rules: { signIn: { limit: 1, windowMs: 60_000 } } } })
+  await signIn('10.0.0.1', 'bea').expect(401)
+  expect((await signIn('10.0.0.1', 'bea').set('Accept-Language', 'de-DE').expect(429)).body).toEqual({
+    error: 'Zu viele fehlgeschlagene Anmeldungen. Versuch es in einer Minute nochmal.',
+  })
+})
+
+test('RATE_LIMIT=off: no limit on failed sign-ins either', async () => {
+  const { signIn } = await setUp({ rateLimit: { scale: 0 } })
+  for (let i = 0; i < 12; i++) await signIn('10.0.0.1', 'bea').expect(401)
+  await signIn('10.0.0.1', 'bea', password).expect(200)
+})
+
+test('after signing in, the general limits count per person: two people behind one address each have their own', async () => {
+  const { orm, app, ann, bea } = await setUp({ rateLimit: { rules: { general: { limit: 3, windowMs: 60_000 } } } })
+  const cookies = { ann: await signedInCookie(orm, ann), bea: await signedInCookie(orm, bea) }
+  const get = (cookie?: string) => {
+    const call = request(app).get('/api/settings').set('X-Forwarded-For', '10.9.9.9')
+    return cookie ? call.set('Cookie', cookie) : call
+  }
+  for (let i = 0; i < 3; i++) await get(cookies.ann).expect(200)
+  await get(cookies.ann).expect(429)
+  for (let i = 0; i < 3; i++) await get(cookies.bea).expect(200) // her own count, from the same address
+  await get(cookies.bea).expect(429)
+  for (let i = 0; i < 3; i++) await get().expect(401) // nobody signed in: the address's count
+  await get().expect(429)
+})

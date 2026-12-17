@@ -1,10 +1,11 @@
 // Rate limits (docs/reference.md, "Rate limits"): how many requests one client may make, per group of routes. The
 // limiters themselves (express-rate-limit's rateLimit()) are made and installed in app.ts, first thing, so every
 // route behind them is covered; this module has the numbers, the 429 answer, RATE_LIMIT and TRUST_PROXY.
-// A client is its IP address (IPv6: its /56 network), as Express sees it: behind a reverse proxy that is the proxy's
-// address unless TRUST_PROXY says how to find the client's. Counts are kept in memory, so a restart resets them.
+// A client is the signed-in person (server/auth/sessions.ts), else its IP address (IPv6: its /56 network), as Express
+// sees it: behind a reverse proxy that is the proxy's address unless TRUST_PROXY says how to find the client's. Failed
+// sign-ins count per address and, apart from that, per username. Counts are kept in memory, so a restart resets them.
 import express, { type Request, type Response } from 'express'
-import type { Options } from 'express-rate-limit'
+import { ipKeyGenerator, type Options } from 'express-rate-limit'
 
 const minute = 60_000
 
@@ -15,7 +16,7 @@ export type RateLimitRule = { limit: number; windowMs: number }
  * opening the app makes 8 API requests (plus ~25 for the built files on a first visit, when the service worker
  * caches the app shell), switching pages 4–8, typing a food name slowly 2 per key (food search and combos), and the
  * offline queue sends its changes back to back, one request each (200 in under a second on a laptop), then the
- * pages reload (~10). A login, when there is one, gets a group of its own here, stricter than all of these.
+ * pages reload (~10). Signing in has groups of their own, stricter than all of these, that count only failures.
  */
 export const rateLimitRules = {
   /**
@@ -35,6 +36,14 @@ export const rateLimitRules = {
    * message). About 1 per key typed with Other countries open, 1 per scan. live.ts keeps OFF's own limits on top.
    */
   live: { limit: 30, windowMs: minute },
+  /**
+   * Failed tries of a password (POST /api/auth/login, POST /api/auth/password: a wrong one, a malformed request) per
+   * address. A right password doesn't count. Someone typing has a few wrong tries; 10 in 15 minutes leaves guessing
+   * to 960 a day per address.
+   */
+  signIn: { limit: 10, windowMs: 15 * minute },
+  /** The same per username (also names nobody has, so an answer doesn't tell), whatever the address. */
+  signInName: { limit: 10, windowMs: 15 * minute },
 } satisfies Record<string, RateLimitRule>
 
 export type RateLimitName = keyof typeof rateLimitRules
@@ -87,19 +96,45 @@ export function trustProxySetting(value: string | undefined): TrustProxy {
 }
 
 /**
- * The options of each group's limiter (app.ts passes them to rateLimit()). message: the 429's text for this request
- * and the minutes until it may try again, in the request's language.
+ * Who a request is, for the counts: the signed-in person's id; and for signInName, the account a password is tried
+ * for ("name:<username>" for a sign-in, "person:<id>" for a password change).
+ */
+export type RateLimitKeys = {
+  person?: (req: Request) => string | undefined
+  signInName?: (req: Request) => string
+}
+
+/** The groups that count only failures (a sign-in that works is not counted). */
+const failures: RateLimitName[] = ['signIn', 'signInName']
+
+/**
+ * The options of each group's limiter (app.ts passes them to rateLimit()). message: the 429's text for this request,
+ * its group and the minutes until it may try again, in the request's language. keys: who a request is.
  */
 export function rateLimitOptions(
   settings: RateLimitSettings,
-  message: (req: Request, minutes: number) => string | Promise<string>,
+  message: (req: Request, minutes: number, name: RateLimitName) => string | Promise<string>,
+  keys: RateLimitKeys = {},
 ): Record<RateLimitName, Partial<Options>> {
   const scale = settings.scale ?? 1
+  const address = (req: Request) => ipKeyGenerator(req.ip ?? '', 56) // (express-rate-limit's own key: IPv6 by its /56)
+  const keyOf: Partial<Record<RateLimitName, (req: Request) => string>> = {
+    signIn: address,
+    signInName: (req) => keys.signInName?.(req) ?? 'name:',
+  }
+  // Every other group: the signed-in person, wherever they are (a household behind one address counts per person),
+  // else the address.
+  const personOrAddress = (req: Request) => {
+    const person = keys.person?.(req)
+    return person ? `person:${person}` : address(req)
+  }
   const options = (name: RateLimitName): Partial<Options> => {
     const rule = settings.rules?.[name] ?? rateLimitRules[name]
     return {
       windowMs: rule.windowMs,
       limit: Math.max(1, Math.round(rule.limit * scale)),
+      keyGenerator: keyOf[name] ?? personOrAddress,
+      skipSuccessfulRequests: failures.includes(name),
       // The container's healthcheck asks /api/health from 127.0.0.1, which can be everyone's address too (a proxy
       // in the container's network): it must never get a 429. Its answer costs no more than a 429 would.
       skip: scale === 0 ? () => true : name === 'general' ? (req) => req.path === '/api/health' : undefined,
@@ -112,7 +147,7 @@ export function rateLimitOptions(
         const resetTime = (req as Request & { rateLimit?: { resetTime?: Date } }).rateLimit?.resetTime
         const waitMs = resetTime ? resetTime.getTime() - Date.now() : rule.windowMs
         const minutes = Math.max(1, Math.ceil(waitMs / minute))
-        const text = await message(req, minutes)
+        const text = await message(req, minutes, name)
         res.status(429)
         if (req.originalUrl.startsWith('/api/')) res.json({ error: text })
         else res.type('text/plain').send(text)
@@ -129,5 +164,7 @@ export function rateLimitOptions(
     foodImport: options('foodImport'),
     export: options('export'),
     live: options('live'),
+    signIn: options('signIn'),
+    signInName: options('signInName'),
   }
 }

@@ -1,26 +1,58 @@
-// A few promise helpers around IndexedDB (no library). One database with three stores:
-// queue (writes waiting to be sent, in order), ids (temporary id → real id) and data (foods etc. for offline use).
+// A few promise helpers around IndexedDB (no library). One database per person on the device
+// (pumpernickel-offline-<user id>, person.ts), with three stores: queue (writes waiting to be sent, in order), ids
+// (temporary id → real id) and data (foods etc. for offline use). With nobody signed in there is none: the helpers
+// reject, and the queue and saved foods last for the page only.
 
-const name = 'training-offline'
+/** The database of a person. */
+export const databaseName = (personId: string) => `pumpernickel-offline-${personId}`
+/** The one database of the app before there were people (moved to the first admin: person-data.ts). */
+export const legacyDatabaseName = 'training-offline'
 export type StoreName = 'queue' | 'ids' | 'data'
+const storeNames: StoreName[] = ['queue', 'ids', 'data']
 
+let person: string | null = null
 let opening: Promise<IDBDatabase> | undefined
 const openTimeout = 3000
 
-function open() {
-  opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+/** The person whose database the helpers use from now on (person-data.ts); the one open before is closed. */
+export function setDatabasePerson(personId: string | null) {
+  if (personId === person) return
+  void close()
+  person = personId
+}
+
+/** Whose database the helpers use (null: nobody's). */
+export const databasePerson = () => person
+
+async function close() {
+  const before = opening
+  opening = undefined
+  if (before) (await before.catch(() => undefined))?.close()
+}
+
+function openNamed(name: string, { create = true } = {}) {
+  return new Promise<IDBDatabase | null>((resolve, reject) => {
     const request = indexedDB.open(name, 1)
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
+      if (!create && event.oldVersion === 0) return request.transaction!.abort() // not there: don't make it
       const db = request.result
       db.createObjectStore('queue', { keyPath: 'seq', autoIncrement: true })
       db.createObjectStore('ids', { keyPath: 'temp' })
       db.createObjectStore('data', { keyPath: 'key' })
     }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
+    request.onsuccess = () => {
+      request.result.onversionchange = () => request.result.close() // deleted elsewhere (signing out in another tab)
+      resolve(request.result)
+    }
+    request.onerror = () => (!create && request.error?.name === 'AbortError' ? resolve(null) : reject(request.error))
     // Some browsers never answer (private mode, a stuck upgrade): give up, so the app works online without it.
     setTimeout(() => reject(new Error('IndexedDB did not open')), openTimeout)
   })
+}
+
+function open() {
+  if (!person) return Promise.reject(new Error('Nobody is signed in: no offline database'))
+  opening ??= openNamed(databaseName(person)) as Promise<IDBDatabase>
   return opening
 }
 
@@ -56,9 +88,38 @@ export async function clear(storeName: StoreName) {
   await done((await store(storeName, 'readwrite')).clear())
 }
 
-/** For tests: forget the open connection and delete the database. */
-export async function deleteDatabase() {
-  if (opening) (await opening.catch(() => undefined))?.close()
-  opening = undefined
+/** Deletes a database (a person's, signing out; for tests the open one): the connection to it is closed first. */
+export async function deleteDatabase(name = person && databaseName(person)) {
+  if (!name) return
+  if (person && name === databaseName(person)) await close()
   await done(indexedDB.deleteDatabase(name))
+}
+
+/**
+ * Copies every record of the database `from` into the database `to` (made if need be), then deletes `from`. Nothing
+ * happens when `from` isn't there. For the move of the app's one database to its first person (person-data.ts).
+ */
+export async function moveDatabase(from: string, to: string) {
+  const source = await openNamed(from, { create: false })
+  if (!source) return
+  try {
+    const records = new Map<StoreName, unknown[]>()
+    for (const name of storeNames)
+      if (source.objectStoreNames.contains(name)) records.set(name, await done(source.transaction(name, 'readonly').objectStore(name).getAll()))
+    const target = (await openNamed(to))!
+    try {
+      const transaction = target.transaction(storeNames, 'readwrite')
+      for (const [name, values] of records) for (const value of values) transaction.objectStore(name).put(value)
+      await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve()
+        transaction.onerror = () => reject(transaction.error)
+        transaction.onabort = () => reject(transaction.error)
+      })
+    } finally {
+      target.close()
+    }
+  } finally {
+    source.close()
+  }
+  await done(indexedDB.deleteDatabase(from))
 }

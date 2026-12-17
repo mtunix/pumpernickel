@@ -79,10 +79,13 @@ export function asUser<T extends EntityManager>(em: T, userId: string) {
 
 /** The person em is (asUser); throws NoUser without one. */
 export function userOf(em: EntityManager) {
-  const userId = (em.getFilterParams('owner') as Owner | undefined)?.userId
+  const userId = personOf(em)
   if (!userId) throw new NoUser()
   return userId
 }
+
+/** The person em is (asUser), or undefined: a request nobody is signed in for (server/auth/). */
+export const personOf = (em: EntityManager): string | undefined => (em.getFilterParams('owner') as Owner | undefined)?.userId || undefined
 
 /** An EntityManager of its own for the person userId: for work outside requests (reminders, start-up). */
 export const userEm = (orm: Orm, userId: string) => asUser(orm.em.fork(), userId)

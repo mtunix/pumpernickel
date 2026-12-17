@@ -5,11 +5,10 @@ import request from 'supertest'
 import { completePastDays, DiaryEntry, diaryTotals, setDayComplete } from './diary.ts'
 import { importFoods } from '../foods/import.ts'
 import type { FoodOptions } from '../foods/routes.ts'
-import { createApp } from '../app.ts'
 import { comboById } from './combos.ts'
 import { foodById } from './foods.ts'
 import { sqliteConnection } from '../orm.ts'
-import { captureQueries, firstUserEm, testApp, testDatabases } from '../test-databases.ts'
+import { appWithoutLogin, captureQueries, firstUserEm, testApp, testDatabases } from '../test-databases.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
 let dir: string
@@ -104,8 +103,8 @@ describe('your foods', () => {
     await request(app).post('/api/your-foods').send({ ...skyr, name: 'Quark', barcodes: [] })
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 150 }).expect(201)
 
-    await request(app).delete('/api/your-foods/2').expect(204)
-    await request(app).delete('/api/your-foods/1').expect(200, { archived: true })
+    await request(app).delete('/api/your-foods/2').set('X-Pumpernickel', '1').expect(204)
+    await request(app).delete('/api/your-foods/1').set('X-Pumpernickel', '1').expect(200, { archived: true })
     expect((await request(app).get('/api/your-foods').expect(200)).body).toEqual([])
     expect((await request(app).get('/api/your-foods?archived=1').expect(200)).body.map((f: { name: string }) => f.name)).toEqual(['Skyr natur'])
     // archived foods are left out of the search and the barcode lookup; the entry stays
@@ -246,7 +245,7 @@ describe('diary entries', () => {
 
     await request(app).put(`/api/diary/${entry.id}`).send({ amount: 0 }).expect(400)
     await request(app).put('/api/diary/99').send({ amount: 1 }).expect(404)
-    await request(app).delete(`/api/diary/${entry.id}`).expect(204)
+    await request(app).delete(`/api/diary/${entry.id}`).set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(63)
   })
 
@@ -448,7 +447,7 @@ describe('copying, day complete, suggestions', () => {
 test('one food or combo is read from its own entries, not by a pass over the whole diary', async () => {
   // The SQL the ORM sends to read one food and one combo (on SQLite, whose query plans these are), the values in it.
   const { orm } = await testDatabases[0].open()
-  const app = createApp(orm)
+  const app = appWithoutLogin(orm)
   await request(app).post('/api/your-foods').send(skyr).expect(201)
   await request(app).post('/api/combos').send({ name: 'Skyr', items: [{ foodId: 1, amount: 150 }] }).expect(201)
   const queries = captureQueries(orm)

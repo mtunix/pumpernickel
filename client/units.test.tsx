@@ -8,7 +8,8 @@ import { FoodsPage } from './FoodsPage.tsx'
 import { ProfilePage } from './ProfilePage.tsx'
 import { WelcomePage } from './setup/WelcomePage.tsx'
 import { buildTestFoodsDb } from './test-foods.ts'
-import { startTestApi } from './test-api.ts'
+import { personalKey } from './person.ts'
+import { showTestPerson, startTestApi } from './test-api.ts'
 import { TodayOverview } from './TodayOverview.tsx'
 import { TodayPage } from './TodayPage.tsx'
 import { detailsLabel, loadText, parseKg, recordGain, setLabel } from './sets.ts'
@@ -38,6 +39,7 @@ async function imperialApi(foods = {}) {
 test('More → Settings switches the units, saved for every phone, right above About', async () => {
   const api = startTestApi()
   await api.put('/api/setup').send({ done: true })
+  const me = await showTestPerson(api)
   window.history.replaceState(null, '', '/more')
   render(<App />)
 
@@ -56,7 +58,7 @@ test('More → Settings switches the units, saved for every phone, right above A
   await waitFor(() => expect(units.getByRole('radio', { name: /^Imperial/ })).toHaveAttribute('aria-checked', 'true'))
   expect((await api.get('/api/settings')).body).toEqual({ units: 'imperial', language: 'auto', theme: 'pumpernickel' })
   expect(getUnits()).toBe('imperial')
-  expect(localStorage.getItem('units')).toBe('imperial') // the next start (also offline) begins with it
+  expect(localStorage.getItem(personalKey(me.id, 'units'))).toBe('imperial') // the next start (also offline) begins with it
 })
 
 test('a start asks the server again: units changed on another phone apply', async () => {

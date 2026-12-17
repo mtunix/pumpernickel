@@ -1,5 +1,6 @@
 // The one place that calls fetch() for the API: JSON in and out, errors of the server as HttpError.
 import { getLocale, getT } from '../i18n/index.ts'
+import { activePerson } from '../person.ts'
 
 /**
  * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
@@ -7,12 +8,34 @@ import { getLocale, getT } from '../i18n/index.ts'
  */
 export const languageHeaders = () => ({ 'Accept-Language': getLocale() })
 
-/** The server answered, but not with success (the message is the server's `error`). */
+/**
+ * Whose data a request is for, as X-Pumpernickel-Person: the server answers 401 when someone else is the device's
+ * active person by now (signed in in another tab), and the service worker keeps the answer in that person's cache
+ * (sw.js). None with nobody signed in. personId: whose (the offline queue sends its own person's); default the active.
+ */
+export function personHeaders(personId: string | null = activePerson()?.id ?? null): Record<string, string> {
+  return personId ? { 'X-Pumpernickel-Person': personId } : {}
+}
+
+const unauthorized = new Set<() => void>()
+
+/**
+ * Hears every 401 of a request made for someone (with X-Pumpernickel-Person): their session ended, or someone else is
+ * signed in on the device now. account.ts asks then who is (GET /api/me).
+ */
+export function onUnauthorized(listener: () => void) {
+  unauthorized.add(listener)
+  return () => void unauthorized.delete(listener)
+}
+
+/** The server answered, but not with success (the message is the server's `error`; reason: its `reason`, if any). */
 export class HttpError extends Error {
   status: number
-  constructor(message: string, status: number) {
+  reason?: string
+  constructor(message: string, status: number, reason?: string) {
     super(message)
     this.status = status
+    this.reason = reason
   }
 }
 
@@ -75,8 +98,13 @@ const writeTimeout = 15_000
  */
 const readTimeout = 10_000
 
-export async function send(method: string, url: string, body?: unknown, idempotencyKey?: string) {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...languageHeaders() }
+/**
+ * A request to the API; throws HttpError (RateLimited, ServerUnreachable) unless it succeeded. person: whose data it is
+ * for (personHeaders; null: nobody's, e.g. GET /api/me and signing in), default the active person's.
+ */
+export async function send(method: string, url: string, body?: unknown, idempotencyKey?: string, person?: string | null) {
+  const forPerson = personHeaders(person)
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...languageHeaders(), ...forPerson }
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   const response = await fetch(url, {
     method,
@@ -86,13 +114,23 @@ export async function send(method: string, url: string, body?: unknown, idempote
   })
   if (!response.ok) {
     if (isGatewayError(response)) throw new ServerUnreachable(response.status)
-    const { error } = await response.json().catch(() => ({}))
-    const message = error ?? getT().offline.errors.requestFailed(response.status)
+    const { error, reason } = await response.json().catch(() => ({}))
+    const message = refusedAsAnotherSite(response.status, error)
+      ? getT().offline.errors.anotherSite
+      : (error ?? getT().offline.errors.requestFailed(response.status))
     if (response.status === 429) throw new RateLimited(message, retryAfterOf(response))
-    throw new HttpError(message, response.status)
+    if (response.status === 401 && forPerson['X-Pumpernickel-Person']) for (const listener of unauthorized) listener()
+    throw new HttpError(message, response.status, typeof reason === 'string' ? reason : undefined)
   }
   return response
 }
+
+/**
+ * The server's refusal of a change as another site's (server/auth/csrf.ts, in English): the app's own requests are
+ * never that, unless a proxy in front changes the address the server sees.
+ */
+const refusedAsAnotherSite = (status: number, error: unknown) =>
+  status === 403 && typeof error === 'string' && (error.startsWith('A change needs Content-Type') || error.startsWith('This change comes from another site'))
 
 export async function json<T>(response: Response): Promise<T> {
   return response.status === 204 ? (undefined as T) : response.json()
