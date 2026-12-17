@@ -87,7 +87,9 @@ pipeline and a map of the code. For installing and running it, see the [README](
   uses the plan of its date, so earlier days keep what they were planned with. Ended plans are shown read-only;
   the current and later ones can be edited (start date between its neighbours, note). Only the last plan can be
   deleted (the one before then goes on). `GET /api/plans`, `POST/PUT/DELETE /api/plans/:id`; `GET /api/plan?plan=`
-  and `POST /api/plan` with `planId` (both default to the plan of today). On first start the existing plan became
+  and `POST /api/plan` with `planId` (both default to the plan of today). Entries have `minutes` (in all, or null; see
+  Minutes in all under Body & energy): `POST` without it is none, `PUT` without it keeps them, 400 for anything but
+  null or a number above 0 up to 1,440. On first start the existing plan became
   plan 1, starting on the first logged day.
 - **Order within a day** (Plan page, up/down arrows on each entry of a day with more than one): Today lists a day's
   exercises in that order. `plan_entries.position` (existing entries got their old order, by id); new entries and
@@ -338,6 +340,22 @@ both (an existing profile keeps its values).
   02024 at 10 min, Max hangs 02022 (calisthenics, moderate) at 3.5 min. Per date the done sets give per activity type
   minutes = Σ sets × minutes per set, and kcal with the current weight, computed live. Not done and skipped exercises
   count nothing. The minutes can be overridden for a date (kept when sets change) and reset.
+- **Minutes in all** of a plan entry (Plan page, entries of exercises that count as activity; `plan_entries.minutes`,
+  NULL = none): what that entry takes on its weekday, e.g. bouldering `1` × 165 min on Thursday and 45 on Tuesday
+  where the exercise has 90 min per set. They replace the exercise's minutes per set on the days of that plan:
+  minutes per set = minutes in all ÷ the lower end of the planned sets (`minutesPerSetOf`), for the done sets and for
+  Planned. A new plan copies them; changing them changes the kcal of the plan's earlier days too (like minutes per set),
+  so start a new plan to keep those as they were.
+- **Planned** (today only, the server's date, `plannedTraining` in `server/activities/from-training.ts`): the sets of
+  today's required, not skipped plan entries still to come (lower end of the planned sets − sets done) × minutes per set,
+  per activity type, with kcal as From training. Their share (the profile's) is added to the target until they are
+  logged, so kcal left is right in the morning: done sets move them to From training (the same minutes, the target
+  stays), and an activity type with minutes set by hand that day counts as logged (nothing planned for it). Optional
+  entries never count. Past and later days never have Planned: the history, the weekly line's other days and the
+  adaptive TDEE (its window ends yesterday, and it reads only logged activities) see what was logged. Today shows
+  "Planned +528" beside Activities, "Planned, until logged: 50 % of ~1,056 kcal counted" under the chevron, and a
+  "Planned today" list (dashed) in the Activities card. `/api/energy/:date` sends `planned`, `plannedKcal`,
+  `creditedPlannedKcal` (`activityKcal` and `creditedActivityKcal` stay what was logged).
 
 ## Supplements & creatine
 
@@ -749,8 +767,9 @@ The app keeps working without a connection to the server (no network, VPN down, 
   in `client/offline/writes.ts`: its url, its label in the status bar and what it changes in each answer (entries,
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
   the rule it is imported, not copied: activity kcal and the rounding (`server/energy.ts`), which set details are kept
-  (`server/training/rules.ts`), From training (`server/activities/from-training.ts`; `/api/energy/:date` sends its
-  inputs as `training`, so sets and training minutes logged offline move kcal left too) and the diary's
+  (`server/training/rules.ts`), From training and Planned (`server/activities/from-training.ts`; `/api/energy/:date`
+  sends their inputs as `training`, with each exercise's plan entry of the day and whether the date is today, so sets
+  and training minutes logged offline move kcal left too, and a planned session done offline leaves Planned) and the diary's
   (`server/diary/rules.ts`: a changed amount or portion, quick adds, rounding, meal and day totals, the search of your
   foods and combos). The phone works from what the API sent (amounts and nutrients to 2 decimals), the server from
   what it stored, so an entry changed offline can be a rounding step off until it is synced. The target's base and the

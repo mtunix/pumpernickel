@@ -1,5 +1,7 @@
 // Shapes of the body & energy API's JSON (server/body.ts, server/activities/activities.ts, server/energy-api.ts).
-import type { TrainingInputs } from '../server/activities/from-training.ts'
+import type { PlannedActivity, TrainingInputs } from '../server/activities/from-training.ts'
+
+export type { PlannedActivity }
 
 export type ProfileSettings = {
   sex: 'male' | 'female'
@@ -93,7 +95,15 @@ export type Nutrients = {
 }
 
 export type Energy =
-  | { ready: false; date: string; missing: ('profile' | 'weight')[]; weight: WeightInfo | null; activities: DayActivity[]; training?: TrainingInputs }
+  | {
+      ready: false
+      date: string
+      missing: ('profile' | 'weight')[]
+      weight: WeightInfo | null
+      activities: DayActivity[]
+      planned?: PlannedActivity[] // today: the plan's sessions not logged yet (missing in copies of older versions)
+      training?: TrainingInputs
+    }
   | {
       ready: true
       date: string
@@ -111,6 +121,11 @@ export type Energy =
       activityKcal: number
       activityShare: number
       creditedActivityKcal: number
+      // Today: the plan's sessions not logged yet, their kcal and the share counted in the target until they are
+      // (all three missing in copies saved by older versions)
+      planned?: PlannedActivity[]
+      plannedKcal?: number
+      creditedPlannedKcal?: number
       target: number
       eaten: Nutrients
       left: number

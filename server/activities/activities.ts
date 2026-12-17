@@ -2,7 +2,7 @@
 import type { Express } from 'express'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isDate } from '../dates.ts'
+import { isDate, localDate } from '../dates.ts'
 import { activityKcal } from '../energy.ts'
 import { requestEm } from '../request-em.ts'
 import { trainingSources, trainingSourcesFrom } from '../training/log.ts'
@@ -86,18 +86,20 @@ export type DayActivity = {
 export async function trainingInputs(em: EntityManager, date: string): Promise<TrainingInputs> {
   const overrides = await em.find(TrainingMinutes, { date }, { orderBy: { activityCode: 'asc' } })
   return trainingInputsOf(
+    date,
     await trainingSources(em, date),
     overrides.map(({ activityCode, minutes }) => ({ code: activityCode, minutes })),
   )
 }
 
-function trainingInputsOf(sources: TrainingInputs['sources'], overrides: TrainingInputs['overrides']): TrainingInputs {
+/** The inputs of date; its plan's sessions still to come count as Planned only on today (the server's date). */
+function trainingInputsOf(date: string, sources: TrainingInputs['sources'], overrides: TrainingInputs['overrides']): TrainingInputs {
   const codes: TrainingInputs['codes'] = {}
   for (const code of [...sources.map((s) => s.code), ...overrides.map((o) => o.code)]) {
     const activity = byCode.get(code)
     if (activity) codes[code] = { description: activity.description, met: activity.met }
   }
-  return { sources, overrides, codes }
+  return { sources, overrides, codes, planned: date === localDate() }
 }
 
 type ManualRow = { id: number; code: string; minutes: number; kcal: number; note: string }
@@ -120,6 +122,7 @@ export async function activitiesFrom(em: EntityManager, from: string, to: string
   return {
     training: (date: string) =>
       trainingInputsOf(
+        date,
         sources(date),
         (overrides.get(date) ?? []).map(({ activityCode, minutes }) => ({ code: activityCode, minutes })),
       ),

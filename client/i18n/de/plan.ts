@@ -52,6 +52,8 @@ export const plan: Messages['plan'] = {
     reps: 'Wiederholungen',
     notes: 'Notizen',
     optional: 'Optional',
+    minutes: 'Minuten insgesamt',
+    minutesDefault: (sets, minutes) => `${sets} × ${minutes} min`,
   },
   addEntry: {
     label: 'Übung zum Hinzufügen',

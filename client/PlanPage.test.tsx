@@ -59,7 +59,7 @@ test('adds an exercise to a weekday', async () => {
 
   expect(await within(tuesday).findByRole('group', { name: 'Dips' })).toBeInTheDocument()
   const saved = await api.get('/api/plan')
-  expect(saved.body).toContainEqual({ id: 3, weekday: 2, exerciseId: 2, sets: '', reps: '', notes: '', optional: false })
+  expect(saved.body).toContainEqual({ id: 3, weekday: 2, exerciseId: 2, sets: '', reps: '', notes: '', optional: false, minutes: null })
 })
 
 test('removes an entry from the plan', async () => {
@@ -226,4 +226,28 @@ test('moves an exercise up and down within its day', async () => {
     const saved = (await api.get('/api/plan')).body.filter((e: { weekday: number }) => e.weekday === 1)
     expect(saved.map((e: { exerciseId: number }) => e.exerciseId)).toEqual([1, 2])
   })
+})
+
+test('an entry of an exercise that counts as activity can take minutes in all; empty is sets × minutes per set again', async () => {
+  const api = await seed()
+  await api.put('/api/training-activities/2').send({ activityCode: null, minutesPerSet: 3 }) // dips: not counted
+  render(<PlanPage />)
+  const pushUps = await screen.findByRole('group', { name: 'Push-ups' })
+  const minutes = await within(pushUps).findByRole('textbox', { name: 'Minutes in all' })
+  expect(minutes).toHaveValue('')
+  expect(minutes).toHaveAttribute('placeholder', '4 × 3 min')
+  expect(within(screen.getByRole('group', { name: 'Dips' })).queryByRole('textbox', { name: 'Minutes in all' })).not.toBeInTheDocument()
+
+  await userEvent.type(minutes, '25,5')
+  await userEvent.tab()
+  await vi.waitFor(async () => expect((await api.get('/api/plan')).body[0]).toMatchObject({ sets: '4', minutes: 25.5 }))
+
+  await userEvent.clear(minutes)
+  await userEvent.type(minutes, '0')
+  await userEvent.tab() // not a length: back to what was saved
+  expect(minutes).toHaveValue('25.5') // (inputNumber: in the locale's way)
+
+  await userEvent.clear(minutes)
+  await userEvent.tab()
+  await vi.waitFor(async () => expect((await api.get('/api/plan')).body[0]).toMatchObject({ minutes: null }))
 })

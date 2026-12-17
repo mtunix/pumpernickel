@@ -3,7 +3,7 @@
 // (isQueueable, labelOf); api.ts lays the waiting ones over every answer it reads (applyPending). Where the server
 // has the rule (activity kcal, rounding, which set details are kept, From training, the diary's changes and totals),
 // its own function is used here.
-import { fromTraining } from '../../server/activities/from-training.ts'
+import { fromTraining, plannedTraining } from '../../server/activities/from-training.ts'
 import { changedEntry as changeOf, InputError, snapshot, totals } from '../../server/diary/rules.ts'
 import { activityKcal, roundEaten } from '../../server/energy.ts'
 import { round } from '../../server/foods/item.ts'
@@ -407,20 +407,24 @@ function diaryWithPending(day: DiaryDay, date: string, writes: readonly PendingW
 
 // Energy
 
-const kcalOf = (activities: DayActivity[]) => activities.reduce((sum, activity) => sum + (activity.kcal ?? 0), 0)
+const kcalOf = (activities: { kcal: number | null }[]) => activities.reduce((sum, activity) => sum + (activity.kcal ?? 0), 0)
 
 /**
  * The energy with the waiting writes: eaten from the day's diary as last loaded (the difference the waiting diary
- * writes make to it), activities and From training as the server works them out, then target, left and the week
- * moved by what changed. The target's base and deficit, and the 7-day weight, stay the server's.
+ * writes make to it), activities, From training and Planned as the server works them out, then target, left and the
+ * week moved by what changed. The target's base and deficit, and the 7-day weight, stay the server's.
  */
 function energyWithPending(energy: Energy, date: string, writes: readonly PendingWrite[], context: OverlayContext): Energy {
   const activitiesBefore = kcalOf(energy.activities)
+  const plannedBefore = kcalOf(energy.planned ?? [])
   const trainingBefore = JSON.stringify(energy.training)
   each(writes, 'energy', (effect, write) => effect(energy, write, date, context))
   if (energy.training && JSON.stringify(energy.training) !== trainingBefore) {
-    const training = fromTraining(energy.training, energy.weight?.kg).map((a) => ({ ...a, kcal: a.kcal === null ? null : Math.round(a.kcal) }))
+    const rounded = <T extends { kcal: number | null }>(a: T) => ({ ...a, kcal: a.kcal === null ? null : Math.round(a.kcal) })
+    const training = fromTraining(energy.training, energy.weight?.kg).map(rounded)
     energy.activities = [...training, ...energy.activities.filter((a) => a.source === 'manual')]
+    // A copy of an older version has no Planned: it stays without.
+    if (energy.planned) energy.planned = plannedTraining(energy.training, energy.weight?.kg).map(rounded)
   }
   if (!energy.ready) return energy
 
@@ -438,11 +442,16 @@ function energyWithPending(energy: Energy, date: string, writes: readonly Pendin
   }
 
   const activityChange = kcalOf(energy.activities) - activitiesBefore
-  const target = Math.round(energy.target + activityChange * energy.activityShare)
+  const plannedChange = kcalOf(energy.planned ?? []) - plannedBefore
+  const target = Math.round(energy.target + (activityChange + plannedChange) * energy.activityShare)
   const targetChange = target - energy.target
   const eatenChange = energy.eaten.kcal - eatenBefore
   energy.activityKcal += activityChange
   energy.creditedActivityKcal = Math.round(energy.activityKcal * energy.activityShare)
+  if (energy.plannedKcal !== undefined) {
+    energy.plannedKcal += plannedChange
+    energy.creditedPlannedKcal = Math.round(energy.plannedKcal * energy.activityShare)
+  }
   energy.target = target
   energy.left = target - energy.eaten.kcal
   energy.week.target += targetChange

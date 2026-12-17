@@ -6,7 +6,7 @@
 // Through the ORM (orm.ts).
 import type { EntityManager } from '@mikro-orm/core'
 import { activitiesFrom, type DayActivity } from './activities/activities.ts'
-import type { TrainingInputs } from './activities/from-training.ts'
+import { plannedTraining, type PlannedActivity, type TrainingInputs } from './activities/from-training.ts'
 import { profileVersions, versionOn, type Profile } from './body.ts'
 import { diaryTotals } from './diary/diary.ts'
 import type { Eaten } from './diary/rules.ts'
@@ -17,6 +17,7 @@ import { loadWeightLog, type WeightInfo } from './weight.ts'
 type DayBasics = {
   date: string
   activities: DayActivity[] // training and manual, kcal rounded
+  planned: PlannedActivity[] // today only: what the plan still has to come (an estimate), kcal rounded
   training: TrainingInputs // what the training activities come from (the offline overlay works them out again)
   eaten: Eaten // rounded: kcal and grams whole, salt to 0.1 g
 }
@@ -39,6 +40,8 @@ export type ReadyDay = DayBasics & {
   deficit: number // kcal per day below the base (negative when gaining)
   activityKcal: number
   creditedActivityKcal: number // the profile's share of activityKcal, added to the target
+  plannedKcal: number // today: kcal of planned, not part of activityKcal (the adaptive TDEE never sees it)
+  creditedPlannedKcal: number // the profile's share of plannedKcal, added to the target too until it is logged
   target: number
   left: number // target − eaten kcal (negative when over)
   macros: { proteinG: number; carbsG: number; fatG: number; ratio: { protein: number; carbs: number; fat: number } }
@@ -76,10 +79,12 @@ function energyDayOf(
   weights: Awaited<ReturnType<typeof loadWeightLog>>,
 ): EnergyDay {
   const activities = activitiesRaw.map((a) => ({ ...a, kcal: a.kcal === null ? null : round(a.kcal) }))
+  const plannedRaw = plannedTraining(training, weight?.kg)
+  const planned = plannedRaw.map((a) => ({ ...a, kcal: a.kcal === null ? null : round(a.kcal) }))
   const eaten = roundEaten(eatenRaw)
   if (!profile || !weight) {
     const missing = [...(profile ? [] : ['profile' as const]), ...(weight ? [] : ['weight' as const])]
-    return { ready: false, date, missing, weight: weight ?? null, activities, training, eaten }
+    return { ready: false, date, missing, weight: weight ?? null, activities, planned, training, eaten }
   }
 
   const kg = weight.kg
@@ -92,7 +97,8 @@ function energyDayOf(
     : formulaBase
   const deficit = dailyDeficit(profile, kg)
   const activityKcal = activitiesRaw.reduce((sum, activity) => sum + (activity.kcal ?? 0), 0)
-  const target = dayTarget({ base, deficit, activityKcal, activityShare: profile.activityShare })
+  const plannedKcal = plannedRaw.reduce((sum, activity) => sum + (activity.kcal ?? 0), 0)
+  const target = dayTarget({ base, deficit, activityKcal: activityKcal + plannedKcal, activityShare: profile.activityShare })
   const macros = macroTargets(profile, target, kg)
   const limits = nutrientTargets(profile, target)
   const kgPerWeek = paceKgPerWeek(profile, kg)
@@ -102,6 +108,7 @@ function energyDayOf(
     profile,
     weight,
     activities,
+    planned,
     training,
     eaten,
     bmr: round(bmrKcal),
@@ -112,6 +119,8 @@ function energyDayOf(
     deficit: round(deficit),
     activityKcal: round(activityKcal),
     creditedActivityKcal: round(activityKcal * profile.activityShare),
+    plannedKcal: round(plannedKcal),
+    creditedPlannedKcal: round(plannedKcal * profile.activityShare),
     target: round(target),
     left: round(target) - eaten.kcal,
     macros: {

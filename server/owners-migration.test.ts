@@ -117,7 +117,8 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     expect(owners).toEqual([])
     const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
     const { app_settings, ...data } = before
-    expect(withoutOwner).toEqual(data)
+    // A plan entry's minutes came after people (planned_minutes): none on the rows from before.
+    expect(withoutOwner).toEqual({ ...data, plan_entries: data.plan_entries.map((row) => ({ ...row, minutes: null })) })
     // The settings: the instance's, the rest the first user's.
     expect(await connection.execute('select key, value from instance_settings order by key')).toEqual([
       { key: 'device_data_owner', value: JSON.stringify(first) }, // (db.ts: at the first start)

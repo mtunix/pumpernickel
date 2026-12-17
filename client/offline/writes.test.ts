@@ -136,6 +136,33 @@ describe('energy', () => {
     expect(result.eaten.kcal).toBe(101)
   })
 
+  test("a planned session done offline: From training takes its place, with the plan's minutes, and the target stays", () => {
+    // Today: bouldering planned 1 × 165 min (not done) = (5.8 − 1) × 80 kg × 2.75 h = 1,056 kcal, half credited.
+    const bouldering = { exerciseId: 7, name: 'Bouldering', code: '15537', minutesPerSet: 90, setsDone: 0, skipped: false, plan: { sets: '1', minutes: 165, optional: false } }
+    const planned = { code: '15537', description: 'rock climbing', met: 5.8, minutes: 165, kcal: 1056, note: 'Bouldering' }
+    const served = {
+      ...energy(),
+      training: { sources: [bouldering], overrides: [], codes: { '15537': { description: 'rock climbing', met: 5.8 } }, planned: true },
+      planned: [planned],
+      plannedKcal: 1056,
+      creditedPlannedKcal: 528,
+      target: 2100 + 528,
+      left: 2100 + 528 - 400,
+    }
+    const writes: PendingWrite[] = [{ method: 'PUT', url: '/api/days/2026-11-10/exercises/7', body: { setsDone: 1 } }]
+    const result = applyPending('/api/energy/2026-11-10', served, writes, context()) as Extract<Energy, { ready: true }>
+    expect(result.planned).toEqual([])
+    expect(result).toMatchObject({ plannedKcal: 0, creditedPlannedKcal: 0, activityKcal: 1256, creditedActivityKcal: 628, target: 2628, left: 2228 })
+    expect(result.activities.map((a) => [a.description, a.minutes, a.kcal])).toEqual([
+      ['rock climbing', 165, 1056],
+      ['Walking', 60, 200],
+    ])
+
+    // Taken back: planned again.
+    const back = applyPending('/api/energy/2026-11-10', served, [...writes, { method: 'DELETE', url: '/api/days/2026-11-10/exercises/7' }], context())
+    expect(back).toMatchObject({ planned: [planned], plannedKcal: 1056, target: 2628 })
+  })
+
   test('without the diary loaded, eaten stays as the server says', () => {
     const writes: PendingWrite[] = [{ method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 300) }]
     expect((applyPending('/api/energy/2026-11-10', energy(), writes, context()) as Extract<Energy, { ready: true }>).eaten.kcal).toBe(400)

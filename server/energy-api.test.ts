@@ -22,7 +22,8 @@ test('asks for the profile and a weigh-in first', async () => {
       missing: ['profile', 'weight'],
       weight: null,
       activities: [],
-      training: { sources: [], overrides: [], codes: {} },
+      planned: [],
+      training: { sources: [], overrides: [], codes: {}, planned: false },
     })
   await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
   expect((await request(app).get('/api/energy/2026-11-10')).body).toMatchObject({ ready: false, missing: ['profile'] })
@@ -49,13 +50,17 @@ test("gives the day's target, macros, nutrient limits and week", async () => {
     activities: [expect.objectContaining({ source: 'training', code: '02054', minutes: 12, kcal: 40, note: 'Bench press' })],
     // What From training comes from, so the phone can work it out again offline (client/offline/writes.ts).
     training: {
-      sources: [{ exerciseId: 1, name: 'Bench press', code: '02054', minutesPerSet: 3, setsDone: 4, skipped: false }],
+      sources: [{ exerciseId: 1, name: 'Bench press', code: '02054', minutesPerSet: 3, setsDone: 4, skipped: false, plan: null }],
       overrides: [],
       codes: { '02054': { description: expect.any(String), met: 3.5 } },
+      planned: false, // not today: nothing planned counts
     },
     activityKcal: 40,
     activityShare: 0.5,
     creditedActivityKcal: 20,
+    planned: [],
+    plannedKcal: 0,
+    creditedPlannedKcal: 0,
     target: 2030,
     eaten: { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
     left: 2030,
@@ -131,4 +136,69 @@ test('diaryTotals lists every date with zeros until the diary fills it', async (
   const days = await diaryTotals((await firstUserEm((await testDatabase()).orm)), '2026-11-09', '2026-11-11')
   expect(days.map((day) => day.date)).toEqual(['2026-11-09', '2026-11-10', '2026-11-11'])
   expect(days[0]).toEqual({ date: '2026-11-09', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 })
+})
+
+describe("today's plan counts as Planned until it is logged", () => {
+  afterEach(() => vi.useRealTimers())
+
+  /** Today is Tuesday 10 Nov: bench press 4 sets (3 min each, 40 kcal) and bouldering 1 × 60 min (384 kcal) planned. */
+  async function planned(bouldering: object = {}) {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-10T08:00:00Z'))
+    const app = await seed()
+    await request(app).post('/api/exercises').send({ name: 'Bench press', groupIds: [] })
+    await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+    await request(app).put('/api/training-activities/2').send({ activityCode: '15537', minutesPerSet: 90 }) // 5.8 MET
+    const entry = { weekday: 2, reps: '', notes: '', optional: false }
+    await request(app).post('/api/plan').send({ ...entry, exerciseId: 1, sets: '4–5' }).expect(201)
+    await request(app).post('/api/plan').send({ ...entry, exerciseId: 2, sets: '1', minutes: 60, ...bouldering }).expect(201)
+    return app
+  }
+
+  test('the sessions still to come, their kcal and the credited share in the target and the week', async () => {
+    const app = await planned()
+    const { body } = await request(app).get('/api/energy/2026-11-10').expect(200)
+    expect(body).toMatchObject({
+      activities: [],
+      activityKcal: 0,
+      planned: [
+        { code: '02054', minutes: 12, kcal: 40, note: 'Bench press', met: 3.5, description: expect.any(String) },
+        { code: '15537', minutes: 60, kcal: 384, note: 'Bouldering', met: 5.8, description: expect.any(String) },
+      ],
+      plannedKcal: 424,
+      creditedPlannedKcal: 212,
+      target: 2010 + 212,
+      left: 2010 + 212,
+    })
+    expect(body.week.days[1]).toEqual({ date: '2026-11-10', target: 2010 + 212, eaten: 0 })
+    // Another Tuesday (next week; or one gone by) has its plan, but nothing planned counts.
+    expect((await request(app).get('/api/energy/2026-11-17')).body).toMatchObject({ planned: [], plannedKcal: 0, target: 2010 })
+  })
+
+  test("done sets take its place: the entry's minutes per set when it has them; what is left of the sets stays planned", async () => {
+    const app = await planned()
+    await request(app).put('/api/days/2026-11-10/exercises/2').send({ setsDone: 1 })
+    await request(app).put('/api/days/2026-11-10/exercises/1').send({ setsDone: 1 })
+    const { body } = await request(app).get('/api/energy/2026-11-10').expect(200)
+    expect(body.activities).toEqual([
+      expect.objectContaining({ code: '02054', minutes: 3, kcal: 10 }),
+      expect.objectContaining({ code: '15537', minutes: 60, kcal: 384, setMinutes: 60 }), // the plan's 60, not 90
+    ])
+    expect(body).toMatchObject({ planned: [{ code: '02054', minutes: 9, kcal: 30 }], plannedKcal: 30, target: 2010 + 212 })
+  })
+
+  test('minutes set by hand count as logged; skipped and optional entries are not planned', async () => {
+    const app = await planned()
+    await request(app).put('/api/days/2026-11-10/training-minutes/15537').send({ minutes: 150 })
+    await request(app).put('/api/days/2026-11-10/exercises/1/skip').set('X-Pumpernickel', '1').expect(204)
+    expect((await request(app).get('/api/energy/2026-11-10')).body).toMatchObject({ planned: [], plannedKcal: 0, activityKcal: 960 })
+
+    const optional = await planned({ optional: true })
+    expect((await request(optional).get('/api/energy/2026-11-10')).body).toMatchObject({ planned: [{ code: '02054' }], plannedKcal: 40 })
+  })
+
+  test("without minutes the entry counts its sets × the exercise's minutes per set", async () => {
+    const app = await planned({ minutes: null })
+    expect((await request(app).get('/api/energy/2026-11-10')).body.planned[1]).toMatchObject({ code: '15537', minutes: 90, kcal: 576 })
+  })
 })

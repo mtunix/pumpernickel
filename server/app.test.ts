@@ -108,14 +108,14 @@ describe('weekly plan', () => {
 
     const pushUps = { weekday: 3, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate with pistols', optional: false }
     const dips = { weekday: 1, exerciseId: 2, sets: '3–4', reps: '8–12', notes: '', optional: true }
-    await request(app).post('/api/plan').send(pushUps).expect(201, { id: 1, ...pushUps })
+    await request(app).post('/api/plan').send(pushUps).expect(201, { id: 1, ...pushUps, minutes: null })
     await request(app).post('/api/plan').send(dips).expect(201)
 
     await request(app)
       .get('/api/plan')
       .expect(200, [
-        { id: 2, ...dips },
-        { id: 1, ...pushUps },
+        { id: 2, ...dips, minutes: null },
+        { id: 1, ...pushUps, minutes: null },
       ])
   })
 
@@ -126,8 +126,25 @@ describe('weekly plan', () => {
     await request(app).post('/api/plan').send(entry)
 
     const changed = { ...entry, sets: '4', notes: '', optional: true }
-    await request(app).put('/api/plan/1').send(changed).expect(200, { id: 1, ...changed })
-    await request(app).get('/api/plan').expect(200, [{ id: 1, ...changed }])
+    await request(app).put('/api/plan/1').send(changed).expect(200, { id: 1, ...changed, minutes: null })
+    await request(app).get('/api/plan').expect(200, [{ id: 1, ...changed, minutes: null }])
+  })
+
+  test('an entry can say how many minutes it takes in all: kept when left out, none again with null, copied into a new plan', async () => {
+    const app = await newApp()
+    await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+    const entry = { weekday: 4, exerciseId: 1, sets: '1', reps: '', notes: '', optional: false }
+    await request(app).post('/api/plan').send({ ...entry, minutes: 165 }).expect(201, { id: 1, ...entry, minutes: 165 })
+    await request(app).put('/api/plan/1').send({ ...entry, notes: 'Gym' }).expect(200, { id: 1, ...entry, notes: 'Gym', minutes: 165 })
+    await request(app).post('/api/plans').send({ startsOn: '2099-01-05' }).expect(201)
+    await request(app).get('/api/plan?plan=2').expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165 }])
+    await request(app).put('/api/plan/1').send({ ...entry, minutes: null }).expect(200, { id: 1, ...entry, minutes: null })
+    await request(app).get('/api/plan?plan=1').expect(200, [{ id: 1, ...entry, minutes: null }])
+
+    for (const minutes of [0, -5, 1441, '90', true])
+      await request(app).put('/api/plan/2').send({ ...entry, minutes }).expect(400, { error: 'Minutes are a number above 0 and up to 1,440, or none.' })
+    await request(app).post('/api/plan').send({ ...entry, minutes: 0 }).expect(400)
+    await request(app).get('/api/plan?plan=2').expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165 }])
   })
 })
 

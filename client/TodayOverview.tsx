@@ -127,7 +127,7 @@ export function TodayOverview(props: {
 
       <DiaryMeals date={date} onChange={reload} />
 
-      {shown && <ActivitiesCard date={date} activities={shown.activities} save={save} />}
+      {shown && <ActivitiesCard date={date} activities={shown.activities} planned={shown.planned ?? []} save={save} />}
 
       <Button variant="outline" className="self-start" onClick={props.onOpenTraining}>
         <Dumbbell /> {date === props.today ? t.today.todaysTraining : t.today.training}
@@ -163,6 +163,7 @@ function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
             <Figure label={n.target} value={formatKcal(energy.target)} />
             <Figure label={n.eaten} value={formatKcal(energy.eaten.kcal)} />
             <Figure label={n.activities} value={`+${formatKcal(energy.creditedActivityKcal)}`} />
+            {(energy.creditedPlannedKcal ?? 0) > 0 && <Figure label={n.planned} value={`+${formatKcal(energy.creditedPlannedKcal!)}`} />}
           </dl>
         </div>
         <div className="grid grid-cols-3 gap-3">
@@ -214,6 +215,11 @@ function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
             {energy.activityKcal > 0 && (
               <p className="text-xs text-muted-foreground">
                 {n.activityShare(formatNumber(energy.activityShare * 100, { digits: 0 }), formatKcal(energy.activityKcal))}
+              </p>
+            )}
+            {(energy.plannedKcal ?? 0) > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {n.plannedShare(formatNumber(energy.activityShare * 100, { digits: 0 }), formatKcal(energy.plannedKcal!))}
               </p>
             )}
           </div>

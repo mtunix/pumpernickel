@@ -34,6 +34,8 @@ export const today: Messages['today'] = {
     deficit: (kcal) => ` − ${kcal} Defizit`,
     surplus: (kcal) => ` + ${kcal} Überschuss`,
     activityShare: (percent, kcal) => `Aktivitäten: ${percent} % von ${kcal} kcal angerechnet`,
+    planned: 'Geplant',
+    plannedShare: (percent, kcal) => `Geplant, bis eingetragen: ${percent} % von ~${kcal} kcal angerechnet`,
   },
 
   weight: {
@@ -71,6 +73,8 @@ export const today: Messages['today'] = {
     source: 'MET-Werte aus dem 2024 Adult Compendium of Physical Activities.',
     none: 'Keine Aktivitäten.',
     fromTraining: 'Aus dem Training',
+    planned: 'Heute geplant',
+    plannedHint: 'Zählt zum Ziel, bis du es einträgst.',
     added: 'Hinzugefügte Aktivitäten',
     delete: (activity) => `${activity} löschen`,
     add: 'Aktivität hinzufügen',

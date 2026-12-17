@@ -18,7 +18,7 @@ const exercises = [
   exercise(6, 'Old rows', [1], true),
 ]
 let id = 0
-const entry = (exerciseId: number, sets: string, optional = false): PlanEntry => ({ id: ++id, weekday: 1, exerciseId, sets, reps: '', notes: '', optional })
+const entry = (exerciseId: number, sets: string, optional = false): PlanEntry => ({ id: ++id, weekday: 1, exerciseId, sets, reps: '', notes: '', optional, minutes: null })
 const plan = [entry(1, '4'), entry(2, '4'), entry(2, '5–6'), entry(2, '4'), entry(5, '4'), entry(5, '3–4', true)]
 
 test('planned sets per group: the lower end of required entries, optional ones apart', () => {

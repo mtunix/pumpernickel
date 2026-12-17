@@ -168,6 +168,7 @@ export const de: ServerMessages = {
     planBetween: 'Ein Plan beginnt nach dem vorigen und vor dem nächsten.',
     onlyLastPlan: 'Nur der letzte Plan lässt sich löschen, und nicht der einzige.',
     order: 'Die Reihenfolge braucht jeden Eintrag des Tages genau einmal.',
+    planMinutes: 'Minuten sind eine Zahl über 0 und bis 1.440, oder keine.',
     reps: (unit) => `Wiederholungen sind ganze Zahlen, ${unit} eine Zahl.`,
     rpe: 'Die RPE ist eine ganze Zahl von 1 bis 10.',
     milestone: 'Wähle eine Übung oder schreib, was du erreicht hast.',

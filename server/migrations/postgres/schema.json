@@ -4118,6 +4118,23 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "minutes": {
+          "name": "minutes",
+          "type": "double precision",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "double"
+        },
         "notes": {
           "name": "notes",
           "type": "text",
@@ -4289,6 +4306,11 @@
         }
       ],
       "checks": [
+        {
+          "name": "plan_entries_minutes_check",
+          "expression": "minutes > 0",
+          "definition": "check (minutes > 0)"
+        },
         {
           "name": "plan_entries_weekday_check",
           "expression": "weekday BETWEEN 1 AND 7",

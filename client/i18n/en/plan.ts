@@ -58,6 +58,10 @@ export const plan = {
     reps: 'Reps',
     notes: 'Notes',
     optional: 'Optional',
+    /** The minutes an entry takes in all, as activity (empty: sets × the exercise's minutes per set). */
+    minutes: 'Minutes in all',
+    /** Placeholder: what counts without minutes, "1 × 90 min". */
+    minutesDefault: (sets: string, minutes: string) => `${sets} × ${minutes} min`,
   },
   addEntry: {
     label: 'Exercise to add',

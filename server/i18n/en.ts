@@ -214,6 +214,7 @@ export const en = {
     planBetween: 'A plan starts after the one before it and before the one after it.',
     onlyLastPlan: 'Only the last plan can be deleted, and not the only one.',
     order: "The order needs each of the day's entries once.",
+    planMinutes: 'Minutes are a number above 0 and up to 1,440, or none.',
     /** unit: kg or lb */
     reps: (unit: string) => `Reps are whole numbers, ${unit} a number.`,
     rpe: 'RPE is a whole number from 1 to 10.',

@@ -42,6 +42,9 @@ export const today = {
     deficit: (kcal: string) => ` − ${kcal} deficit`,
     surplus: (kcal: string) => ` + ${kcal} surplus`,
     activityShare: (percent: string, kcal: string) => `Activities: ${percent} % of ${kcal} kcal counted`,
+    /** Today's sessions of the plan not logged yet, counted in the target until they are. */
+    planned: 'Planned',
+    plannedShare: (percent: string, kcal: string) => `Planned, until logged: ${percent} % of ~${kcal} kcal counted`,
   },
 
   weight: {
@@ -82,6 +85,9 @@ export const today = {
     source: 'MET values from the 2024 Adult Compendium of Physical Activities.',
     none: 'No activities.',
     fromTraining: 'From training',
+    /** Today's plan, not logged yet: an estimate the target counts until the sets (or the minutes) are logged. */
+    planned: 'Planned today',
+    plannedHint: 'Counted in the target until you log it.',
     added: 'Added activities',
     delete: (activity: string) => `Delete ${activity}`,
     add: 'Add activity',

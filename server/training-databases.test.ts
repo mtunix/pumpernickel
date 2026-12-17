@@ -153,7 +153,7 @@ describe.each(testDatabases)('on $name', (database) => {
     const entry = { weekday: 1, exerciseId: 1, sets: '3', reps: '5', notes: '', optional: false }
     expect((await request(app).post('/api/plan').send(entry).expect(201)).body.id).toBe(1)
     expect((await request(app).post('/api/plans').send({ startsOn: '2026-12-14' }).expect(201)).body).toEqual({ id: 2, startsOn: '2026-12-14', endsOn: null, note: '' })
-    expect((await request(app).get('/api/plan?plan=2').expect(200)).body).toEqual([{ id: 2, ...entry }])
+    expect((await request(app).get('/api/plan?plan=2').expect(200)).body).toEqual([{ id: 2, ...entry, minutes: null }])
     expect((await request(app).post('/api/milestones').send({ date: '2026-12-01', note: 'x' }).expect(201)).body.id).toBe(1)
   })
 

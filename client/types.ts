@@ -39,10 +39,11 @@ export type PlanEntry = {
   reps: string
   notes: string
   optional: boolean
+  minutes: number | null // in all, as activity; null: sets × the exercise's minutes per set
 }
 
 // extra: added to just this date, not part of the plan
-export type DayEntry = Omit<PlanEntry, 'id' | 'weekday'> & {
+export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes'> & {
   name: string
   setsDone: number
   extra: boolean

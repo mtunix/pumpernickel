@@ -12,8 +12,8 @@ export function registerEnergyRoutes(app: Express) {
     const em = requestEm()
     const day = await energyDay(em, date)
     if (!day.ready) {
-      const { ready, missing, weight, activities, training } = day
-      return res.json({ ready, date, missing, weight, activities, training })
+      const { ready, missing, weight, activities, planned, training } = day
+      return res.json({ ready, date, missing, weight, activities, planned, training })
     }
 
     const { start, end } = weekOf(date)
@@ -38,6 +38,9 @@ export function registerEnergyRoutes(app: Express) {
       activityKcal: day.activityKcal,
       activityShare: profile.activityShare,
       creditedActivityKcal: day.creditedActivityKcal,
+      planned: day.planned,
+      plannedKcal: day.plannedKcal,
+      creditedPlannedKcal: day.creditedPlannedKcal,
       target: day.target,
       eaten: day.eaten,
       left: day.left,

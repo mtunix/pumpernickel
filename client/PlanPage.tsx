@@ -20,6 +20,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { api } from './api.ts'
 import type { Exercise, Group, Plan, PlanEntry } from './types.ts'
+import type { TrainingActivity } from './nutrition-types.ts'
 import { addDays, formatShortDate, localToday, weekdayName } from './dates.ts'
 import { getT, useT } from './i18n/index.ts'
 import { NotLoaded } from './NotLoaded.tsx'
@@ -27,6 +28,7 @@ import { candidatesFor, planVolume, setsToAdd, type GroupVolume } from './plan-v
 import { navigate } from './router.ts'
 import { StarterPlans } from './setup/StarterPlans.tsx'
 import { weeklyZone } from './sets.ts'
+import { formatNumber, inputNumber, parseNumber } from './units.ts'
 
 /** The weekdays as the API numbers them: 1 = Monday … 7 = Sunday. */
 const weekdays = [1, 2, 3, 4, 5, 6, 7]
@@ -58,6 +60,8 @@ export function PlanPage() {
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [exercisesLoaded, setExercisesLoaded] = useState(false)
   const [groups, setGroups] = useState<Group[]>([])
+  // How each exercise counts as activity: entries of those that count get "Minutes in all".
+  const [activities, setActivities] = useState<TrainingActivity[]>([])
   const [failed, setFailed] = useState(false)
   const [error, setError] = useState('')
   const today = localToday()
@@ -86,6 +90,7 @@ export function PlanPage() {
       setExercisesLoaded(true)
     }, () => {})
     api.get<Group[]>('/api/groups').then(setGroups, () => {})
+    api.get<TrainingActivity[]>('/api/training-activities').then(setActivities, () => {})
   }
 
   useEffect(() => reload(), [])
@@ -207,6 +212,7 @@ export function PlanPage() {
                       key={entry.id}
                       entry={entry}
                       name={exerciseName(entry.exerciseId)}
+                      activity={activities.find((a) => a.exerciseId === entry.exerciseId && a.activityCode !== null)}
                       readOnly={readOnly}
                       first={place === 0}
                       last={place === entries.length - 1}
@@ -438,6 +444,7 @@ function NewPlanButton(props: { last: Plan; today: string; onStart: (startsOn: s
 function PlanEntryFields(props: {
   entry: PlanEntry
   name: string
+  activity?: TrainingActivity // how the exercise counts as activity; none: it doesn't (no minutes field)
   readOnly?: boolean
   onSave: (entry: PlanEntry) => void
   first?: boolean // first of its day: can't move up
@@ -447,7 +454,22 @@ function PlanEntryFields(props: {
 }) {
   const t = useT().plan.entry
   const [draft, setDraft] = useState(props.entry)
+  const [minutes, setMinutes] = useState(props.entry.minutes === null ? '' : inputNumber(props.entry.minutes))
   const optionalId = useId()
+  const minutesId = useId()
+
+  /** Empty: none (sets × minutes per set); a number above 0: saved; anything else goes back to what was saved. */
+  function saveMinutes() {
+    const value = minutes.trim() === '' ? null : parseNumber(minutes)
+    if (value !== null && !(Number.isFinite(value) && value > 0 && value <= 1440)) {
+      setMinutes(draft.minutes === null ? '' : inputNumber(draft.minutes))
+      return
+    }
+    if (value === draft.minutes) return
+    const changed = { ...draft, minutes: value }
+    setDraft(changed)
+    props.onSave(changed)
+  }
 
   function saveIfChanged() {
     if (JSON.stringify(draft) !== JSON.stringify(props.entry)) props.onSave(draft)
@@ -514,11 +536,31 @@ function PlanEntryFields(props: {
         {textField('reps', t.reps, 'flex-1 bg-background')}
       </div>
       {textField('notes', t.notes, 'bg-background')}
-      <div className="flex items-center gap-2">
-        <Switch id={optionalId} checked={draft.optional} onCheckedChange={toggleOptional} />
-        <label htmlFor={optionalId} className="text-sm text-muted-foreground">
-          {t.optional}
-        </label>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Switch id={optionalId} checked={draft.optional} onCheckedChange={toggleOptional} />
+          <label htmlFor={optionalId} className="text-sm text-muted-foreground">
+            {t.optional}
+          </label>
+        </div>
+        {/* For the activity kcal: what this takes on this day (a long session); empty: sets × minutes per set. */}
+        {props.activity && (
+          <div className="flex items-center gap-2">
+            <label htmlFor={minutesId} className="text-sm text-muted-foreground">
+              {t.minutes}
+            </label>
+            <Input
+              id={minutesId}
+              inputMode="decimal"
+              className="w-32 bg-background"
+              placeholder={t.minutesDefault(draft.sets.trim() || '1', formatNumber(props.activity.minutesPerSet))}
+              value={minutes}
+              onChange={(e) => setMinutes(e.target.value)}
+              onBlur={saveMinutes}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
+          </div>
+        )}
       </div>
     </fieldset>
   )

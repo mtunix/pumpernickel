@@ -1,23 +1,32 @@
 import { useEffect, useState } from 'react'
-import { Dumbbell, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { CalendarClock, Dumbbell, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from './api.ts'
 import { getT, useT } from './i18n/index.ts'
 import { useBusy } from './use-busy.ts'
-import type { CompendiumActivity, DayActivity } from './nutrition-types.ts'
+import type { CompendiumActivity, DayActivity, PlannedActivity } from './nutrition-types.ts'
 import { optimisticActivity } from './offline/optimistic.ts'
 import { formatNumber, inputNumber, parseNumber } from './units.ts'
 
 const kcalText = (kcal: number | null) => `${kcal === null ? getT().common.unknown : formatNumber(kcal, { digits: 0 })} kcal`
 
-/** The date's activities: "From training" (minutes from done sets, can be corrected) and the ones added by hand. */
-export function ActivitiesCard(props: { date: string; activities: DayActivity[]; save: (request: Promise<unknown>) => Promise<boolean> }) {
+/**
+ * The date's activities: "From training" (minutes from done sets, can be corrected), the ones added by hand, and
+ * today's "Planned" (the plan's sessions not logged yet, an estimate counted in the target until they are).
+ */
+export function ActivitiesCard(props: {
+  date: string
+  activities: DayActivity[]
+  planned?: PlannedActivity[]
+  save: (request: Promise<unknown>) => Promise<boolean>
+}) {
   const t = useT().today.activities
   const [adding, setAdding] = useState(false)
   const training = props.activities.filter((a) => a.source === 'training')
   const manual = props.activities.filter((a) => a.source === 'manual')
+  const planned = props.planned ?? []
 
   return (
     <Card>
@@ -26,7 +35,7 @@ export function ActivitiesCard(props: { date: string; activities: DayActivity[];
         <CardDescription>{t.source}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {props.activities.length === 0 && <p className="text-muted-foreground">{t.none}</p>}
+        {props.activities.length === 0 && planned.length === 0 && <p className="text-muted-foreground">{t.none}</p>}
         {training.length > 0 && (
           <section aria-label={t.fromTraining} className="flex flex-col gap-2">
             <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
@@ -35,6 +44,30 @@ export function ActivitiesCard(props: { date: string; activities: DayActivity[];
             <ul className="flex flex-col gap-2">
               {training.map((activity) => (
                 <TrainingRow key={`${props.date}-${activity.code}-${activity.minutes}`} date={props.date} activity={activity} save={props.save} />
+              ))}
+            </ul>
+          </section>
+        )}
+        {planned.length > 0 && (
+          <section aria-label={t.planned} className="flex flex-col gap-2">
+            <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground uppercase">
+              <CalendarClock className="size-3.5" aria-hidden /> {t.planned}
+            </h3>
+            <p className="-mt-1 text-xs text-muted-foreground">{t.plannedHint}</p>
+            <ul className="flex flex-col gap-2">
+              {planned.map((activity) => (
+                <li key={activity.code} className="flex items-center gap-2 rounded-lg border border-dashed p-2.5">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="line-clamp-2 text-sm font-medium">{activity.description}</span>
+                    <span className="text-xs text-muted-foreground">{activity.note}</span>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5 text-sm">
+                    <span className="tabular-nums">
+                      {formatNumber(activity.minutes, { digits: 0 })} {t.min}
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">~{kcalText(activity.kcal)}</span>
+                  </div>
+                </li>
               ))}
             </ul>
           </section>

@@ -100,16 +100,27 @@ export const PlanEntry = defineEntity({
     reps: p.text(),
     notes: p.text(),
     optional: p.type(FlagType),
+    // Minutes the entry takes in all, as activity (a session's real length: bouldering 165 min on Thursday, 45 on
+    // Tuesday). They count instead of the exercise's minutes per set: for the planned estimate of today, and for done
+    // sets that day (minutes / the lower end of the sets, per set). NULL = sets × the exercise's minutes per set.
+    minutes: p.type(RealType).nullable(),
     userId: owner, // the person's (owner.ts)
   },
   indexes: [
     { name: 'plan_entries_plan', properties: ['planId', 'weekday'] },
     { name: 'plan_entries_user', properties: ['userId'] },
   ],
-  checks: [{ name: 'plan_entries_weekday_check', expression: 'weekday BETWEEN 1 AND 7' }],
+  checks: [
+    { name: 'plan_entries_weekday_check', expression: 'weekday BETWEEN 1 AND 7' },
+    { name: 'plan_entries_minutes_check', expression: 'minutes > 0' },
+  ],
 })
 
 export const planTables = ['muscle_groups', 'exercises', 'exercise_groups', 'plans', 'plan_entries']
+
+/** A plan entry's minutes: none (null), or more than 0 and at most a day. */
+export const isPlanMinutes = (value: unknown): value is number | null =>
+  value === null || (typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1440)
 
 /** For a plan entry's weekday that the databases would store differently (storedAlike): 1.5 stayed 1.5 in SQLite. */
 const weekdayError = 'weekday is a whole number from 1 (Monday) to 7.'
@@ -199,6 +210,7 @@ const entryOf = (row: InferEntity<typeof PlanEntry>) => ({
   reps: row.reps,
   notes: row.notes,
   optional: row.optional === 1,
+  minutes: row.minutes ?? null,
 })
 
 /** The entries of a plan's weekday (as Number() of what was sent; one no row can have: none, as SQLite found none). */
@@ -374,7 +386,7 @@ export function registerPlanRoutes(app: Express) {
       const entries = await em.find(PlanEntry, { planId: last.id }, { orderBy: { id: 'asc' } }) // copied in this order
       await em.insertMany(
         PlanEntry,
-        entries.map(({ weekday, position, exerciseId, sets, reps, notes, optional }) => ({
+        entries.map(({ weekday, position, exerciseId, sets, reps, notes, optional, minutes }) => ({
           planId: id,
           weekday,
           position: position ?? null,
@@ -383,6 +395,7 @@ export function registerPlanRoutes(app: Express) {
           reps,
           notes,
           optional,
+          minutes: minutes ?? null,
         })),
       )
       return id
@@ -438,9 +451,11 @@ export function registerPlanRoutes(app: Express) {
     res.json(rows.map(entryOf))
   })
 
-  // Into planId (else the plan that applies today), at the end of its day.
+  // Into planId (else the plan that applies today), at the end of its day. minutes left out: none.
   app.post('/api/plan', async (req, res) => {
     const { weekday, exerciseId, sets, reps, notes, optional } = req.body
+    const minutes = req.body.minutes ?? null
+    if (!isPlanMinutes(minutes)) return res.status(400).json({ error: t().training.planMinutes })
     const em = requestEm()
     if (req.body.planId !== undefined && !(await planExists(em, Number(req.body.planId))))
       return res.status(404).json({ error: t().training.noSuchPlan })
@@ -449,7 +464,7 @@ export function registerPlanRoutes(app: Express) {
     assertBindable(planId, weekday, position, exerciseId, sets, reps, notes)
     assertForeignIds(exerciseId)
     if (!storedAlike(weekday)) return res.status(400).json({ error: weekdayError })
-    const id = Number(await em.insert(PlanEntry, { planId, weekday, position, exerciseId, sets, reps, notes, optional: optional ? 1 : 0 }))
+    const id = Number(await em.insert(PlanEntry, { planId, weekday, position, exerciseId, sets, reps, notes, optional: optional ? 1 : 0, minutes }))
     res.status(201).json({
       id,
       weekday,
@@ -458,13 +473,15 @@ export function registerPlanRoutes(app: Express) {
       reps,
       notes,
       optional,
+      minutes,
     })
   })
 
-  // Moved to another weekday, it goes to the end of that day.
+  // Moved to another weekday, it goes to the end of that day. minutes left out: stay as they are.
   app.put('/api/plan/:id', async (req, res) => {
     const id = Number(req.params.id)
-    const { weekday, exerciseId, sets, reps, notes, optional } = req.body
+    const { weekday, exerciseId, sets, reps, notes, optional, minutes } = req.body
+    if (minutes !== undefined && !isPlanMinutes(minutes)) return res.status(400).json({ error: t().training.planMinutes })
     const em = requestEm()
     const row = rowId(id) // one no row can have changes nothing, as SQLite found nothing
     const before = row === undefined ? null : await em.findOne(PlanEntry, { id: row })
@@ -477,10 +494,20 @@ export function registerPlanRoutes(app: Express) {
       await em.nativeUpdate(
         PlanEntry,
         { id: row },
-        { weekday, exerciseId, sets, reps, notes, optional: optional ? 1 : 0, ...(moved ? { position } : {}) },
+        {
+          weekday,
+          exerciseId,
+          sets,
+          reps,
+          notes,
+          optional: optional ? 1 : 0,
+          ...(minutes !== undefined ? { minutes } : {}),
+          ...(moved ? { position } : {}),
+        },
       )
     }
-    res.json({ id, weekday, exerciseId, sets, reps, notes, optional })
+    const after = row === undefined ? null : await em.findOne(PlanEntry, { id: row }, { refresh: true })
+    res.json({ id, weekday, exerciseId, sets, reps, notes, optional, minutes: after?.minutes ?? minutes ?? null })
   })
 
   // The order of a day's entries: entryIds are all of them, first to last.

@@ -350,10 +350,7 @@ export async function trainingHistory(em: EntityManager, date: string, weekCount
  * done and whether it was skipped: what "From training" is worked out from (activities/from-training.ts).
  */
 export async function trainingSources(em: EntityManager, date: string): Promise<TrainingSource[]> {
-  const exercises = await em.find(Exercise, { activityCode: { $ne: null } }, { orderBy: { id: 'asc' } })
-  const done = new Map((await em.find(SetLog, { date })).map((log) => [log.exerciseId, log.setsDone]))
-  const skipped = new Set((await em.find(SkippedExercise, { date })).map((row) => row.exerciseId))
-  return sourcesOf(exercises, done, skipped)
+  return (await trainingSourcesFrom(em, date, date))(date)
 }
 
 /** trainingSources of every date from..to, read at once (the day energy of a range): date → its sources. */
@@ -362,26 +359,53 @@ export async function trainingSourcesFrom(em: EntityManager, from: string, to: s
   const range = { date: { $gte: from, $lte: to } }
   const logs = groupBy(await em.find(SetLog, range), (log) => log.date)
   const skips = groupBy(await em.find(SkippedExercise, range), (row) => row.date)
+  const plans = await plansOf(em)
+  const planIds = [...new Set(datesFrom(from, to).map((date) => planIdIn(plans, date)))].filter((id) => id !== undefined)
+  // Each plan's entries by weekday, in the day's order (entries from before positions first, as SQLite sorts NULLs).
+  const entries = groupBy(
+    await em.find(PlanEntry, { planId: { $in: planIds } }, { orderBy: { position: 'asc nulls first', id: 'asc' } }),
+    (entry) => `${entry.planId} ${entry.weekday}`,
+  )
   return (date) =>
     sourcesOf(
       exercises,
       new Map((logs.get(date) ?? []).map((log) => [log.exerciseId, log.setsDone])),
       new Set((skips.get(date) ?? []).map((row) => row.exerciseId)),
+      entries.get(`${planIdIn(plans, date)} ${weekdayOf(date)}`) ?? [],
     )
 }
 
-/** The sources from the exercises with an activity (by id), a date's sets done and skipped exercises. */
-function sourcesOf(exercises: InferEntity<typeof Exercise>[], done: Map<number, number>, skipped: Set<number>): TrainingSource[] {
+/** The dates from..to, both included (none when to is before from). */
+function datesFrom(from: string, to: string) {
+  const dates = []
+  for (let date = from; date <= to; date = addDays(date, 1)) dates.push(date)
+  return dates
+}
+
+/**
+ * The sources from the exercises with an activity (by id), a date's sets done, skipped exercises and the entries of
+ * its plan on its weekday (an exercise planned twice that day: its first entry).
+ */
+function sourcesOf(
+  exercises: InferEntity<typeof Exercise>[],
+  done: Map<number, number>,
+  skipped: Set<number>,
+  entries: InferEntity<typeof PlanEntry>[],
+): TrainingSource[] {
   return exercises
     .filter((e) => e.archived === 0 || (done.get(e.id) ?? 0) > 0)
-    .map((e) => ({
-      exerciseId: e.id,
-      name: e.name,
-      code: e.activityCode!,
-      minutesPerSet: e.minutesPerSet,
-      setsDone: done.get(e.id) ?? 0,
-      skipped: skipped.has(e.id),
-    }))
+    .map((e) => {
+      const entry = entries.find((entry) => entry.exerciseId === e.id)
+      return {
+        exerciseId: e.id,
+        name: e.name,
+        code: e.activityCode!,
+        minutesPerSet: e.minutesPerSet,
+        setsDone: done.get(e.id) ?? 0,
+        skipped: skipped.has(e.id),
+        plan: entry ? { sets: entry.sets, minutes: entry.minutes ?? null, optional: entry.optional === 1 } : null,
+      }
+    })
 }
 
 /** One row per done set, for spreadsheets: by date, then exercise name. */

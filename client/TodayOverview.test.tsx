@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { startTestApi } from './test-api.ts'
 import { TodayOverview } from './TodayOverview.tsx'
@@ -113,6 +113,39 @@ test('lists the activities from training; their minutes can be corrected and res
   await userEvent.click(within(training).getByRole('button', { name: /^Reset minutes/ }))
   expect(await within(training).findByText('40 kcal')).toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: 'From training' })).getByRole('textbox', { name: /^Minutes of/ })).toHaveValue('12')
+})
+
+test("today's plan not logged yet shows as Planned, counted in the target, until it is logged", async () => {
+  vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true })
+  vi.setSystemTime(new Date('2026-11-10T08:00:00Z')) // the server's today: Tuesday
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+  await api.put('/api/training-activities/1').send({ activityCode: '15537', minutesPerSet: 90 })
+  await api.post('/api/plan').send({ weekday: 2, exerciseId: 1, sets: '1', reps: '', notes: '', optional: false, minutes: 165 })
+  renderToday()
+
+  // 165 min at 5.8 MET and 80 kg: 1,056 kcal, 50 % credited.
+  const planned = await screen.findByRole('region', { name: 'Planned today' })
+  expect(within(planned).getByText('Bouldering')).toBeInTheDocument()
+  expect(within(planned).getByText('165 min')).toBeInTheDocument()
+  expect(within(planned).getByText('~1056 kcal')).toBeInTheDocument() // as the card writes kcal (kcalText)
+  expect(screen.getByText('+528')).toBeInTheDocument()
+  expect(screen.getByText('2,538', { selector: 'p' })).toBeInTheDocument() // 2,010 + 528 left
+  await userEvent.click(screen.getByRole('button', { name: 'Show details' }))
+  expect(screen.getByText('Planned, until logged: 50 % of ~1,056 kcal counted')).toBeInTheDocument()
+
+  await api.put('/api/days/2026-11-10/exercises/1').send({ setsDone: 1 })
+  cleanup()
+  renderToday()
+  const training = await screen.findByRole('region', { name: 'From training' })
+  expect(within(training).getByRole('textbox', { name: /^Minutes of Rock climbing/ })).toHaveValue('165')
+  expect(screen.queryByRole('region', { name: 'Planned today' })).not.toBeInTheDocument()
+  expect(screen.queryByText('Planned')).not.toBeInTheDocument()
+  expect(screen.getByText('+528')).toBeInTheDocument() // now under Activities
+  expect(screen.getByText('2,538', { selector: 'p' })).toBeInTheDocument() // the same target, now logged
 })
 
 test('adds an activity from the Compendium and deletes it', async () => {
