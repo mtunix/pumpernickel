@@ -1,5 +1,5 @@
 // Signing in and the account (signin/, account.ts): the pages outside the app (signing in, the admin's setup link, a
-// sign-in link from the command line).
+// sign-in link from the command line); More → Account and signing out (MorePage.tsx, AccountPage.tsx).
 
 export const account = {
   /** No connection while signing in (or loading what the sign-in page offers). */
@@ -50,5 +50,49 @@ export const account = {
     notNow: 'Not now',
     /** The link doesn't work (unknown, used, expired). */
     newLink: 'Each link works once, for 15 minutes. The admin of the server makes a new one with: node server/cli.ts login-link <username>',
+  },
+  /** More: the person signed in (opens More → Account), and signing out. */
+  more: {
+    signedInAs: 'Signed in as',
+    admin: 'Admin',
+  },
+  signOut: {
+    button: 'Sign out',
+    title: 'Sign out on this device?',
+    /** Nothing waiting to be sent. */
+    text: "Your data on this device is deleted from it; it stays on the server. Next time, sign in with your username and password.",
+    /** Changes waiting (or refused) that would be lost. */
+    waiting: (n: number) =>
+      `${n === 1 ? '1 change was' : `${n} changes were`} not sent yet. Signing out now deletes ${n === 1 ? 'it' : 'them'} from this device: ${n === 1 ? 'it is' : 'they are'} lost. With a connection, wait until ${n === 1 ? 'it is' : 'they are'} sent.`,
+    confirm: 'Sign out',
+    confirmAnyway: 'Sign out anyway',
+    keep: 'Stay signed in',
+    offline: "You're offline. Signing out needs a connection.",
+  },
+  /** More → Account. */
+  password: {
+    title: 'Password',
+    description: 'A new password signs you out on your other devices.',
+    current: 'Current password',
+    currentHint: 'Leave it empty if you have no password yet, or just signed in with a link.',
+    submit: 'Change password',
+    /** signedOut: the other devices signed out. */
+    changed: (signedOut: number) =>
+      signedOut === 0
+        ? 'Password changed.'
+        : `Password changed. Signed out on ${signedOut === 1 ? '1 other device' : `${signedOut} other devices`}.`,
+  },
+  devices: {
+    title: 'Signed-in devices',
+    description: 'Where you are signed in. Signing out a device you no longer use (or have lost) ends its session.',
+    /** "Firefox on Android"; one of them unknown: the other alone. */
+    name: (browser: string | undefined, system: string | undefined) =>
+      browser && system ? `${browser} on ${system}` : (browser ?? system ?? ''),
+    unknown: 'Unknown device',
+    thisDevice: 'This device',
+    lastUsed: (when: string) => `Last used ${when}`,
+    signedIn: (when: string) => `signed in ${when}`,
+    signOut: 'Sign out',
+    signOutNamed: (name: string) => `Sign out ${name}`,
   },
 }

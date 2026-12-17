@@ -3,6 +3,8 @@ import { ChartLine, ChevronLeft, Dumbbell, Ellipsis, House } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { AboutPage } from './AboutPage.tsx'
+import { AccountPage } from './AccountPage.tsx'
+import { useMe } from './account.ts'
 import { loadSettings } from './app-settings.ts'
 import { DataPage } from './DataPage.tsx'
 import { ExercisesPage } from './ExercisesPage.tsx'
@@ -35,7 +37,10 @@ export function App() {
   // The open page is in the URL (router.ts), so a reload shows it again.
   const route = useRoute()
   const t = useT() // a change of language renders the whole app again
-  const { tab, page: morePage } = route
+  const { tab, page: routePage } = route
+  const me = useMe()
+  // More → Account only with sign-in (AUTH=accounts); else its address shows More.
+  const morePage = routePage === 'account' && me?.auth !== 'accounts' ? undefined : routePage
   const today = localToday()
 
   // Once per start: a new install opens the setup. Offline or without an answer the app opens as usual. The units and
@@ -103,6 +108,7 @@ export function App() {
         {tab === 'more' && morePage === 'data' && <DataPage />}
         {tab === 'more' && morePage === 'settings' && <SettingsPage />}
         {tab === 'more' && morePage === 'about' && <AboutPage />}
+        {tab === 'more' && morePage === 'account' && <AccountPage />}
       </main>
       <nav
         aria-label={t.app.mainNav}

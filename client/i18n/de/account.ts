@@ -39,4 +39,41 @@ export const account: Messages['account'] = {
     notNow: 'Nicht jetzt',
     newLink: 'Jeder Link funktioniert einmal, 15 Minuten lang. Der Admin des Servers erstellt einen neuen mit: node server/cli.ts login-link <benutzername>',
   },
+  more: {
+    signedInAs: 'Angemeldet als',
+    admin: 'Admin',
+  },
+  signOut: {
+    button: 'Abmelden',
+    title: 'Auf diesem Gerät abmelden?',
+    text: 'Deine Daten auf diesem Gerät werden von ihm gelöscht; auf dem Server bleiben sie. Nächstes Mal meldest du dich mit Benutzername und Passwort an.',
+    waiting: (n) =>
+      `${n === 1 ? '1 Änderung wurde' : `${n} Änderungen wurden`} noch nicht gesendet. Wenn du dich jetzt abmeldest, ${n === 1 ? 'wird sie' : 'werden sie'} von diesem Gerät gelöscht und ${n === 1 ? 'ist' : 'sind'} verloren. Mit Verbindung: warte, bis ${n === 1 ? 'sie gesendet ist' : 'sie gesendet sind'}.`,
+    confirm: 'Abmelden',
+    confirmAnyway: 'Trotzdem abmelden',
+    keep: 'Angemeldet bleiben',
+    offline: 'Du bist offline. Zum Abmelden braucht es eine Verbindung.',
+  },
+  password: {
+    title: 'Passwort',
+    description: 'Ein neues Passwort meldet dich auf deinen anderen Geräten ab.',
+    current: 'Aktuelles Passwort',
+    currentHint: 'Lass es leer, wenn du noch kein Passwort hast oder dich gerade mit einem Link angemeldet hast.',
+    submit: 'Passwort ändern',
+    changed: (signedOut) =>
+      signedOut === 0
+        ? 'Passwort geändert.'
+        : `Passwort geändert. Auf ${signedOut === 1 ? '1 anderen Gerät' : `${signedOut} anderen Geräten`} abgemeldet.`,
+  },
+  devices: {
+    title: 'Angemeldete Geräte',
+    description: 'Wo du angemeldet bist. Ein Gerät abzumelden, das du nicht mehr nutzt (oder verloren hast), beendet seine Sitzung.',
+    name: (browser, system) => (browser && system ? `${browser} auf ${system}` : (browser ?? system ?? '')),
+    unknown: 'Unbekanntes Gerät',
+    thisDevice: 'Dieses Gerät',
+    lastUsed: (when) => `Zuletzt genutzt ${when}`,
+    signedIn: (when) => `angemeldet ${when}`,
+    signOut: 'Abmelden',
+    signOutNamed: (name) => `${name} abmelden`,
+  },
 }

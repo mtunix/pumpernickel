@@ -7,7 +7,8 @@
 import { useSyncExternalStore } from 'react'
 import { getT } from './i18n/index.ts'
 import { HttpError, isNetworkError, json, onUnauthorized, send } from './offline/http.ts'
-import { showDataOf } from './offline/person-data.ts'
+import { deleteDataOf, showDataOf } from './offline/person-data.ts'
+import { flush, pendingWrites } from './offline/queue.ts'
 import { activePerson, type Me } from './person.ts'
 
 export type { Me }
@@ -119,6 +120,34 @@ export async function signIn(username: string, password: string) {
 export function signedIn(me: Me) {
   signIns++
   return show(me)
+}
+
+/**
+ * Before signing out: sends what is waiting, if it can; answers how many of the person's changes are still not sent
+ * (no connection, or refused): signing out deletes them.
+ */
+export async function changesNotSent() {
+  await flush().catch(() => {})
+  return pendingWrites().length
+}
+
+/**
+ * Signs the person out (POST /api/auth/logout), then deletes their data on this device (their offline database, queue
+ * included, saved answers and own settings; changesNotSent says what would be lost): the sign-in page then, nobody
+ * signed in. Without a connection it throws, and nothing is deleted.
+ */
+export async function signOut() {
+  if (account.status !== 'signedIn') return
+  const { me } = account
+  try {
+    await send('POST', '/api/auth/logout', undefined, undefined, null)
+  } catch (error) {
+    if (isNetworkError(error)) throw new Error(getT().account.signOut.offline)
+    throw error
+  }
+  signIns++ // an answer of GET /api/me asked before is out of date
+  await deleteDataOf(me.id)
+  set({ status: 'signedOut' })
 }
 
 /** For tests: as before a start. */
