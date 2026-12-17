@@ -129,6 +129,24 @@ const passkeysOff = (settings: AuthSettings, res: Response) =>
   settings.mode !== 'accounts' ? offIn(settings)(res) : res.status(404).json({ error: t().auth.passkeysOff, reason: 'off' })
 
 /**
+ * Why the library refused an answer, as a fixed phrase for the log: never its own text, which quotes the challenge and
+ * what the browser sent (the origin, the ceremony's type: anyone's words, new lines too).
+ */
+export function refusalOf(error: unknown) {
+  const message = error instanceof Error ? error.message : ''
+  const kinds: [RegExp, string][] = [
+    [/^Unexpected \w+ response challenge|^Custom challenge verifier/, "not the flow's challenge"],
+    [/^Unexpected \w+ response origin/, 'another origin'],
+    [/^Unexpected RP ID hash/, 'another RP ID'],
+    [/^User verification/, 'no user verification'],
+    [/^User (presence|not present)/, 'no user presence'],
+    [/^Unexpected (\w+ response type|credential type)/, 'another ceremony'],
+    [/^Unexpected public key alg|missing numeric alg/, 'an algorithm not allowed'],
+  ]
+  return kinds.find(([pattern]) => pattern.test(message))?.[1] ?? 'malformed, or the signature is wrong'
+}
+
+/**
  * The routes of a flow (see the top), with or without a session: POST /api/auth/passkeys/start, POST
  * /api/auth/passkeys/finish. With passkeys off they answer 404 (reason "off"); with AUTH=none/header as offIn.
  */
@@ -248,7 +266,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
       if (!verified.verified) throw new Error('not verified')
       info = verified.registrationInfo
     } catch (error) {
-      log(`Passkey: a new passkey was refused (${flow.intent}): ${(error as Error).message}`)
+      log(`Passkey: a new passkey was refused (${flow.intent}): ${refusalOf(error)}.`)
       return res.status(400).json({ error: t().auth.passkeyFailed, reason: 'failed' })
     }
     const name = nameOf(body.name)
@@ -271,7 +289,8 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
       if (!row) return res.status(409).json({ error: t().auth.passkeysTooMany(maxPasskeys), reason: 'too-many' })
       const { username } = await em.findOneOrFail(User, { id: userId })
       log(`Passkey: "${username}" added a passkey.`)
-      return res.status(201).json(listed(row as PasskeyRow, true))
+      // (Removable as the list says: another way in besides it, e.g. while passkeys at an old address count for nothing.)
+      return res.status(201).json(listed(row as PasskeyRow, (await waysIn(em, settings, userId)) > 1))
     }
 
     // invite, setup, reset: the link used and the passkey stored together, or neither.
@@ -341,20 +360,19 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
     }
     let verified
     try {
+      // The counter is compared below, once the signature checked out (the library compares it first: a forged answer
+      // with a low counter would look like a cloned passkey).
       verified = await verifyAuthenticationResponse({
         response,
         expectedChallenge: flow.challenge,
         expectedOrigin: passkeys.origin,
         expectedRPID: passkeys.rpId,
-        credential: { id: row.credentialId, publicKey: isoBase64URL.toBuffer(row.publicKey), counter: row.counter, transports: transportsOf(row) },
+        credential: { id: row.credentialId, publicKey: isoBase64URL.toBuffer(row.publicKey), counter: 0, transports: transportsOf(row) },
         requireUserVerification: true,
       })
     } catch (error) {
-      const message = (error as Error).message
       const { username } = await em.findOneOrFail(User, { id: row.personId })
-      if (/counter/i.test(message))
-        log(`Passkey: a sign-in of "${username}" was refused: the passkey's counter did not go up (a cloned passkey, maybe): ${message}`)
-      else log(`Passkey: a sign-in of "${username}" was refused: ${message}`)
+      log(`Passkey: a sign-in of "${username}" was refused: ${refusalOf(error)}.`)
       return refused()
     }
     if (!verified.verified) {
@@ -362,12 +380,18 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
       return refused()
     }
     const user = await em.findOneOrFail(User, { id: row.personId })
+    // Signed by the passkey, but its counter didn't go up (either is above 0; synced passkeys keep 0): two copies of it.
+    const { newCounter } = verified.authenticationInfo
+    if ((newCounter > 0 || row.counter > 0) && newCounter <= row.counter) {
+      log(`Passkey: a sign-in of "${user.username}" was refused: the passkey's counter did not go up (a cloned passkey, maybe).`)
+      return refused()
+    }
     // Disabled or deleted: said only after the passkey checked out (as a password sign-in does).
     if (user.disabledAt) {
       const reason = user.deleteAfter ? 'deleted' : 'disabled'
       return res.status(403).json({ error: t().auth[reason], reason })
     }
-    const { newCounter, credentialBackedUp, credentialDeviceType } = verified.authenticationInfo
+    const { credentialBackedUp, credentialDeviceType } = verified.authenticationInfo
     // Only from the counter checked (two answers at once with the same counter: one of them).
     const changed = await em.nativeUpdate(
       Passkey,

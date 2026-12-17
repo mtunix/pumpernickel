@@ -102,17 +102,18 @@ test('adding a passkey: the options (RP, the person\'s id as user handle, user v
   const done = await finish(app, authenticator.create(begun.options), begun.flow, device, '  Pixel 9  ')
   expect(done.status, JSON.stringify(done.body)).toBe(201)
   expect(cookie(done, 'pn_passkey').header).toMatch(/^pn_passkey=; Path=\/api\/auth\/passkeys; Max-Age=0;/)
-  expect(done.body).toEqual({ id: expect.any(String), name: 'Pixel 9', createdAt: expect.any(String), lastUsedAt: null, backedUp: false, removable: true })
+  // (Her only way in, no password: not removable, as the list says.)
+  expect(done.body).toEqual({ id: expect.any(String), name: 'Pixel 9', createdAt: expect.any(String), lastUsedAt: null, backedUp: false, removable: false })
   const row = await orm.em.fork().findOneOrFail(Passkey, { personId: bea })
   expect(row).toMatchObject({ credentialId: authenticator.credentials[0].id, rpId: 'pn.example', counter: 0, deviceType: 'singleDevice', backedUp: false, transports: '["internal","hybrid"]' })
   expect(logged).toEqual(['Passkey: "bea" added a passkey.'])
   // Her only way in now (no password): listed as not removable; the next add excludes it, with its transports.
-  expect((await request(app).get('/api/auth/passkeys').set('Cookie', device).expect(200)).body).toEqual([{ ...done.body, removable: false }])
+  expect((await request(app).get('/api/auth/passkeys').set('Cookie', device).expect(200)).body).toEqual([done.body])
   const next = await start(app, { intent: 'add' }, device)
   expect(next.options.excludeCredentials).toEqual([{ id: authenticator.credentials[0].id, type: 'public-key', transports: ['internal', 'hybrid'] }])
   // Synced (backed up), no name given: "Passkey".
   const synced = await finish(app, fakeAuthenticator(origin).create(next.options, { backedUp: true }), next.flow, device)
-  expect(synced.body).toMatchObject({ name: 'Passkey', backedUp: true })
+  expect(synced.body).toMatchObject({ name: 'Passkey', backedUp: true, removable: true }) // (two now: either can go)
   expect(await orm.em.fork().findOneOrFail(Passkey, { id: synced.body.id })).toMatchObject({ deviceType: 'multiDevice', backedUp: true })
   // The key that signs the flows is the instance's, made once; never in an export, never in the log.
   const key = await getInstanceSetting<string>(orm.em.fork(), 'passkey_flow_key')
@@ -130,9 +131,40 @@ test('a new passkey is refused without user verification, from another origin, f
     const answer = await ceremony(app, authenticator, { intent: 'add' }, device, knobs)
     expect(answer.status, JSON.stringify(knobs)).toBe(400)
     expect(answer.body).toEqual({ error: "The passkey couldn't be checked. Try again.", reason: 'failed' })
-    expect(logged.at(-1), JSON.stringify(knobs)).toMatch(/^Passkey: a new passkey was refused \(add\): /)
   }
+  expect(logged).toEqual(['no user verification', 'another origin', 'another origin', 'another RP ID', 'another ceremony'].map((why) => `Passkey: a new passkey was refused (add): ${why}.`))
   expect(await count(orm)).toBe(0)
+})
+
+test("the log hears why a passkey was refused in words of its own: never the library's text (the challenge, an origin or a type the browser sent, new lines)", async () => {
+  const { orm, app, bea, logged } = await setUp()
+  const device = await signedInCookie(orm, bea)
+  const authenticator = fakeAuthenticator(origin)
+  const forged = 'https://evil.example\nPasskey: "ann" added a passkey.'
+  const challenges: string[] = []
+  for (const knobs of [{ origin: forged }, { type: 'webauthn.create\nPasskey: "ann" added a passkey.' }] as Knobs[]) {
+    const begun = await start(app, { intent: 'add' }, device)
+    challenges.push(begun.options.challenge)
+    await finish(app, authenticator.create(begun.options, knobs), begun.flow, device).expect(400)
+  }
+  expect((await ceremony(app, authenticator, { intent: 'add' }, device)).status).toBe(201)
+  const signin = await start(app, { intent: 'signin' })
+  challenges.push(signin.options.challenge)
+  await finish(app, authenticator.get(signin.options, { origin: forged }), signin.flow).expect(401)
+  // An answer to another flow's challenge (the library's text names both).
+  const other = await start(app, { intent: 'signin' })
+  const mine = await start(app, { intent: 'signin' })
+  challenges.push(other.options.challenge, mine.options.challenge)
+  await finish(app, authenticator.get(other.options), mine.flow).expect(401)
+  expect(logged.filter((line) => line.includes('\n'))).toEqual([])
+  for (const challenge of challenges) expect(logged.join(' ')).not.toContain(challenge)
+  expect(logged).toEqual([
+    'Passkey: a new passkey was refused (add): another origin.',
+    'Passkey: a new passkey was refused (add): another ceremony.',
+    'Passkey: "bea" added a passkey.',
+    'Passkey: a sign-in of "bea" was refused: another origin.',
+    "Passkey: a sign-in of \"bea\" was refused: not the flow's challenge.",
+  ])
 })
 
 test('the flow: a missing, changed, ended, replayed one, another flow\'s, one signed for OIDC: refused, nothing written', async () => {
@@ -302,6 +334,19 @@ test('signing in is refused: an unknown passkey, a wrong signature, no user veri
   // The counter going up: fine.
   expect((await ceremony(app, authenticator, { intent: 'signin' }, undefined, { counter: 9 })).status).toBe(200)
   expect((await orm.em.fork().findOneOrFail(Passkey, { personId: bea })).counter).toBe(9)
+})
+
+test('an answer not signed by the passkey is a wrong signature, whatever its counter: never logged as a cloned passkey', async () => {
+  const { orm, app, bea, logged } = await setUp()
+  const authenticator = fakeAuthenticator(origin)
+  await ceremony(app, authenticator, { intent: 'add' }, await signedInCookie(orm, bea), { counter: 5 })
+  for (const counter of [0, 3, 5]) expect((await ceremony(app, authenticator, { intent: 'signin' }, undefined, { foreignKey: true, counter })).status).toBe(401)
+  expect(logged.filter((line) => line.includes('cloned'))).toEqual([])
+  expect(logged.slice(1)).toEqual(Array(3).fill('Passkey: a sign-in was refused: the signature is wrong.'))
+  // Signed by it, with a counter that didn't go up: that is a copy of it.
+  expect((await ceremony(app, authenticator, { intent: 'signin' }, undefined, { counter: 5 })).status).toBe(401)
+  expect(logged.at(-1)).toBe('Passkey: a sign-in of "bea" was refused: the passkey\'s counter did not go up (a cloned passkey, maybe).')
+  expect((await orm.em.fork().findOneOrFail(Passkey, { personId: bea })).counter).toBe(5)
 })
 
 test('synced passkeys (counter 0 always) sign in again and again; a counter of 2^32 - 1 is kept', async () => {
