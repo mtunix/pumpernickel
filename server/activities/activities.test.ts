@@ -91,6 +91,7 @@ describe('manual activities', () => {
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
     await request(app).post('/api/days/2026-11-10/activities').send({ code: '99999', minutes: 30 }).expect(400)
     await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 0 }).expect(400)
+    for (const minutes of [1441, 1e308]) await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes }).expect(400) // more than a day
     await request(app).get('/api/days/2026-11-10/activities').expect(200, [])
   })
 })
@@ -175,11 +176,15 @@ describe('from training', () => {
     expect((await request(app).get('/api/days/2026-11-10/activities')).body[0]).toMatchObject({ minutes: 6, kcal: null })
   })
 
-  test('refuses unknown codes and negative minutes', async () => {
+  test('refuses unknown codes, negative minutes and more than a day', async () => {
     const app = await seed()
     await request(app).put('/api/training-activities/1').send({ activityCode: '00000', minutesPerSet: 3 }).expect(400)
     await request(app).put('/api/training-activities/1').send({ activityCode: '02054', minutesPerSet: -1 }).expect(400)
     await request(app).put('/api/days/2026-11-10/training-minutes/02054').send({ minutes: 'long' }).expect(400)
+    for (const minutes of [1441, 1e308]) {
+      await request(app).put('/api/training-activities/1').send({ activityCode: '02054', minutesPerSet: minutes }).expect(400)
+      await request(app).put('/api/days/2026-11-10/training-minutes/02054').send({ minutes }).expect(400)
+    }
   })
 
   test('existing exercises get sensible defaults once when the columns are added', async () => {

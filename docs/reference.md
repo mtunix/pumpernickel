@@ -334,7 +334,9 @@ both (an existing profile keeps its values).
   cite the website or publication. All 1,111 activities are in `server/activities/compendium-2024.json`, copied unchanged
   from the official PDF; a curated short list (`curated.ts`) comes first in the search. It has no hangboard entry,
   so hangs count as calisthenics. A manual activity is code + minutes (+ note); its kcal are a snapshot with the current
-  weight of that date, so a later weigh-in does not change it.
+  weight of that date, so a later weigh-in does not change it. Minutes (a manual activity's, more than 0; minutes per
+  set and minutes set by hand, 0 or more) are at most a day, 1440: more is refused (400), as an endless number made the
+  day's target empty.
 - **From training**: each exercise has an activity type and minutes per set incl. rest (Exercises page; "Not counted"
   is possible). New exercises: resistance training (02054, 3.5 MET), 3 min/set. When the columns were added to the
   existing database, these were set once: strength exercises 02054 at 3 min, exercises measured in seconds 02024

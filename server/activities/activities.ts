@@ -22,6 +22,9 @@ export const compendium: CompendiumActivity[] = JSON.parse(
 )
 const byCode = new Map(compendium.map((activity) => [activity.code, activity]))
 
+/** Minutes of activity on a day (logged, set by hand, per set): a number from 0 to a day's 1440. */
+const isDayMinutes = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1440
+
 export function compendiumActivity(code: string) {
   return byCode.get(code)
 }
@@ -185,7 +188,7 @@ export function registerActivityRoutes(app: Express) {
     if (typeof note !== 'string') return res.status(400).json({ error: 'The note is text.' })
     const activity = byCode.get(code)
     if (!activity) return res.status(400).json({ error: t().activities.unknown })
-    if (typeof minutes !== 'number' || minutes <= 0) return res.status(400).json({ error: t().activities.minutes })
+    if (!isDayMinutes(minutes) || minutes === 0) return res.status(400).json({ error: t().activities.minutes })
     const em = requestEm()
     const kg = (await loadWeightLog(em)).current(date)?.kg
     if (kg === undefined) return res.status(400).json({ error: t().activities.weightFirst })
@@ -204,7 +207,7 @@ export function registerActivityRoutes(app: Express) {
     const { minutes } = req.body
     if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     if (!byCode.has(req.params.code)) return res.status(400).json({ error: t().activities.unknown })
-    if (typeof minutes !== 'number' || minutes < 0) return res.status(400).json({ error: t().activities.minutes })
+    if (!isDayMinutes(minutes)) return res.status(400).json({ error: t().activities.minutes })
     await requestEm().upsert(TrainingMinutes, { date: req.params.date, activityCode: req.params.code, minutes })
     res.status(204).end()
   })
@@ -229,7 +232,7 @@ export function registerActivityRoutes(app: Express) {
     const exerciseId = Number(req.params.exerciseId)
     const { activityCode, minutesPerSet } = req.body
     if (activityCode !== null && !byCode.has(activityCode)) return res.status(400).json({ error: t().activities.unknown })
-    if (typeof minutesPerSet !== 'number' || minutesPerSet < 0)
+    if (!isDayMinutes(minutesPerSet))
       return res.status(400).json({ error: t().activities.minutesPerSet })
     // An :exerciseId no row can have changes nothing, as SQLite found nothing; the answer is as before (abc: null).
     const id = rowId(req.params.exerciseId)
