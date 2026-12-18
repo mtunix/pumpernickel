@@ -2,7 +2,7 @@ import type { PGlite } from '@electric-sql/pglite'
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Orm } from './orm.ts'
+import type { Orm } from '../platform/orm.ts'
 import { migratedPglite } from './test-pglite.ts'
 
 // PGlite starts twice: seconds each, more on a Raspberry Pi.

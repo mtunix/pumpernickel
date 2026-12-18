@@ -12,7 +12,7 @@ import { queryWords, searchText } from '../../shared/food-data/normalize.ts'
 import { foodCountry } from './countries.ts'
 import { emptyOffStats, readOffCsv } from './off.ts'
 import type { FoodOptions } from './routes.ts'
-import { testApp } from '../test-databases.ts'
+import { testApp } from '../testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const blsSample = join(fixtures, 'bls-sample.zip')

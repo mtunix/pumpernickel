@@ -7,10 +7,10 @@ import { Activity, compendium, compendiumActivity, deleteActivity, insertActivit
 import { DayStatus, deleteEntry, DiaryEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
 import { createFood, Food, type FoodInput } from '../diary/foods.ts'
 import type { Nutrients } from '../../shared/food-data/item.ts'
-import { plainRows } from '../orm-types.ts'
+import { plainRows } from '../platform/orm-types.ts'
 import { putWeighIn, Weight } from '../weight.ts'
 import type { OntActivity, OntExport, OntIntake, OntRecipe } from './ont.ts'
-import { owner } from '../owner.ts'
+import { owner } from '../platform/owner.ts'
 
 /** Rows created by an import, by the key they had in the source, so importing the same file again skips them. */
 export const ImportedItem = defineEntity({

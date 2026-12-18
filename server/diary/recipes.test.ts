@@ -5,7 +5,7 @@ import request from 'supertest'
 import { importFoods } from '../foods/import.ts'
 import type { FoodOptions } from '../foods/routes.ts'
 import { recipeNutrients } from './recipe-nutrients.ts'
-import { testApp } from '../test-databases.ts'
+import { testApp } from '../testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
 let dir: string

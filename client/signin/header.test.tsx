@@ -3,7 +3,7 @@
 // or reset links (AUTH_ADMINS decides). Against the real API behind a stand-in proxy (test-api.ts).
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { User } from '../../server/users.ts'
+import { User } from '../../server/platform/users.ts'
 import { getAccount, resetAccount, startAccount } from '../account.ts'
 import { resetQueue } from '../offline/queue.ts'
 import { Root } from '../Root.tsx'

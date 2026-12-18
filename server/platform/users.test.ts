@@ -1,11 +1,11 @@
 // The users table and the first user: made by the migrations on every database, the one every request is for with
 // AUTH=none (firstUserId); with AUTH=accounts, the signed-in person.
 import request from 'supertest'
-import { createApp } from './app.ts'
+import { createApp } from '../app.ts'
 import { migrate, sqliteOrm } from './orm.ts'
 import { userOf } from './owner.ts'
 import { requestEm } from './request-em.ts'
-import { signedInCookie, testDatabase, testDatabases, withoutLogin } from './test-databases.ts'
+import { signedInCookie, testDatabase, testDatabases, withoutLogin } from '../testing/test-databases.ts'
 import { activeUsers, createUser, firstUserId, User } from './users.ts'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/

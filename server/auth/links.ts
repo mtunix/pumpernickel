@@ -4,7 +4,7 @@
 // person gets; once used, who it made), until when, and when it was used. Each works once, until it expires; a new
 // one of a kind for a person replaces the ones before it that weren't used.
 import type { EntityManager } from '@mikro-orm/core'
-import { User, type Role } from '../users.ts'
+import { User, type Role } from '../platform/users.ts'
 import { Invite, type InviteKind } from './tables.ts'
 import { hashToken, isToken, newToken } from './tokens.ts'
 

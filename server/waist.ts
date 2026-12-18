@@ -5,12 +5,12 @@ import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import { profileVersions, versionOn, type Profile } from './body.ts'
 import { isDate } from './diary/diary.ts'
-import { DayType, RealType } from './orm-types.ts'
-import { requestEm } from './request-em.ts'
+import { DayType, RealType } from './platform/orm-types.ts'
+import { requestEm } from './platform/request-em.ts'
 import { unitsOf } from './settings.ts'
 import { lengthLimits, lengthUnit } from '../shared/units.ts'
 import { t } from '../shared/i18n/index.ts'
-import { owner } from './owner.ts'
+import { owner } from './platform/owner.ts'
 
 export const waistTables = ['waist']
 

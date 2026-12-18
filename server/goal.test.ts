@@ -3,7 +3,7 @@ import { createApp } from './app.ts'
 import { profileDefaults, type Profile } from './body.ts'
 import { addDays } from '../shared/dates.ts'
 import { goalForecast } from './goal.ts'
-import { testApp } from './test-databases.ts'
+import { testApp } from './testing/test-databases.ts'
 
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 const today = '2026-11-17'

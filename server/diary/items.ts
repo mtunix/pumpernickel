@@ -2,7 +2,7 @@
 // (orm.ts), as foods.ts: written natively, read as plain rows.
 import type { EntityManager } from '@mikro-orm/core'
 import { round, type FoodItem, type Nutrients } from '../../shared/food-data/item.ts'
-import { plainRows } from '../orm-types.ts'
+import { plainRows } from '../platform/orm-types.ts'
 import { ComboItem } from './combos.ts'
 import { copyOfRef, foodById, foodsByIds, type YourFood } from './foods.ts'
 import { RecipeIngredient } from './recipes.ts'

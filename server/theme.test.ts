@@ -1,7 +1,7 @@
 // The colour theme setting (GET/PUT /api/settings): the default theme until changed, any well-formed theme id kept.
 import request from 'supertest'
 import { isThemeId } from '../shared/theme.ts'
-import { testApp } from './test-databases.ts'
+import { testApp } from './testing/test-databases.ts'
 
 test('theme ids: lower-case words joined by "-", at most 40 characters', () => {
   for (const id of ['pumpernickel', 'rye-field', 'solarized-2']) expect(isThemeId(id)).toBe(true)

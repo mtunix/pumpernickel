@@ -7,7 +7,7 @@
 import type { Express, Response } from 'express'
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { isDate } from '../../shared/dates.ts'
-import { requestEm } from '../request-em.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { unitsOf } from '../settings.ts'
 import { weightUnit, type UnitSystem } from '../../shared/units.ts'
 import { loadWeightLog } from '../weight.ts'
@@ -16,9 +16,9 @@ import { beats, bestOf, isKg, isReps, type Setting, type SetValues } from '../..
 import { settingChanges, settingIn, settingOf } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { compareText, DayType, FlagType, RealType, rowId } from '../orm-types.ts'
+import { compareText, DayType, FlagType, RealType, rowId } from '../platform/orm-types.ts'
 import { Exercise } from './plan.ts'
-import { owner } from '../owner.ts'
+import { owner } from '../platform/owner.ts'
 
 /** A milestone: a record set by hand or by a harder setting (levelUp), or a note not about one exercise. */
 export const Milestone = defineEntity({

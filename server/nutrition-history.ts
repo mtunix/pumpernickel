@@ -9,7 +9,7 @@ import { profileVersions, type Profile } from './body.ts'
 import { addDays, isDate, weekOf } from '../shared/dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from '../shared/diary/rules.ts'
-import { requestEm } from './request-em.ts'
+import { requestEm } from './platform/request-em.ts'
 import { supplementAdherence } from './supplements.ts'
 import { t } from '../shared/i18n/index.ts'
 

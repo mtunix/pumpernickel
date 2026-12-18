@@ -40,7 +40,7 @@ export class HttpError extends Error {
 }
 
 /**
- * The server's rate limit answered 429: too many requests from this phone for now (server/rate-limit.ts). Temporary,
+ * The server's rate limit answered 429: too many requests from this phone for now (server/platform/rate-limit.ts). Temporary,
  * like no connection: a queued change stays queued and is sent again after `retryAfter` seconds (offline/queue.ts),
  * a read shows the saved data if there is any (api.ts). Other writes show the server's message, as for a refusal.
  */

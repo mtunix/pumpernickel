@@ -2,8 +2,8 @@
 // disabled account stays; links they made for others stay, without their maker. On every database (delete_after is
 // compared there). What goes with a person, every row of theirs and nobody else's: isolation.test.ts; their sessions
 // and links: tables.test.ts.
-import { testDatabases } from '../test-databases.ts'
-import { createUser, User } from '../users.ts'
+import { testDatabases } from '../testing/test-databases.ts'
+import { createUser, User } from '../platform/users.ts'
 import { createInvite } from './links.ts'
 import { keepDeletedMs } from './people.ts'
 import { purgeDeletedAccounts, startPurgingDeletedAccounts } from './purge.ts'

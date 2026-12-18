@@ -1,7 +1,7 @@
 // One-time links (links.ts): invites (the role they give, a week) and reset links (a person's, a day), next to the
 // setup and sign-in links; each once, until it expires.
-import { testDatabase } from '../test-databases.ts'
-import { createUser, firstUserId, User } from '../users.ts'
+import { testDatabase } from '../testing/test-databases.ts'
+import { createUser, firstUserId, User } from '../platform/users.ts'
 import { checkInvite, checkLink, createInvite, createLink, linkLifetimeMs, useInvite, useLink } from './links.ts'
 import { Invite } from './tables.ts'
 import { hashToken } from './tokens.ts'

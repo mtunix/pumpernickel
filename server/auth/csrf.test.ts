@@ -1,8 +1,8 @@
 // Changes from other sites (csrf.ts): refused with and without a login.
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
-import { appWithoutLogin, signedInCookie, testDatabase } from '../test-databases.ts'
-import { firstUserId } from '../users.ts'
+import { appWithoutLogin, signedInCookie, testDatabase } from '../testing/test-databases.ts'
+import { firstUserId } from '../platform/users.ts'
 import { authSettings } from './settings.ts'
 
 const needsJson = { error: 'A change needs Content-Type: application/json or the header X-Pumpernickel: 1.' }

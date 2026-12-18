@@ -12,7 +12,7 @@ import { importFoods, type ImportProgress } from './import.ts'
 import type { FoodItem } from '../../shared/food-data/item.ts'
 import { emptyOffStats, offToRef, readOffCsv } from './off.ts'
 import type { FoodOptions } from './routes.ts'
-import { appWithoutLogin, testDatabase } from '../test-databases.ts'
+import { appWithoutLogin, testDatabase } from '../testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const blsSample = join(fixtures, 'bls-sample.zip')

@@ -5,7 +5,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { requestEm, requireAdmin } from '../request-em.ts'
+import { requestEm, requireAdmin } from '../platform/request-em.ts'
 import { getInstanceSetting, setInstanceSetting } from '../settings.ts'
 import { foodCountries, foodCountry, type FoodCountry } from './countries.ts'
 

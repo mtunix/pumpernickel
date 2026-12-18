@@ -4,8 +4,8 @@
 // (the owner filter's SQL on each: owner.test.ts).
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { signedInCookie, testDatabase } from './test-databases.ts'
-import { createUser, firstUserId } from './users.ts'
+import { signedInCookie, testDatabase } from './testing/test-databases.ts'
+import { createUser, firstUserId } from './platform/users.ts'
 
 describe('as several people', () => {
   test("an admin's export and answers hold only the admin's own rows; a member's ids are no rows to the admin", async () => {

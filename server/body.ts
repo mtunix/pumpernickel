@@ -4,12 +4,12 @@ import type { Express } from 'express'
 import { addDays, isDate } from '../shared/dates.ts'
 import { unitsOf } from './settings.ts'
 import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from '../shared/units.ts'
-import { requestEm } from './request-em.ts'
+import { requestEm } from './platform/request-em.ts'
 import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'
 import { t } from '../shared/i18n/index.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
-import { assertBindable, DayType, RealType } from './orm-types.ts'
-import { owner } from './owner.ts'
+import { assertBindable, DayType, RealType } from './platform/orm-types.ts'
+import { owner } from './platform/owner.ts'
 
 /**
  * Profile and goal settings. A row applies from validFrom until the next one, so a past day is always judged by the

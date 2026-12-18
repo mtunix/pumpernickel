@@ -2,8 +2,8 @@
 // the real API with sign-in (AUTH=accounts).
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { signedInCookie } from '../server/test-databases.ts'
-import { User } from '../server/users.ts'
+import { signedInCookie } from '../server/testing/test-databases.ts'
+import { User } from '../server/platform/users.ts'
 import { resetAccount, signIn, startAccount } from './account.ts'
 import { setLanguage } from './i18n/index.ts'
 import { resetQueue } from './offline/queue.ts'

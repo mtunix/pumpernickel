@@ -7,7 +7,7 @@
 // dose, partial below it. Each time of day can have a reminder time (GET/PUT /api/supplements/slots; reminders.ts sends
 // it for the supplements due and not complete, for a meal's time also 30 minutes after the meal is logged).
 import type { Express } from 'express'
-import { requestEm } from './request-em.ts'
+import { requestEm } from './platform/request-em.ts'
 import { unitsOf } from './settings.ts'
 import { weightLimits, type UnitSystem } from '../shared/units.ts'
 import { waterLog } from './creatine.ts'
@@ -19,8 +19,8 @@ import { isDue, schedules, weekdayBits, weekdaysOf, type Schedule } from './supp
 import { trainingDates } from './training/log.ts'
 import { defineEntity, p, UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
-import { DayType, FlagType, RealType, rowId } from './orm-types.ts'
-import { owner } from './owner.ts'
+import { DayType, FlagType, RealType, rowId } from './platform/orm-types.ts'
+import { owner } from './platform/owner.ts'
 
 /** A supplement: its usual dose (a tick on Today logs it) and, for creatine, the water it holds. */
 export const Supplement = defineEntity({

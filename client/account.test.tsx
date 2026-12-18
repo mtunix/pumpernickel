@@ -2,7 +2,7 @@
 // is signed in, a 401 mid-session, and each person's data on the device kept apart (offline/person-data.ts).
 import { act, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { signedInCookie } from '../server/test-databases.ts'
+import { signedInCookie } from '../server/testing/test-databases.ts'
 import { checkMe, getAccount, resetAccount, signIn, startAccount } from './account.ts'
 import { api } from './api.ts'
 import { setLanguage } from './i18n/index.ts'

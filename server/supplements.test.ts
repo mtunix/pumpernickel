@@ -1,9 +1,9 @@
 import request from 'supertest'
 import { creatineRules, daysUntil, nextSaturation, waterLog } from './creatine.ts'
 import { addDays } from '../shared/dates.ts'
-import type { Orm } from './orm.ts'
+import type { Orm } from './platform/orm.ts'
 import { dueSlotReminders, supplementAdherence } from './supplements.ts'
-import { appWithoutLogin, firstUserEm, testApp, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, firstUserEm, testApp, testDatabases } from './testing/test-databases.ts'
 
 const newApp = async () => (await testApp()).app
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }

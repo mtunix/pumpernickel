@@ -20,11 +20,11 @@ import { registerFoodImportRoutes } from './foods/import-runner.ts'
 import { registerFoodRoutes, type FoodOptions } from './foods/routes.ts'
 import { registerOntImportRoutes } from './import-ont/routes.ts'
 import { registerNutritionHistoryRoutes } from './nutrition-history.ts'
-import type { Orm } from './orm.ts'
-import { idempotency } from './idempotency.ts'
+import type { Orm } from './platform/orm.ts'
+import { idempotency } from './platform/idempotency.ts'
 import { registerReminderRoutes } from './reminders.ts'
-import { firstUserOfRequest, ormContext, requestEm, requirePerson, type UserOfRequest } from './request-em.ts'
-import { asUser } from './owner.ts'
+import { firstUserOfRequest, ormContext, requestEm, requirePerson, type UserOfRequest } from './platform/request-em.ts'
+import { asUser } from './platform/owner.ts'
 import { normalUsername } from './auth/passwords.ts'
 import { registerPeopleRoutes } from './auth/people.ts'
 import { registerAccountRoutes, registerSignInRoutes, type SignInOptions } from './auth/routes.ts'
@@ -35,7 +35,7 @@ import { registerPasskeyFlowRoutes, registerPasskeyRoutes } from './auth/passkey
 import { registerPinRoutes, registerSwitchRoutes } from './auth/switch.ts'
 import { deviceSessions, personIdOf } from './auth/sessions.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
-import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './rate-limit.ts'
+import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './platform/rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './request-locale.ts'
 import { registerAppSettingsRoutes, type SettingsOptions } from './settings.ts'
 import { registerSetupRoutes } from './setup.ts'
@@ -44,7 +44,7 @@ import { registerLogRoutes } from './training/log.ts'
 import { registerPlanRoutes } from './training/plan.ts'
 import { registerRecordRoutes } from './training/records.ts'
 import { registerSettingRoutes } from './training/setting.ts'
-import { appVersion } from './version.ts'
+import { appVersion } from './platform/version.ts'
 import { registerWaistRoutes } from './waist.ts'
 import { t } from '../shared/i18n/index.ts'
 
@@ -146,7 +146,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   app.use(ormContext(orm, userOf))
   app.use(localeMiddleware()) // the request's language & format for its messages (request-locale.ts)
 
-  // The Docker healthcheck asks only for a 200; More → About shows the version (server/version.ts).
+  // The Docker healthcheck asks only for a 200; More → About shows the version (server/platform/version.ts).
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, version: appVersion() })
   })

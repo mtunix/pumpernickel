@@ -2,10 +2,10 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import request from 'supertest'
-import type { AppOptions } from './app.ts'
+import type { AppOptions } from '../app.ts'
 import { serveClient } from './client.ts'
 import { rateLimitRules, rateLimitScale, trustProxySetting } from './rate-limit.ts'
-import { testApp } from './test-databases.ts'
+import { testApp } from '../testing/test-databases.ts'
 
 // The other tests run with the real limits (createApp's default) and stay well below them: the whole suite also
 // passes with half of each limit. These use small numbers where waiting for the real ones would be slow.

@@ -8,8 +8,8 @@ import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { waterLog, type WaterLog } from './creatine.ts'
 import { addDays } from '../shared/dates.ts'
 import { slope } from '../shared/energy.ts'
-import { DayType, plainRows, RealType } from './orm-types.ts'
-import { owner } from './owner.ts'
+import { DayType, plainRows, RealType } from './platform/orm-types.ts'
+import { owner } from './platform/owner.ts'
 
 /** One weigh-in per date; entering again replaces it. */
 export const Weight = defineEntity({

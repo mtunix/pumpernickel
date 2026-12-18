@@ -3,7 +3,7 @@
 // when an ingredient changes (without importing the recipe routes). Through the ORM (orm.ts), as foods.ts.
 import type { EntityManager } from '@mikro-orm/core'
 import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
-import { plainRows } from '../orm-types.ts'
+import { plainRows } from '../platform/orm-types.ts'
 import { Food, FoodPortion } from './foods.ts'
 import { RecipeIngredient } from './recipes.ts'
 

@@ -61,7 +61,7 @@ export const shownPerson = () => showing
 
 /**
  * The device's data from before there were people, to me, the oldest account (the app had one person then, who got
- * every row when accounts came: server/users.ts; the server says so, Me.first): the settings put aside (person.ts), the
+ * every row when accounts came: server/platform/users.ts; the server says so, Me.first): the settings put aside (person.ts), the
  * offline database `training-offline` (the queue, the saved foods), the service worker's cache `api`. Each is moved
  * once (then it is gone); anyone else signing in first, an admin too, leaves them for that person. A failure is tried
  * again at the next sign-in or start.

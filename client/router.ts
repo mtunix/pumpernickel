@@ -12,7 +12,7 @@
 // sign-in link from the command line), /invite?token=… (an admin's invite) and /reset?token=… (an admin's reset link),
 // whoever is signed in.
 // Opening a page adds a history entry; another day or another Foods tab replaces it (back leaves the page, not the day).
-// The server and the service worker answer every such path with index.html (server/client.ts, client/sw.js).
+// The server and the service worker answer every such path with index.html (server/platform/client.ts, client/sw.js).
 import { useSyncExternalStore } from 'react'
 
 export const tabNames = ['today', 'training', 'history', 'more'] as const

@@ -1,5 +1,5 @@
 import request from 'supertest'
-import { testApp } from './test-databases.ts'
+import { testApp } from './testing/test-databases.ts'
 import { navyBodyFatPct } from './waist.ts'
 
 // The waist routes on one database (their answers on each, byte for byte: orm.test.ts).

@@ -2,11 +2,11 @@
 import type { Express } from 'express'
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
-import { IdempotencyKey } from '../idempotency.ts'
+import { IdempotencyKey } from '../platform/idempotency.ts'
 import { startDatabase } from '../db.ts'
-import { userEm } from '../owner.ts'
-import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../test-databases.ts'
-import { createUser, firstUserId, User } from '../users.ts'
+import { userEm } from '../platform/owner.ts'
+import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
+import { createUser, firstUserId, User } from '../platform/users.ts'
 import { hashPassword, scryptRuns } from './passwords.ts'
 import { authSettings } from './settings.ts'
 import { Device, Session } from './tables.ts'
@@ -106,7 +106,7 @@ test('a password stored at a lower cost is hashed again at the current one when 
   await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: await hashPassword(password, { N: 256, r: 8, p: 1 }) })
   await signIn(app, 'bea').expect(200)
   const rehashed = (await orm.em.fork().findOneOrFail(User, { id: bea })).passwordHash!
-  expect(rehashed.split('$').slice(0, 4)).toEqual(['scrypt', '1024', '8', '1']) // the tests' cost (server/test-setup.ts)
+  expect(rehashed.split('$').slice(0, 4)).toEqual(['scrypt', '1024', '8', '1']) // the tests' cost (server/testing/test-setup.ts)
   await signIn(app, 'bea').expect(200)
 })
 

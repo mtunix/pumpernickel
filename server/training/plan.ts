@@ -5,14 +5,14 @@
 import type { Express } from 'express'
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { addDays, isDate, localDate } from '../../shared/dates.ts'
-import { requestEm } from '../request-em.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { isSetting, isTimer, type Setting, type Timer } from '../../shared/training/rules.ts'
 import { DayEffort, SetLog } from './log.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { assertBindable, assertForeignIds, compareText, DayType, FlagType, RealType, rowId, storedAlike } from '../orm-types.ts'
-import { owner } from '../owner.ts'
+import { assertBindable, assertForeignIds, compareText, DayType, FlagType, RealType, rowId, storedAlike } from '../platform/orm-types.ts'
+import { owner } from '../platform/owner.ts'
 
 /** A muscle group (Chest, Back & lats, …). */
 export const MuscleGroup = defineEntity({

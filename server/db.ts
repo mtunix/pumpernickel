@@ -1,12 +1,12 @@
 // Opening training.db for the app (main.ts): the database DATABASE_URL (or DB_PATH) names, its tables brought up to
 // date (orm.ts: the migrations, an old SQLite file adopted first), and what every start checks.
 import type { EntityManager } from '@mikro-orm/core'
-import { openPostgres, openSqlite, type DatabaseConfig, type Orm } from './orm.ts'
-import { userEmIn } from './owner.ts'
+import { openPostgres, openSqlite, type DatabaseConfig, type Orm } from './platform/orm.ts'
+import { userEmIn } from './platform/owner.ts'
 import { getInstanceSetting, setInstanceSetting } from './settings.ts'
 import { markInstanceSetupDone, markSetupDoneIfUsed } from './setup.ts'
 import { ensurePlan } from './training/plan.ts'
-import { User } from './users.ts'
+import { User } from './platform/users.ts'
 
 /**
  * Opens the database (a SQLite file's path, or databaseConfig()'s answer), brings its tables up to date and runs what

@@ -4,10 +4,10 @@
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { t } from '../../shared/i18n/index.ts'
-import { plainRows } from '../orm-types.ts'
-import { requestEm } from '../request-em.ts'
+import { plainRows } from '../platform/orm-types.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { owner } from '../owner.ts'
+import { owner } from '../platform/owner.ts'
 
 /** Display names of the meals, when changed from the default. Entries store the key, so renaming changes no day. */
 export const MealName = defineEntity({

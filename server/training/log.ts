@@ -12,8 +12,8 @@
 import type { Express, Response } from 'express'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
-import { csvField } from '../csv.ts'
-import { requestEm } from '../request-em.ts'
+import { csvField } from '../platform/csv.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { unitsOf } from '../settings.ts'
 import { weightUnit } from '../../shared/units.ts'
 import { addDays, isDate, weekdayOf, weekOf } from '../../shared/dates.ts'
@@ -25,9 +25,9 @@ import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, plainRows, RealType, rowId, storedAlike } from '../orm-types.ts'
+import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, plainRows, RealType, rowId, storedAlike } from '../platform/orm-types.ts'
 import { Exercise } from './plan.ts'
-import { owner, userOf } from '../owner.ts'
+import { owner, userOf } from '../platform/owner.ts'
 
 /** The sets done of an exercise on a date. */
 export const SetLog = defineEntity({

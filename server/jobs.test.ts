@@ -13,11 +13,11 @@ import { fakeImports } from './foods/fake-import.ts'
 import { createFoodImportRunner } from './foods/import-runner.ts'
 import { t } from '../shared/i18n/index.ts'
 import type { Locale } from '../shared/locale.ts'
-import { userEm } from './owner.ts'
+import { userEm } from './platform/owner.ts'
 import { notifyAdmins, reminderChecker, ReminderSent } from './reminders.ts'
 import { withLocale } from './request-locale.ts'
-import { signedInCookie, testDatabase } from './test-databases.ts'
-import { createUser, firstUserId, User } from './users.ts'
+import { signedInCookie, testDatabase } from './testing/test-databases.ts'
+import { createUser, firstUserId, User } from './platform/users.ts'
 
 // Tests run with TZ=Europe/Berlin (vite.config.ts).
 const at = (localTime: string, date = '2026-11-10') => new Date(`${date}T${localTime}:00+01:00`)

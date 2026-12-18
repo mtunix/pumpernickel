@@ -1,4 +1,4 @@
-import pkg from '../package.json' with { type: 'json' }
+import pkg from '../../package.json' with { type: 'json' }
 
 /**
  * The version this server runs, shown in More → About (through GET /api/health). A release image is built with

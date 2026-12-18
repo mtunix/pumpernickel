@@ -6,7 +6,7 @@
 // need not be the person, so only the password or a new sign-in proves it then.
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, RequestHandler, Response } from 'express'
-import { User } from '../users.ts'
+import { User } from '../platform/users.ts'
 import { verifyPassword } from './passwords.ts'
 import type { SignedIn } from './sessions.ts'
 import type { AuthSettings } from './settings.ts'

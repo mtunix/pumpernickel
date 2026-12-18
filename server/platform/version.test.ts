@@ -1,7 +1,7 @@
 import request from 'supertest'
-import pkg from '../package.json' with { type: 'json' }
+import pkg from '../../package.json' with { type: 'json' }
 import { appVersion } from './version.ts'
-import { testApp } from './test-databases.ts'
+import { testApp } from '../testing/test-databases.ts'
 
 afterEach(() => vi.unstubAllEnvs())
 

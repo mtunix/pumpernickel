@@ -4,8 +4,8 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import type { FoodImportRunner } from './foods/import-runner.ts'
-import { signedInCookie, testDatabase } from './test-databases.ts'
-import { createUser, firstUserId } from './users.ts'
+import { signedInCookie, testDatabase } from './testing/test-databases.ts'
+import { createUser, firstUserId } from './platform/users.ts'
 
 /** The routes that change the instance: every one of them is an admin's. */
 const instanceWide = [

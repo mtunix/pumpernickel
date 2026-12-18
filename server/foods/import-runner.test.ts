@@ -12,7 +12,7 @@ import { readMeta } from './database.ts'
 import { fakeImports } from './fake-import.ts'
 import { importFoods } from './import.ts'
 import { createFoodImportRunner, progressOf, withoutHeapLimit, type RunnerOptions } from './import-runner.ts'
-import { testApp } from '../test-databases.ts'
+import { testApp } from '../testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const blsSample = join(fixtures, 'bls-sample.zip')

@@ -7,8 +7,8 @@ import { importFoods } from '../foods/import.ts'
 import type { FoodOptions } from '../foods/routes.ts'
 import { comboById } from './combos.ts'
 import { foodById } from './foods.ts'
-import { sqliteConnection } from '../orm.ts'
-import { appWithoutLogin, captureQueries, firstUserEm, testApp, testDatabases } from '../test-databases.ts'
+import { sqliteConnection } from '../platform/orm.ts'
+import { appWithoutLogin, captureQueries, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
 let dir: string

@@ -6,15 +6,15 @@
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { nutrientKeys, type Nutrients } from '../../shared/food-data/item.ts'
-import { requestEm } from '../request-em.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { createFood, Food, foodById, searchYourFoods, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type RefFood } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
 import { InputError } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { plainRows, RealType } from '../orm-types.ts'
-import { owner } from '../owner.ts'
+import { plainRows, RealType } from '../platform/orm-types.ts'
+import { owner } from '../platform/owner.ts'
 
 /**
  * The ingredients of a recipe (foods.kind = 'recipe'). An ingredient is never a recipe itself. A food that is an

@@ -15,7 +15,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { addDays } from '../shared/dates.ts'
 import { Supplement, SupplementIntake } from './supplements.ts'
-import { plainRows } from './orm-types.ts'
+import { plainRows } from './platform/orm-types.ts'
 
 export const creatineRules = {
   gramsScale: 28, // a day's grams fill 1 − e^(−g/gramsScale) of the gap to full stores

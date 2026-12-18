@@ -3,7 +3,7 @@ import { hashPassword, mostAtOnce, normalUsername, passwordProblem, scryptRuns, 
 // Each password hashed or checked is ~80 ms of scrypt on a laptop, several times that on a Raspberry Pi.
 vi.setConfig({ testTimeout: 30_000 })
 
-// Lower than the tests' cost (N=2^10, server/test-setup.ts).
+// Lower than the tests' cost (N=2^10, server/testing/test-setup.ts).
 const cheap = { N: 2 ** 8, r: 8, p: 1 }
 
 test('a hash is scrypt$N$r$p$salt$hash at the current cost (in the tests N=2^10), with a new salt each time', async () => {

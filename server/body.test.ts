@@ -1,6 +1,6 @@
 import request from 'supertest'
 import { profileDefaults } from './body.ts'
-import { appWithoutLogin, testApp, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, testApp, testDatabases } from './testing/test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app

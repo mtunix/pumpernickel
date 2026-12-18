@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import request from 'supertest'
-import { openDatabase } from './db.ts'
-import { ontFixtureZip } from './import-ont/fixture-zip.ts'
+import { openDatabase } from '../db.ts'
+import { ontFixtureZip } from '../import-ont/fixture-zip.ts'
 import { tablesIn } from './legacy-schema.ts'
 import type { Migrator } from '@mikro-orm/migrations'
 import { entities, sqliteConnection, sqliteOrm } from './orm.ts'
-import { signInEntities } from './auth/tables.ts'
-import { appWithoutLogin, legacyDatabase } from './test-databases.ts'
+import { signInEntities } from '../auth/tables.ts'
+import { appWithoutLogin, legacyDatabase } from '../testing/test-databases.ts'
 
 let dir: string
 beforeEach(() => {

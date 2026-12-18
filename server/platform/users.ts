@@ -7,7 +7,7 @@
 // (auth/people.ts) shows these columns, never anything of a person's data.
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p, type EntityManager, type InferEntity } from '@mikro-orm/core'
-import { usernameLength, usernameProblem } from './auth/passwords.ts'
+import { usernameLength, usernameProblem } from '../auth/passwords.ts'
 
 /**
  * A person. id: a UUID (text in SQLite, uuid in Postgres: the same lower-case text in and out on both, and it sorts

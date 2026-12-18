@@ -50,7 +50,7 @@ COPY --from=build /app/dist ./dist
 COPY --from=deps --chown=1000:1000 /data /data
 ENV DB_PATH=/data/training.db
 # The version More → About shows: a release build passes it (--build-arg APP_VERSION=0.1.0); without it APP_VERSION
-# is empty and the server says package.json's version with "-dev" (server/version.ts). Set after the steps above, so
+# is empty and the server says package.json's version with "-dev" (server/platform/version.ts). Set after the steps above, so
 # a new version doesn't redo them.
 ARG APP_VERSION
 ENV APP_VERSION=${APP_VERSION}

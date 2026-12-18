@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
 import { importFoods } from './foods/import.ts'
-import { appWithoutLogin, longTest, type TestDatabase, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, longTest, type TestDatabase, testDatabases } from './testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'foods', 'fixtures')
 let dir: string

@@ -3,10 +3,10 @@
 // spent. And what a disabled or deleted person hears when signing in (only after the right password).
 import request from 'supertest'
 import { createApp } from '../app.ts'
-import { userEm } from '../owner.ts'
-import { longTest, signedInCookie, testDatabase } from '../test-databases.ts'
+import { userEm } from '../platform/owner.ts'
+import { longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
 import { Plan } from '../training/plan.ts'
-import { createUser, firstUserId, User } from '../users.ts'
+import { createUser, firstUserId, User } from '../platform/users.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
 import { hashPassword, verifyPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'

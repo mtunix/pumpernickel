@@ -2,7 +2,7 @@
 // instead of being run twice (the phone's offline queue resends a change when it never saw the answer).
 import type { NextFunction, Request, Response } from 'express'
 import type { SqlEntityManager } from '@mikro-orm/sql'
-import { t } from '../shared/i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { requestEm } from './request-em.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { owner, userEm, userOf } from './owner.ts'

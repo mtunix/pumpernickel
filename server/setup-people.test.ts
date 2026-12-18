@@ -4,11 +4,11 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { startDatabase, startUser } from './db.ts'
-import { userEm } from './owner.ts'
+import { userEm } from './platform/owner.ts'
 import { getInstanceSetting, setSetting } from './settings.ts'
-import { signedInCookie, testDatabase } from './test-databases.ts'
+import { signedInCookie, testDatabase } from './testing/test-databases.ts'
 import { Exercise } from './training/plan.ts'
-import { createUser, firstUserId } from './users.ts'
+import { createUser, firstUserId } from './platform/users.ts'
 
 describe('as several people', () => {
   test('the instance’s steps: an admin’s until an admin has finished; a member never; each person’s own setup once', async () => {

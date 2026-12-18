@@ -188,7 +188,7 @@ The open page is in the URL, so a reload, a bookmark or the phone's back button 
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
 `/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
 new history entry; another day or Foods tab replaces it (back leaves the page instead of stepping through days). "Back"
-in the header steps back to More when you came from there. The server (`server/client.ts`) and the service worker answer
+in the header steps back to More when you came from there. The server (`server/platform/client.ts`) and the service worker answer
 every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.
 
 ## First run
@@ -828,7 +828,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
 - **Temporary ids**: an entry or activity created offline gets a negative id. It can be changed or deleted before it
   is synced; when its POST is answered, the real id is remembered (IndexedDB, 30 days) and later requests use it.
 - **Idempotency**: every queued write carries an `Idempotency-Key` (a random UUID). The server
-  (`server/idempotency.ts`) stores the answer to each key (`idempotency_keys`: per person, key, method, path, status,
+  (`server/platform/idempotency.ts`) stores the answer to each key (`idempotency_keys`: per person, key, method, path, status,
   body; kept 7 days, an hourly job forgets older ones) before sending it. The same key again gets the stored answer (header `Idempotent-Replay: true`) instead of
   running twice, so a POST resent after its answer was lost doesn't log the food twice. Only 2xx answers are kept: a
   refusal (4xx) changed nothing, so Retry after fixing its cause runs it again, and so does the next try after a 5xx; the same key on another route answers 422, one still running 409 (tried later). Keys are each person's own: another person's same key is a different key.
@@ -841,7 +841,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   back to the front). A new build has a new version, so a new worker installs in the background. If the app is open,
   "A new version of the app is ready — Reload" appears; otherwise the waiting version takes over on the next launch
   (the page reloads itself right away). Queued changes survive the reload. Old shell caches are deleted then.
-- **HTTP caching** (`server/client.ts`): `/assets/*` (Vite puts the content's hash in each name, so a new build has
+- **HTTP caching** (`server/platform/client.ts`): `/assets/*` (Vite puts the content's hash in each name, so a new build has
   new names) is `Cache-Control: public, max-age=31536000, immutable`. Everything else keeps its name across builds and
   is `no-cache`, so the browser and any proxy ask again each time (a 304 with the ETag when unchanged): `index.html`
   (also as the answer to a page's address), `sw.js`, the manifest, the icons and `third-party-licenses.txt`. The
@@ -1273,7 +1273,7 @@ Every route behind the sign-in answers 401 `{ error: "Please sign in." }` withou
 request of a signed-in person's page and offline queue): when someone else is the device's active person by now (signed
 in in another tab, or switched), it is answered 401 `{ error, reason: "person" }` instead, so a page or a queued
 change of one person never reads or writes another's data. Without the header, the active person's answer as before.
-The public routes that act for the signed-in person check it too (`server/request-em.ts`): adding a passkey (start and
+The public routes that act for the signed-in person check it too (`server/platform/request-em.ts`): adding a passkey (start and
 finish) and linking a provider's login need it, and refuse a request without it the same way (`notTheirPage`: the app
 always sends it, so only an old version of a page or a script doesn't); signing in again with the provider refuses
 one that names someone else (`namesSomeoneElse`). Who sends no header
@@ -1299,7 +1299,7 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   with `AUTH=header` and `none`), `limits.test.ts` (also: a username in the body of a
   signed-in person's route counts nothing of its own). `server/admin-data.test.ts`: an admin's answers and export hold only their own rows;
   `server/setup-people.test.ts`: the first run's steps per person and per instance, starter content per person. The other
-  tests run with `AUTH=none` (`appWithoutLogin`, `server/test-databases.ts`) or a signed-in person
+  tests run with `AUTH=none` (`appWithoutLogin`, `server/testing/test-databases.ts`) or a signed-in person
   (`signedInCookie`); `server/isolation.test.ts` signs A and B in through `POST /api/auth/login` (and once, on SQLite,
 as two names of a proxy with `AUTH=header`).
 
@@ -1416,7 +1416,7 @@ and the food data, but only an admin changes the country or starts the import.
 
 ## Rate limits
 
-The server limits how many requests one client may make (`server/rate-limit.ts`, with
+The server limits how many requests one client may make (`server/platform/rate-limit.ts`, with
 [express-rate-limit](https://github.com/express-rate-limit/express-rate-limit)). It is on by default. It slows down
 abuse and keeps one client from starving the others. Failed sign-ins have stricter groups of their own.
 
@@ -1473,7 +1473,7 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
 - **`RATE_LIMIT`**: unset or `on` → the limits above; `off` → none, failed sign-ins included (the server says so at
   start); a number above 0 →
   every limit times it (`2` for twice as many, e.g. a household behind one address). A typo stops the start.
-- Tests: `server/rate-limit.test.ts` (headers, 429 and its language, pages, `/api/health`, the stricter groups with
+- Tests: `server/platform/rate-limit.test.ts` (headers, 429 and its language, pages, `/api/health`, the stricter groups with
   the real numbers, clients behind a proxy, `RATE_LIMIT`, `TRUST_PROXY`); `server/auth/limits.test.ts` (failed
   sign-ins, per person after signing in); `client/offline/queue.test.ts` (a 429 keeps
   changes queued and they go out after `Retry-After`; reads); `client/offline/http.test.ts`; `client/sw.test.ts`.
@@ -1485,19 +1485,19 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 (README.md, "Database"). `foods.db` is separate, always SQLite, and not described here (Food data).
 
 - **ORM**: the server reads and writes `training.db` only through MikroORM 7. Each table is an entity, defined next to
-  the code that uses it (`Weight` in `weight.ts`, …); `server/orm.ts` lists them all. On SQLite the ORM opens the file
-  itself, on one connection, with foreign keys switched on (`server/orm-sqlite.ts`, on `node:sqlite`); on PostgreSQL
+  the code that uses it (`Weight` in `weight.ts`, …); `server/platform/orm.ts` lists them all. On SQLite the ORM opens the file
+  itself, on one connection, with foreign keys switched on (`server/platform/orm-sqlite.ts`, on `node:sqlite`); on PostgreSQL
   it uses `pg`.
 - **Write-ahead log (SQLite)**: once a file is opened and its tables are up to date (a file that is refused is left
   as it was), it is switched to `journal_mode = WAL`, with `synchronous = NORMAL` (`writeAhead`,
-  `server/orm-sqlite.ts`): the server and the command line share the file, and a reader isn't held up by a write nor
+  `server/platform/orm-sqlite.ts`): the server and the command line share the file, and a reader isn't held up by a write nor
   a write by readers. While the server runs, recent commits are in `training.db-wal` next to the file, so copying
   `training.db` alone then is not a backup (the backup command is: Backup). Closing the database (the server's stop, `shutdown.ts`) writes the log
   into the file and removes it: after a clean stop `training.db` alone is complete. A database in memory (the tests)
   has no log.
 - **Backup**: `node server/cli.ts backup <file>` (in the container:
   `docker compose exec pumpernickel node server/cli.ts backup /data/backup-2026-12-18.db`) writes a copy of the
-  SQLite file to file, also while the server runs (`server/backup.ts`). It reads the server's environment
+  SQLite file to file, also while the server runs (`server/platform/backup.ts`). It reads the server's environment
   (`DATABASE_URL` or `DB_PATH`) and copies with SQLite's online backup API (`node:sqlite`'s `backup()`) in one step:
   one read transaction, so the copy is the database as of one commit, with what is only in the write-ahead log yet,
   while the server goes on writing (in several steps, a write between two would start the copy over). The file must
@@ -1510,29 +1510,29 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   before the server listens. After changing an entity, `npm run migrations -- create <name>` writes the migration for
   both databases; `npm run migrations -- check` (also in CI) fails when the entities and the migrations disagree.
 - **Adopting an old file**: a SQLite file from before the migrations (0.1.x) has tables but no migrations table. On its
-  first start it is adopted once (`server/legacy-schema.ts`): brought to the last shape the old code made, checked
+  first start it is adopted once (`server/platform/legacy-schema.ts`): brought to the last shape the old code made, checked
   against the baseline, rebuilt exactly as the baseline makes its tables, with all rows, and marked as at the
   baseline, in one transaction. A file that doesn't match is refused with what is wrong and left unchanged; a file of
   another app is refused too. Then the later migrations run as on any database.
 - **Same answers on both**: the API answers the same on SQLite and PostgreSQL. The rules for that (transactions, ids,
-  upserts, flags, dates, ordering, rounding, raw SQL) are at the top of `server/orm.ts`. Two known differences:
+  upserts, flags, dates, ordering, rounding, raw SQL) are at the top of `server/platform/orm.ts`. Two known differences:
   ids are not reused on PostgreSQL (a deleted or failed insert's id stays gone), and `/api/export.json` lists rows of
   tables without an `id` in key order on PostgreSQL (a food's barcodes by food and position), in the order they
   were written on SQLite (`server/export.ts`).
-- **Requests**: each request has an EntityManager of its own (`requestEm()`, `server/request-em.ts`), the person's it
+- **Requests**: each request has an EntityManager of its own (`requestEm()`, `server/platform/request-em.ts`), the person's it
   is for; data functions take it as a parameter. Ids and dates from a request are checked before they reach a query.
-- **Tests**: `server/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
+- **Tests**: `server/testing/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
   (SQLite in memory, a SQLite file, PGlite). Each test file's PGlite starts from a saved copy of a migrated one
-  (`server/test-pglite.ts`, in `node_modules/.cache`, made again when the migrations change). The tests hash
+  (`server/testing/test-pglite.ts`, in `node_modules/.cache`, made again when the migrations change). The tests hash
   passwords and PINs at scrypt N=2^10 instead of 2^15, and `vi.waitFor` keeps trying for 5 s, as Testing Library's
-  waits do (`server/test-setup.ts`). Test runs on one machine take turns, from any checkout or worktree
+  waits do (`server/testing/test-setup.ts`). Test runs on one machine take turns, from any checkout or worktree
   (`scripts/test-lock.ts`, `/tmp/pumpernickel-tests.lock`): a run that finds another going says whose it is and waits
   for it; not in watch mode, nor with `TEST_LOCK=off`.
 
 **Users and ownership.** Everything someone enters is theirs; nobody else's request reads it, changes it or names it.
 
-- **People in the data**: a `users` table (`server/users.ts`; ids are UUIDs, `uuid` on PostgreSQL, text on SQLite),
+- **People in the data**: a `users` table (`server/platform/users.ts`; ids are UUIDs, `uuid` on PostgreSQL, text on SQLite),
   and `user_id` on every table of someone's data, child tables included (not on `users`, `instance_settings`, the sign-in tables and the
   migrations' list): NOT NULL, a foreign key to `users` with ON DELETE CASCADE, the first column of the table's keys
   (a date is unique per person, a name of an exercise, group or supplement per person, a barcode per person, …).
@@ -1548,7 +1548,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `passkeys`: `id`, `credential_id` (unique), `user_id` (ON DELETE CASCADE), `rp_id` (the RP ID it was made for),
   `public_key` (COSE, base64url), `counter` (64 bits), `transports` (JSON, or null), `device_type`, `backed_up`,
   `name`, `created_at`, `last_used_at`; index on `user_id`.
-- **Whose rows** (`server/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
+- **Whose rows** (`server/platform/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
   `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
   row written gets their `user_id`; an EntityManager without a person refuses both. Writing a row as another person's,
   an upsert whose conflict target lacks `user_id` and switching the filter off are refused.
@@ -1565,25 +1565,25 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   pruning, nothing for a disabled (or deleted) person. Deleted people are removed with all their rows 30 days after
   the delete (Accounts and sign-in, "People"). A failed food import is sent to every admin who is not disabled, in their language.
 - **The instance's routes**: two routes change what is everyone's, and only an admin's request does
-  (`requireAdmin`, `server/request-em.ts`; anyone else's is answered 403): `PUT /api/foods/country` and
+  (`requireAdmin`, `server/platform/request-em.ts`; anyone else's is answered 403): `PUT /api/foods/country` and
   `POST /api/foods/import`. Reading them (`GET /api/foods/country`, `GET /api/foods/import`) is anyone's. The admin's
   management of accounts (`/api/admin/*`, Accounts and sign-in) reads and writes only `users` and `invites`.
 - **Rules for new code**:
   - The person comes from the EntityManager, never from a request's body or query: `requestEm()` in a route, an
     EntityManager handed in to a data function, `userEm(orm, id)` (or `userEmIn(em, id)` in a transaction) for work
     outside requests, one per person. Never `orm.em` itself for someone's data: it has no person and refuses.
-  - A new table of someone's data gets `userId: () => owner()` (`server/owner.ts`) as its first property, first in its
-    primary key or unique keys, and is listed in `server/orm.ts`; then the filter, the stamping and the checks of ids
+  - A new table of someone's data gets `userId: () => owner()` (`server/platform/owner.ts`) as its first property, first in its
+    primary key or unique keys, and is listed in `server/platform/orm.ts`; then the filter, the stamping and the checks of ids
     apply to it, and `npm run migrations -- create` writes the column, the foreign key and the cascade. A table of the
     instance's has no `user_id`, and a route that changes it is behind `requireAdmin`.
   - A unique key or an upsert's conflict target of someone's data includes `user_id`.
   - No SQL by hand on someone's data: the ORM, or the query builder with `await qb.applyFilters()`. The filter is never
-    switched off. `server/raw-sql.test.ts` (in `npm test`) reads the server's code and fails on SQL by hand
+    switched off. `server/platform/raw-sql.test.ts` (in `npm test`) reads the server's code and fails on SQL by hand
     (`execute` with SQL, the connection, Kysely, `raw()`, `node:sqlite`), a query builder's SQL taken as text, the
     filter switched off, or a query builder in a file that never calls `applyFilters`, outside a short allow-list,
     each entry with its reason (foods.db, adopting a file from before the ORM, the driver, the tests' databases, …).
     A new entry needs a reason why no other person's rows can be reached.
-- **How it is tested**: `server/owner.test.ts` (the filter, the stamping, the refusals, the ids of other rows, every
+- **How it is tested**: `server/platform/owner.test.ts` (the filter, the stamping, the refusals, the ids of other rows, every
   way of reading and writing, on SQLite and PGlite); `server/isolation.test.ts` (on every database: two people with
   data in every table, made through the API; every route that reads, as B, answers the same as with B alone and shows
   nothing of A's; every route that takes an id or names a row, given A's ids, answers as for an id no row has and
@@ -1602,19 +1602,23 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   (the starter content), `diary/rules.ts`, `food-data/` (`item.ts`, a food item and its nutrients; `normalize.ts`, the
   folding for search) and `activities/from-training.ts`. Each is described below with what uses it.
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
-  SQLite or PostgreSQL, migrations, then the start-up fix-ups), `orm.ts` the ORM (entities, options, migrations,
-  conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
-  `orm-sqlite.ts` its SQLite driver, `users.ts` the people, `owner.ts` whose rows (see Database), `auth/` signing in
+  SQLite or PostgreSQL, migrations, then the start-up fix-ups). `platform/` holds what every feature builds on: `orm.ts`
+  the ORM (entities, options, migrations, conventions), `orm-types.ts` column types and helpers shared by the entities
+  (`plainRows`, `rowId`, …), `orm-sqlite.ts` its SQLite driver, `users.ts` the people, `owner.ts` whose rows (see
+  Database), `request-em.ts` each request's EntityManager, `idempotency.ts` and `rate-limit.ts` (see Offline and Rate
+  limits), `csv.ts` CSV quoting for both exports, and `backup.ts`, `legacy-schema.ts`, `version.ts`, `client.ts` and
+  `shutdown.ts` (below); `testing/` the tests' helpers (`test-databases.ts`, `test-pglite.ts`, `test-setup.ts`; see
+  Database). `auth/` signing in
   (`settings.ts`, `passwords.ts`, `cookies.ts`, `tokens.ts`, `tables.ts`, `sessions.ts`, `links.ts`, `setup.ts`,
   `routes.ts`, `csrf.ts`, `people.ts`, `purge.ts`, `header.ts`, `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the
   switcher and the PIN), `reauth.ts` (a recent sign-in or the password), `ways-in.ts` (a person's ways in),
   `sealed.ts` (the signed flow cookies); for tests only `fake-oidc.ts` and `fake-authenticator.ts`; see Accounts and
-  sign-in), `cli.ts` the command line (`login-link`, `backup`), `backup.ts` the copy of a SQLite file,
-  `legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
+  sign-in), `cli.ts` the command line (`login-link`, `backup`), `platform/backup.ts` the copy of a SQLite file,
+  `platform/legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
-  `export.ts` `/api/export.json`, `version.ts` the version this server runs
+  `export.ts` `/api/export.json`, `platform/version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
-  `client.ts` the built app (after the API, behind its general rate limit), `shutdown.ts`
+  `platform/client.ts` the built app (after the API, behind its general rate limit), `platform/shutdown.ts`
   the stop on SIGTERM (`docker stop`) or SIGINT (Ctrl-C): no new connections, requests under way get 5 s to finish,
   the database is closed, exit 0 (a second signal, or still running after 8 s: exit 1 at once). Writes that
   belong together run in one `em.transactional` (nested ones are savepoints). The ONT import, recipes and combos
@@ -1651,7 +1655,6 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     `shared/diary/rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds
     them, a changed amount or portion (also the portion an entry was logged with), a quick add's name and nutrients,
     meal and day totals, and how your foods and combos are matched and ordered in a search.
-    `csv.ts`: CSV quoting for both exports.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,
   the header and its switcher, English): `pages.ts` makes every other page (Training, History, the pages behind More,
   the setup, the pages outside the app) a chunk of its own with `React.lazy`, loaded when first opened inside a
@@ -1731,8 +1734,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
-- Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy),
-  `rate-limit.ts` (the rate limits' numbers, their 429, `RATE_LIMIT`, `TRUST_PROXY`; the limiters are installed first
+- Server: `platform/idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy),
+  `platform/rate-limit.ts` (the rate limits' numbers, their 429, `RATE_LIMIT`, `TRUST_PROXY`; the limiters are installed first
   thing in `app.ts`, see Rate limits).
 - Units: `shared/units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
   `formatNumber`, `inputNumber`, `parseNumber`, `formatKcal`, `formatCount`; pure, also imported by the client).
@@ -1777,7 +1780,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
   Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/Offline.test.tsx`
   (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
-  `server/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
+  `server/platform/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
   First run: `server/setup.test.ts` (setup_done for new and existing databases, starter content),
   `server/training/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
   exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/units.test.ts`

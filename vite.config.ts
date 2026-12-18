@@ -38,7 +38,7 @@ export default defineConfig({
           name: 'server',
           include: ['server/**/*.test.ts', 'shared/**/*.test.ts', 'scripts/**/*.test.ts', '*.test.ts'],
           environment: 'node',
-          setupFiles: ['server/test-setup.ts'],
+          setupFiles: ['server/testing/test-setup.ts'],
         },
       },
       {
@@ -47,7 +47,7 @@ export default defineConfig({
           name: 'client',
           include: ['client/**/*.test.{ts,tsx}'],
           environment: 'jsdom',
-          setupFiles: ['server/test-setup.ts', 'client/test-setup.ts'],
+          setupFiles: ['server/testing/test-setup.ts', 'client/test-setup.ts'],
           // Page tests walk whole flows (a recipe takes ~3 s on a laptop); the image's test stage may run them on a Raspberry Pi.
           testTimeout: 20_000,
         },

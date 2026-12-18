@@ -5,21 +5,21 @@
 // SQLite found none for it either (every stored date is one), and Postgres would refuse it for its date column.
 import type { Express } from 'express'
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
-import { csvField } from '../csv.ts'
+import { csvField } from '../platform/csv.ts'
 import { addDays, isDate, localDate } from '../../shared/dates.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../../shared/food-data/item.ts'
-import type { Orm } from '../orm.ts'
-import { userEm } from '../owner.ts'
-import { activeUsers } from '../users.ts'
-import { requestEm } from '../request-em.ts'
+import type { Orm } from '../platform/orm.ts'
+import { userEm } from '../platform/owner.ts'
+import { activeUsers } from '../platform/users.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { copyOfRef, Food, FoodPortion, foodById, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { DayType, FlagType, groupBy, plainRows, RealType, rowId, sqliteSum } from '../orm-types.ts'
+import { DayType, FlagType, groupBy, plainRows, RealType, rowId, sqliteSum } from '../platform/orm-types.ts'
 import { Combo } from './combos.ts'
-import { owner } from '../owner.ts'
+import { owner } from '../platform/owner.ts'
 
 /**
  * What was eaten. Each entry keeps a snapshot of the nutrients of the eaten amount, so changing or archiving the food

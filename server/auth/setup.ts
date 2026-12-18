@@ -5,8 +5,8 @@
 //   once: opening it claims the admin with a name, a display name and a password (routes.ts). Then the setup is closed:
 //   its route answers 404 while an admin can sign in.
 import type { EntityManager } from '@mikro-orm/core'
-import type { Orm } from '../orm.ts'
-import { User } from '../users.ts'
+import type { Orm } from '../platform/orm.ts'
+import { User } from '../platform/users.ts'
 import { createLink } from './links.ts'
 import { hashPassword } from './passwords.ts'
 import type { AuthSettings } from './settings.ts'

@@ -3,8 +3,8 @@
 // order and lists them by key.
 import request from 'supertest'
 import { exportColumns, exportTables } from './export.ts'
-import { migrate, sqliteConnection, sqliteOrm } from './orm.ts'
-import { appWithoutLogin, testDatabases, type TestDatabase } from './test-databases.ts'
+import { migrate, sqliteConnection, sqliteOrm } from './platform/orm.ts'
+import { appWithoutLogin, testDatabases, type TestDatabase } from './testing/test-databases.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') })

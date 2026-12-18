@@ -15,7 +15,7 @@ import type { ImportProgress } from './import.ts'
 import { openFoodsStore } from './store.ts'
 import { t } from '../../shared/i18n/index.ts'
 import type { Locale } from '../../shared/locale.ts'
-import { requireAdmin } from '../request-em.ts'
+import { requireAdmin } from '../platform/request-em.ts'
 import { withLocale } from '../request-locale.ts'
 
 export type ImportTrigger = 'first-start' | 'schedule' | 'country' | 'manual'

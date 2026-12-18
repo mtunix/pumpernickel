@@ -6,7 +6,7 @@ import { setLanguage } from '../i18n/index.ts'
 import { resetQueue } from '../offline/queue.ts'
 import { activePerson } from '../person.ts'
 import { Root } from '../Root.tsx'
-import { User } from '../../server/users.ts'
+import { User } from '../../server/platform/users.ts'
 import { startAccountsTestApi } from '../test-api.ts'
 
 const noNetwork = (async () => {

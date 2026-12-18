@@ -1,5 +1,5 @@
 // Before every test file, server and client (vite.config.ts).
-import { setCostForTests } from './auth/passwords.ts'
+import { setCostForTests } from '../auth/passwords.ts'
 
 // Passwords and PINs hashed at a cheap scrypt cost. At the production cost each hash is ~80 ms of CPU
 // (auth/passwords.ts), and the tests sign in, check PINs and hash dummies thousands of times: about a fifth of the

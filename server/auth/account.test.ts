@@ -2,8 +2,8 @@
 // the password; never the last admin who can sign in.
 import request from 'supertest'
 import { createApp } from '../app.ts'
-import { longTest, signedInCookie, testDatabase } from '../test-databases.ts'
-import { createUser, firstUserId, User } from '../users.ts'
+import { longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
+import { createUser, firstUserId, User } from '../platform/users.ts'
 import { hashPassword } from './passwords.ts'
 import { keepDeletedMs } from './people.ts'
 import { authSettings } from './settings.ts'

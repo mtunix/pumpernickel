@@ -2,7 +2,7 @@ import request from 'supertest'
 import { compendium, searchCompendium } from './activities.ts'
 import { curatedCodes } from './curated.ts'
 import { Exercise } from '../training/plan.ts'
-import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../test-databases.ts'
+import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app

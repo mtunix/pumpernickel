@@ -98,7 +98,7 @@ async function saved(request, cacheName) {
 /** 502/503/504 from the proxy in front of the app (not JSON from the app): the server is down, e.g. restarting. */
 const unreachable = (response) => [502, 503, 504].includes(response.status) && !response.headers.get('Content-Type')?.includes('application/json')
 
-/** Also a 429 of the server's rate limit (server/rate-limit.ts): like the server being down, the saved answer if any. */
+/** Also a 429 of the server's rate limit (server/platform/rate-limit.ts): like the server being down, the saved answer if any. */
 const temporary = (response) => unreachable(response) || response.status === 429
 
 async function networkFirst(request, cacheName) {

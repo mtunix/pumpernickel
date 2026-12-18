@@ -1,10 +1,10 @@
 import request from 'supertest'
-import { startUser } from './db.ts'
+import { startUser } from '../db.ts'
 import { IdempotencyKey, pruneIdempotencyKeys } from './idempotency.ts'
 import { sqliteConnection } from './orm.ts'
 import { userEm } from './owner.ts'
-import { createApp } from './app.ts'
-import { appWithoutLogin, signedInCookie, testApp, testDatabase, testDatabases } from './test-databases.ts'
+import { createApp } from '../app.ts'
+import { appWithoutLogin, signedInCookie, testApp, testDatabase, testDatabases } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from './users.ts'
 
 async function newApp() {

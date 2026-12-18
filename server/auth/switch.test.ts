@@ -4,9 +4,9 @@
 import type { Express } from 'express'
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
-import { userEm } from '../owner.ts'
-import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../test-databases.ts'
-import { createUser, firstUserId, User } from '../users.ts'
+import { userEm } from '../platform/owner.ts'
+import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
+import { createUser, firstUserId, User } from '../platform/users.ts'
 import { Weight } from '../weight.ts'
 import { hashPassword, scryptRuns, verifyPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
@@ -146,7 +146,7 @@ test('a PIN: none sent is asked for, not counted; a wrong one counted (tries lef
   const d = await device(app, 'bea', 'ann')
   await setPin(app, d, '4711').expect(204)
   const { switchPinHash } = await orm.em.fork().findOneOrFail(User, { id: ann })
-  expect(switchPinHash).toMatch(/^scrypt\$1024\$8\$1\$/) // as a password is stored (at the tests' cost, server/test-setup.ts)
+  expect(switchPinHash).toMatch(/^scrypt\$1024\$8\$1\$/) // as a password is stored (at the tests' cost, server/testing/test-setup.ts)
   expect((await verifyPassword(switchPinHash, '4711')).ok).toBe(true)
   expect((await request(app).get('/api/me').set('Cookie', d).expect(200)).body.hasPin).toBe(true)
   await switchTo(app, d, bea).expect(200) // bea has none

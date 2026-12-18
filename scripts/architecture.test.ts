@@ -1,8 +1,8 @@
 // The import structure of the code (docs/reference.md, "Code"): read from the source files themselves, the way
-// server/raw-sql.test.ts reads them for SQL. Each check has a list of known exceptions, each with its reason; an
-// exception that no longer happens fails too, so the lists only shrink. The check of shared/ has none: it starts pure
-// and stays so. Test files and test helpers are exempt from every check but the cycles: they may reach anywhere to
-// set up what they test.
+// server/platform/raw-sql.test.ts reads them for SQL. Each check has a list of known exceptions, each with its
+// reason; an exception that no longer happens fails too, so the lists only shrink. The check of shared/ has none: it
+// starts pure and stays so. Test files and test helpers are exempt from every check but the cycles: they may reach
+// anywhere to set up what they test.
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -34,7 +34,7 @@ const knownCycles: { files: string[]; reason: string }[] = [
     ],
     reason: "training's entities live in the files that use them, and supplements ask training for its dates (phase 3)",
   },
-  { files: ['server/legacy-schema.ts', 'server/orm.ts'], reason: 'opening a database adopts a legacy file, which needs the ORM (phase 2)' },
+  { files: ['server/platform/legacy-schema.ts', 'server/platform/orm.ts'], reason: 'opening a database adopts a legacy file, which needs the ORM (phase 2)' },
 ]
 
 /** Server modules the client still imports directly (each should be in shared/), with why. */

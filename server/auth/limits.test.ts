@@ -2,9 +2,9 @@
 // after signing in, the general limits count per person.
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
-import { rateLimitRules } from '../rate-limit.ts'
-import { longTest, signedInCookie, testDatabase } from '../test-databases.ts'
-import { createUser, firstUserId, User } from '../users.ts'
+import { rateLimitRules } from '../platform/rate-limit.ts'
+import { longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
+import { createUser, firstUserId, User } from '../platform/users.ts'
 import { hashPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
 

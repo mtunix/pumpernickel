@@ -4,7 +4,7 @@
 // the person exists or not (a dummy hash), so the time of an answer doesn't tell. A stored hash of a lower cost is
 // replaced at the next sign-in (needsRehash). At most two hashes run at once (the rest wait their turn): scrypt's
 // memory is outside the JavaScript heap, but a burst of sign-ins must not take hundreds of MB. The tests hash at a cheaper
-// cost (setCostForTests, server/test-setup.ts).
+// cost (setCostForTests, server/testing/test-setup.ts).
 import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto'
 
 export type ScryptCost = { N: number; r: number; p: number }
@@ -14,7 +14,7 @@ const productionCost: ScryptCost = { N: 2 ** 15, r: 8, p: 1 }
 let currentCost = productionCost
 
 /**
- * For the tests only (server/test-setup.ts): new hashes and the dummy at a cheaper cost, and only hashes below it
+ * For the tests only (server/testing/test-setup.ts): new hashes and the dummy at a cheaper cost, and only hashes below it
  * asked to be hashed again. Nothing in the server calls it.
  */
 export function setCostForTests(cost: ScryptCost) {

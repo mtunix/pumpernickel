@@ -14,7 +14,7 @@ import { starterGroups } from '../shared/training/starter/groups.ts'
 import { localStarter } from '../shared/training/starter/localized.ts'
 import { starterTemplates } from '../shared/training/starter/templates.ts'
 import { setRange } from '../shared/training/rules.ts'
-import { appWithoutLogin, firstUserEm, testApp, testDatabase } from './test-databases.ts'
+import { appWithoutLogin, firstUserEm, testApp, testDatabase } from './testing/test-databases.ts'
 
 const german = { 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.8' }
 

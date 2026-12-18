@@ -1,7 +1,7 @@
 // The training routes (training/*.ts) on every database (test-databases.ts): the same answers byte for byte as on
 // SQLite in memory, ids after inserts, the order of entries without a position, and which of equal sets is a record.
 import request from 'supertest'
-import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from './test-databases.ts'
+import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from './testing/test-databases.ts'
 import { PlanEntry } from './training/plan.ts'
 
 beforeEach(() => {

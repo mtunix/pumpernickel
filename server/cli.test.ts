@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { runCli } from './cli.ts'
 import { openDatabase } from './db.ts'
-import { firstUserEm, longTest } from './test-databases.ts'
+import { firstUserEm, longTest } from './testing/test-databases.ts'
 import { Weight } from './weight.ts'
 
 vi.setConfig({ testTimeout: longTest(30_000) })

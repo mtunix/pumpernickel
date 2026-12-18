@@ -9,11 +9,11 @@ import { MikroORM } from '@mikro-orm/core'
 import type { Migrator } from '@mikro-orm/migrations'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import request from 'supertest'
-import { startDatabase } from './db.ts'
+import { startDatabase } from '../db.ts'
 import { baseOptions, entities, migrate, sqliteOrm, type Orm } from './orm.ts'
-import { signInEntities } from './auth/tables.ts'
-import { createApp } from './app.ts'
-import { appWithoutLogin, signedInCookie } from './test-databases.ts'
+import { signInEntities } from '../auth/tables.ts'
+import { createApp } from '../app.ts'
+import { appWithoutLogin, signedInCookie } from '../testing/test-databases.ts'
 
 /** One row (two for weights, barcodes and settings) in every table, as the version before people wrote them. */
 const everyTable = `

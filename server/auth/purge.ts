@@ -4,8 +4,8 @@
 // it), their sessions and links; links they made for others stay, without their maker. The log says how many accounts
 // went, never whose: the delete itself was logged with the username when an admin (or the person) made it; this runs
 // by itself. Ended sessions and old links are pruned by sessions.ts (once an hour).
-import type { Orm } from '../orm.ts'
-import { User } from '../users.ts'
+import type { Orm } from '../platform/orm.ts'
+import { User } from '../platform/users.ts'
 
 const day = 86_400_000
 

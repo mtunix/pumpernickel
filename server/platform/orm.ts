@@ -68,29 +68,29 @@ import { join } from 'node:path'
 import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platform } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
 import { SqlitePlatform, type AbstractSqlDriver } from '@mikro-orm/sql'
-import { Activity, TrainingMinutes } from './activities/activities.ts'
-import { Device, Identity, Invite, Passkey, Session } from './auth/tables.ts'
-import { Profile } from './body.ts'
-import { Combo, ComboItem } from './diary/combos.ts'
-import { DayStatus, DiaryEntry } from './diary/diary.ts'
-import { Food, FoodBarcode, FoodPortion } from './diary/foods.ts'
-import { MealName } from './diary/meals.ts'
-import { RecipeIngredient } from './diary/recipes.ts'
+import { Activity, TrainingMinutes } from '../activities/activities.ts'
+import { Device, Identity, Invite, Passkey, Session } from '../auth/tables.ts'
+import { Profile } from '../body.ts'
+import { Combo, ComboItem } from '../diary/combos.ts'
+import { DayStatus, DiaryEntry } from '../diary/diary.ts'
+import { Food, FoodBarcode, FoodPortion } from '../diary/foods.ts'
+import { MealName } from '../diary/meals.ts'
+import { RecipeIngredient } from '../diary/recipes.ts'
 import { IdempotencyKey } from './idempotency.ts'
-import { ImportedItem } from './import-ont/import.ts'
+import { ImportedItem } from '../import-ont/import.ts'
 import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
 import { NodeSqliteDialect, NodeSqliteDriver, writeAhead, type SqliteOpen } from './orm-sqlite.ts'
 import { OwnedEntityManager, OwnerCheck, ownerFilter } from './owner.ts'
-import { ReminderSent, ReminderSettings } from './reminders.ts'
-import { InstanceSetting, UserSetting } from './settings.ts'
-import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from './supplements.ts'
+import { ReminderSent, ReminderSettings } from '../reminders.ts'
+import { InstanceSetting, UserSetting } from '../settings.ts'
+import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from '../supplements.ts'
 import { User } from './users.ts'
-import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from './training/log.ts'
-import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './training/plan.ts'
-import { Milestone } from './training/records.ts'
-import { SettingChange } from './training/setting.ts'
-import { Waist } from './waist.ts'
-import { Weight } from './weight.ts'
+import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from '../training/log.ts'
+import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from '../training/plan.ts'
+import { Milestone } from '../training/records.ts'
+import { SettingChange } from '../training/setting.ts'
+import { Waist } from '../waist.ts'
+import { Weight } from '../weight.ts'
 
 export type DatabaseConfig = { kind: 'sqlite'; path: string } | { kind: 'postgres'; url: string }
 
@@ -159,7 +159,7 @@ export type Orm = MikroORM<AbstractSqlDriver>
 export const ownedEntities = entities.filter((entity) => 'userId' in entity.meta.properties)
 
 // (Not new URL(…, import.meta.url): in the client's tests, jsdom's URL is not one fileURLToPath reads.)
-const migrationsPath = (kind: DatabaseConfig['kind']) => join(import.meta.dirname, 'migrations', kind === 'sqlite' ? 'sqlite' : 'postgres')
+const migrationsPath = (kind: DatabaseConfig['kind']) => join(import.meta.dirname, '..', 'migrations', kind === 'sqlite' ? 'sqlite' : 'postgres')
 
 /**
  * What only Postgres needs, set here once for all entities (SQLite has no collation "C" and no TRIM(BOTH FROM …)):

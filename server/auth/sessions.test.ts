@@ -1,6 +1,6 @@
 // Pruning what has ended (sessions.ts pruneSignIns), on every database.
-import { testDatabases } from '../test-databases.ts'
-import { firstUserId } from '../users.ts'
+import { testDatabases } from '../testing/test-databases.ts'
+import { firstUserId } from '../platform/users.ts'
 import { pruneSignIns } from './sessions.ts'
 import { authSettings } from './settings.ts'
 import { Device, Invite, Session } from './tables.ts'

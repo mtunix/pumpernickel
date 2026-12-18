@@ -1,7 +1,7 @@
 import request from 'supertest'
-import { entities } from './orm.ts'
+import { entities } from './platform/orm.ts'
 import { signInEntities } from './auth/tables.ts'
-import { testApp } from './test-databases.ts'
+import { testApp } from './testing/test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -812,7 +812,7 @@ describe('invalid input', () => {
 })
 
 test('CSV fields with a carriage return are quoted too', async () => {
-  const { csvField } = await import('./csv.ts')
+  const { csvField } = await import('./platform/csv.ts')
   expect(csvField('Brot\rfrisch')).toBe('"Brot\rfrisch"')
   expect(csvField('Brot')).toBe('Brot')
 })

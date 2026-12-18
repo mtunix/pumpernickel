@@ -6,14 +6,14 @@ import type { createApp } from '../app.ts'
 import { completePastDays, DayStatus, DiaryEntry } from '../diary/diary.ts'
 import { Food, FoodBarcode, FoodPortion } from '../diary/foods.ts'
 import { nutrientKeys } from '../../shared/food-data/item.ts'
-import { plainRows } from '../orm-types.ts'
+import { plainRows } from '../platform/orm-types.ts'
 import { Weight } from '../weight.ts'
 import { fixtureFiles, ontFixtureZip, zipFiles } from './fixture-zip.ts'
 import { ImportedItem, matchActivity } from './import.ts'
 import { ontDay, parseCsv } from './ont.ts'
-import { testApp } from '../test-databases.ts'
-import { userEm } from '../owner.ts'
-import { firstUserId } from '../users.ts'
+import { testApp } from '../testing/test-databases.ts'
+import { userEm } from '../platform/owner.ts'
+import { firstUserId } from '../platform/users.ts'
 
 async function setup() {
   const { app, orm } = await testApp()

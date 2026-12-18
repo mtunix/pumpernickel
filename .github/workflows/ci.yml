@@ -83,7 +83,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # Each test file gets a schema of its own in this throwaway database (server/test-databases.ts).
+      # Each test file gets a schema of its own in this throwaway database (server/testing/test-databases.ts).
       - name: Test the server on Postgres
         run: npx vitest run --project server
         env:

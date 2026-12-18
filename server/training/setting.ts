@@ -6,15 +6,15 @@
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { isDate } from '../../shared/dates.ts'
-import { requestEm } from '../request-em.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { isHarder, isSetting, isSettingValue, settingValueText, type Setting } from '../../shared/training/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
-import { compareText, DayType, RealType, rowId } from '../orm-types.ts'
+import { compareText, DayType, RealType, rowId } from '../platform/orm-types.ts'
 import { SetLog } from './log.ts'
 import { Exercise } from './plan.ts'
 import { Milestone } from './records.ts'
-import { owner } from '../owner.ts'
+import { owner } from '../platform/owner.ts'
 
 /** A change of an exercise's setting value (what makes it harder without kg): it applies from date until the next one. */
 export const SettingChange = defineEntity({

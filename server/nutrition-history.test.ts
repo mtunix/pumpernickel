@@ -2,7 +2,7 @@ import request from 'supertest'
 import { estimateEnding, type AdaptiveInput } from './adaptive.ts'
 import { createApp } from './app.ts'
 import { addDays } from '../shared/dates.ts'
-import { testApp } from './test-databases.ts'
+import { testApp } from './testing/test-databases.ts'
 
 const person = { validFrom: '2026-09-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 type App = ReturnType<typeof createApp>

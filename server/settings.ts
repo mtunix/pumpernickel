@@ -10,8 +10,8 @@
 //   passkey_flow_key (auth/passkeys.ts: the same for a passkey's flow).
 import type { Express } from 'express'
 import { isLanguageSetting, type LanguageSetting } from '../shared/locale.ts'
-import { owner } from './owner.ts'
-import { requestEm } from './request-em.ts'
+import { owner } from './platform/owner.ts'
+import { requestEm } from './platform/request-em.ts'
 import { defaultThemeId, isThemeId } from '../shared/theme.ts'
 import { isUnitSystem, type UnitSystem } from '../shared/units.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'

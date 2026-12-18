@@ -4,15 +4,15 @@
 import { ForeignKeyConstraintViolationException, MikroORM, defineEntity, p, type Options } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import type { SqlEntityManager } from '@mikro-orm/sql'
-import { completePastDays, DayStatus, DiaryEntry } from './diary/diary.ts'
+import { completePastDays, DayStatus, DiaryEntry } from '../diary/diary.ts'
 import { baseOptions, entities, ownedEntities, sqliteOptions, type Orm } from './orm.ts'
 import { asUser, NoUser, NotYours, owner, ownerFilter, userEm } from './owner.ts'
-import { addStarter } from './training/starter.ts'
-import { testDatabases } from './test-databases.ts'
-import { SetDetail, SetLog, SkippedExercise } from './training/log.ts'
-import { Exercise, MuscleGroup } from './training/plan.ts'
+import { addStarter } from '../training/starter.ts'
+import { testDatabases } from '../testing/test-databases.ts'
+import { SetDetail, SetLog, SkippedExercise } from '../training/log.ts'
+import { Exercise, MuscleGroup } from '../training/plan.ts'
 import { createUser, firstUserId, User } from './users.ts'
-import { Weight } from './weight.ts'
+import { Weight } from '../weight.ts'
 
 /** A row with an id of its own and a name unique per person. */
 const Note = defineEntity({

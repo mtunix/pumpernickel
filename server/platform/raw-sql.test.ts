@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-const root = join(import.meta.dirname, '..')
+const root = join(import.meta.dirname, '..', '..')
 
 type Kind = 'sql' | 'text' | 'off' | 'builder'
 
@@ -32,21 +32,24 @@ const rules: { kind: Kind; what: string; pattern: RegExp }[] = [
  * (A file here that no longer needs it fails too, so the list stays true.)
  */
 const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
-  'server/orm.ts': { kinds: ['sql'], reason: '`select 1` to connect (health check, sqliteConnection): reads no table' },
-  'server/orm-sqlite.ts': { kinds: ['sql'], reason: 'the SQLite driver itself (node:sqlite) and the schema it reads (pragma foreign_key_list): no rows' },
-  'server/orm-types.ts': { kinds: ['sql'], reason: 'raw() only writes ±Infinity as a value (RealType); plainRows is a filtered query builder' },
+  'server/platform/orm.ts': { kinds: ['sql'], reason: '`select 1` to connect (health check, sqliteConnection): reads no table' },
+  'server/platform/orm-sqlite.ts': {
+    kinds: ['sql'],
+    reason: 'the SQLite driver itself (node:sqlite) and the schema it reads (pragma foreign_key_list): no rows',
+  },
+  'server/platform/orm-types.ts': { kinds: ['sql'], reason: 'raw() only writes ±Infinity as a value (RealType); plainRows is a filtered query builder' },
   'server/export.ts': { kinds: ['sql'], reason: "raw() only quotes column names in a filtered query builder (applyFilters, the person's rows)" },
-  'server/legacy-schema.ts': {
+  'server/platform/legacy-schema.ts': {
     kinds: ['sql'],
     reason: 'adopts a file from before the ORM, before any migration: there are no people yet (the users migration gives every row to the first)',
   },
-  'server/backup.ts': { kinds: ['sql'], reason: 'copies the SQLite file page by page (node:sqlite backup()): no SQL, reads no rows' },
+  'server/platform/backup.ts': { kinds: ['sql'], reason: 'copies the SQLite file page by page (node:sqlite backup()): no SQL, reads no rows' },
   'server/foods/database.ts': { kinds: ['sql'], reason: "foods.db, the reference foods: a file of its own, nobody's data" },
   'server/foods/store.ts': { kinds: ['sql'], reason: "opens foods.db (reference foods, nobody's)" },
   'server/foods/import.ts': { kinds: ['sql'], reason: "builds foods.db (reference foods, nobody's)" },
   'server/foods/country-setting.ts': { kinds: ['sql'], reason: "the import job's country from instance_settings (the instance's, nobody's), read-only" },
-  'server/test-databases.ts': { kinds: ['sql'], reason: 'tests only: empties and makes test databases (truncate, schemas, node:sqlite copies)' },
-  'server/test-pglite.ts': { kinds: ['sql'], reason: "tests only: the connection's PGlite, to save a copy of a migrated one (no rows)" },
+  'server/testing/test-databases.ts': { kinds: ['sql'], reason: 'tests only: empties and makes test databases (truncate, schemas, node:sqlite copies)' },
+  'server/testing/test-pglite.ts': { kinds: ['sql'], reason: "tests only: the connection's PGlite, to save a copy of a migrated one (no rows)" },
 }
 
 /** The files of the server's code: .ts under server/, not tests (*.test.ts) and not the migrations. */

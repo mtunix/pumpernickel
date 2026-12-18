@@ -2,7 +2,7 @@
 // now. The last one can't be removed (unlinking a provider's login, removing a passkey: 409), so nobody locks
 // themselves out; the CLI's sign-in link is no way in (break-glass), nor is the account switcher's PIN.
 import type { EntityManager } from '@mikro-orm/core'
-import { User } from '../users.ts'
+import { User } from '../platform/users.ts'
 import type { AuthSettings } from './settings.ts'
 import { Identity, Passkey } from './tables.ts'
 

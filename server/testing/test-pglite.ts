@@ -12,13 +12,13 @@ import { join } from 'node:path'
 import { MikroORM } from '@mikro-orm/core'
 import { PgliteDriver } from '@mikro-orm/pglite'
 import type { PGlite } from '@electric-sql/pglite'
-import { baseOptions, migrate, type Orm } from './orm.ts'
+import { baseOptions, migrate, type Orm } from '../platform/orm.ts'
 
-const modules = join(import.meta.dirname, '..', 'node_modules')
+const modules = join(import.meta.dirname, '..', '..', 'node_modules')
 /** Where the copies are kept. */
 export const pgliteCache = join(modules, '.cache', 'pumpernickel-tests')
 
-const migrations = join(import.meta.dirname, 'migrations', 'postgres')
+const migrations = join(import.meta.dirname, '..', 'migrations', 'postgres')
 
 /** The name of the copy for these migrations and versions. */
 function copyName() {
