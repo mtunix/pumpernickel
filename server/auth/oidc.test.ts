@@ -422,3 +422,10 @@ test('a page to return to is a path of this app as it stands: no other site, als
   for (const elsewhere of ['//evil.example/x', '/\\evil.example', '/.//evil.example/x', '/a/..//evil.example/x', '/%2e//evil.example', 'https://evil.example', '/api/me'])
     expect(appPath(elsewhere), elsewhere).toBeUndefined()
 })
+
+test('unlinking a login by an id that is no UUID (36 hex digits without dashes, dashes only): 404 on every database', async () => {
+  const { orm, app, bea } = await setUp()
+  const beas = await signedInCookie(orm, bea)
+  for (const id of ['0'.repeat(36), '-'.repeat(36)])
+    await request(app).delete(`/api/auth/identities/${id}`).set('Cookie', beas).set('X-Pumpernickel', '1').set('X-Pumpernickel-Person', bea).expect(404)
+})

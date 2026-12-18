@@ -34,7 +34,7 @@ import { namesSomeoneElse, notTheirPage, requestEm } from '../request-em.ts'
 import { createUser, freeUsername, User } from '../users.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
 import { normalUsername } from './passwords.ts'
-import { changeAccounts, LastAdmin } from './people.ts'
+import { changeAccounts, isUuid, LastAdmin } from './people.ts'
 import type { SignInOptions } from './routes.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
@@ -402,7 +402,7 @@ export function registerIdentityRoutes(app: Express, options: SignInOptions, pro
     const em = requestEm()
     const me = userOf(em)
     const id = String(req.params.id).toLowerCase()
-    const identity = /^[0-9a-f-]{36}$/.test(id) ? await em.findOne(Identity, { id, personId: me, provider: provider.settings.issuer }) : null
+    const identity = isUuid(id) ? await em.findOne(Identity, { id, personId: me, provider: provider.settings.issuer }) : null
     if (!identity) return res.status(404).json({ error: t().auth.noSuchIdentity })
     try {
       await changeAccounts(em, settings, async (tx) => {
