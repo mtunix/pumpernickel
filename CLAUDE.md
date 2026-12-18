@@ -2,6 +2,12 @@
 
 The spec is `docs/reference.md`: code that disagrees with it is a bug, or the spec changes in the same commit.
 
+## Commits
+
+The subject is one line of at most 72 characters, in the imperative, saying what changed ("Serve hashed assets as
+immutable"). Then a blank line and a body, wrapped at 100: why, how, the numbers measured, the files that matter.
+`git log --oneline`, GitHub and the release notes show only the subject.
+
 ## Tests: red before green
 
 Every bug fix and every new behaviour starts with a test that goes **red**:
