@@ -219,7 +219,7 @@ export async function migrate(orm: Orm) {
     // Asked only when the table is there: asking makes it, and a file that is refused must stay as it was.
     const migrated = tables.delete('mikro_orm_migrations') && (await migrator.getExecuted()).length > 0
     if (!migrated && tables.size > 0) {
-      const added = await adoptLegacyFile(orm, db)
+      const added = await adoptLegacyFile(orm, db, { sqliteOrm, sqliteConnection })
       done.push('adopted the tables made before the migrations: made again as the baseline makes them, rows kept')
       if (added.length) done.push(`added what tables of an older version lacked: ${added.join('; ')}`)
     }

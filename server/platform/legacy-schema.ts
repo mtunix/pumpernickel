@@ -13,7 +13,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { pathToFileURL } from 'node:url'
 import type { Migration, Migrator } from '@mikro-orm/migrations'
 import { DatabaseSchema, type AbstractSqlConnection, type AbstractSqlPlatform, type DatabaseTable } from '@mikro-orm/sql'
-import { sqliteConnection, sqliteOrm, type Orm } from './orm.ts'
+import type { Orm } from './orm.ts'
 import { checksIn } from './orm-sqlite.ts'
 
 // The tables as each module created them, in the order db.ts ran them.
@@ -523,13 +523,16 @@ export function tablesIn(db: DatabaseSync) {
   return new Set(rows.map((row) => String(row.name)))
 }
 
+/** How to make a SQLite database in memory to compare with (orm.ts's sqliteOrm and sqliteConnection, from migrate). */
+type ScratchSqlite = { sqliteOrm: (path: string) => Orm; sqliteConnection: (orm: Orm) => Promise<DatabaseSync> }
+
 /**
  * Adopts the SQLite file of db (see the top of this file); orm is the ORM whose connection db is (sqliteConnection). All or nothing: a
  * file whose tables don't match the baseline's, or whose rows break what the rebuilt tables require, is refused with
  * what is wrong, and left as it was. Returns what the rebuild added to the file's tables (differences' notes), to be
  * logged.
  */
-export async function adoptLegacyFile(orm: Orm, db: DatabaseSync) {
+export async function adoptLegacyFile(orm: Orm, db: DatabaseSync, scratch: ScratchSqlite) {
   const migrator = orm.migrator as Migrator
   const tables = tablesIn(db)
   // Off for the rebuild (tables are dropped while others still point to them), and only outside a transaction does
@@ -541,7 +544,7 @@ export async function adoptLegacyFile(orm: Orm, db: DatabaseSync) {
     const [baseline] = await migrator.getPending()
     if (!baseline?.name.endsWith('_baseline') || !baseline.path) throw new Error(`The first migration must be the baseline, not ${baseline?.name}.`)
     const statements = await baselineSql(orm, baseline as { name: string; path: string })
-    const target = await schemaMadeBy(statements)
+    const target = await schemaMadeBy(statements, scratch)
     if (!target.getTables().some((table) => tables.has(table.name)))
       throw new Error(`${db.location() ?? 'This database'} has tables, but none of Pumpernickel's: is it the right file? Nothing was changed.`)
     upgradeLegacySchema(db)
@@ -585,7 +588,7 @@ async function baselineSql(orm: Orm, baseline: { name: string; path: string }) {
  * them: what an adopted file must match. Not the entities: they are the shape after every migration, and the ones
  * after the baseline run on the adopted file like on any other.
  */
-async function schemaMadeBy(statements: string[]) {
+async function schemaMadeBy(statements: string[], { sqliteOrm, sqliteConnection }: ScratchSqlite) {
   const orm = sqliteOrm(':memory:')
   try {
     const scratch = await sqliteConnection(orm)

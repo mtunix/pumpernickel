@@ -34,7 +34,6 @@ const knownCycles: { files: string[]; reason: string }[] = [
     ],
     reason: "training's entities live in the files that use them, and supplements ask training for its dates (phase 3)",
   },
-  { files: ['server/platform/legacy-schema.ts', 'server/platform/orm.ts'], reason: 'opening a database adopts a legacy file, which needs the ORM (phase 2)' },
 ]
 
 /** Server modules the client still imports directly (each should be in shared/), with why. */
