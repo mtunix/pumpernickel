@@ -59,7 +59,7 @@ async function change<T>(method: Method, url: string, body?: unknown, options?: 
   } catch (error) {
     if (isNetworkError(error)) {
       setStatus({ online: false })
-      throw new Error(getT().offline.errors.needsConnection)
+      throw new Error(getT().offline.errors.needsConnection, { cause: error })
     }
     throw error
   }

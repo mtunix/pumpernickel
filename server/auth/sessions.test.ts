@@ -1,5 +1,4 @@
 // Pruning what has ended (sessions.ts pruneSignIns), on every database.
-import { randomUUID } from 'node:crypto'
 import { testDatabases } from '../test-databases.ts'
 import { firstUserId } from '../users.ts'
 import { pruneSignIns } from './sessions.ts'

@@ -136,7 +136,10 @@ export function BarcodeScanner(props: {
   const [typed, setTyped] = useState('')
 
   useEffect(() => {
-    if (props.open) (setProblem(''), setTyped(''))
+    if (props.open) {
+      setProblem('')
+      setTyped('')
+    }
   }, [props.open])
 
   function submit(event: React.FormEvent) {

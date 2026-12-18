@@ -400,6 +400,8 @@ Requires Node.js 24.2 or newer; the image uses Node 26 (it runs the TypeScript s
 npm install
 npm test               # all tests (Vitest)
 npm run typecheck
+npm run lint           # ESLint
+npm run format         # Prettier formats everything; npm run format:check only checks (as CI does)
 npm run licenses:check # the npm packages the app ships have licences compatible with the AGPL
 npm run migrations -- check  # the migrations match the code, for SQLite and PostgreSQL
 npm run dev:server     # API on :3000 (database in data/training.db)
@@ -408,6 +410,12 @@ npm run dev:client     # UI on :5173, proxies /api to :3000
 
 The server's tests run on SQLite. To run them on PostgreSQL too: `TEST_DATABASE_URL=pglite npx vitest run --project
 server` (PostgreSQL in the test process, nothing to install), or a `postgres://` URL of a throwaway database.
+
+Two TypeScripts are installed. `tsc` (the type check) is TypeScript 7, the native compiler, as `@typescript/native` in
+`package.json`. The `typescript` package is TypeScript 6 (`@typescript/typescript6`, which has only a `tsc6`): it is
+there for typescript-eslint, which parses with TypeScript's JavaScript API, and 7.0 has none. So ESLint uses only
+rules that need no type information (with them a run took over a minute). Prettier's settings are in
+`prettier.config.js`; the Markdown files are left as they are written.
 
 The stack: React, Vite, Tailwind and shadcn/ui on the client; Express 5 and MikroORM on the server, on SQLite
 (`node:sqlite`) or PostgreSQL; no native modules. [docs/reference.md](docs/reference.md) describes how the app

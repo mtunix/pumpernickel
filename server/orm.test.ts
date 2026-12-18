@@ -50,6 +50,7 @@ describe.each(testDatabases)('$name', (database) => {
   function transactionSql(orm: Orm) {
     const queries = captureQueries(orm)
     const keyword = /^\[query\] (begin|savepoint|release savepoint|rollback to savepoint|rollback|commit)\b/i
+    // eslint-disable-next-line no-control-regex -- the escape that starts the logger's colours
     const plain = (query: string) => query.replace(/\x1b\[\d+m/g, '') // without the logger's colours
     return () => queries.map((query) => keyword.exec(plain(query))?.[1]?.toLowerCase()).filter(Boolean)
   }
@@ -73,7 +74,7 @@ describe.each(testDatabases)('$name', (database) => {
   })
 
   test('an inner failure that is not caught rolls back the outer work too', async () => {
-    const { orm, base } = await opened(database)
+    const { base } = await opened(database)
     await expect(
       base.fork().transactional(async (outer) => {
         await outer.upsert(Weight, { date: '2026-11-01', kg: 80 })
@@ -102,7 +103,7 @@ describe.each(testDatabases)('$name', (database) => {
   })
 
   test('a write elsewhere while a transaction is open is not part of it (on SQLite it waits for the transaction to end)', async () => {
-    const { orm, base } = await opened(database)
+    const { base } = await opened(database)
     const order: string[] = []
     const a = base.fork().transactional(async (em) => {
       await em.insert(Weight, { date: '2026-11-01', kg: 80 })
@@ -125,7 +126,7 @@ describe.each(testDatabases)('$name', (database) => {
   })
 
   test("inside a transaction, requestEm() is the transaction's EntityManager: it sees what the transaction wrote", async () => {
-    const { orm, base } = await opened(database)
+    const { base } = await opened(database)
     await expect(
       RequestContext.create(base, () =>
         requestEm().transactional(async (em) => {
@@ -140,7 +141,7 @@ describe.each(testDatabases)('$name', (database) => {
   })
 
   test('dates go in and come out as the same YYYY-MM-DD strings, in any time zone of the server', async () => {
-    const { orm, base } = await opened(database)
+    const { base } = await opened(database)
     // Changes of summer time (Berlin, Los Angeles), a leap day, year ends, and far from 1970.
     const days = ['1900-01-01', '1970-01-01', '2026-03-08', '2026-03-29', '2026-10-25', '2026-11-01', '2026-12-31', '2027-01-01', '2028-02-29', '2099-12-31']
     const zone = process.env.TZ
@@ -170,7 +171,7 @@ describe.each(testDatabases)('$name', (database) => {
   })
 
   test('a number column takes NaN as NULL and keeps ±Infinity, as node:sqlite bound them (not as names in the SQL)', async () => {
-    const { orm, base } = await opened(database)
+    const { base } = await opened(database)
     const em = base.fork()
     const food = { kind: 'own', name: 'A', unit: 'g', kcal: 1, favourite: 0, archived: 0, createdAt: 't', updatedAt: 't' }
     const id = await em.insert(Food, { ...food, protein: Infinity, carbs: -Infinity, fat: NaN, salt: 1e308 })
@@ -186,12 +187,12 @@ describe.each(testDatabases)('$name', (database) => {
   })
 
   test('the migrations made exactly the tables the entities describe (nothing for MikroORM to change)', async () => {
-    const { orm, base } = await opened(database)
+    const { orm } = await opened(database)
     expect(await orm.schema.getUpdateSchemaSQL({ wrap: false })).toBe('')
   })
 
   test('foreign keys are enforced, with the same ON DELETE: cascade, set null, or refused', async () => {
-    const { orm, base } = await opened(database)
+    const { base } = await opened(database)
     const em = base.fork()
     const now = '2026-11-01T10:00:00.000Z'
     const food = (name: string) => em.insert(Food, { kind: 'own', name, unit: 'g', kcal: 100, createdAt: now, updatedAt: now })

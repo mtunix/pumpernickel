@@ -33,6 +33,7 @@ const call = (method: Method, path: string, body?: unknown, key?: string): Call 
 type Ids = Awaited<ReturnType<typeof seed>>
 
 /** A client of the app acting as one person: their device, signed in (its Cookie header). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the parsed JSON of any route, as supertest gives it
 type Client = (c: Call) => Promise<{ status: number; text: string; body: any; type: string; disposition: string }>
 
 function client(app: Express, headers: Record<string, string>): Client {

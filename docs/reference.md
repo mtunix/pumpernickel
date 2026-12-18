@@ -1785,6 +1785,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 npm install
 npm test               # all tests
 npm run typecheck
+npm run lint           # ESLint (eslint.config.js)
+npm run format:check   # Prettier (prettier.config.js); npm run format rewrites
 npm run licenses:check # the licences of the npm packages the app ships
 npm run migrations -- check  # the migrations match the entities (SQLite and PostgreSQL)
 npm run dev:server     # API on :3000 (DB in data/training.db)

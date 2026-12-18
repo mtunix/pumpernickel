@@ -90,6 +90,7 @@ export function trustProxySetting(value: string | undefined): TrustProxy {
     throw new Error(
       'TRUST_PROXY must be true, false, a number of proxies or their addresses/subnets (comma-separated), ' +
         `not "${value}": ${why}`,
+      { cause: error },
     )
   }
   return text

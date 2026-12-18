@@ -15,7 +15,8 @@ Every bug fix and every new behaviour starts with a test that goes **red**:
 1. Write the test for the behaviour you want.
 2. Run it (`npx vitest run <file> -t '<name>'`) and see it fail, for the reason the bug or the missing behaviour gives (not a typo or a missing import).
 3. Make the smallest change that turns it green; run it again.
-4. Run the whole suite (`npm test`) and `npm run typecheck` before committing.
+4. Run the whole suite (`npm test`), `npm run typecheck`, `npm run lint` and `npm run format:check` before committing
+   (`npm run format` fixes the formatting).
 
 A test that was never red proves nothing. Commit the test with the fix.
 

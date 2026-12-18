@@ -211,23 +211,31 @@ export function parseCsv(content: string): Record<string, string>[] {
   let row: string[] = []
   let cell = ''
   let quoted = false
-  const text = content.replace(/^﻿/, '')
+  const text = content.replace(/^\uFEFF/, '')
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     if (quoted) {
-      if (c === '"' && text[i + 1] === '"') (cell += '"'), i++
-      else if (c === '"') quoted = false
+      if (c === '"' && text[i + 1] === '"') {
+        cell += '"'
+        i++
+      } else if (c === '"') quoted = false
       else cell += c
     } else if (c === '"') quoted = true
-    else if (c === ',') row.push(cell), (cell = '')
-    else if (c === '\n' || c === '\r') {
+    else if (c === ',') {
+      row.push(cell)
+      cell = ''
+    } else if (c === '\n' || c === '\r') {
       if (c === '\r' && text[i + 1] === '\n') i++
       row.push(cell)
       rows.push(row)
-      ;(row = []), (cell = '')
+      row = []
+      cell = ''
     } else cell += c
   }
-  if (cell !== '' || row.length) row.push(cell), rows.push(row)
+  if (cell !== '' || row.length) {
+    row.push(cell)
+    rows.push(row)
+  }
   const [header = [], ...data] = rows.filter((r) => r.some((value) => value !== ''))
   const keys = header.map((h) => h.trim().toLowerCase())
   return data.map((values) => Object.fromEntries(keys.map((key, i) => [key, values[i] ?? ''])))

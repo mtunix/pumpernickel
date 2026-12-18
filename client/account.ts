@@ -156,7 +156,7 @@ export async function ask<T>(method: string, url: string, body?: unknown, person
   try {
     return await json<T>(await send(method, url, body, undefined, person))
   } catch (error) {
-    if (isNetworkError(error)) throw new Error(getT().account.offline)
+    if (isNetworkError(error)) throw new Error(getT().account.offline, { cause: error })
     throw error
   }
 }
@@ -279,7 +279,7 @@ export async function signOut() {
     // using it now.)
     await send('POST', '/api/auth/logout', { userId: me.id }, undefined, null)
   } catch (error) {
-    if (isNetworkError(error)) throw new Error(getT().account.signOut.offline)
+    if (isNetworkError(error)) throw new Error(getT().account.signOut.offline, { cause: error })
     throw error
   }
   await forget(me)
@@ -304,7 +304,7 @@ export async function deleteAccount(password: string) {
   try {
     await json(await send('POST', '/api/me/delete', { password }, undefined, me.id))
   } catch (error) {
-    if (isNetworkError(error)) throw new Error(getT().offline.errors.needsConnection)
+    if (isNetworkError(error)) throw new Error(getT().offline.errors.needsConnection, { cause: error })
     throw error
   }
   await forget(me)
@@ -339,7 +339,7 @@ async function askSwitcher<T>(method: string, url: string, body?: unknown): Prom
   try {
     return await json<T>(await send(method, url, body, undefined, null))
   } catch (error) {
-    if (isNetworkError(error)) throw new Error(getT().account.switcher.offline)
+    if (isNetworkError(error)) throw new Error(getT().account.switcher.offline, { cause: error })
     throw error
   }
 }

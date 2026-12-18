@@ -1,0 +1,12 @@
+# Not formatted by Prettier (besides .gitignore's files, which it skips too).
+package-lock.json
+# Written by MikroORM (npm run migrations -- create): the migrations and their schema.json snapshots.
+server/migrations/
+# Written by server/activities/convert-compendium.ts, one activity a line.
+server/activities/compendium-2024.json
+# Test data, kept byte for byte as the exports they stand for.
+server/foods/fixtures/
+server/import-ont/fixtures/
+licenses/
+# Hand-wrapped prose: Prettier would pad the tables to their widest cell (hundreds of characters).
+*.md

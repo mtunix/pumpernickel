@@ -52,6 +52,7 @@ export type ImportJob = { out: string; country: string; options?: Record<string,
 /** The child process as far as the runner uses it (a ChildProcess, or a fake in tests). */
 export type ImportChild = {
   // 'message' (ChildMessage), 'exit' (code, signal), 'error' (Error: could not be started)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as ChildProcess's own listeners are typed
   on(event: string, listener: (...args: any[]) => void): unknown
   kill(signal?: NodeJS.Signals): boolean
 }
@@ -81,7 +82,9 @@ export const forkImport: LaunchImport = (job) => {
     // Set before node has started its threads (they inherit it). Lowering one's own child's priority is always
     // allowed on Linux; anything else (another OS, a sandbox) just runs it at normal priority.
     if (child.pid) setPriority(child.pid, 10)
-  } catch {}
+  } catch {
+    // Normal priority, then.
+  }
   return child
 }
 

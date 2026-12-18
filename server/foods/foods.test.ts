@@ -10,7 +10,7 @@ import { kcalMismatch, type FoodItem, type RefFood } from './item.ts'
 import { createOffClient } from './live.ts'
 import { queryWords, searchText } from './normalize.ts'
 import { foodCountry } from './countries.ts'
-import { emptyOffStats, offToRef, readOffCsv } from './off.ts'
+import { emptyOffStats, readOffCsv } from './off.ts'
 import type { FoodOptions } from './routes.ts'
 import { testApp } from '../test-databases.ts'
 

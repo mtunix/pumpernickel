@@ -84,7 +84,7 @@ async function* csvRecords<C extends string>(input: Readable, name: string, colu
     if (!fields) return null
     pending = ''
     if (!index) {
-      const header = fields.map((field) => field.replace(/^﻿/, ''))
+      const header = fields.map((field) => field.replace(/^\uFEFF/, ''))
       index = columns.map((column) => header.indexOf(column))
       const missing = columns.filter((_, i) => index![i] < 0)
       if (missing.length) throw new Error(`FoodData Central ${name} lacks the columns ${missing.join(', ')}`)

@@ -32,7 +32,10 @@ export function FoodsPage(props: { tab?: FoodsTab; onTabChange?: (tab: FoodsTab)
       value={tab}
       onValueChange={(value) => {
         const next = foodsTabNames.find((name) => name === value)
-        if (next) (setTab(next), setRecipeId(undefined))
+        if (next) {
+          setTab(next)
+          setRecipeId(undefined)
+        }
       }}
     >
       <TabsList className="w-full">

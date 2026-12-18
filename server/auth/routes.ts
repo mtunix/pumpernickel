@@ -11,7 +11,7 @@
 // AUTH=header the proxy in front signs people in and out (header.ts): /api/me is the person it names, deleting one's
 // account works, and the routes of passwords, links and sessions answer 404 (reason "proxy").
 import type { EntityManager } from '@mikro-orm/core'
-import type { Express, Request, RequestHandler, Response } from 'express'
+import type { Express, RequestHandler, Response } from 'express'
 import { t } from '../i18n/index.ts'
 import { startUser } from '../db.ts'
 import { userEmIn, userOf } from '../owner.ts'
@@ -23,7 +23,7 @@ import { signedInRecently } from './reauth.ts'
 import { hashPassword, normalUsername, passwordLength, passwordProblem, usernameLength, usernameProblem, verifyPassword } from './passwords.ts'
 import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut, signOutOther } from './sessions.ts'
 import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './people.ts'
-import { adminCanSignIn, adminToClaim } from './setup.ts'
+import { adminCanSignIn } from './setup.ts'
 import { signInMethods, type AuthSettings } from './settings.ts'
 import type { OidcProvider } from './oidc.ts'
 import { Device, Invite, Session } from './tables.ts'

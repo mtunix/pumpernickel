@@ -33,6 +33,7 @@ import { User } from './users.ts'
 import type { Orm } from './orm.ts'
 
 /** The type of owner() for the code: a string the code needn't give when it writes (OwnedEntityManager does). */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- only its type is used (typeof ownerShape, below)
 const ownerShape = () => p.string().onCreate(() => '')
 
 /**

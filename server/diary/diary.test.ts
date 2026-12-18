@@ -445,7 +445,9 @@ test('one food or combo is read from its own entries, not by a pass over the who
   const queries = captureQueries(orm)
   await foodById((await firstUserEm(orm)), 1)
   await comboById((await firstUserEm(orm)), 1)
-  const read = queries.map((query) => query.replace(/\x1b\[\d+m/g, '').replace(/^\[query\] /, '').replace(/ \[took .*$/, ''))
+  // eslint-disable-next-line no-control-regex -- the escape that starts the logger's colours
+  const colours = /\x1b\[\d+m/g
+  const read = queries.map((query) => query.replace(colours, '').replace(/^\[query\] /, '').replace(/ \[took .*$/, ''))
   expect(read.filter((sql) => /diary_entries/.test(sql))).toHaveLength(3) // the food's, the combo's, its item's food's
   const db = await sqliteConnection(orm)
   const plan = (sql: string) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((row) => String(row.detail))

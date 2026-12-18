@@ -269,7 +269,10 @@ function SaveComboSheet(props: { meal?: Meal; onClose: () => void; onSave: (name
   const [problem, setProblem] = useState('')
 
   useEffect(() => {
-    if (props.meal) (setName(props.meal.name), setProblem(''))
+    if (props.meal) {
+      setName(props.meal.name)
+      setProblem('')
+    }
   }, [props.meal])
 
   async function submit(event: React.FormEvent) {
