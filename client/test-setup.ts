@@ -25,7 +25,7 @@ afterEach(async () => {
   await resetQueue({ keepSaved: true })
 })
 
-// findBy…/waitFor give up after 1 s by default: too little on a busy machine or a Raspberry Pi (the image build runs the tests).
+// findBy…/waitFor give up after 1 s by default: too little on a busy machine or a Raspberry Pi (the image's test stage runs the tests).
 configure({ asyncUtilTimeout: 5000 })
 
 // jsdom has no ResizeObserver; Radix (e.g. a Switch inside a form) measures elements with it.

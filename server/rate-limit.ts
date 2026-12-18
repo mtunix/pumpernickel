@@ -13,7 +13,7 @@ export type RateLimitRule = { limit: number; windowMs: number }
 
 /**
  * Requests per client and window. Measured in the client tests (counting fetch calls against the real API):
- * opening the app makes 8 API requests (plus ~25 for the built files on a first visit, when the service worker
+ * opening the app makes 8 API requests (plus ~60 for the built files on a first visit, when the service worker
  * caches the app shell), switching pages 4–8, typing a food name slowly 2 per key (food search and combos), and the
  * offline queue sends its changes back to back, one request each (200 in under a second on a laptop), then the
  * pages reload (~10). Signing in has groups of their own, stricter than all of these, that count only failures.
