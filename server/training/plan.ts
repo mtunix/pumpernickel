@@ -315,37 +315,41 @@ export function registerPlanRoutes(app: Express) {
     // Left out: stays as it is. A blank easier variation is none.
     const given = (field: string) => req.body[field] !== undefined
     const flag = (field: string) => (req.body[field] ? 1 : 0)
-    const em = requestEm()
-    const row = rowId(id)
-    const changed =
-      row !== undefined &&
-      (await em.nativeUpdate(
-        Exercise,
-        { id: row },
-        {
-          name,
-          measure,
-          ...(given('track') ? { track: req.body.track } : {}),
-          ...(given('easier') ? { easier: req.body.easier?.trim() || null } : {}),
-          archived: archived ? 1 : 0,
-          ...(given('bodyweight') ? { bodyweight: flag('bodyweight') } : {}),
-          ...(given('ownEffort') ? { ownEffort: flag('ownEffort') } : {}),
-          ...(given('timer') ? { timer: req.body.timer ? JSON.stringify(pickTimer(req.body.timer)) : null } : {}),
-          ...(given('setting') ? { setting: req.body.setting ? JSON.stringify(pickSetting(req.body.setting)) : null } : {}),
-          ...(given('countsReps') ? { countsReps: flag('countsReps') } : {}),
-        },
-      ))
-    if (!changed) return res.status(404).json({ error: t().training.noSuchExercise })
-    const exercise = exerciseOf((await em.findOne(Exercise, { id: row }))!, groupIds) // as it is now: first read here
-    await setExerciseGroups(em, row, groupIds)
-    if (req.body.setting !== undefined) await syncLevelUps(em, row) // renamed, turned around or removed: its level-ups follow
-    // An archived exercise leaves the plan of today and later ones; earlier plans and its logged sets keep it.
-    if (archived) {
-      const today = localDate()
-      const plans = await plansByStart(em)
-      const from = [planIdIn(plans, today), ...plans.filter((plan) => compareText(plan.startsOn, today) > 0).map((plan) => plan.id)]
-      await em.nativeDelete(PlanEntry, { exerciseId: row, planId: { $in: from } })
-    }
+    // One transaction: a refused part (a group deleted meanwhile) leaves the exercise as it was, name and groups.
+    const exercise = await requestEm().transactional(async (em) => {
+      const row = rowId(id)
+      const changed =
+        row !== undefined &&
+        (await em.nativeUpdate(
+          Exercise,
+          { id: row },
+          {
+            name,
+            measure,
+            ...(given('track') ? { track: req.body.track } : {}),
+            ...(given('easier') ? { easier: req.body.easier?.trim() || null } : {}),
+            archived: archived ? 1 : 0,
+            ...(given('bodyweight') ? { bodyweight: flag('bodyweight') } : {}),
+            ...(given('ownEffort') ? { ownEffort: flag('ownEffort') } : {}),
+            ...(given('timer') ? { timer: req.body.timer ? JSON.stringify(pickTimer(req.body.timer)) : null } : {}),
+            ...(given('setting') ? { setting: req.body.setting ? JSON.stringify(pickSetting(req.body.setting)) : null } : {}),
+            ...(given('countsReps') ? { countsReps: flag('countsReps') } : {}),
+          },
+        ))
+      if (!changed) return undefined
+      const exercise = exerciseOf((await em.findOne(Exercise, { id: row }))!, groupIds) // as it is now: first read here
+      await setExerciseGroups(em, row, groupIds)
+      if (req.body.setting !== undefined) await syncLevelUps(em, row) // renamed, turned around or removed: its level-ups follow
+      // An archived exercise leaves the plan of today and later ones; earlier plans and its logged sets keep it.
+      if (archived) {
+        const today = localDate()
+        const plans = await plansByStart(em)
+        const from = [planIdIn(plans, today), ...plans.filter((plan) => compareText(plan.startsOn, today) > 0).map((plan) => plan.id)]
+        await em.nativeDelete(PlanEntry, { exerciseId: row, planId: { $in: from } })
+      }
+      return exercise
+    })
+    if (!exercise) return res.status(404).json({ error: t().training.noSuchExercise })
     res.json(exercise)
   })
 

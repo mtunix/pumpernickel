@@ -98,6 +98,18 @@ describe('exercises', () => {
       .get('/api/exercises')
       .expect(200, [{ id: 1, name: 'Push-ups', groupIds: [2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }])
   })
+
+  test('an edit that is refused changes nothing: not the name, not its groups', async () => {
+    const app = await newApp()
+    await request(app).post('/api/groups').send({ name: 'Chest' })
+    await request(app).post('/api/groups').send({ name: 'Triceps' })
+    await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [1, 2] }).expect(201)
+    await request(app).delete('/api/groups/2').set('X-Pumpernickel', '1').expect(204) // in another tab, meanwhile
+
+    await request(app).put('/api/exercises/1').send({ name: 'Ring dips', groupIds: [2, 1], measure: 'reps', archived: false }).expect(400)
+
+    expect((await request(app).get('/api/exercises')).body[0]).toMatchObject({ name: 'Dips', groupIds: [1] })
+  })
 })
 
 describe('weekly plan', () => {
