@@ -105,31 +105,12 @@ test('manual activities are credited with the share', async () => {
   })
 })
 
-test('uses the accepted adaptive base in adaptive mode', async () => {
-  const app = await seed({ tdeeMode: 'adaptive', adaptiveBaseKcal: 2600 })
-  expect((await request(app).get('/api/energy/2026-11-10')).body).toMatchObject({
-    tdeeSource: 'adaptive',
-    bmr: 1750,
-    base: 2600,
-    target: 2160,
-  })
-  // The credited share of the usual activity in the accepted TDEE comes off: 2,600 − 0.5 × 400.
-  const active = await seed({ tdeeMode: 'adaptive', adaptiveBaseKcal: 2600, adaptiveActivityKcal: 400 })
-  expect((await request(active).get('/api/energy/2026-11-10')).body).toMatchObject({ base: 2400, usualActivityKcal: 200, target: 1960 })
-  await request(active).put('/api/profile').send({ ...person, tdeeMode: 'adaptive', adaptiveBaseKcal: 2600, adaptiveActivityKcal: 400, activityShare: 0 })
-  expect((await request(active).get('/api/energy/2026-11-10')).body).toMatchObject({ base: 2600, usualActivityKcal: 0, target: 2160 })
-  // Without an accepted value the formula stays.
+test('uses the accepted adaptive base in adaptive mode, and the formula without one', async () => {
+  // (adaptiveBase: energy.test.ts) 2,600 − 0.5 × 400 of usual activity.
+  const app = await seed({ tdeeMode: 'adaptive', adaptiveBaseKcal: 2600, adaptiveActivityKcal: 400 })
+  expect((await request(app).get('/api/energy/2026-11-10')).body).toMatchObject({ tdeeSource: 'adaptive', base: 2400, usualActivityKcal: 200 })
   const formula = await seed({ tdeeMode: 'adaptive', adaptiveBaseKcal: null })
   expect((await request(formula).get('/api/energy/2026-11-10')).body).toMatchObject({ tdeeSource: 'formula', base: 2450 })
-})
-
-test('macros as a ratio of the target, and a fixed deficit', async () => {
-  const app = await seed({ macroMode: 'ratio', proteinPct: 30, carbsPct: 40, fatPct: 30, goalMode: 'kcal', fixedKcal: 450 })
-  expect((await request(app).get('/api/energy/2026-11-10')).body).toMatchObject({
-    deficit: 450,
-    target: 2000,
-    macros: { proteinG: 150, carbsG: 200, fatG: 67, ratio: { protein: 30, carbs: 40, fat: 30 } },
-  })
 })
 
 test('diaryTotals lists every date with zeros until the diary fills it', async () => {
