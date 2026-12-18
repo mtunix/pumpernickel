@@ -1,5 +1,5 @@
-// Isolation between people, through every route of the app, on every database: two people, A and B, each with a full
-// set of data made through the API (every table of someone's data), each signed in with a password on a device of
+// Isolation between people, through every route of the app (on SQLite: who a request is for is the same on every
+// database), two people, A and B, each with a full set of data made through the API (every table of someone's data), each signed in with a password on a device of
 // their own (POST /api/auth/login: every request goes through the device cookie and its session). Acting as B:
 // - every GET answers byte for byte what it answers when B is the only person (B's rows are made first, so their ids
 //   are the same in both), and nothing of A's is in it (A's names all start with "Ann");
@@ -7,7 +7,7 @@
 //   B is alone, and that id is no row's), and A's data is as it was (A's export and A's answers);
 // - B's writes under keys A uses too (the same date, name, barcode, meal, setting, idempotency key) work as where B is
 //   alone (answers alike but for the ids of new rows), and leave A's rows alone.
-// And deleting A takes every row of A's with it, in every table, and nothing of B's.
+// And deleting A takes every row of A's with it, in every table, and nothing of B's (on every database).
 // The routes are read from the app itself: one that is in none of the lists below (or exempt, with the reason) fails.
 import type { Express } from 'express'
 import request from 'supertest'
@@ -482,58 +482,71 @@ async function answers(as: Client, calls: Call[], show = shown) {
   return texts
 }
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
+/** The date of every test here: a Monday. */
+function onAMonday() {
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // a Monday
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') })
   })
   afterEach(() => {
     vi.useRealTimers()
   })
+}
 
-  // A real Postgres server answers each query later than SQLite or PGlite in this process: more time there.
-  const timeout = database.kind === 'postgres' ? 900_000 : 180_000
+/** A real Postgres server answers each query later than SQLite or PGlite in this process: more time there. */
+const timeoutOn = (database: TestDatabase) => (database.kind === 'postgres' ? 900_000 : 180_000)
+
+async function asIfAlone(database: TestDatabase, mode: 'accounts' | 'header') {
+  // With A: B's answers, then A's ids, then B's writes under A's keys; A's data before and after.
+  const both = await world(database, ['B', 'A'], mode)
+  const a = both.ids.A!
+  const b = both.ids.B!
+  const readsOfA = reads(a)
+  const aBefore = await answers(both.as.A, readsOfA)
+  const withA = {
+    reads: await answers(both.as.B, reads(b)),
+    foreign: await answers(both.as.B, foreignIds(a, b)),
+    same: await answers(both.as.B, sameKeys(a, b), (c, answer) => shown(c, { ...answer, text: withoutIds(answer.text) })),
+    after: await answers(both.as.B, reads(b), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
+  }
+  expect(await answers(both.as.A, readsOfA), "A's answers after B's requests").toEqual(aBefore)
+  for (const text of withA.reads) expect(text, "an answer to B with A's data in it").not.toMatch(/Ann/)
+
+  // Without A: B alone, the same data, the same requests (A's ids are no row's here).
+  const alone = await world(database, ['B'], mode)
+  expect(alone.ids.B).toEqual(b)
+  const withoutA = {
+    reads: await answers(alone.as.B, reads(b)),
+    foreign: await answers(alone.as.B, foreignIds(a, b)),
+    same: await answers(alone.as.B, sameKeys(a, b), (c, answer) => shown(c, { ...answer, text: withoutIds(answer.text) })),
+    after: await answers(alone.as.B, reads(b), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
+  }
+  expect(withA.reads).toEqual(withoutA.reads)
+  expect(withA.foreign).toEqual(withoutA.foreign)
+  expect(withA.same).toEqual(withoutA.same)
+  expect(withA.after).toEqual(withoutA.after)
+}
+
+// Who a request is for is the same on every database (the owner filter's SQL on each: owner.test.ts, orm.test.ts):
+// the routes as two people on one, SQLite in memory.
+describe('on SQLite', () => {
+  const database = testDatabases[0]
+  onAMonday()
 
   test("as B, every route answers as if B were alone: nothing of A's, A's ids are no rows, A's keys B's own", async () => {
     await asIfAlone(database, 'accounts')
-  }, timeout)
+  }, 180_000)
 
-  // AUTH=header: the same, the two named by the proxy's header (on one database: who a request is for is the same there).
-  if (database.name === 'SQLite')
-    test("AUTH=header: as B, every route answers as if B were alone", async () => {
-      await asIfAlone(database, 'header')
-    }, timeout)
+  // AUTH=header: the same, the two named by the proxy's header.
+  test("AUTH=header: as B, every route answers as if B were alone", async () => {
+    await asIfAlone(database, 'header')
+  }, 180_000)
+})
 
-  async function asIfAlone(database: TestDatabase, mode: 'accounts' | 'header') {
-    // With A: B's answers, then A's ids, then B's writes under A's keys; A's data before and after.
-    const both = await world(database, ['B', 'A'], mode)
-    const a = both.ids.A!
-    const b = both.ids.B!
-    const readsOfA = reads(a)
-    const aBefore = await answers(both.as.A, readsOfA)
-    const withA = {
-      reads: await answers(both.as.B, reads(b)),
-      foreign: await answers(both.as.B, foreignIds(a, b)),
-      same: await answers(both.as.B, sameKeys(a, b), (c, answer) => shown(c, { ...answer, text: withoutIds(answer.text) })),
-      after: await answers(both.as.B, reads(b), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
-    }
-    expect(await answers(both.as.A, readsOfA), "A's answers after B's requests").toEqual(aBefore)
-    for (const text of withA.reads) expect(text, "an answer to B with A's data in it").not.toMatch(/Ann/)
-
-    // Without A: B alone, the same data, the same requests (A's ids are no row's here).
-    const alone = await world(database, ['B'], mode)
-    expect(alone.ids.B).toEqual(b)
-    const withoutA = {
-      reads: await answers(alone.as.B, reads(b)),
-      foreign: await answers(alone.as.B, foreignIds(a, b)),
-      same: await answers(alone.as.B, sameKeys(a, b), (c, answer) => shown(c, { ...answer, text: withoutIds(answer.text) })),
-      after: await answers(alone.as.B, reads(b), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
-    }
-    expect(withA.reads).toEqual(withoutA.reads)
-    expect(withA.foreign).toEqual(withoutA.foreign)
-    expect(withA.same).toEqual(withoutA.same)
-    expect(withA.after).toEqual(withoutA.after)
-  }
+// ON DELETE CASCADE is the database's own: on each.
+describe.each(testDatabases)('on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
+  onAMonday()
+  const timeout = timeoutOn(database)
 
   test("deleting a person deletes every row of theirs, through every table (ON DELETE CASCADE), and nobody else's", async () => {
     const { orm, as, ids, users } = await world(database, ['B', 'A'])
