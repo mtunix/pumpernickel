@@ -70,9 +70,16 @@ export function idempotency() {
     // as running from here, also while this one only replays. Keys are per person, as in the table.
     const runningKey = `${userOf(em)} ${key}`
     const alreadyRunning = running.has(runningKey)
+    // Until the route has answered: not until the connection closes, which a client that gave up waiting (the app's
+    // timeout) does while the route still runs; its resend would run it a second time. Before the route runs (a replay,
+    // a refusal) the connection's end is the end.
+    let routeRuns = false
+    const release = () => {
+      if (!alreadyRunning) running.delete(runningKey)
+    }
     if (!alreadyRunning) {
       running.add(runningKey)
-      res.on('close', () => running.delete(runningKey))
+      res.on('close', () => routeRuns || release())
     }
     const known = await em.findOne(IdempotencyKey, { key })
     if (known) {
@@ -103,21 +110,30 @@ export function idempotency() {
         await insert.execute('run')
       })()
     }
+    /** Hands the answer on, and the key is free again (a resend now finds the stored answer, or runs anew). */
+    function answered<T>(handOn: () => T) {
+      try {
+        return handOn()
+      } finally {
+        release()
+      }
+    }
     const send = res.send.bind(res)
     res.send = (data?: unknown) => {
       const text = data === undefined || data === null ? null : Buffer.isBuffer(data) ? data.toString() : typeof data === 'string' ? data : JSON.stringify(data)
       const storing = remember(text === '' ? null : text)
-      if (!storing) return send(data)
-      storing.then(() => send(data)).catch(next)
+      if (!storing) return answered(() => send(data))
+      storing.then(() => answered(() => send(data))).catch((error) => answered(() => next(error)))
       return res
     }
     const end = res.end.bind(res) as (...args: unknown[]) => Response
     res.end = ((...args: unknown[]) => {
       const storing = remember(null)
-      if (!storing) return end(...args)
-      storing.then(() => end(...args)).catch(next)
+      if (!storing) return answered(() => end(...args))
+      storing.then(() => answered(() => end(...args))).catch((error) => answered(() => next(error)))
       return res
     }) as Response['end']
+    routeRuns = true
     next()
   }
 }

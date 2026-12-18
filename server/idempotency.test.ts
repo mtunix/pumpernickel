@@ -155,3 +155,23 @@ test('the same key while the first is still running gets 409; once answered, the
   const again = await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Idempotency-Key', 't1').expect(200, { ok: true })
   expect(again.headers['idempotent-replay']).toBe('true')
 })
+
+test('a client that gave up waiting (its timeout) leaves the key running: the resend gets 409, never runs it twice', async () => {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let calls = 0
+  const fetch = (async () => {
+    calls++
+    await held
+    return new Response('{}', { status: 200 })
+  }) as unknown as typeof globalThis.fetch
+  const { app } = await testApp({ fetch })
+  await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy.local' }).expect(200)
+  const send = () => request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Idempotency-Key', 't2')
+  await expect(send().timeout(100)).rejects.toThrow(/timeout/i) // the phone's 15 s, here 0.1 s: the connection closes
+  const resent = await send().timeout(1000).then((res) => res.status, () => 'ran again: waited for ntfy')
+  expect(resent).toBe(409)
+  release()
+  await vi.waitFor(async () => expect((await send()).headers['idempotent-replay']).toBe('true'))
+  expect(calls).toBe(1)
+})
