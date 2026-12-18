@@ -1,6 +1,7 @@
 // The weight log (weight.ts): weigh-ins, their 7-day averages, the current weight and its trend, worked out in memory
 // from the rows. Without creatine (the water's own numbers: supplements.test.ts).
 import type { WaterLog } from './creatine.ts'
+import { addDays } from './dates.ts'
 import { weightLogOf } from './weight.ts'
 
 /** No water-holding supplement logged. */
@@ -77,5 +78,22 @@ describe('current weight', () => {
     const current = log.current('2026-11-14')!
     expect(current.changeKg).toBeCloseTo(-0.4)
     expect(current.changePct).toBeCloseTo(-0.5)
+  })
+})
+
+describe('trend', () => {
+  /** Daily weigh-ins over the `days` days up to 17 Nov, falling 0.06 kg a day to 82 kg. */
+  const falling = (days: number) =>
+    logOf(Array.from({ length: days }, (_, i) => [addDays('2026-11-17', -i), Math.round((82 + 0.06 * i) * 100) / 100] as [string, number]))
+
+  test('is the slope of the daily 7-day averages over 28 days, in kg per week', () => {
+    // The averages fall 0.06 kg a day, as the weigh-ins do: 0.42 kg a week.
+    expect(falling(34).trendKgPerWeek('2026-11-17')).toBeCloseTo(-0.42)
+  })
+
+  test('needs 14 days of 7-day averages', () => {
+    expect(falling(13).trendKgPerWeek('2026-11-17')).toBeNull() // 13 averages
+    expect(falling(14).trendKgPerWeek('2026-11-17')).not.toBeNull()
+    expect(falling(8).trendKgPerWeek('2026-11-17')).toBeNull()
   })
 })
