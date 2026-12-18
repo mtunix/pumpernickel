@@ -4,7 +4,7 @@
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import { profileVersions, versionOn, type Profile } from './body.ts'
-import { isDate } from './diary/diary.ts'
+import { isDate } from './diary/index.ts'
 import { DayType, RealType } from './platform/orm-types.ts'
 import { requestEm } from './platform/request-em.ts'
 import { unitsOf } from './settings/index.ts'

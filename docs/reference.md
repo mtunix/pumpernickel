@@ -1647,13 +1647,16 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     conflicts, `imported_items`; the entries, foods, weigh-ins, activities and day complete go in through the diary,
     your foods, `weight.ts` and `activities.ts`, as the app's own routes write them), `routes.ts`, `fixture-zip.ts` and
     `fixtures/` (a made-up export in ONT's format).
-  - `diary/`: `your-foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`;
+  - `diary/`: `your-foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions;
     `suggest.ts` scores foods per meal, steady amounts and the usual foods;
     `createFood` makes a food with its portions and barcodes, also for recipes, copies and the import),
-    `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV; `insertEntry`,
-    `deleteEntry`, `setDayComplete`), `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo)
-    with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values). `entities.ts`
-    holds the diary's tables (and the lists of them the export takes). `shared/diary/rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds
+    `meals.ts` (meal keys and names), `diary.ts` (entries, day complete, `diaryTotals`; `insertEntry`,
+    `deleteEntry`, `setDayComplete`), `recipes.ts` and `combos.ts`
+    with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values). Each topic's
+    routes are in its `.routes.ts`: `/api/your-foods`, the diary's (entries, copying, the day's status, suggestions,
+    the diary CSV; `diary.routes.ts` registers the meals' and your foods' routes first), `/api/meals`,
+    `/api/recipes` and `/api/combos` (with logging a combo). `entities.ts` holds the diary's tables (and the lists of
+    them the export takes), `index.ts` what other features use of the diary. `shared/diary/rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds
     them, a changed amount or portion (also the portion an entry was logged with), a quick add's name and nutrients,
     meal and day totals, and how your foods and combos are matched and ordered in a search.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,

@@ -5,7 +5,7 @@
 import type { Express } from 'express'
 import { raw, type EntityMetadata } from '@mikro-orm/core'
 import { SqlitePlatform, type SqlEntityManager } from '@mikro-orm/sql'
-import { comboTables, diaryTables, recipeTables } from './diary/entities.ts'
+import { comboTables, diaryTables, recipeTables } from './diary/index.ts'
 import { importTables } from './import-ont/import.ts'
 import { reminderTables } from './reminders.ts'
 import { requestEm } from './platform/request-em.ts'
