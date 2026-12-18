@@ -13,6 +13,11 @@ Every bug fix and every new behaviour starts with a test that goes **red**:
 
 A test that was never red proves nothing. Commit the test with the fix.
 
+Test runs on this machine take turns (`scripts/test-lock.ts`), across checkouts, worktrees and agents: a run that
+finds another going prints `Waiting for the tests running in …` and starts when that one ends, so a run may take a
+whole suite longer (~2 min a suite). Give the command time for that; don't start runs in parallel to go faster, and
+don't set `TEST_LOCK=off` to skip the wait.
+
 ## Tests: the closest, cheapest seam
 
 Test each behaviour once, at the closest seam that can see it, from the cheapest up:

@@ -1502,7 +1502,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   (SQLite in memory, a SQLite file, PGlite). Each test file's PGlite starts from a saved copy of a migrated one
   (`server/test-pglite.ts`, in `node_modules/.cache`, made again when the migrations change). The tests hash
   passwords and PINs at scrypt N=2^10 instead of 2^15, and `vi.waitFor` keeps trying for 5 s, as Testing Library's
-  waits do (`server/test-setup.ts`).
+  waits do (`server/test-setup.ts`). Test runs on one machine take turns, from any checkout or worktree
+  (`scripts/test-lock.ts`, `/tmp/pumpernickel-tests.lock`): a run that finds another going says whose it is and waits
+  for it; not in watch mode, nor with `TEST_LOCK=off`.
 
 **Users and ownership.** Everything someone enters is theirs; nobody else's request reads it, changes it or names it.
 

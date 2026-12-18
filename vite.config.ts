@@ -29,6 +29,8 @@ export default defineConfig({
     globals: true,
     unstubGlobals: true,
     env: { TZ: 'Europe/Berlin' }, // the household's time zone, so date tests mean the same everywhere
+    // Test runs on this machine take turns, from any checkout or worktree (TEST_LOCK=off runs at once).
+    globalSetup: ['scripts/test-lock.ts'],
     projects: [
       { extends: true, test: { name: 'server', include: ['server/**/*.test.ts', 'scripts/**/*.test.ts', '*.test.ts'], environment: 'node', setupFiles: ['server/test-setup.ts'] } },
       {
