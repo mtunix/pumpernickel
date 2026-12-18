@@ -1,4 +1,5 @@
 import request from 'supertest'
+import { estimateEnding, type AdaptiveInput } from './adaptive.ts'
 import { createApp } from './app.ts'
 import { addDays } from './dates.ts'
 import { testApp } from './test-databases.ts'
@@ -28,37 +29,52 @@ async function setup() {
   return app
 }
 
-describe('adaptive TDEE', () => {
-  test('says why there is no estimate yet', async () => {
-    const app = await setup()
-    expect((await request(app).get('/api/adaptive-tdee/2026-11-17')).body.estimate).toMatchObject({
-      tdee: null,
-      reason: 'tooFewDays',
-      days: 0,
+describe('the window of the adaptive TDEE (estimateEnding)', () => {
+  // Its thresholds (21 days, 80 % complete, 14 weight averages): energy.test.ts.
+  /** One input per date from..to: 2,000 kcal logged and complete, no weight average, unless change says otherwise. */
+  function inputs(from: string, to: string, change: (date: string) => Partial<AdaptiveInput> = () => ({})) {
+    const list: AdaptiveInput[] = []
+    for (let date = from; date <= to; date = addDays(date, 1))
+      list.push({ date, intakeKcal: 2000, logged: true, complete: true, weightAvg: null, activityKcal: 0, ...change(date) })
+    return list
+  }
+  const window = inputs('2026-10-20', '2026-11-16') // the 28 days up to 16 Nov
+
+  test('says why there is no estimate yet: nothing logged by its end is no window at all', () => {
+    expect(estimateEnding(window, '2026-11-16', null)).toEqual({
       from: null,
       to: '2026-11-16',
+      tdee: null,
+      reason: 'tooFewDays',
+      meanIntake: null,
+      kgPerWeek: null,
+      meanActivityKcal: null,
+      days: 0,
+      completeDays: 0,
+      weightDays: 0,
       rules: { minDays: 21, minCompleteShare: 0.8, minWeightDays: 14 },
     })
-    await logDays(app, '2026-11-08', '2026-11-16', 2000)
-    // The window starts with the first logged day: 9 days.
-    expect((await request(app).get('/api/adaptive-tdee/2026-11-17')).body.estimate).toMatchObject({ reason: 'tooFewDays', days: 9, from: '2026-11-08' })
+    expect(estimateEnding(window, '2026-11-16', '2026-11-17')).toMatchObject({ from: null, days: 0 }) // first logged after its end
   })
 
-  test('needs 80 % complete days and 14 days with a weight average', async () => {
-    const app = await setup()
-    await logDays(app, '2026-10-20', '2026-11-16', 2000, { complete: false })
-    await logDays(app, '2026-11-01', '2026-11-16', 0)
-    expect((await request(app).get('/api/adaptive-tdee/2026-11-17')).body.estimate).toMatchObject({
-      reason: 'tooFewCompleteDays',
-      days: 28,
-      completeDays: 16,
-    })
-    await request(app).put('/api/days/2026-10-20/status').send({ complete: true })
-    for (let date = '2026-10-21'; date <= '2026-10-26'; date = addDays(date, 1)) await request(app).put(`/api/days/${date}/status`).send({ complete: true })
-    await weighIns(app, '2026-11-05', '2026-11-16') // 12 days with an average
-    expect((await request(app).get('/api/adaptive-tdee/2026-11-17')).body.estimate).toMatchObject({ reason: 'tooFewWeights', weightDays: 12 })
+  test('starts with the first logged day, and is at most the 28 days up to its end', () => {
+    expect(estimateEnding(window, '2026-11-16', '2026-11-08')).toMatchObject({ from: '2026-11-08', to: '2026-11-16', reason: 'tooFewDays', days: 9 })
+    expect(estimateEnding(window, '2026-11-16', '2026-09-01')).toMatchObject({ from: '2026-10-20', days: 28 })
+    expect(estimateEnding(inputs('2026-10-01', '2026-11-16'), '2026-11-16', '2026-09-01')).toMatchObject({ from: '2026-10-20', days: 28 })
   })
 
+  test('counts the complete days and the days with a weight average in the window, and says which is too few', () => {
+    const incomplete = inputs('2026-10-20', '2026-11-16', (date) => ({ complete: date >= '2026-11-01' }))
+    expect(estimateEnding(incomplete, '2026-11-16', '2026-10-20')).toMatchObject({ reason: 'tooFewCompleteDays', days: 28, completeDays: 16 })
+    const fewWeights = inputs('2026-10-20', '2026-11-16', (date) => ({ weightAvg: date >= '2026-11-05' ? 80 : null }))
+    expect(estimateEnding(fewWeights, '2026-11-16', '2026-10-20')).toMatchObject({ reason: 'tooFewWeights', weightDays: 12 })
+    // Days before the window's start are not counted.
+    const early = inputs('2026-10-01', '2026-11-16', (date) => ({ weightAvg: date < '2026-10-20' ? 80 : null }))
+    expect(estimateEnding(early, '2026-11-16', '2026-10-01')).toMatchObject({ weightDays: 0, days: 28 })
+  })
+})
+
+describe('adaptive TDEE', () => {
   test('estimates from intake and weight trend, and is accepted as a new profile version', async () => {
     const app = await setup()
     await weighIns(app, '2026-10-05', '2026-11-17')
