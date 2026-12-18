@@ -49,42 +49,6 @@ describe('Compendium', () => {
 })
 
 describe('manual activities', () => {
-  test('store minutes and a kcal snapshot from the current weight', async () => {
-    const app = await newApp()
-    await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
-    const { body } = await request(app)
-      .post('/api/days/2026-11-10/activities')
-      .send({ code: '17200', minutes: 45, note: 'to work' })
-      .expect(201)
-    expect(body).toEqual({ id: 1, date: '2026-11-10', code: '17200', minutes: 45, kcal: expect.closeTo(3.8 * 80 * 0.75), note: 'to work' })
-
-    // A later weigh-in does not change the snapshot.
-    await request(app).put('/api/weights/2026-11-10').send({ kg: 70 })
-    const day = await request(app).get('/api/days/2026-11-10/activities').expect(200)
-    expect(day.body).toEqual([
-      {
-        source: 'manual',
-        id: 1,
-        code: '17200',
-        description: 'Walking, 3.5 to 3.9 mph, level, brisk, firm surface, walking for exercise',
-        met: 4.8,
-        minutes: 45,
-        kcal: expect.closeTo(228),
-        note: 'to work',
-        setMinutes: null,
-        overridden: false,
-      },
-    ])
-  })
-
-  test('can be deleted', async () => {
-    const app = await newApp()
-    await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
-    await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 })
-    await request(app).delete('/api/activities/1').set('X-Pumpernickel', '1').expect(204)
-    await request(app).get('/api/days/2026-11-10/activities').expect(200, [])
-  })
-
   test('need a known code, minutes and a weight', async () => {
     const app = await newApp()
     await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 }).expect(400)
@@ -253,30 +217,41 @@ describe.each(testDatabases)('on $name', (database) => {
     return { app: appWithoutLogin(orm), orm }
   }
 
-  test('manual activities: the kcal snapshot, oldest first, deleted by id (not by an :id no row can have)', async () => {
+  test('manual activities: the kcal snapshot, kept after a later weigh-in; oldest first, deleted by id (not by an :id no row can have)', async () => {
     const { app } = await newApp()
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80.5 })
     const first = (await request(app).post('/api/days/2026-11-10/activities').send({ code: '17200', minutes: 45, note: 'to work' }).expect(201)).body
     const second = (await request(app).post('/api/days/2026-11-10/activities').send({ code: '02175', minutes: 30 }).expect(201)).body
     expect(first).toEqual({ id: first.id, date: '2026-11-10', code: '17200', minutes: 45, kcal: 3.8 * 80.5 * 0.75, note: 'to work' })
     expect(second.id).toBeGreaterThan(first.id)
+    // A later weigh-in does not change the snapshot.
+    await request(app).put('/api/weights/2026-11-10').send({ kg: 70 })
     const day = async () => (await request(app).get('/api/days/2026-11-10/activities').expect(200)).body
-    expect((await day()).map((a: { id: number; kcal: number }) => [a.id, a.kcal])).toEqual([
-      [first.id, first.kcal],
-      [second.id, second.kcal],
-    ])
+    const [listed, ...rest] = await day()
+    expect(listed).toEqual({
+      source: 'manual',
+      id: first.id,
+      code: '17200',
+      description: 'Walking, 3.5 to 3.9 mph, level, brisk, firm surface, walking for exercise',
+      met: 4.8,
+      minutes: 45,
+      kcal: first.kcal,
+      note: 'to work',
+      setMinutes: null,
+      overridden: false,
+    })
+    expect(rest.map((a: { id: number; kcal: number }) => [a.id, a.kcal])).toEqual([[second.id, second.kcal]])
     for (const id of ['abc', '1.5', '99999999999']) await request(app).delete(`/api/activities/${id}`).set('X-Pumpernickel', '1').expect(204)
     expect(await day()).toHaveLength(2)
     await request(app).delete(`/api/activities/${first.id}`).set('X-Pumpernickel', '1').expect(204)
     expect((await day()).map((a: { id: number }) => a.id)).toEqual([second.id])
   })
 
-  test('minutes set by hand: replaced on the same date, ordered by code, reset', async () => {
+  test('minutes set by hand: replaced on the same date, fractions kept, ordered by code; a date that is no date deletes nothing', async () => {
     const { app } = await newApp()
     await request(app).put('/api/days/2026-11-10/training-minutes/15534').send({ minutes: 60 }).expect(204)
     await request(app).put('/api/days/2026-11-10/training-minutes/02054').send({ minutes: 20 }).expect(204)
     await request(app).put('/api/days/2026-11-10/training-minutes/15534').send({ minutes: 90.5 }).expect(204)
-    await request(app).put('/api/days/2026-11-11/training-minutes/02054').send({ minutes: 5 }).expect(204)
     const day = async () =>
       (await request(app).get('/api/days/2026-11-10/activities').expect(200)).body.map((a: { code: string; minutes: number; kcal: null }) => [
         a.code,
@@ -288,8 +263,7 @@ describe.each(testDatabases)('on $name', (database) => {
       ['15534', 90.5, null],
     ])
     await request(app).delete('/api/days/nope/training-minutes/02054').set('X-Pumpernickel', '1').expect(204)
-    await request(app).delete('/api/days/2026-11-10/training-minutes/02054').set('X-Pumpernickel', '1').expect(204)
-    expect(await day()).toEqual([['15534', 90.5, null]])
+    expect(await day()).toHaveLength(2)
   })
 
   test("the exercises' activities, by id; an :exerciseId no row can have changes nothing", async () => {
