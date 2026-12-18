@@ -222,6 +222,11 @@ describe.each(testDatabases)('$name', (database) => {
     await em.nativeDelete(Food, { id: porridge })
     expect(await em.count(RecipeIngredient, {})).toBe(0)
   })
+})
+
+// SQLite in memory is the reference: compared with every other database.
+describe.each(testDatabases.slice(1))('$name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
 
   test('the answers of the weight and waist routes are the same, byte for byte, as on SQLite in memory', async () => {
     async function answers(opened: { orm: Orm }) {

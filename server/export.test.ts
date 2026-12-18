@@ -78,6 +78,11 @@ describe.each(testDatabases)('on $name', (database) => {
       [2, 'Milk', 0, '2026-12-07T11:00:00.000Z'],
     ])
   })
+})
+
+// SQLite in memory is the reference: compared with every other database.
+describe.each(testDatabases.slice(1))('on $name', (database) => {
+  beforeAll(() => database.prepare(), 120_000)
 
   test('the same rows as SQLite in memory, also in the tables whose order differs', async () => {
     const sort = (rows: Record<string, unknown>[]) => rows.map((row) => JSON.stringify(row)).sort()
