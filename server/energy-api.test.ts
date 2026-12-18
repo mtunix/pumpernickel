@@ -138,6 +138,33 @@ test('diaryTotals lists every date with zeros until the diary fills it', async (
   expect(days[0]).toEqual({ date: '2026-11-09', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 })
 })
 
+test("a week with a new plan from Wednesday: each day's done sets count with the minutes of that day's plan", async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  try {
+    vi.setSystemTime(new Date('2026-11-08T08:00:00Z')) // Sunday: the first plan applies
+    const app = await seed()
+    await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+    await request(app).put('/api/training-activities/1').send({ activityCode: '15537', minutesPerSet: 90 }) // 5.8 MET
+    const entry = { exerciseId: 1, sets: '1', reps: '', notes: '', optional: false, minutes: 60 }
+    await request(app).post('/api/plan').send({ ...entry, weekday: 2 }).expect(201) // Tuesday
+    await request(app).post('/api/plan').send({ ...entry, weekday: 4 }).expect(201) // Thursday
+    const second = (await request(app).post('/api/plans').send({ startsOn: '2026-11-11' }).expect(201)).body.id // a copy
+    const thursday = (await request(app).get(`/api/plan?plan=${second}`).expect(200)).body.find((e: { weekday: number }) => e.weekday === 4)
+    await request(app).put(`/api/plan/${thursday.id}`).send({ ...entry, weekday: 4, minutes: 120 }).expect(200)
+    await request(app).put('/api/days/2026-11-10/exercises/1').send({ setsDone: 1 })
+    await request(app).put('/api/days/2026-11-12/exercises/1').send({ setsDone: 1 })
+
+    // (5.8 − 1) × 80 kg: 384 kcal an hour, half credited. Tuesday's plan says 60 min, Thursday's 120.
+    const { week } = (await request(app).get('/api/energy/2026-11-12').expect(200)).body
+    expect(week.days.filter((d: { date: string }) => ['2026-11-10', '2026-11-12'].includes(d.date))).toEqual([
+      { date: '2026-11-10', target: 2010 + 192, eaten: 0 },
+      { date: '2026-11-12', target: 2010 + 384, eaten: 0 },
+    ])
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 describe("today's plan counts as Planned until it is logged", () => {
   afterEach(() => vi.useRealTimers())
 
