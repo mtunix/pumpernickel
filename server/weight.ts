@@ -81,7 +81,7 @@ export async function loadWeightLog(em: EntityManager) {
 }
 
 /** The answers from rows (all weigh-ins, oldest first) and the creatine water; every answer is worked out in memory. */
-function weightLogOf(rows: { date: string; kg: number }[], water: WaterLog): WeightLog {
+export function weightLogOf(rows: { date: string; kg: number }[], water: WaterLog): WeightLog {
   const kgOn = new Map(rows.map((row) => [row.date, row.kg]))
   const means = new Map<string, { kg: number; count: number; water: number } | null>()
 
