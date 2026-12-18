@@ -1,9 +1,4 @@
-import { rmSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import request from 'supertest'
-import { openDatabase } from '../db.ts'
 import { compendium, searchCompendium } from './activities.ts'
 import { curatedCodes } from './curated.ts'
 import { Exercise } from '../training/plan.ts'
@@ -149,61 +144,6 @@ describe('from training', () => {
       await request(app).put('/api/training-activities/1').send({ activityCode: '02054', minutesPerSet: minutes }).expect(400)
       await request(app).put('/api/days/2026-11-10/training-minutes/02054').send({ minutes }).expect(400)
     }
-  })
-
-  test('existing exercises get sensible defaults once when the columns are added', async () => {
-    const path = join(tmpdir(), `training-activity-migration-${process.pid}.db`)
-    rmSync(path, { force: true })
-    const old = new DatabaseSync(path)
-    old.exec(`
-      CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,
-        measure TEXT NOT NULL DEFAULT 'reps', archived INTEGER NOT NULL DEFAULT 0);
-      INSERT INTO exercises (name, measure) VALUES ('Push-ups', 'reps'), ('Bouldering', 'reps'), ('Light hangs', 'seconds'),
-        ('Max hangs', 'seconds'), ('Hollow hold', 'seconds');
-    `)
-    old.close()
-
-    const app = appWithoutLogin(await openDatabase(path))
-    const expected = [
-      { exerciseId: 1, activityCode: '02054', minutesPerSet: 3 },
-      { exerciseId: 2, activityCode: '15537', minutesPerSet: 90 },
-      { exerciseId: 3, activityCode: '02024', minutesPerSet: 10 },
-      { exerciseId: 4, activityCode: '02022', minutesPerSet: 3.5 },
-      { exerciseId: 5, activityCode: '02024', minutesPerSet: 2 },
-    ]
-    await request(app).get('/api/training-activities').expect(200, expected)
-
-    // Opening again keeps what was changed since.
-    await request(app).put('/api/training-activities/1').send({ activityCode: '02050', minutesPerSet: 4 })
-    const reopened = appWithoutLogin(await openDatabase(path))
-    expect((await request(reopened).get('/api/training-activities')).body[0]).toEqual({
-      exerciseId: 1,
-      activityCode: '02050',
-      minutesPerSet: 4,
-    })
-    rmSync(path)
-  })
-
-  test('a migration that fails half-way leaves nothing behind, so the defaults are set on the next start', async () => {
-    const path = join(tmpdir(), `training-activity-migration-fail-${process.pid}.db`)
-    rmSync(path, { force: true })
-    const old = new DatabaseSync(path)
-    old.exec(`
-      CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,
-        measure TEXT NOT NULL DEFAULT 'reps', archived INTEGER NOT NULL DEFAULT 0);
-      INSERT INTO exercises (name, measure) VALUES ('Hollow hold', 'seconds');
-      CREATE TRIGGER fail BEFORE UPDATE ON exercises BEGIN SELECT RAISE(ABORT, 'crash'); END;
-    `)
-    old.close()
-    await expect(openDatabase(path)).rejects.toThrow('crash') // after the columns were added, before the defaults
-    const check = new DatabaseSync(path)
-    expect(check.prepare("SELECT 1 FROM pragma_table_info('exercises') WHERE name = 'activity_code'").get()).toBeUndefined()
-    check.exec('DROP TRIGGER fail')
-    check.close()
-
-    const app = appWithoutLogin(await openDatabase(path))
-    await request(app).get('/api/training-activities').expect(200, [{ exerciseId: 1, activityCode: '02024', minutesPerSet: 2 }])
-    rmSync(path)
   })
 })
 

@@ -374,3 +374,72 @@ test('a file whose tables differ from what the app would have made: refused with
   )
   expect(readFileSync(path).equals(bytes)).toBe(true) // no barcode_key, no migrations table: the transaction was undone
 })
+
+// What the columns added in the versions before the ORM got once, from the rows there were (legacy-schema.ts).
+
+test('exercises with reps or kg noted before keep asking for them: their track from what was noted', async () => {
+  const path = join(dir, 'training.db')
+  const db = legacyDatabase(path)
+  db.exec(`
+    INSERT INTO exercises (name) VALUES ('Dips'), ('L-sit'), ('Bouldering');
+    INSERT INTO set_logs VALUES ('2026-11-17', 1, 2), ('2026-11-17', 2, 1), ('2026-11-17', 3, 1);
+    INSERT INTO set_details (date, exercise_id, set_number, reps, weight_kg)
+    VALUES ('2026-11-17', 1, 1, 12, NULL), ('2026-11-17', 1, 2, NULL, 10), ('2026-11-17', 2, 1, 20, NULL);
+    ALTER TABLE exercises DROP COLUMN track;
+  `)
+  db.close()
+  const { orm, db: adopted } = await opened(path)
+  expect(adopted.prepare('SELECT name, track FROM exercises ORDER BY id').all()).toEqual([
+    { name: 'Dips', track: 'weighted' },
+    { name: 'L-sit', track: 'amount' },
+    { name: 'Bouldering', track: 'sets' },
+  ])
+  await orm.close()
+})
+
+/** A file whose exercises have no activity yet, as before the activity columns: the names and measures given. */
+function beforeActivities(path: string, rows: string, more = '') {
+  const old = new DatabaseSync(path)
+  old.exec(`
+    CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,
+      measure TEXT NOT NULL DEFAULT 'reps', archived INTEGER NOT NULL DEFAULT 0);
+    INSERT INTO exercises (name, measure) VALUES ${rows};
+    ${more}
+  `)
+  old.close()
+}
+
+const activitiesIn = (db: DatabaseSync) => db.prepare('SELECT id, activity_code, minutes_per_set FROM exercises ORDER BY id').all()
+
+test('existing exercises get an activity and minutes per set once, when the columns are added; opening again keeps what was changed since', async () => {
+  const path = join(dir, 'training.db')
+  beforeActivities(path, "('Push-ups', 'reps'), ('Bouldering', 'reps'), ('Light hangs', 'seconds'), ('Max hangs', 'seconds'), ('Hollow hold', 'seconds')")
+  const first = await opened(path)
+  expect(activitiesIn(first.db)).toEqual([
+    { id: 1, activity_code: '02054', minutes_per_set: 3 },
+    { id: 2, activity_code: '15537', minutes_per_set: 90 },
+    { id: 3, activity_code: '02024', minutes_per_set: 10 },
+    { id: 4, activity_code: '02022', minutes_per_set: 3.5 },
+    { id: 5, activity_code: '02024', minutes_per_set: 2 },
+  ])
+  first.db.exec("UPDATE exercises SET activity_code = '02050', minutes_per_set = 4 WHERE id = 1")
+  await first.orm.close()
+
+  const again = await opened(path)
+  expect(activitiesIn(again.db)[0]).toEqual({ id: 1, activity_code: '02050', minutes_per_set: 4 })
+  await again.orm.close()
+})
+
+test('adding the activity columns fails half-way: nothing is left behind, so the next start adds them with their defaults', async () => {
+  const path = join(dir, 'training.db')
+  beforeActivities(path, "('Hollow hold', 'seconds')", "CREATE TRIGGER fail BEFORE UPDATE ON exercises BEGIN SELECT RAISE(ABORT, 'crash'); END;")
+  await expect(openDatabase(path)).rejects.toThrow('crash') // after the columns were added, before the defaults
+  const check = new DatabaseSync(path)
+  expect(check.prepare("SELECT 1 FROM pragma_table_info('exercises') WHERE name = 'activity_code'").get()).toBeUndefined()
+  check.exec('DROP TRIGGER fail')
+  check.close()
+
+  const { orm, db } = await opened(path)
+  expect(activitiesIn(db)).toEqual([{ id: 1, activity_code: '02024', minutes_per_set: 2 }])
+  await orm.close()
+})

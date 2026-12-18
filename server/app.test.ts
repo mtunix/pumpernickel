@@ -1,12 +1,7 @@
-import { rmSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import request from 'supertest'
-import { openDatabase } from './db.ts'
 import { entities } from './orm.ts'
 import { signInEntities } from './auth/tables.ts'
-import { appWithoutLogin, legacyDatabase, testApp } from './test-databases.ts'
+import { testApp } from './test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -675,40 +670,6 @@ describe('invalid input', () => {
     const response = await request(app).post('/api/groups').send({ name: '' }).expect(400)
     expect(response.body.error).toMatch(/constraint/)
     await request(app).get('/api/groups').expect(200, [])
-  })
-})
-
-describe('database', () => {
-  test('adds the columns of newer versions to an existing database', async () => {
-    const path = join(tmpdir(), `training-migration-test-${process.pid}.db`)
-    rmSync(path, { force: true })
-    const old = new DatabaseSync(path)
-    old.exec("CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); INSERT INTO exercises (name) VALUES ('Dips')")
-    old.close()
-
-    const app = appWithoutLogin(await openDatabase(path))
-
-    // Dips push the body plus kg: marked once, when the column is added.
-    await request(app).get('/api/exercises').expect(200, [{ id: 1, name: 'Dips', groupIds: [], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: true, ownEffort: false, timer: null, setting: null, countsReps: false }])
-    rmSync(path)
-  })
-
-  test('exercises with reps or kg noted before keep asking for them', async () => {
-    const path = join(tmpdir(), `training-track-test-${process.pid}.db`)
-    rmSync(path, { force: true })
-    const db = legacyDatabase(path)
-    db.exec(`
-      INSERT INTO exercises (name) VALUES ('Dips'), ('L-sit'), ('Bouldering');
-      INSERT INTO set_logs VALUES ('2026-11-17', 1, 2), ('2026-11-17', 2, 1), ('2026-11-17', 3, 1);
-      INSERT INTO set_details (date, exercise_id, set_number, reps, weight_kg)
-      VALUES ('2026-11-17', 1, 1, 12, NULL), ('2026-11-17', 1, 2, NULL, 10), ('2026-11-17', 2, 1, 20, NULL);
-      ALTER TABLE exercises DROP COLUMN track;
-    `)
-    db.close()
-
-    const tracks = (await request(appWithoutLogin(await openDatabase(path))).get('/api/exercises')).body.map((e: { track: string }) => e.track)
-    expect(tracks).toEqual(['weighted', 'amount', 'sets'])
-    rmSync(path)
   })
 })
 
