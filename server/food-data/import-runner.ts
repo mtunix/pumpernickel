@@ -1,8 +1,7 @@
 // The food import run by the server (docs/reference.md, "Food data"): one at a time, in a child process (import-child.ts) with
 // its own heap limit and a low priority, so the server's memory stays small and the app keeps answering from the old
 // foods.db until import.ts renames the new one into place (the store picks it up by its stat()).
-// GET/POST /api/foods/import; the triggers (first start, monthly) are in import-schedule.ts.
-import type { Express } from 'express'
+// GET/POST /api/foods/import are in import-runner.routes.ts; the triggers (first start, monthly) in import-schedule.ts.
 import { fork } from 'node:child_process'
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { setPriority } from 'node:os'
@@ -15,7 +14,6 @@ import type { ImportProgress } from './import.ts'
 import { openFoodsStore } from './store.ts'
 import { t } from '../../shared/i18n/index.ts'
 import type { Locale } from '../../shared/locale.ts'
-import { requireAdmin } from '../auth/index.ts'
 import { withLocale } from '../settings/index.ts'
 
 export type ImportTrigger = 'first-start' | 'schedule' | 'country' | 'manual'
@@ -284,23 +282,4 @@ export function progressOf(progress: ImportProgress): Partial<ImportStatus> {
   if (bytes !== undefined || products !== undefined) return { stage, bytes, totalBytes: totalBytes ?? undefined, products, kept }
   if (stage === 'index' || stage === 'done') return { stage }
   return { stage, bytes: undefined, totalBytes: undefined, products: undefined, kept: undefined }
-}
-
-/**
- * GET /api/foods/import → ImportStatus; POST { trigger?: 'manual' | 'country' } starts one (202), 409 while one
- * runs or when imports are off (FOOD_IMPORT=off). country: the food country in force. Without a runner (tests,
- * or no foods.db path) the import is off.
- */
-export function registerFoodImportRoutes(app: Express, runner: FoodImportRunner | undefined, country: () => FoodCountry | Promise<FoodCountry>) {
-  app.get('/api/foods/import', (_req, res) => {
-    res.json(runner?.status() ?? { state: 'idle', mode: 'off' })
-  })
-
-  app.post('/api/foods/import', requireAdmin, async (req, res) => {
-    const trigger: ImportTrigger = req.body?.trigger === 'country' ? 'country' : 'manual'
-    const result = runner?.start(trigger, await country()) ?? { started: false, reason: 'off' }
-    if (result.started) return res.status(202).json(runner!.status())
-    const error = result.reason === 'off' ? t().foodImport.off : t().foodImport.running
-    res.status(409).json({ error, ...(runner?.status() ?? { state: 'idle', mode: 'off' }) })
-  })
 }

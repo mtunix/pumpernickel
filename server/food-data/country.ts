@@ -1,14 +1,11 @@
 // The food country, a setting of the instance (one food import for everyone): stored in training.db
 // (instance_settings "food_country", the ISO code), else FOOD_COUNTRY from the environment, else Germany.
-// GET/PUT /api/foods/country; the import job reads it too.
+// GET/PUT /api/foods/country are in country.routes.ts; the import job reads it too.
 import type { EntityManager } from '@mikro-orm/core'
-import type { Express } from 'express'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { requestEm } from '../platform/request-em.ts'
-import { requireAdmin } from '../auth/index.ts'
-import { getInstanceSetting, setInstanceSetting } from '../settings/index.ts'
-import { foodCountries, foodCountry, type FoodCountry } from './countries.ts'
+import { getInstanceSetting } from '../settings/index.ts'
+import { foodCountry, type FoodCountry } from './countries.ts'
 
 export const foodCountryKey = 'food_country' as const
 
@@ -69,35 +66,4 @@ export function importFoodCountry(options: { flag?: string; trainingDbPath: stri
   } finally {
     db.close()
   }
-}
-
-/**
- * GET /api/foods/country → { code, name, generic, from, countries: [{ code, name }] };
- * PUT { code } stores it (400 for a code not in the table). Search, status and the live search use it at once.
- */
-export function registerFoodCountryRoutes(app: Express, fallback: CountryChoice) {
-  const countries = foodCountries.map(({ code, name }) => ({ code, name }))
-  async function answer(em: EntityManager) {
-    const { country, from } = await currentFoodCountry(em, fallback)
-    return { code: country.code, name: country.name, generic: country.generic ?? null, from, countries }
-  }
-
-  app.get('/api/foods/country', async (_req, res) => {
-    res.json(await answer(requestEm()))
-  })
-
-  app.put('/api/foods/country', requireAdmin, async (req, res) => {
-    const code = req.body?.code
-    if (typeof code !== 'string' || !code.trim()) {
-      res.status(400).json({ error: 'The food country is a country code, e.g. "DE".' })
-      return
-    }
-    try {
-      await setInstanceSetting(requestEm(), foodCountryKey, foodCountry(code).code)
-    } catch (error) {
-      res.status(400).json({ error: (error as Error).message })
-      return
-    }
-    res.json(await answer(requestEm()))
-  })
 }

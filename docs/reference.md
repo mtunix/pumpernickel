@@ -518,7 +518,7 @@ foods where there is a source for them: BLS for Germany, USDA FoodData Central f
 Kingdom, Ireland, Canada, Australia and New Zealand (American foods, but English names: better than none).
 
 - The country is a setting: More → Data → Food database → Food country (stored in `training.db`, the instance setting
-  `food_country`, the ISO code, the same for everyone; `GET/PUT /api/foods/country`, see `server/food-data/country.ts`). Until one is
+  `food_country`, the ISO code, the same for everyone; `GET/PUT /api/foods/country`, see `server/food-data/country.ts` and `country.routes.ts`). Until one is
   picked there it is `FOOD_COUNTRY` from the environment (an ISO 3166-1 alpha-2 code, any case), else `DE`. An unknown
   `FOOD_COUNTRY` stops the server and the import at the start, with the list of codes.
 - The countries are a table in `server/food-data/countries.ts`: code, OFF countries tag (`en:united-kingdom`, as in OFF's
@@ -1768,11 +1768,12 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `training/starter.ts` adds them
   as ordinary rows).
 - `server/food-data/` — food data: `import.ts` (import job), `import-runner.ts` (the import run by the server, in a child
-  process `import-child.ts`; its API), `import-schedule.ts` (first start, monthly, `FOOD_IMPORT`), `fake-import.ts`
+  process `import-child.ts`; its API in `import-runner.routes.ts`), `import-schedule.ts` (first start, monthly, `FOOD_IMPORT`), `fake-import.ts`
   (a fake child for tests), `countries.ts` (the food countries), `country.ts`
-  (the food country setting and its API), `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts`
+  (the food country setting; its API in `country.routes.ts`), `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts`
   (readers for the BLS and USDA downloads), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
-  `live.ts` (live OFF API), `foods.routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources).
+  `live.ts` (live OFF API), `foods.routes.ts` (the `/api/foods` endpoints), `index.ts` (what other features use:
+  `barcodeKey`, the `YourFoods` hook, the zip reader), `fixtures/` (samples of the sources).
 - Tests: `server/*.test.ts` (the API; `version.test.ts` the version from `APP_VERSION` or `package.json`),
   `shared/**/*.test.ts` (the pure rules: the energy math, sets, diary entries, From training),
   `client/AboutPage.test.tsx` (the version online and offline), `scripts/check-licenses.test.ts`
