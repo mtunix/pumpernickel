@@ -40,6 +40,31 @@ const knownCycles: { files: string[]; reason: string }[] = [
 /** Server modules the client still imports directly (each should be in shared/), with why. */
 const knownClientImports: { target: string; reason: string }[] = []
 
+/** Imports from platform/ of code above it, each with the commit of phase 2 that removes it. */
+const entityList = 'the list of entities, which goes to server/entities.ts (phase 2, commit 2)'
+const knownPlatformImports: { from: string; to: string; reason: string }[] = [
+  { from: 'server/platform/orm.ts', to: 'server/activities/activities.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/auth/tables.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/body.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/diary/combos.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/diary/diary.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/diary/foods.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/diary/meals.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/diary/recipes.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/import-ont/import.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/reminders.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/settings.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/supplements.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/training/log.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/training/plan.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/training/records.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/training/setting.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/waist.ts', reason: entityList },
+  { from: 'server/platform/orm.ts', to: 'server/weight.ts', reason: entityList },
+  { from: 'server/platform/request-em.ts', to: 'server/auth/sessions.ts', reason: 'the sign-in guards, which go to auth/guards.ts (phase 2, commit 4)' },
+  { from: 'server/platform/users.ts', to: 'server/auth/passwords.ts', reason: 'the username rules, which come to users.ts (phase 2, commit 5)' },
+]
+
 /** An import of a file (`to` its path from the repository's root) or of a package or builtin (`to` as written). */
 type Import = { from: string; to: string; runtime: boolean }
 
@@ -148,4 +173,22 @@ test('the client imports server code only from shared/', () => {
 test('shared/ imports only shared/: no server or client code, no package, no builtin', () => {
   const outside = imports.filter(({ from, to }) => from.startsWith('shared/') && !isTestCode(from) && !to.startsWith('shared/'))
   expect(outside.map(({ from, to }) => `${from} → ${to}`)).toEqual([])
+})
+
+test('platform/ imports only platform/, shared/ and packages', () => {
+  // Type imports count too: this is about what platform/ knows, not only what it runs. The one lasting exception is
+  // the list of entities: the ORM needs every feature's tables, and server/entities.ts is where they are put together.
+  const isAllowed = (from: string, to: string) =>
+    !/^(server|client|shared)\//.test(to) || // a package, a builtin, or a file outside the code (package.json)
+    to.startsWith('server/platform/') ||
+    to.startsWith('shared/') ||
+    (from === 'server/platform/orm.ts' && to === 'server/entities.ts')
+  const outside = imports
+    .filter(({ from, to }) => from.startsWith('server/platform/') && !isTestCode(from) && !isAllowed(from, to))
+    .map(({ from, to }) => `${from} → ${to}`)
+  const known = knownPlatformImports.map(({ from, to }) => `${from} → ${to}`)
+  expect({ new: [...new Set(outside)].filter((edge) => !known.includes(edge)), gone: known.filter((edge) => !outside.includes(edge)) }).toEqual({
+    new: [],
+    gone: [],
+  })
 })
