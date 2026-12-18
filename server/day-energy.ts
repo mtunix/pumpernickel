@@ -6,7 +6,7 @@
 // Through the ORM (orm.ts).
 import type { EntityManager } from '@mikro-orm/core'
 import { activitiesFrom, type DayActivity } from './activities/activities.ts'
-import { plannedTraining, type PlannedActivity, type TrainingInputs } from './activities/from-training.ts'
+import { manualCodes, plannedTraining, type PlannedActivity, type TrainingInputs } from './activities/from-training.ts'
 import { profileVersions, versionOn, type Profile } from './body.ts'
 import { diaryTotals } from './diary/diary.ts'
 import type { Eaten } from './diary/rules.ts'
@@ -79,7 +79,7 @@ function energyDayOf(
   weights: Awaited<ReturnType<typeof loadWeightLog>>,
 ): EnergyDay {
   const activities = activitiesRaw.map((a) => ({ ...a, kcal: a.kcal === null ? null : round(a.kcal) }))
-  const plannedRaw = plannedTraining(training, weight?.kg)
+  const plannedRaw = plannedTraining(training, weight?.kg, manualCodes(activitiesRaw))
   const planned = plannedRaw.map((a) => ({ ...a, kcal: a.kcal === null ? null : round(a.kcal) }))
   const eaten = roundEaten(eatenRaw)
   if (!profile || !weight) {

@@ -95,9 +95,13 @@ export type PlannedActivity = {
  * plan entries that are not skipped (lower end of the planned sets − sets done) × minutes per set (minutesPerSetOf).
  * A type with minutes set by hand that day counts as logged: nothing planned for it. Ordered as fromTraining.
  */
-export function plannedTraining({ sources, overrides, codes, planned }: TrainingInputs, kg: number | undefined): PlannedActivity[] {
+/** The codes of the activities logged by hand among activities (for plannedTraining's logged). */
+export const manualCodes = (activities: { source: string; code: string }[]) => activities.filter((a) => a.source === 'manual').map((a) => a.code)
+
+export function plannedTraining({ sources, overrides, codes, planned }: TrainingInputs, kg: number | undefined, logged: Iterable<string> = []): PlannedActivity[] {
   if (!planned) return []
-  const byHand = new Set(overrides.map((o) => o.code))
+  // Minutes set by hand, or an activity of that type logged that day (logged: their codes): it is logged.
+  const byHand = new Set([...overrides.map((o) => o.code), ...logged])
   const toCome = new Map<string, { minutes: number; exercises: string[] }>()
   for (const source of sources.toSorted((a, b) => a.exerciseId - b.exerciseId)) {
     if (!source.plan || source.plan.optional || source.skipped || byHand.has(source.code)) continue

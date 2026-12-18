@@ -163,6 +163,21 @@ describe('energy', () => {
     expect(back).toMatchObject({ planned: [planned], plannedKcal: 1056, target: 2628 })
   })
 
+  test('climbing logged as an activity offline takes the place of the planned session', () => {
+    const bouldering = { exerciseId: 7, name: 'Bouldering', code: '15537', minutesPerSet: 90, setsDone: 0, skipped: false, plan: { sets: '1', minutes: 165, optional: false } }
+    const served = {
+      ...energy(),
+      training: { sources: [bouldering], overrides: [], codes: { '15537': { description: 'rock climbing', met: 5.8 } }, planned: true },
+      planned: [{ code: '15537', description: 'rock climbing', met: 5.8, minutes: 165, kcal: 1056, note: 'Bouldering' }],
+      plannedKcal: 1056,
+      creditedPlannedKcal: 528,
+    }
+    const climbing = { source: 'manual', id: -3, code: '15537', description: 'rock climbing', met: 5.8, minutes: 120, kcal: 768, note: '', setMinutes: null, overridden: false }
+    const writes: PendingWrite[] = [{ method: 'POST', url: '/api/days/2026-11-10/activities', optimistic: climbing }]
+    const result = applyPending('/api/energy/2026-11-10', served, writes, context()) as Extract<Energy, { ready: true }>
+    expect(result).toMatchObject({ planned: [], plannedKcal: 0, creditedPlannedKcal: 0 })
+  })
+
   test('everything planned done offline leaves no Planned, also when the server rounded the sum of its items up', () => {
     // Two planned types of 13 min at 2 MET: (2 − 1) × 80 kg × 13/60 h = 17.33 kcal each, 17 an item, 35 the sum.
     const source = (exerciseId: number, code: string) => ({ exerciseId, name: `E${exerciseId}`, code, minutesPerSet: 13, setsDone: 0, skipped: false, plan: { sets: '1', minutes: null, optional: false } })

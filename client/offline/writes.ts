@@ -3,7 +3,7 @@
 // (isQueueable, labelOf); api.ts lays the waiting ones over every answer it reads (applyPending). Where the server
 // has the rule (activity kcal, rounding, which set details are kept, From training, the diary's changes and totals),
 // its own function is used here.
-import { fromTraining, plannedTraining } from '../../server/activities/from-training.ts'
+import { fromTraining, manualCodes, plannedTraining } from '../../server/activities/from-training.ts'
 import { changedEntry as changeOf, InputError, snapshot, totals } from '../../server/diary/rules.ts'
 import { activityKcal, roundEaten } from '../../server/energy.ts'
 import { round } from '../../server/foods/item.ts'
@@ -418,14 +418,17 @@ function energyWithPending(energy: Energy, date: string, writes: readonly Pendin
   const activitiesBefore = kcalOf(energy.activities)
   const plannedBefore = kcalOf(energy.planned ?? [])
   const trainingBefore = JSON.stringify(energy.training)
+  const manualBefore = manualCodes(energy.activities).join()
   each(writes, 'energy', (effect, write) => effect(energy, write, date, context))
-  if (energy.training && JSON.stringify(energy.training) !== trainingBefore) {
-    const rounded = <T extends { kcal: number | null }>(a: T) => ({ ...a, kcal: a.kcal === null ? null : Math.round(a.kcal) })
-    const training = fromTraining(energy.training, energy.weight?.kg).map(rounded)
+  const rounded = <T extends { kcal: number | null }>(a: T) => ({ ...a, kcal: a.kcal === null ? null : Math.round(a.kcal) })
+  const trainingChanged = energy.training && JSON.stringify(energy.training) !== trainingBefore
+  if (trainingChanged) {
+    const training = fromTraining(energy.training!, energy.weight?.kg).map(rounded)
     energy.activities = [...training, ...energy.activities.filter((a) => a.source === 'manual')]
-    // A copy of an older version has no Planned: it stays without.
-    if (energy.planned) energy.planned = plannedTraining(energy.training, energy.weight?.kg).map(rounded)
   }
+  // A copy of an older version has no Planned: it stays without. An activity logged (or removed) changes it too.
+  if (energy.planned && energy.training && (trainingChanged || manualCodes(energy.activities).join() !== manualBefore))
+    energy.planned = plannedTraining(energy.training, energy.weight?.kg, manualCodes(energy.activities)).map(rounded)
   if (!energy.ready) return energy
 
   const eatenBefore = energy.eaten.kcal

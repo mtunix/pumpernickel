@@ -354,7 +354,8 @@ both (an existing profile keeps its values).
   today's required, not skipped plan entries still to come (lower end of the planned sets − sets done) × minutes per set,
   per activity type, with kcal as From training. Their share (the profile's) is added to the target until they are
   logged, so kcal left is right in the morning: done sets move them to From training (the same minutes, the target
-  stays), and an activity type with minutes set by hand that day counts as logged (nothing planned for it). Optional
+  stays), and an activity type with minutes set by hand that day, or logged as an activity that day (climbing logged
+  by hand, also offline), counts as logged (nothing planned for it). Optional
   entries never count. Past and later days never have Planned: the history, the weekly line's other days and the
   adaptive TDEE (its window ends yesterday, and it reads only logged activities) see what was logged. Today shows
   "Planned +528" beside Activities, "Planned, until logged: 50 % of ~1,056 kcal counted" under the chevron, and a
