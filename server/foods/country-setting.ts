@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { requestEm } from '../platform/request-em.ts'
 import { requireAdmin } from '../auth/guards.ts'
-import { getInstanceSetting, setInstanceSetting } from '../settings/settings.ts'
+import { getInstanceSetting, setInstanceSetting } from '../settings/index.ts'
 import { foodCountries, foodCountry, type FoodCountry } from './countries.ts'
 
 export const foodCountryKey = 'food_country' as const

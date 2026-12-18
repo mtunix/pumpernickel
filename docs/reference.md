@@ -1759,8 +1759,10 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `shared/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
   content (`shared/training/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
 - Server, first run (see First run): `settings/settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,
-  the language, the theme and `GET/PUT /api/settings`; the instance's in `instance_settings`, the food country,
-  `setup_checked`, `instance_setup_done` and `device_data_owner`), `shared/theme.ts` (the default theme id and what an id may be), `setup.ts`
+  the language and the theme; the instance's in `instance_settings`, the food country,
+  `setup_checked`, `instance_setup_done` and `device_data_owner`; the two tables in `settings/entities.ts`,
+  `GET/PUT /api/settings` in `settings/settings.routes.ts`, what other features use in `settings/index.ts`),
+  `shared/theme.ts` (the default theme id and what an id may be), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, the instance's step of the setup, `POST /api/setup/starter`, and the
   one-time `setup_done` for a database that was in use before), `shared/training/starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `training/starter.ts` adds them

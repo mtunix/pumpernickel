@@ -2,7 +2,7 @@
 // weigh-ins themselves are weight.ts's).
 import type { Express } from 'express'
 import { addDays, isDate } from '../shared/dates.ts'
-import { unitsOf } from './settings/settings.ts'
+import { unitsOf } from './settings/index.ts'
 import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from '../shared/units.ts'
 import { requestEm } from './platform/request-em.ts'
 import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'

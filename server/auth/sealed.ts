@@ -5,7 +5,7 @@
 // kind of flow never opens as another (each kind has its own key as well), and its end, so an old one opens as none.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
-import { getInstanceSetting, InstanceSetting, type InstanceKey } from '../settings/settings.ts'
+import { getInstanceSetting, InstanceSetting, type InstanceKey } from '../settings/index.ts'
 
 /** What a sealed value is for: the kind of flow, inside the signed payload. */
 export type Purpose = 'oidc' | 'passkey'
