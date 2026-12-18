@@ -259,11 +259,16 @@ test('deleting: disabled now, removed after 30 days, signed out everywhere; undo
   await admin.post(`/api/admin/users/${bea}/disable`).expect(200)
   const before = (await user(orm, bea)).disabledAt
   expect((await admin.post(`/api/admin/users/${bea}/delete`).expect(200)).body.disabledAt).toBe(before)
+  // Undone: as before the delete, disabled still (since then).
+  expect((await admin.post(`/api/admin/users/${bea}/restore`).expect(200)).body).toMatchObject({ disabledAt: before, deleteAfter: null })
+  await admin.post(`/api/admin/users/${bea}/delete`).expect(200)
   expect(logged).toEqual([
     'People: "ann" deleted "bea" (removed in 30 days).',
     'People: "ann" deleted "bea" (removed in 30 days).',
     'People: "ann" undid the delete of "bea".',
     'People: "ann" disabled "bea".',
+    'People: "ann" deleted "bea" (removed in 30 days).',
+    'People: "ann" undid the delete of "bea".',
     'People: "ann" deleted "bea" (removed in 30 days).',
   ])
 })

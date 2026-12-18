@@ -932,7 +932,7 @@ signed in, and whether they are disabled or deleted (until when): nothing of the
   **Enable** undoes it.
 - **Delete** (an admin's, or the person's own in More → Account with their password): disabled now, with
   `delete_after` = 30 days later; signed out everywhere. Until then an admin can **undo the delete** (the account is
-  enabled again, as it was). Then the purge (`server/auth/purge.ts`, at start and once a day) removes the account and
+  as it was before: enabled, or still disabled when it was disabled before the delete). Then the purge (`server/auth/purge.ts`, at start and once a day) removes the account and
   every row of theirs in every table (ON DELETE CASCADE from `users`), their sessions and links; invites they made stay,
   without their maker. The log says how many accounts went, never whose (the delete itself was logged with the username
   when it was made). During the 30 days the person can't sign in, so not export either: whoever wants their data first

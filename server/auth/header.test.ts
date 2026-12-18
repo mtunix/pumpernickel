@@ -191,6 +191,7 @@ test('a disabled or deleted account is refused whatever the header (403 with the
   await as(app, 'ann').post(`/api/admin/users/${ann}/disable`).expect(409)
   // Deleting one's own account works (no password to give): refused from the next request on.
   await as(app, 'ann').post(`/api/admin/users/${bea}/restore`).expect(200)
+  await as(app, 'ann').post(`/api/admin/users/${bea}/enable`).expect(200) // (disabled before the delete: still after the undo)
   await as(app, 'bea').post('/api/me/delete', {}).expect(200)
   await as(app, 'bea').get('/api/me').expect(403)
 })
