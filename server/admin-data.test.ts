@@ -1,16 +1,15 @@
 // Admins manage accounts, never anyone's data: being an admin opens no route of someone else's data. An admin's
 // export, reads and writes are their own as a member's are (the owner filter is the same for both: owner.ts, no role
-// in it); the admin's management (auth/people.ts) answers accounts only. On every database.
+// in it); the admin's management (auth/people.ts) answers accounts only. On one database
+// (the owner filter's SQL on each: owner.test.ts).
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { signedInCookie, testDatabases } from './test-databases.ts'
+import { signedInCookie, testDatabase } from './test-databases.ts'
 import { createUser, firstUserId } from './users.ts'
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describe('as several people', () => {
   test("an admin's export and answers hold only the admin's own rows; a member's ids are no rows to the admin", async () => {
-    const { orm } = await database.open()
+    const { orm } = await testDatabase()
     const admin = await firstUserId(orm.em.fork())
     const member = await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' })
     const app = createApp(orm, {}, { rateLimit: { scale: 0 }, log: () => {} })

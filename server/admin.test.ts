@@ -1,10 +1,10 @@
 // What changes the instance rather than someone's data is an admin's (requireAdmin, request-em.ts): the food country
 // (instance_settings) and starting the food import (foods.db). A member is refused, changing nothing; reading is
-// everyone's. On every database.
+// everyone's. On one database (who may change what is the route's rule).
 import request from 'supertest'
 import { createApp } from './app.ts'
 import type { FoodImportRunner } from './foods/import-runner.ts'
-import { signedInCookie, testDatabases } from './test-databases.ts'
+import { signedInCookie, testDatabase } from './test-databases.ts'
 import { createUser, firstUserId } from './users.ts'
 
 /** The routes that change the instance: every one of them is an admin's. */
@@ -13,11 +13,9 @@ const instanceWide = [
   { method: 'post', path: '/api/foods/import', body: {} },
 ] as const
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describe('as several people', () => {
   test('only an admin changes the food country or starts the food import; a member is refused and changes nothing', async () => {
-    const { orm } = await database.open()
+    const { orm } = await testDatabase()
     const admin = await firstUserId(orm.em.fork())
     const member = await createUser(orm.em.fork(), { username: 'member', displayName: 'Member', role: 'member' })
     const started: string[] = []

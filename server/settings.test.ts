@@ -1,18 +1,17 @@
 // The settings split: a person's (language, theme, units, what they use the app for, their setup) are theirs alone;
-// the instance's (the food country, setup_checked) are the same for everyone. On every database.
+// the instance's (the food country, setup_checked) are the same for everyone. On one database (the
+// tables' keys on each: owner.test.ts).
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { NoUser, userEm } from './owner.ts'
 import { getSetting, setSetting } from './settings.ts'
-import { signedInCookie, testDatabases } from './test-databases.ts'
+import { signedInCookie, testDatabase } from './test-databases.ts'
 import { createUser, firstUserId } from './users.ts'
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describe('as several people', () => {
   /** The app, its requests as the first user or as a second person, each signed in (AUTH=accounts). */
   async function twoPeople() {
-    const { orm } = await database.open()
+    const { orm } = await testDatabase()
     const first = await firstUserId(orm.em.fork())
     const second = await createUser(orm.em.fork(), { username: 'second', displayName: 'Second', role: 'member' })
     const app = createApp(orm)

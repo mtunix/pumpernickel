@@ -5,7 +5,7 @@ import { createApp } from './app.ts'
 import { migrate, sqliteOrm } from './orm.ts'
 import { userOf } from './owner.ts'
 import { requestEm } from './request-em.ts'
-import { signedInCookie, testDatabases, withoutLogin } from './test-databases.ts'
+import { signedInCookie, testDatabase, testDatabases, withoutLogin } from './test-databases.ts'
 import { activeUsers, createUser, firstUserId, User } from './users.ts'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -61,12 +61,11 @@ describe.each(testDatabases)('on $name', (database) => {
   })
 })
 
-describe.each(testDatabases)('a request on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+// Whose a request is: the app's rule, on one database.
+describe('a request', () => {
   /** The app, with a route that says whose the request's EntityManager is. */
   async function whoAsks(options: Parameters<typeof createApp>[2] = {}) {
-    const { orm } = await database.open()
+    const { orm } = await testDatabase()
     const app = createApp(orm, {}, options)
     app.get('/api/test/whoami', (_req, res) => {
       res.json({ userId: userOf(requestEm()) })

@@ -1,19 +1,18 @@
 // The first-run wizard with several people (setup.ts): each person's own steps once, the instance's (the food data)
-// only for an admin and once for the instance; each person's starter content their own. On every database.
+// only for an admin and once for the instance; each person's starter content their own. On one
+// database.
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { startDatabase, startUser } from './db.ts'
 import { userEm } from './owner.ts'
 import { getInstanceSetting, setSetting } from './settings.ts'
-import { signedInCookie, testDatabases } from './test-databases.ts'
+import { signedInCookie, testDatabase } from './test-databases.ts'
 import { Exercise } from './training/plan.ts'
 import { createUser, firstUserId } from './users.ts'
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describe('as several people', () => {
   test('the instance’s steps: an admin’s until an admin has finished; a member never; each person’s own setup once', async () => {
-    const { orm } = await database.open()
+    const { orm } = await testDatabase()
     const app = createApp(orm, {}, { rateLimit: { scale: 0 }, log: () => {} })
     const ann = await firstUserId(orm.em.fork())
     const people = { ann, bea: '', cid: '' }
@@ -48,7 +47,7 @@ describe.each(testDatabases)('on $name', (database) => {
   })
 
   test('an instance whose admin finished the wizard before: its instance’s steps counted as done at start', async () => {
-    const { orm } = await database.open()
+    const { orm } = await testDatabase()
     const ann = await firstUserId(orm.em.fork())
     const bea = await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' })
     await setSetting(userEm(orm, bea), 'setup_done', true) // a member's: no help
@@ -60,7 +59,7 @@ describe.each(testDatabases)('on $name', (database) => {
   })
 
   test('starter content for a second person: their own exercises and plan, the first person’s untouched', async () => {
-    const { orm } = await database.open()
+    const { orm } = await testDatabase()
     const app = createApp(orm, {}, { rateLimit: { scale: 0 }, log: () => {} })
     const ann = await firstUserId(orm.em.fork())
     const bea = await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' })

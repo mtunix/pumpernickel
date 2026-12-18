@@ -1,6 +1,6 @@
 // The work done outside requests, with several people: the reminder check, completing past days and the food import's
 // failure notice run once per person, each with their own settings, data and language, and never mix them up; a
-// disabled person gets none. On every database.
+// disabled person gets none. On one database.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -16,7 +16,7 @@ import type { Locale } from './locale.ts'
 import { userEm } from './owner.ts'
 import { notifyAdmins, reminderChecker, ReminderSent } from './reminders.ts'
 import { withLocale } from './request-locale.ts'
-import { signedInCookie, testDatabases } from './test-databases.ts'
+import { signedInCookie, testDatabase } from './test-databases.ts'
 import { createUser, firstUserId, User } from './users.ts'
 
 // Tests run with TZ=Europe/Berlin (vite.config.ts).
@@ -25,15 +25,13 @@ const inLocale = <T>(locale: Locale, message: () => T) => withLocale(locale, mes
 /** Messages by where they went (the people are gone through in the order they were made, which ties may change). */
 const byUrl = <T extends { url: string }>(messages: T[]) => [...messages].sort((a, b) => a.url.localeCompare(b.url))
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describe('as several people', () => {
   /**
    * Ann (the first user, an admin, German), Bea (a member, English), Cid (an admin, disabled) and Dan (an admin,
    * English), each with reminders on, a topic and server of their own, and a supplement due at 20:00.
    */
   async function people(more?: (as: (name: string) => { post: (path: string, body: object) => unknown }) => Promise<void>) {
-    const { orm } = await database.open()
+    const { orm } = await testDatabase()
     const app = createApp(orm) // signing in (AUTH=accounts): each person through a session of theirs
     const ann = await firstUserId(orm.em.fork())
     const ids: Record<string, string> = { ann }
