@@ -840,6 +840,12 @@ The app keeps working without a connection to the server (no network, VPN down, 
   back to the front). A new build has a new version, so a new worker installs in the background. If the app is open,
   "A new version of the app is ready — Reload" appears; otherwise the waiting version takes over on the next launch
   (the page reloads itself right away). Queued changes survive the reload. Old shell caches are deleted then.
+- **HTTP caching** (`server/client.ts`): `/assets/*` (Vite puts the content's hash in each name, so a new build has
+  new names) is `Cache-Control: public, max-age=31536000, immutable`. Everything else keeps its name across builds and
+  is `no-cache`, so the browser and any proxy ask again each time (a 304 with the ETag when unchanged): `index.html`
+  (also as the answer to a page's address), `sw.js`, the manifest, the icons and `third-party-licenses.txt`. The
+  service worker fetches the shell with `cache: 'reload'` (past the HTTP cache) anyway, and a deploy can't stick
+  behind an old `index.html` or `sw.js`. A missing file (an old `/assets/*.js`) stays a 404 that is never kept for a year.
 
 ## Reminders
 

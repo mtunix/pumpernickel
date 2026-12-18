@@ -10,6 +10,10 @@ function appWithClient() {
   writeFileSync(path.join(dir, 'index.html'), '<html>app</html>')
   mkdirSync(path.join(dir, 'assets'))
   writeFileSync(path.join(dir, 'assets', 'index-abc.js'), 'code')
+  writeFileSync(path.join(dir, 'sw.js'), 'worker')
+  writeFileSync(path.join(dir, 'manifest.webmanifest'), '{}')
+  mkdirSync(path.join(dir, 'icons'))
+  writeFileSync(path.join(dir, 'icons', 'icon-192.png'), 'png')
   const app = express()
   app.get('/api/health', (_req, res) => res.json({ ok: true }))
   serveClient(app, dir)
@@ -32,4 +36,18 @@ test('missing files and unknown API paths stay 404', async () => {
   expect((await request(app).get('/assets/index-old.js')).status).toBe(404)
   expect((await request(app).get('/api/nothing')).status).toBe(404)
   expect((await request(app).post('/more/profile').set('X-Pumpernickel', '1')).status).toBe(404)
+})
+
+test('the hashed /assets files are cached for good, everything else is asked again each time', async () => {
+  const app = appWithClient()
+  const immutable = 'public, max-age=31536000, immutable'
+  expect((await request(app).get('/assets/index-abc.js')).headers['cache-control']).toBe(immutable)
+  for (const url of ['/', '/index.html', '/training', '/more/profile', '/sw.js', '/manifest.webmanifest', '/icons/icon-192.png']) {
+    const response = await request(app).get(url)
+    expect(response.status, url).toBe(200)
+    expect(response.headers['cache-control'], url).toBe('no-cache')
+  }
+  const missing = await request(app).get('/assets/index-old.js')
+  expect(missing.status).toBe(404)
+  expect(missing.headers['cache-control']).not.toBe(immutable)
 })

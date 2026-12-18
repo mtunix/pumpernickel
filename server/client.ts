@@ -1,6 +1,14 @@
 import path from 'node:path'
 import express, { type Express } from 'express'
 
+/** Vite's /assets/* have the content's hash in their name: a new build gets new names, so they never change. */
+const forGood = 'public, max-age=31536000, immutable'
+/**
+ * Everything else (index.html, sw.js, the manifest, icons, third-party-licenses.txt) keeps its name across builds: the
+ * browser and any proxy ask again each time (a 304 with the ETag when unchanged), so a deploy is seen at once.
+ */
+const askAgain = 'no-cache'
+
 /**
  * The built React app (npm run build) from `dir`. A page's own address (/training, /more/profile, see client/router.ts)
  * gets index.html too, so a reload shows that page. Not for /api, and not for a missing file such as an old
@@ -8,9 +16,14 @@ import express, { type Express } from 'express'
  * rate limit (rate-limit.ts), installed before everything else there, counts these requests too.
  */
 export function serveClient(app: Express, dir: string) {
-  app.use(express.static(dir))
+  const assets = path.resolve(dir, 'assets') + path.sep
+  app.use(
+    express.static(dir, {
+      setHeaders: (res, file) => res.setHeader('Cache-Control', file.startsWith(assets) ? forGood : askAgain),
+    }),
+  )
   app.use((req, res, next) => {
     if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/') || path.extname(req.path)) return next()
-    res.sendFile('index.html', { root: dir })
+    res.sendFile('index.html', { root: dir, headers: { 'Cache-Control': askAgain } })
   })
 }

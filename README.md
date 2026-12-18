@@ -223,6 +223,8 @@ provider if you set one up, or through a sign-in proxy in front (`AUTH=header`).
 person; everyone sees and changes only their own data. Still, keep the app off the open internet where you can: reach
 it through a VPN (such as Tailscale or WireGuard) or a reverse proxy with HTTPS. The default compose file only listens
 on localhost.
+The app doesn't compress its answers: let the reverse proxy do it (gzip or brotli, e.g. `encode zstd gzip` in Caddy,
+`gzip on;` in nginx), since the main JS bundle is ~900 KB and ~270 KB gzipped.
 
 - **The first admin**: while no admin has a password, the server prints a setup link at start:
   `Setup: open http://<this server>/setup/admin?token=… to choose the admin's username and password`. Open it (put
