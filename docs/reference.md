@@ -1499,7 +1499,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   is for; data functions take it as a parameter. Ids and dates from a request are checked before they reach a query.
 - **Tests**: `server/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
-  (SQLite in memory, a SQLite file, PGlite).
+  (SQLite in memory, a SQLite file, PGlite). The tests hash passwords and PINs at scrypt N=2^10 instead of 2^15
+  (`server/test-setup.ts`).
 
 **Users and ownership.** Everything someone enters is theirs; nobody else's request reads it, changes it or names it.
 

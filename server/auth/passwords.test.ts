@@ -1,19 +1,28 @@
-import { currentCost, hashPassword, mostAtOnce, normalUsername, passwordProblem, scryptRuns, usernameProblem, verifyPassword } from './passwords.ts'
+import { hashPassword, mostAtOnce, normalUsername, passwordProblem, scryptRuns, usernameProblem, verifyPassword } from './passwords.ts'
 
 // Each password hashed or checked is ~80 ms of scrypt on a laptop, several times that on a Raspberry Pi.
 vi.setConfig({ testTimeout: 30_000 })
 
-const cheap = { N: 2 ** 10, r: 8, p: 1 }
+// Lower than the tests' cost (N=2^10, server/test-setup.ts).
+const cheap = { N: 2 ** 8, r: 8, p: 1 }
 
-test('a hash is scrypt$N$r$p$salt$hash at the current cost, with a new salt each time', async () => {
+test('a hash is scrypt$N$r$p$salt$hash at the current cost (in the tests N=2^10), with a new salt each time', async () => {
   const one = await hashPassword('correct horse battery')
   const two = await hashPassword('correct horse battery')
   const parts = one.split('$')
-  expect(parts.slice(0, 4)).toEqual(['scrypt', String(2 ** 15), '8', '1'])
+  expect(parts.slice(0, 4)).toEqual(['scrypt', '1024', '8', '1'])
   expect(Buffer.from(parts[4], 'base64')).toHaveLength(16)
   expect(Buffer.from(parts[5], 'base64')).toHaveLength(32)
   expect(two).not.toBe(one)
-  expect(currentCost).toEqual({ N: 32768, r: 8, p: 1 })
+})
+
+test('outside the tests the cost is N=2^15, r=8, p=1, and a hash below the tests\' cost but at it is not hashed again', async () => {
+  vi.resetModules() // passwords.ts as the server loads it: nobody set a cost for tests
+  const production = await import('./passwords.ts')
+  const parts = (await production.hashPassword('correct horse battery')).split('$')
+  expect(parts.slice(0, 4)).toEqual(['scrypt', '32768', '8', '1'])
+  expect(production.needsRehash({ N: 1024, r: 8, p: 1 })).toBe(true)
+  expect(production.needsRehash({ N: 32768, r: 8, p: 1 })).toBe(false)
 })
 
 test('verify: the right password, not a wrong one; the same text in another Unicode form is the same password', async () => {
@@ -25,7 +34,7 @@ test('verify: the right password, not a wrong one; the same text in another Unic
 
 test('a hash of a lower cost is right, and asks to be hashed again; a wrong password never does', async () => {
   const stored = await hashPassword('an old password', cheap)
-  expect(stored.split('$')[1]).toBe('1024')
+  expect(stored.split('$')[1]).toBe('256')
   expect(await verifyPassword(stored, 'an old password')).toEqual({ ok: true, rehash: true })
   expect(await verifyPassword(stored, 'not the password')).toEqual({ ok: false, rehash: false })
 })
