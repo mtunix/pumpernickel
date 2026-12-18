@@ -1531,7 +1531,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
   `export.ts` `/api/export.json`, `version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
-  `dates.ts` the week math, `client.ts` the built app (after the API, behind its general rate limit). Writes that
+  `dates.ts` the week math, `client.ts` the built app (after the API, behind its general rate limit), `shutdown.ts`
+  the stop on SIGTERM (`docker stop`) or SIGINT (Ctrl-C): no new connections, requests under way get 5 s to finish,
+  the database is closed, exit 0 (a second signal, or still running after 8 s: exit 1 at once). Writes that
   belong together run in one `em.transactional` (nested ones are savepoints). The ONT import, recipes and combos
   write the diary, your foods, weigh-ins and activities through those modules' write functions, not with SQL of their
   own (recipes keep their columns and nutrients on `foods`). Node runs the `.ts` files directly.

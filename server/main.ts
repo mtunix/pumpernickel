@@ -15,6 +15,7 @@ import { databaseConfig, type Orm } from './orm.ts'
 import { rateLimitScale, trustProxySetting } from './rate-limit.ts'
 import { notifyAdmins, startReminders } from './reminders.ts'
 import { storedLocale } from './request-locale.ts'
+import { stopOnSignals } from './shutdown.ts'
 import { userEm } from './owner.ts'
 import { firstUserId } from './users.ts'
 
@@ -114,4 +115,6 @@ startFoodImportSchedule(importRunner, {
   mode: importMode,
   country: async () => (await currentFoodCountry(orm.em.fork(), countryFallback)).country,
 })
-app.listen(port, () => console.log(`pumpernickel listening on port ${port}`))
+const server = app.listen(port, () => console.log(`pumpernickel listening on port ${port}`))
+// docker stop (SIGTERM) and Ctrl-C (SIGINT): requests under way finish, the database is closed, then the process ends.
+stopOnSignals({ server, closeDatabase: () => orm.close() })
