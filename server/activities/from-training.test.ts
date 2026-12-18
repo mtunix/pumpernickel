@@ -1,8 +1,8 @@
 // What today's plan still has to come (plannedTraining, from-training.ts): Planned.
-import { plannedTraining, type TrainingInputs } from './from-training.ts'
+import { plannedTraining, type TrainingInputs, type TrainingSource } from './from-training.ts'
 
-const bouldering = { exerciseId: 3, name: 'Bouldering', code: '15537', minutesPerSet: 90, setsDone: 0, skipped: false, plan: { sets: '1', minutes: 60, optional: false } }
-const today = (sources = [bouldering]): TrainingInputs => ({
+const bouldering: TrainingSource = { exerciseId: 3, name: 'Bouldering', code: '15537', minutesPerSet: 90, setsDone: 0, skipped: false, plan: { sets: '1', minutes: 60, optional: false } }
+const today = (sources: TrainingSource[] = [bouldering]): TrainingInputs => ({
   sources,
   overrides: [],
   codes: { '15537': { description: 'rock climbing, low-to-moderate', met: 5.8 } },
@@ -19,7 +19,8 @@ test('a type logged by hand that day (an activity of the same code) counts as lo
 test("what is still to come: the lower end of the planned sets minus those done, at the plan's minutes spread over that lower end", () => {
   const minutes = (sources: TrainingInputs['sources'], overrides: TrainingInputs['overrides'] = []) =>
     plannedTraining({ ...today(sources), overrides }, 80).map((a) => [a.code, a.minutes, a.note])
-  const entry = (plan: Partial<NonNullable<typeof bouldering.plan>>, more: object = {}) => ({ ...bouldering, ...more, plan: { ...bouldering.plan, ...plan } })
+  const planned = { sets: '1', minutes: 60 as number | null, optional: false }
+  const entry = (plan: Partial<typeof planned>, more: Partial<TrainingSource> = {}): TrainingSource => ({ ...bouldering, ...more, plan: { ...planned, ...plan } })
   // "3–4" × 60 min in all: 20 a set (the lower end); one done, two to come.
   expect(minutes([entry({ sets: '3–4' }, { setsDone: 1 })])).toEqual([['15537', 40, 'Bouldering']])
   // No minutes in all: the exercise's minutes per set.

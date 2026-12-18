@@ -74,7 +74,8 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
     ])
     expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [1.5] })).toEqual(fkFailed) // made without groups, as before
     expect(await answer('put', '/api/exercises/1', { name: 'Row', groupIds: [2.5], measure: 'reps', archived: false })).toEqual(fkFailed)
-    expect((await (await firstUserEm(orm)).find(ExerciseGroup, {}, { orderBy: { exerciseId: 'asc' } })).map((link) => [link.exerciseId, link.groupId])).toEqual([[2, 2]])
+    // (The refused edit changed nothing: exercise 1 keeps its group, app.test.ts.)
+    expect((await (await firstUserEm(orm)).find(ExerciseGroup, {}, { orderBy: { exerciseId: 'asc' } })).map((link) => [link.exerciseId, link.groupId])).toEqual([[1, 1], [2, 2]])
 
     // Digits are still that id, on both.
     const [status, text] = await answer('post', '/api/plan', { weekday: 2, exerciseId: '2', sets: '1', reps: '1', notes: '', optional: false })

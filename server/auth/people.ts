@@ -223,7 +223,7 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
     accountRoute((name) => `undid the delete of ${name}`, async (tx, user) => {
       if (!user.deleteAfter) return t().people.notDeleted
       const deletedAt = Date.parse(user.deleteAfter) - keepDeletedMs
-      const disabledBefore = user.disabledAt !== null && Date.parse(user.disabledAt) < deletedAt
+      const disabledBefore = !!user.disabledAt && Date.parse(user.disabledAt) < deletedAt
       await tx.nativeUpdate(User, { id: user.id }, { disabledAt: disabledBefore ? user.disabledAt : null, deleteAfter: null })
     }),
   )
