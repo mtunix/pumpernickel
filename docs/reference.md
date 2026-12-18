@@ -97,7 +97,9 @@ pipeline and a map of the code. For installing and running it, see the [README](
   `PUT /api/plans/:id/days/:weekday/order` with `entryIds` (each of the day's entries once, first to last).
 - Exercises are archived instead of deleted: an archived exercise leaves the plan of today and later ones (earlier
   plans keep it) and the pickers, its logged sets
-  stay (and count). It can be restored; only archived exercises can be deleted for good. More → Exercises lists
+  stay (and count). The plan of today holds its earlier days too: they lose the entry as well (its planned sets, and
+  its minutes in all, so their done sets count with the exercise's minutes per set again); start a new plan first to
+  keep those days as they were. It can be restored; only archived exercises can be deleted for good. More → Exercises lists
   both A–Z (case-insensitive), like the extras picker.
 - More → Data: `/api/export.json` (your data, every table of it: training and nutrition, waist, supplements and their days, reminder
   settings and sent reminders, your settings as `app_settings`, `imported_items`; without `user_id`; not the `idempotency_keys`
