@@ -1,0 +1,26 @@
+# Pumpernickel
+
+The spec is `docs/reference.md`: code that disagrees with it is a bug, or the spec changes in the same commit.
+
+## Tests: red before green
+
+Every bug fix and every new behaviour starts with a test that goes **red**:
+
+1. Write the test for the behaviour you want.
+2. Run it (`npx vitest run <file> -t '<name>'`) and see it fail, for the reason the bug or the missing behaviour gives (not a typo or a missing import).
+3. Make the smallest change that turns it green; run it again.
+4. Run the whole suite (`npm test`) and `npm run typecheck` before committing.
+
+A test that was never red proves nothing. Commit the test with the fix.
+
+## Tests: the closest, cheapest seam
+
+Test each behaviour once, at the closest seam that can see it, from the cheapest up:
+
+1. **A pure function** (e.g. `server/energy.ts`, `server/training/rules.ts`, `client/progression.ts`): plain inputs, plain outputs.
+2. **A module with a fake at its edge** (a fake clock, `fakeImports`, `fake-oidc.ts`, `fake-authenticator.ts`, `fake-indexeddb`).
+3. **A route** through `supertest` on one app (`testApp` in `server/test-databases.ts`, SQLite in memory by default): for what only the route decides (status codes, owner scoping, rate limits, auth checks).
+4. **Both databases** (`testDatabases`, or `TEST_DATABASE_URL=pglite`): only where SQLite and PostgreSQL can differ (types, constraints, SQL).
+5. **A client page** (Testing Library): only for what lives in the UI.
+
+A behaviour already pinned at a closer seam gets no second test at a wider one; the wider test covers how the pieces join. Expected values come from the spec or a worked example, never recomputed the way the code does.
