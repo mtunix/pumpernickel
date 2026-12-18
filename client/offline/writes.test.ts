@@ -163,6 +163,25 @@ describe('energy', () => {
     expect(back).toMatchObject({ planned: [planned], plannedKcal: 1056, target: 2628 })
   })
 
+  test('everything planned done offline leaves no Planned, also when the server rounded the sum of its items up', () => {
+    // Two planned types of 13 min at 2 MET: (2 − 1) × 80 kg × 13/60 h = 17.33 kcal each, 17 an item, 35 the sum.
+    const source = (exerciseId: number, code: string) => ({ exerciseId, name: `E${exerciseId}`, code, minutesPerSet: 13, setsDone: 0, skipped: false, plan: { sets: '1', minutes: null, optional: false } })
+    const item = (code: string) => ({ code, description: code, met: 2, minutes: 13, kcal: 17, note: '' })
+    const served = {
+      ...energy(),
+      training: { sources: [source(1, 'a'), source(2, 'b')], overrides: [], codes: { a: { description: 'a', met: 2 }, b: { description: 'b', met: 2 } }, planned: true },
+      planned: [item('a'), item('b')],
+      plannedKcal: 35,
+      creditedPlannedKcal: 18,
+    }
+    const writes: PendingWrite[] = [
+      { method: 'PUT', url: '/api/days/2026-11-10/exercises/1', body: { setsDone: 1 } },
+      { method: 'PUT', url: '/api/days/2026-11-10/exercises/2', body: { setsDone: 1 } },
+    ]
+    const result = applyPending('/api/energy/2026-11-10', served, writes, context()) as Extract<Energy, { ready: true }>
+    expect(result).toMatchObject({ planned: [], plannedKcal: 0, creditedPlannedKcal: 0 })
+  })
+
   test('without the diary loaded, eaten stays as the server says', () => {
     const writes: PendingWrite[] = [{ method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 300) }]
     expect((applyPending('/api/energy/2026-11-10', energy(), writes, context()) as Extract<Energy, { ready: true }>).eaten.kcal).toBe(400)

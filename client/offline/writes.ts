@@ -449,7 +449,8 @@ function energyWithPending(energy: Energy, date: string, writes: readonly Pendin
   energy.activityKcal += activityChange
   energy.creditedActivityKcal = Math.round(energy.activityKcal * energy.activityShare)
   if (energy.plannedKcal !== undefined) {
-    energy.plannedKcal += plannedChange
+    // The server's sum is of the unrounded kcal: nothing left planned is 0, not what rounding the items left over.
+    energy.plannedKcal = energy.planned?.length ? energy.plannedKcal + plannedChange : 0
     energy.creditedPlannedKcal = Math.round(energy.plannedKcal * energy.activityShare)
   }
   energy.target = target
