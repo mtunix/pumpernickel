@@ -1,5 +1,5 @@
 import request from 'supertest'
-import { entities } from './platform/orm.ts'
+import { entities } from './entities.ts'
 import { signInEntities } from './auth/tables.ts'
 import { testApp } from './testing/test-databases.ts'
 

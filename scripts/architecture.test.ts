@@ -41,26 +41,7 @@ const knownCycles: { files: string[]; reason: string }[] = [
 const knownClientImports: { target: string; reason: string }[] = []
 
 /** Imports from platform/ of code above it, each with the commit of phase 2 that removes it. */
-const entityList = 'the list of entities, which goes to server/entities.ts (phase 2, commit 2)'
 const knownPlatformImports: { from: string; to: string; reason: string }[] = [
-  { from: 'server/platform/orm.ts', to: 'server/activities/activities.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/auth/tables.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/body.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/diary/combos.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/diary/diary.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/diary/foods.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/diary/meals.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/diary/recipes.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/import-ont/import.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/reminders.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/settings.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/supplements.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/training/log.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/training/plan.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/training/records.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/training/setting.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/waist.ts', reason: entityList },
-  { from: 'server/platform/orm.ts', to: 'server/weight.ts', reason: entityList },
   { from: 'server/platform/request-em.ts', to: 'server/auth/sessions.ts', reason: 'the sign-in guards, which go to auth/guards.ts (phase 2, commit 4)' },
   { from: 'server/platform/users.ts', to: 'server/auth/passwords.ts', reason: 'the username rules, which come to users.ts (phase 2, commit 5)' },
 ]

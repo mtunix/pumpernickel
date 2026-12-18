@@ -1485,7 +1485,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 (README.md, "Database"). `foods.db` is separate, always SQLite, and not described here (Food data).
 
 - **ORM**: the server reads and writes `training.db` only through MikroORM 7. Each table is an entity, defined next to
-  the code that uses it (`Weight` in `weight.ts`, …); `server/platform/orm.ts` lists them all. On SQLite the ORM opens the file
+  the code that uses it (`Weight` in `weight.ts`, …); `server/entities.ts` lists them all. On SQLite the ORM opens the file
   itself, on one connection, with foreign keys switched on (`server/platform/orm-sqlite.ts`, on `node:sqlite`); on PostgreSQL
   it uses `pg`.
 - **Write-ahead log (SQLite)**: once a file is opened and its tables are up to date (a file that is refused is left
@@ -1573,7 +1573,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     EntityManager handed in to a data function, `userEm(orm, id)` (or `userEmIn(em, id)` in a transaction) for work
     outside requests, one per person. Never `orm.em` itself for someone's data: it has no person and refuses.
   - A new table of someone's data gets `userId: () => owner()` (`server/platform/owner.ts`) as its first property, first in its
-    primary key or unique keys, and is listed in `server/platform/orm.ts`; then the filter, the stamping and the checks of ids
+    primary key or unique keys, and is listed in `server/entities.ts`; then the filter, the stamping and the checks of ids
     apply to it, and `npm run migrations -- create` writes the column, the foreign key and the cascade. A table of the
     instance's has no `user_id`, and a route that changes it is behind `requireAdmin`.
   - A unique key or an upsert's conflict target of someone's data includes `user_id`.
@@ -1602,13 +1602,13 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   (the starter content), `diary/rules.ts`, `food-data/` (`item.ts`, a food item and its nutrients; `normalize.ts`, the
   folding for search) and `activities/from-training.ts`. Each is described below with what uses it.
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
-  SQLite or PostgreSQL, migrations, then the start-up fix-ups). `platform/` holds what every feature builds on: `orm.ts`
-  the ORM (entities, options, migrations, conventions), `orm-types.ts` column types and helpers shared by the entities
-  (`plainRows`, `rowId`, …), `orm-sqlite.ts` its SQLite driver, `users.ts` the people, `owner.ts` whose rows (see
-  Database), `request-em.ts` each request's EntityManager, `idempotency.ts` and `rate-limit.ts` (see Offline and Rate
-  limits), `csv.ts` CSV quoting for both exports, and `backup.ts`, `legacy-schema.ts`, `version.ts`, `client.ts` and
-  `shutdown.ts` (below); `testing/` the tests' helpers (`test-databases.ts`, `test-pglite.ts`, `test-setup.ts`; see
-  Database). `auth/` signing in
+  SQLite or PostgreSQL, migrations, then the start-up fix-ups), `entities.ts` lists every feature's tables for the ORM.
+  `platform/` holds what every feature builds on: `orm.ts` the ORM (options, migrations, conventions), `orm-types.ts`
+  column types and helpers shared by the entities (`plainRows`, `rowId`, …), `orm-sqlite.ts` its SQLite driver,
+  `users.ts` the people, `owner.ts` whose rows (see Database), `request-em.ts` each request's EntityManager,
+  `idempotency.ts` and `rate-limit.ts` (see Offline and Rate limits), `csv.ts` CSV quoting for both exports, and
+  `backup.ts`, `legacy-schema.ts`, `version.ts`, `client.ts` and `shutdown.ts` (below); `testing/` the tests' helpers
+  (`test-databases.ts`, `test-pglite.ts`, `test-setup.ts`; see Database). `auth/` signing in
   (`settings.ts`, `passwords.ts`, `cookies.ts`, `tokens.ts`, `tables.ts`, `sessions.ts`, `links.ts`, `setup.ts`,
   `routes.ts`, `csrf.ts`, `people.ts`, `purge.ts`, `header.ts`, `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the
   switcher and the PIN), `reauth.ts` (a recent sign-in or the password), `ways-in.ts` (a person's ways in),

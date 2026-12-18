@@ -1,8 +1,8 @@
-// The ORM (MikroORM 7): which database (DATABASE_URL, else DB_PATH as before), the entities of all tables of training.db,
-// opening it, its migrations, and the EntityManager of each request (request-em.ts). Every table of training.db is the
-// ORM's, on SQLite (the default) and on Postgres alike. On SQLite the ORM has one connection to the file of its own
-// (orm-sqlite.ts), which it opens when it connects and closes when it is closed. foods.db (reference foods, FTS5) is
-// not the ORM's: it stays node:sqlite (foods/).
+// The ORM (MikroORM 7): which database (DATABASE_URL, else DB_PATH as before), the entities of all tables of training.db
+// (listed in server/entities.ts), opening it, its migrations, and the EntityManager of each request (request-em.ts).
+// Every table of training.db is the ORM's, on SQLite (the default) and on Postgres alike. On SQLite the ORM has one
+// connection to the file of its own (orm-sqlite.ts), which it opens when it connects and closes when it is closed.
+// foods.db (reference foods, FTS5) is not the ORM's: it stays node:sqlite (foods/).
 //
 // How the modules use it:
 // - The EntityManager: in a route, requestEm() (request-em.ts: a fork per request, which throws outside one, and is the
@@ -17,7 +17,7 @@
 //   (request-em.ts).
 // - The person comes from the EntityManager, never from a request's body or query. A new table of someone's data:
 //   `userId: () => owner()` first, first in its primary key and unique keys (an upsert's conflict target includes
-//   it), listed in entities below; the migration gets the column, its foreign key and ON DELETE CASCADE from it.
+//   it), listed in server/entities.ts; the migration gets the column, its foreign key and ON DELETE CASCADE from it.
 //   isolation.test.ts fails for a route of it until the route is in its lists (docs/reference.md, "Users and ownership").
 // - Transactions: em.transactional(async (em) => …), and use the em it hands in (or requestEm(), which inside it is
 //   that em), never a new orm.em.fork(): on SQLite that fork waits for the one connection the transaction holds, so
@@ -68,29 +68,10 @@ import { join } from 'node:path'
 import { MikroORM, ReferenceKind, type MetadataStorage, type Options, type Platform } from '@mikro-orm/core'
 import { Migrator } from '@mikro-orm/migrations'
 import { SqlitePlatform, type AbstractSqlDriver } from '@mikro-orm/sql'
-import { Activity, TrainingMinutes } from '../activities/activities.ts'
-import { Device, Identity, Invite, Passkey, Session } from '../auth/tables.ts'
-import { Profile } from '../body.ts'
-import { Combo, ComboItem } from '../diary/combos.ts'
-import { DayStatus, DiaryEntry } from '../diary/diary.ts'
-import { Food, FoodBarcode, FoodPortion } from '../diary/foods.ts'
-import { MealName } from '../diary/meals.ts'
-import { RecipeIngredient } from '../diary/recipes.ts'
-import { IdempotencyKey } from './idempotency.ts'
-import { ImportedItem } from '../import-ont/import.ts'
 import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
 import { NodeSqliteDialect, NodeSqliteDriver, writeAhead, type SqliteOpen } from './orm-sqlite.ts'
 import { OwnedEntityManager, OwnerCheck, ownerFilter } from './owner.ts'
-import { ReminderSent, ReminderSettings } from '../reminders.ts'
-import { InstanceSetting, UserSetting } from '../settings.ts'
-import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from '../supplements.ts'
-import { User } from './users.ts'
-import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from '../training/log.ts'
-import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from '../training/plan.ts'
-import { Milestone } from '../training/records.ts'
-import { SettingChange } from '../training/setting.ts'
-import { Waist } from '../waist.ts'
-import { Weight } from '../weight.ts'
+import { entities, ownedEntities } from '../entities.ts'
 
 export type DatabaseConfig = { kind: 'sqlite'; path: string } | { kind: 'postgres'; url: string }
 
@@ -107,56 +88,7 @@ export function databaseConfig(env: Record<string, string | undefined> = process
   throw new Error('DATABASE_URL must be sqlite:///absolute/path.db or postgres://user:password@host:port/database.')
 }
 
-/** The tables of training.db: one entity each, defined next to the code that uses them. */
-export const entities = [
-  User,
-  MuscleGroup,
-  Exercise,
-  ExerciseGroup,
-  Plan,
-  PlanEntry,
-  SetLog,
-  SetDetail,
-  SkippedExercise,
-  DayNote,
-  DayEffort,
-  Milestone,
-  SettingChange,
-  Profile,
-  Weight,
-  Waist,
-  Activity,
-  TrainingMinutes,
-  Food,
-  FoodBarcode,
-  FoodPortion,
-  MealName,
-  DiaryEntry,
-  DayStatus,
-  RecipeIngredient,
-  Combo,
-  ComboItem,
-  ImportedItem,
-  IdempotencyKey,
-  ReminderSettings,
-  ReminderSent,
-  Supplement,
-  SupplementIntake,
-  SupplementSlotReminder,
-  SupplementSlotReminderSent,
-  UserSetting,
-  InstanceSetting,
-  Device,
-  Session,
-  Invite,
-  Identity,
-  Passkey,
-]
-
 export type Orm = MikroORM<AbstractSqlDriver>
-
-/** The tables of someone's data: the entities with a user_id (owner.ts). */
-export const ownedEntities = entities.filter((entity) => 'userId' in entity.meta.properties)
 
 // (Not new URL(…, import.meta.url): in the client's tests, jsdom's URL is not one fileURLToPath reads.)
 const migrationsPath = (kind: DatabaseConfig['kind']) => join(import.meta.dirname, '..', 'migrations', kind === 'sqlite' ? 'sqlite' : 'postgres')
