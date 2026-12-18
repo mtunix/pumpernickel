@@ -1647,7 +1647,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     conflicts, `imported_items`; the entries, foods, weigh-ins, activities and day complete go in through the diary,
     your foods, `weight.ts` and `activities.ts`, as the app's own routes write them), `routes.ts`, `fixture-zip.ts` and
     `fixtures/` (a made-up export in ONT's format).
-  - `diary/`: `foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`;
+  - `diary/`: `your-foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions, `/api/your-foods`;
     `suggest.ts` scores foods per meal, steady amounts and the usual foods;
     `createFood` makes a food with its portions and barcodes, also for recipes, copies and the import),
     `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV; `insertEntry`,

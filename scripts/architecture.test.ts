@@ -15,7 +15,7 @@ const knownCycles: { files: string[]; reason: string }[] = [
     files: [
       'server/diary/combos.ts',
       'server/diary/diary.ts',
-      'server/diary/foods.ts',
+      'server/diary/your-foods.ts',
       'server/diary/items.ts',
       'server/diary/recipe-nutrients.ts',
       'server/diary/recipes.ts',

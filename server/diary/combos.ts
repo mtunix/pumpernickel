@@ -1,13 +1,13 @@
 // Saved combos: several foods with amounts, logged with one tap as one diary entry per food (amounts can be
 // changed and items left out while logging). /api/combos and POST /api/days/:date/diary/combo.
-// Through the ORM (orm.ts), as foods.ts.
+// Through the ORM (orm.ts), as your-foods.ts.
 import type { Express } from 'express'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import { addDays } from '../../shared/dates.ts'
 import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { DiaryEntry, diaryDay, entryById, insertEntry, isDate, type NewEntry } from './diary.ts'
-import { Food, foodById, sendInputError } from './foods.ts'
+import { Food, foodById, sendInputError } from './your-foods.ts'
 import { checkItems, itemsOf, saveItems, type Item, type ItemInput, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
 import { findCombos, InputError, positive, scale } from '../../shared/diary/rules.ts'

@@ -5,7 +5,7 @@
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { Activity, compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/activities.ts'
 import { DayStatus, deleteEntry, DiaryEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
-import { createFood, Food, type FoodInput } from '../diary/foods.ts'
+import { createFood, Food, type FoodInput } from '../diary/your-foods.ts'
 import type { Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { putWeighIn, Weight } from '../weight.ts'

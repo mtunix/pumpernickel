@@ -6,7 +6,7 @@ import { completePastDays, DiaryEntry, diaryTotals, setDayComplete } from './dia
 import { importFoods } from '../food-data/import.ts'
 import type { FoodOptions } from '../food-data/foods.routes.ts'
 import { comboById } from './combos.ts'
-import { foodById } from './foods.ts'
+import { foodById } from './your-foods.ts'
 import { sqliteConnection } from '../platform/orm.ts'
 import { appWithoutLogin, captureQueries, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 

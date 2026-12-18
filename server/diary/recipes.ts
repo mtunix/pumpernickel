@@ -2,12 +2,12 @@
 // optional number of portions. Its nutrients per 100 g are stored on the foods row (recipe-nutrients.ts), so it is
 // searched, suggested and logged like any food; logged entries keep their snapshot when the recipe changes.
 // /api/recipes; archiving and deleting go through /api/your-foods/:id like other foods.
-// Through the ORM (orm.ts), as foods.ts.
+// Through the ORM (orm.ts), as your-foods.ts.
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { nutrientKeys, type Nutrients } from '../../shared/food-data/item.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { createFood, Food, foodById, searchYourFoods, sendInputError } from './foods.ts'
+import { createFood, Food, foodById, searchYourFoods, sendInputError } from './your-foods.ts'
 import { checkItems, itemsOf, saveItems, type RefFood } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
 import { InputError } from '../../shared/diary/rules.ts'

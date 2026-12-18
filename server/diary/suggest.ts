@@ -1,7 +1,7 @@
 // What the add sheet offers for a meal on a date, worked out from the diary: which of your foods you are likely to log
 // (recent days count more, this meal counts most, foods often eaten with what is already in the meal get a lift), how
 // much you usually take in that meal, and the meal's usual foods (logged on most days lately).
-// Pure functions over the diary's entries; foods.ts reads the entries and turns food ids into foods.
+// Pure functions over the diary's entries; your-foods.ts reads the entries and turns food ids into foods.
 
 /** A diary entry as the suggestions look at it; foodId null = a quick add (counts as a day the meal was eaten). */
 export type Logged = {

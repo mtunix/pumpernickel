@@ -48,7 +48,7 @@ export const exportTables = [
 /**
  * Columns added since the export got its shape, left out so it stays as it was: user_id, the person's (every row of
  * an export is theirs); food_barcodes.barcode_key is only the
- * barcode without its leading zeros (diary/foods.ts); food_barcodes.position is the order of a food's barcodes,
+ * barcode without its leading zeros (diary/your-foods.ts); food_barcodes.position is the order of a food's barcodes,
  * which the export's own order of them shows (see rowOrder).
  */
 const leftOut: Record<string, string[]> = { food_barcodes: ['barcode_key', 'position'] }

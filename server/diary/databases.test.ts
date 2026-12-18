@@ -14,10 +14,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { importFoods } from './food-data/import.ts'
-import { appWithoutLogin, longTest, type TestDatabase, testDatabases } from './testing/test-databases.ts'
+import { importFoods } from '../food-data/import.ts'
+import { appWithoutLogin, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
 
-const fixtures = join(import.meta.dirname, 'food-data', 'fixtures')
+const fixtures = join(import.meta.dirname, '..', 'food-data', 'fixtures')
 let dir: string
 let foodsDb: string
 

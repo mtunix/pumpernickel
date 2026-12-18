@@ -99,7 +99,7 @@ export type FoodImportStatus = {
   trigger?: 'first-start' | 'schedule' | 'country' | 'manual'
 }
 export type OtherSearch = { items: FoodItem[]; error: null | 'rateLimited' | 'timeout' | 'unavailable' }
-/** A suggested food (server/diary/foods.ts): last is how it was logged in that meal; steady = the same amount the last 3 times there. */
+/** A suggested food (server/diary/your-foods.ts): last is how it was logged in that meal; steady = the same amount the last 3 times there. */
 export type SuggestedFood = YourFood & { steady?: boolean } // answers saved offline before steady existed have none
 /** One of the meal's usual foods with its usual amount. */
 export type UsualFood = { food: YourFood; amount: AmountChoice }

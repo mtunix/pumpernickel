@@ -1,10 +1,10 @@
 // A recipe's nutrients per 100 g, worked out from its ingredients and stored on its foods row, so the search,
-// suggestions and logging treat a recipe like any other food. Kept apart from recipes.ts so foods.ts can call it
-// when an ingredient changes (without importing the recipe routes). Through the ORM (orm.ts), as foods.ts.
+// suggestions and logging treat a recipe like any other food. Kept apart from recipes.ts so your-foods.ts can call it
+// when an ingredient changes (without importing the recipe routes). Through the ORM (orm.ts), as your-foods.ts.
 import type { EntityManager } from '@mikro-orm/core'
 import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
-import { Food, FoodPortion } from './foods.ts'
+import { Food, FoodPortion } from './your-foods.ts'
 import { RecipeIngredient } from './recipes.ts'
 
 export type Ingredient = { amount: number; nutrients: Nutrients } // amount in the ingredient's unit, nutrients per 100

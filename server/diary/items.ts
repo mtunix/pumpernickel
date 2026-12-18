@@ -1,10 +1,10 @@
 // Lists of foods with amounts, as recipes (recipe_ingredients) and combos (combo_items) keep them. Through the ORM
-// (orm.ts), as foods.ts: written natively, read as plain rows.
+// (orm.ts), as your-foods.ts: written natively, read as plain rows.
 import type { EntityManager } from '@mikro-orm/core'
 import { round, type FoodItem, type Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { ComboItem } from './combos.ts'
-import { copyOfRef, foodById, foodsByIds, type YourFood } from './foods.ts'
+import { copyOfRef, foodById, foodsByIds, type YourFood } from './your-foods.ts'
 import { RecipeIngredient } from './recipes.ts'
 import { InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'

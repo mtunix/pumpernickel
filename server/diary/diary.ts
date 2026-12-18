@@ -1,8 +1,9 @@
 // The food diary: entries per date and meal, copying meals and days, day complete, suggestions, diary CSV.
 //
-// Through the ORM (orm.ts), as foods.ts: rows are written with insert, nativeUpdate and nativeDelete and read as plain
-// rows. A date in a request that is no date (YYYY-MM-DD) finds no entries and no mark without asking the database:
-// SQLite found none for it either (every stored date is one), and Postgres would refuse it for its date column.
+// Through the ORM (orm.ts), as your-foods.ts: rows are written with insert, nativeUpdate and nativeDelete and read as
+// plain rows. A date in a request that is no date (YYYY-MM-DD) finds no entries and no mark without asking the
+// database: SQLite found none for it either (every stored date is one), and Postgres would refuse it for its date
+// column.
 import type { Express } from 'express'
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { csvField } from '../platform/csv.ts'
@@ -12,7 +13,7 @@ import type { Orm } from '../platform/orm.ts'
 import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { copyOfRef, Food, FoodPortion, foodById, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
+import { copyOfRef, Food, FoodPortion, foodById, registerFoodListRoutes, sendInputError, suggestions } from './your-foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
