@@ -567,3 +567,22 @@ test('failed passkey sign-ins count per address (the password limit\'s count), n
   // The password sign-in from that address counts in the same window.
   await request(app).post('/api/auth/login').send({ username: 'ann', password: annPassword }).expect(429)
 })
+
+test('adding a passkey begun while fresh is refused at the finish when the switcher switched into the session since (403 reauth); without a switch it is added', async () => {
+  const { orm, app, bea } = await setUp()
+  const authenticator = fakeAuthenticator(origin)
+  const device = await signedInCookie(orm, bea)
+  const begun = await start(app, { intent: 'add' }, device)
+  expect(begun.answer.status).toBe(200)
+  // Someone else on the device switches away and back to Bea (switch.ts sets switchedInAt), then answers with theirs.
+  await orm.em.fork().nativeUpdate(Session, { personId: bea }, { switchedInAt: new Date(Date.now() + 1000).toISOString() })
+  await finish(app, authenticator.create(begun.options), begun.flow, device).expect(403, {
+    error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.',
+    reason: 'reauth',
+  })
+  expect(await count(orm)).toBe(0)
+  // Switched into before the flow began, and proven then (here a new sign-in would be): a later finish is the person's.
+  const fresh = await signedInCookie(orm, bea)
+  expect((await ceremony(app, authenticator, { intent: 'add' }, fresh)).status).toBe(201)
+  expect(await count(orm)).toBe(1)
+})

@@ -19,6 +19,13 @@ export const signedInRecently = (session: Pick<SignedIn, 'createdAt' | 'switched
   !session.switchedInAt && now - Date.parse(session.createdAt) < recentSignInMs
 
 /**
+ * Whether the switcher switched into session at or after since (ms). A flow that adds a way in, begun before that, is
+ * refused at its finish: whoever switched in may not be the person who began it (and proved it then).
+ */
+export const switchedInSince = (session: Pick<SignedIn, 'switchedInAt'>, since: number) =>
+  !!session.switchedInAt && Date.parse(session.switchedInAt) >= since
+
+/**
  * Whether session's person may add a way in now: 'ok' (signed in recently, or password is theirs), 'wrong' (a password
  * is a way in for them and password isn't it), 'reauth' (not recently, and no password that is a way in: sign in again).
  */

@@ -50,7 +50,7 @@ import type { AuthSettings, PasskeySettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Invite, Passkey, type PasskeyRow } from './tables.ts'
 import { hashToken } from './tokens.ts'
-import { forIntent, recentSignIn } from './reauth.ts'
+import { forIntent, recentSignIn, switchedInSince } from './reauth.ts'
 import { LastWayIn, waysIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the passkey routes only. */
@@ -80,6 +80,8 @@ type Flow = {
   userId?: string
   /** add: the session it began in (still the device's active one at the finish, or refused). */
   sessionId?: string
+  /** add: when it began (ms): a switch into the session since then refuses the finish (reauth.ts). */
+  begun?: number
   /** invite, setup, reset: the link's token. */
   token?: string
   /** invite, setup: the new account's names, checked at the start. */
@@ -188,7 +190,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
         if ((await em.count(Passkey, { personId: person.id, rpId: passkeys.rpId })) >= maxPasskeys)
           return res.status(409).json({ error: t().auth.passkeysTooMany(maxPasskeys), reason: 'too-many' })
         user = person
-        Object.assign(flow, { userId: person.id, sessionId: session.sessionId })
+        Object.assign(flow, { userId: person.id, sessionId: session.sessionId, begun: Date.now() })
       } else if (intent === 'reset') {
         const checked = await resetPerson(em, body.token)
         if (!checked.ok) return linkRefused(res, checked.problem)
@@ -253,6 +255,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
     if (flow.intent === 'add' && (!session || session.userId !== flow.userId || session.sessionId !== flow.sessionId))
       return res.status(401).json({ error: t().auth.passkeySignedOut, reason: 'signed-out' })
     if (flow.intent === 'add' && notTheirPage(req, flow.userId!)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
+    if (flow.intent === 'add' && switchedInSince(session!, flow.begun ?? 0)) return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
     let info: NonNullable<VerifiedRegistrationResponse['registrationInfo']>
     try {
       const verified = await verifyRegistrationResponse({

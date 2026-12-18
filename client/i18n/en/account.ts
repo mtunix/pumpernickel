@@ -48,6 +48,7 @@ export const account = {
       taken: 'This login is linked to another account already.',
       already: 'You have a login of this provider linked already: unlink it first.',
       'signed-out': 'You were signed out meanwhile. Sign in, then link your login again.',
+      reauth: 'The app was switched to you while linking: sign in again, then link your login.',
       linked: 'Your login is linked: you can sign in with it now.',
       'invite-unknown': 'This invite is not valid. Check that it was copied whole.',
       'invite-used': 'This invite has been used already. Each invite works once.',

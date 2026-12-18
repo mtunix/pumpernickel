@@ -975,7 +975,7 @@ and `jose`).
   signed in, `/more/account?oidc=linked` for a link, or a page with `?oidc=<what went wrong>`: `failed`, `cancelled`
   (the provider answered an error), `unavailable`, `not-invited`, `disabled`, `deleted`, `taken` (the login is
   someone else's), `already` (a login of this provider is linked already), `signed-out` (linking, and the person
-  isn't signed in on the device any more), `setup-closed`, `invite-unknown|used|expired`, `link-unknown|used|expired`,
+  isn't signed in on the device any more), `reauth` (linking, and the app was switched to the person since it began), `setup-closed`, `invite-unknown|used|expired`, `link-unknown|used|expired`,
   `reauth-other` (signing in again with a login that isn't the person's), `stale` (signing in again, and the provider
   didn't ask anew).
   The log says what was refused (never a token or code; for the library's refusals only the error's kind, its name and
@@ -1006,7 +1006,10 @@ needs a session that signed in less than 15 minutes ago and that the switcher ha
 (`sessions.switched_in_at`: whoever tapped the name, or knew the PIN, need not be the person), or the person's password
 where it is a way in (`recentSignIn`, `signedInRecently`): adding a passkey, linking a provider's login, setting a first password (none before: a passkey or a
 provider's login only), and an admin's reset link (for anyone, oneself too) and invite. Otherwise 403 `{ error,
-reason: "reauth" }` (no password asked of them: sign in again) or 403 "The current password is wrong."; the app then
+reason: "reauth" }` (no password asked of them: sign in again) or 403 "The current password is wrong."; a passkey
+or a login being added is refused at its finish too (403 `reauth`, `?oidc=reauth`) when the switcher switched into the
+session after the flow began (`switchedInSince`): the one who answers the authenticator or the provider then need not
+be the one who began it. The app then
 asks the password, or offers "Sign in again" with a passkey or the provider (`client/signin/SignInAgain.tsx`), after
 which it works. Someone using a session left open (a shared device) so can't add their own way in, nor make a link that
 would. Wrong passwords there count per address and per signed-in person (`reauthLimits`, Rate limits), never per a

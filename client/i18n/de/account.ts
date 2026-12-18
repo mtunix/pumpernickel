@@ -36,6 +36,7 @@ export const account: Messages['account'] = {
       taken: 'Diese Anmeldung ist schon mit einem anderen Konto verknüpft.',
       already: 'Du hast schon eine Anmeldung bei diesem Anbieter verknüpft: Heb die Verknüpfung zuerst auf.',
       'signed-out': 'Du wurdest inzwischen abgemeldet. Melde dich an und verknüpf deine Anmeldung dann nochmal.',
+      reauth: 'Die App wurde beim Verknüpfen zu dir gewechselt: Melde dich nochmal an und verknüpf deine Anmeldung dann.',
       linked: 'Deine Anmeldung ist verknüpft: Du kannst dich jetzt damit anmelden.',
       'invite-unknown': 'Diese Einladung ist nicht gültig. Prüf, ob sie vollständig kopiert wurde.',
       'invite-used': 'Diese Einladung wurde schon benutzt. Jede Einladung funktioniert nur einmal.',

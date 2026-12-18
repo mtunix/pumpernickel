@@ -404,3 +404,14 @@ test('without OIDC settings the routes are not there; the e-mail address may com
   expect((await withOidc.em.fork().findOneOrFail(Identity, { subject: 'sub-mail' })).email).toBe('from-userinfo@example.com')
   expect((await withOidc.em.fork().findOneOrFail(User, { username: 'from-userinfo' })).displayName).toBe('from-userinfo')
 })
+
+test('linking a login begun while fresh is refused at the callback when the switcher switched into the session since (?oidc=reauth)', async () => {
+  const { orm, app, bea } = await setUp()
+  provider.behave.user = cid
+  const beas = await signedInCookie(orm, bea)
+  const begun = await begin(app, { intent: 'link' }, beas)
+  expect(begun.start.status).toBe(200)
+  await orm.em.fork().nativeUpdate(Session, { personId: bea }, { switchedInAt: new Date(Date.now() + 1000).toISOString() })
+  expect((await callback(app, begun.callback, begun.flow, beas)).headers.location).toBe('/more/account?oidc=reauth')
+  expect(await orm.em.fork().count(Identity, { personId: bea })).toBe(0)
+})

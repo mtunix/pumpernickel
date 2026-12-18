@@ -38,12 +38,12 @@ import { changeAccounts, LastAdmin } from './people.ts'
 import type { SignInOptions } from './routes.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
-import { authOf, personIdOf, signIn } from './sessions.ts'
+import { authOf, signIn } from './sessions.ts'
 import type { AuthSettings, OidcSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Identity, Invite } from './tables.ts'
 import { hashToken } from './tokens.ts'
-import { forIntent, recentSignIn } from './reauth.ts'
+import { forIntent, recentSignIn, switchedInSince } from './reauth.ts'
 import { LastWayIn, waysIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the flow's routes only. */
@@ -85,7 +85,8 @@ type Flow = {
   userId?: string
   /** signin, reauth: the app's page to open afterwards (a path of this app). */
   returnTo?: string
-  /** reauth: when it began (ms): the provider's sign-in (auth_time) must be no older. */
+  /** reauth: when it began (ms): the provider's sign-in (auth_time) must be no older. link: a switch into the session
+   * since then refuses the callback (reauth.ts). */
   begun?: number
   /** When the flow ends (ms). */
   expires: number
@@ -196,6 +197,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       if (recent === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
       if (recent === 'wrong') return res.status(403).json({ error: t().auth.wrongCurrent })
       flow.userId = session.userId
+      flow.begun = Date.now()
     } else if (intent === 'reauth') {
       // The person signed in on this device, signing in again: the provider is asked to ask them anew.
       const { session } = authOf(req)
@@ -278,8 +280,11 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
 
     if (flow.intent === 'link') {
       // The person who started it, still signed in on this device.
-      const userId = personIdOf(req)
-      if (!userId || userId !== flow.userId) return back('signed-out')
+      const { session } = authOf(req)
+      const userId = session?.userId
+      if (!session || !userId || userId !== flow.userId) return back('signed-out')
+      // Switched into since it began: whoever switched in may not be the person (reauth.ts).
+      if (switchedInSince(session, flow.begun ?? 0)) return back('reauth')
       if (identity) return back(identity.personId === userId ? 'linked' : 'taken')
       if (await em.count(Identity, { provider: issuer, personId: userId })) return back('already')
       try {
