@@ -1,5 +1,5 @@
 // Shapes of the API's JSON (see server/training/).
-import type { SetDetail, Setting, SetValues, Timer } from '../server/training/rules.ts'
+import type { SetDetail, Setting, SetValues, Timer } from '../shared/training/rules.ts'
 
 export type { SetDetail, Setting, SetValues, Timer }
 

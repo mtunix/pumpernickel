@@ -1,6 +1,6 @@
 // The plan's sets per muscle group and week (the lower end of required entries; optional ones apart), against the
 // 8–12 zone, and for groups below it which of your exercises could fill the gap without pushing others above it.
-import { setRange } from '../server/training/rules.ts'
+import { setRange } from '../shared/training/rules.ts'
 import { getLocale } from './i18n/index.ts'
 import { weeklyZone } from './sets.ts'
 import type { Exercise, Group, PlanEntry } from './types.ts'

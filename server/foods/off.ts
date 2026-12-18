@@ -1,7 +1,7 @@
 import type { Readable } from 'node:stream'
 import { createGunzip } from 'node:zlib'
 import type { FoodCountry } from './countries.ts'
-import { round, type RefFood, type Unit } from './item.ts'
+import { round, type RefFood, type Unit } from '../../shared/food-data/item.ts'
 
 /** The full Open Food Facts export (ODbL), tab-separated and gzipped, rebuilt daily. */
 export const offDownloadUrl = 'https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz'

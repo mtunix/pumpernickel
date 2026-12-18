@@ -4,13 +4,13 @@
 import type { Express } from 'express'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import { addDays } from '../../shared/dates.ts'
-import { nutrientKeys, round, type Nutrients } from '../foods/item.ts'
+import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
 import { requestEm } from '../request-em.ts'
 import { DiaryEntry, diaryDay, entryById, insertEntry, isDate, type NewEntry } from './diary.ts'
 import { Food, foodById, sendInputError } from './foods.ts'
 import { checkItems, itemsOf, saveItems, type Item, type ItemInput, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
-import { findCombos, InputError, positive, scale } from './rules.ts'
+import { findCombos, InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { compareText, FlagType, plainRows, RealType, rowId } from '../orm-types.ts'
@@ -115,7 +115,7 @@ export async function comboById(em: EntityManager, id: number) {
   return key === undefined ? undefined : (await combosWhere(em, { id: key }))[0]
 }
 
-/** Combos whose name (or a food in them) has all query words (rules.ts). */
+/** Combos whose name (or a food in them) has all query words (shared/diary/rules.ts). */
 async function searchCombos(em: EntityManager, query: string, archived: boolean) {
   return findCombos(await combosWhere(em, { archived: archived ? 1 : 0 }), query)
 }

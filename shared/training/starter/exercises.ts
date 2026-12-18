@@ -1,5 +1,5 @@
 // The exercise library: common exercises with the groups they train and how Today logs them. Plain data, also
-// imported by the client (Exercises → Add from library); in other languages through localStarter() (localized.ts). Activity codes are 2024 Compendium codes (see activities/):
+// imported by the client (Exercises → Add from library); in other languages through localStarter() (localized.ts). Activity codes are 2024 Compendium codes (see server/activities/):
 //   02054 resistance training, 8–15 reps (3.5 MET), the column default
 //   02022 calisthenics, moderate (3.8 MET): push-ups, pull-ups, lunges
 //   02024 calisthenics, light (2.8 MET): planks and other holds

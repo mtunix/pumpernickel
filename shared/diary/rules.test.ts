@@ -1,4 +1,4 @@
-import type { Nutrients } from '../foods/item.ts'
+import type { Nutrients } from '../food-data/item.ts'
 import { amountFrom, changedEntry, findCombos, findFoods, InputError, quickFrom, scale, snapshot, totals, type Logged } from './rules.ts'
 
 const none: Nutrients = { kcal: 0, protein: 0, carbs: 0, sugar: 0, fat: 0, saturatedFat: 0, fibre: 0, salt: 0 }

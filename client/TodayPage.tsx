@@ -37,7 +37,7 @@ import { LibrarySheet } from './setup/LibrarySheet.tsx'
 import { percentOfBody, progressionHint } from './progression.ts'
 import { offersTimer, timerFor } from './timer.ts'
 import { weekOf } from '../shared/dates.ts'
-import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
+import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../shared/training/rules.ts'
 import {
   detailsLabel,
   fieldText,
@@ -55,7 +55,7 @@ import {
 import { formatNumber, loadStep, type UnitSystem, useUnits, weightUnit } from './units.ts'
 import type { Day, DayEntry, Effort, Exercise, SetDetail, Setting, Timer, Track, Week } from './types.ts'
 
-/** The entry with this set's reps/kg, kept as the server keeps them (server/training/rules.ts). */
+/** The entry with this set's reps/kg, kept as the server keeps them (shared/training/rules.ts). */
 const withDetail = (entry: DayEntry, detail: SetDetail): DayEntry => ({
   ...entry,
   details: withSetDetail(entry.details, entry.setsDone, detail),

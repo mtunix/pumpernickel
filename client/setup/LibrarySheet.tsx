@@ -5,12 +5,12 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@
 import { cn } from '@/lib/utils'
 import { api } from '../api.ts'
 import { getLocale, useT } from '../i18n/index.ts'
-import { localStarter } from '../../server/starter/localized.ts'
+import { localStarter } from '../../shared/training/starter/localized.ts'
 
 const sameName = (a: string, b: string) => a.localeCompare(b, getLocale(), { sensitivity: 'base' }) === 0
 
 /**
- * Common exercises to add with one tap, found by name or muscle group (server/starter/exercises.ts). One you have
+ * Common exercises to add with one tap, found by name or muscle group (shared/training/starter/exercises.ts). One you have
  * already (same name) shows as added. The sheet stays open, so several can be added in a row; onAdded follows each.
  */
 export function LibrarySheet(props: {

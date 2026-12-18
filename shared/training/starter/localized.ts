@@ -3,7 +3,7 @@
 // exercises.ts, templates.ts); other languages translate it by the English text (de.ts). Used by addStarter (in the
 // language of the request, so a German setup adds German rows; they are ordinary data afterwards and never translated
 // again) and by the client (the setup's plan cards, Add from library, the standard groups).
-import { currentLocale, type Language, languageOf } from '../../shared/locale.ts'
+import { currentLocale, type Language, languageOf } from '../../locale.ts'
 import { de } from './de.ts'
 import type { StarterEasierName, StarterExercise, StarterExerciseName } from './exercises.ts'
 import { starterExercises } from './exercises.ts'

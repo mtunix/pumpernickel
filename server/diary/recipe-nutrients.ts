@@ -2,7 +2,7 @@
 // suggestions and logging treat a recipe like any other food. Kept apart from recipes.ts so foods.ts can call it
 // when an ingredient changes (without importing the recipe routes). Through the ORM (orm.ts), as foods.ts.
 import type { EntityManager } from '@mikro-orm/core'
-import { nutrientKeys, round, type Nutrients } from '../foods/item.ts'
+import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../orm-types.ts'
 import { Food, FoodPortion } from './foods.ts'
 import { RecipeIngredient } from './recipes.ts'

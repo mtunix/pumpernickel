@@ -1,4 +1,4 @@
-import { beats, bestOf, newRecord } from '../server/training/rules.ts'
+import { beats, bestOf, newRecord } from '../shared/training/rules.ts'
 import { parseSetting, recordGain, settingText } from './sets.ts'
 
 const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' as const }

@@ -1,5 +1,5 @@
 // Shapes of the body & energy API's JSON (server/body.ts, server/activities/activities.ts, server/energy-api.ts).
-import type { PlannedActivity, TrainingInputs } from '../server/activities/from-training.ts'
+import type { PlannedActivity, TrainingInputs } from '../shared/activities/from-training.ts'
 
 export type { PlannedActivity }
 

@@ -1,8 +1,8 @@
 import { existsSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { defaultFoodCountry } from './countries.ts'
-import { itemFromRef, type FoodItem, type RefFood, type RefSource } from './item.ts'
-import { englishForms, searchText } from './normalize.ts'
+import { itemFromRef, type FoodItem, type RefFood, type RefSource } from '../../shared/food-data/item.ts'
+import { englishForms, searchText } from '../../shared/food-data/normalize.ts'
 
 // foods.db holds only reference data for one food country (OFF products sold there, plus the generic foods: BLS for
 // Germany, USDA for the English-speaking countries; meta key "country"). It is rebuilt by import.ts and can be
@@ -266,8 +266,8 @@ const outsideParens = `substr(f.name, 1, instr(f.name, '(') - 1) || ' ' || subst
  */
 export function searchFoods(db: DatabaseSync, words: string[], source: RefSource, limit: number) {
   if (!words.length) return []
-  // USDA names are English and often plural ("Apples, raw"): a word matches by the part its singular and plural
-  // share, and either form counts as the whole word (normalize.ts). Elsewhere the word is its only form.
+  // USDA names are English and often plural ("Apples, raw"): a word matches by the part its singular and plural share,
+  // and either form counts as the whole word (shared/food-data/normalize.ts). Elsewhere the word is its only form.
   const english = source === 'usda' ? words.map(englishForms) : null
   if (english) words = english.map((word) => word.stem)
   const params: Record<string, string | number> = { source, limit, first: words[0] }

@@ -1,15 +1,16 @@
-// Adds starter content (groups.ts, exercises.ts, templates.ts) as ordinary rows: by name, never changing a row that is
-// there already (a same-named exercise keeps its settings and groups), so adding twice changes nothing the second time.
+// Adds starter content (shared/training/starter/: groups.ts, exercises.ts, templates.ts) as ordinary rows: by name,
+// never changing a row that is there already (a same-named exercise keeps its settings and groups), so adding twice
+// changes nothing the second time.
 // Used by the wizard (a template), an empty Plan (a template) and Exercises (from the library, the standard groups).
 // All in the language now (localStarter): the request's, so the names the client sends are the ones it shows, and a
 // German setup adds German rows (ordinary data afterwards, never translated again).
 import type { EntityManager, QueryResult } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { localDate } from '../../shared/dates.ts'
-import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry, planIdOn } from '../training/plan.ts'
+import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry, planIdOn } from './plan.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { localStarter, type LocalStarterExercise } from './localized.ts'
-import type { TemplateId } from './templates.ts'
+import { localStarter, type LocalStarterExercise } from '../../shared/training/starter/localized.ts'
+import type { TemplateId } from '../../shared/training/starter/templates.ts'
 
 export type StarterRequest = {
   template?: TemplateId // all groups, its exercises, and its days into today's plan

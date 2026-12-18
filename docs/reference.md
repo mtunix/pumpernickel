@@ -39,7 +39,7 @@ pipeline and a map of the code. For installing and running it, see the [README](
   at once when a field is left, the day changes or the page closes) and what is no number is marked, not saved.
   The server keeps details only for done sets (later writes for a set taken back are dropped), removes a set's
   details when both are emptied, and refuses non-whole reps (0–9,999) and kg outside −500–1,000; the fields mark
-  those too. Taking a set back drops its details. These rules are `server/training/rules.ts`, used by the server, the
+  those too. Taking a set back drops its details. These rules are `shared/training/rules.ts`, used by the server, the
   Today page and the offline writes (`client/offline/writes.ts`) alike. Seconds (holds)
   are stored in the reps field. When `track` was added, exercises with reps or kg noted before got `amount`/`weighted`.
 - Easier variation: a tracked exercise can name one each set ends with (More → Exercises → "then easier", e.g. pistol
@@ -110,13 +110,13 @@ pipeline and a map of the code. For installing and running it, see the [README](
   (heaviest set if any kg was noted, else most reps, else sets).
 - **Records & milestones** (History, `server/training/records.ts`, `client/RecordsCard.tsx`): an exercise's personal
   record is its best set from logged sets and milestones together — heavier wins, then more reps (or seconds); no kg
-  counts as bodyweight (0 kg), so bodyweight exercises go by reps (`beats`/`bestOf`/`newRecord` in `rules.ts`).
-  `GET /api/records` lists per exercise the steps its record went up by (each day's best that beat everything before;
-  the card shows the last and "+9 kg since 28 May"). Milestones are entered by hand (`/api/milestones` CRUD): a date
-  and an exercise with reps/seconds and kg (e.g. a max from before the app), or just a note ("First 7A boulder");
-  they go with their exercise when it is deleted. Today: tracked cards show "Best, 28 May: 1 × 36 kg" (`best` in
-  `GET /api/days/:date` = the record before that date; hidden when it was set last time) and the day's set that
-  beats it gets a trophy and a "New best" badge. Milestone writes need a connection (not queued offline).
+  counts as bodyweight (0 kg), so bodyweight exercises go by reps (`beats`/`bestOf`/`newRecord` in
+  `shared/training/rules.ts`). `GET /api/records` lists per exercise the steps its record went up by (each day's best
+  that beat everything before; the card shows the last and "+9 kg since 28 May"). Milestones are entered by hand
+  (`/api/milestones` CRUD): a date and an exercise with reps/seconds and kg (e.g. a max from before the app), or just a
+  note ("First 7A boulder"); they go with their exercise when it is deleted. Today: tracked cards show "Best, 28 May:
+  1 × 36 kg" (`best` in `GET /api/days/:date` = the record before that date; hidden when it was set last time) and the
+  day's set that beats it gets a trophy and a "New best" badge. Milestone writes need a connection (not queued offline).
 - An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
 - Extras: on the Today page any exercise can be added to just that date ("Add extra"). It is stored only as that
   day's log entry, never in the plan, and its sets count like any other. The picker lists the exercises A–Z.
@@ -208,7 +208,8 @@ admin has finished the setup (the instance setting `instance_setup_done`, set wh
 `done`; at start it is set for an instance whose admin finished before it existed). A member's setup has no food step,
 nor an admin's once another admin finished theirs. The food country is in More → Data, an admin's (not in the setup).
 
-Starter content (`server/starter/`) is ordinary data, edited, archived or deleted like anything typed in by hand:
+Starter content (`shared/training/starter/`) is ordinary data, edited, archived or deleted like anything typed in by
+hand:
 
 - 12 muscle groups: Chest, Shoulders, Triceps, Back & lats, Biceps, Quads, Glutes, Hamstrings, Calves, Core,
   Fingers & forearms, Rotator cuff.
@@ -352,7 +353,7 @@ both (an existing profile keeps its values).
   minutes per set = minutes in all ÷ the lower end of the planned sets (`minutesPerSetOf`), for the done sets and for
   Planned. A new plan copies them; changing them changes the kcal of the plan's earlier days too (like minutes per set),
   so start a new plan to keep those as they were.
-- **Planned** (today only, the server's date, `plannedTraining` in `server/activities/from-training.ts`): the sets of
+- **Planned** (today only, the server's date, `plannedTraining` in `shared/activities/from-training.ts`): the sets of
   today's required, not skipped plan entries still to come (lower end of the planned sets − sets done) × minutes per set,
   per activity type, with kcal as From training. Their share (the profile's) is added to the target until they are
   logged, so kcal left is right in the morning: done sets move them to From training (the same minutes, the target
@@ -658,8 +659,8 @@ databaseCountry }`; `products` are the OFF products of the food country, `countr
   way, so "Müsli", "muesli" and "musli" all find "Müsli", and "haferflocken" finds "Hafer Flocken".
 - USDA names are English and often plural ("Apples, raw"): there a query word matches by the part its singular and
   plural share ("apples" → "appl", "berries" → "berr") and either form counts as the whole word, so "apple raw" puts
-  "Apples, raw, with skin" first and "eggs" finds "Egg, whole, raw, fresh" (`englishForms` in `normalize.ts`). No
-  synonyms: "beef mince" finds nothing, "ground beef" does.
+  "Apples, raw, with skin" first and "eggs" finds "Egg, whole, raw, fresh" (`englishForms` in
+  `shared/food-data/normalize.ts`). No synonyms: "beef mince" finds nothing, "ground beef" does.
 - Words of 3+ letters are looked up in an FTS5 trigram index (finds parts of words: "brot" → "Vollkornbrötchen");
   shorter words must start a word. All words must match.
 - Order: per word a whole-word match beats the start of a word, which beats a part inside a word, and a word found
@@ -667,7 +668,7 @@ databaseCountry }`; `products` are the OFF products of the food country, `countr
   a name whose first word is the first query word goes first ("Milch fettarm"), then one that starts with it
   ("Milchreis", "Joghurt-Dip"). Ties: OFF by scans, USDA by its `popularity` (above), then shorter names ("Apfel roh" before
   "Apfel getrocknet"). Queries under 2 letters return nothing.
-- Every item has the same shape (see `FoodItem` in `server/foods/item.ts`): `id` (`bls:<code>` / `usda:<fdc id>` /
+- Every item has the same shape (see `FoodItem` in `shared/food-data/item.ts`): `id` (`bls:<code>` / `usda:<fdc id>` /
   `off:<barcode>`), `source` (`bls`, `usda`, `off`, `off-live`), name, brand, barcodes, unit, `nutrients` per 100 (kcal, protein, carbs,
   sugar, fat, saturatedFat, fibre, salt; null when unknown), `portions` (`{ name, amount }`, OFF serving and
   package), quantity, nutriscore, countries, popularity, and `kcalMismatch`: kcal more than 15 % (and 10 kcal) away
@@ -811,10 +812,10 @@ The app keeps working without a connection to the server (no network, VPN down, 
   in `client/offline/writes.ts`: its url, its label in the status bar and what it changes in each answer (entries,
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
   the rule it is imported, not copied: activity kcal and the rounding (`shared/energy.ts`), which set details are kept
-  (`server/training/rules.ts`), From training and Planned (`server/activities/from-training.ts`; `/api/energy/:date`
+  (`shared/training/rules.ts`), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
   sends their inputs as `training`, with each exercise's plan entry of the day and whether the date is today, so sets
   and training minutes logged offline move kcal left too, and a planned session done offline leaves Planned) and the diary's
-  (`server/diary/rules.ts`: a changed amount or portion, quick adds, rounding, meal and day totals, the search of your
+  (`shared/diary/rules.ts`: a changed amount or portion, quick adds, rounding, meal and day totals, the search of your
   foods and combos). The phone works from what the API sent (amounts and nutrients to 2 decimals), the server from
   what it stored, so an entry changed offline can be a rounding step off until it is synced. The target's base and the
   7-day weight stay as last loaded. "N changes waiting to sync" shows under the header. The
@@ -833,7 +834,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   refusal (4xx) changed nothing, so Retry after fixing its cause runs it again, and so does the next try after a 5xx; the same key on another route answers 422, one still running 409 (tried later). Keys are each person's own: another person's same key is a different key.
 - **Searching offline**: your foods (own, copies, recipes) and combos are kept in IndexedDB, refreshed when the app
   starts, after syncing and when the add sheet opens (at most once a minute). Offline the add sheet searches them on
-  the phone with the server's folding (`server/foods/normalize.ts` is shared: "musli" finds "Müsli") and order (most
+  the phone with the server's folding (`shared/food-data/normalize.ts` is shared: "musli" finds "Müsli") and order (most
   used first), and says the generic foods and products need a connection. Suggestions are the last ones loaded for
   that meal (else favourites and foods logged in the last 30 days); the search ranks by use only, not per meal. A barcode scan offline finds your foods' barcodes only.
 - **Updates after a deploy**: the browser checks `/sw.js` on every start (and the app every hour and whenever it comes
@@ -1596,7 +1597,10 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 
 - `shared/` — pure code that both the server and the client run, so a rule is written once (no Node, Express or ORM):
   `dates.ts` (the week math), `energy.ts` (the energy math), `units.ts`, `locale.ts`, `theme.ts` and `i18n/` (the
-  server's words, which shared code says too). Each is described below with what uses it.
+  server's words, which shared code says too); and the features' rules the client runs too: `training/rules.ts`,
+  `training/starter/` (the starter content), `diary/rules.ts`, `food-data/` (`item.ts`, a food item and its
+  nutrients; `normalize.ts`, the folding for search) and `activities/from-training.ts`. Each is described below with
+  what uses it.
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
   SQLite or PostgreSQL, migrations, then the start-up fix-ups), `orm.ts` the ORM (entities, options, migrations,
   conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
@@ -1619,16 +1623,16 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   - `training/`: `plan.ts` (muscle groups, exercises, the weekly plan: `/api/groups`, `/api/exercises`, `/api/plan`),
     `log.ts` (the training log: sets done, set details, skips, day notes; the Training day `/api/days/:date`, the week
     `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`, and the minutes done sets
-    count as for From training), `rules.ts` (what a set means: done at the lower end of "5–6", which details are
-    kept, what a set may hold; also imported by the client).
+    count as for From training); their rules are `shared/training/rules.ts` (what a set means: done at the lower end
+    of "5–6", which details are kept, what a set may hold; also imported by the client).
   - `shared/energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
     `energyDay`). `weight.ts`: the weigh-ins (table, `saveWeighIn`, `deleteWeighIn`) and the weight log (the
     weigh-ins of a range, current weight, 7-day averages, trend). `body.ts`: profile versions and the weigh-in routes
     (`/api/profile`, `/api/weights`, `/api/weight/:date`). `activities/`: Compendium data, search, manual activities
-    (`insertActivity`, `deleteActivity`), From training (`from-training.ts`, pure, also used offline by the client)
-    and minutes overrides
+    (`insertActivity`, `deleteActivity`), From training (`shared/activities/from-training.ts`, pure, also used
+    offline by the client) and minutes overrides
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
     `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF.
     `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `adaptive.ts`: the adaptive estimate
@@ -1644,9 +1648,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV; `insertEntry`,
     `deleteEntry`, `setDayComplete`), `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo)
     with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values).
-    `rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds them, a changed
-    amount or portion (also the portion an entry was logged with), a quick add's name and nutrients, meal and day
-    totals, and how your foods and combos are matched and ordered in a search.
+    `shared/diary/rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds
+    them, a changed amount or portion (also the portion an entry was logged with), a quick add's name and nutrients,
+    meal and day totals, and how your foods and combos are matched and ordered in a search.
     `csv.ts`: CSV quoting for both exports.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,
   the header and its switcher, English): `pages.ts` makes every other page (Training, History, the pages behind More,
@@ -1736,7 +1740,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `Accept-Language`, `currentLocale()`: the request's on the server, the app's on the client; pure, shared),
   `server/request-locale.ts` (each request runs in its locale, an AsyncLocalStorage; `withLocale`, `storedLocale`),
   `shared/i18n/` (the server's words: `en.ts` the source of truth, `de.ts` the same shape, `t()`),
-  `server/starter/localized.ts` + `de.ts` (starter content in the language now). Client: `client/i18n/index.ts` (the
+  `shared/training/starter/localized.ts` + `de.ts` (starter content in the language now). Client: `client/i18n/index.ts` (the
   setting kept like the units, `useT()` in components, `getT()` elsewhere, `useLocale`; only the language shown is
   loaded: English is in the first chunk, German a chunk of its own loaded when first shown, and `client/main.tsx`
   renders once `languageReady()`), `client/i18n/en/` (the texts
@@ -1749,14 +1753,14 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `localeFromLanguages`, `languageOf` and `Language`), copy `client/i18n/en/` to `client/i18n/<xx>/` (each file typed
   `Messages['<namespace>']` as in `de/`), add it to `loaders` in `client/i18n/index.ts` and to `localeNames`, copy
   `shared/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
-  content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
+  content (`shared/training/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
 - Server, first run (see First run): `settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,
   the language, the theme and `GET/PUT /api/settings`; the instance's in `instance_settings`, the food country,
   `setup_checked`, `instance_setup_done` and `device_data_owner`), `shared/theme.ts` (the default theme id and what an id may be), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, the instance's step of the setup, `POST /api/setup/starter`, and the
-  one-time `setup_done` for a database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
-  muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as
-  ordinary rows).
+  one-time `setup_done` for a database that was in use before), `shared/training/starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
+  muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `training/starter.ts` adds them
+  as ordinary rows).
 - `server/foods/` — food data: `import.ts` (import job), `import-runner.ts` (the import run by the server, in a child
   process `import-child.ts`; its API), `import-schedule.ts` (first start, monthly, `FOOD_IMPORT`), `fake-import.ts`
   (a fake child for tests), `countries.ts` (the food countries), `country-setting.ts`
@@ -1764,7 +1768,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   (readers for the BLS and USDA downloads), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
   `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources).
 - Tests: `server/*.test.ts` (the API; `version.test.ts` the version from `APP_VERSION` or `package.json`),
-  `shared/energy.test.ts` (the energy math), `client/AboutPage.test.tsx` (the version online and offline), `scripts/check-licenses.test.ts`
+  `shared/**/*.test.ts` (the pure rules: the energy math, sets, diary entries, From training),
+  `client/AboutPage.test.tsx` (the version online and offline), `scripts/check-licenses.test.ts`
   (SPDX expressions, the lockfile check, the current `package-lock.json`), `server/foods/foods.test.ts` (food import and endpoints,
   live OFF faked), `usda.test.ts` (USDA), `server/foods/import-runner.test.ts` and `import-schedule.test.ts` (the import in the app, a fake
   child and fake timers; one test forks the real child on the fixtures), `client/FoodImport.test.tsx`, `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
@@ -1774,7 +1779,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
   `server/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
   First run: `server/setup.test.ts` (setup_done for new and existing databases, starter content),
-  `server/starter/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
+  `server/training/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
   exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/units.test.ts`
   (conversions, round trips, the step, the setting and the server's messages) and `client/units.test.tsx` (Settings,
   the setup, weigh-in, sets, profile and an amount in oz with imperial). Language & format: `server/locale.test.ts`

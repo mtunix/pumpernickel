@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils'
 import { api } from '../api.ts'
 import { weekdayName } from '../dates.ts'
 import { getT, useT } from '../i18n/index.ts'
-import { localStarter } from '../../server/starter/localized.ts'
-import type { StarterTemplate, TemplateId } from '../../server/starter/templates.ts'
+import { localStarter } from '../../shared/training/starter/localized.ts'
+import type { StarterTemplate, TemplateId } from '../../shared/training/starter/templates.ts'
 import type { StarterResult } from './setup-types.ts'
 
 /** "Mon · Wed · Fri", or what the plan without days gives. */
@@ -16,7 +16,7 @@ export const templateWeek = (template: StarterTemplate) =>
   template.days.length ? template.days.map((day) => weekdayName(day.weekday, 'short')).join(' · ') : getT().setup.starter.noDays
 
 /**
- * The starter plans (server/starter/templates.ts) to pick one from, with a preview of the picked one's week. Using it
+ * The starter plans (shared/training/starter/templates.ts) to pick one from, with a preview of the picked one's week. Using it
  * adds the muscle groups, its exercises and its days to the current plan (POST /api/setup/starter); withLibrary offers
  * the whole exercise library too (the setup). onAdded gets what was added.
  */

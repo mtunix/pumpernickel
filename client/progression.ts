@@ -2,7 +2,7 @@
 // set at the top of the range → more weight (or a harder variation or setting); a set below its bottom → stay; else
 // more reps. A harder setting than last time starts the range again.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
-import { isHarder, nextHarder } from '../server/training/rules.ts'
+import { isHarder, nextHarder } from '../shared/training/rules.ts'
 import { getT } from './i18n/index.ts'
 import { settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'

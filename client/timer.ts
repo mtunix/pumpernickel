@@ -1,5 +1,5 @@
 // The hang timer's settings and phases, as pure functions (the screen is HangTimer.tsx).
-import type { Timer } from '../server/training/rules.ts'
+import type { Timer } from '../shared/training/rules.ts'
 import type { Exercise } from './types.ts'
 
 export type { Timer }

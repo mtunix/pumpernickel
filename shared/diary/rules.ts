@@ -1,9 +1,9 @@
 // The rules of the food diary as pure functions, used by the server (diary.ts, foods.ts, combos.ts, items.ts) and the
 // client (the entries the offline overlay shows before the server has them, and the add sheet's offline search), so an
 // entry means the same on both sides. The server passes what it stores; the client what the API sent (rounded).
-import { nutrientKeys, round, type Nutrients, type Portion } from '../foods/item.ts'
-import { queryWords, searchText } from '../foods/normalize.ts'
-import { t } from '../../shared/i18n/index.ts'
+import { nutrientKeys, round, type Nutrients, type Portion } from '../food-data/item.ts'
+import { queryWords, searchText } from '../food-data/normalize.ts'
+import { t } from '../i18n/index.ts'
 
 /** Input the user has to fix; the server answers 400 with the message. */
 export class InputError extends Error {}

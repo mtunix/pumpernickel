@@ -3,11 +3,11 @@
 // (isQueueable, labelOf); api.ts lays the waiting ones over every answer it reads (applyPending). Where the server
 // has the rule (activity kcal, rounding, which set details are kept, From training, the diary's changes and totals),
 // its own function is used here.
-import { fromTraining, manualCodes, plannedTraining } from '../../server/activities/from-training.ts'
-import { changedEntry as changeOf, InputError, snapshot, totals } from '../../server/diary/rules.ts'
+import { fromTraining, manualCodes, plannedTraining } from '../../shared/activities/from-training.ts'
+import { changedEntry as changeOf, InputError, snapshot, totals } from '../../shared/diary/rules.ts'
 import { activityKcal, roundEaten } from '../../shared/energy.ts'
-import { round } from '../../server/foods/item.ts'
-import { detailsWithin, withSetDetail } from '../../server/training/rules.ts'
+import { round } from '../../shared/food-data/item.ts'
+import { detailsWithin, withSetDetail } from '../../shared/training/rules.ts'
 import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
 import { getT, type Messages } from '../i18n/index.ts'
 import type { DayActivity, Energy, Weights } from '../nutrition-types.ts'
@@ -376,7 +376,7 @@ export function applyPending(url: string, data: unknown, writes: readonly Pendin
 
 // Diary
 
-/** The entry as PUT /api/diary/:id answers it (rules.ts, from what the API sent); unchanged when the server would refuse the change. */
+/** The entry as PUT /api/diary/:id answers it (shared/diary/rules.ts, from what the API sent); unchanged when the server would refuse the change. */
 function changedEntry(entry: DiaryEntry, body: Body): DiaryEntry {
   try {
     const changed = changeOf(entry, body)

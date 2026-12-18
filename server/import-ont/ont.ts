@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
 import { isDate } from '../../shared/dates.ts'
 import type { MealKey } from '../diary/meals.ts'
-import type { Nutrients, Unit } from '../foods/item.ts'
+import type { Nutrients, Unit } from '../../shared/food-data/item.ts'
 import { readZipEntries, readZipText } from '../foods/zip.ts'
 import { t } from '../../shared/i18n/index.ts'
 

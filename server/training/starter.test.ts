@@ -1,9 +1,9 @@
 // The starter data itself: every reference resolves, and nothing a template asks for is impossible.
 import { compendiumActivity } from '../activities/activities.ts'
-import { setRange } from '../training/rules.ts'
-import { starterExercises } from './exercises.ts'
-import { starterGroups } from './groups.ts'
-import { starterTemplates, templateIds } from './templates.ts'
+import { setRange } from '../../shared/training/rules.ts'
+import { starterExercises } from '../../shared/training/starter/exercises.ts'
+import { starterGroups } from '../../shared/training/starter/groups.ts'
+import { starterTemplates, templateIds } from '../../shared/training/starter/templates.ts'
 
 const names = starterExercises.map((exercise) => exercise.name)
 

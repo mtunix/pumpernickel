@@ -6,7 +6,7 @@ import type { Express } from 'express'
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { addDays, isDate, localDate } from '../../shared/dates.ts'
 import { requestEm } from '../request-em.ts'
-import { isSetting, isTimer, type Setting, type Timer } from './rules.ts'
+import { isSetting, isTimer, type Setting, type Timer } from '../../shared/training/rules.ts'
 import { DayEffort, SetLog } from './log.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
@@ -47,8 +47,8 @@ export const Exercise = defineEntity({
     // Its kg are added to body weight (weighted pull-ups, hangs, dips): sets also show as % of body weight.
     bodyweight: p.type(FlagType).default(0),
     ownEffort: p.type(FlagType).default(0), // its own effort (RPE) per day, apart from the rest of the day's training
-    timer: p.text().nullable(), // the hang timer's settings as JSON (rules.ts Timer); NULL = from the plan's reps
-    setting: p.text().nullable(), // what makes it harder without kg, as JSON (rules.ts Setting); NULL = none
+    timer: p.text().nullable(), // the hang timer's settings as JSON (shared/training/rules.ts Timer); NULL = from the plan's reps
+    setting: p.text().nullable(), // what makes it harder without kg, as JSON (shared/training/rules.ts Setting); NULL = none
     userId: owner, // the person's (owner.ts)
   },
   uniques: [{ name: 'exercises_name_unique', properties: ['userId', 'name'] }],

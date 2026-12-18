@@ -1,5 +1,5 @@
 import { foodCountry, type FoodCountry } from './countries.ts'
-import { itemFromRef, type FoodItem } from './item.ts'
+import { itemFromRef, type FoodItem } from '../../shared/food-data/item.ts'
 import { countryName, offToRef } from './off.ts'
 import pkg from '../../package.json' with { type: 'json' }
 

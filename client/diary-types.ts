@@ -1,5 +1,5 @@
-// Shapes of the food and diary API's JSON (server/foods/item.ts, server/diary/*.ts).
-import { nutrientKeys } from '../server/foods/item.ts'
+// Shapes of the food and diary API's JSON (shared/food-data/item.ts, server/diary/*.ts).
+import { nutrientKeys } from '../shared/food-data/item.ts'
 
 /** Per 100 g/ml for a food, or for the eaten amount in an entry. null = not known. */
 export type FoodNutrients = {

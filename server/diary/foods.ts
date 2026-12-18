@@ -9,14 +9,14 @@ import type { Express, Response } from 'express'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import { addDays, isDate } from '../../shared/dates.ts'
 import { barcodeKey } from '../foods/database.ts'
-import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../foods/item.ts'
+import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../../shared/food-data/item.ts'
 import type { YourFoods } from '../foods/routes.ts'
 import { requestEm } from '../request-em.ts'
 import { ComboItem } from './combos.ts'
 import { DiaryEntry } from './diary.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
 import { RecipeIngredient } from './recipes.ts'
-import { findFoods, InputError } from './rules.ts'
+import { findFoods, InputError } from '../../shared/diary/rules.ts'
 import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Logged } from './suggest.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
@@ -217,7 +217,7 @@ export async function foodById(em: EntityManager, id: number) {
   return key === undefined ? undefined : (await foodsByIds(em, [key])).get(key)
 }
 
-/** Foods as the search ranks them (rules.ts findFoods), each with its row. */
+/** Foods as the search ranks them (shared/diary/rules.ts findFoods), each with its row. */
 const usesFor = (rows: FoodRow[], uses: Map<number, Use>) =>
   rows.map((row) => ({ row, name: row.name, brand: row.brand ?? null, uses: uses.get(row.id)!.uses, lastUsed: uses.get(row.id)!.lastUsed }))
 

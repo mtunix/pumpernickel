@@ -1,6 +1,6 @@
 // How the Training screen shows and reads sets. What a set means (done, which details are kept, what a set may
-// hold) is in server/training/rules.ts, shared with the server.
-import { isKg, isReps, setRange } from '../server/training/rules.ts'
+// hold) is in shared/training/rules.ts, shared with the server.
+import { isKg, isReps, setRange } from '../shared/training/rules.ts'
 import { getT } from './i18n/index.ts'
 import type { DayEntry, Exercise, SetDetail, Setting } from './types.ts'
 import { formatWeight, getUnits, inputNumber, kgToShown, shownToKg, type UnitSystem, weightUnit } from './units.ts'

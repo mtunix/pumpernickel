@@ -1,4 +1,4 @@
-import { setRange } from '../server/training/rules.ts'
+import { setRange } from '../shared/training/rules.ts'
 import { detailsLabel, parseAmount, parseKg, recordGain, setLabel, suggestedSet } from './sets.ts'
 
 test.each([

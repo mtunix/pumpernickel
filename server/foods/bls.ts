@@ -1,7 +1,7 @@
 import { createWriteStream } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { pipeline } from 'node:stream/promises'
-import { round, type Nutrients, type RefFood } from './item.ts'
+import { round, type Nutrients, type RefFood } from '../../shared/food-data/item.ts'
 import { readXlsxRows, type Cell } from './xlsx.ts'
 import { openZipEntry, readZipEntries } from './zip.ts'
 

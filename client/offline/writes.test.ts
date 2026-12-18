@@ -77,7 +77,7 @@ describe('diary', () => {
     expect(result.meals[0].entries.map((e) => [e.id, e.nutrients.kcal])).toEqual([[42, 100]])
   })
 
-  test("a change is the server's (server/diary/rules.ts), answered as the API does: 2 decimals; one it refuses changes nothing", () => {
+  test("a change is the server's (shared/diary/rules.ts), answered as the API does: 2 decimals; one it refuses changes nothing", () => {
     const change = (body: unknown, logged = entry(1, 'lunch', 100)) =>
       (applyPending(diaryUrl, day([logged]), [{ method: 'PUT', url: '/api/diary/1', body }], context()) as DiaryDay).meals.flatMap((m) => m.entries)[0]
     expect(change({ portionName: 'Becher', portionCount: 2 })).toMatchObject({ amount: 300, portionName: 'Becher', portionCount: 2, nutrients: { kcal: 300 } })

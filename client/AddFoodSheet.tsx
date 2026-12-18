@@ -28,7 +28,7 @@ import { useT } from './i18n/index.ts'
 import { refreshOfflineData } from './offline/local-data.ts'
 import { useBusy } from './use-busy.ts'
 import { optimisticCombo, optimisticEntry, optimisticQuick } from './offline/optimistic.ts'
-import { kcalFromMacros } from '../server/diary/rules.ts'
+import { kcalFromMacros } from '../shared/diary/rules.ts'
 
 /** What a toolbar (e.g. the barcode scanner) can do in the sheet. */
 export type AddSheetActions = {

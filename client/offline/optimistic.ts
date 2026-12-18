@@ -1,7 +1,7 @@
 // What a new diary entry or activity looks like before the server has it: the server's answer, worked out on the
-// phone with the server's diary rules (server/diary/rules.ts), with a temporary id (see queue.ts).
-import { quickFrom, scale, snapshot } from '../../server/diary/rules.ts'
-import { round } from '../../server/foods/item.ts'
+// phone with the server's diary rules (shared/diary/rules.ts), with a temporary id (see queue.ts).
+import { quickFrom, scale, snapshot } from '../../shared/diary/rules.ts'
+import { round } from '../../shared/food-data/item.ts'
 import { isYourFood, type AmountChoice, type Combo, type DiaryEntry, type FoodItem, type MealKey } from '../diary-types.ts'
 import type { CompendiumActivity, DayActivity } from '../nutrition-types.ts'
 import { tempId } from './queue.ts'

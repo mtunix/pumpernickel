@@ -1,7 +1,7 @@
 // Personal records and milestones. A milestone is something reached, entered by hand: a set (an exercise with reps or
 // seconds and/or kg, e.g. a max pull from before the app) or just a note ("First 7A boulder"). An exercise's personal
-// record is its best set (rules.ts: the harder setting for exercises with one, then heaviest, then most reps), from
-// logged sets and milestones together. A set or milestone counts at the setting in effect on its date.
+// record is its best set (shared/training/rules.ts: the harder setting for exercises with one, then heaviest, then most
+// reps), from logged sets and milestones together. A set or milestone counts at the setting in effect on its date.
 // Through the ORM, as log.ts says: rows are written natively and read with find; the sets that count are put in order
 // in TypeScript, as SQL ordered them.
 import type { Express, Response } from 'express'
@@ -12,7 +12,7 @@ import { unitsOf } from '../settings.ts'
 import { weightUnit, type UnitSystem } from '../../shared/units.ts'
 import { loadWeightLog } from '../weight.ts'
 import { SetDetail, setDetailsOf } from './log.ts'
-import { beats, bestOf, isKg, isReps, type Setting, type SetValues } from './rules.ts'
+import { beats, bestOf, isKg, isReps, type Setting, type SetValues } from '../../shared/training/rules.ts'
 import { settingChanges, settingIn, settingOf } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'

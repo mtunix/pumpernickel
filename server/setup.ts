@@ -1,5 +1,5 @@
 // The first run: whether the welcome wizard is still to come (setup_done, a setting of the person's), what the app is
-// used for, and adding starter content (starter/). GET/PUT /api/setup, POST /api/setup/starter.
+// used for, and adding starter content (training/starter.ts). GET/PUT /api/setup, POST /api/setup/starter.
 // The wizard has a person's steps (everyone's, once: their language, units, profile, plan) and the instance's (the
 // food data: its import is one for everyone). The instance's are an admin's, once for the instance: instanceSteps is
 // true only for an admin, until an admin has finished the wizard (instance_setup_done, an instance setting).
@@ -10,8 +10,8 @@ import { DiaryEntry } from './diary/diary.ts'
 import { requestEm } from './request-em.ts'
 import { userOf } from './owner.ts'
 import { getInstanceSetting, getSetting, setInstanceSetting, setSetting } from './settings.ts'
-import { addStarter, isLibraryExercise, PlanNotEmpty, type StarterRequest } from './starter/starter.ts'
-import { isTemplateId } from './starter/templates.ts'
+import { addStarter, isLibraryExercise, PlanNotEmpty, type StarterRequest } from './training/starter.ts'
+import { isTemplateId } from '../shared/training/starter/templates.ts'
 import { SetLog } from './training/log.ts'
 import { Exercise } from './training/plan.ts'
 import { User } from './users.ts'

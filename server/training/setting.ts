@@ -1,13 +1,13 @@
-// The setting of an exercise over time (rules.ts Setting: feet distance on pike push-ups, a box height): a value
-// applies from the day it was set until it is changed, like a plan. A level reached is kept for every set after it,
-// so it is noted once per day it changes, not per set. A change to a harder value than the one before is a level-up:
-// it shows as a milestone of its own (milestones.level_up), kept in step with the changes.
+// The setting of an exercise over time (shared/training/rules.ts Setting: feet distance on pike push-ups, a box
+// height): a value applies from the day it was set until it is changed, like a plan. A level reached is kept for every
+// set after it, so it is noted once per day it changes, not per set. A change to a harder value than the one before is
+// a level-up: it shows as a milestone of its own (milestones.level_up), kept in step with the changes.
 // Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate, nativeDelete) and read with find.
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { isDate } from '../../shared/dates.ts'
 import { requestEm } from '../request-em.ts'
-import { isHarder, isSetting, isSettingValue, settingValueText, type Setting } from './rules.ts'
+import { isHarder, isSetting, isSettingValue, settingValueText, type Setting } from '../../shared/training/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { compareText, DayType, RealType, rowId } from '../orm-types.ts'

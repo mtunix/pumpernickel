@@ -1,5 +1,5 @@
 import type { Readable } from 'node:stream'
-import { round, type Nutrients, type Portion, type RefFood } from './item.ts'
+import { round, type Nutrients, type Portion, type RefFood } from '../../shared/food-data/item.ts'
 import { openZipEntry, readZipEntries, type ZipEntry } from './zip.ts'
 
 /**

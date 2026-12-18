@@ -2,7 +2,7 @@
 // exercises skipped on purpose and the day's note; read back as the Training day, the week's sets per muscle group,
 // the history, an exercise's sessions, the CSV, and what "From training" is worked out from (trainingSources).
 // Also the effort of a day (session RPE 1–10): one for the exercises with their own (bouldering), one for the rest.
-// The rules of a set are in rules.ts, shared with the client.
+// The rules of a set are in shared/training/rules.ts, shared with the client.
 //
 // Through the ORM (orm.ts). Rows are written with insert, upsert, nativeUpdate and nativeDelete, never by changing a
 // loaded entity, and read with find: an entity found again in the same EntityManager after its row changed keeps the
@@ -18,11 +18,11 @@ import { unitsOf } from '../settings.ts'
 import { weightUnit } from '../../shared/units.ts'
 import { addDays, isDate, weekdayOf, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../weight.ts'
-import type { TrainingSource } from '../activities/from-training.ts'
+import type { TrainingSource } from '../../shared/activities/from-training.ts'
 import { ExerciseGroup, MuscleGroup, PlanEntry, planIdIn, planIdOn, plansOf } from './plan.ts'
 import { recordBefore } from './records.ts'
 import { settingOn } from './setting.ts'
-import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from './rules.ts'
+import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, plainRows, RealType, rowId, storedAlike } from '../orm-types.ts'
