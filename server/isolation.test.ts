@@ -222,6 +222,7 @@ function reads(ids: Ids): Call[] {
     '/api/export-diary.csv',
     '/api/supplements',
     '/api/supplements?archived=1',
+    '/api/supplements/slots', // the times named as the person's meals
     '/api/supplements/day/2026-12-02',
     `/api/supplements/${creatine}/intake?from=2026-11-01&to=2026-12-07`,
     `/api/supplements/${omega}/intake?from=2026-11-01&to=2026-12-07`,

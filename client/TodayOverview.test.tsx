@@ -235,6 +235,7 @@ test('supplements: a tap adds a step, minus takes one back, the pencil any amoun
   const amountOf = async (i: number) => (await api.get('/api/supplements/day/2026-11-10')).body.items[i].amount
 
   expect(await card.findByText('0 of 3 complete')).toBeInTheDocument()
+  expect(card.queryByRole('region', { name: 'Any time' })).not.toBeInTheDocument() // all at any time: no time named
   // 28 days of 5 g: full, as the day began, until today's dose is ticked.
   expect(card.getByLabelText('Creatine stores')).toHaveTextContent('Stores full · ≈ 1.0 kg water (of up to 1 kg)')
   expect(card.getByText('2 capsules, 1 capsule per tap')).toBeInTheDocument()
@@ -285,6 +286,43 @@ test('supplements: a tap adds a step, minus takes one back, the pencil any amoun
   expect(await amountOf(0)).toBeNull()
   // A fortnight after the last dose the stores are running down.
   expect((await api.get('/api/supplements/day/2026-11-23')).body.creatine[0]).toMatchObject({ taking: false, saturationPct: 34 })
+})
+
+test('supplements by time of day: each time not complete under its name, Take all where two or more are open', async () => {
+  const api = await seed()
+  for (const [name, dose, unit, slot] of [
+    ['Magnesium', 300, 'mg', 'bed'],
+    ['Omega-3', 2, 'capsule', 'lunch'],
+    ['Creatine', 5, 'g', 'waking'],
+    ['Vitamin D3', 1000, 'IU', 'lunch'],
+    ['Calcium', 500, 'mg', 'lunch'],
+    ['Zinc', 10, 'mg', 'waking'],
+  ] as const)
+    await api.post('/api/supplements').send({ name, dose, unit, slot, ...(name === 'Omega-3' && { step: 1 }) })
+  await api.put('/api/supplements/2/intake/2026-11-10').send({ amount: 1 }) // 1 of 2 capsules
+  renderToday()
+  const card = within((await screen.findByRole('heading', { name: 'Supplements' })).closest('[data-slot=card]') as HTMLElement)
+  const namesIn = (time: string) => within(card.getByRole('region', { name: time })).getAllByRole('button', { name: /taken$/ }).map((b) => b.textContent)
+
+  expect(await card.findByText('0 of 6 complete · 1 partial')).toBeInTheDocument()
+  expect(card.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['On waking', 'Lunch', 'Before bed'])
+  expect(namesIn('On waking')).toEqual(['Creatine5 g', 'Zinc10 mg'])
+  expect(namesIn('Lunch')).toEqual(['Omega-31 of 2 capsules · tap for the next', 'Vitamin D31,000 IU', 'Calcium500 mg'])
+  expect(within(card.getByRole('region', { name: 'Before bed' })).queryByRole('button', { name: /Take all/ })).not.toBeInTheDocument()
+
+  await userEvent.click(card.getByRole('button', { name: 'Take all at Lunch' }))
+  expect(await card.findByText('3 of 6 complete')).toBeInTheDocument()
+  expect(card.queryByRole('region', { name: 'Lunch' })).not.toBeInTheDocument()
+  const amounts = async () =>
+    (await api.get('/api/supplements/day/2026-11-10')).body.items.map((s: { name: string; amount: number | null }) => `${s.name} ${s.amount}`)
+  await vi.waitFor(async () => expect(await amounts()).toEqual([
+    'Creatine null',
+    'Zinc null',
+    'Omega-3 2',
+    'Vitamin D3 1000',
+    'Calcium 500',
+    'Magnesium null',
+  ]))
 })
 
 test('a supplement opened from its chip, taken back and taken again, is a chip again', async () => {

@@ -12,6 +12,7 @@ import { weightLimits, type UnitSystem } from './units.ts'
 import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from './dates.ts'
 import { t } from './i18n/index.ts'
+import { meals } from './diary/meals.ts'
 import { defineEntity, p, UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { DayType, FlagType, RealType, rowId } from './orm-types.ts'
@@ -31,6 +32,7 @@ export const Supplement = defineEntity({
     position: p.integer().default(0),
     step: p.type(RealType).nullable(), // amount one tap on Today adds; NULL = the whole dose
     remindAt: p.text().nullable(), // local "HH:MM": a reminder when the dose isn't complete by then; NULL = none
+    slot: p.text().default('any'), // the time of day it is taken: supplementSlots
     userId: owner, // the person's (owner.ts)
   },
   uniques: [{ name: 'supplements_name_unique', properties: ['userId', 'name'] }],
@@ -39,6 +41,7 @@ export const Supplement = defineEntity({
     { name: 'supplements_dose_check', expression: 'dose > 0' },
     { name: 'supplements_water_kg_check', expression: 'water_kg BETWEEN 0 AND 3' },
     { name: 'supplements_step_check', expression: 'step > 0' },
+    { name: 'supplements_slot_check', expression: "slot IN ('waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any')" },
   ],
 })
 
@@ -72,6 +75,27 @@ export const supplementTables = ['supplements', 'supplement_intake', 'supplement
 
 export const supplementUnits = ['g', 'mg', 'µg', 'IU', 'ml', 'capsule', 'tablet', 'drop', 'scoop']
 
+/** The times of day a supplement is taken, in the order of the day; breakfast, lunch and dinner are the diary's meals. */
+export const supplementSlots = ['waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any'] as const
+export type SupplementSlot = (typeof supplementSlots)[number]
+const isSlot = (value: unknown): value is SupplementSlot => supplementSlots.includes(value as SupplementSlot)
+
+/** The times in the order of the day, each with its name: the meals' as named in the diary, the others' in the language now. */
+export async function slotsOf(em: EntityManager) {
+  const mealNames = new Map((await meals(em)).map((meal) => [meal.key as string, meal.name]))
+  const names = t().supplements.slots
+  return supplementSlots.map((key) => ({ key, name: mealNames.get(key) ?? names[key as keyof typeof names] }))
+}
+
+/** Supplements in the order of the day: by time, then by their own order. */
+const byTimeOfDay = <S extends { slot: string; position: number; id: number }>(list: S[]) =>
+  [...list].sort(
+    (a, b) =>
+      supplementSlots.indexOf(a.slot as SupplementSlot) - supplementSlots.indexOf(b.slot as SupplementSlot) ||
+      a.position - b.position ||
+      a.id - b.id,
+  )
+
 /** Longest range "Log a period" fills or clears at once. */
 const maxPeriodDays = 400
 
@@ -83,6 +107,7 @@ export type Supplement = {
   waterKg: number | null
   step: number | null // amount one tap adds; null = the whole dose
   remindAt: string | null // "HH:MM"
+  slot: SupplementSlot
   archived: boolean
   position: number
 }
@@ -97,6 +122,7 @@ type SupplementRow = {
   waterKg?: number | null
   step?: number | null
   remindAt?: string | null
+  slot?: string
   archived: number
   position: number
 }
@@ -110,6 +136,7 @@ const toSupplement = (row: SupplementRow): Supplement => ({
   waterKg: row.waterKg ?? null,
   step: row.step ?? null,
   remindAt: row.remindAt ?? null,
+  slot: (row.slot ?? 'any') as SupplementSlot,
   archived: row.archived === 1,
   position: row.position,
 })
@@ -129,6 +156,7 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
   const archived = body.archived === undefined ? (old?.archived ?? false) : body.archived
   const step = body.step === undefined ? (old?.step ?? null) : body.step === '' ? null : body.step
   const remindAt = body.remindAt === undefined ? (old?.remindAt ?? null) : body.remindAt === '' ? null : body.remindAt
+  const slot = body.slot === undefined ? (old?.slot ?? 'any') : body.slot
   if (!name) throw new InputError(t().supplements.enterName)
   if (name.length > 60) throw new InputError(t().supplements.nameTooLong)
   if (typeof dose !== 'number' || !(dose > 0 && dose <= 100_000)) throw new InputError(t().supplements.dose)
@@ -140,7 +168,8 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
   if (step !== null && (typeof step !== 'number' || !(step > 0))) throw new InputError(t().supplements.step)
   if (step !== null && step > dose) throw new InputError(t().supplements.stepAtMostDose)
   if (remindAt !== null && !isTime(remindAt)) throw new InputError('The reminder time is HH:MM, e.g. 20:00.')
-  return { name, dose, unit, waterKg, archived, step: step === dose ? null : (step as number | null), remindAt: remindAt as string | null }
+  if (!isSlot(slot)) throw new InputError(t().supplements.slot(supplementSlots.join(', ')))
+  return { name, dose, unit, waterKg, archived, step: step === dose ? null : (step as number | null), remindAt: remindAt as string | null, slot }
 }
 
 function checkAmount(amount: unknown) {
@@ -202,6 +231,7 @@ export function registerSupplementRoutes(app: Express) {
           waterKg: s.waterKg,
           step: s.step,
           remindAt: s.remindAt,
+          slot: s.slot,
           archived: s.archived ? 1 : 0,
           position,
         })
@@ -222,7 +252,7 @@ export function registerSupplementRoutes(app: Express) {
       await em.nativeUpdate(
         Supplement,
         { id: old.id },
-        { name: s.name, dose: s.dose, unit: s.unit, waterKg: s.waterKg, step: s.step, remindAt: s.remindAt, archived: s.archived ? 1 : 0 },
+        { name: s.name, dose: s.dose, unit: s.unit, waterKg: s.waterKg, step: s.step, remindAt: s.remindAt, slot: s.slot, archived: s.archived ? 1 : 0 },
       )
       res.json(await byId(em, old.id))
     } catch (error) {
@@ -250,18 +280,24 @@ export function registerSupplementRoutes(app: Express) {
     res.status(204).end()
   })
 
-  // Today's card: the active supplements (and archived ones taken that day) with the amount taken on :date (null =
-  // not taken), and the creatine state at the end of :date.
+  // The times of day, in the order of the day, with their names.
+  app.get('/api/supplements/slots', async (_req, res) => {
+    res.json(await slotsOf(requestEm()))
+  })
+
+  // Today's card: the active supplements (and archived ones taken that day) in the order of the day, with the amount
+  // taken on :date (null = not taken); the times of day; the creatine state at the end of :date.
   app.get('/api/supplements/day/:date', async (req, res) => {
     const { date } = req.params
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     const em = requestEm()
     const supplements = await supplementsIn(em)
     const amounts = new Map((await em.find(SupplementIntake, { date })).map((i) => [i.supplementId, i.amount]))
-    const items = supplements
-      .filter((s) => s.archived === 0 || amounts.has(s.id))
-      .map((s) => ({ ...toSupplement(s), amount: amounts.get(s.id) ?? null }))
-    res.json({ date, items, creatine: (await waterLog(em)).states(date) })
+    const items = byTimeOfDay(supplements.filter((s) => s.archived === 0 || amounts.has(s.id))).map((s) => ({
+      ...toSupplement(s),
+      amount: amounts.get(s.id) ?? null,
+    }))
+    res.json({ date, items, slots: await slotsOf(em), creatine: (await waterLog(em)).states(date) })
   })
 
   // Taken on :date: { amount } (default: the usual dose). Again replaces the amount.

@@ -49,6 +49,8 @@ export const supplements = {
     stepped: (dose: string, step: string) => `${dose}, ${step} per tap`,
     amountOf: (name: string, unit: string) => `Amount of ${name} (${unit})`,
     notTaken: 'Not taken',
+    takeAll: 'Take all',
+    takeAllAt: (time: string) => `Take all at ${time}`,
   },
 
   /** More → Supplements. */
@@ -73,6 +75,7 @@ export const supplements = {
     perTap: 'Per tap',
     wholeDose: 'Whole dose',
     remindAt: 'Remind at',
+    when: 'When',
     /** remindersPage: "Profile & targets" (app.morePages.profile), when the reminders are switched off. */
     hint: (remindersPage: string | null) =>
       "Per tap: take a dose in steps (2 capsules, 1 per tap); the day is complete at the dose, partial below. Remind at: a push when the dose isn't complete by then (empty: none)" +

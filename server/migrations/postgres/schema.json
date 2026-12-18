@@ -6606,6 +6606,23 @@
           "enumItems": [],
           "mappedType": "text"
         },
+        "slot": {
+          "name": "slot",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "'any'",
+          "comment": null,
+          "collation": "C",
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "step": {
           "name": "step",
           "type": "double precision",
@@ -6708,6 +6725,11 @@
           "name": "supplements_name_check",
           "expression": "TRIM(BOTH FROM name) <> ''",
           "definition": "check (TRIM(BOTH FROM name) <> '')"
+        },
+        {
+          "name": "supplements_slot_check",
+          "expression": "slot IN ('waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any')",
+          "definition": "check (slot IN ('waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any'))"
         },
         {
           "name": "supplements_step_check",

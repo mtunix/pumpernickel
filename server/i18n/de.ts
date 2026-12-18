@@ -131,6 +131,8 @@ export const de: ServerMessages = {
     notFound: 'Dieses Supplement gibt es nicht.',
     period: 'Gib ein Startdatum ein, das am oder vor dem Enddatum liegt.',
     periodDays: (days) => `Höchstens ${days} Tage auf einmal.`,
+    slot: (slots) => `Die Zeit muss eine davon sein: ${slots}.`,
+    slots: { waking: 'Nach dem Aufstehen', bed: 'Vor dem Schlafen', any: 'Jederzeit' },
   },
 
   reminders: {

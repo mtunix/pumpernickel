@@ -381,6 +381,12 @@ both (an existing profile keeps its values).
   ("✓ Creatine 3 g", the creatine stores named below them); a chip opens its row (minus, pencil) to correct a wrong
   tick, a tap on the row folds it back. With every supplement complete the card folds to "✓ All 3 taken" (the chevron
   opens it).
+- **Times of day** (`supplements.slot`, "When"): On waking, Breakfast, Lunch, Dinner (named as the meals are, Profile &
+  targets → Meals), Before bed, or Any time (`waking`, `breakfast`, `lunch`, `dinner`, `bed`, `any`; the default). Today
+  lists the supplements by their time in the order of the day (then by their order), those not complete under the
+  time's name; a time with two or more not complete has **Take all** ("Take all at Lunch"), which brings each of them
+  to its dose (one PUT each, through the queue). With every supplement at Any time the card names no time.
+  `GET /api/supplements/slots`: the times in the order of the day, each `{ key, name }`.
 - **Reminders** (`supplements.remind_at`, "Remind at"): with Reminders on (Profile & targets → Reminders, ntfy), a push
   when the dose isn't complete by then, once a day (`supplement_reminders_sent`); those due at the same check share one
   message ("Omega-3: 1 of 2 capsules so far · Creatine: not taken yet").
@@ -403,7 +409,8 @@ both (an existing profile keeps its values).
   "Incl. ≈ 0.9 kg creatine water · without it 79.3 kg, −0.4 kg per week", the check-in the week's change without water.
 - It is an estimate: people hold 0.5–2 kg. If the scale jumped when you started, set that jump as `water_kg`.
 - API: `GET/POST /api/supplements` (`?archived=1`, `?date=` for `days28`/`lastTaken`), `PUT/DELETE /api/supplements/:id`,
-  `GET /api/supplements/day/:date` (`items` with `amount`, `creatine` states), `PUT/DELETE /api/supplements/:id/intake/:date`
+  `GET /api/supplements/day/:date` (`items` with `amount`, in the order of the day's times; `slots`, as
+  `/api/supplements/slots` gives them; `creatine` states), `PUT/DELETE /api/supplements/:id/intake/:date`
   (`{ amount? }`, default the dose), `POST /api/supplements/:id/period` (`{ from, to, amount | null }`, ≤ 400 days),
   `GET /api/supplements/:id/intake?from&to` (days, and for creatine the stores and water per day).
 

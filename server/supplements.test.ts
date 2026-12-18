@@ -32,7 +32,7 @@ describe('supplements', () => {
   test('are added, changed and checked', async () => {
     const app = await newApp()
     const created = await request(app).post('/api/supplements').send(creatine).expect(201)
-    expect(created.body).toEqual({ id: 1, ...creatine, step: null, remindAt: null, archived: false, position: 1 })
+    expect(created.body).toEqual({ id: 1, ...creatine, step: null, remindAt: null, slot: 'any', archived: false, position: 1 })
     await request(app).post('/api/supplements').send({ name: 'Vitamin D3', dose: 1000, unit: 'IU' }).expect(201)
     const list = (await request(app).get(`/api/supplements?date=${today}`)).body
     expect(list.map((s: { name: string }) => s.name)).toEqual(['Creatine', 'Vitamin D3'])
@@ -154,6 +154,36 @@ describe('creatine water in the weight numbers', () => {
     await request(app).put(`/api/supplements/1/intake/${today}`).send({})
     expect((await request(app).get(`/api/weight/${today}`)).body.water).toBeNull()
     expect((await request(app).get(`/api/weights?from=${addDays(today, -9)}&to=${today}`)).body.withoutWater).toBeUndefined()
+  })
+})
+
+describe('times of day', () => {
+  test('a supplement has a time of day (any time unless set); the day lists them in the order of the day, the meals named as renamed', async () => {
+    const app = await newApp()
+    const post = async (body: object) => (await request(app).post('/api/supplements').send(body).expect(201)).body
+    expect((await post({ name: 'Creatine', dose: 5, unit: 'g' })).slot).toBe('any')
+    await post({ name: 'Magnesium', dose: 300, unit: 'mg', slot: 'bed' })
+    await post({ name: 'Omega-3', dose: 1, unit: 'capsule', slot: 'lunch' })
+    await post({ name: 'Zinc', dose: 10, unit: 'mg', slot: 'waking' })
+    await post({ name: 'Vitamin D3', dose: 1000, unit: 'IU', slot: 'lunch' })
+    expect((await request(app).post('/api/supplements').send({ name: 'Iron', dose: 14, unit: 'mg', slot: 'noon' }).expect(400)).body.error).toBe(
+      'The time must be one of waking, breakfast, lunch, dinner, bed, any.',
+    )
+    expect((await request(app).put('/api/supplements/1').send({ slot: 'breakfast' }).expect(200)).body.slot).toBe('breakfast')
+    await request(app).put('/api/meals').send([{ key: 'lunch', name: 'Mittag' }]).expect(200)
+
+    const slots = [
+      { key: 'waking', name: 'On waking' },
+      { key: 'breakfast', name: 'Breakfast' },
+      { key: 'lunch', name: 'Mittag' },
+      { key: 'dinner', name: 'Dinner' },
+      { key: 'bed', name: 'Before bed' },
+      { key: 'any', name: 'Any time' },
+    ]
+    expect((await request(app).get('/api/supplements/slots').expect(200)).body).toEqual(slots)
+    const day = (await request(app).get(`/api/supplements/day/${today}`)).body
+    expect(day.slots).toEqual(slots)
+    expect(day.items.map((s: { name: string }) => s.name)).toEqual(['Zinc', 'Creatine', 'Omega-3', 'Vitamin D3', 'Magnesium'])
   })
 })
 

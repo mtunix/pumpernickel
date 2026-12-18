@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, ChevronDown, Droplets, Minus, Pencil, Pill, Settings2 } from 'lucide-react'
+import { Check, CheckCheck, ChevronDown, Droplets, Minus, Pencil, Pill, Settings2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -55,12 +55,26 @@ export function SupplementsCard(props: {
     day.reload()
   }
 
+  /** Take all: each one brought to its dose, shown at once, one request each through the queue. */
+  async function takeAll(items: Item[]) {
+    const ids = new Set(items.map((item) => item.id))
+    day.update((d) => ({ ...d, items: d.items.map((i) => (ids.has(i.id) ? { ...i, amount: i.dose } : i)) }))
+    for (const item of items)
+      await props.save(api.put(`/api/supplements/${item.id}/intake/${props.date}`, { amount: item.dose }, { optimistic: { name: item.name } }))
+    day.reload()
+  }
+
   if (!shown) return null
   const complete = shown.items.filter((item) => statusOf(item.amount, item.dose) === 'complete').length
   const partial = shown.items.filter((item) => statusOf(item.amount, item.dose) === 'partial').length
   const allDone = shown.items.length > 0 && complete === shown.items.length
   const folded = allDone && !open
   const pending = shown.items.filter((item) => statusOf(item.amount, item.dose) !== 'complete')
+  // By time of day, those not complete under the time's name; none named while everything is at any time.
+  const timed = shown.items.some((item) => (item.slot ?? 'any') !== 'any')
+  const groups = (shown.slots ?? [])
+    .map((slot) => ({ slot, items: pending.filter((item) => (item.slot ?? 'any') === slot.key) }))
+    .filter((group) => group.items.length > 0)
   const taken = shown.items.filter((item) => statusOf(item.amount, item.dose) === 'complete')
   const openedItem = taken.find((item) => item.id === opened)
   const creatineOf = (item: Item) => shown.creatine.find((state) => state.supplementId === item.id)
@@ -119,7 +133,21 @@ export function SupplementsCard(props: {
             </div>
           ) : (
             <>
-              {pending.length > 0 && <ul className="flex flex-col gap-2">{pending.map((item) => row(item))}</ul>}
+              {pending.length > 0 && !timed && <ul className="flex flex-col gap-2">{pending.map((item) => row(item))}</ul>}
+              {timed &&
+                groups.map(({ slot, items }) => (
+                  <section key={slot.key} aria-label={slot.name} className="flex flex-col gap-2">
+                    <div className="flex min-h-8 items-center justify-between gap-2">
+                      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{slot.name}</h3>
+                      {items.length > 1 && (
+                        <Button variant="outline" size="sm" aria-label={t.supplements.card.takeAllAt(slot.name)} onClick={() => takeAll(items)}>
+                          <CheckCheck /> {t.supplements.card.takeAll}
+                        </Button>
+                      )}
+                    </div>
+                    <ul className="flex flex-col gap-2">{items.map((item) => row(item))}</ul>
+                  </section>
+                ))}
               {taken.length > 0 && (
                 <section aria-label={t.supplements.card.taken} className="flex flex-col gap-2">
                   {openedItem && <ul>{row(openedItem, () => setOpened(undefined))}</ul>}

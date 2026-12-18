@@ -23,6 +23,7 @@ import {
   type Supplement,
   type SupplementIntake,
   type SupplementListItem,
+  type Slot,
 } from './supplement-types.ts'
 import { formatWeight, inputNumber, shownToKg, useUnits, weightUnit } from './units.ts'
 import { useBusy } from './use-busy.ts'
@@ -44,6 +45,7 @@ export function SupplementsPage() {
   const [list, setList] = useState<SupplementListItem[]>()
   const [open, setOpen] = useState<number>()
   const [error, setError] = useState('')
+  const slots = useSlots()
 
   function load() {
     api.get<SupplementListItem[]>(`/api/supplements?date=${today}${archived ? '&archived=1' : ''}`).then(setList, () => {})
@@ -81,12 +83,13 @@ export function SupplementsPage() {
           key={item.id}
           item={item}
           today={today}
+          slots={slots}
           open={open === item.id}
           onToggle={() => setOpen(open === item.id ? undefined : item.id)}
           run={run}
         />
       ))}
-      {!archived && <AddSupplement run={run} />}
+      {!archived && <AddSupplement run={run} slots={slots} />}
       <CreatineNote />
     </div>
   )
@@ -94,7 +97,7 @@ export function SupplementsPage() {
 
 type Run = (request: Promise<unknown>) => Promise<boolean>
 
-function SupplementCard(props: { item: SupplementListItem; today: string; open: boolean; onToggle: () => void; run: Run }) {
+function SupplementCard(props: { item: SupplementListItem; today: string; slots: Slot[]; open: boolean; onToggle: () => void; run: Run }) {
   const { item } = props
   const t = useT()
   return (
@@ -116,6 +119,7 @@ function SupplementCard(props: { item: SupplementListItem; today: string; open: 
           </span>
           <span className="text-sm text-muted-foreground">
             {amountText(item.dose, item.unit)}
+            {item.slot && item.slot !== 'any' && ` · ${props.slots.find((slot) => slot.key === item.slot)?.name ?? ''}`}
             {item.remindAt && ` · ${t.supplements.page.reminder(formatTime(item.remindAt))}`} ·{' '}
             {item.full28 === undefined || item.full28 === item.days28
               ? t.supplements.page.takenOn(item.days28)
@@ -129,6 +133,7 @@ function SupplementCard(props: { item: SupplementListItem; today: string; open: 
         <CardContent className="flex flex-col gap-5 border-t py-4">
           <SupplementForm
             initial={item}
+            slots={props.slots}
             submitLabel={t.common.save}
             onSubmit={(fields) => props.run(api.put(`/api/supplements/${item.id}`, fields))}
           />
@@ -167,11 +172,12 @@ function SupplementCard(props: { item: SupplementListItem; today: string; open: 
   )
 }
 
-type Fields = { name: string; dose: number; unit: string; waterKg: number | null; step: number | null; remindAt: string | null }
+type Fields = { name: string; dose: number; unit: string; waterKg: number | null; step: number | null; remindAt: string | null; slot: string }
 
 /** Name, usual dose, unit and (creatine) the water held with full stores. */
 function SupplementForm(props: {
   initial?: Partial<Fields>
+  slots: Slot[]
   isNew?: boolean // a new one named creatine holds water unless switched off
   submitLabel: string
   onSubmit: (fields: Fields) => Promise<boolean>
@@ -189,6 +195,7 @@ function SupplementForm(props: {
   const [water, setWater] = useState(waterShown)
   const [step, setStep] = useState(initial.step == null ? '' : inputNumber(initial.step, 3))
   const [remindAt, setRemindAt] = useState(initial.remindAt ?? '')
+  const [slot, setSlot] = useState(initial.slot ?? 'any')
   const remindersOn = useRemindersOn()
   const [busy, run] = useBusy()
   const doseValue = parseNumber(dose)
@@ -217,6 +224,7 @@ function SupplementForm(props: {
         waterKg: holdsWater ? waterValue : null,
         step: stepValue,
         remindAt: remindAt || null,
+        slot,
       })
       if (ok) props.onDone?.()
     })
@@ -244,6 +252,16 @@ function SupplementForm(props: {
           </NativeSelect>
         </label>
       </div>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">{t.supplements.form.when}</span>
+        <NativeSelect value={slot} onChange={(e) => setSlot(e.target.value)} className="w-full">
+          {props.slots.map((s) => (
+            <NativeSelectOption key={s.key} value={s.key}>
+              {s.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </label>
       <div className="flex gap-2">
         <label className="flex flex-1 flex-col gap-1 text-sm">
           <span className="font-medium">{t.supplements.form.perTap}</span>
@@ -300,7 +318,7 @@ function SupplementForm(props: {
   )
 }
 
-function AddSupplement({ run }: { run: Run }) {
+function AddSupplement({ run, slots }: { run: Run; slots: Slot[] }) {
   const t = useT()
   const [preset, setPreset] = useState<{ name: string; dose: number; unit: string; shown: number }>()
   const [open, setOpen] = useState(false)
@@ -335,6 +353,7 @@ function AddSupplement({ run }: { run: Run }) {
           key={preset?.shown ?? 0}
           initial={preset && { name: preset.name, dose: preset.dose, unit: preset.unit, waterKg: isCreatineName(preset.name) ? 1 : null }}
           isNew
+          slots={slots}
           submitLabel={t.common.add}
           onSubmit={(fields) => run(api.post('/api/supplements', fields))}
           onDone={() => {
@@ -529,6 +548,15 @@ function CreatineNote() {
       </div>
     </details>
   )
+}
+
+/** The times of day in their order, with their names; [] until loaded (the form then has no times to pick). */
+function useSlots() {
+  const [slots, setSlots] = useState<Slot[]>([])
+  useEffect(() => {
+    api.get<Slot[]>('/api/supplements/slots').then(setSlots, () => {})
+  }, [])
+  return slots
 }
 
 /** Whether the ntfy reminders are switched on (undefined while unknown, e.g. offline). */

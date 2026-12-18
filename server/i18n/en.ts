@@ -175,6 +175,9 @@ export const en = {
     notFound: 'No such supplement.',
     period: 'Enter a start date on or before the end date.',
     periodDays: (days: number) => `At most ${days} days at a time.`,
+    slot: (slots: string) => `The time must be one of ${slots}.`,
+    /** The times of day that aren't meals (the meals are named as in the diary). */
+    slots: { waking: 'On waking', bed: 'Before bed', any: 'Any time' },
   },
 
   reminders: {

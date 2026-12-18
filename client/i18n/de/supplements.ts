@@ -45,6 +45,8 @@ export const supplements: Messages['supplements'] = {
     stepped: (dose, step) => `${dose}, ${step} pro Tippen`,
     amountOf: (name, unit) => `Menge von ${name} (${unit})`,
     notTaken: 'Nicht genommen',
+    takeAll: 'Alle genommen',
+    takeAllAt: (time) => `Alle für ${time} genommen`,
   },
 
   page: {
@@ -68,6 +70,7 @@ export const supplements: Messages['supplements'] = {
     perTap: 'Pro Tippen',
     wholeDose: 'Ganze Dosis',
     remindAt: 'Erinnern um',
+    when: 'Wann',
     hint: (remindersPage) =>
       'Pro Tippen: nimm eine Dosis in Schritten (2 Kapseln, 1 pro Tippen); der Tag ist bei der Dosis vollständig, darunter teilweise. Erinnern um: eine Push-Nachricht, wenn die Dosis bis dahin nicht vollständig ist (leer: keine)' +
       (remindersPage ? `. Erinnerungen sind aus: schalte sie unter ${remindersPage} → Erinnerungen ein` : '') +
