@@ -15,7 +15,7 @@ import { t } from '../shared/i18n/index.ts'
 import type { Locale } from '../shared/locale.ts'
 import { userEm } from './platform/owner.ts'
 import { notifyAdmins, reminderChecker, ReminderSent } from './reminders.ts'
-import { withLocale } from './request-locale.ts'
+import { withLocale } from './settings/request-locale.ts'
 import { signedInCookie, testDatabase } from './testing/test-databases.ts'
 import { createUser, firstUserId, User } from './platform/users.ts'
 

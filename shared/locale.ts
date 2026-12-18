@@ -1,7 +1,7 @@
 // Language & format: the `language` setting (a person's, user_settings; GET/PUT /api/settings) decides both the texts (English or
 // German) and how numbers, dates and times are written (Intl with that locale). 'auto' is the browser's language on
 // the client and the request's Accept-Language on the server (else en-GB). Pure and shared: the client keeps the
-// setting app-wide (client/i18n/), the server per request (server/request-locale.ts); both tell this module where the
+// setting app-wide (client/i18n/), the server per request (server/settings/request-locale.ts); both tell this module where the
 // locale now comes from, so formatNumber (units.ts) and the server's messages (i18n/) follow it. (Both can run in one
 // process: the client's tests talk to the real API.)
 
@@ -62,7 +62,7 @@ export function setLocaleSource(get: () => Locale) {
   source = get
 }
 
-/** The locale of the request being answered, if any (server/request-locale.ts); it comes before the source. */
+/** The locale of the request being answered, if any (server/settings/request-locale.ts); it comes before the source. */
 export function setScopedLocale(get: () => Locale | undefined) {
   scoped = get
 }

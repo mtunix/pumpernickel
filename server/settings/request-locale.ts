@@ -5,9 +5,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
-import { acceptedLanguages, type LanguageSetting, type Locale, localeFromLanguages, setScopedLocale } from '../shared/locale.ts'
-import { personOf } from './platform/owner.ts'
-import { requestEm } from './platform/request-em.ts'
+import { acceptedLanguages, type LanguageSetting, type Locale, localeFromLanguages, setScopedLocale } from '../../shared/locale.ts'
+import { personOf } from '../platform/owner.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { languageSettingOf } from './settings.ts'
 
 const requestLocale = new AsyncLocalStorage<Locale>()

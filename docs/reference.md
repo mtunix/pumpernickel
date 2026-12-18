@@ -1742,7 +1742,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `formatNumber`, `inputNumber`, `parseNumber`, `formatKcal`, `formatCount`; pure, also imported by the client).
 - Language & format (see Screens): `shared/locale.ts` (the setting's values, the locale from `navigator.languages` or
   `Accept-Language`, `currentLocale()`: the request's on the server, the app's on the client; pure, shared),
-  `server/request-locale.ts` (each request runs in its locale, an AsyncLocalStorage; `withLocale`, `storedLocale`),
+  `server/settings/request-locale.ts` (each request runs in its locale, an AsyncLocalStorage; `withLocale`, `storedLocale`),
   `shared/i18n/` (the server's words: `en.ts` the source of truth, `de.ts` the same shape, `t()`),
   `shared/training/starter/localized.ts` + `de.ts` (starter content in the language now). Client: `client/i18n/index.ts` (the
   setting kept like the units, `useT()` in components, `getT()` elsewhere, `useLocale`; only the language shown is
@@ -1758,7 +1758,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `Messages['<namespace>']` as in `de/`), add it to `loaders` in `client/i18n/index.ts` and to `localeNames`, copy
   `shared/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
   content (`shared/training/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
-- Server, first run (see First run): `settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,
+- Server, first run (see First run): `settings/settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,
   the language, the theme and `GET/PUT /api/settings`; the instance's in `instance_settings`, the food country,
   `setup_checked`, `instance_setup_done` and `device_data_owner`), `shared/theme.ts` (the default theme id and what an id may be), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, the instance's step of the setup, `POST /api/setup/starter`, and the
@@ -1784,9 +1784,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `server/platform/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
   First run: `server/setup.test.ts` (setup_done for new and existing databases, starter content),
   `server/training/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
-  exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/units.test.ts`
+  exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/settings/units.test.ts`
   (conversions, round trips, the step, the setting and the server's messages) and `client/units.test.tsx` (Settings,
-  the setup, weigh-in, sets, profile and an amount in oz with imperial). Language & format: `server/locale.test.ts`
+  the setup, weigh-in, sets, profile and an amount in oz with imperial). Language & format: `server/settings/locale.test.ts`
   (locale from the browser and `Accept-Language`, numbers written and read per locale, messages per request) and
   `client/i18n/*.test.tsx` (dates and times per locale, Settings switching live, the setup's language step, German
   renders of the pages). The client tests run in en-GB (`client/test-setup.ts`), so they find the English texts.

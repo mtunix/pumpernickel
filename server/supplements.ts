@@ -8,7 +8,7 @@
 // it for the supplements due and not complete, for a meal's time also 30 minutes after the meal is logged).
 import type { Express } from 'express'
 import { requestEm } from './platform/request-em.ts'
-import { unitsOf } from './settings.ts'
+import { unitsOf } from './settings/settings.ts'
 import { weightLimits, type UnitSystem } from '../shared/units.ts'
 import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from '../shared/dates.ts'

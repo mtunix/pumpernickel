@@ -1,11 +1,11 @@
 // Language & format: which locale a browser or request gets, numbers written and read per locale, the setting
 // (GET/PUT /api/settings) and the server's messages in the request's language.
 import request from 'supertest'
-import { serverMessages } from '../shared/i18n/index.ts'
-import { acceptedLanguages, currentLocale, type Locale, localeFromLanguages } from '../shared/locale.ts'
+import { serverMessages } from '../../shared/i18n/index.ts'
+import { acceptedLanguages, currentLocale, type Locale, localeFromLanguages } from '../../shared/locale.ts'
 import { withLocale } from './request-locale.ts'
-import { formatKcal, formatNumber, formatWeightPerWeek, inputNumber, parseNumber, weightLimits } from '../shared/units.ts'
-import { testApp } from './testing/test-databases.ts'
+import { formatKcal, formatNumber, formatWeightPerWeek, inputNumber, parseNumber, weightLimits } from '../../shared/units.ts'
+import { testApp } from '../testing/test-databases.ts'
 
 test('the first language the app has decides; any German is de-DE, other English en-GB, else en-GB', () => {
   expect(localeFromLanguages(['de-AT', 'en'])).toBe('de-DE')

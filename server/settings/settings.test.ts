@@ -2,11 +2,11 @@
 // the instance's (the food country, setup_checked) are the same for everyone. On one database (the
 // tables' keys on each: owner.test.ts).
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { NoUser, userEm } from './platform/owner.ts'
+import { createApp } from '../app.ts'
+import { NoUser, userEm } from '../platform/owner.ts'
 import { getSetting, setSetting } from './settings.ts'
-import { signedInCookie, testDatabase } from './testing/test-databases.ts'
-import { createUser, firstUserId } from './platform/users.ts'
+import { signedInCookie, testDatabase } from '../testing/test-databases.ts'
+import { createUser, firstUserId } from '../platform/users.ts'
 
 describe('as several people', () => {
   /** The app, its requests as the first user or as a second person, each signed in (AUTH=accounts). */

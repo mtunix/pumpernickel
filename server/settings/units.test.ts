@@ -1,7 +1,7 @@
 // Units: the conversions both ways, typed values that show as typed again after being stored metric, the − / + step of a
 // load, the setting (GET/PUT /api/settings) and the server's messages in the units shown.
 import request from 'supertest'
-import { testApp } from './testing/test-databases.ts'
+import { testApp } from '../testing/test-databases.ts'
 import {
   amountUnits,
   cmToShown,
@@ -25,7 +25,7 @@ import {
   shownToKg,
   shownToPerKg,
   weightLimits,
-} from '../shared/units.ts'
+} from '../../shared/units.ts'
 
 describe('conversions', () => {
   test('both ways, exact', () => {

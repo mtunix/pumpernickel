@@ -4,7 +4,7 @@ import { activePerson } from '../person.ts'
 
 /**
  * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
- * 'auto' (server/request-locale.ts). Also for the few fetch() calls of their own (uploads, the barcode lookup).
+ * 'auto' (server/settings/request-locale.ts). Also for the few fetch() calls of their own (uploads, the barcode lookup).
  */
 export const languageHeaders = () => ({ 'Accept-Language': getLocale() })
 

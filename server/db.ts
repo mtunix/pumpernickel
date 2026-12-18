@@ -3,7 +3,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { openPostgres, openSqlite, type DatabaseConfig, type Orm } from './platform/orm.ts'
 import { userEmIn } from './platform/owner.ts'
-import { getInstanceSetting, setInstanceSetting } from './settings.ts'
+import { getInstanceSetting, setInstanceSetting } from './settings/settings.ts'
 import { markInstanceSetupDone, markSetupDoneIfUsed } from './setup.ts'
 import { ensurePlan } from './training/plan.ts'
 import { User } from './platform/users.ts'
