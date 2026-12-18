@@ -444,3 +444,14 @@ test('unlinking a login by an id that is no UUID (36 hex digits without dashes, 
   for (const id of ['0'.repeat(36), '-'.repeat(36)])
     await request(app).delete(`/api/auth/identities/${id}`).set('Cookie', beas).set('X-Pumpernickel', '1').set('X-Pumpernickel-Person', bea).expect(404)
 })
+
+test('after a switch into the session, the password proves it: a login linked with it, begun after the switch, is linked', async () => {
+  const { orm, app, ann } = await setUp()
+  const password = 'ann has a long password'
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: await hashPassword(password) })
+  const anns = await signedInCookie(orm, ann)
+  await orm.em.fork().nativeUpdate(Session, { personId: ann }, { switchedInAt: new Date(Date.now() - 1000).toISOString() })
+  provider.behave.user = cid
+  expect((await begin(app, { intent: 'link' }, anns)).start.status).toBe(403) // not fresh any more
+  expect((await flow(app, cid, { intent: 'link', password }, anns)).headers.location).toBe('/more/account?oidc=linked')
+})

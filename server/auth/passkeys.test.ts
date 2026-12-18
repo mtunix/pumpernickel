@@ -586,3 +586,11 @@ test('adding a passkey begun while fresh is refused at the finish when the switc
   expect((await ceremony(app, authenticator, { intent: 'add' }, fresh)).status).toBe(201)
   expect(await count(orm)).toBe(1)
 })
+
+test('after a switch into the session, the password proves it: a passkey added with it, begun after the switch, is added', async () => {
+  const { orm, app, ann } = await setUp()
+  const anns = await signedInCookie(orm, ann)
+  await orm.em.fork().nativeUpdate(Session, { personId: ann }, { switchedInAt: new Date(Date.now() - 1000).toISOString() })
+  expect((await start(app, { intent: 'add' }, anns)).answer.status).toBe(403) // not fresh any more
+  expect((await ceremony(app, fakeAuthenticator(origin), { intent: 'add', password: annPassword }, anns)).status).toBe(201)
+})
