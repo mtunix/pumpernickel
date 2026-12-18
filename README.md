@@ -415,7 +415,8 @@ Two TypeScripts are installed. `tsc` (the type check) is TypeScript 7, the nativ
 `package.json`. The `typescript` package is TypeScript 6 (`@typescript/typescript6`, which has only a `tsc6`): it is
 there for typescript-eslint, which parses with TypeScript's JavaScript API, and 7.0 has none. So ESLint uses only
 rules that need no type information (with them a run took over a minute). Prettier's settings are in
-`prettier.config.js`; the Markdown files are left as they are written.
+`prettier.config.js`; the Markdown files are left as they are written. The commit that formatted everything is in
+`.git-blame-ignore-revs`: `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip it.
 
 The stack: React, Vite, Tailwind and shadcn/ui on the client; Express 5 and MikroORM on the server, on SQLite
 (`node:sqlite`) or PostgreSQL; no native modules. [docs/reference.md](docs/reference.md) describes how the app

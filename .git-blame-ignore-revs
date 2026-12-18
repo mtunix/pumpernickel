@@ -1,0 +1,5 @@
+# Commits git blame skips: formatting only, no change of what the code does. GitHub's blame reads this file itself;
+# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Format the code with Prettier (npm run format)
+3a0951e97f89c4ad9c71b706771231445f59cb82
