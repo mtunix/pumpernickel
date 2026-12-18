@@ -23,35 +23,40 @@ test('a value is stored alike in an integer column when it is a whole number in 
     expect(storedAlike(value), JSON.stringify(value)).toBe(false)
 })
 
-describe.each(testDatabases)('on $name', (database: TestDatabase) => {
-  beforeAll(() => database.prepare(), 120_000)
+/** Two groups, two exercises (ids 1 and 2), a plan entry for each on Monday, and three sets of exercise 2 on 2026-12-01. */
+async function setup(database: TestDatabase) {
+  const { orm } = await database.open()
+  const app = appWithoutLogin(orm, {}, { rateLimit: { scale: 0 } })
+  for (const name of ['Back', 'Legs']) await request(app).post('/api/groups').send({ name }).expect(201)
+  await request(app).post('/api/exercises').send({ name: 'Row', groupIds: [1] }).expect(201)
+  await request(app).post('/api/exercises').send({ name: 'Squat', groupIds: [2] }).expect(201)
+  for (const exerciseId of [1, 2])
+    await request(app).post('/api/plan').send({ weekday: 1, exerciseId, sets: '3', reps: '5', notes: '', optional: false }).expect(201)
+  await request(app).put('/api/days/2026-12-01/exercises/2').send({ setsDone: 3 }).expect(204)
+  await request(app).put('/api/days/2026-12-01/exercises/2/sets/2').send({ reps: 5 }).expect(204)
+  const answer = async (method: 'get' | 'put' | 'post' | 'delete', path: string, body?: object) => {
+    const response = body === undefined ? await request(app)[method](path) : await request(app)[method](path).send(body)
+    return [response.status, response.text] as const
+  }
+  return { app, orm, answer }
+}
+
+/** The date of every test here. */
+function onTheSeventh() {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') })
   })
   afterEach(() => vi.useRealTimers())
+}
 
-  /** Two groups, two exercises (ids 1 and 2), a plan entry for each on Monday, and three sets of exercise 2 on 2026-12-01. */
-  async function setup() {
-    const { orm } = await database.open()
-    const app = appWithoutLogin(orm, {}, { rateLimit: { scale: 0 } })
-    for (const name of ['Back', 'Legs']) await request(app).post('/api/groups').send({ name }).expect(201)
-    await request(app).post('/api/exercises').send({ name: 'Row', groupIds: [1] }).expect(201)
-    await request(app).post('/api/exercises').send({ name: 'Squat', groupIds: [2] }).expect(201)
-    for (const exerciseId of [1, 2])
-      await request(app).post('/api/plan').send({ weekday: 1, exerciseId, sets: '3', reps: '5', notes: '', optional: false }).expect(201)
-    await request(app).put('/api/days/2026-12-01/exercises/2').send({ setsDone: 3 }).expect(204)
-    await request(app).put('/api/days/2026-12-01/exercises/2/sets/2').send({ reps: 5 }).expect(204)
-    const answer = async (method: 'get' | 'put' | 'post' | 'delete', path: string, body?: object) => {
-      const response = body === undefined ? await request(app)[method](path) : await request(app)[method](path).send(body)
-      return [response.status, response.text] as const
-    }
-    return { app, orm, answer }
-  }
+describe.each(testDatabases)('on $name', (database: TestDatabase) => {
+  beforeAll(() => database.prepare(), 120_000)
+  onTheSeventh()
 
   const fkFailed = [400, '{"error":"FOREIGN KEY constraint failed"}']
 
   test('an id Postgres would round or refuse is refused before anything is written', async () => {
-    const { orm, answer } = await setup()
+    const { orm, answer } = await setup(database)
     const sets = async () => (await (await firstUserEm(orm)).find(SetLog, {}, { orderBy: { exerciseId: 'asc' } })).map((log) => [log.exerciseId, log.setsDone])
     // Postgres would have stored 1.5 as exercise 2, and refused 2147483648 with a 500.
     for (const id of ['1.5', '2.5', '2147483648', '99999999999']) {
@@ -85,7 +90,7 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
   })
 
   test('a weekday, sets done or a set number that is no whole number is refused, or no set', async () => {
-    const { orm, answer } = await setup()
+    const { orm, answer } = await setup(database)
     const weekdayError = [400, '{"error":"weekday is a whole number from 1 (Monday) to 7."}']
     expect(await answer('post', '/api/plan', { weekday: 1.5, exerciseId: 1, sets: '1', reps: '1', notes: '', optional: false })).toEqual(weekdayError)
     expect(await answer('put', '/api/plan/1', { weekday: 2.5, exerciseId: 1, sets: '3', reps: '5', notes: '', optional: false })).toEqual(weekdayError)
@@ -101,9 +106,14 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
     expect((await (await firstUserEm(orm)).find(SetDetail, {})).map((detail) => [detail.setNumber, detail.reps])).toEqual([[2, 5]])
     expect((await (await firstUserEm(orm)).find(SetLog, {})).map((log) => log.setsDone)).toEqual([3])
   })
+})
+
+// Refused by the routes before any query (isDate, the weeks' range): on one database.
+describe('on SQLite', () => {
+  onTheSeventh()
 
   test('a date outside 0100-01-01 … 9899-12-31 is refused; it made endless loops or Postgres errors', async () => {
-    const { answer } = await setup()
+    const { answer } = await setup(testDatabases[0])
     const mustBe = [400, '{"error":"The date must be YYYY-MM-DD."}']
     expect((await answer('post', '/api/supplements', { name: 'Zinc', dose: 1, unit: 'mg' }))[0]).toBe(201)
     for (const date of ['0000-01-01', '0001-01-01', '9999-12-31']) {
@@ -133,5 +143,5 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
       expect(await answer('get', `/api/history/2026-12-07?weeks=${weeks}`), weeks).toEqual([400, '{"error":"Send ?weeks= from 1 to 520."}'])
     expect(JSON.parse((await answer('get', '/api/history/2026-12-07?weeks=1'))[1]).weeks).toHaveLength(1)
     expect(JSON.parse((await answer('get', '/api/history/2026-12-07'))[1]).weeks).toHaveLength(8)
-  }, 30_000) // about 80 requests: over 5 seconds on PGlite while the whole suite runs
+  }, 30_000) // about 80 requests
 })
