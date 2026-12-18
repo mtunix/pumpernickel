@@ -3,6 +3,7 @@
 // (lib/core/data/dbo/*.g.dart, csv_data_exporter.dart, day_boundary_calc.dart); see docs/reference.md.
 import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
+import { isDate } from '../dates.ts'
 import type { MealKey } from '../diary/meals.ts'
 import type { Nutrients, Unit } from '../foods/item.ts'
 import { readZipEntries, readZipText } from '../foods/zip.ts'
@@ -95,6 +96,7 @@ export function ontDay(timestamp: string, dayStartMinutes: number) {
   const match = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?/.exec(timestamp.trim())
   if (!match) throw new OntFormatError(t().ont.notADate(timestamp))
   const [, date, hours = '0', minutes = '0', seconds = '0', fraction = '0'] = match
+  if (!isDate(date)) throw new OntFormatError(t().ont.notADate(timestamp)) // (2026-02-30: no day of any calendar)
   const minuteOfDay = Number(hours) * 60 + Number(minutes)
   const midnight = minuteOfDay === 0 && Number(seconds) === 0 && Number(fraction) === 0
   if (midnight || minuteOfDay >= dayStartMinutes) return date

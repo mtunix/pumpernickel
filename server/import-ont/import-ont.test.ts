@@ -31,6 +31,12 @@ test('files a timestamp under its diary day like ONT', () => {
   expect(ontDay('2026-10-07T00:30:00.000', 0)).toBe('2026-10-07')
 })
 
+test('a timestamp of a day no calendar has is not a date (refused, never stored or rolled into the next day)', () => {
+  for (const timestamp of ['2026-02-30T00:00:00.000', '2026-13-01T12:00:00.000', '2026-02-30T01:30:00.000', '2026-04-31'])
+    expect(() => ontDay(timestamp, 240), timestamp).toThrow(`Not a date: ${timestamp}`)
+  expect(ontDay('2028-02-29T12:00:00.000', 240)).toBe('2028-02-29') // a leap day is one
+})
+
 test('reads ONT CSV with quotes, doubled quotes and line breaks', () => {
   expect(parseCsv('ID,Name\n1,"Brot, ""dunkel""\nfrisch"\n2,x\n')).toEqual([
     { id: '1', name: 'Brot, "dunkel"\nfrisch' },
