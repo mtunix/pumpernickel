@@ -38,8 +38,7 @@ export async function settingOn(em: EntityManager, exerciseId: number, date: str
 }
 
 /** The setting values of an exercise, oldest first: for settingIn. */
-export const settingChanges = (em: EntityManager, exerciseId: number) =>
-  em.find(SettingChange, { exerciseId }, { orderBy: { date: 'asc' } })
+export const settingChanges = (em: EntityManager, exerciseId: number) => em.find(SettingChange, { exerciseId }, { orderBy: { date: 'asc' } })
 
 /** The value in effect on date among changes (oldest first, as settingChanges gives them): as settingOn; null before any. */
 export function settingIn(changes: { date: string; value: number }[], date: string) {

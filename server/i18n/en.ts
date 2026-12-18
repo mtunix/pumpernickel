@@ -21,8 +21,7 @@ export const en = {
   /** rate-limit.ts: a client over a rate limit (HTTP 429); minutes until it may try again, at least 1. */
   /** request-em.ts requireAdmin: a change of the whole instance (the food country, the food import) by a member. */
   adminOnly: 'Only an admin can change this, as it is the same for everyone here.',
-  tooManyRequests: (minutes: number) =>
-    minutes <= 1 ? 'Too many requests. Try again in a minute.' : `Too many requests. Try again in ${minutes} minutes.`,
+  tooManyRequests: (minutes: number) => (minutes <= 1 ? 'Too many requests. Try again in a minute.' : `Too many requests. Try again in ${minutes} minutes.`),
 
   /** server/auth/: signing in and out, the account, the setup and sign-in links. */
   auth: {
@@ -189,8 +188,7 @@ export const en = {
     /** "Omega-3: 1 of 2 capsules so far"; unit as supplementUnit gives it. */
     soFar: (name: string, amount: string, dose: string, unit: string) => `${name}: ${amount} of ${dose} ${unit} so far`,
     /** A supplement's unit after a number: the counted ones (capsule, tablet, drop, scoop) in the plural unless 1. */
-    unit: (unit: string, count: number) =>
-      ['capsule', 'tablet', 'drop', 'scoop'].includes(unit) && count !== 1 ? `${unit}s` : unit,
+    unit: (unit: string, count: number) => (['capsule', 'tablet', 'drop', 'scoop'].includes(unit) && count !== 1 ? `${unit}s` : unit),
     test: 'Test message: reminders reach this phone.',
     serverUrl: 'The ntfy server is a URL like http://localhost:8080.',
     topic: 'The topic has 1–64 letters, digits, - or _.',

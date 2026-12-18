@@ -109,7 +109,11 @@ test('a resend after a lost answer is not stored twice (Idempotency-Key)', async
 test('a write the server refuses stops the queue until it is discarded; changes to what it created go with it', async () => {
   const { server, goOffline, goOnline } = setup()
   goOffline()
-  const bad = await api.post<DiaryEntry>(`/api/days/${date}/diary`, { meal: 'brunch', quick: { name: 'X', nutrients: { kcal: 1 } } }, { optimistic: optimisticQuick(date, quick('X', 1)) })
+  const bad = await api.post<DiaryEntry>(
+    `/api/days/${date}/diary`,
+    { meal: 'brunch', quick: { name: 'X', nutrients: { kcal: 1 } } },
+    { optimistic: optimisticQuick(date, quick('X', 1)) },
+  )
   await api.put(`/api/diary/${bad.id}`, { nutrients: { kcal: 2 } })
   await api.put(`/api/weights/${date}`, { kg: 80 })
   goOnline()
@@ -202,7 +206,8 @@ test('right after a reload the first reads already show the saved waiting change
   const optimistic = optimisticQuick(date, quick('Riegel', 200))
   await api.post(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })
   await resetQueue({ keepSaved: true }) // the page is reloaded; nothing has read the saved queue yet
-  vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' ? (goOnline(), globalThis.fetch(url, init)) : noNetwork(url, init))) as typeof fetch)
+  vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) =>
+    (init?.method ?? 'GET') === 'GET' ? (goOnline(), globalThis.fetch(url, init)) : noNetwork(url, init)) as typeof fetch)
   const day = await api.get<DiaryDay>(`/api/days/${date}/diary`)
   expect(day.totals.kcal).toBe(200)
   expect(day.meals[0].entries).toMatchObject([{ name: 'Riegel' }])
@@ -235,8 +240,11 @@ test('a read that hangs (server down, VPN up) gives up and shows what was loaded
   const loaded = await api.get('/api/your-foods')
   const timeout = new AbortController()
   vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal)
-  vi.stubGlobal('fetch', ((_url: string, init?: RequestInit) =>
-    new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))) as typeof fetch)
+  vi.stubGlobal(
+    'fetch',
+    ((_url: string, init?: RequestInit) =>
+      new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason)))) as typeof fetch,
+  )
   const reading = api.get('/api/your-foods')
   timeout.abort(new DOMException('The operation timed out.', 'TimeoutError'))
   expect(await reading).toEqual(loaded)

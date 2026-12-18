@@ -12,8 +12,7 @@ export const plan: Messages['plan'] = {
   },
   starter: {
     title: 'Mit einer Vorlage starten',
-    description:
-      'Eine Woche mit Übungen, Sätzen und Wiederholungen, frei anpassbar. Ihre Übungen und Muskelgruppen kommen auch dazu.',
+    description: 'Eine Woche mit Übungen, Sätzen und Wiederholungen, frei anpassbar. Ihre Übungen und Muskelgruppen kommen auch dazu.',
     buildOwn: 'Oder stell deinen eigenen zusammen: Dafür brauchen die Tage erst Übungen.',
     addExercisesFirst: 'Erst Übungen hinzufügen',
   },
@@ -37,8 +36,7 @@ export const plan: Messages['plan'] = {
   newPlan: {
     button: 'Neuer Plan',
     title: 'Neuer Plan',
-    text: (range) =>
-      `Eine Kopie des Plans ${range}, um zu ändern, was anders ist. Dieser Plan endet am Tag davor; die Tage davor behalten ihn.`,
+    text: (range) => `Eine Kopie des Plans ${range}, um zu ändern, was anders ist. Dieser Plan endet am Tag davor; die Tage davor behalten ihn.`,
     startsOn: 'Neuer Plan beginnt am',
     note: 'Notiz zum neuen Plan',
     notePlaceholder: 'Notiz (optional), z. B. warum er sich ändert',

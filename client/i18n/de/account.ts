@@ -13,7 +13,8 @@ export const account: Messages['account'] = {
     password: 'Passwort',
     submit: 'Anmelden',
     forgot: 'Passwort vergessen? Lass dir von deinem Admin einen Link zum Zurücksetzen geben.',
-    ended: (name) => `${name}, du wurdest auf diesem Gerät abgemeldet. Melde dich wieder an, um weiterzumachen: Deine hier wartenden Änderungen werden dann gesendet.`,
+    ended: (name) =>
+      `${name}, du wurdest auf diesem Gerät abgemeldet. Melde dich wieder an, um weiterzumachen: Deine hier wartenden Änderungen werden dann gesendet.`,
     retry: 'Nochmal versuchen',
     setupPending:
       'Dieser Server ist noch nicht eingerichtet. Öffne den Einrichtungslink aus dem Log des Servers (bei jedem Start wird ein neuer ausgegeben), um Benutzername und Passwort des Admins festzulegen.',
@@ -27,7 +28,8 @@ export const account: Messages['account'] = {
     unavailable: (name) => `${name} ist gerade nicht erreichbar. Versuch es später nochmal.`,
     useLogin: (name) => `Mit deiner Anmeldung bei ${name}: Benutzername und Name kommen von dort, und du meldest dich damit an.`,
     results: {
-      'not-invited': 'Zu dieser Anmeldung gibt es hier kein Konto. Frag deinen Admin nach einer Einladung und registrier dich dann auf der Seite der Einladung.',
+      'not-invited':
+        'Zu dieser Anmeldung gibt es hier kein Konto. Frag deinen Admin nach einer Einladung und registrier dich dann auf der Seite der Einladung.',
       failed: 'Die Anmeldung beim Anbieter hat nicht geklappt. Versuch es nochmal.',
       cancelled: 'Die Anmeldung wurde beim Anbieter abgebrochen.',
       unavailable: 'Der Anbieter ist gerade nicht erreichbar. Versuch es später nochmal.',
@@ -45,7 +47,8 @@ export const account: Messages['account'] = {
       'link-used': 'Dieser Einrichtungslink wurde schon benutzt.',
       'link-expired': 'Dieser Einrichtungslink ist abgelaufen: Ein Neustart des Servers gibt einen neuen in seinem Log aus.',
       'setup-closed': 'Die Einrichtung ist schon abgeschlossen. Melde dich stattdessen an.',
-      stale: 'Der Anbieter hat dich nicht neu anmelden lassen und kann so nicht bestätigen, dass du es bist. Melde dich beim Anbieter ab und versuch es nochmal.',
+      stale:
+        'Der Anbieter hat dich nicht neu anmelden lassen und kann so nicht bestätigen, dass du es bist. Melde dich beim Anbieter ab und versuch es nochmal.',
       'reauth-other': 'Diese Anmeldung gehört hier nicht zu dir: Melde dich nochmal mit deiner eigenen an.',
     },
   },
@@ -96,8 +99,7 @@ export const account: Messages['account'] = {
   },
   setup: {
     title: 'Admin einrichten',
-    description:
-      'Leg Benutzername und Passwort des Admins dieses Servers fest: deine. Die Daten, die schon hier sind, gehören dann dir.',
+    description: 'Leg Benutzername und Passwort des Admins dieses Servers fest: deine. Die Daten, die schon hier sind, gehören dann dir.',
     usernameHint: "Kleinbuchstaben a–z, Ziffern, '.', '_' und '-'.",
     displayName: 'Angezeigter Name',
     displayNameHint: 'Wie die App dich nennt, z. B. dein Vorname.',
@@ -109,7 +111,8 @@ export const account: Messages['account'] = {
     signingIn: 'Anmeldung läuft…',
     signedIn: (name, username) => `Angemeldet als ${name} (${username}).`,
     setPassword: 'Passwort festlegen',
-    setPasswordHint: 'In den nächsten 15 Minuten wird dein aktuelles Passwort nicht gebraucht: Leg jetzt ein neues fest, damit du dich nächstes Mal damit anmelden kannst.',
+    setPasswordHint:
+      'In den nächsten 15 Minuten wird dein aktuelles Passwort nicht gebraucht: Leg jetzt ein neues fest, damit du dich nächstes Mal damit anmelden kannst.',
     passwordSet: 'Passwort festgelegt. Auf anderen Geräten, auf denen du angemeldet warst, bist du jetzt abgemeldet.',
     notNow: 'Nicht jetzt',
     newLink: 'Jeder Link funktioniert einmal, 15 Minuten lang. Der Admin des Servers erstellt einen neuen mit: node server/cli.ts login-link <benutzername>',
@@ -151,9 +154,7 @@ export const account: Messages['account'] = {
     currentHint: 'Lass es leer, wenn du noch kein Passwort hast oder dich gerade mit einem Link angemeldet hast.',
     submit: 'Passwort ändern',
     changed: (signedOut) =>
-      signedOut === 0
-        ? 'Passwort geändert.'
-        : `Passwort geändert. Auf ${signedOut === 1 ? '1 anderen Gerät' : `${signedOut} anderen Geräten`} abgemeldet.`,
+      signedOut === 0 ? 'Passwort geändert.' : `Passwort geändert. Auf ${signedOut === 1 ? '1 anderen Gerät' : `${signedOut} anderen Geräten`} abgemeldet.`,
     reauth: 'Deine Anmeldung ist mehr als 15 Minuten her, oder seitdem wurde zu dir gewechselt: Melde dich zuerst nochmal an, dann leg es fest.',
   },
   name: {

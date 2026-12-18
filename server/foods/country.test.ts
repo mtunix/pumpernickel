@@ -104,18 +104,18 @@ describe('import for another country', () => {
   })
 
   test('BLS is not wanted for a country without it', async () => {
-    await expect(
-      importFoods({ out: join(dir, 'x.db'), country: foodCountry('FR'), bls: blsSample, off: offSample, log: quiet }),
-    ).rejects.toThrow('BLS is only used when the food country is Germany, not France (leave out --bls)')
+    await expect(importFoods({ out: join(dir, 'x.db'), country: foodCountry('FR'), bls: blsSample, off: offSample, log: quiet })).rejects.toThrow(
+      'BLS is only used when the food country is Germany, not France (leave out --bls)',
+    )
     expect(existsSync(join(dir, 'x.db'))).toBe(false)
   })
 
   test('keep refuses a foods.db built for another country', async () => {
     const out = join(dir, 'keep-fr.db')
     copyFileSync(germanDb, out)
-    await expect(
-      importFoods({ out, country: foodCountry('FR'), off: 'keep', minRows: { off: 1 }, log: quiet }),
-    ).rejects.toThrow(`${out} is for DE, not FR; import off again`)
+    await expect(importFoods({ out, country: foodCountry('FR'), off: 'keep', minRows: { off: 1 }, log: quiet })).rejects.toThrow(
+      `${out} is for DE, not FR; import off again`,
+    )
     copyFileSync(frenchDb, out)
     await expect(importFoods({ out, bls: 'keep', off: offSample, minRows: { bls: 1, off: 1 }, log: quiet })).rejects.toThrow(
       `${out} is for FR, not DE; import bls again`,
@@ -128,9 +128,13 @@ describe('import for another country', () => {
     const db = new DatabaseSync(out)
     db.exec("DELETE FROM meta WHERE key = 'country'")
     db.close()
-    const status = await request(await newApp({ dbPath: out })).get('/api/foods/status').expect(200)
+    const status = await request(await newApp({ dbPath: out }))
+      .get('/api/foods/status')
+      .expect(200)
     expect(status.body).toMatchObject({ databaseMissing: false, databaseCountry: { code: 'DE', name: 'Germany' } })
-    const search = await request(await newApp({ dbPath: out })).get('/api/foods/search?q=apfel roh').expect(200)
+    const search = await request(await newApp({ dbPath: out }))
+      .get('/api/foods/search?q=apfel roh')
+      .expect(200)
     expect(names(search.body.generic)).toContain('Apfel roh')
     await expect(importFoods({ out, bls: 'keep', off: offSample, minRows: { bls: 1, off: 1 }, log: quiet })).resolves.toEqual({
       bls: 11,
@@ -178,7 +182,11 @@ describe('names in the country languages', () => {
 
 describe('food country setting', () => {
   test('FOOD_COUNTRY while nothing is stored, else the default; an unknown one stops the app', async () => {
-    const answer = (await request(await newApp()).get('/api/foods/country').expect(200)).body
+    const answer = (
+      await request(await newApp())
+        .get('/api/foods/country')
+        .expect(200)
+    ).body
     expect(answer).toMatchObject({ code: 'DE', name: 'Germany', generic: 'bls', from: 'default' })
     expect(answer.countries).toContainEqual({ code: 'GB', name: 'the United Kingdom' })
     await request(await newApp({ envCountry: 'fr' }))
@@ -192,13 +200,19 @@ describe('food country setting', () => {
     const app = await newApp({ envCountry: 'FR' })
     const { body } = await request(app).put('/api/foods/country').send({ code: 'gb' }).expect(200)
     expect(body).toMatchObject({ code: 'GB', name: 'the United Kingdom', from: 'stored' })
-    await request(app).get('/api/foods/country').expect(200).expect((res) => expect(res.body.code).toBe('GB'))
+    await request(app)
+      .get('/api/foods/country')
+      .expect(200)
+      .expect((res) => expect(res.body.code).toBe('GB'))
 
     const refused = await request(app).put('/api/foods/country').send({ code: 'XX' }).expect(400)
     expect(refused.body.error).toMatch(/^Unknown food country "XX"\. Supported: /)
     await request(app).put('/api/foods/country').send({ code: '' }).expect(400)
     await request(app).put('/api/foods/country').send({}).expect(400)
-    await request(app).get('/api/foods/country').expect(200).expect((res) => expect(res.body.code).toBe('GB'))
+    await request(app)
+      .get('/api/foods/country')
+      .expect(200)
+      .expect((res) => expect(res.body.code).toBe('GB'))
   })
 
   test('the import takes --country, else the stored one, else FOOD_COUNTRY, else Germany', async () => {
@@ -232,7 +246,9 @@ describe('food country setting', () => {
 
 describe('foods.db for another country', () => {
   test('the search uses foods.db for the food country, and says so', async () => {
-    const { body } = await request(await newApp({ dbPath: frenchDb, envCountry: 'FR' })).get('/api/foods/search?q=hafer').expect(200)
+    const { body } = await request(await newApp({ dbPath: frenchDb, envCountry: 'FR' }))
+      .get('/api/foods/search?q=hafer')
+      .expect(200)
     expect(body.country).toEqual({ code: 'FR', name: 'France', generic: null })
     expect(body.databaseCountry).toEqual({ code: 'FR', name: 'France' })
     expect(body.generic).toEqual([])
@@ -264,7 +280,10 @@ describe('foods.db for another country', () => {
     expect(body).toMatchObject({ source: 'off-live', name: 'Flocons d’avoine' })
     expect(new URL(urls[0]).searchParams.get('fields')).toContain('product_name_fr')
     // in Germany the same barcode comes from foods.db
-    await request(await newApp({ fetch })).get('/api/foods/barcode/20283360').expect(200).expect((res) => expect(res.body.source).toBe('off'))
+    await request(await newApp({ fetch }))
+      .get('/api/foods/barcode/20283360')
+      .expect(200)
+      .expect((res) => expect(res.body.source).toBe('off'))
   })
 
   test('changing the setting takes effect at once, for search and the live search of other countries', async () => {
@@ -290,7 +309,9 @@ describe('foods.db for another country', () => {
       { code: '10000002', product_name: 'Pickles', product_name_en: 'Pickles (en)', countries_tags: ['en:germany'], nutriments },
     ]
     const { fetch, urls } = fakeFetch({ hits })
-    const { body } = await request(await newApp({ envCountry: 'GB', fetch })).get('/api/foods/search-other?q=tea').expect(200)
+    const { body } = await request(await newApp({ envCountry: 'GB', fetch }))
+      .get('/api/foods/search-other?q=tea')
+      .expect(200)
     expect(names(body.items)).toEqual(['Pickles (en)'])
     expect(new URL(urls[0]).searchParams.get('langs')).toBe('en')
   })

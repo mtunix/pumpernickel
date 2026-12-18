@@ -196,7 +196,7 @@ export function checksIn(sql: string) {
       skipSpace()
       if (sql[i] !== '(') continue
       const start = i + 1
-      for (let depth = 0; i < sql.length; ) {
+      for (let depth = 0; i < sql.length;) {
         if (sql[i] in closing) {
           skipQuoted()
           continue

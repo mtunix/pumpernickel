@@ -59,8 +59,7 @@ export const setup: Messages['setup'] = {
   },
   training: {
     title: 'Dein Training',
-    description:
-      'Starte mit einem Plan und passe ihn an, wie du willst: Sätze und Wiederholungen sind Spannen, die Übungen ganz normale.',
+    description: 'Starte mit einem Plan und passe ihn an, wie du willst: Sätze und Wiederholungen sind Spannen, die Übungen ganz normale.',
     addedTitle: 'Dein Plan',
     added: (name, exercises, entries, groups) =>
       `${name}: ${exercises} Übungen und ${entries} Plan-Einträge hinzugefügt${groups > 0 ? `, dazu ${groups} Muskelgruppen` : ''}. Ändern kannst du ihn unter Mehr → Trainingsplan, Übungen hinzufügen unter Mehr → Übungen.`,
@@ -69,16 +68,14 @@ export const setup: Messages['setup'] = {
     title: 'Lebensmitteldaten',
     description: 'Was die Lebensmittelsuche außer deinen eigenen Lebensmitteln findet.',
     offline: 'Für den Stand der Lebensmitteldaten braucht es eine Verbindung.',
-    running:
-      'Du kannst weitermachen: Der Import läuft auf dem Server weiter, und die Suche findet die neuen Lebensmittel, sobald er fertig ist.',
+    running: 'Du kannst weitermachen: Der Import läuft auf dem Server weiter, und die Suche findet die neuen Lebensmittel, sobald er fertig ist.',
     notRunning: (size) =>
       `Der Import lädt etwa ${size} GB herunter und aktualisiert sich dann monatlich. Das Lebensmittel-Land stellst du unter Mehr → Daten → Lebensmitteldatenbank ein.`,
   },
   foodData: {
     missing:
       'Noch keine Lebensmitteldaten: Allgemeine Lebensmittel und Produkte kommen mit dem Lebensmittel-Import (etwa 10 Minuten, Mehr → Daten → Lebensmitteldatenbank). Bis dahin funktionieren deine eigenen Lebensmittel, Barcodes (online nachgeschlagen) und der Schnelleintrag.',
-    there: (foods, imported) =>
-      `Die Lebensmitteldaten sind da: ${foods} Lebensmittel und Produkte${imported ? `, importiert am ${imported}` : ''}.`,
+    there: (foods, imported) => `Die Lebensmitteldaten sind da: ${foods} Lebensmittel und Produkte${imported ? `, importiert am ${imported}` : ''}.`,
   },
   done: {
     title: 'Alles bereit',
@@ -90,8 +87,7 @@ export const setup: Messages['setup'] = {
     label: 'Startplan',
     noDays: 'Noch keine Tage',
     library: 'Auch die Übungsbibliothek hinzufügen',
-    libraryHint: (n) =>
-      `${n} gängige Übungen, um später daraus zu wählen. Ohne sie bleiben sie einen Tipp entfernt unter Übungen → Aus der Bibliothek.`,
+    libraryHint: (n) => `${n} gängige Übungen, um später daraus zu wählen. Ohne sie bleiben sie einen Tipp entfernt unter Übungen → Aus der Bibliothek.`,
     addGroups: 'Muskelgruppen hinzufügen',
     use: 'Diesen Plan nehmen',
     week: (name) => `Woche von ${name}`,

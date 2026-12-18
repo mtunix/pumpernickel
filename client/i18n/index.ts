@@ -14,15 +14,7 @@
 // waits for languageReady() before the first render; a change to a language not loaded yet shows once its texts are
 // there (a moment), the setting itself at once.
 import { useSyncExternalStore } from 'react'
-import {
-  isLanguageSetting,
-  type Language,
-  languageOf,
-  type LanguageSetting,
-  type Locale,
-  localeFromLanguages,
-  setLocaleSource,
-} from '../../server/locale.ts'
+import { isLanguageSetting, type Language, languageOf, type LanguageSetting, type Locale, localeFromLanguages, setLocaleSource } from '../../server/locale.ts'
 import { getPersonal, setPersonal, storage } from '../person.ts'
 import { en, type Messages } from './en/index.ts'
 

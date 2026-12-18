@@ -18,8 +18,7 @@ export const account = {
     /** No "forgot password" on the page: a new password is set with a link from the admin. */
     forgot: 'Forgot your password? Ask your admin for a reset link.',
     /** The person's session ended (or they signed out on another device) while the app was open. */
-    ended: (name: string) =>
-      `${name}, you have been signed out on this device. Sign in again to go on: your changes waiting here are sent then.`,
+    ended: (name: string) => `${name}, you have been signed out on this device. Sign in again to go on: your changes waiting here are sent then.`,
     retry: 'Try again',
     /** GET /api/auth/config: setupPending (no admin can sign in yet). */
     setupPending:
@@ -125,14 +124,13 @@ export const account = {
   /** /setup/admin?token=…: the admin's setup link from the server's log. */
   setup: {
     title: 'Set up the admin',
-    description:
-      'Choose the username and password of the admin of this server: you. The data already here becomes yours.',
+    description: 'Choose the username and password of the admin of this server: you. The data already here becomes yours.',
     usernameHint: "Lower-case letters a–z, digits, '.', '_' and '-'.",
     displayName: 'Name to show',
     displayNameHint: 'How the app greets you, e.g. your first name.',
     submit: 'Set up and sign in',
     /** The link doesn't work (unknown, used, expired). */
-    newLink: "A restart of the server prints a new setup link in its log (as long as no admin has a password).",
+    newLink: 'A restart of the server prints a new setup link in its log (as long as no admin has a password).',
   },
   /** /login/link?token=…: a sign-in link from the command line (node server/cli.ts login-link <username>). */
   link: {
@@ -160,8 +158,7 @@ export const account = {
   /** /reset?token=…: an admin's reset link for a person (More → Users). */
   reset: {
     title: 'Set a new password',
-    description: (name: string, username: string) =>
-      `For ${name} (${username}). Then you are signed in here, and signed out on every other device.`,
+    description: (name: string, username: string) => `For ${name} (${username}). Then you are signed in here, and signed out on every other device.`,
     submit: 'Set the password and sign in',
     /** The link doesn't work (unknown, used, expired, or the account was disabled). */
     newLink: 'Each reset link works once, for 24 hours. Ask your admin for a new one.',
@@ -175,7 +172,7 @@ export const account = {
     button: 'Sign out',
     title: 'Sign out on this device?',
     /** Nothing waiting to be sent. */
-    text: "Your data on this device is deleted from it; it stays on the server. You sign in again next time.",
+    text: 'Your data on this device is deleted from it; it stays on the server. You sign in again next time.',
     /** Changes waiting (or refused) that would be lost. */
     waiting: (n: number) =>
       `${n === 1 ? '1 change was' : `${n} changes were`} not sent yet. Signing out now deletes ${n === 1 ? 'it' : 'them'} from this device: ${n === 1 ? 'it is' : 'they are'} lost. With a connection, wait until ${n === 1 ? 'it is' : 'they are'} sent.`,
@@ -193,9 +190,7 @@ export const account = {
     submit: 'Change password',
     /** signedOut: the other devices signed out. */
     changed: (signedOut: number) =>
-      signedOut === 0
-        ? 'Password changed.'
-        : `Password changed. Signed out on ${signedOut === 1 ? '1 other device' : `${signedOut} other devices`}.`,
+      signedOut === 0 ? 'Password changed.' : `Password changed. Signed out on ${signedOut === 1 ? '1 other device' : `${signedOut} other devices`}.`,
     /** 403 reauth: a first password (none before) more than 15 minutes after signing in, or after a switch to them: sign in again first. */
     reauth: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then set it.',
   },
@@ -293,8 +288,7 @@ export const account = {
     title: 'Signed-in devices',
     description: 'Where you are signed in. Signing out a device you no longer use (or have lost) ends its session.',
     /** "Firefox on Android"; one of them unknown: the other alone. */
-    name: (browser: string | undefined, system: string | undefined) =>
-      browser && system ? `${browser} on ${system}` : (browser ?? system ?? ''),
+    name: (browser: string | undefined, system: string | undefined) => (browser && system ? `${browser} on ${system}` : (browser ?? system ?? '')),
     unknown: 'Unknown device',
     thisDevice: 'This device',
     lastUsed: (when: string) => `Last used ${when}`,

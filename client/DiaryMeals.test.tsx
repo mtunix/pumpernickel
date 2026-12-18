@@ -118,7 +118,17 @@ test('the usual breakfast: logged together, the ones unticked left out', async (
 
 test('no usual card when a combo of just those foods is suggested', async () => {
   const api = await seedBreakfasts()
-  await api.post('/api/combos').send({ name: 'Frühstück', favourite: true, items: [{ foodId: 1, amount: 200 }, { foodId: 2, amount: 450 }] }).expect(201)
+  await api
+    .post('/api/combos')
+    .send({
+      name: 'Frühstück',
+      favourite: true,
+      items: [
+        { foodId: 1, amount: 200 },
+        { foodId: 2, amount: 450 },
+      ],
+    })
+    .expect(201)
   renderToday()
 
   await userEvent.click(await (await inMeal('Breakfast')).findByRole('button', { name: 'Add to Breakfast' }))

@@ -120,9 +120,7 @@ function supplementMessage(due: DueSlot) {
   const { reminders } = t()
   const number = (value: number) => formatNumber(value, { digits: 2 })
   const parts = due.supplements.map((s) =>
-    s.amount > 0
-      ? reminders.soFar(s.name, number(s.amount), number(s.dose), reminders.unit(s.unit, s.dose))
-      : reminders.notTaken(s.name),
+    s.amount > 0 ? reminders.soFar(s.name, number(s.amount), number(s.dose), reminders.unit(s.unit, s.dose)) : reminders.notTaken(s.name),
   )
   return { title: due.name, text: parts.join(' · '), tags: 'pill' }
 }
@@ -267,10 +265,8 @@ export function registerReminderRoutes(app: Express, options: ReminderOptions = 
     const settings = { ...(await reminderSettings(em)), ...req.body }
     if (typeof settings.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' })
     if (settings.serverUrl === '') settings.serverUrl = null
-    if (settings.serverUrl !== null && !/^https?:\/\/\S+$/.test(String(settings.serverUrl)))
-      return res.status(400).json({ error: t().reminders.serverUrl })
-    if (typeof settings.topic !== 'string' || !/^[-_A-Za-z0-9]{1,64}$/.test(settings.topic))
-      return res.status(400).json({ error: t().reminders.topic })
+    if (settings.serverUrl !== null && !/^https?:\/\/\S+$/.test(String(settings.serverUrl))) return res.status(400).json({ error: t().reminders.serverUrl })
+    if (typeof settings.topic !== 'string' || !/^[-_A-Za-z0-9]{1,64}$/.test(settings.topic)) return res.status(400).json({ error: t().reminders.topic })
     for (const field of ['weighInBy', 'loggedBy'] as const) {
       if (settings[field] === '') settings[field] = null
       if (settings[field] !== null && !isTime(settings[field])) return res.status(400).json({ error: 'Times are HH:MM, e.g. 10:00.' })

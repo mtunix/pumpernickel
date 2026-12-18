@@ -50,9 +50,7 @@ describe('More → Data: food database', () => {
 
     await userEvent.selectOptions(picker, 'FR')
     const confirm = screen.getByRole('group', { name: 'Switch the food country' })
-    expect(confirm).toHaveTextContent(
-      'Switch to France? The food database is rebuilt: about 10 minutes, downloads about 1.5 GB; your own foods stay.',
-    )
+    expect(confirm).toHaveTextContent('Switch to France? The food database is rebuilt: about 10 minutes, downloads about 1.5 GB; your own foods stay.')
     await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('group', { name: 'Switch the food country' })).not.toBeInTheDocument()
     expect(picker).toHaveValue('GB')
@@ -103,9 +101,7 @@ describe('More → Data: food database', () => {
     runner.start('schedule', foodCountry('DE'))
     fake.last().fail('Download of https://static.openfoodfacts.org/… failed: HTTP 503')
     render(<FoodDatabaseCard />)
-    expect(
-      await screen.findByText('Last import failed: Download of https://static.openfoodfacts.org/… failed: HTTP 503'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Last import failed: Download of https://static.openfoodfacts.org/… failed: HTTP 503')).toBeInTheDocument()
     expect(screen.getByText('BLS 4.0: 11 generic foods')).toBeInTheDocument() // the old one is still in use
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(await screen.findByRole('status', { name: 'Food import' })).toBeInTheDocument()

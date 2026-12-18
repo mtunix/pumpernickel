@@ -146,7 +146,9 @@ test('the profile in feet and inches, lb and g/lb; values left as shown keep wha
 test('food amounts in oz: typed in the add sheet, shown in the meal, changed in the entry sheet; stored as grams', async () => {
   const api = await imperialApi({ dbPath: await buildTestFoodsDb() })
   await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
-  await api.post('/api/your-foods').send({ name: 'Skyr', unit: 'g', nutrients: { kcal: 60, protein: 11, carbs: 4, fat: 0.2 }, portions: [{ name: 'Becher', amount: 450 }] })
+  await api
+    .post('/api/your-foods')
+    .send({ name: 'Skyr', unit: 'g', nutrients: { kcal: 60, protein: 11, carbs: 4, fat: 0.2 }, portions: [{ name: 'Becher', amount: 450 }] })
   await api.post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, portionName: 'Becher', portionCount: 1 })
   render(<TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
 

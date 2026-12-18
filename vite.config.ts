@@ -32,7 +32,15 @@ export default defineConfig({
     // Test runs on this machine take turns, from any checkout or worktree (TEST_LOCK=off runs at once).
     globalSetup: ['scripts/test-lock.ts'],
     projects: [
-      { extends: true, test: { name: 'server', include: ['server/**/*.test.ts', 'scripts/**/*.test.ts', '*.test.ts'], environment: 'node', setupFiles: ['server/test-setup.ts'] } },
+      {
+        extends: true,
+        test: {
+          name: 'server',
+          include: ['server/**/*.test.ts', 'scripts/**/*.test.ts', '*.test.ts'],
+          environment: 'node',
+          setupFiles: ['server/test-setup.ts'],
+        },
+      },
       {
         extends: true,
         test: {

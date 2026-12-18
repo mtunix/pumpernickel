@@ -72,8 +72,7 @@ export function LineChart(props: {
 
   const plotWidth = width - margin.left - margin.right
   const plotHeight = height - margin.top - margin.bottom
-  const x = (date: string) =>
-    dates.length === 1 ? margin.left + plotWidth / 2 : margin.left + ((Date.parse(date) - firstTime) / span) * plotWidth
+  const x = (date: string) => (dates.length === 1 ? margin.left + plotWidth / 2 : margin.left + ((Date.parse(date) - firstTime) / span) * plotWidth)
   const y = (value: number) => margin.top + plotHeight - ((value - bottom) / (top - bottom)) * plotHeight
 
   function nearest(event: React.PointerEvent<SVGSVGElement>) {
@@ -257,7 +256,11 @@ export function LineChart(props: {
         >
           {hoveredDot && (
             <div className="font-semibold">
-              {separate ? format(hoveredDot.value) : props.error ? `${exact(hoveredDot.value)} ± ${formatNumber(error)} ${props.unit}` : `${exact(hoveredDot.value)} ${props.unit}`}
+              {separate
+                ? format(hoveredDot.value)
+                : props.error
+                  ? `${exact(hoveredDot.value)} ± ${formatNumber(error)} ${props.unit}`
+                  : `${exact(hoveredDot.value)} ${props.unit}`}
             </div>
           )}
           {hoveredLine && props.legend && (

@@ -12,7 +12,10 @@ async function fill(person: string, store: 'queue' | 'data', records: object[]) 
 }
 
 test('a move into a database with changes waiting keeps them all, the moved ones first (older), none overwritten', async () => {
-  await fill('old', 'queue', [{ seq: 1, url: '/api/weights/2026-12-01' }, { seq: 2, url: '/api/weights/2026-12-02' }])
+  await fill('old', 'queue', [
+    { seq: 1, url: '/api/weights/2026-12-01' },
+    { seq: 2, url: '/api/weights/2026-12-02' },
+  ])
   await fill('ann', 'queue', [{ seq: 1, url: '/api/days/2026-12-03/diary' }])
   await fill('ann', 'data', [{ key: 'foods', value: 'ann' }])
   setDatabasePerson(null)

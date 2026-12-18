@@ -136,7 +136,11 @@ function scaled(per100: Nutrients, amount: number): Nutrients {
 }
 
 const derivedKey = (fields: unknown[]) =>
-  'derived:' + createHash('sha1').update(JSON.stringify(fields.map((f) => (typeof f === 'string' ? f.trim() : (f ?? ''))))).digest('hex').slice(0, 16)
+  'derived:' +
+  createHash('sha1')
+    .update(JSON.stringify(fields.map((f) => (typeof f === 'string' ? f.trim() : (f ?? '')))))
+    .digest('hex')
+    .slice(0, 16)
 
 /** g or ml: ONT's logged unit, else the unit of the food's size. */
 function unitOf(loggedUnit: string, meal: Record<string, unknown>): Unit {
@@ -334,10 +338,8 @@ export function parseOntExport(files: Map<string, string>): OntExport {
 
   const csv = (name: string) => (files.has(name) ? parseCsv(files.get(name)!) : [])
   const rawIntakes = format === 'json' ? jsonArray(files, 'user_intake.json', true) : csv('user_intake.csv').map(intakeFromCsv)
-  const rawActivities =
-    format === 'json' ? jsonArray(files, 'user_activity.json', false) : csv('user_activity.csv').map(activityFromCsv)
-  const rawDays =
-    format === 'json' ? jsonArray(files, 'user_tracked_day.json', false) : csv('user_tracked_day.csv').map(trackedDayFromCsv)
+  const rawActivities = format === 'json' ? jsonArray(files, 'user_activity.json', false) : csv('user_activity.csv').map(activityFromCsv)
+  const rawDays = format === 'json' ? jsonArray(files, 'user_tracked_day.json', false) : csv('user_tracked_day.csv').map(trackedDayFromCsv)
 
   // As in ONT's import: of several rows with one id, the first intake and the last activity win.
   const intakes = new Map<string, OntIntake>()

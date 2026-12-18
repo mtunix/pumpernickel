@@ -1,12 +1,6 @@
 import { beats, bestOf, detailsWithin, isDone, isKg, isReps, newRecord, withSetDetail } from './rules.ts'
 
-const set = (
-  setNumber: number,
-  reps: number | null,
-  weightKg: number | null = null,
-  easierReps: number | null = null,
-  timedReps: number | null = null,
-) => ({
+const set = (setNumber: number, reps: number | null, weightKg: number | null = null, easierReps: number | null = null, timedReps: number | null = null) => ({
   setNumber,
   reps,
   weightKg,

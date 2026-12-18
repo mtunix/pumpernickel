@@ -15,7 +15,10 @@ function filesIn(dir: string, prefix = ''): string[] {
 
 /** The worker's source with the version (a hash of everything it caches, so any change is a new version) and lists. */
 export function serviceWorkerSource(source: string, files: Map<string, string | Uint8Array>) {
-  const urls = [...files.keys()].filter((file) => !file.endsWith('.map')).map((file) => `/${file}`).sort()
+  const urls = [...files.keys()]
+    .filter((file) => !file.endsWith('.map'))
+    .map((file) => `/${file}`)
+    .sort()
   const hash = createHash('sha256').update(source)
   for (const url of urls) hash.update(url).update(files.get(url.slice(1))!)
   return source

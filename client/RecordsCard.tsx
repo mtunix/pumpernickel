@@ -110,7 +110,9 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                   </div>
                   <span className="flex shrink-0 flex-col items-end">
                     <span className="font-semibold tabular-nums">{setLabel(best, measure, units)}</span>
-                    {percent !== null && <span className="text-xs text-muted-foreground tabular-nums">{t.records.percentOfBody(formatNumber(percent, { digits: 0 }))}</span>}
+                    {percent !== null && (
+                      <span className="text-xs text-muted-foreground tabular-nums">{t.records.percentOfBody(formatNumber(percent, { digits: 0 }))}</span>
+                    )}
                     {settingText(best.setting, setting) && (
                       <span className="text-xs text-muted-foreground tabular-nums">{settingText(best.setting, setting)}</span>
                     )}
@@ -134,24 +136,14 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
             </Button>
           )}
         </div>
-        {editing === 'new' && (
-          <MilestoneForm exercises={exercises} today={today} onSave={save} onCancel={() => setEditing(undefined)} />
-        )}
-        {milestones?.length === 0 && editing !== 'new' && (
-          <p className="text-sm text-muted-foreground">{t.records.milestonesEmpty}</p>
-        )}
+        {editing === 'new' && <MilestoneForm exercises={exercises} today={today} onSave={save} onCancel={() => setEditing(undefined)} />}
+        {milestones?.length === 0 && editing !== 'new' && <p className="text-sm text-muted-foreground">{t.records.milestonesEmpty}</p>}
         {milestones && milestones.length > 0 && (
           <ul aria-label={t.records.milestones} className="flex flex-col">
             {milestones.map((milestone) =>
               editing !== 'new' && editing?.id === milestone.id ? (
                 <li key={milestone.id} className="border-t py-2 first:border-t-0">
-                  <MilestoneForm
-                    exercises={exercises}
-                    today={today}
-                    milestone={milestone}
-                    onSave={save}
-                    onCancel={() => setEditing(undefined)}
-                  />
+                  <MilestoneForm exercises={exercises} today={today} milestone={milestone} onSave={save} onCancel={() => setEditing(undefined)} />
                 </li>
               ) : (
                 <MilestoneRow
@@ -274,7 +266,12 @@ function MilestoneForm({
     <form aria-label={milestone ? t.records.form.edit : t.records.form.new} className="flex flex-col gap-2 rounded-lg bg-muted p-3" onSubmit={submit}>
       <div className="flex gap-2">
         <Input type="date" aria-label={t.common.date} className={`${field} w-40`} value={date} max={today} onChange={(e) => setDate(e.target.value)} required />
-        <NativeSelect className="flex-1 rounded-lg bg-background" aria-label={t.records.form.exercise} value={exerciseId} onChange={(e) => setExerciseId(e.target.value)}>
+        <NativeSelect
+          className="flex-1 rounded-lg bg-background"
+          aria-label={t.records.form.exercise}
+          value={exerciseId}
+          onChange={(e) => setExerciseId(e.target.value)}
+        >
           <NativeSelectOption value="">{t.records.form.noExercise}</NativeSelectOption>
           {choices.map((exercise) => (
             <NativeSelectOption key={exercise.id} value={exercise.id}>

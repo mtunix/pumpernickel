@@ -63,8 +63,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
 
   return em.transactional(async (em) => {
     const planId = await planIdOn(em, localDate())
-    if (template?.days.length && (await em.count(PlanEntry, { planId })) > 0)
-      throw new PlanNotEmpty(t().setup.planNotEmpty)
+    if (template?.days.length && (await em.count(PlanEntry, { planId })) > 0) throw new PlanNotEmpty(t().setup.planNotEmpty)
 
     const result: StarterResult = { groups: 0, exercises: 0, entries: 0 }
     const sql = em as SqlEntityManager // the EntityManager of a SQL database: it has the query builder

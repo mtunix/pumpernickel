@@ -6,5 +6,4 @@
 export const defaultThemeId = 'pumpernickel'
 
 /** A theme id: lower-case letters and digits in words joined by "-", as a theme's file name (rye-field.theme.ts). */
-export const isThemeId = (value: unknown): value is string =>
-  typeof value === 'string' && value.length <= 40 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)
+export const isThemeId = (value: unknown): value is string => typeof value === 'string' && value.length <= 40 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)

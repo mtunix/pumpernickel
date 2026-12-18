@@ -24,7 +24,12 @@ export function recipePreview(drafts: ItemDraft[], cookedWeight: number | null, 
   const totals = draftTotals(drafts)
   const scaled = (factor: number) =>
     Object.fromEntries(Object.entries(totals).map(([key, value]) => [key, value === null ? null : value * factor])) as FoodNutrients
-  return { raw, weight, per100: scaled(weight > 0 ? 100 / weight : 0), portion: servings ? { amount: weight / servings, nutrients: scaled(1 / servings) } : null }
+  return {
+    raw,
+    weight,
+    per100: scaled(weight > 0 ? 100 / weight : 0),
+    portion: servings ? { amount: weight / servings, nutrients: scaled(1 / servings) } : null,
+  }
 }
 
 /** A portion's weight: whole grams, "250 g" (oz to 2 decimals with imperial). */
@@ -65,17 +70,17 @@ export function RecipesPanel(props: { openId?: number }) {
           <Plus /> {t.foods.recipes.newRecipe}
         </Button>
       </div>
-      {recipes && recipes.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {archived ? t.foods.recipes.noArchived : t.foods.recipes.empty}
-        </p>
-      )}
+      {recipes && recipes.length === 0 && <p className="text-sm text-muted-foreground">{archived ? t.foods.recipes.noArchived : t.foods.recipes.empty}</p>}
       {recipes && recipes.length > 0 && (
         <Card className="gap-0 py-0">
           <ul aria-label={t.foods.recipes.list} className="divide-y">
             {recipes.map((recipe) => (
               <li key={recipe.id}>
-                <button type="button" className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => setEditing(recipe)}>
+                <button
+                  type="button"
+                  className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted"
+                  onClick={() => setEditing(recipe)}
+                >
                   <span className="flex items-center gap-1.5 font-medium">
                     <span className="truncate">{recipe.name}</span>
                     {recipe.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.foods.favourite} />}
@@ -182,7 +187,13 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                       draft={draft}
                       onChange={(changed) => setDrafts(drafts.map((d) => (d.key === changed.key ? changed : d)))}
                       trailing={
-                        <Button type="button" variant="ghost" size="icon" aria-label={t.foods.recipes.remove(draft.food.name)} onClick={() => setDrafts(drafts.filter((d) => d !== draft))}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t.foods.recipes.remove(draft.food.name)}
+                          onClick={() => setDrafts(drafts.filter((d) => d !== draft))}
+                        >
                           <X />
                         </Button>
                       }
@@ -202,7 +213,9 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                   inputMode="decimal"
                   value={cooked}
                   onChange={(e) => setCooked(e.target.value)}
-                  placeholder={preview.raw ? t.foods.recipes.raw(formatNumber(preview.raw / weightUnit.per, { digits: weightUnit.per === 1 ? 0 : 1 })) : t.common.optional}
+                  placeholder={
+                    preview.raw ? t.foods.recipes.raw(formatNumber(preview.raw / weightUnit.per, { digits: weightUnit.per === 1 ? 0 : 1 })) : t.common.optional
+                  }
                 />
               </label>
               <label className="flex flex-col gap-1 text-sm">
@@ -219,9 +232,7 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                 {preview.portion && (
                   <>
                     <NutrientPreview nutrients={preview.portion.nutrients} label={t.foods.recipes.perPortionLabel} />
-                    <p className="text-center text-xs text-muted-foreground">
-                      {t.foods.recipes.perPortion(portionWeight(preview.portion.amount, units))}
-                    </p>
+                    <p className="text-center text-xs text-muted-foreground">{t.foods.recipes.perPortion(portionWeight(preview.portion.amount, units))}</p>
                   </>
                 )}
               </div>
@@ -237,12 +248,24 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
                 {recipe ? t.common.save : t.foods.recipes.create}
               </Button>
               {recipe && !recipe.archived && (
-                <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => send(api.put(`/api/recipes/${recipe.foodId}`, { archived: true }))}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-11"
+                  onClick={() => send(api.put(`/api/recipes/${recipe.foodId}`, { archived: true }))}
+                >
                   <Archive /> {t.common.archive}
                 </Button>
               )}
               {recipe?.archived && (
-                <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => send(api.put(`/api/recipes/${recipe.foodId}`, { archived: false }))}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-11"
+                  onClick={() => send(api.put(`/api/recipes/${recipe.foodId}`, { archived: false }))}
+                >
                   <ArchiveRestore /> {t.foods.restore}
                 </Button>
               )}

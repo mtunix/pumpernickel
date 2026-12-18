@@ -26,7 +26,10 @@ export function WeightHistory({ today }: { today: string }) {
 
   useEffect(load, [today])
   useEffect(() => {
-    api.get<Profile | null>('/api/profile').then((profile) => setGoalKg(profile?.goalWeightKg ?? null), () => setGoalKg(null))
+    api.get<Profile | null>('/api/profile').then(
+      (profile) => setGoalKg(profile?.goalWeightKg ?? null),
+      () => setGoalKg(null),
+    )
   }, [])
 
   async function remove(date: string) {

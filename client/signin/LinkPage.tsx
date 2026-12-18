@@ -89,7 +89,12 @@ export function LinkPage() {
       </SignInFrame>
     )
 
-  if (!me) return <SignInFrame title={t.link.title} description={t.link.signingIn}>{null}</SignInFrame>
+  if (!me)
+    return (
+      <SignInFrame title={t.link.title} description={t.link.signingIn}>
+        {null}
+      </SignInFrame>
+    )
 
   return (
     <SignInFrame title={t.link.title}>

@@ -107,7 +107,14 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
             )}
           </dd>
           <dt className="text-muted-foreground">{t.common.nutrients.protein}</dt>
-          <dd>{c.proteinHit(<span key="hit" className="font-medium">{week.proteinDaysHit}</span>, week.loggedDays)}</dd>
+          <dd>
+            {c.proteinHit(
+              <span key="hit" className="font-medium">
+                {week.proteinDaysHit}
+              </span>,
+              week.loggedDays,
+            )}
+          </dd>
           <dt className="text-muted-foreground">{c.logging}</dt>
           <dd>{c.loggedDays(week.loggedDays, week.days, week.completeDays)}</dd>
           {checkIn.supplements && checkIn.supplements.length > 0 && (
@@ -116,8 +123,7 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
               <dd aria-label={c.supplementsLastWeek}>
                 {checkIn.supplements.map((s) => (
                   <span key={s.id} className="block">
-                    {s.name}{' '}
-                    <span className="font-medium tabular-nums">{s.due === null ? c.days(s.full + s.partial) : `${s.full}/${s.due ?? 7}`}</span>
+                    {s.name} <span className="font-medium tabular-nums">{s.due === null ? c.days(s.full + s.partial) : `${s.full}/${s.due ?? 7}`}</span>
                     {s.partial > 0 && s.due !== null && <span className="text-muted-foreground">{c.partial(s.partial)}</span>}
                   </span>
                 ))}

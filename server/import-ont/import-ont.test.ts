@@ -65,7 +65,14 @@ test('a dry run counts what would be imported and writes nothing', async () => {
     to: '2026-10-07',
     diary: { total: 9, new: 9, days: 3, withFood: 3, quickAdds: 1, newFoods: 2, conflictDates: [] },
     weights: { total: 3, new: 3, conflictDates: [] },
-    activities: { total: 3, new: 3, approximate: [{ name: 'rowing machine', code: '02070' }, { name: 'custom', code: '02060' }] },
+    activities: {
+      total: 3,
+      new: 3,
+      approximate: [
+        { name: 'rowing machine', code: '02070' },
+        { name: 'custom', code: '02060' },
+      ],
+    },
     profile: { lastWeight: { date: '2026-10-07', kg: 82.6 }, lastCalorieGoal: { kcal: 2310, proteinG: 150 }, goalSettings: { kcalAdjustment: -300 } },
   })
   expect(await em().count(DiaryEntry)).toBe(0)
@@ -192,7 +199,9 @@ test('a recipe never logged in ONT becomes one of your foods too', async () => {
 
 test('dates with your own entries are skipped or replaced', async () => {
   const { app } = await setup()
-  await request(app).post('/api/days/2026-10-05/diary').send({ meal: 'lunch', quick: { name: 'Mine', nutrients: { kcal: 500 } } })
+  await request(app)
+    .post('/api/days/2026-10-05/diary')
+    .send({ meal: 'lunch', quick: { name: 'Mine', nutrients: { kcal: 500 } } })
   await request(app).put('/api/weights/2026-10-06').send({ kg: 80 })
   await request(app).put('/api/weights/2026-10-05').send({ kg: 82.4 }) // the same as ONT: no conflict
   const dry = (await upload(app, '?dryRun=1')).body
@@ -242,7 +251,10 @@ test('an imported food and diary entry look like ones made in the app', async ()
   const soup = (await request(imported.app).get(`/api/your-foods/${soupId}`)).body
   expect(soup.barcodes).toEqual(['04012345678901'])
   const importedFood = await foodRows(imported.em(), soupId)
-  const days = [['Linsensuppe (selbst gekocht)', '2026-10-05'], ['Kantine Mittag', '2026-10-06']]
+  const days = [
+    ['Linsensuppe (selbst gekocht)', '2026-10-05'],
+    ['Kantine Mittag', '2026-10-06'],
+  ]
   const importedEntries = await Promise.all(days.map(([entryName, date]) => entryRow(imported.em(), entryName, date)))
   const made = await setup()
   const { name, brand, unit, nutrients, portions, barcodes } = soup
@@ -287,7 +299,9 @@ test('an import that fails part way writes nothing at all', async () => {
     await em().count(ImportedItem),
   ]
   expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0])
-  await em().getConnection().execute(sqlite ? 'DROP TRIGGER refuse' : 'DROP TRIGGER refuse ON activities')
+  await em()
+    .getConnection()
+    .execute(sqlite ? 'DROP TRIGGER refuse' : 'DROP TRIGGER refuse ON activities')
   expect((await upload(app, '?markComplete=1').expect(200)).body).toMatchObject({ entries: 9, foods: 2, weights: 3, activities: 3, completeDays: 3 })
 })
 

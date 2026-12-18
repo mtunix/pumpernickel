@@ -10,11 +10,7 @@ import type { Setting } from './types.ts'
  * value per day. Saved when a field is left or the direction changes; an empty name is none, an empty step none.
  * Used on More → Exercises and, to add one, on Today.
  */
-export function SettingInputs(props: {
-  setting: Setting | null
-  onSave: (setting: Setting | null) => Promise<boolean>
-  autoFocus?: boolean
-}) {
+export function SettingInputs(props: { setting: Setting | null; onSave: (setting: Setting | null) => Promise<boolean>; autoFocus?: boolean }) {
   const t = useT().exercises.setting
   const [name, setName] = useState(props.setting?.name ?? '')
   const [unit, setUnit] = useState(props.setting?.unit ?? '')

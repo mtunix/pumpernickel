@@ -88,7 +88,8 @@ export function useFoodImport(onFinished?: () => void) {
       if (alive.current) show(started)
     } catch (error) {
       if (!alive.current) return
-      if (error instanceof HttpError && error.status === 409) await load() // running already: show that one
+      if (error instanceof HttpError && error.status === 409)
+        await load() // running already: show that one
       else setStartError((error as Error).message)
     }
   }
@@ -101,9 +102,7 @@ export type FoodImport = ReturnType<typeof useFoodImport>
 /** A running import: the country, the stage, a bar while the OFF export is read (when its size is known), products kept. */
 export function FoodImportProgress({ status }: { status: FoodImportStatus }) {
   const percent =
-    status.stage === 'off' && status.bytes !== undefined && status.totalBytes
-      ? Math.min(100, Math.floor((status.bytes / status.totalBytes) * 100))
-      : null
+    status.stage === 'off' && status.bytes !== undefined && status.totalBytes ? Math.min(100, Math.floor((status.bytes / status.totalBytes) * 100)) : null
   const text = useT().data.foodImport
   const stage = status.stage ? text.stages[status.stage] : text.starting
   return (

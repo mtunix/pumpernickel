@@ -129,10 +129,7 @@ async function mealsLoggedOn(em: EntityManager, date: string) {
 /** Supplements in the order of the day: by time, then by their own order. */
 const byTimeOfDay = <S extends { slot: string; position: number; id: number }>(list: S[]) =>
   [...list].sort(
-    (a, b) =>
-      supplementSlots.indexOf(a.slot as SupplementSlot) - supplementSlots.indexOf(b.slot as SupplementSlot) ||
-      a.position - b.position ||
-      a.id - b.id,
+    (a, b) => supplementSlots.indexOf(a.slot as SupplementSlot) - supplementSlots.indexOf(b.slot as SupplementSlot) || a.position - b.position || a.id - b.id,
   )
 
 /**
@@ -200,8 +197,7 @@ const toSupplement = (row: SupplementRow): Supplement => ({
 })
 
 /** The supplements (all, or those matching where) in their order on Today: position, then id. */
-const supplementsIn = (em: EntityManager, where: { archived?: number } = {}) =>
-  em.find(Supplement, where, { orderBy: { position: 'asc', id: 'asc' } })
+const supplementsIn = (em: EntityManager, where: { archived?: number } = {}) => em.find(Supplement, where, { orderBy: { position: 'asc', id: 'asc' } })
 
 class InputError extends Error {}
 
@@ -228,8 +224,7 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
   if (step !== null && step > dose) throw new InputError(t().supplements.stepAtMostDose)
   if (!isSlot(slot)) throw new InputError(t().supplements.slot(supplementSlots.join(', ')))
   if (!schedules.includes(schedule as Schedule)) throw new InputError(t().supplements.schedule(schedules.join(', ')))
-  const isWeekdays =
-    Array.isArray(weekdays) && weekdays.length > 0 && weekdays.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)
+  const isWeekdays = Array.isArray(weekdays) && weekdays.length > 0 && weekdays.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)
   if (schedule === 'weekdays' && !isWeekdays) throw new InputError(t().supplements.weekdays)
   return {
     name,
@@ -420,8 +415,7 @@ export function registerSupplementRoutes(app: Express) {
   app.delete('/api/supplements/:id/intake/:date', async (req, res) => {
     // Only real ids and dates are stored, so nothing else can be there; Postgres would refuse it.
     const id = rowId(req.params.id)
-    if (id !== undefined && isDate(req.params.date))
-      await requestEm().nativeDelete(SupplementIntake, { supplementId: id, date: req.params.date })
+    if (id !== undefined && isDate(req.params.date)) await requestEm().nativeDelete(SupplementIntake, { supplementId: id, date: req.params.date })
     res.status(204).end()
   })
 
@@ -441,7 +435,11 @@ export function registerSupplementRoutes(app: Express) {
       await em.transactional(async (em) => {
         // Every date from..to: cleared at once, or each day's amount replaced.
         if (amount === null) await em.nativeDelete(SupplementIntake, { supplementId: supplement.id, date: { $gte: from, $lte: to } })
-        else await em.upsertMany(SupplementIntake, dates.map((date) => ({ supplementId: supplement.id, date, amount })))
+        else
+          await em.upsertMany(
+            SupplementIntake,
+            dates.map((date) => ({ supplementId: supplement.id, date, amount })),
+          )
       })
       res.json({ supplementId: supplement.id, from, to, amount, days: dates.length })
     } catch (error) {
@@ -458,21 +456,19 @@ export function registerSupplementRoutes(app: Express) {
     const to = isDate(req.query.to) ? req.query.to : localDate()
     const from = isDate(req.query.from) ? req.query.from : addDays(to, -55)
     if (from > to || from < addDays(to, -370)) return res.status(400).json({ error: 'At most a year, from before to.' })
-    const days = (
-      await em.find(SupplementIntake, { supplementId: supplement.id, date: { $gte: from, $lte: to } }, { orderBy: { date: 'asc' } })
-    ).map(({ date, amount }) => ({ date, amount }))
+    const days = (await em.find(SupplementIntake, { supplementId: supplement.id, date: { $gte: from, $lte: to } }, { orderBy: { date: 'asc' } })).map(
+      ({ date, amount }) => ({ date, amount }),
+    )
     const due = await dueIn(em, [supplement], from, to)
     const notDue = datesIn(from, to).filter((date) => !due(supplement, date))
     const water =
       supplement.waterKg === null
         ? null
-        : (await waterLog(em))
-            .saturations(supplement.id, from, to)
-            .map(({ date, saturation }) => ({
-              date,
-              saturationPct: Math.round(saturation * 100),
-              waterKg: Math.round(saturation * supplement.waterKg! * 100) / 100,
-            }))
+        : (await waterLog(em)).saturations(supplement.id, from, to).map(({ date, saturation }) => ({
+            date,
+            saturationPct: Math.round(saturation * 100),
+            waterKg: Math.round(saturation * supplement.waterKg! * 100) / 100,
+          }))
     res.json({ supplement, from, to, days, notDue, water })
   })
 }

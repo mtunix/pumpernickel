@@ -42,9 +42,7 @@ export type ImportStatus = {
 
 /** What the child sends (import-child.ts). */
 export type ChildMessage =
-  | { type: 'progress'; progress: ImportProgress }
-  | { type: 'done'; counts: Record<string, number>; maxRssMb: number }
-  | { type: 'failed'; error: string }
+  { type: 'progress'; progress: ImportProgress } | { type: 'done'; counts: Record<string, number>; maxRssMb: number } | { type: 'failed'; error: string }
 
 /** What the child is asked to do: importFoods() options as JSON (options: sources and row minimums, for tests). */
 export type ImportJob = { out: string; country: string; options?: Record<string, unknown> }
@@ -69,7 +67,11 @@ const childScript = join(import.meta.dirname, 'import-child.ts')
 const childHeapMb = 384
 
 /** NODE_OPTIONS without --max-old-space-size (the server's limit), keeping anything else. */
-export const withoutHeapLimit = (options = '') => options.replace(/--max-old-space-size=\S*/g, '').replace(/\s+/g, ' ').trim()
+export const withoutHeapLimit = (options = '') =>
+  options
+    .replace(/--max-old-space-size=\S*/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 
 /** Forks import-child.ts with its own heap limit and nice 10, so the rest of the machine comes first. */
 export const forkImport: LaunchImport = (job) => {
@@ -298,10 +300,7 @@ export function registerFoodImportRoutes(app: Express, runner: FoodImportRunner 
     const trigger: ImportTrigger = req.body?.trigger === 'country' ? 'country' : 'manual'
     const result = runner?.start(trigger, await country()) ?? { started: false, reason: 'off' }
     if (result.started) return res.status(202).json(runner!.status())
-    const error =
-      result.reason === 'off'
-        ? t().foodImport.off
-        : t().foodImport.running
+    const error = result.reason === 'off' ? t().foodImport.off : t().foodImport.running
     res.status(409).json({ error, ...(runner?.status() ?? { state: 'idle', mode: 'off' }) })
   })
 }

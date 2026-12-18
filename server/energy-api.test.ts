@@ -7,8 +7,13 @@ const person = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', 
 /** 80 kg all week before 10 Nov (a Tuesday); BMR 1,750, base 2,450, deficit 440, target without activities 2,010. */
 async function seed(profile: object = {}) {
   const app = (await testApp()).app
-  await request(app).put('/api/profile').send({ ...person, ...profile })
-  for (let day = 3; day <= 10; day++) await request(app).put(`/api/weights/2026-11-${String(day).padStart(2, '0')}`).send({ kg: 80 })
+  await request(app)
+    .put('/api/profile')
+    .send({ ...person, ...profile })
+  for (let day = 3; day <= 10; day++)
+    await request(app)
+      .put(`/api/weights/2026-11-${String(day).padStart(2, '0')}`)
+      .send({ kg: 80 })
   return app
 }
 
@@ -87,7 +92,9 @@ test("gives the day's target, macros, nutrient limits and week", async () => {
 
 test('a past day keeps the target of the settings it had', async () => {
   const app = await seed()
-  await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-12', goal: 'maintain' })
+  await request(app)
+    .put('/api/profile')
+    .send({ ...person, validFrom: '2026-11-12', goal: 'maintain' })
 
   expect((await request(app).get('/api/energy/2026-11-10')).body).toMatchObject({ target: 2010, deficit: 440 })
   expect((await request(app).get('/api/energy/2026-11-12')).body).toMatchObject({ target: 2450, deficit: 0 })
@@ -114,7 +121,7 @@ test('uses the accepted adaptive base in adaptive mode, and the formula without 
 })
 
 test('diaryTotals lists every date with zeros until the diary fills it', async () => {
-  const days = await diaryTotals((await firstUserEm((await testDatabase()).orm)), '2026-11-09', '2026-11-11')
+  const days = await diaryTotals(await firstUserEm((await testDatabase()).orm), '2026-11-09', '2026-11-11')
   expect(days.map((day) => day.date)).toEqual(['2026-11-09', '2026-11-10', '2026-11-11'])
   expect(days[0]).toEqual({ date: '2026-11-09', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 })
 })
@@ -127,11 +134,20 @@ test("a week with a new plan from Wednesday: each day's done sets count with the
     await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
     await request(app).put('/api/training-activities/1').send({ activityCode: '15537', minutesPerSet: 90 }) // 5.8 MET
     const entry = { exerciseId: 1, sets: '1', reps: '', notes: '', optional: false, minutes: 60 }
-    await request(app).post('/api/plan').send({ ...entry, weekday: 2 }).expect(201) // Tuesday
-    await request(app).post('/api/plan').send({ ...entry, weekday: 4 }).expect(201) // Thursday
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, weekday: 2 })
+      .expect(201) // Tuesday
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, weekday: 4 })
+      .expect(201) // Thursday
     const second = (await request(app).post('/api/plans').send({ startsOn: '2026-11-11' }).expect(201)).body.id // a copy
     const thursday = (await request(app).get(`/api/plan?plan=${second}`).expect(200)).body.find((e: { weekday: number }) => e.weekday === 4)
-    await request(app).put(`/api/plan/${thursday.id}`).send({ ...entry, weekday: 4, minutes: 120 }).expect(200)
+    await request(app)
+      .put(`/api/plan/${thursday.id}`)
+      .send({ ...entry, weekday: 4, minutes: 120 })
+      .expect(200)
     await request(app).put('/api/days/2026-11-10/exercises/1').send({ setsDone: 1 })
     await request(app).put('/api/days/2026-11-12/exercises/1').send({ setsDone: 1 })
 
@@ -158,8 +174,14 @@ describe("today's plan counts as Planned until it is logged", () => {
     await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
     await request(app).put('/api/training-activities/2').send({ activityCode: '15537', minutesPerSet: 90 }) // 5.8 MET
     const entry = { weekday: 2, reps: '', notes: '', optional: false }
-    await request(app).post('/api/plan').send({ ...entry, exerciseId: 1, sets: '4–5' }).expect(201)
-    await request(app).post('/api/plan').send({ ...entry, exerciseId: 2, sets: '1', minutes: 60, ...bouldering }).expect(201)
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, exerciseId: 1, sets: '4–5' })
+      .expect(201)
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, exerciseId: 2, sets: '1', minutes: 60, ...bouldering })
+      .expect(201)
     return app
   }
 

@@ -185,9 +185,7 @@ export function FoodSearch(props: {
 
       {shown && (
         // with the results, only the sources in use: the food country's generic foods (BLS, USDA or none) and OFF
-        <p className="text-xs text-muted-foreground">
-          {generic?.credits ?? texts.creditsOff}
-        </p>
+        <p className="text-xs text-muted-foreground">{generic?.credits ?? texts.creditsOff}</p>
       )}
     </div>
   )
@@ -207,7 +205,10 @@ function SuggestionList(props: {
   const favouriteIds = new Set(suggestions.favourites.map((food) => food.id))
   const recent = suggestions.recent.filter((food) => !favouriteIds.has(food.id))
   // a suggested combo with just these foods already is the usual meal: no card that repeats it
-  const usualIds = (suggestions.usual ?? []).map((item) => item.food.foodId).sort().join()
+  const usualIds = (suggestions.usual ?? [])
+    .map((item) => item.food.foodId)
+    .sort()
+    .join()
   const comboHasIt = props.combos.some((combo) => [...new Set(combo.items.map((item) => item.foodId))].sort().join() === usualIds)
   const usual = props.onLogUsual && props.mealName && !comboHasIt ? (suggestions.usual ?? []) : []
   if (!suggestions.favourites.length && !recent.length && !props.combos.length && !usual.length)
@@ -289,47 +290,47 @@ function FoodList(props: {
       {props.foods.map((food) => {
         const steady = props.onQuickAdd ? steadyAmount(food) : null
         return (
-        <li key={food.id} className="flex items-center border-b last:border-b-0">
-          <button
-            type="button"
-            className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
-            onClick={() => props.onPick(food)}
-          >
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex items-center gap-1 text-sm font-medium">
-                <span className="line-clamp-2">{food.name}</span>
-                {'favourite' in food && food.favourite === true && (
-                  <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.diary.search.favourite} />
-                )}
-              </span>
-              <span className="truncate text-xs text-muted-foreground">
-                {[food.brand, props.showCountries ? food.countries.join(', ') : null].filter(Boolean).join(' · ') ||
-                  ({ bls: 'BLS', usda: 'USDA' }[food.source] ?? '')}
-              </span>
-            </span>
-            <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">
-              <span className="text-sm font-medium text-foreground">
-                {food.nutrients.kcal === null ? t.common.unknown : formatNumber(food.nutrients.kcal, { digits: 0 })} kcal
-              </span>
-              <span>
-                {food.nutrients.protein === null ? t.common.unknown : formatNumber(food.nutrients.protein)} g {t.common.macroLetters.protein} / 100{' '}
-                {food.unit}
-              </span>
-            </span>
-          </button>
-          {steady && (
-            <Button
-              variant="secondary"
-              size="sm"
-              className="mr-2 shrink-0 tabular-nums"
-              aria-label={t.diary.search.addAmount(amountText({ ...steady, unit: food.unit }), food.name)}
-              onClick={() => props.onQuickAdd!(food as SuggestedFood)}
+          <li key={food.id} className="flex items-center border-b last:border-b-0">
+            <button
+              type="button"
+              className="flex min-h-12 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+              onClick={() => props.onPick(food)}
             >
-              <Plus aria-hidden />
-              {formatFoodAmount(steady.amount, food.unit, getUnits())}
-            </Button>
-          )}
-        </li>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex items-center gap-1 text-sm font-medium">
+                  <span className="line-clamp-2">{food.name}</span>
+                  {'favourite' in food && food.favourite === true && (
+                    <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.diary.search.favourite} />
+                  )}
+                </span>
+                <span className="truncate text-xs text-muted-foreground">
+                  {[food.brand, props.showCountries ? food.countries.join(', ') : null].filter(Boolean).join(' · ') ||
+                    ({ bls: 'BLS', usda: 'USDA' }[food.source] ?? '')}
+                </span>
+              </span>
+              <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">
+                <span className="text-sm font-medium text-foreground">
+                  {food.nutrients.kcal === null ? t.common.unknown : formatNumber(food.nutrients.kcal, { digits: 0 })} kcal
+                </span>
+                <span>
+                  {food.nutrients.protein === null ? t.common.unknown : formatNumber(food.nutrients.protein)} g {t.common.macroLetters.protein} / 100{' '}
+                  {food.unit}
+                </span>
+              </span>
+            </button>
+            {steady && (
+              <Button
+                variant="secondary"
+                size="sm"
+                className="mr-2 shrink-0 tabular-nums"
+                aria-label={t.diary.search.addAmount(amountText({ ...steady, unit: food.unit }), food.name)}
+                onClick={() => props.onQuickAdd!(food as SuggestedFood)}
+              >
+                <Plus aria-hidden />
+                {formatFoodAmount(steady.amount, food.unit, getUnits())}
+              </Button>
+            )}
+          </li>
         )
       })}
     </ul>

@@ -50,8 +50,7 @@ export async function prepareAdmin(orm: Orm, settings: AuthSettings, log: (messa
   const em = orm.em.fork()
   if (await adminCanSignIn(em, settings)) {
     await em.nativeDelete(Invite, { kind: 'setup' })
-    if (settings.admin)
-      log('ADMIN_USERNAME and ADMIN_PASSWORD are not used: an admin can sign in already (a password set is never overwritten).')
+    if (settings.admin) log('ADMIN_USERNAME and ADMIN_PASSWORD are not used: an admin can sign in already (a password set is never overwritten).')
     return
   }
   const admin = await adminToClaim(em)

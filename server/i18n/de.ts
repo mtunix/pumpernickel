@@ -37,7 +37,8 @@ export const de: ServerMessages = {
     oidcOff: 'Die Anmeldung über einen OpenID-Connect-Anbieter ist auf diesem Server nicht eingerichtet.',
     oidcUnavailable: (name) => `${name} ist gerade nicht erreichbar. Versuch es später nochmal.`,
     noSuchIdentity: 'Diese verknüpfte Anmeldung gibt es nicht.',
-    lastWayIn: 'Das ist deine letzte Möglichkeit, dich anzumelden: Füg zuerst eine andere hinzu (ein Passwort, einen Passkey oder eine verknüpfte Anmeldung). Die letzte Möglichkeit, sich anzumelden, kann man nicht entfernen.',
+    lastWayIn:
+      'Das ist deine letzte Möglichkeit, dich anzumelden: Füg zuerst eine andere hinzu (ein Passwort, einen Passkey oder eine verknüpfte Anmeldung). Die letzte Möglichkeit, sich anzumelden, kann man nicht entfernen.',
     passkeysOff: 'Passkeys sind auf diesem Server nicht eingeschaltet.',
     reauth: 'Melde dich zuerst nochmal an: Deine Anmeldung ist mehr als 15 Minuten her, oder seitdem wurde zu dir gewechselt.',
     passkeysTooMany: (max) => `Du hast schon ${max} Passkeys: Entfern zuerst einen.`,

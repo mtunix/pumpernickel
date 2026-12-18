@@ -94,7 +94,13 @@ export async function resolveRequest(em: EntityManager, req: Request, settings: 
   }
   return {
     deviceId: device.id,
-    session: { sessionId: session.id, userId: session.personId, method: session.method as SignedInWith, createdAt: session.createdAt, switchedInAt: session.switchedInAt ?? null },
+    session: {
+      sessionId: session.id,
+      userId: session.personId,
+      method: session.method as SignedInWith,
+      createdAt: session.createdAt,
+      switchedInAt: session.switchedInAt ?? null,
+    },
   }
 }
 

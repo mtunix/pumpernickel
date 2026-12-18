@@ -16,7 +16,10 @@ describe('as several people', () => {
     const app = createApp(orm, {}, { rateLimit: { scale: 0 }, log: () => {} })
     const ann = await firstUserId(orm.em.fork())
     const people = { ann, bea: '', cid: '' }
-    for (const [name, role] of [['bea', 'member'], ['cid', 'admin']] as const) {
+    for (const [name, role] of [
+      ['bea', 'member'],
+      ['cid', 'admin'],
+    ] as const) {
       people[name] = await createUser(orm.em.fork(), { username: name, displayName: name, role })
       await startUser(userEm(orm, people[name]))
     }
@@ -65,7 +68,13 @@ describe('as several people', () => {
     const bea = await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' })
     await startUser(userEm(orm, bea)) // (as accepting an invite does)
     const starter = async (id: string) =>
-      (await request(app).post('/api/setup/starter').set('Cookie', await signedInCookie(orm, id)).send({ template: 'full-body', library: true }).expect(200)).body
+      (
+        await request(app)
+          .post('/api/setup/starter')
+          .set('Cookie', await signedInCookie(orm, id))
+          .send({ template: 'full-body', library: true })
+          .expect(200)
+      ).body
     const first = await starter(ann)
     expect(first.exercises).toBeGreaterThan(0)
     expect(first.entries).toBeGreaterThan(0)

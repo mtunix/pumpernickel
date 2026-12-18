@@ -51,7 +51,17 @@ test('signing in: the person, and a device cookie (HttpOnly, SameSite=Lax, Path=
   expect((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt).toBeNull()
   const answer = await signIn(app, '  ANN ').expect(200)
   expect(Date.now() - Date.parse((await orm.em.fork().findOneOrFail(User, { id: ann })).lastSignInAt!)).toBeLessThan(60_000) // (the admin's list)
-  expect(answer.body).toEqual({ id: ann, username: 'ann', displayName: 'Ann', role: 'admin', first: true, auth: 'accounts', methods: ['password'], hasPassword: true, hasPin: false })
+  expect(answer.body).toEqual({
+    id: ann,
+    username: 'ann',
+    displayName: 'Ann',
+    role: 'admin',
+    first: true,
+    auth: 'accounts',
+    methods: ['password'],
+    hasPassword: true,
+    hasPin: false,
+  })
   const { pair, header } = cookieOf(answer)
   expect(pair).toMatch(/^pn_device=[\w-]{43}$/)
   expect(header).toBe(`${pair}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`)
@@ -68,7 +78,14 @@ test('a wrong password, an unknown or invalid name, no password, a disabled pers
   await orm.em.fork().nativeUpdate(User, { id: dan }, { passwordHash: stored, disabledAt: '2026-12-01T00:00:00.000Z' })
   await signIn(app, 'warm-up') // (the dummy hash an unknown name is checked against is made once, at its first use)
   const answers = []
-  for (const [username, secret] of [['ann', 'wrong password'], ['zoe', password], ['cid', password], ['dan', 'wrong password'], ['not a name!', password], ['', password]]) {
+  for (const [username, secret] of [
+    ['ann', 'wrong password'],
+    ['zoe', password],
+    ['cid', password],
+    ['dan', 'wrong password'],
+    ['not a name!', password],
+    ['', password],
+  ]) {
     const before = scryptRuns()
     const answer = await signIn(app, username, secret)
     answers.push({ status: answer.status, body: answer.body, cookie: cookieOf(answer).pair })
@@ -226,7 +243,9 @@ test('changing the password: the current one is needed, the new one 10–256 cha
   expect((await change(phone, { current: 'wrong one!', next: 'a new password' }).expect(403)).body).toEqual({ error: 'The current password is wrong.' })
   expect((await change(phone, { next: 'a new password' }).expect(403)).body.error).toBe('The current password is wrong.')
   expect((await change(phone, { current: password, next: 'short' }).expect(400)).body).toEqual({ error: 'The password must be at least 10 characters long.' })
-  expect((await change(phone, { current: password, next: 'x'.repeat(257) }).expect(400)).body).toEqual({ error: 'The password can be at most 256 characters long.' })
+  expect((await change(phone, { current: password, next: 'x'.repeat(257) }).expect(400)).body).toEqual({
+    error: 'The password can be at most 256 characters long.',
+  })
   await request(app).get('/api/me').set('Cookie', laptop).expect(200) // nothing changed so far
   expect((await change(phone, { current: password, next: 'a new password' }).expect(200)).body).toEqual({ signedOut: 1 })
   await request(app).get('/api/me').set('Cookie', phone).expect(200)
@@ -242,7 +261,10 @@ test('a first password (none before: a passkey or a linked login only) is a new 
   await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: null })
   const old = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000))
   const change = (cookie: string) => request(app).post('/api/auth/password').set('Cookie', cookie).send({ next: 'a first password' })
-  expect((await change(old).expect(403)).body).toEqual({ error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.', reason: 'reauth' })
+  expect((await change(old).expect(403)).body).toEqual({
+    error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.',
+    reason: 'reauth',
+  })
   expect((await orm.em.fork().findOneOrFail(User, { id: bea })).passwordHash).toBeNull()
   await change(await signedInCookie(orm, bea, new Date(Date.now() - 14 * 60_000))).expect(200)
   await signIn(app, 'bea', 'a first password').expect(200)
@@ -262,7 +284,9 @@ test("the person's sessions: listed (theirs only, this one marked), one ended by
   const beas = (await request(app).get('/api/auth/sessions').set('Cookie', bea).expect(200)).body
   expect(beas).toHaveLength(1)
   for (const id of [beas[0].id, 'not-a-uuid', '00000000-0000-4000-8000-000000000000'])
-    expect((await request(app).delete(`/api/auth/sessions/${id}`).set('Cookie', phone).set('X-Pumpernickel', '1').expect(404)).body).toEqual({ error: 'There is no such session.' })
+    expect((await request(app).delete(`/api/auth/sessions/${id}`).set('Cookie', phone).set('X-Pumpernickel', '1').expect(404)).body).toEqual({
+      error: 'There is no such session.',
+    })
   await request(app).get('/api/me').set('Cookie', bea).expect(200)
   const laptops = list.find((row: { userAgent: string }) => row.userAgent === 'Laptop').id
   await request(app).delete(`/api/auth/sessions/${laptops}`).set('Cookie', phone).set('X-Pumpernickel', '1').expect(204)
@@ -275,10 +299,16 @@ test("the person's sessions: listed (theirs only, this one marked), one ended by
 
 test('the config: what the sign-in page offers, nothing secret', async () => {
   const { app } = await setUp()
-  await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: ['password'], setupPending: false })
+  await request(app)
+    .get('/api/auth/config')
+    .expect(200, { auth: 'accounts', methods: ['password'], setupPending: false })
   const fresh = createApp((await testDatabase()).orm)
-  await request(fresh).get('/api/auth/config').expect(200, { auth: 'accounts', methods: ['password'], setupPending: true })
-  await request(appWithoutLogin((await testDatabase()).orm)).get('/api/auth/config').expect(200, { auth: 'none', methods: [], setupPending: false })
+  await request(fresh)
+    .get('/api/auth/config')
+    .expect(200, { auth: 'accounts', methods: ['password'], setupPending: true })
+  await request(appWithoutLogin((await testDatabase()).orm))
+    .get('/api/auth/config')
+    .expect(200, { auth: 'none', methods: [], setupPending: false })
 })
 
 test('PASSWORD_LOGIN=false: the sign-in route refuses (a session made otherwise still works)', async () => {
@@ -286,7 +316,10 @@ test('PASSWORD_LOGIN=false: the sign-in route refuses (a session made otherwise 
   const settings = { ...authSettings({}), passwordLogin: false }
   const { orm, app, bea } = await setUp({ auth: settings })
   expect((await signIn(app, 'bea').expect(403)).body).toEqual({ error: 'Signing in with a password is switched off on this server.' })
-  await request(app).get('/api/me').set('Cookie', await signedInCookie(orm, bea)).expect(200)
+  await request(app)
+    .get('/api/me')
+    .set('Cookie', await signedInCookie(orm, bea))
+    .expect(200)
   // (A password is no way in then: no admin can sign in, so the setup is pending, as it is at a start: setup.ts.)
   await request(app).get('/api/auth/config').expect(200, { auth: 'accounts', methods: [], setupPending: true })
 })
@@ -295,7 +328,17 @@ test('AUTH=none: every request is the first person’s, without a cookie; the si
   const { orm } = await testDatabase()
   const app = appWithoutLogin(orm)
   const admin = await firstUserId(orm.em.fork())
-  expect((await request(app).get('/api/me').expect(200)).body).toEqual({ id: admin, username: 'admin', displayName: 'Admin', role: 'admin', first: true, auth: 'none', methods: [], hasPassword: false, hasPin: false })
+  expect((await request(app).get('/api/me').expect(200)).body).toEqual({
+    id: admin,
+    username: 'admin',
+    displayName: 'Admin',
+    role: 'admin',
+    first: true,
+    auth: 'none',
+    methods: [],
+    hasPassword: false,
+    hasPin: false,
+  })
   await request(app).put('/api/weights/2026-12-01').send({ kg: 80 }).expect(200)
   const off = { error: 'Nobody signs in on this server: it is open to everyone who can reach it (AUTH=none).' }
   await request(app).post('/api/auth/login').send({ username: 'admin', password }).expect(404, off)
@@ -310,7 +353,8 @@ test('a write the offline queue sends again after the session ended is answered 
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T08:00:00Z') })
   const { orm, app, ann, bea } = await setUp()
   const anns = cookieOf(await signIn(app, 'ann')).pair
-  const write = (cookie: string, kg: number) => request(app).put('/api/weights/2026-06-01').set('Cookie', cookie).set('Idempotency-Key', 'queued-1').send({ kg })
+  const write = (cookie: string, kg: number) =>
+    request(app).put('/api/weights/2026-06-01').set('Cookie', cookie).set('Idempotency-Key', 'queued-1').send({ kg })
   expect((await write(anns, 80).expect(200)).body.kg).toBe(80)
   vi.setSystemTime(new Date('2026-07-02T08:00:00Z')) // 31 days later: the session has ended
   await write(anns, 80).expect(401, { error: 'Please sign in.' })
@@ -365,8 +409,14 @@ test('every route but the public ones answers 401 without a session, also with t
   const { orm } = await testDatabase()
   const app = createApp(orm, {}, { rateLimit: { scale: 0 } })
   const routes = routesOf(app)
-  expect(routes.filter((route) => !route.path.startsWith('/api/')), 'routes outside /api').toEqual([])
-  expect(publicRoutes.filter((name) => !routes.some((route) => route.name === name)), 'public routes that are no route').toEqual([])
+  expect(
+    routes.filter((route) => !route.path.startsWith('/api/')),
+    'routes outside /api',
+  ).toEqual([])
+  expect(
+    publicRoutes.filter((name) => !routes.some((route) => route.name === name)),
+    'public routes that are no route',
+  ).toEqual([])
   const before = await orm.em.fork().count(Device, {})
   for (const route of routes) {
     if (publicRoutes.includes(route.name)) continue
@@ -380,7 +430,7 @@ test('every route but the public ones answers 401 without a session, also with t
   expect(await orm.em.fork().count(Device, {})).toBe(before)
 })
 
-test("Me.first: only the account that had every row before accounts (whose is what a device kept then), never another", async () => {
+test('Me.first: only the account that had every row before accounts (whose is what a device kept then), never another', async () => {
   const { orm, app, ann, bea } = await setUp()
   await orm.em.fork().nativeUpdate(User, { id: bea }, { role: 'admin' })
   expect((await signIn(app, 'ann').expect(200)).body.first).toBe(true)

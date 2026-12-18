@@ -100,7 +100,10 @@ export type Combo = Awaited<ReturnType<typeof toCombo>>
 /** The combos that match where, by id (the order SQLite read them in before), as the API returns them. */
 async function combosWhere(em: EntityManager, where: FilterQuery<ComboRow>) {
   const rows = await plainRows(em, Combo, where, { orderBy: { id: 'asc' } })
-  const uses = await usesOf(em, rows.map((row) => row.id))
+  const uses = await usesOf(
+    em,
+    rows.map((row) => row.id),
+  )
   const combos = []
   for (const row of rows) combos.push(await toCombo(em, row, uses.get(row.id)!))
   return combos
@@ -225,7 +228,11 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
       const items = body.items === undefined ? undefined : await checkItems(em, body.items, options.refFood)
       await em.transactional(async (em) => {
         const flag = (value: unknown, old: boolean) => ((value === undefined ? old : value === true) ? 1 : 0)
-        await em.nativeUpdate(Combo, { id }, { name, favourite: flag(body.favourite, current.favourite), archived: flag(body.archived, current.archived), updatedAt: now() })
+        await em.nativeUpdate(
+          Combo,
+          { id },
+          { name, favourite: flag(body.favourite, current.favourite), archived: flag(body.archived, current.archived), updatedAt: now() },
+        )
         if (items) await saveItems(em, 'comboItems', id, items)
       })
       res.json(await comboById(em, id))

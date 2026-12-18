@@ -96,8 +96,28 @@ test('the list of people: their accounts only (no data, no counts), the admin as
   const list = (await as(app, cookies.ann).get('/api/admin/users').expect(200)).body
   const created = (id: string) => user(orm, id).then((row) => row.createdAt)
   expect(list).toEqual([
-    { id: ann, username: 'ann', displayName: 'Ann', role: 'admin', createdAt: await created(ann), lastSignInAt: null, disabledAt: null, deleteAfter: null, you: true },
-    { id: bea, username: 'bea', displayName: 'Bea', role: 'member', createdAt: await created(bea), lastSignInAt: '2026-12-16T20:00:00.000Z', disabledAt: null, deleteAfter: null, you: false },
+    {
+      id: ann,
+      username: 'ann',
+      displayName: 'Ann',
+      role: 'admin',
+      createdAt: await created(ann),
+      lastSignInAt: null,
+      disabledAt: null,
+      deleteAfter: null,
+      you: true,
+    },
+    {
+      id: bea,
+      username: 'bea',
+      displayName: 'Bea',
+      role: 'member',
+      createdAt: await created(bea),
+      lastSignInAt: '2026-12-16T20:00:00.000Z',
+      disabledAt: null,
+      deleteAfter: null,
+      you: false,
+    },
   ])
 })
 
@@ -105,11 +125,20 @@ test('invites: made with a role and a note, listed while open (never the link), 
   const { orm, app, cookies, logged } = await setUp({ PUBLIC_URL: 'https://pumpernickel.example' })
   const admin = as(app, cookies.ann)
   await admin.post('/api/admin/invites', { role: 'owner' }).expect(400, { error: 'role is admin or member.' })
-  expect((await admin.post('/api/admin/invites', { role: 'member', note: 'x'.repeat(101) }).expect(400)).body.error).toBe('The note can be at most 100 characters long.')
+  expect((await admin.post('/api/admin/invites', { role: 'member', note: 'x'.repeat(101) }).expect(400)).body.error).toBe(
+    'The note can be at most 100 characters long.',
+  )
   const made = (await admin.post('/api/admin/invites', { role: 'member', note: '  For Bea  ' }).expect(201)).body
   const token = made.link.match(/^https:\/\/pumpernickel\.example\/invite\?token=([\w-]{43})$/)?.[1]
   expect(token).toBeDefined()
-  expect(made.invite).toEqual({ id: expect.stringMatching(/^[0-9a-f]{64}$/), role: 'member', note: 'For Bea', createdAt: expect.any(String), expiresAt: expect.any(String), createdBy: 'ann' })
+  expect(made.invite).toEqual({
+    id: expect.stringMatching(/^[0-9a-f]{64}$/),
+    role: 'member',
+    note: 'For Bea',
+    createdAt: expect.any(String),
+    expiresAt: expect.any(String),
+    createdBy: 'ann',
+  })
   expect(Date.parse(made.invite.expiresAt) - Date.parse(made.invite.createdAt)).toBe(7 * 86_400_000)
   const second = (await admin.post('/api/admin/invites', { role: 'admin' }).expect(201)).body.invite
   const open = (await admin.get('/api/admin/invites').expect(200)).body
@@ -155,10 +184,12 @@ test('a reset link: for a person, a day, once; not for a disabled one, nor witho
   await admin.post(`/api/admin/users/${bea}/enable`).expect(200)
   const anns = await signedInCookie(orm, (await orm.em.fork().findOneOrFail(User, { username: 'ann' })).id)
   expect((await as(passkeys, anns).post(`/api/admin/users/${bea}/reset-link`).expect(200)).body.link).toMatch(/^https:\/\/pn\.example\/reset\?token=[\w-]{43}$/)
-  expect((await as(passkeys, anns).post('/api/admin/invites', { role: 'member' }).expect(201)).body.link).toMatch(/^https:\/\/pn\.example\/invite\?token=[\w-]{43}$/)
+  expect((await as(passkeys, anns).post('/api/admin/invites', { role: 'member' }).expect(201)).body.link).toMatch(
+    /^https:\/\/pn\.example\/invite\?token=[\w-]{43}$/,
+  )
 })
 
-test('a reset link (for anyone, oneself too) and an invite need a sign-in within 15 minutes, or the admin\'s password where it is a way in; else 403 reauth', async () => {
+test("a reset link (for anyone, oneself too) and an invite need a sign-in within 15 minutes, or the admin's password where it is a way in; else 403 reauth", async () => {
   const { orm, app, ann, bea, logged } = await setUp()
   await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: await hashPassword('ann has a long password') })
   const old = as(app, await signedInCookie(orm, ann, new Date(Date.now() - 16 * 60_000)))
@@ -213,7 +244,10 @@ test('two admins demoting each other at the same time: one of them is left', asy
     as(app, cookies.bea).put(`/api/admin/users/${ann}/role`, { role: 'member' }),
   ])
   // The second is refused by the rule (409), or, once the first is done, as a member (403).
-  expect([[200, 403], [200, 409]]).toContainEqual([one.status, two.status].sort())
+  expect([
+    [200, 403],
+    [200, 409],
+  ]).toContainEqual([one.status, two.status].sort())
   expect((await orm.em.fork().find(User, { role: 'admin' })).length).toBe(1)
 })
 
@@ -235,7 +269,9 @@ test('disabling: signed out everywhere at once, can’t sign in; enabling again;
   await admin.post(`/api/admin/users/${ann}/disable`).expect(409, { error: 'Not your own account here: you delete it under More → Account.' })
   // Another admin can't disable the last one either.
   const cid = await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'admin' })
-  await as(app, await signedInCookie(orm, cid)).post(`/api/admin/users/${ann}/disable`).expect(409, { error: 'Then nobody could sign in as an admin. Make someone else an admin first.' })
+  await as(app, await signedInCookie(orm, cid))
+    .post(`/api/admin/users/${ann}/disable`)
+    .expect(409, { error: 'Then nobody could sign in as an admin. Make someone else an admin first.' })
   expect((await user(orm, ann)).disabledAt).toBeNull()
 
   expect((await admin.post(`/api/admin/users/${bea}/enable`).expect(200)).body).toMatchObject({ disabledAt: null, deleteAfter: null })

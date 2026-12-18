@@ -10,8 +10,7 @@ export const settings = {
   },
   units: {
     title: 'Units',
-    description:
-      'How weights, heights and amounts are shown and entered. What is stored stays the same, so you can switch any time; kcal stay kcal.',
+    description: 'How weights, heights and amounts are shown and entered. What is stored stays the same, so you can switch any time; kcal stay kcal.',
     metric: 'Metric',
     imperial: 'Imperial',
     imperialNote:

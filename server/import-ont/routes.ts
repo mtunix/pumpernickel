@@ -37,8 +37,7 @@ export function registerOntImportRoutes(app: Express) {
   app.post('/api/import/ont', async (req, res) => {
     const type = (req.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase()
     if (!zipTypes.includes(type)) return res.status(400).json({ error: t().ont.sendZip })
-    if (Number(req.get('Content-Length') ?? 0) > uploadLimit)
-      return res.status(413).json({ error: t().ont.tooLarge(uploadLimit / 1024 / 1024) })
+    if (Number(req.get('Content-Length') ?? 0) > uploadLimit) return res.status(413).json({ error: t().ont.tooLarge(uploadLimit / 1024 / 1024) })
     const dir = await mkdtemp(join(tmpdir(), 'ont-import-'))
     try {
       const path = join(dir, 'export.zip')

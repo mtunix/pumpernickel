@@ -81,7 +81,10 @@ test('the command lists the failures, counts them and exits with 1', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'licenses-'))
   const file = path.join(dir, 'package-lock.json')
   const script = path.join(import.meta.dirname, 'check-licenses.ts')
-  writeFileSync(file, JSON.stringify({ packages: { 'node_modules/bad': { version: '1.0.0', license: 'SSPL-1.0' }, 'node_modules/ok': { version: '1.0.0', license: 'MIT' } } }))
+  writeFileSync(
+    file,
+    JSON.stringify({ packages: { 'node_modules/bad': { version: '1.0.0', license: 'SSPL-1.0' }, 'node_modules/ok': { version: '1.0.0', license: 'MIT' } } }),
+  )
   const failing = spawnSync(process.execPath, [script, file], { encoding: 'utf8' })
   expect(failing.status).toBe(1)
   expect(failing.stdout).toBe('bad@1.0.0: SSPL-1.0\n1 of 2 shipped packages have a licence that is not on the allow-list (scripts/check-licenses.ts).\n')

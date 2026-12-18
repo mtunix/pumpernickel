@@ -104,10 +104,7 @@ function GroupWeeks({ history }: { history: History }) {
                       key={week.start}
                       aria-label={`${t.cell(group.name, formatShortDay(week.start), sets)}${zone ? zoneLabel[zone] : ''}`}
                       title={t.cell(group.name, formatShortDay(week.start), sets)}
-                      className={cn(
-                        'h-7 min-w-7 rounded-md text-center text-xs font-medium tabular-nums',
-                        zone ? zoneStyle[zone] : 'text-muted-foreground',
-                      )}
+                      className={cn('h-7 min-w-7 rounded-md text-center text-xs font-medium tabular-nums', zone ? zoneStyle[zone] : 'text-muted-foreground')}
                     >
                       {sets || '·'}
                     </td>
@@ -176,12 +173,7 @@ function TrainingDays({ history, today }: { history: History; today: string }) {
                   const rpe = effortOn.get(date)
                   const state = date > today ? t.upcoming : sets ? t.sets(sets, rpe ?? null) : t.rest
                   return (
-                    <td
-                      key={date}
-                      aria-label={`${formatWeekdayShort(date)}: ${state}`}
-                      title={`${formatWeekdayShort(date)}: ${state}`}
-                      className="h-5 p-0"
-                    >
+                    <td key={date} aria-label={`${formatWeekdayShort(date)}: ${state}`} title={`${formatWeekdayShort(date)}: ${state}`} className="h-5 p-0">
                       <div
                         aria-hidden="true"
                         className={cn(
@@ -224,12 +216,7 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
         <h2 className="font-heading text-base font-semibold">{t.title}</h2>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <NativeSelect
-          className="w-full"
-          aria-label={t.exercise}
-          value={exerciseId}
-          onChange={(e) => choose(e.target.value)}
-        >
+        <NativeSelect className="w-full" aria-label={t.exercise} value={exerciseId} onChange={(e) => choose(e.target.value)}>
           <NativeSelectOption value="">{t.choose}</NativeSelectOption>
           {exercises.map((exercise) => (
             <NativeSelectOption key={exercise.id} value={exercise.id}>
@@ -322,22 +309,20 @@ function SessionChart({
   })
   const mostReps = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.reps)) }))
   const mostTimedReps = oldestFirst.map((s) => ({ date: s.date, value: maxOf(s.details.map((d) => d.timedReps ?? null)) }))
-  const logged = (points: { date: string; value: number | null }[]) =>
-    points.filter((point): point is { date: string; value: number } => point.value !== null)
+  const logged = (points: { date: string; value: number | null }[]) => points.filter((point): point is { date: string; value: number } => point.value !== null)
 
   if (logged(heaviest).length) return <LineChart label={t.heaviest(unit)} unit={unit} points={logged(heaviest)} {...marks} />
-  if (logged(mostTimedReps).length)
-    return <LineChart label={t.mostTimedReps} unit={t.unitReps} points={logged(mostTimedReps)} {...marks} />
-  if (logged(mostReps).length && measure === 'seconds')
-    return <LineChart label={t.longestHold} unit={t.unitSeconds} points={logged(mostReps)} {...marks} />
+  if (logged(mostTimedReps).length) return <LineChart label={t.mostTimedReps} unit={t.unitReps} points={logged(mostTimedReps)} {...marks} />
+  if (logged(mostReps).length && measure === 'seconds') return <LineChart label={t.longestHold} unit={t.unitSeconds} points={logged(mostReps)} {...marks} />
   if (logged(mostReps).length) return <LineChart label={t.mostReps} unit={t.unitReps} points={logged(mostReps)} {...marks} />
-  return (
-    <LineChart label={t.setsPerSession} unit={t.unitSets} points={oldestFirst.map((s) => ({ date: s.date, value: s.setsDone }))} {...marks} />
-  )
+  return <LineChart label={t.setsPerSession} unit={t.unitSets} points={oldestFirst.map((s) => ({ date: s.date, value: s.setsDone }))} {...marks} />
 }
 
 function SessionTable({ sessions, measure, setting }: { sessions: Session[]; measure: Exercise['measure']; setting: Exercise['setting'] }) {
-  const { common, history: { progress: t } } = useT()
+  const {
+    common,
+    history: { progress: t },
+  } = useT()
   const units = useUnits()
   return (
     <table aria-label={t.sessions} className="w-full text-sm">
@@ -352,9 +337,7 @@ function SessionTable({ sessions, measure, setting }: { sessions: Session[]; mea
         {sessions.map((session) => (
           <tr key={session.date} className="border-t">
             <td className="py-1.5 pr-3 whitespace-nowrap">{formatWeekdayShort(session.date)}</td>
-            <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">
-              {common.sets(session.setsDone)}
-            </td>
+            <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">{common.sets(session.setsDone)}</td>
             <td className="py-1.5 text-muted-foreground">
               {[detailsLabel(session.details, measure, units), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
                 .filter(Boolean)

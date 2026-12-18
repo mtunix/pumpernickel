@@ -77,16 +77,14 @@ export const setup = {
     offline: 'The state of the food data needs a connection.',
     running: 'You can go on: the import keeps running on the server, and the search finds the new foods once it is done.',
     /** size: "1.5" (GB). */
-    notRunning: (size: string) =>
-      `The import downloads about ${size} GB and then refreshes monthly. The food country is under More → Data → Food database.`,
+    notRunning: (size: string) => `The import downloads about ${size} GB and then refreshes monthly. The food country is under More → Data → Food database.`,
   },
   /** The food data in plain words (food-data.ts), also in the food search. */
   foodData: {
     missing:
       'No food data yet: generic foods and products come with the food import (about 10 minutes, More → Data → Food database). Until then your own foods, barcodes (looked up online) and quick add work.',
     /** foods: "12,345"; imported: a date ("16 Dec 2026") or none. */
-    there: (foods: string, imported?: string) =>
-      `The food data is there: ${foods} foods and products${imported ? `, imported ${imported}` : ''}.`,
+    there: (foods: string, imported?: string) => `The food data is there: ${foods} foods and products${imported ? `, imported ${imported}` : ''}.`,
   },
   done: {
     title: 'All set',
@@ -99,8 +97,7 @@ export const setup = {
     label: 'Starter plan',
     noDays: 'No days yet',
     library: 'Also add the exercise library',
-    libraryHint: (n: number) =>
-      `${n} common exercises to pick from later. Without it, they stay one tap away under Exercises → Add from library.`,
+    libraryHint: (n: number) => `${n} common exercises to pick from later. Without it, they stay one tap away under Exercises → Add from library.`,
     addGroups: 'Add the muscle groups',
     use: 'Use this plan',
     /** The list of the picked plan's days. */
@@ -109,8 +106,7 @@ export const setup = {
   /** Add from library (LibrarySheet.tsx), on Exercises and Training. */
   library: {
     title: 'Add from library',
-    description:
-      'Common exercises with their muscle groups and how their sets are logged. One tap adds one; change it under Exercises like any other.',
+    description: 'Common exercises with their muscle groups and how their sets are logged. One tap adds one; change it under Exercises like any other.',
     find: 'Find an exercise',
     group: 'Muscle group',
     all: 'All',

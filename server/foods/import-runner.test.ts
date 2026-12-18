@@ -263,7 +263,14 @@ describe('GET/POST /api/foods/import', () => {
     expect(again.body).toMatchObject({ error: 'A food import is running already.', state: 'running' })
 
     fake.last().progress({ stage: 'off', bytes: 10, totalBytes: 40, products: 100, kept: 3 })
-    expect((await request(app).get('/api/foods/import')).body).toMatchObject({ state: 'running', stage: 'off', bytes: 10, totalBytes: 40, products: 100, kept: 3 })
+    expect((await request(app).get('/api/foods/import')).body).toMatchObject({
+      state: 'running',
+      stage: 'off',
+      bytes: 10,
+      totalBytes: 40,
+      products: 100,
+      kept: 3,
+    })
     fake.last().fail('Only 3 off rows (expected at least 100)')
     expect((await request(app).get('/api/foods/import')).body).toMatchObject({ state: 'failed', error: 'Only 3 off rows (expected at least 100)' })
   })

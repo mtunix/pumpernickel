@@ -24,6 +24,7 @@ export function fakeCaches() {
     keys: async () => [...stores.keys()],
     has: async (name: string) => stores.has(name),
     delete: async (name: string) => stores.delete(name),
-    match: async (request: Request | string, options: { cacheName: string }) => (stores.has(options.cacheName) ? (await open(options.cacheName)).match(request) : undefined),
+    match: async (request: Request | string, options: { cacheName: string }) =>
+      stores.has(options.cacheName) ? (await open(options.cacheName)).match(request) : undefined,
   }
 }

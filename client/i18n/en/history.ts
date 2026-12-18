@@ -164,8 +164,7 @@ export const history = {
   // history-types.ts: why there is no adaptive estimate yet, and a diet phase's name
   estimateReason: {
     tooFewDays: (min: number, have: number) => `Needs ${min} days of logging, have ${have}.`,
-    tooFewCompleteDays: (need: number, days: number, have: number) =>
-      `Needs ${need} of the ${days} days marked complete, have ${have}.`,
+    tooFewCompleteDays: (need: number, days: number, have: number) => `Needs ${need} of the ${days} days marked complete, have ${have}.`,
     tooFewWeights: (min: number, have: number) => `Needs ${min} days with a 7-day weight average, have ${have}.`,
   },
   /** "Cut −0.5 % / week", "Gain +300 kcal / day", "Maintain". */

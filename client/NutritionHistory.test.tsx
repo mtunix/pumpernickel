@@ -61,10 +61,11 @@ test('History shows weekly averages, the adaptive estimate per week and the diet
   expect(within(tdee).getAllByRole('row')[4]).toHaveTextContent(/26 Oct – 1 Nov–2,\d{3}/) // 14 days logged by then
 
   const phases = screen.getByRole('list', { name: 'Diet phases' })
-  expect(within(phases).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-    'Maintainsince 4 Nov · 2 wk',
-    'Cut −0.5 % / week1 Sept – 3 Nov · 9 wk',
-  ])
+  expect(
+    within(phases)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual(['Maintainsince 4 Nov · 2 wk', 'Cut −0.5 % / week1 Sept – 3 Nov · 9 wk'])
 
   await userEvent.click(screen.getByRole('tab', { name: '12 weeks' }))
   expect(await screen.findByRole('table', { name: 'Averages 2–8 Nov' })).toBeInTheDocument() // still the picked week

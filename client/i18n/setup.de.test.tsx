@@ -69,7 +69,11 @@ test('the setup in German: steps, units, "About you" with a decimal comma, the k
   await click(food, /Weiter/)
 
   const done = await step('Alles bereit')
-  expect(within(done).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Ersten Satz erfassen', 'Erste Mahlzeit erfassen'])
+  expect(
+    within(done)
+      .getAllByRole('button')
+      .map((b) => b.textContent?.trim()),
+  ).toEqual(['Ersten Satz erfassen', 'Erste Mahlzeit erfassen'])
   await waitFor(async () => expect((await api.get('/api/setup')).body.needed).toBe(false))
 })
 
@@ -111,7 +115,11 @@ test('More → Plan in German: weekday names, rest days, the plan range and the 
   const back = within(volume.getByRole('group', { name: 'Back' }))
   expect(back.getByText('4 Sätze hinzufügen, z. B.:')).toBeInTheDocument()
   const days = back.getByRole('combobox', { name: 'Tag für Pull-ups' })
-  expect(within(days).getAllByRole('option').map((o) => o.textContent)).toEqual(['Tag…', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'])
+  expect(
+    within(days)
+      .getAllByRole('option')
+      .map((o) => o.textContent),
+  ).toEqual(['Tag…', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'])
   expect(back.getByRole('button', { name: 'Pull-ups hinzufügen' })).toBeDisabled()
 })
 

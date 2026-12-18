@@ -20,7 +20,11 @@ test("without APP_VERSION, or with it empty (an image built without the build ar
 
 test('the health check answers the version', async () => {
   vi.stubEnv('APP_VERSION', '1.2.3-edge+abc1234')
-  await request((await testApp()).app).get('/api/health').expect(200, { ok: true, version: '1.2.3-edge+abc1234' })
+  await request((await testApp()).app)
+    .get('/api/health')
+    .expect(200, { ok: true, version: '1.2.3-edge+abc1234' })
   vi.stubEnv('APP_VERSION', '')
-  await request((await testApp()).app).get('/api/health').expect(200, { ok: true, version: `${pkg.version}-dev` })
+  await request((await testApp()).app)
+    .get('/api/health')
+    .expect(200, { ok: true, version: `${pkg.version}-dev` })
 })

@@ -98,7 +98,9 @@ export function ItemRow(props: {
           aria-invalid={!(amount > 0)}
           disabled={props.dimmed}
         />
-        <span className="max-w-20 truncate text-xs text-muted-foreground">{draft.portion ? `× ${draft.portion.name}` : (draft.unit?.label ?? draft.food.unit)}</span>
+        <span className="max-w-20 truncate text-xs text-muted-foreground">
+          {draft.portion ? `× ${draft.portion.name}` : (draft.unit?.label ?? draft.food.unit)}
+        </span>
       </span>
       {props.trailing}
     </li>

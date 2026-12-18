@@ -64,8 +64,7 @@ export function rateLimitScale(value: string | undefined) {
   if (text === '' || text === 'on') return 1
   if (text === 'off') return 0
   const scale = Number(text)
-  if (!Number.isFinite(scale) || scale <= 0)
-    throw new Error(`RATE_LIMIT must be off, on or a number above 0 (2 = twice the limits), not "${value}".`)
+  if (!Number.isFinite(scale) || scale <= 0) throw new Error(`RATE_LIMIT must be off, on or a number above 0 (2 = twice the limits), not "${value}".`)
   return scale
 }
 
@@ -87,11 +86,9 @@ export function trustProxySetting(value: string | undefined): TrustProxy {
     express().set('trust proxy', text)
   } catch (error) {
     const why = (error as Error).message
-    throw new Error(
-      'TRUST_PROXY must be true, false, a number of proxies or their addresses/subnets (comma-separated), ' +
-        `not "${value}": ${why}`,
-      { cause: error },
-    )
+    throw new Error('TRUST_PROXY must be true, false, a number of proxies or their addresses/subnets (comma-separated), ' + `not "${value}": ${why}`, {
+      cause: error,
+    })
   }
   return text
 }

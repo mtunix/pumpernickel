@@ -11,14 +11,18 @@ type App = ReturnType<typeof createApp>
 async function weighIns(app: App, from: string, to: string) {
   for (let date = from, i = 0; date <= to; date = addDays(date, 1), i++) {
     const day = Math.round((Date.parse(date) - Date.parse('2026-09-01')) / 864e5)
-    await request(app).put(`/api/weights/${date}`).send({ kg: Math.round((85 - 0.05 * day) * 1000) / 1000 })
+    await request(app)
+      .put(`/api/weights/${date}`)
+      .send({ kg: Math.round((85 - 0.05 * day) * 1000) / 1000 })
   }
 }
 
 /** A quick add of kcal (and protein) on each date from..to, marked complete unless said otherwise. */
 async function logDays(app: App, from: string, to: string, kcal: number, options: { protein?: number; complete?: boolean } = {}) {
   for (let date = from; date <= to; date = addDays(date, 1)) {
-    await request(app).post(`/api/days/${date}/diary`).send({ meal: 'lunch', quick: { name: 'Food', nutrients: { kcal, protein: options.protein ?? 100 } } })
+    await request(app)
+      .post(`/api/days/${date}/diary`)
+      .send({ meal: 'lunch', quick: { name: 'Food', nutrients: { kcal, protein: options.protein ?? 100 } } })
     if (options.complete !== false) await request(app).put(`/api/days/${date}/status`).send({ complete: true })
   }
 }
@@ -124,7 +128,9 @@ describe('adaptive TDEE', () => {
     await logDays(app, '2026-10-20', '2026-11-16', 2600)
     // Accepted without the usual activity (as before adaptive_activity_kcal), while 50 % of about 250 kcal of easy
     // cycling a day are credited on top.
-    await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-01', tdeeMode: 'adaptive', adaptiveBaseKcal: 2985 })
+    await request(app)
+      .put('/api/profile')
+      .send({ ...person, validFrom: '2026-11-01', tdeeMode: 'adaptive', adaptiveBaseKcal: 2985 })
     for (let date = '2026-10-20'; date <= '2026-11-16'; date = addDays(date, 1))
       await request(app).post(`/api/days/${date}/activities`).send({ code: '01015', minutes: 55 })
     const { body } = await request(app).get('/api/adaptive-tdee/2026-11-17').expect(200)
@@ -135,9 +141,13 @@ describe('adaptive TDEE', () => {
 
   test('cannot accept without an estimate or a profile', async () => {
     const app = await setup()
-    expect((await request(app).post('/api/adaptive-tdee/2026-11-17/accept').set('X-Pumpernickel', '1').expect(400)).body.error).toBe('There is no estimate yet.')
+    expect((await request(app).post('/api/adaptive-tdee/2026-11-17/accept').set('X-Pumpernickel', '1').expect(400)).body.error).toBe(
+      'There is no estimate yet.',
+    )
     const empty = (await testApp()).app
-    expect((await request(empty).post('/api/adaptive-tdee/2026-11-17/formula').set('X-Pumpernickel', '1').expect(400)).body.error).toBe('Set up your profile first.')
+    expect((await request(empty).post('/api/adaptive-tdee/2026-11-17/formula').set('X-Pumpernickel', '1').expect(400)).body.error).toBe(
+      'Set up your profile first.',
+    )
   })
 })
 
@@ -145,8 +155,12 @@ describe('nutrition history', () => {
   async function seeded() {
     const app = await setup()
     await weighIns(app, '2026-10-20', '2026-11-17')
-    await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-04', goal: 'maintain' })
-    await request(app).put('/api/profile').send({ ...person, validFrom: '2026-11-11', goal: 'maintain', pal: 1.5 }) // same phase
+    await request(app)
+      .put('/api/profile')
+      .send({ ...person, validFrom: '2026-11-04', goal: 'maintain' })
+    await request(app)
+      .put('/api/profile')
+      .send({ ...person, validFrom: '2026-11-11', goal: 'maintain', pal: 1.5 }) // same phase
     await logDays(app, '2026-11-02', '2026-11-06', 2000, { protein: 170 })
     await logDays(app, '2026-11-07', '2026-11-08', 3000, { protein: 90, complete: false })
     await logDays(app, '2026-11-10', '2026-11-14', 2200, { protein: 170 })

@@ -101,10 +101,8 @@ export function registerAppSettingsRoutes(app: Express, options: SettingsOptions
   app.put('/api/settings', async (req, res) => {
     const { units, language, theme } = req.body ?? {}
     if (units !== undefined && !isUnitSystem(units)) return res.status(400).json({ error: 'units is metric or imperial.' })
-    if (language !== undefined && !isLanguageSetting(language))
-      return res.status(400).json({ error: 'language is auto, en-GB, en-US or de-DE.' })
-    if (theme !== undefined && !isThemeId(theme))
-      return res.status(400).json({ error: 'theme is a theme id: lower-case letters, digits and "-".' })
+    if (language !== undefined && !isLanguageSetting(language)) return res.status(400).json({ error: 'language is auto, en-GB, en-US or de-DE.' })
+    if (theme !== undefined && !isThemeId(theme)) return res.status(400).json({ error: 'theme is a theme id: lower-case letters, digits and "-".' })
     const em = requestEm()
     if (units !== undefined) await setSetting(em, 'units', units)
     if (language !== undefined) {

@@ -135,7 +135,13 @@ export function InvitePage() {
             />
           </Field>
           <Field label={t.setup.displayName} hint={t.setup.displayNameHint}>
-            <Input className="h-11" autoComplete="name" value={fields.displayName} onChange={(e) => setFields({ ...fields, displayName: e.target.value })} required />
+            <Input
+              className="h-11"
+              autoComplete="name"
+              value={fields.displayName}
+              onChange={(e) => setFields({ ...fields, displayName: e.target.value })}
+              required
+            />
           </Field>
           {passwords && (
             <>

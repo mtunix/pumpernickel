@@ -16,7 +16,7 @@ test('a hash is scrypt$N$r$p$salt$hash at the current cost (in the tests N=2^10)
   expect(two).not.toBe(one)
 })
 
-test('outside the tests the cost is N=2^15, r=8, p=1, and a hash below the tests\' cost but at it is not hashed again', async () => {
+test("outside the tests the cost is N=2^15, r=8, p=1, and a hash below the tests' cost but at it is not hashed again", async () => {
   vi.resetModules() // passwords.ts as the server loads it: nobody set a cost for tests
   const production = await import('./passwords.ts')
   const parts = (await production.hashPassword('correct horse battery')).split('$')

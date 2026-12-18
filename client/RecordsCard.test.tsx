@@ -4,8 +4,34 @@ import { RecordsCard } from './RecordsCard.tsx'
 import { startTestApi } from './test-api.ts'
 import type { Exercise } from './types.ts'
 
-const pullUps: Exercise = { id: 1, name: 'Weighted pull-ups', groupIds: [], measure: 'reps', track: 'weighted', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }
-const lSit: Exercise = { id: 2, name: 'L-sit', groupIds: [], measure: 'seconds', track: 'amount', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }
+const pullUps: Exercise = {
+  id: 1,
+  name: 'Weighted pull-ups',
+  groupIds: [],
+  measure: 'reps',
+  track: 'weighted',
+  easier: null,
+  archived: false,
+  bodyweight: false,
+  ownEffort: false,
+  timer: null,
+  setting: null,
+  countsReps: false,
+}
+const lSit: Exercise = {
+  id: 2,
+  name: 'L-sit',
+  groupIds: [],
+  measure: 'seconds',
+  track: 'amount',
+  easier: null,
+  archived: false,
+  bodyweight: false,
+  ownEffort: false,
+  timer: null,
+  setting: null,
+  countsReps: false,
+}
 
 async function seed() {
   const api = startTestApi()
@@ -25,7 +51,10 @@ test('adds milestones; a max from before the app and a new one become the record
   expect(within(records).getByRole('listitem', { name: 'Weighted pull-ups' })).toHaveTextContent('3 × 27 kg')
   expect(within(records).getByRole('listitem', { name: 'L-sit' })).toHaveTextContent('12 s')
 
-  for (const [date, kg] of [['2026-05-28', '36'], ['2026-11-24', '45']]) {
+  for (const [date, kg] of [
+    ['2026-05-28', '36'],
+    ['2026-11-24', '45'],
+  ]) {
     await userEvent.click(screen.getByRole('button', { name: 'Add milestone' }))
     const form = screen.getByRole('form', { name: 'New milestone' })
     await userEvent.clear(within(form).getByLabelText('Date'))
@@ -42,10 +71,11 @@ test('adds milestones; a max from before the app and a new one become the record
   await vi.waitFor(() => expect(record).toHaveTextContent('1 × 45 kg'))
   expect(record).toHaveTextContent('24 Nov · +9 kg since 28 May')
   const milestones = screen.getByRole('list', { name: 'Milestones' })
-  expect(within(milestones).getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual([
-    'Weighted pull-ups, 24 Nov',
-    'Weighted pull-ups, 28 May',
-  ])
+  expect(
+    within(milestones)
+      .getAllByRole('listitem')
+      .map((item) => item.getAttribute('aria-label')),
+  ).toEqual(['Weighted pull-ups, 24 Nov', 'Weighted pull-ups, 28 May'])
   expect((await api.get('/api/milestones')).body[1]).toMatchObject({ date: '2026-05-28', exerciseId: 1, reps: 1, weightKg: 36, note: 'Max pull' })
 })
 

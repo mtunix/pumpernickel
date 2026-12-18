@@ -394,8 +394,26 @@ const settingsSchema = `
   );
 `
 
-
-const tableSchemas = [planSchema, logSchema, bodySchema, weightSchema, activitySchema, foodSchema, mealSchema, diarySchema, recipeSchema, comboSchema, importSchema, idempotencySchema, waistSchema, reminderSchema, supplementSchema, recordSchema, settingSchema, settingsSchema]
+const tableSchemas = [
+  planSchema,
+  logSchema,
+  bodySchema,
+  weightSchema,
+  activitySchema,
+  foodSchema,
+  mealSchema,
+  diarySchema,
+  recipeSchema,
+  comboSchema,
+  importSchema,
+  idempotencySchema,
+  waistSchema,
+  reminderSchema,
+  supplementSchema,
+  recordSchema,
+  settingSchema,
+  settingsSchema,
+]
 
 // Columns added after a table was first created: CREATE TABLE IF NOT EXISTS leaves existing tables as they are.
 const addedColumns = [
@@ -521,19 +539,26 @@ export async function adoptLegacyFile(orm: Orm, db: DatabaseSync) {
     db.exec('BEGIN')
     // Asking for the migrations makes their table: in this transaction, so a file refused is left as it was.
     const [baseline] = await migrator.getPending()
-    if (!baseline?.name.endsWith('_baseline') || !baseline.path)
-      throw new Error(`The first migration must be the baseline, not ${baseline?.name}.`)
+    if (!baseline?.name.endsWith('_baseline') || !baseline.path) throw new Error(`The first migration must be the baseline, not ${baseline?.name}.`)
     const statements = await baselineSql(orm, baseline as { name: string; path: string })
     const target = await schemaMadeBy(statements)
     if (!target.getTables().some((table) => tables.has(table.name)))
       throw new Error(`${db.location() ?? 'This database'} has tables, but none of Pumpernickel's: is it the right file? Nothing was changed.`)
     upgradeLegacySchema(db)
-    const barcodeKeyIndex = target.getTable('food_barcodes')!.getIndexes().find((index) => index.columnNames.join() === 'barcode_key')!
+    const barcodeKeyIndex = target
+      .getTable('food_barcodes')!
+      .getIndexes()
+      .find((index) => index.columnNames.join() === 'barcode_key')!
     keyBarcodes(db, barcodeKeyIndex.keyName)
     const found = target.getTables().map((table) => differences(db, table))
-    const problems = [...found.flatMap((table) => table.problems), ...triggersAndViews(db, target.getTables().map((table) => table.name))]
-    if (problems.length)
-      throw new Error(`The database's tables don't match Pumpernickel's, so it was left as it was: ${problems.join('; ')}`)
+    const problems = [
+      ...found.flatMap((table) => table.problems),
+      ...triggersAndViews(
+        db,
+        target.getTables().map((table) => table.name),
+      ),
+    ]
+    if (problems.length) throw new Error(`The database's tables don't match Pumpernickel's, so it was left as it was: ${problems.join('; ')}`)
     await rebuildTables(db, statements)
     // The migrations table and the baseline in it, on this connection and so in this transaction.
     await migrator.getStorage().logMigration({ name: baseline.name })
@@ -574,10 +599,14 @@ async function schemaMadeBy(statements: string[]) {
 
 /** A trigger or a view on the app's tables: never made by the app, and the rebuild would lose it. */
 function triggersAndViews(db: DatabaseSync, tables: string[]) {
-  const rows = db
-    .prepare(`SELECT type, name, tbl_name FROM sqlite_master WHERE type IN ('trigger', 'view')`)
-    .all() as { type: string; name: string; tbl_name: string }[]
-  return rows.filter((row) => row.type === 'view' || tables.includes(row.tbl_name)).map((row) => `${row.tbl_name}: a ${row.type} (${row.name}) the app never made`)
+  const rows = db.prepare(`SELECT type, name, tbl_name FROM sqlite_master WHERE type IN ('trigger', 'view')`).all() as {
+    type: string
+    name: string
+    tbl_name: string
+  }[]
+  return rows
+    .filter((row) => row.type === 'view' || tables.includes(row.tbl_name))
+    .map((row) => `${row.tbl_name}: a ${row.type} (${row.name}) the app never made`)
 }
 
 const quoted = (name: string) => `"${name.replaceAll('"', '""')}"`
@@ -700,7 +729,10 @@ function differences(db: DatabaseSync, table: DatabaseTable) {
   const indexes = (db.prepare('SELECT * FROM pragma_index_list(?)').all(name) as IndexRow[])
     .filter((index) => index.origin !== 'pk')
     .map((index) => {
-      const names = db.prepare('SELECT name FROM pragma_index_info(?) ORDER BY seqno').all(index.name).map((row) => String(row.name))
+      const names = db
+        .prepare('SELECT name FROM pragma_index_info(?) ORDER BY seqno')
+        .all(index.name)
+        .map((row) => String(row.name))
       return { unique: !!index.unique, text: `(${names.join(', ')})` }
     })
   const targetIndexes = table
@@ -708,7 +740,11 @@ function differences(db: DatabaseSync, table: DatabaseTable) {
     .filter((index) => !index.primary)
     .map((index) => ({ unique: index.unique, text: `(${index.columnNames.join(', ')})` }))
   const list = (all: { unique: boolean; text: string }[], unique: boolean) =>
-    all.filter((index) => index.unique === unique).map((index) => index.text).sort().join(', ')
+    all
+      .filter((index) => index.unique === unique)
+      .map((index) => index.text)
+      .sort()
+      .join(', ')
   differ(' unique indexes', list(indexes, true), list(targetIndexes, true))
   differ(' other indexes', list(indexes, false), list(targetIndexes, false), notes)
 
@@ -731,7 +767,15 @@ function differences(db: DatabaseSync, table: DatabaseTable) {
   // CHECKs: the conditions in the CREATE TABLE (a column's or the table's, named or not), against the baseline's.
   const sql = String(db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(name)!.sql)
   const targetChecks = table.getChecks().map((check) => String(check.expression))
-  differ(' checks', checksIn(sql).map((check) => spaced(check.expression)).sort().join(' | '), targetChecks.map(spaced).sort().join(' | '), notes)
+  differ(
+    ' checks',
+    checksIn(sql)
+      .map((check) => spaced(check.expression))
+      .sort()
+      .join(' | '),
+    targetChecks.map(spaced).sort().join(' | '),
+    notes,
+  )
   return { problems, notes }
 }
 

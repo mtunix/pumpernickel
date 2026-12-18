@@ -88,11 +88,23 @@ test('on the routes of a signed-in person a username in the body picks no count 
   const cookie = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000)) // (adding a passkey asks the password then)
   const from = (address: string) => ({ 'X-Forwarded-For': address, Cookie: cookie })
   for (let i = 0; i < 10; i++)
-    await request(app).post('/api/auth/password').set(from(`10.5.0.${i}`)).send({ current: 'not it at all', next: 'a new password', username: `name${i}` }).expect(403)
-  await request(app).post('/api/auth/password').set(from('10.5.1.1')).send({ current: 'not it at all', next: 'a new password', username: 'name10' }).expect(429, tooMany)
+    await request(app)
+      .post('/api/auth/password')
+      .set(from(`10.5.0.${i}`))
+      .send({ current: 'not it at all', next: 'a new password', username: `name${i}` })
+      .expect(403)
+  await request(app)
+    .post('/api/auth/password')
+    .set(from('10.5.1.1'))
+    .send({ current: 'not it at all', next: 'a new password', username: 'name10' })
+    .expect(429, tooMany)
   // One count for the person on every such route: deleting the account and adding a passkey are refused at once now.
   await request(app).post('/api/me/delete').set(from('10.5.1.2')).send({ password: 'not it at all', username: 'name11' }).expect(429, tooMany)
-  await request(app).post('/api/auth/passkeys/start').set(from('10.5.1.3')).send({ intent: 'add', password: 'not it at all', username: 'name12' }).expect(429, tooMany)
+  await request(app)
+    .post('/api/auth/passkeys/start')
+    .set(from('10.5.1.3'))
+    .send({ intent: 'add', password: 'not it at all', username: 'name12' })
+    .expect(429, tooMany)
   // A sign-in with her username has its own count.
   await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.5.1.4').send({ username: 'bea', password }).expect(200)
 })
@@ -115,7 +127,7 @@ test("an admin's reset link and invite: only a wrong password counts, per person
   await post('/api/admin/invites', { role: 'member', password }, '10.0.2.1').expect(429, tooMany)
 })
 
-test("on the routes of a signed-in person only a wrong password counts: a 403 reauth, a 400, a 401 person or a failed passkey add counts nothing, for the address or the person", async () => {
+test('on the routes of a signed-in person only a wrong password counts: a 403 reauth, a 400, a 401 person or a failed passkey add counts nothing, for the address or the person', async () => {
   const { orm, app, ann, bea, signIn } = await setUp({ auth: authSettings({ PUBLIC_URL: 'https://pn.example' }) })
   await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: null }) // (a passkey only: adding one later asks a new sign-in)
   const old = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000))
@@ -127,8 +139,15 @@ test("on the routes of a signed-in person only a wrong password counts: a 403 re
     await request(app).post('/api/auth/passkeys/start').set(from(fresh, ann)).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(401) // person
     // An add whose answer is refused (a signed-in person's, no sign-in): its flow's cookie, then a broken answer.
     const begun = await request(app).post('/api/auth/passkeys/start').set(from(fresh, ann)).send({ intent: 'add' }).expect(200)
-    const flow = ([] as string[]).concat(begun.headers['set-cookie']).find((c) => c.startsWith('pn_passkey='))!.split(';')[0]
-    await request(app).post('/api/auth/passkeys/finish').set(from(`${fresh}; ${flow}`, ann)).send({ response: {} }).expect(400)
+    const flow = ([] as string[])
+      .concat(begun.headers['set-cookie'])
+      .find((c) => c.startsWith('pn_passkey='))!
+      .split(';')[0]
+    await request(app)
+      .post('/api/auth/passkeys/finish')
+      .set(from(`${fresh}; ${flow}`, ann))
+      .send({ response: {} })
+      .expect(400)
   }
   // Nothing counted: Ann's password works at the address, and her change with the right current one too.
   await signIn('10.6.0.1', 'ann', password).expect(200)

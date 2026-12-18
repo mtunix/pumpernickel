@@ -85,7 +85,11 @@ export function registerFoodRoutes(app: Express, options: FoodOptions & { countr
     const yours = (await options.yours?.search(query, limit, context)) ?? []
     const copied = new Set(yours.map((item) => item.refId))
     const search = (source: RefSource) =>
-      db ? searchFoods(db, words, source, limit + copied.size).filter((item) => !copied.has(item.id)).slice(0, limit) : []
+      db
+        ? searchFoods(db, words, source, limit + copied.size)
+            .filter((item) => !copied.has(item.id))
+            .slice(0, limit)
+        : []
     res.json({ yours, generic: country.generic ? search(country.generic) : [], products: search('off'), ...about })
   })
 

@@ -130,7 +130,9 @@ export function oidcProvider(settings: OidcSettings, log: (message: string) => v
       log(`OIDC: ${settings.name} (${settings.issuer}) is ready for signing in.`)
     } catch (error) {
       retryAt = Date.now() + waitMs
-      log(`OIDC: ${settings.name} (${settings.issuer}) could not be reached (${errorKind(error)}); its button is hidden, tried again in ${Math.round(waitMs / 1000)} s.`)
+      log(
+        `OIDC: ${settings.name} (${settings.issuer}) could not be reached (${errorKind(error)}); its button is hidden, tried again in ${Math.round(waitMs / 1000)} s.`,
+      )
       waitMs = Math.min(waitMs * 2, lastRetryMs)
     }
   }
@@ -277,7 +279,9 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       }
     } catch (error) {
       const cancelled = error instanceof client.AuthorizationResponseError && error.error === 'access_denied'
-      log(`OIDC: a sign-in with ${provider.settings.name} ${cancelled ? 'was cancelled at the provider' : `failed: its answer was refused (${errorKind(error)})`}.`)
+      log(
+        `OIDC: a sign-in with ${provider.settings.name} ${cancelled ? 'was cancelled at the provider' : `failed: its answer was refused (${errorKind(error)})`}.`,
+      )
       return back(cancelled ? 'cancelled' : 'failed')
     }
     const issuer = provider.settings.issuer
@@ -310,7 +314,9 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       if (!identity || identity.personId !== flow.userId) return back('reauth-other')
       const authTime = claims.auth_time
       if (typeof authTime !== 'number' || authTime < Math.floor(flow.begun! / 1000) - clockSkewS) {
-        log(`OIDC: a sign-in again with ${provider.settings.name} was refused: the provider did not ask anew (auth_time ${typeof authTime === 'number' ? 'before the start' : 'missing'}).`)
+        log(
+          `OIDC: a sign-in again with ${provider.settings.name} was refused: the provider did not ask anew (auth_time ${typeof authTime === 'number' ? 'before the start' : 'missing'}).`,
+        )
         return back('stale')
       }
       const user = await em.findOneOrFail(User, { id: identity.personId })
@@ -321,15 +327,24 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
 
     if (flow.intent === 'setup') {
       if (identity) return back('taken')
-      const done = await taken(() => em.transactional(async (tx) => {
-        if (await adminCanSignIn(tx, settings)) return { ok: false, problem: 'closed' } as const
-        const usedLink = await useLink(tx, 'setup', flow.token)
-        if (!usedLink.ok) return usedLink
-        const { username, displayName } = await namesFrom(tx, claims, usedLink.personId)
-        await tx.nativeUpdate(User, { id: usedLink.personId }, { username, displayName })
-        await tx.insert(Identity, { id: randomUUID(), provider: issuer, subject: claims.sub, personId: usedLink.personId, email, createdAt: new Date(now).toISOString() })
-        return { ok: true, id: usedLink.personId, username } as const
-      }))
+      const done = await taken(() =>
+        em.transactional(async (tx) => {
+          if (await adminCanSignIn(tx, settings)) return { ok: false, problem: 'closed' } as const
+          const usedLink = await useLink(tx, 'setup', flow.token)
+          if (!usedLink.ok) return usedLink
+          const { username, displayName } = await namesFrom(tx, claims, usedLink.personId)
+          await tx.nativeUpdate(User, { id: usedLink.personId }, { username, displayName })
+          await tx.insert(Identity, {
+            id: randomUUID(),
+            provider: issuer,
+            subject: claims.sub,
+            personId: usedLink.personId,
+            email,
+            createdAt: new Date(now).toISOString(),
+          })
+          return { ok: true, id: usedLink.personId, username } as const
+        }),
+      )
       if (!done.ok) return back(done.problem === 'closed' ? 'setup-closed' : done.problem === 'taken' ? 'taken' : `link-${done.problem}`)
       await signIn(em, req, res, done.id, 'oidc', settings)
       log(`Setup: the admin "${done.username}" was set up with ${provider.settings.name}; the setup is closed.`)
@@ -348,16 +363,18 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       return back('not-invited')
     }
     // An invite: the new person, with the invite's role and their own start, as the password invite makes them.
-    const made = await taken(() => em.transactional(async (tx) => {
-      const usedInvite = await useInvite(tx, flow.token)
-      if (!usedInvite.ok) return usedInvite
-      const { username, displayName } = await namesFrom(tx, claims)
-      const id = await createUser(tx, { username, displayName, role: usedInvite.role })
-      await tx.nativeUpdate(Invite, { tokenHash: hashToken(flow.token!) }, { personId: id }) // who it made
-      await tx.insert(Identity, { id: randomUUID(), provider: issuer, subject: claims.sub, personId: id, email, createdAt: new Date(now).toISOString() })
-      await startUser(userEmIn(tx, id))
-      return { ok: true, id, username, role: usedInvite.role } as const
-    }))
+    const made = await taken(() =>
+      em.transactional(async (tx) => {
+        const usedInvite = await useInvite(tx, flow.token)
+        if (!usedInvite.ok) return usedInvite
+        const { username, displayName } = await namesFrom(tx, claims)
+        const id = await createUser(tx, { username, displayName, role: usedInvite.role })
+        await tx.nativeUpdate(Invite, { tokenHash: hashToken(flow.token!) }, { personId: id }) // who it made
+        await tx.insert(Identity, { id: randomUUID(), provider: issuer, subject: claims.sub, personId: id, email, createdAt: new Date(now).toISOString() })
+        await startUser(userEmIn(tx, id))
+        return { ok: true, id, username, role: usedInvite.role } as const
+      }),
+    )
     if (!made.ok) return back(made.problem === 'taken' ? 'taken' : `invite-${made.problem}`)
     await signIn(em, req, res, made.id, 'oidc', settings)
     log(`Invite used: "${made.username}" joined as ${made.role === 'admin' ? 'an admin' : 'a member'}, with ${provider.settings.name}.`)

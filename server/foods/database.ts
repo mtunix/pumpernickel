@@ -87,9 +87,7 @@ export function createFoodsWriter(path: string) {
   // A fresh file that is thrown away on failure: no journal needed.
   db.exec('PRAGMA journal_mode = OFF; PRAGMA synchronous = OFF; PRAGMA cache_size = -32000')
   db.exec(schema)
-  const insert = db.prepare(
-    `INSERT OR IGNORE INTO ref_foods (${columns}) VALUES (${columns.replace(/\w+/g, '?')})`,
-  )
+  const insert = db.prepare(`INSERT OR IGNORE INTO ref_foods (${columns}) VALUES (${columns.replace(/\w+/g, '?')})`)
   let inTransaction = false
 
   return {
@@ -139,8 +137,16 @@ export function createFoodsWriter(path: string) {
         const oldCountry = db.prepare("SELECT value FROM old.meta WHERE key = 'country'").get()?.value ?? defaultFoodCountry
         if (oldCountry !== country) throw new Error(`${oldPath} is for ${oldCountry}, not ${country}; import ${source} again`)
         // the columns both files have (an older file has no portions)
-        const old = new Set(db.prepare("SELECT name FROM pragma_table_info('ref_foods', 'old')").all().map((row) => row.name))
-        const shared = columns.split(', ').filter((column) => old.has(column)).join(', ')
+        const old = new Set(
+          db
+            .prepare("SELECT name FROM pragma_table_info('ref_foods', 'old')")
+            .all()
+            .map((row) => row.name),
+        )
+        const shared = columns
+          .split(', ')
+          .filter((column) => old.has(column))
+          .join(', ')
         db.prepare(`INSERT INTO ref_foods (${shared}) SELECT ${shared} FROM old.ref_foods WHERE source = ?`).run(source)
         return Object.fromEntries(
           db
@@ -227,15 +233,23 @@ export function findById(db: DatabaseSync, id: string) {
 }
 
 export function findByBarcode(db: DatabaseSync, code: string) {
-  const row = db
-    .prepare('SELECT * FROM ref_foods WHERE barcode = ? ORDER BY popularity DESC LIMIT 1')
-    .get(barcodeKey(code))
+  const row = db.prepare('SELECT * FROM ref_foods WHERE barcode = ? ORDER BY popularity DESC LIMIT 1').get(barcodeKey(code))
   return row ? rowToItem(row as Row) : null
 }
 
 /** SQL: text lower case with umlauts spelled out and spaces and hyphens removed (a rough fold of a raw name). */
 function sqlFold(text: string) {
-  const pairs = [['ä', 'ae'], ['ö', 'oe'], ['ü', 'ue'], ['Ä', 'ae'], ['Ö', 'oe'], ['Ü', 'ue'], ['ß', 'ss'], [' ', ''], ['-', '']]
+  const pairs = [
+    ['ä', 'ae'],
+    ['ö', 'oe'],
+    ['ü', 'ue'],
+    ['Ä', 'ae'],
+    ['Ö', 'oe'],
+    ['Ü', 'ue'],
+    ['ß', 'ss'],
+    [' ', ''],
+    ['-', ''],
+  ]
   return pairs.reduce((expr, [from, to]) => `replace(${expr}, '${from}', '${to}')`, `lower(${text})`)
 }
 
@@ -282,9 +296,7 @@ export function searchFoods(db: DatabaseSync, words: string[], source: RefSource
                       WHEN replace(f.search_name, ' ', '') LIKE ($first || '%') THEN 1 ELSE 2 END`
   const score = `(${start}) + ${scores.join(' + ')}`
   const long = words.filter((word) => word.length >= 3)
-  const shortFilters = words.flatMap((word, i) =>
-    word.length < 3 ? [`(' ' || f.search_name) LIKE ('% ' || $w${i} || '%')`] : [],
-  )
+  const shortFilters = words.flatMap((word, i) => (word.length < 3 ? [`(' ' || f.search_name) LIKE ('% ' || $w${i} || '%')`] : []))
   let from = 'ref_foods f'
   const where = ['f.source = $source', ...shortFilters]
   if (long.length) {

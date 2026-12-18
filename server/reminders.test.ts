@@ -64,7 +64,9 @@ describe('the minute check', () => {
     const { app, check, sent } = await setup()
     await request(app).put('/api/reminders').send({ enabled: true })
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 })
-    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', quick: { name: 'Müsli', nutrients: { kcal: 300 } } })
+    await request(app)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'breakfast', quick: { name: 'Müsli', nutrients: { kcal: 300 } } })
     await check(at('21:00'))
     expect(sent).toEqual([])
   })
@@ -171,9 +173,14 @@ describe('supplement reminders', () => {
   }
   const messages = (sent: { init: RequestInit }[]) => sent.map((s) => [(s.init.headers as Record<string, string>).Title, s.init.body])
 
-  test("per time of day at its Remind by: one message per time with its supplements due and not complete, once a day", async () => {
+  test('per time of day at its Remind by: one message per time with its supplements due and not complete, once a day', async () => {
     const { app, check, sent, remind } = await supplements()
-    for (const [slot, time] of [['waking', '09:00'], ['lunch', '14:00'], ['bed', '22:00']]) await remind(slot, time)
+    for (const [slot, time] of [
+      ['waking', '09:00'],
+      ['lunch', '14:00'],
+      ['bed', '22:00'],
+    ])
+      await remind(slot, time)
     await request(app).put('/api/supplements/1/intake/2026-11-10').send({}) // zinc taken
     await request(app).put('/api/supplements/2/intake/2026-11-10').send({ amount: 1 })
     await request(app).put('/api/supplements/4/intake/2026-11-10').send({})
@@ -199,7 +206,10 @@ describe('supplement reminders', () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       vi.setSystemTime(now)
       try {
-        await request(app).post(`/api/days/${date}/diary`).send({ meal: 'lunch', quick: { name: 'Stew', nutrients: { kcal: 600 } } }).expect(201)
+        await request(app)
+          .post(`/api/days/${date}/diary`)
+          .send({ meal: 'lunch', quick: { name: 'Stew', nutrients: { kcal: 600 } } })
+          .expect(201)
       } finally {
         vi.useRealTimers()
       }
@@ -230,9 +240,9 @@ test('other messages (a failed food import) go to the same topic, only while the
     return new Response('{}', { status: 200 })
   }) as unknown as typeof fetch
   const env = { NTFY_URL: 'http://ntfy.local' }
-  expect(await notify((await firstUserEm(orm)), { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(false)
+  expect(await notify(await firstUserEm(orm), { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(false)
   await request(app).put('/api/reminders').send({ enabled: true, topic: 'pumpernickel' }).expect(200)
-  expect(await notify((await firstUserEm(orm)), { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(true)
+  expect(await notify(await firstUserEm(orm), { title: 'Food import failed', text: 'HTTP 503' }, { fetch: fake, env })).toBe(true)
   expect(sent).toHaveLength(1)
   expect(sent[0].url).toBe('http://ntfy.local/pumpernickel')
   expect(sent[0].init.body).toBe('HTTP 503')

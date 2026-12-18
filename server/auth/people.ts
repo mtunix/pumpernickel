@@ -191,41 +191,53 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   // Can't sign in until enabled again; signed out everywhere now. Not one's own (More → Account deletes it).
   app.post(
     '/api/admin/users/:id/disable',
-    accountRoute((name) => `disabled ${name}`, async (tx, user, admin, now) => {
-      if (user.id === admin) return t().people.notYourself
-      if (!user.disabledAt) await tx.nativeUpdate(User, { id: user.id }, { disabledAt: now.toISOString() })
-      await endEverySession(tx, user.id)
-    }),
+    accountRoute(
+      (name) => `disabled ${name}`,
+      async (tx, user, admin, now) => {
+        if (user.id === admin) return t().people.notYourself
+        if (!user.disabledAt) await tx.nativeUpdate(User, { id: user.id }, { disabledAt: now.toISOString() })
+        await endEverySession(tx, user.id)
+      },
+    ),
   )
 
   app.post(
     '/api/admin/users/:id/enable',
-    accountRoute((name) => `enabled ${name}`, async (tx, user) => {
-      if (user.deleteAfter) return t().people.deletedRestore
-      await tx.nativeUpdate(User, { id: user.id }, { disabledAt: null })
-    }),
+    accountRoute(
+      (name) => `enabled ${name}`,
+      async (tx, user) => {
+        if (user.deleteAfter) return t().people.deletedRestore
+        await tx.nativeUpdate(User, { id: user.id }, { disabledAt: null })
+      },
+    ),
   )
 
   // Disabled now, removed with all their data after 30 days (purge.ts); until then restore undoes it. A second delete
   // keeps the first date. Not one's own (More → Account).
   app.post(
     '/api/admin/users/:id/delete',
-    accountRoute((name) => `deleted ${name} (removed in 30 days)`, async (tx, user, admin, now) => {
-      if (user.id === admin) return t().people.notYourself
-      if (!user.deleteAfter) await markDeleted(tx, user, now)
-    }),
+    accountRoute(
+      (name) => `deleted ${name} (removed in 30 days)`,
+      async (tx, user, admin, now) => {
+        if (user.id === admin) return t().people.notYourself
+        if (!user.deleteAfter) await markDeleted(tx, user, now)
+      },
+    ),
   )
 
   // Undoes a delete within the 30 days: the account as it was before, enabled, or disabled still when it was disabled
   // before the delete (markDeleted kept that date; the delete's own is deleteAfter − 30 days).
   app.post(
     '/api/admin/users/:id/restore',
-    accountRoute((name) => `undid the delete of ${name}`, async (tx, user) => {
-      if (!user.deleteAfter) return t().people.notDeleted
-      const deletedAt = Date.parse(user.deleteAfter) - keepDeletedMs
-      const disabledBefore = !!user.disabledAt && Date.parse(user.disabledAt) < deletedAt
-      await tx.nativeUpdate(User, { id: user.id }, { disabledAt: disabledBefore ? user.disabledAt : null, deleteAfter: null })
-    }),
+    accountRoute(
+      (name) => `undid the delete of ${name}`,
+      async (tx, user) => {
+        if (!user.deleteAfter) return t().people.notDeleted
+        const deletedAt = Date.parse(user.deleteAfter) - keepDeletedMs
+        const disabledBefore = !!user.disabledAt && Date.parse(user.disabledAt) < deletedAt
+        await tx.nativeUpdate(User, { id: user.id }, { disabledAt: disabledBefore ? user.disabledAt : null, deleteAfter: null })
+      },
+    ),
   )
 
   // A reset link for the person (a day, once; a new one replaces an unused one): they set a new password with it, or
@@ -246,7 +258,11 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   })
 
   /** An open invite as the list shows it: id (its token's hash: never the link), role, note, by whom, until when. */
-  const inviteInfo = (invite: { tokenHash: string; role?: string | null; note?: string | null; createdAt: string; expiresAt: string }, by: Map<string, string>, createdBy?: string | null) => ({
+  const inviteInfo = (
+    invite: { tokenHash: string; role?: string | null; note?: string | null; createdAt: string; expiresAt: string },
+    by: Map<string, string>,
+    createdBy?: string | null,
+  ) => ({
     id: invite.tokenHash,
     role: invite.role as Role,
     note: invite.note ?? null,
@@ -258,7 +274,11 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   // The invites not used, withdrawn or expired yet, newest first.
   app.get('/api/admin/invites', async (_req, res) => {
     const em = requestEm()
-    const open = await em.find(Invite, { kind: 'invite', usedAt: null, expiresAt: { $gt: new Date().toISOString() } }, { orderBy: [{ createdAt: 'desc' }, { tokenHash: 'asc' }] })
+    const open = await em.find(
+      Invite,
+      { kind: 'invite', usedAt: null, expiresAt: { $gt: new Date().toISOString() } },
+      { orderBy: [{ createdAt: 'desc' }, { tokenHash: 'asc' }] },
+    )
     const makers = [...new Set(open.map((invite) => invite.createdBy).filter((id): id is string => !!id))]
     const by = new Map((await em.find(User, { id: { $in: makers } })).map((user) => [user.id, user.username]))
     res.json(open.map((invite) => inviteInfo(invite, by, invite.createdBy)))

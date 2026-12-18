@@ -74,7 +74,7 @@ const passkeysNote = passkeysOffNote(auth)
 if (passkeysNote) console.log(passkeysNote)
 if (auth.mode === 'none')
   console.warn(
-    'AUTH=none: nobody signs in; everyone who can reach this server reads and changes the first person\'s data. ' +
+    "AUTH=none: nobody signs in; everyone who can reach this server reads and changes the first person's data. " +
       'Only on a private network (see README, "Security").',
   )
 

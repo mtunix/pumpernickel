@@ -47,7 +47,11 @@ type Step =
 /** The body of POST /api/days/:date/diary for a food: your food by id, a reference food by its id (copied on first use). */
 export function logBody(food: FoodItem, choice: AmountChoice & { meal: MealKey }) {
   const which = isYourFood(food) ? { foodId: food.foodId } : { refId: food.id }
-  return { ...which, meal: choice.meal, ...(choice.portionName ? { portionName: choice.portionName, portionCount: choice.portionCount } : { amount: choice.amount }) }
+  return {
+    ...which,
+    meal: choice.meal,
+    ...(choice.portionName ? { portionName: choice.portionName, portionCount: choice.portionCount } : { amount: choice.amount }),
+  }
 }
 
 /**
@@ -127,7 +131,9 @@ export function AddFoodSheet(props: {
     const choice = { ...food.last!, meal: props.meal }
     try {
       setError('')
-      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, logBody(food, choice), { optimistic: optimisticEntry(props.date, food, choice) })
+      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, logBody(food, choice), {
+        optimistic: optimisticEntry(props.date, food, choice),
+      })
       props.onAdded([entry])
       setAdded((was) => ({ foodIds: new Set([...was.foodIds, food.foodId]), text: t.diary.sheet.added(food.name, amountText({ ...choice, unit: food.unit })) }))
       loadSuggestions() // what goes with it moves up
@@ -142,7 +148,9 @@ export function AddFoodSheet(props: {
     try {
       for (const { food, amount } of items) {
         const choice = { ...amount, meal: props.meal }
-        entries.push(await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, logBody(food, choice), { optimistic: optimisticEntry(props.date, food, choice) }))
+        entries.push(
+          await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, logBody(food, choice), { optimistic: optimisticEntry(props.date, food, choice) }),
+        )
       }
       props.onAdded(entries)
       props.onOpenChange(false)
@@ -245,8 +253,12 @@ export function AddFoodSheet(props: {
               onSubmit={(choice) => add(logBody(step.food, choice), () => optimisticEntry(props.date, step.food, choice))}
             />
           )}
-          {step.name === 'combo' && <ComboStep key={step.combo.id} combo={step.combo} meals={props.meals} meal={props.meal} onSubmit={(body) => addCombo(step.combo, body)} />}
-          {step.name === 'quick' && <QuickAddForm meals={props.meals} meal={props.meal} onSubmit={(body) => add(body, () => optimisticQuick(props.date, body))} />}
+          {step.name === 'combo' && (
+            <ComboStep key={step.combo.id} combo={step.combo} meals={props.meals} meal={props.meal} onSubmit={(body) => addCombo(step.combo, body)} />
+          )}
+          {step.name === 'quick' && (
+            <QuickAddForm meals={props.meals} meal={props.meal} onSubmit={(body) => add(body, () => optimisticQuick(props.date, body))} />
+          )}
           {step.name === 'create' && (
             <div className="flex flex-col gap-4">
               {step.note && <Hint>{step.note}</Hint>}
@@ -324,7 +336,9 @@ export function QuickAddForm(props: {
               onChange={(e) => setValues({ ...values, [key]: e.target.value })}
               placeholder={key === 'kcal' ? t.diary.quick.fromMacrosPlaceholder : t.common.optional}
             />
-            {key === 'kcal' && fromMacros && <span className="text-xs text-muted-foreground">{t.diary.quick.fromMacros(formatNumber(counted, { digits: 0 }))}</span>}
+            {key === 'kcal' && fromMacros && (
+              <span className="text-xs text-muted-foreground">{t.diary.quick.fromMacros(formatNumber(counted, { digits: 0 }))}</span>
+            )}
           </label>
         ))}
       </div>

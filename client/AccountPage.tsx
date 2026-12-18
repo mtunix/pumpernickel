@@ -15,18 +15,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import {
-  addPasskey,
-  authConfig,
-  deleteAccount,
-  meChanged,
-  passkeysHere,
-  startOidc,
-  useMe,
-  type AuthConfig,
-  type Me,
-  type PasskeyRow,
-} from './account.ts'
+import { addPasskey, authConfig, deleteAccount, meChanged, passkeysHere, startOidc, useMe, type AuthConfig, type Me, type PasskeyRow } from './account.ts'
 import { api } from './api.ts'
 import { formatMomentDate, formatTime } from './dates.ts'
 import { DownloadCard } from './DataPage.tsx'
@@ -479,7 +468,14 @@ function PasskeysCard() {
                 {editing?.id === row.id ? (
                   <form className="flex flex-wrap items-end gap-2" aria-label={t.renameNamed(row.name)} onSubmit={rename}>
                     <Field label={t.nameLabel}>
-                      <Input className="h-9" maxLength={60} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} required autoFocus />
+                      <Input
+                        className="h-9"
+                        maxLength={60}
+                        value={editing.name}
+                        onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                        required
+                        autoFocus
+                      />
                     </Field>
                     <Button type="submit" size="sm" disabled={busy}>
                       {t.save}

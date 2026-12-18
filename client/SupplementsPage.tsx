@@ -82,9 +82,7 @@ export function SupplementsPage() {
       )}
       <ArchivedToggle value={archived} onChange={setArchived} />
       {!archived && list && <TimingHints hints={timingHints(list)} />}
-      {list && list.length === 0 && (
-        <p className="text-muted-foreground">{archived ? t.supplements.page.noArchived : t.supplements.page.empty}</p>
-      )}
+      {list && list.length === 0 && <p className="text-muted-foreground">{archived ? t.supplements.page.noArchived : t.supplements.page.empty}</p>}
       {list?.map((item) => (
         <SupplementCard
           key={item.id}
@@ -98,9 +96,7 @@ export function SupplementsPage() {
         />
       ))}
       {!archived && <AddSupplement run={run} slots={slots} others={list ?? []} />}
-      {!archived && list && (
-        <SlotReminders slots={slots} inUse={new Set(list.map((item) => item.slot ?? 'any'))} onSaved={setSlots} />
-      )}
+      {!archived && list && <SlotReminders slots={slots} inUse={new Set(list.map((item) => item.slot ?? 'any'))} onSaved={setSlots} />}
       <CreatineNote />
     </div>
   )
@@ -116,9 +112,7 @@ function takenText(item: SupplementListItem) {
   if (item.due28 === undefined || item.schedule === undefined || item.schedule === 'daily')
     return full === item.days28 ? t.takenOn(item.days28) : t.fullAndPartly(full, item.days28 - full)
   const training = item.schedule === 'training'
-  return full === item.days28
-    ? t.takenOnDue(item.days28, item.due28, training)
-    : t.fullAndPartlyDue(full, item.days28 - full, item.due28, training)
+  return full === item.days28 ? t.takenOnDue(item.days28, item.due28, training) : t.fullAndPartlyDue(full, item.days28 - full, item.due28, training)
 }
 
 type Other = { name: string; slot?: string }
@@ -197,9 +191,7 @@ function SupplementCard(props: {
               </Button>
             )}
           </div>
-          {!item.archived && item.logged > 0 && (
-            <p className="-mt-3 text-xs text-muted-foreground">{t.supplements.page.archivedNote(item.waterKg !== null)}</p>
-          )}
+          {!item.archived && item.logged > 0 && <p className="-mt-3 text-xs text-muted-foreground">{t.supplements.page.archivedNote(item.waterKg !== null)}</p>}
         </CardContent>
       )}
     </Card>
@@ -463,7 +455,10 @@ function History(props: { item: Supplement; today: string; run: Run }) {
   function load() {
     api.get<SupplementIntake>(`/api/supplements/${item.id}/intake?to=${today}`).then(setIntake, () => {})
     if (item.waterKg !== null)
-      api.get<SupplementIntake>(`/api/supplements/${item.id}/intake?from=${addDays(today, -89)}&to=${today}`).then((r) => setWater(r.water), () => {})
+      api.get<SupplementIntake>(`/api/supplements/${item.id}/intake?from=${addDays(today, -89)}&to=${today}`).then(
+        (r) => setWater(r.water),
+        () => {},
+      )
   }
   // Again once how often changes: the days due change with it.
   useEffect(load, [item.id, item.waterKg, item.schedule, item.weekdays?.join(), today])
@@ -508,13 +503,13 @@ function History(props: { item: Supplement; today: string; run: Run }) {
       </p>
       {shownWater && (
         <>
-        <LineChart
-          label={t.supplements.history.chart}
-          unit="%"
-          points={[]}
-          line={shownWater.map((d) => ({ date: d.date, value: d.saturationPct }))}
-          legend={['', t.supplements.history.stores]}
-        />
+          <LineChart
+            label={t.supplements.history.chart}
+            unit="%"
+            points={[]}
+            line={shownWater.map((d) => ({ date: d.date, value: d.saturationPct }))}
+            legend={['', t.supplements.history.stores]}
+          />
           <p className="-mt-2 text-xs text-muted-foreground">
             {t.supplements.history.waterHeld(
               formatWeight(item.waterKg ?? 0, units, { digits: 2 }),
@@ -547,8 +542,7 @@ function Week(props: { monday: string; today: string; taken: Map<string, number>
         const status = statusOf(amount, props.dose)
         const future = date > props.today
         const skipped = amount === undefined && props.notDue.has(date) // not due: no missed day
-        const said =
-          amount !== undefined ? amountText(amount, props.unit) : skipped ? t.supplements.history.notDue : t.supplements.history.notTaken
+        const said = amount !== undefined ? amountText(amount, props.unit) : skipped ? t.supplements.history.notDue : t.supplements.history.notTaken
         return (
           <span
             key={date}
@@ -607,9 +601,7 @@ function PeriodForm(props: { item: Supplement; today: string; onSubmit: (from: s
           <Input inputMode="decimal" className="w-24" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={!(amountValue > 0)} />
         </label>
       </div>
-      {props.item.waterKg !== null && (
-        <p className="text-xs text-muted-foreground">{t.supplements.period.loadingPhase}</p>
-      )}
+      {props.item.waterKg !== null && <p className="text-xs text-muted-foreground">{t.supplements.period.loadingPhase}</p>}
       <div className="flex flex-wrap gap-2">
         <Button
           disabled={!valid || !(amountValue > 0) || busy}
@@ -735,7 +727,10 @@ function SlotReminder(props: { slot: Slot; onSaved: (slots: Slot[]) => void }) {
 function useRemindersOn() {
   const [on, setOn] = useState<boolean>()
   useEffect(() => {
-    api.get<{ enabled: boolean }>('/api/reminders').then((r) => setOn(r.enabled), () => {})
+    api.get<{ enabled: boolean }>('/api/reminders').then(
+      (r) => setOn(r.enabled),
+      () => {},
+    )
   }, [])
   return on
 }

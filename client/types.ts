@@ -68,7 +68,6 @@ export type Week = {
   groups: (Group & { setsDone: number; setsPlanned: number })[] // setsPlanned: still to come this week
 }
 
-
 export type History = {
   weeks: { start: string; end: string; groups: (Group & { setsDone: number })[] }[]
   trainingDays: { date: string; setsDone: number; efforts: Effort[] }[]

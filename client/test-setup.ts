@@ -50,8 +50,7 @@ afterEach(() => setThemeId(defaultThemeId))
 // The language & format is kept app-wide (i18n/): tests run in en-GB (they look for the English texts and en-GB
 // numbers and dates), whatever the machine's language. The browser says en-GB, so 'auto' (a new install, and what
 // the test API answers) is en-GB too; a test may switch either, this sets them back.
-const browserLanguages = (languages: string[]) =>
-  Object.defineProperty(window.navigator, 'languages', { value: languages, configurable: true })
+const browserLanguages = (languages: string[]) => Object.defineProperty(window.navigator, 'languages', { value: languages, configurable: true })
 browserLanguages(['en-GB', 'en'])
 setLanguage('auto')
 // The app loads a language's texts when first shown (a moment later); the tests have German at once, so a test that

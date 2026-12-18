@@ -26,8 +26,7 @@ async function upload<T>(file: File, query: string): Promise<T> {
 
 /** A count with its noun, from the texts: plural(3, t.days) → "3 days". */
 const plural = (n: number, noun: (n: number, count: string) => string) => noun(n, formatCount(n))
-const dates = (list: string[]) =>
-  list.slice(0, 5).map(formatShortDay).join(', ') + (list.length > 5 ? getT().data.ont.moreDates(list.length - 5) : '')
+const dates = (list: string[]) => list.slice(0, 5).map(formatShortDay).join(', ') + (list.length > 5 ? getT().data.ont.moreDates(list.length - 5) : '')
 
 /** More → Data: OpenNutriTracker export → dry run summary (counts, conflicts, choices) → import. */
 export function OntImportCard() {
@@ -133,28 +132,22 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
       <ul className="flex flex-col gap-2">
         <li>
           <span className="font-medium">{t.diaryLabel}</span>{' '}
-          {t.diary(plural(diary.new, t.newEntries), plural(diary.days, t.days), diary.alreadyImported, plural(diary.newFoods, t.newFoods), plural(diary.quickAdds, t.quickAdds))}
-          <Conflict
-            dates={diary.conflictDates}
-            {...t.diaryConflict}
-            value={options.diary}
-            onChange={(diaryChoice) => set({ diary: diaryChoice })}
-          />
+          {t.diary(
+            plural(diary.new, t.newEntries),
+            plural(diary.days, t.days),
+            diary.alreadyImported,
+            plural(diary.newFoods, t.newFoods),
+            plural(diary.quickAdds, t.quickAdds),
+          )}
+          <Conflict dates={diary.conflictDates} {...t.diaryConflict} value={options.diary} onChange={(diaryChoice) => set({ diary: diaryChoice })} />
         </li>
         <li>
           <span className="font-medium">{t.weightsLabel}</span> {t.weights(plural(weights.new, t.newWeighIns), weights.same)}
-          <Conflict
-            dates={weights.conflictDates}
-            {...t.weightConflict}
-            value={options.weights}
-            onChange={(weightChoice) => set({ weights: weightChoice })}
-          />
+          <Conflict dates={weights.conflictDates} {...t.weightConflict} value={options.weights} onChange={(weightChoice) => set({ weights: weightChoice })} />
         </li>
         <li>
-          <span className="font-medium">{t.activitiesLabel}</span>{' '}
-          {t.activitiesText(plural(activities.new, t.newActivities), activities.alreadyImported)}
-          {activities.approximate.length > 0 &&
-            t.approximate(activities.approximate.map((a) => `${a.name} (${a.ontCode} → ${a.code})`).join(', '))}
+          <span className="font-medium">{t.activitiesLabel}</span> {t.activitiesText(plural(activities.new, t.newActivities), activities.alreadyImported)}
+          {activities.approximate.length > 0 && t.approximate(activities.approximate.map((a) => `${a.name} (${a.ontCode} → ${a.code})`).join(', '))}
           <Conflict
             dates={activities.conflictDates}
             {...t.activityConflict}
@@ -194,9 +187,7 @@ function Summary(props: { plan: ImportPlan; options: ImportOptions; setOptions: 
               </li>
             )}
             {profile.lastWeight && (
-              <li>
-                {t.lastWeight(formatWeight(profile.lastWeight.kg, getUnits(), { digits: 2 }), formatShortDay(profile.lastWeight.date))}
-              </li>
+              <li>{t.lastWeight(formatWeight(profile.lastWeight.kg, getUnits(), { digits: 2 }), formatShortDay(profile.lastWeight.date))}</li>
             )}
           </ul>
           <p className="mt-1 text-xs text-muted-foreground">{t.noProfile}</p>

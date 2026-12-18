@@ -37,13 +37,7 @@ export function WaistHistory({ today }: { today: string }) {
       <CardContent className="flex flex-col gap-4">
         <LineChart label={t.chart(unit)} unit={unit} points={rows.map((row) => ({ date: row.date, value: cmToShown(row.cm, units) }))} fromZero={false} />
         {bodyFat.length > 0 && (
-          <LineChart
-            label={t.bodyFat}
-            unit="%"
-            points={bodyFat}
-            fromZero={false}
-            error={{ value: navyErrorPct, label: t.typicalError }}
-          />
+          <LineChart label={t.bodyFat} unit="%" points={bodyFat} fromZero={false} error={{ value: navyErrorPct, label: t.typicalError }} />
         )}
       </CardContent>
     </Card>

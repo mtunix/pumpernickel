@@ -80,12 +80,10 @@ const off = ['false', 'off', '0', 'no']
 /** The settings from env; throws with what to write for a value that isn't one, or a set that leaves no way in. */
 export function authSettings(env: Record<string, string | undefined> = process.env): AuthSettings {
   const auth = env.AUTH?.trim().toLowerCase() || 'accounts'
-  if (auth !== 'accounts' && auth !== 'none' && auth !== 'header')
-    throw new Error(`Unknown AUTH "${env.AUTH}". Use accounts (the default), header or none.`)
+  if (auth !== 'accounts' && auth !== 'none' && auth !== 'header') throw new Error(`Unknown AUTH "${env.AUTH}". Use accounts (the default), header or none.`)
 
   const password = env.PASSWORD_LOGIN?.trim().toLowerCase() ?? ''
-  if (!on.includes(password) && !off.includes(password))
-    throw new Error(`PASSWORD_LOGIN must be true or false, not "${env.PASSWORD_LOGIN}".`)
+  if (!on.includes(password) && !off.includes(password)) throw new Error(`PASSWORD_LOGIN must be true or false, not "${env.PASSWORD_LOGIN}".`)
 
   const secure = env.COOKIE_SECURE?.trim().toLowerCase() || 'auto'
   if (!['auto', 'true', 'false'].includes(secure))
@@ -111,10 +109,14 @@ export function authSettings(env: Record<string, string | undefined> = process.e
   if (settings.oidc && !settings.publicUrl)
     throw new Error('OIDC needs PUBLIC_URL: the address the app is opened at, for the provider to send people back to (PUBLIC_URL/api/auth/oidc/callback).')
   if (auth === 'accounts' && !settings.passwordLogin && settings.admin)
-    throw new Error('ADMIN_PASSWORD needs password sign-in, which PASSWORD_LOGIN=false switches off: remove ADMIN_USERNAME and ADMIN_PASSWORD (the setup link can be completed with OIDC or a passkey).')
+    throw new Error(
+      'ADMIN_PASSWORD needs password sign-in, which PASSWORD_LOGIN=false switches off: remove ADMIN_USERNAME and ADMIN_PASSWORD (the setup link can be completed with OIDC or a passkey).',
+    )
   // Without a way to sign in nobody could; the CLI's sign-in link is for emergencies, not a way to sign in every day.
   if (settings.mode === 'accounts' && signInMethods(settings).length === 0)
-    throw new Error('PASSWORD_LOGIN=false leaves no way to sign in: set up OIDC (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET) or passkeys (PUBLIC_URL https://…), remove it, or set AUTH=none.')
+    throw new Error(
+      'PASSWORD_LOGIN=false leaves no way to sign in: set up OIDC (OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET) or passkeys (PUBLIC_URL https://…), remove it, or set AUTH=none.',
+    )
   return settings
 }
 
@@ -180,7 +182,10 @@ function oidcOf(auth: AuthMode, env: Record<string, string | undefined>): OidcSe
   if (!given.length) return undefined
   if (auth !== 'accounts') throw new Error(`${given.join(', ')}: OIDC is for AUTH=accounts (the app's own sign-in page), not AUTH=${auth}.`)
   const missing = names.slice(0, 3).filter((name) => !env[name]?.trim())
-  if (missing.length) throw new Error(`OIDC needs OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together; ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing.`)
+  if (missing.length)
+    throw new Error(
+      `OIDC needs OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together; ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} missing.`,
+    )
   const issuer = env.OIDC_ISSUER!.trim()
   let url: URL | undefined
   try {
@@ -207,21 +212,42 @@ export function headerName(value: string | undefined) {
 }
 
 /** Headers that can't be AUTH_HEADER: the browser's, or this app's own, which a client sets as it likes. */
-const notAuthHeaders = ['host', 'cookie', 'origin', 'referer', 'user-agent', 'content-type', 'content-length', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto', 'x-pumpernickel', 'x-pumpernickel-person', 'idempotency-key']
+const notAuthHeaders = [
+  'host',
+  'cookie',
+  'origin',
+  'referer',
+  'user-agent',
+  'content-type',
+  'content-length',
+  'x-forwarded-for',
+  'x-forwarded-host',
+  'x-forwarded-proto',
+  'x-pumpernickel',
+  'x-pumpernickel-person',
+  'idempotency-key',
+]
 
 /** AUTH_HEADER, AUTH_TRUSTED_PROXIES, AUTH_ADMINS: required with AUTH=header, refused with another mode (a typo). */
 function headerOf(auth: AuthMode, env: Record<string, string | undefined>): HeaderSettings | undefined {
   const given = (['AUTH_HEADER', 'AUTH_TRUSTED_PROXIES', 'AUTH_ADMINS'] as const).filter((name) => env[name]?.trim())
   if (auth !== 'header') {
-    if (given.length) throw new Error(`${given.join(', ')} ${given.length === 1 ? 'is' : 'are'} only for AUTH=header (sign-in by a trusted proxy). Remove ${given.length === 1 ? 'it' : 'them'}, or set AUTH=header.`)
+    if (given.length)
+      throw new Error(
+        `${given.join(', ')} ${given.length === 1 ? 'is' : 'are'} only for AUTH=header (sign-in by a trusted proxy). Remove ${given.length === 1 ? 'it' : 'them'}, or set AUTH=header.`,
+      )
     return undefined
   }
   const header = env.AUTH_HEADER?.trim() ?? ''
   if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(header) || notAuthHeaders.includes(header.toLowerCase()))
-    throw new Error(`AUTH=header needs AUTH_HEADER: the header in which the proxy names the person, such as Remote-User or Tailscale-User-Login${header ? `, not "${env.AUTH_HEADER}"` : ''}.`)
+    throw new Error(
+      `AUTH=header needs AUTH_HEADER: the header in which the proxy names the person, such as Remote-User or Tailscale-User-Login${header ? `, not "${env.AUTH_HEADER}"` : ''}.`,
+    )
   const proxies = (env.AUTH_TRUSTED_PROXIES ?? '').split(/[\s,]+/).filter(Boolean)
   if (!proxies.length)
-    throw new Error('AUTH=header needs AUTH_TRUSTED_PROXIES: the addresses of the proxy in front (such as 127.0.0.1 or 172.16.0.0/12), the only ones whose header is believed.')
+    throw new Error(
+      'AUTH=header needs AUTH_TRUSTED_PROXIES: the addresses of the proxy in front (such as 127.0.0.1 or 172.16.0.0/12), the only ones whose header is believed.',
+    )
   const trusted = new BlockList()
   for (const proxy of proxies) {
     const [address, bits, ...rest] = proxy.split('/')
@@ -232,7 +258,10 @@ function headerOf(auth: AuthMode, env: Record<string, string | undefined>): Head
     if (prefix === undefined) trusted.addAddress(address, family === 4 ? 'ipv4' : 'ipv6')
     else trusted.addSubnet(address, prefix, family === 4 ? 'ipv4' : 'ipv6')
   }
-  const names = (env.AUTH_ADMINS ?? '').split(',').map((name) => name.trim()).filter(Boolean)
+  const names = (env.AUTH_ADMINS ?? '')
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean)
   const admins = names.map(headerName)
   if (!admins.length || admins.some((name) => !name))
     throw new Error(

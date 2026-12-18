@@ -71,10 +71,11 @@ export async function saveItems(em: EntityManager, table: ItemTable, ownerId: nu
 export async function itemsOf(em: EntityManager, table: ItemTable, ownerId: number): Promise<Item[]> {
   const order = { orderBy: { position: 'asc', id: 'asc' } } as const
   const rows =
-    table === 'ingredients'
-      ? await plainRows(em, RecipeIngredient, { recipeId: ownerId }, order)
-      : await plainRows(em, ComboItem, { comboId: ownerId }, order)
-  const foods = await foodsByIds(em, rows.map((row) => row.foodId))
+    table === 'ingredients' ? await plainRows(em, RecipeIngredient, { recipeId: ownerId }, order) : await plainRows(em, ComboItem, { comboId: ownerId }, order)
+  const foods = await foodsByIds(
+    em,
+    rows.map((row) => row.foodId),
+  )
   return rows.map((row) => {
     const food = foods.get(row.foodId)!
     const amount = row.amount

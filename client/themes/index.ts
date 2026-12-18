@@ -20,8 +20,7 @@ export const themes: Theme[] = Object.values(files).sort(
 export const themeFiles = Object.fromEntries(Object.entries(files).map(([path, theme]) => [theme.id, path]))
 
 /** The theme with this id; the default for an id there is no theme for. */
-export const themeById = (id: string): Theme =>
-  themes.find((theme) => theme.id === id) ?? themes.find((theme) => theme.id === defaultThemeId)!
+export const themeById = (id: string): Theme => themes.find((theme) => theme.id === id) ?? themes.find((theme) => theme.id === defaultThemeId)!
 
 /** The theme as CSS: its light colours on :root, its dark colours on .dark (main.tsx sets it as the phone is). */
 export function themeCss(theme: Theme): string {

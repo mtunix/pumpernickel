@@ -135,7 +135,9 @@ export function setDetailsOf(em: EntityManager, exerciseId: number, before?: str
   const on = (columns: object) => ({ setLog: columns }) as FilterQuery<InferEntity<typeof SetDetail>>
   // Plain rows, not entities (setLog still the tuple): read for every exercise of a day, a few hundred rows each.
   // (SetDetail's own type is too deep for plainRows' to infer.)
-  return plainRows<InferEntity<typeof SetDetail>>(em, SetDetail as never, { $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])] })
+  return plainRows<InferEntity<typeof SetDetail>>(em, SetDetail as never, {
+    $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])],
+  })
 }
 
 /** Reps/weight of the done sets of one exercise on one date. */
@@ -282,8 +284,7 @@ export async function noteSet(
 async function groupsByExercise(em: EntityManager) {
   const groups = new Map<number, number[]>()
   const links = await plainRows(em, ExerciseGroup, {}, { fields: ['exerciseId', 'groupId'], orderBy: { groupId: 'asc', exerciseId: 'asc' } })
-  for (const link of links)
-    groups.set(link.exerciseId, [...(groups.get(link.exerciseId) ?? []), link.groupId])
+  for (const link of links) groups.set(link.exerciseId, [...(groups.get(link.exerciseId) ?? []), link.groupId])
   return groups
 }
 
@@ -505,8 +506,7 @@ export function registerLogRoutes(app: Express) {
     if (!Number.isInteger(rpe) || rpe < 1 || rpe > 10) return res.status(400).json({ error: t().training.rpe })
     const em = requestEm()
     const id = rowId(exerciseId)
-    if (exerciseId !== 0 && (id === undefined || !(await em.findOne(Exercise, { id }))))
-      return res.status(400).json({ error: t().training.noSuchExercise })
+    if (exerciseId !== 0 && (id === undefined || !(await em.findOne(Exercise, { id })))) return res.status(400).json({ error: t().training.noSuchExercise })
     await em.upsert(DayEffort, { date, exerciseId, rpe })
     res.status(204).end()
   })
@@ -540,8 +540,7 @@ export function registerLogRoutes(app: Express) {
   app.get('/api/history/:date', async (req, res) => {
     if (refuseNoDate(req.params.date, res)) return
     const weeks = Number(req.query.weeks ?? 8)
-    if (!Number.isInteger(weeks) || weeks < 1 || weeks > maxHistoryWeeks)
-      return res.status(400).json({ error: `Send ?weeks= from 1 to ${maxHistoryWeeks}.` })
+    if (!Number.isInteger(weeks) || weeks < 1 || weeks > maxHistoryWeeks) return res.status(400).json({ error: `Send ?weeks= from 1 to ${maxHistoryWeeks}.` })
     res.json(await trainingHistory(requestEm(), req.params.date, weeks))
   })
 
@@ -549,10 +548,7 @@ export function registerLogRoutes(app: Express) {
     const id = Number(req.params.id)
     const em = requestEm()
     const exerciseId = rowId(id) // one no row can have: none, as SQLite found none
-    const sessions =
-      exerciseId === undefined
-        ? []
-        : await em.find(SetLog, { exerciseId, setsDone: { $gt: 0 } }, { orderBy: { date: 'desc' }, limit: 30 })
+    const sessions = exerciseId === undefined ? [] : await em.find(SetLog, { exerciseId, setsDone: { $gt: 0 } }, { orderBy: { date: 'desc' }, limit: 30 })
     const weights = await loadWeightLog(em)
     const answer = []
     for (const session of sessions)
@@ -584,8 +580,7 @@ export async function trainingDates(em: EntityManager, from: string, to: string)
   const plans = await plansOf(em)
   const required = new Set((await em.find(PlanEntry, { optional: 0 })).map((entry) => `${entry.planId} ${entry.weekday}`))
   const dates = new Set<string>()
-  for (let date = from; date <= to; date = addDays(date, 1))
-    if (required.has(`${planIdIn(plans, date)} ${weekdayOf(date)}`)) dates.add(date)
+  for (let date = from; date <= to; date = addDays(date, 1)) if (required.has(`${planIdIn(plans, date)} ${weekdayOf(date)}`)) dates.add(date)
   for (const log of await em.find(SetLog, { date: { $gte: from, $lte: to }, setsDone: { $gt: 0 } })) dates.add(log.date)
   return dates
 }

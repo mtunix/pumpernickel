@@ -30,9 +30,15 @@ describe('messages', () => {
     expect((await add(german)).body.error).toBe('Gib einen Namen ein.')
     expect((await add()).body.error).toBe('Enter a name.')
 
-    const meal = await request(app).post('/api/days/2026-12-16/diary').set(german).send({ meal: 'elevenses', quick: { nutrients: { kcal: 1 } } })
+    const meal = await request(app)
+      .post('/api/days/2026-12-16/diary')
+      .set(german)
+      .send({ meal: 'elevenses', quick: { nutrients: { kcal: 1 } } })
     expect(meal.body.error).toBe('Wähle eine Mahlzeit.')
-    const kcal = await request(app).post('/api/days/2026-12-16/diary').set(german).send({ meal: 'lunch', quick: { name: 'Kuchen' } })
+    const kcal = await request(app)
+      .post('/api/days/2026-12-16/diary')
+      .set(german)
+      .send({ meal: 'lunch', quick: { name: 'Kuchen' } })
     expect(kcal.body.error).toBe('Gib die kcal oder die Makros ein.')
     const copy = await request(app).post('/api/exercises/99/copy').set(german).send({ name: 'Kopie' }).expect(404)
     expect(copy.body.error).toBe('Diese Übung gibt es nicht.')
@@ -42,9 +48,16 @@ describe('messages', () => {
     const { app } = await setup()
     await request(app).put('/api/settings').send({ language: 'de-DE' }).expect(200)
     const profile = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
-    const pal = await request(app).put('/api/profile').set('Accept-Language', 'en-GB').send({ ...profile, pal: 3 }).expect(400)
+    const pal = await request(app)
+      .put('/api/profile')
+      .set('Accept-Language', 'en-GB')
+      .send({ ...profile, pal: 3 })
+      .expect(400)
     expect(pal.body.error).toBe('Der Aktivitätsfaktor (PAL) muss zwischen 1 und 2,5 liegen.')
-    const deficit = await request(app).put('/api/profile').send({ ...profile, fixedKcal: 2000 }).expect(400)
+    const deficit = await request(app)
+      .put('/api/profile')
+      .send({ ...profile, fixedKcal: 2000 })
+      .expect(400)
     expect(deficit.body.error).toBe('Das Defizit oder der Überschuss muss zwischen 0 und 1.500 kcal am Tag liegen.')
     const waist = await request(app).put('/api/waist/2026-12-16').send({ cm: 5 }).expect(400)
     expect(waist.body.error).toBe('Gib den Taillenumfang in cm ein (30–250).')
@@ -110,7 +123,9 @@ describe('reminders (ntfy) in the stored language', () => {
 
   test('the test message too; its errors in the language of the request', async () => {
     const { app, sent } = await withNtfy()
-    expect((await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set(german).expect(400)).body.error).toBe('Gib zuerst den ntfy-Server ein.')
+    expect((await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set(german).expect(400)).body.error).toBe(
+      'Gib zuerst den ntfy-Server ein.',
+    )
     await request(app).put('/api/settings').send({ language: 'de-DE' })
     await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy:80' }).expect(200)
     await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Accept-Language', 'en-GB').expect(200)
@@ -152,7 +167,7 @@ describe('the food import', () => {
   })
 })
 
-test("as main.ts wires it: the language read at start, then each one stored in the app", async () => {
+test('as main.ts wires it: the language read at start, then each one stored in the app', async () => {
   const exits: ((code: number | null, signal: string | null) => void)[] = []
   const child: ImportChild = {
     on(event, listener) {
@@ -190,14 +205,24 @@ describe('default names', () => {
     expect(await names()).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Snacks'])
 
     // The German default typed in German is no change; another name is kept in every language.
-    await request(app).put('/api/meals').set(german).send([{ key: 'breakfast', name: 'Frühstück' }, { key: 'snacks', name: 'Naschen' }])
+    await request(app)
+      .put('/api/meals')
+      .set(german)
+      .send([
+        { key: 'breakfast', name: 'Frühstück' },
+        { key: 'snacks', name: 'Naschen' },
+      ])
     expect(await names()).toEqual(['Breakfast', 'Lunch', 'Dinner', 'Naschen'])
     expect(await names(german)).toEqual(['Frühstück', 'Mittagessen', 'Abendessen', 'Naschen'])
   })
 
   test('a quick add without a name is a Schnelleintrag, kept as such', async () => {
     const { app } = await setup()
-    const { body } = await request(app).post('/api/days/2026-12-16/diary').set(german).send({ meal: 'snacks', quick: { nutrients: { kcal: 200 } } }).expect(201)
+    const { body } = await request(app)
+      .post('/api/days/2026-12-16/diary')
+      .set(german)
+      .send({ meal: 'snacks', quick: { nutrients: { kcal: 200 } } })
+      .expect(201)
     expect(body.name).toBe('Schnelleintrag')
     const day = (await request(app).get('/api/days/2026-12-16/diary')).body
     expect(day.meals[3].entries[0].name).toBe('Schnelleintrag')
@@ -232,7 +257,20 @@ describe('starter content', () => {
     const { body } = await request(app).post('/api/setup/starter').set(german).send({ template: 'climber' }).expect(200)
     expect(body.groups).toBe(12)
     const groups = (await request(app).get('/api/groups')).body.map((g: { name: string }) => g.name)
-    expect(groups).toEqual(['Brust', 'Schultern', 'Trizeps', 'Rücken & Latissimus', 'Bizeps', 'Quadrizeps', 'Gesäß', 'Beinbeuger', 'Waden', 'Rumpf', 'Finger & Unterarme', 'Rotatorenmanschette'])
+    expect(groups).toEqual([
+      'Brust',
+      'Schultern',
+      'Trizeps',
+      'Rücken & Latissimus',
+      'Bizeps',
+      'Quadrizeps',
+      'Gesäß',
+      'Beinbeuger',
+      'Waden',
+      'Rumpf',
+      'Finger & Unterarme',
+      'Rotatorenmanschette',
+    ])
     const exercises = (await request(app).get('/api/exercises')).body
     const pushUp = exercises.find((e: { name: string }) => e.name === 'Liegestütz')
     expect(pushUp).toMatchObject({ easier: 'Knieliegestütze', track: 'amount' })
@@ -251,10 +289,24 @@ describe('starter content', () => {
 
   test('Add from library takes the names in the language of the request', async () => {
     const { app } = await setup()
-    await request(app).post('/api/setup/starter').set(german).send({ exercises: ['Kniebeuge', 'Klimmzug'] }).expect(200, { groups: 4, exercises: 2, entries: 0 })
-    await request(app).post('/api/setup/starter').set(german).send({ exercises: ['Back squat'] }).expect(400)
-    await request(app).post('/api/setup/starter').send({ exercises: ['Kniebeuge'] }).expect(400)
-    await request(app).post('/api/setup/starter').send({ exercises: ['Back squat'] }).expect(200, { groups: 2, exercises: 1, entries: 0 })
+    await request(app)
+      .post('/api/setup/starter')
+      .set(german)
+      .send({ exercises: ['Kniebeuge', 'Klimmzug'] })
+      .expect(200, { groups: 4, exercises: 2, entries: 0 })
+    await request(app)
+      .post('/api/setup/starter')
+      .set(german)
+      .send({ exercises: ['Back squat'] })
+      .expect(400)
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['Kniebeuge'] })
+      .expect(400)
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['Back squat'] })
+      .expect(200, { groups: 2, exercises: 1, entries: 0 })
     const names = (await request(app).get('/api/exercises')).body.map((e: { name: string }) => e.name)
     expect(names.toSorted()).toEqual(['Back squat', 'Klimmzug', 'Kniebeuge'])
   })

@@ -108,8 +108,8 @@ function useProof() {
     body: () => (asked === 'password' && password ? { password } : {}),
     handled(error: unknown) {
       if (!(error instanceof HttpError) || error.status !== 403) return false
-      if (error.reason === 'reauth') return setAsked('signin'), true
-      if (me?.hasPassword && !(asked === 'password' && password)) return setAsked('password'), true // (none sent: asked)
+      if (error.reason === 'reauth') return (setAsked('signin'), true)
+      if (me?.hasPassword && !(asked === 'password' && password)) return (setAsked('password'), true) // (none sent: asked)
       return false
     },
     done() {
@@ -125,7 +125,14 @@ function ProofFields({ proof, config, onError }: { proof: ReturnType<typeof useP
   if (proof.asked === 'password')
     return (
       <Field label={t.password} hint={t.passwordHint}>
-        <Input className="h-11" type="password" autoComplete="current-password" autoFocus value={proof.password} onChange={(e) => proof.setPassword(e.target.value)} />
+        <Input
+          className="h-11"
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          value={proof.password}
+          onChange={(e) => proof.setPassword(e.target.value)}
+        />
       </Field>
     )
   if (proof.asked === 'signin') return <SignInAgain config={config} text={t.signInAgain} onError={onError} onSignedIn={() => proof.setAsked(undefined)} />
@@ -148,7 +155,12 @@ function MadeLink({ link, text, onDone }: { link: string; text: string; onDone: 
           <Button
             type="button"
             variant="outline"
-            onClick={() => void navigator.clipboard.writeText(whole).then(() => setCopied(true), () => setCopied(false))}
+            onClick={() =>
+              void navigator.clipboard.writeText(whole).then(
+                () => setCopied(true),
+                () => setCopied(false),
+              )
+            }
           >
             <Copy /> {t.copy}
           </Button>
@@ -367,11 +379,7 @@ function PeopleCard({ people, proxy, config, onChanged }: { people?: Person[]; p
                   {person.displayName} <span className="font-normal text-muted-foreground">({person.username})</span>
                   {person.you && <Badge variant="secondary">{t.you}</Badge>}
                   {person.role === 'admin' && <Badge variant="secondary">{t.admin}</Badge>}
-                  {person.deleteAfter ? (
-                    <Badge variant="destructive">{t.deleted}</Badge>
-                  ) : (
-                    person.disabledAt && <Badge variant="outline">{t.disabled}</Badge>
-                  )}
+                  {person.deleteAfter ? <Badge variant="destructive">{t.deleted}</Badge> : person.disabledAt && <Badge variant="outline">{t.disabled}</Badge>}
                 </span>
                 <span className="text-sm text-muted-foreground">{t.since(date(person.createdAt), person.lastSignInAt && date(person.lastSignInAt))}</span>
                 {person.deleteAfter && <span className="text-sm text-muted-foreground">{t.removedOn(date(person.deleteAfter))}</span>}

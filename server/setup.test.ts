@@ -40,22 +40,33 @@ describe('setup', () => {
       .send({ uses: { training: true, nutrition: false } })
       .expect(200, { needed: true, uses: { training: true, nutrition: false }, instanceSteps: true, foods: noFoods })
     await request(app).put('/api/setup').send({ done: true }).expect(200)
-    await request(app).get('/api/setup').expect(200, { needed: false, uses: { training: true, nutrition: false }, instanceSteps: false, foods: noFoods })
+    await request(app)
+      .get('/api/setup')
+      .expect(200, { needed: false, uses: { training: true, nutrition: false }, instanceSteps: false, foods: noFoods })
   })
 
   test('refuses what it does not understand', async () => {
     const app = await newApp()
     await request(app).put('/api/setup').send({ done: false }).expect(400)
-    await request(app).put('/api/setup').send({ uses: { training: 'yes' } }).expect(400)
+    await request(app)
+      .put('/api/setup')
+      .send({ uses: { training: 'yes' } })
+      .expect(400)
     expect((await request(app).get('/api/setup')).body.needed).toBe(true)
   })
 
   test.each([
-    ['a profile', "INSERT INTO profile (valid_from, sex, birth_date, height_cm, pal, goal, goal_mode, rate_pct, fixed_kcal, macro_mode, protein_per_kg, fat_per_kg, protein_pct, carbs_pct, fat_pct, activity_share, fibre_min_g, salt_max_g, sugar_max_pct, saturated_fat_max_pct, tdee_mode) VALUES ('2026-01-01', 'female', '1990-01-01', 170, 1.4, 'maintain', 'rate', 0, 0, 'perKg', 2, 0.8, 30, 40, 30, 0.5, 30, 6, 10, 10, 'formula')"],
+    [
+      'a profile',
+      "INSERT INTO profile (valid_from, sex, birth_date, height_cm, pal, goal, goal_mode, rate_pct, fixed_kcal, macro_mode, protein_per_kg, fat_per_kg, protein_pct, carbs_pct, fat_pct, activity_share, fibre_min_g, salt_max_g, sugar_max_pct, saturated_fat_max_pct, tdee_mode) VALUES ('2026-01-01', 'female', '1990-01-01', 170, 1.4, 'maintain', 'rate', 0, 0, 'perKg', 2, 0.8, 30, 40, 30, 0.5, 30, 6, 10, 10, 'formula')",
+    ],
     ['an exercise', "INSERT INTO exercises (name) VALUES ('Squat')"],
     ['a logged set', "INSERT INTO exercises (name) VALUES ('Squat'); INSERT INTO set_logs VALUES ('2026-01-01', 1, 1)"],
     ['a weigh-in', "INSERT INTO weights (date, kg) VALUES ('2026-01-01', 70)"],
-    ['a diary entry', "INSERT INTO diary_entries (date, meal, name, kcal, created_at, sort) VALUES ('2026-01-01', 'breakfast', 'Quick add', 300, '2026-01-01T08:00:00Z', 1)"],
+    [
+      'a diary entry',
+      "INSERT INTO diary_entries (date, meal, name, kcal, created_at, sort) VALUES ('2026-01-01', 'breakfast', 'Quick add', 300, '2026-01-01T08:00:00Z', 1)",
+    ],
   ])('an existing database with %s skips the setup', async (_what, sql) => {
     const path = join(tmpdir(), `training-setup-test-${process.pid}.db`)
     rmSync(path, { force: true })
@@ -107,7 +118,20 @@ describe('starter content', () => {
     expect(body).toEqual({ groups: 12, exercises: 16, entries: 16 })
 
     const groups = (await request(app).get('/api/groups')).body.map((g: { name: string }) => g.name)
-    expect(groups).toEqual(['Chest', 'Shoulders', 'Triceps', 'Back & lats', 'Biceps', 'Quads', 'Glutes', 'Hamstrings', 'Calves', 'Core', 'Fingers & forearms', 'Rotator cuff'])
+    expect(groups).toEqual([
+      'Chest',
+      'Shoulders',
+      'Triceps',
+      'Back & lats',
+      'Biceps',
+      'Quads',
+      'Glutes',
+      'Hamstrings',
+      'Calves',
+      'Core',
+      'Fingers & forearms',
+      'Rotator cuff',
+    ])
     const exercises = (await request(app).get('/api/exercises')).body
     const squat = exercises.find((e: { name: string }) => e.name === 'Back squat')
     expect(squat).toMatchObject({ groupIds: [6, 7], track: 'weighted', measure: 'reps', archived: false })
@@ -158,8 +182,13 @@ describe('starter content', () => {
   test('an exercise of the same name is left as it is, and the plan uses it', async () => {
     const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Arms' })
-    await request(app).post('/api/exercises').send({ name: 'Push-up', groupIds: [1] }).expect(201)
-    await request(app).put('/api/exercises/1').send({ name: 'Push-up', groupIds: [1], measure: 'reps', archived: false, track: 'sets' })
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Push-up', groupIds: [1] })
+      .expect(201)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ name: 'Push-up', groupIds: [1], measure: 'reps', archived: false, track: 'sets' })
 
     await request(app).post('/api/setup/starter').send({ template: 'bodyweight' }).expect(200)
     const pushUp = (await request(app).get('/api/exercises')).body.find((e: { name: string }) => e.name === 'Push-up')
@@ -182,7 +211,10 @@ describe('starter content', () => {
 
   test('single library exercises bring only the groups they train', async () => {
     const app = await newApp()
-    await request(app).post('/api/setup/starter').send({ exercises: ['Goblet squat', 'Plank'] }).expect(200, { groups: 3, exercises: 2, entries: 0 })
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['Goblet squat', 'Plank'] })
+      .expect(200, { groups: 3, exercises: 2, entries: 0 })
     expect((await request(app).get('/api/groups')).body.map((g: { name: string }) => g.name)).toEqual(['Quads', 'Glutes', 'Core'])
     await request(app).post('/api/setup/starter').send({ groups: true }).expect(200, { groups: 9, exercises: 0, entries: 0 })
   })
@@ -199,7 +231,10 @@ describe('starter content', () => {
   test('refuses unknown templates and exercises', async () => {
     const app = await newApp()
     await request(app).post('/api/setup/starter').send({ template: 'marathon' }).expect(400)
-    await request(app).post('/api/setup/starter').send({ exercises: ['Not an exercise'] }).expect(400)
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['Not an exercise'] })
+      .expect(400)
     await request(app).post('/api/setup/starter').send({ library: 'yes' }).expect(400)
     await request(app).get('/api/exercises').expect(200, [])
   })

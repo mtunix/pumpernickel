@@ -16,7 +16,11 @@ beforeEach(() => setLanguage('de-DE'))
 describe('More → Profile & targets in German', () => {
   test('a new profile: German labels, numbers in the fields with a decimal comma, the pace hint in German', async () => {
     const api = startTestApi()
-    for (const [date, kg] of [['2026-11-15', 80.2], ['2026-11-16', 80], ['2026-11-17', 79.8]] as const)
+    for (const [date, kg] of [
+      ['2026-11-15', 80.2],
+      ['2026-11-16', 80],
+      ['2026-11-17', 79.8],
+    ] as const)
       await api.put(`/api/weights/${date}`).send({ kg })
     render(<ProfilePage today="2026-11-17" />)
 
@@ -137,12 +141,11 @@ describe('More → Data in German', () => {
 
     // the picker: Intl's German names, in German order
     const picker = screen.getByRole('combobox', { name: 'Lebensmittel-Land' })
-    expect(within(picker).getAllByRole('option').map((option) => option.textContent)).toEqual([
-      'Deutschland',
-      'Österreich',
-      'Schweiz',
-      'Vereinigtes Königreich',
-    ])
+    expect(
+      within(picker)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Deutschland', 'Österreich', 'Schweiz', 'Vereinigtes Königreich'])
 
     const progress = screen.getByRole('status', { name: 'Lebensmittelimport' })
     expect(progress).toHaveTextContent('Lebensmitteldatenbank für das Vereinigte Königreich wird aufgebaut…')

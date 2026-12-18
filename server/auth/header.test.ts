@@ -36,7 +36,8 @@ function as(app: Express, name: string) {
   }
 }
 
-const users = async (orm: Orm) => (await orm.em.fork().find(User, {}, { orderBy: { createdAt: 'asc', id: 'asc' } })).map((user) => `${user.username}:${user.role}`)
+const users = async (orm: Orm) =>
+  (await orm.em.fork().find(User, {}, { orderBy: { createdAt: 'asc', id: 'asc' } })).map((user) => `${user.username}:${user.role}`)
 
 test('from an address not in AUTH_TRUSTED_PROXIES the header is ignored (X-Forwarded-For can’t say otherwise): 401, nothing made, one log line per address', async () => {
   // The proxy is 10.0.0.1; the test's requests come from 127.0.0.1. Even believing X-Forwarded-For (TRUST_PROXY), the
@@ -48,7 +49,9 @@ test('from an address not in AUTH_TRUSTED_PROXIES the header is ignored (X-Forwa
   expect(await users(orm)).toEqual(['admin:admin']) // (the first admin, as the migrations made it)
   expect(await orm.em.fork().count(Identity, {})).toBe(0)
   expect(logged).toHaveLength(1)
-  expect(logged[0]).toMatch(/^AUTH=header: a request from 127\.0\.0\.1 did not come through a proxy in AUTH_TRUSTED_PROXIES, so its Remote-User header was ignored/)
+  expect(logged[0]).toMatch(
+    /^AUTH=header: a request from 127\.0\.0\.1 did not come through a proxy in AUTH_TRUSTED_PROXIES, so its Remote-User header was ignored/,
+  )
   expect(logged[0]).not.toContain('ann')
   // Pages and the healthcheck don't ask for anyone.
   await request(app).get('/api/health').expect(200)
@@ -63,12 +66,24 @@ test('from the proxy: a new name gets an account (a member, its own start), the 
   expect(logged).toEqual([expect.stringMatching(/^AUTH=header: the proxy at 127\.0\.0\.1 sent no Remote-User header; nobody is signed in/)])
   const first = await as(app, ' Bea ').get('/api/me').expect(200)
   expect(first.headers['set-cookie']).toBeUndefined()
-  expect(first.body).toEqual({ id: first.body.id, username: 'bea', displayName: 'bea', role: 'member', first: false, auth: 'header', methods: [], hasPassword: false, hasPin: false })
+  expect(first.body).toEqual({
+    id: first.body.id,
+    username: 'bea',
+    displayName: 'bea',
+    role: 'member',
+    first: false,
+    auth: 'header',
+    methods: [],
+    hasPassword: false,
+    hasPin: false,
+  })
   expect(logged[1]).toBe('AUTH=header: the proxy\'s "bea" came for the first time: a new account "bea" (a member).')
   expect((await as(app, 'BEA').get('/api/me').expect(200)).body.id).toBe(first.body.id)
   expect(await orm.em.fork().count(Session, {})).toBe(0)
   expect(await orm.em.fork().count(Device, {})).toBe(0)
-  expect(await orm.em.fork().find(Identity, {}, { fields: ['provider', 'subject', 'personId', 'email'] })).toMatchObject([{ provider: 'header', subject: 'bea', personId: first.body.id, email: null }])
+  expect(await orm.em.fork().find(Identity, {}, { fields: ['provider', 'subject', 'personId', 'email'] })).toMatchObject([
+    { provider: 'header', subject: 'bea', personId: first.body.id, email: null },
+  ])
   expect(Date.now() - Date.parse((await orm.em.fork().findOneOrFail(User, { id: first.body.id })).lastSignInAt!)).toBeLessThan(60_000)
   // Their own start, and their own data.
   expect((await as(app, 'bea').get('/api/plans').expect(200)).body).toHaveLength(1)
@@ -113,9 +128,21 @@ test('the first admin (never claimed) becomes the first name of AUTH_ADMINS to c
   expect((await as(app, 'admin').get('/api/weight/2026-12-01').expect(200)).body).toBeNull()
   // Then Ann (named in AUTH_ADMINS): the first admin, the same account, its data, and what the device kept (first).
   const ann = (await as(app, 'ann@example.com').get('/api/me').expect(200)).body
-  expect(ann).toEqual({ id: first, username: 'ann', displayName: 'Admin', role: 'admin', first: true, auth: 'header', methods: [], hasPassword: false, hasPin: false })
+  expect(ann).toEqual({
+    id: first,
+    username: 'ann',
+    displayName: 'Admin',
+    role: 'admin',
+    first: true,
+    auth: 'header',
+    methods: [],
+    hasPassword: false,
+    hasPin: false,
+  })
   expect((await as(app, 'ann@example.com').get('/api/weight/2026-12-01').expect(200)).body.weighIn).toBe(81)
-  expect(logged).toContain('AUTH=header: the proxy\'s "ann@example.com" came for the first time: they are the first admin now ("ann", with the data there was).')
+  expect(logged).toContain(
+    'AUTH=header: the proxy\'s "ann@example.com" came for the first time: they are the first admin now ("ann", with the data there was).',
+  )
   expect(await users(orm)).toEqual(['ann:admin', 'cid:member', 'admin-2:member'])
 })
 
@@ -184,7 +211,9 @@ test('a disabled or deleted account is refused whatever the header (403 with the
   expect((await as(app, 'bea').get('/api/me').set('Accept-Language', 'de').expect(403)).body.error).toBe('Dieses Konto ist gesperrt. Frag deinen Admin.')
   await request(app).get('/api/auth/config').set('Remote-User', 'bea').expect(200, { auth: 'header', methods: [], setupPending: false })
   await as(app, 'ann').post(`/api/admin/users/${bea}/delete`).expect(200)
-  await as(app, 'bea').get('/api/me').expect(403, { error: 'This account has been deleted: it is removed 30 days after that. Ask your admin if you want it back.', reason: 'deleted' })
+  await as(app, 'bea')
+    .get('/api/me')
+    .expect(403, { error: 'This account has been deleted: it is removed 30 days after that. Ask your admin if you want it back.', reason: 'deleted' })
   expect(await users(orm)).toEqual(['ann:admin', 'bea:member'])
   // The admin can't disable or delete themselves (as in accounts mode), and is the last admin who came.
   const ann = (await as(app, 'ann').get('/api/me')).body.id

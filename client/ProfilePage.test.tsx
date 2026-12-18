@@ -138,9 +138,7 @@ test('the pace hint says what the percentage or the kcal mean for the 7-day weig
   expect(paceHint('gain', 'rate', '0,25', weight)).toBe(
     '= gain 0.2 kg a week, about 224 kcal a day above your base; 0.87 kg a month. Based on 81.3 kg (7-day average).',
   )
-  expect(paceHint('cut', 'kcal', '500', weight)).toBe(
-    '= lose 0.45 kg a week (0.56 % of 81.3 kg); 1.95 kg a month. Based on 81.3 kg (7-day average).',
-  )
+  expect(paceHint('cut', 'kcal', '500', weight)).toBe('= lose 0.45 kg a week (0.56 % of 81.3 kg); 1.95 kg a month. Based on 81.3 kg (7-day average).')
   expect(paceHint('cut', 'rate', '0.5', null)).toBe('Add a weigh-in to see this in kg and kcal.')
   expect(paceHint('maintain', 'rate', '0.5', weight)).toBeUndefined()
   expect(paceHint('cut', 'rate', '', weight)).toBeUndefined()
@@ -148,15 +146,17 @@ test('the pace hint says what the percentage or the kcal mean for the 7-day weig
 
 test('the pace hint follows the typed value and uses the 7-day average weight', async () => {
   const api = startTestApi()
-  for (const [date, kg] of [['2026-11-15', 80.2], ['2026-11-16', 80], ['2026-11-17', 79.8]] as const)
+  for (const [date, kg] of [
+    ['2026-11-15', 80.2],
+    ['2026-11-16', 80],
+    ['2026-11-17', 79.8],
+  ] as const)
     await api.put(`/api/weights/${date}`).send({ kg })
   render(<ProfilePage today="2026-11-17" />)
   await screen.findByRole('combobox', { name: 'Goal' })
   await chooseSexAndGoal()
 
-  expect(await screen.findByText(/= lose 0\.4 kg a week, about 440 kcal a day below your base/)).toHaveTextContent(
-    'Based on 80 kg (7-day average).',
-  )
+  expect(await screen.findByText(/= lose 0\.4 kg a week, about 440 kcal a day below your base/)).toHaveTextContent('Based on 80 kg (7-day average).')
   const rate = screen.getByRole('textbox', { name: '% body weight per week' })
   await userEvent.clear(rate)
   await userEvent.type(rate, '1')

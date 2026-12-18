@@ -61,10 +61,19 @@ async function device(app: Express, ...names: string[]) {
 
 const people = async (app: Express, cookie?: string) => {
   const call = request(app).get('/api/auth/device')
-  return (await (cookie ? call.set('Cookie', cookie) : call).expect(200)).body.people as { id: string; username: string; displayName: string; hasPin: boolean; active: boolean }[]
+  return (await (cookie ? call.set('Cookie', cookie) : call).expect(200)).body.people as {
+    id: string
+    username: string
+    displayName: string
+    hasPin: boolean
+    active: boolean
+  }[]
 }
 const switchTo = (app: Express, cookie: string, userId: unknown, pin?: unknown) =>
-  request(app).post('/api/auth/switch').set('Cookie', cookie).send(pin === undefined ? { userId } : { userId, pin })
+  request(app)
+    .post('/api/auth/switch')
+    .set('Cookie', cookie)
+    .send(pin === undefined ? { userId } : { userId, pin })
 const meOf = async (app: Express, cookie: string) => {
   const answer = await request(app).get('/api/me').set('Cookie', cookie)
   return answer.status === 200 ? (answer.body.username as string) : answer.status
@@ -81,7 +90,11 @@ test('two and three people on one device: its list (this device only, oldest sig
   ])
   const three = await device(app, 'ann', 'bea', 'cid')
   await device(app, 'ann') // another device: not on these lists
-  expect((await people(app, three)).map((person) => [person.username, person.active])).toEqual([['ann', false], ['bea', false], ['cid', true]])
+  expect((await people(app, three)).map((person) => [person.username, person.active])).toEqual([
+    ['ann', false],
+    ['bea', false],
+    ['cid', true],
+  ])
   expect(await meOf(app, three)).toBe('cid')
 
   const before = await orm.em.fork().findOneOrFail(Session, { personId: ann, deviceId: { $ne: null } }, { orderBy: { createdAt: 'desc' } })
@@ -109,14 +122,19 @@ test('switching to someone not (or no longer) signed in on the device: 404 signe
   await orm.em.fork().nativeUpdate(User, { id: cid }, { disabledAt: new Date().toISOString() })
   expect((await people(app, d)).map((person) => person.username)).toEqual(['ann'])
   for (const id of [bea, cid]) {
-    expect((await switchTo(app, d, id).expect(404)).body).toEqual({ error: "They aren't signed in on this device any more. Sign in again.", reason: 'signed-out' })
+    expect((await switchTo(app, d, id).expect(404)).body).toEqual({
+      error: "They aren't signed in on this device any more. Sign in again.",
+      reason: 'signed-out',
+    })
     expect(await orm.em.fork().count(Session, { personId: id, deviceId })).toBe(0)
   }
   const elsewhere = await createUser(orm.em.fork(), { username: 'dan', displayName: 'Dan', role: 'member' })
   await signedInCookie(orm, elsewhere) // signed in, but on another device
   await switchTo(app, d, elsewhere).expect(404)
   await switchTo(app, d, 'not-an-id').expect(404)
-  expect((await switchTo(app, d, bea).set('Accept-Language', 'de').expect(404)).body.error).toBe('Diese Person ist auf diesem Gerät nicht mehr angemeldet. Melde dich nochmal an.')
+  expect((await switchTo(app, d, bea).set('Accept-Language', 'de').expect(404)).body.error).toBe(
+    'Diese Person ist auf diesem Gerät nicht mehr angemeldet. Melde dich nochmal an.',
+  )
   await switchTo(app, d, undefined).expect(400)
   await switchTo(app, d, 7).expect(400)
   await request(app).post('/api/auth/switch').send({ userId: bea }).expect(401, { error: 'Please sign in.' })
@@ -132,7 +150,10 @@ test('a PIN: none sent is asked for, not counted; a wrong one counted (tries lef
   expect((await verifyPassword(switchPinHash, '4711')).ok).toBe(true)
   expect((await request(app).get('/api/me').set('Cookie', d).expect(200)).body.hasPin).toBe(true)
   await switchTo(app, d, bea).expect(200) // bea has none
-  expect((await people(app, d)).map((person) => [person.username, person.hasPin])).toEqual([['bea', false], ['ann', true]])
+  expect((await people(app, d)).map((person) => [person.username, person.hasPin])).toEqual([
+    ['bea', false],
+    ['ann', true],
+  ])
 
   const failures = async () => (await orm.em.fork().findOneOrFail(Session, { personId: ann })).pinFailures
   let runs = scryptRuns()
@@ -214,7 +235,10 @@ test('six wrong PINs at once: at most five are checked (each counted before it i
   // checked: wait), or one after her session ended.
   const reasons = answers.map((answer) => `${answer.status} ${answer.body.reason} ${answer.body.triesLeft ?? ''}`.trim())
   expect(reasons.filter((reason) => reason === '403 pin-locked')).toHaveLength(1)
-  expect(reasons.every((reason) => /^(403 pin [0-4]|403 pin-locked|404 signed-out)$/.test(reason)), reasons.join(', ')).toBe(true)
+  expect(
+    reasons.every((reason) => /^(403 pin [0-4]|403 pin-locked|404 signed-out)$/.test(reason)),
+    reasons.join(', '),
+  ).toBe(true)
   // Never two tries with the same count: the wrong ones with tries left left each a different number.
   const left = reasons.filter((reason) => /^403 pin [1-4]$/.test(reason))
   expect(new Set(left).size, reasons.join(', ')).toBe(left.length)
@@ -238,7 +262,11 @@ test('tries sent while five are being checked are not checked (wait); the fifth 
   const session = await orm.em.fork().findOneOrFail(Session, { personId: ann })
   await orm.em.fork().nativeUpdate(Session, { id: session.id }, { pinFailures: 5 })
   const before = scryptRuns()
-  expect((await switchTo(app, d, ann, '2468').expect(403)).body).toEqual({ error: 'The PINs sent before are still being checked. Try again in a moment.', reason: 'pin', triesLeft: 0 })
+  expect((await switchTo(app, d, ann, '2468').expect(403)).body).toEqual({
+    error: 'The PINs sent before are still being checked. Try again in a moment.',
+    reason: 'pin',
+    triesLeft: 0,
+  })
   expect(scryptRuns() - before).toBe(0)
   expect(await meOf(app, d)).toBe('bea')
 })
@@ -250,7 +278,10 @@ test('lock: nobody active (/api/me 401), the list still lists everyone; switchin
   await switchTo(app, d, null).expect(204)
   await request(app).get('/api/me').set('Cookie', d).expect(401, { error: 'Please sign in.' })
   await request(app).put('/api/weights/2026-12-01').set('Cookie', d).send({ kg: 80 }).expect(401)
-  expect((await people(app, d)).map((person) => [person.username, person.active])).toEqual([['bea', false], ['ann', false]])
+  expect((await people(app, d)).map((person) => [person.username, person.active])).toEqual([
+    ['bea', false],
+    ['ann', false],
+  ])
   expect((await switchTo(app, d, ann).expect(403)).body.reason).toBe('pin')
   await switchTo(app, d, ann, '8642').expect(200)
   await switchTo(app, d, null).expect(204)
@@ -304,7 +335,7 @@ test('logout { userId }: someone else on the device signed out (no PIN asked), t
   expect((await people(app, f)).map((person) => [person.username, person.active])).toEqual([['ann', false]])
 })
 
-test('PIN routes: 4 to 6 ASCII digits (else 400, in the request\'s language), removed again; CSRF-checked as every change', async () => {
+test("PIN routes: 4 to 6 ASCII digits (else 400, in the request's language), removed again; CSRF-checked as every change", async () => {
   const { orm, app, ann } = await setUp()
   const d = await device(app, 'ann')
   for (const pin of ['123', '1234567', '12a4', '١٢٣٤', ' 1234', 1234, null, undefined, ''])
@@ -333,7 +364,12 @@ test('the PIN is no way in: not a password at sign-in, re-authentication or dele
   await request(app).post('/api/auth/login').send({ username: 'bea', password: pin }).expect(401)
   // Signed in 16 minutes ago: adding a passkey asks the password; the PIN isn't it.
   const old = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000))
-  await request(app).post('/api/auth/passkeys/start').set('Cookie', old).set('X-Pumpernickel-Person', bea).send({ intent: 'add', password: pin }).expect(403, { error: 'The current password is wrong.' })
+  await request(app)
+    .post('/api/auth/passkeys/start')
+    .set('Cookie', old)
+    .set('X-Pumpernickel-Person', bea)
+    .send({ intent: 'add', password: pin })
+    .expect(403, { error: 'The current password is wrong.' })
   await request(app).post('/api/auth/oidc/start').set('Cookie', old).send({ intent: 'link', password: pin }).expect(404) // (no OIDC here)
   await request(app).post('/api/me/delete').set('Cookie', d).send({ password: pin }).expect(403, { error: 'The current password is wrong.' })
   // Without a password (a passkey-only person, say), the PIN is no way in, and no admin could sign in with one.
@@ -366,7 +402,7 @@ test('the PIN never reaches a log line: setting it, wrong and right tries, the l
   }
 })
 
-test('a switch into a session ends its freshness: what needs a recent sign-in (invite, reset link, a passkey, a linked login, a first password, the sign-in link\'s password) answers 403 then, with or without a PIN; a sign-in is fresh', async () => {
+test("a switch into a session ends its freshness: what needs a recent sign-in (invite, reset link, a passkey, a linked login, a first password, the sign-in link's password) answers 403 then, with or without a PIN; a sign-in is fresh", async () => {
   const provider = await startFakeProvider('pumpernickel', 'client secret')
   try {
     const env = { PUBLIC_URL: 'https://pn.example', OIDC_ISSUER: provider.issuer, OIDC_CLIENT_ID: 'pumpernickel', OIDC_CLIENT_SECRET: 'client secret' }
@@ -420,7 +456,13 @@ test('a switch into a session ends its freshness: what needs a recent sign-in (i
 
     // The sign-in link's password without the current one: not after a switch into it.
     const token = await createLink(orm.em.fork(), 'login', ann)
-    const linked = cookieOf(await request(app).post('/api/auth/link').set('Cookie', await device(app, 'bea')).send({ token }).expect(200)).pair!
+    const linked = cookieOf(
+      await request(app)
+        .post('/api/auth/link')
+        .set('Cookie', await device(app, 'bea'))
+        .send({ token })
+        .expect(200),
+    ).pair!
     await switchTo(app, linked, bea).expect(200)
     await switchTo(app, linked, ann, '2468').expect(200)
     await post(linked, '/api/auth/password', { next: 'a new password 1234' }).expect(403, { error: 'The current password is wrong.' })
@@ -445,8 +487,14 @@ test('AUTH=header and AUTH=none: the device, switch and PIN routes answer as the
 
   const proxy = { AUTH: 'header', AUTH_HEADER: 'Remote-User', AUTH_TRUSTED_PROXIES: '127.0.0.1, ::1', AUTH_ADMINS: 'ann@example.com' }
   const header = createApp(orm, {}, { auth: authSettings(proxy), rateLimit: { scale: 0 }, log: () => {} })
-  const as = (path: string, method: 'get' | 'post' | 'put' | 'delete' = 'get') => request(header)[method](path).set('Remote-User', 'ann@example.com').set('X-Pumpernickel', '1')
-  for (const [path, method] of [['/api/auth/device', 'get'], ['/api/auth/switch', 'post'], ['/api/me/pin', 'put'], ['/api/me/pin', 'delete']] as const)
+  const as = (path: string, method: 'get' | 'post' | 'put' | 'delete' = 'get') =>
+    request(header)[method](path).set('Remote-User', 'ann@example.com').set('X-Pumpernickel', '1')
+  for (const [path, method] of [
+    ['/api/auth/device', 'get'],
+    ['/api/auth/switch', 'post'],
+    ['/api/me/pin', 'put'],
+    ['/api/me/pin', 'delete'],
+  ] as const)
     expect((await as(path, method).send({ userId: null, pin: '1234' }).expect(404)).body.reason, path).toBe('proxy')
   expect((await as('/api/me').expect(200)).body.hasPin).toBe(false)
 })

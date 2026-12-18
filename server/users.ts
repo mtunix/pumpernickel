@@ -83,7 +83,11 @@ export async function activeUsers(em: EntityManager) {
 export async function freeUsername(em: EntityManager, name: string, except?: string) {
   const base = !usernameProblem(name)
     ? name
-    : name.split('@')[0].replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, usernameLength.max - 8) || 'person'
+    : name
+        .split('@')[0]
+        .replace(/[^a-z0-9._-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, usernameLength.max - 8) || 'person'
   const taken = async (username: string) => !!(await em.findOne(User, except ? { username, id: { $ne: except } } : { username }, { fields: ['id'] }))
   if (!(await taken(base))) return base
   for (let n = 2; ; n++) {

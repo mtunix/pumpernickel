@@ -36,7 +36,13 @@ export function upcEToUpcA(code: string) {
   if (!/^[01]\d{7}$/.test(code)) return code
   const [system, d1, d2, d3, d4, d5, last, check] = code
   const middle =
-    last <= '2' ? `${d1}${d2}${last}0000${d3}${d4}${d5}` : last === '3' ? `${d1}${d2}${d3}00000${d4}${d5}` : last === '4' ? `${d1}${d2}${d3}${d4}00000${d5}` : `${d1}${d2}${d3}${d4}${d5}0000${last}`
+    last <= '2'
+      ? `${d1}${d2}${last}0000${d3}${d4}${d5}`
+      : last === '3'
+        ? `${d1}${d2}${d3}00000${d4}${d5}`
+        : last === '4'
+          ? `${d1}${d2}${d3}${d4}00000${d5}`
+          : `${d1}${d2}${d3}${d4}${d5}0000${last}`
   return `${system}${middle}${check}`
 }
 

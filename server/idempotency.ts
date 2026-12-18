@@ -83,8 +83,7 @@ export function idempotency() {
     }
     const known = await em.findOne(IdempotencyKey, { key })
     if (known) {
-      if (known.method !== req.method || known.path !== req.path)
-        return res.status(422).json({ error: 'This Idempotency-Key was used for another request.' })
+      if (known.method !== req.method || known.path !== req.path) return res.status(422).json({ error: 'This Idempotency-Key was used for another request.' })
       res.set('Idempotent-Replay', 'true').status(Number(known.status))
       return known.body === null ? res.end() : res.type('json').send(String(known.body))
     }

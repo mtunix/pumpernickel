@@ -23,13 +23,33 @@ beforeAll(async () => {
 })
 afterAll(() => provider.close())
 beforeEach(() => {
-  Object.assign(provider.behave, { user: undefined, down: false, reuseCodes: false, alg: 'RS256', iss: undefined, aud: undefined, nonce: undefined, exp: undefined, foreignKey: undefined, userinfoEmail: undefined, signedInAt: undefined, ignoresPrompt: undefined, noAuthTime: undefined })
+  Object.assign(provider.behave, {
+    user: undefined,
+    down: false,
+    reuseCodes: false,
+    alg: 'RS256',
+    iss: undefined,
+    aud: undefined,
+    nonce: undefined,
+    exp: undefined,
+    foreignKey: undefined,
+    userinfoEmail: undefined,
+    signedInAt: undefined,
+    ignoresPrompt: undefined,
+    noAuthTime: undefined,
+  })
 })
 afterEach(() => {
   vi.useRealTimers()
 })
 
-const oidc = () => ({ OIDC_ISSUER: provider.issuer, OIDC_CLIENT_ID: 'pumpernickel', OIDC_CLIENT_SECRET: 'client secret', OIDC_NAME: 'Example ID', PUBLIC_URL: 'https://pn.example' })
+const oidc = () => ({
+  OIDC_ISSUER: provider.issuer,
+  OIDC_CLIENT_ID: 'pumpernickel',
+  OIDC_CLIENT_SECRET: 'client secret',
+  OIDC_NAME: 'Example ID',
+  PUBLIC_URL: 'https://pn.example',
+})
 
 /** The admin ann (with a password) and the member bea (none); the app with OIDC (env over oidc()'s), and its log. */
 async function setUp(env: Record<string, string> = {}, options: AppOptions = {}) {
@@ -52,7 +72,9 @@ function cookie(response: request.Response, name: string) {
 async function begin(app: Express, body: object, device?: string) {
   // (As the page of the person using the app on the device: its X-Pumpernickel-Person.)
   const me = device ? await request(app).get('/api/me').set('Cookie', device) : undefined
-  const call = request(app).post('/api/auth/oidc/start').set(me?.status === 200 ? { 'X-Pumpernickel-Person': me.body.id as string } : {})
+  const call = request(app)
+    .post('/api/auth/oidc/start')
+    .set(me?.status === 200 ? { 'X-Pumpernickel-Person': me.body.id as string } : {})
   const start = await (device ? call.set('Cookie', device) : call).send(body)
   if (start.status !== 200) return { start, flow: '', callback: '' }
   const authorize = await fetch(start.body.url, { redirect: 'manual' })
@@ -79,12 +101,25 @@ const ann = { sub: 'sub-ann', email: 'ann@example.com', name: 'Ann A.', preferre
 const cid = { sub: 'sub-cid', email: 'cid@example.com', name: 'Cid C.', preferred_username: 'Cid' }
 
 async function linkAnn(orm: Orm, annId: string) {
-  await orm.em.fork().insert(Identity, { id: crypto.randomUUID(), provider: provider.issuer, subject: ann.sub, personId: annId, email: ann.email, createdAt: new Date().toISOString() })
+  await orm.em.fork().insert(Identity, {
+    id: crypto.randomUUID(),
+    provider: provider.issuer,
+    subject: ann.sub,
+    personId: annId,
+    email: ann.email,
+    createdAt: new Date().toISOString(),
+  })
 }
 
 test('the flow: the code with PKCE (S256), a state and a nonce, the scopes; the flow in a signed cookie of 10 minutes; the config shows the button', async () => {
   const { orm, app, ann: annId } = await setUp()
-  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({ auth: 'accounts', methods: ['password', 'oidc', 'passkey'], setupPending: false, oidc: { name: 'Example ID', available: true }, passkeys: { origin: 'https://pn.example' } })
+  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({
+    auth: 'accounts',
+    methods: ['password', 'oidc', 'passkey'],
+    setupPending: false,
+    oidc: { name: 'Example ID', available: true },
+    passkeys: { origin: 'https://pn.example' },
+  })
   await linkAnn(orm, annId)
   provider.behave.user = ann
   const begun = await begin(app, { intent: 'signin', returnTo: '/history' })
@@ -105,7 +140,11 @@ test('the flow: the code with PKCE (S256), a state and a nonce, the scopes; the 
   // The token request had the verifier whose S256 is the challenge (the provider checks it, and answered).
   expect(provider.seen.token.at(-1)!.get('code_verifier')).toMatch(/^[\w-]{43}$/)
   const device = cookie(done, 'pn_device').pair
-  expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body).toMatchObject({ id: annId, auth: 'accounts', methods: ['password', 'oidc', 'passkey'] })
+  expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body).toMatchObject({
+    id: annId,
+    auth: 'accounts',
+    methods: ['password', 'oidc', 'passkey'],
+  })
   expect((await request(app).get('/api/auth/sessions').set('Cookie', device).expect(200)).body[0].method).toBe('oidc')
   // The key that signs the flows is the instance's, made once; never in an export.
   const key = await getInstanceSetting<string>(orm.em.fork(), 'oidc_state_key')
@@ -142,7 +181,9 @@ test('an invite completed with the provider: the account with its role, its own 
   const me = (await request(app).get('/api/me').set('Cookie', device).expect(200)).body
   expect(me).toMatchObject({ username: 'cid', displayName: 'Cid C.', role: 'member', first: false })
   expect((await request(app).get('/api/plans').set('Cookie', device).expect(200)).body).toHaveLength(1) // their own start
-  expect(await orm.em.fork().find(Identity, {}, { fields: ['provider', 'subject', 'personId', 'email'] })).toMatchObject([{ provider: provider.issuer, subject: 'sub-cid', personId: me.id, email: 'cid@example.com' }])
+  expect(await orm.em.fork().find(Identity, {}, { fields: ['provider', 'subject', 'personId', 'email'] })).toMatchObject([
+    { provider: provider.issuer, subject: 'sub-cid', personId: me.id, email: 'cid@example.com' },
+  ])
   const used = await orm.em.fork().findOneOrFail(Invite, { tokenHash: invite.id })
   expect([used.personId, typeof used.usedAt]).toEqual([me.id, 'string'])
   expect(logged.at(-1)).toBe('Invite used: "cid" joined as a member, with Example ID.')
@@ -217,10 +258,11 @@ test('the state, the nonce and the ID token are checked: a changed, missing or u
   for (const line of failed) expect(line).toMatch(/^OIDC: a sign-in with Example ID failed: its answer was refused \([A-Za-z_]{1,40}( [A-Za-z_]{1,40})?\)\.$/)
 })
 
-test("the log's words for an error: its name and code where they are plain words, never its message, never \"undefined\"", () => {
+test('the log\'s words for an error: its name and code where they are plain words, never its message, never "undefined"', () => {
   expect(errorKind(Object.assign(new TypeError('fetch failed: https://evil.example'), { code: 'ECONNREFUSED' }))).toBe('TypeError ECONNREFUSED')
   expect(errorKind(new Error('a\nnew line'))).toBe('Error')
-  for (const thrown of ['a text thrown', undefined, null, 42, { name: 'two\nlines', code: 'x'.repeat(41) }, {}]) expect(errorKind(thrown)).toBe('of an unknown kind')
+  for (const thrown of ['a text thrown', undefined, null, 42, { name: 'two\nlines', code: 'x'.repeat(41) }, {}])
+    expect(errorKind(thrown)).toBe('of an unknown kind')
 })
 
 test('linking: only signed in, only for the one who began it, never a login linked to someone else; the list, and unlinking', async () => {
@@ -263,21 +305,38 @@ test('linking needs a sign-in within 15 minutes, or the password where it is a w
   const { orm, app, bea } = await setUp()
   const old = new Date(Date.now() - 16 * 60_000)
   // Bea (no password), signed in 16 minutes ago: sign in again first.
-  await request(app).post('/api/auth/oidc/start').set('Cookie', await signedInCookie(orm, bea, old)).set('X-Pumpernickel-Person', bea).send({ intent: 'link' }).expect(403, {
-    error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.',
-    reason: 'reauth',
-  })
+  await request(app)
+    .post('/api/auth/oidc/start')
+    .set('Cookie', await signedInCookie(orm, bea, old))
+    .set('X-Pumpernickel-Person', bea)
+    .send({ intent: 'link' })
+    .expect(403, {
+      error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.',
+      reason: 'reauth',
+    })
   // Cid has a password: a wrong one (or none) is refused, the right one starts the flow.
-  const cid = await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'member', passwordHash: await hashPassword('cid has a long password') })
+  const cid = await createUser(orm.em.fork(), {
+    username: 'cid',
+    displayName: 'Cid',
+    role: 'member',
+    passwordHash: await hashPassword('cid has a long password'),
+  })
   const cids = await signedInCookie(orm, cid, old)
   for (const password of [undefined, 'not his password'])
-    await request(app).post('/api/auth/oidc/start').set('Cookie', cids).set('X-Pumpernickel-Person', cid).send({ intent: 'link', password }).expect(403, { error: 'The current password is wrong.' })
-  expect((await flow(app, { sub: 'sub-cid' }, { intent: 'link', password: 'cid has a long password' }, cids)).headers.location).toBe('/more/account?oidc=linked')
+    await request(app)
+      .post('/api/auth/oidc/start')
+      .set('Cookie', cids)
+      .set('X-Pumpernickel-Person', cid)
+      .send({ intent: 'link', password })
+      .expect(403, { error: 'The current password is wrong.' })
+  expect((await flow(app, { sub: 'sub-cid' }, { intent: 'link', password: 'cid has a long password' }, cids)).headers.location).toBe(
+    '/more/account?oidc=linked',
+  )
   // Signed in just now: no password needed.
   expect((await flow(app, { sub: 'sub-bea' }, { intent: 'link' }, await signedInCookie(orm, bea))).headers.location).toBe('/more/account?oidc=linked')
 })
 
-test("a page of someone else (X-Pumpernickel-Person: not the one using the app, or nobody) links no login: 401 person", async () => {
+test('a page of someone else (X-Pumpernickel-Person: not the one using the app, or nobody) links no login: 401 person', async () => {
   const { orm, app, ann: annId, bea } = await setUp()
   const beas = await signedInCookie(orm, bea)
   await request(app).post('/api/auth/oidc/start').set('Cookie', beas).set('X-Pumpernickel-Person', annId).send({ intent: 'link' }).expect(401, {
@@ -285,18 +344,28 @@ test("a page of someone else (X-Pumpernickel-Person: not the one using the app, 
     reason: 'person',
   })
   // A page that names nobody (an old version of the app, a script): the same.
-  await request(app).post('/api/auth/oidc/start').set('Cookie', beas).send({ intent: 'link' }).expect(401, { error: 'Someone else is signed in on this device now.', reason: 'person' })
+  await request(app)
+    .post('/api/auth/oidc/start')
+    .set('Cookie', beas)
+    .send({ intent: 'link' })
+    .expect(401, { error: 'Someone else is signed in on this device now.', reason: 'person' })
   await request(app).post('/api/auth/oidc/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'link' }).expect(200)
 })
 
-test('signing in again (reauth): the provider asked to ask anew (prompt=login, max_age=0); its auth_time must be after the start, the login the person\'s own; then adding works without the password', async () => {
+test("signing in again (reauth): the provider asked to ask anew (prompt=login, max_age=0); its auth_time must be after the start, the login the person's own; then adding works without the password", async () => {
   const { orm, app, ann: annId, bea, logged } = await setUp()
   await linkAnn(orm, annId)
   const old = await signedInCookie(orm, annId, new Date(Date.now() - 16 * 60_000))
-  const addStart = (device: string) => request(app).post('/api/auth/passkeys/start').set('Cookie', device).set('X-Pumpernickel-Person', annId).send({ intent: 'add' })
+  const addStart = (device: string) =>
+    request(app).post('/api/auth/passkeys/start').set('Cookie', device).set('X-Pumpernickel-Person', annId).send({ intent: 'add' })
   await addStart(old).expect(403) // (her password is asked: signed in 16 minutes ago)
   await request(app).post('/api/auth/oidc/start').send({ intent: 'reauth' }).expect(401)
-  await request(app).post('/api/auth/oidc/start').set('Cookie', old).set('X-Pumpernickel-Person', bea).send({ intent: 'reauth' }).expect(401, { error: 'Someone else is signed in on this device now.', reason: 'person' })
+  await request(app)
+    .post('/api/auth/oidc/start')
+    .set('Cookie', old)
+    .set('X-Pumpernickel-Person', bea)
+    .send({ intent: 'reauth' })
+    .expect(401, { error: 'Someone else is signed in on this device now.', reason: 'person' })
   // A provider that keeps its session of before (auth_time an hour ago) despite being asked: refused as stale.
   provider.behave.ignoresPrompt = true
   const stale = await flow(app, ann, { intent: 'reauth', returnTo: '/more/users' }, old)
@@ -310,7 +379,9 @@ test('signing in again (reauth): the provider asked to ask anew (prompt=login, m
   await addStart(old).expect(403)
   // Another person's login: not a sign-in again of Ann's.
   Object.assign(provider.behave, { ignoresPrompt: undefined, noAuthTime: undefined })
-  await orm.em.fork().insert(Identity, { id: crypto.randomUUID(), provider: provider.issuer, subject: cid.sub, personId: bea, email: null, createdAt: new Date().toISOString() })
+  await orm.em
+    .fork()
+    .insert(Identity, { id: crypto.randomUUID(), provider: provider.issuer, subject: cid.sub, personId: bea, email: null, createdAt: new Date().toISOString() })
   expect((await flow(app, cid, { intent: 'reauth' }, old)).headers.location).toBe('/more/account?oidc=reauth-other')
   // The provider asked her anew: signed in again here (a new session), back to the page; adding works now.
   const done = await flow(app, ann, { intent: 'reauth', returnTo: '/more/account' }, old)
@@ -328,7 +399,13 @@ test('PASSWORD_LOGIN=false with OIDC: only the provider’s button; a password i
   expect(() => authSettings({ PASSWORD_LOGIN: 'false' })).toThrow('PASSWORD_LOGIN=false leaves no way to sign in')
   const { orm, app, ann: annId } = await setUp({ PASSWORD_LOGIN: 'false' })
   // No admin can sign in yet (Ann's password doesn't count): the setup is pending.
-  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({ auth: 'accounts', methods: ['oidc', 'passkey'], setupPending: true, oidc: { name: 'Example ID', available: true }, passkeys: { origin: 'https://pn.example' } })
+  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({
+    auth: 'accounts',
+    methods: ['oidc', 'passkey'],
+    setupPending: true,
+    oidc: { name: 'Example ID', available: true },
+    passkeys: { origin: 'https://pn.example' },
+  })
   await linkAnn(orm, annId)
   expect((await request(app).get('/api/auth/config').expect(200)).body.setupPending).toBe(false)
   await request(app).post('/api/auth/login').send({ username: 'ann', password: 'whatever, long' }).expect(403)
@@ -382,7 +459,9 @@ test('the setup closed between the start and the callback (an admin can sign in 
 
 test('a disabled or deleted account is refused with its reason, as a sign-in with the password', async () => {
   const { orm, app, bea } = await setUp()
-  await orm.em.fork().insert(Identity, { id: crypto.randomUUID(), provider: provider.issuer, subject: cid.sub, personId: bea, createdAt: new Date().toISOString() })
+  await orm.em
+    .fork()
+    .insert(Identity, { id: crypto.randomUUID(), provider: provider.issuer, subject: cid.sub, personId: bea, createdAt: new Date().toISOString() })
   await orm.em.fork().nativeUpdate(User, { id: bea }, { disabledAt: new Date().toISOString() })
   expect((await flow(app, cid)).headers.location).toBe('/?oidc=disabled')
   await orm.em.fork().nativeUpdate(User, { id: bea }, { deleteAfter: new Date(Date.now() + 86_400_000).toISOString() })
@@ -394,10 +473,21 @@ test('a provider down at the start: the server starts, the button is hidden; aft
   vi.useFakeTimers({ toFake: ['Date'], now: new Date() })
   provider.behave.down = true
   const { app, logged } = await setUp()
-  const down = { auth: 'accounts', methods: ['password', 'passkey'], setupPending: false, oidc: { name: 'Example ID', available: false }, passkeys: { origin: 'https://pn.example' } }
+  const down = {
+    auth: 'accounts',
+    methods: ['password', 'passkey'],
+    setupPending: false,
+    oidc: { name: 'Example ID', available: false },
+    passkeys: { origin: 'https://pn.example' },
+  }
   expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual(down)
-  expect(logged).toEqual([expect.stringMatching(/^OIDC: Example ID \(http:\/\/127\.0\.0\.1:\d+\) could not be reached \(.+\); its button is hidden, tried again in 30 s\.$/)])
-  await request(app).post('/api/auth/oidc/start').send({ intent: 'signin' }).expect(503, { error: "Example ID can't be reached right now. Try again in a while.", reason: 'unavailable' })
+  expect(logged).toEqual([
+    expect.stringMatching(/^OIDC: Example ID \(http:\/\/127\.0\.0\.1:\d+\) could not be reached \(.+\); its button is hidden, tried again in 30 s\.$/),
+  ])
+  await request(app)
+    .post('/api/auth/oidc/start')
+    .send({ intent: 'signin' })
+    .expect(503, { error: "Example ID can't be reached right now. Try again in a while.", reason: 'unavailable' })
   provider.behave.down = false
   expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual(down) // (not before the wait)
   vi.setSystemTime(Date.now() + 30_001)
@@ -408,7 +498,10 @@ test('a provider down at the start: the server starts, the button is hidden; aft
 test('without OIDC settings the routes are not there; the e-mail address may come from userinfo', async () => {
   const { orm } = await testDatabase()
   const plain = createApp(orm, {}, { rateLimit: { scale: 0 } })
-  await request(plain).post('/api/auth/oidc/start').send({ intent: 'signin' }).expect(404, { error: 'Signing in with an OpenID Connect provider is not set up on this server.', reason: 'off' })
+  await request(plain)
+    .post('/api/auth/oidc/start')
+    .send({ intent: 'signin' })
+    .expect(404, { error: 'Signing in with an OpenID Connect provider is not set up on this server.', reason: 'off' })
   await request(plain).get('/api/auth/oidc/callback?code=x&state=y').expect(404)
   expect((await request(plain).get('/api/auth/config').expect(200)).body).toEqual({ auth: 'accounts', methods: ['password'], setupPending: true })
   // An ID token without an e-mail address: userinfo's, for display (and the username made from it).
@@ -434,7 +527,15 @@ test('linking a login begun while fresh is refused at the callback when the swit
 test('a page to return to is a path of this app as it stands: no other site, also not through dot segments', () => {
   expect(appPath('/history?tab=week')).toBe('/history?tab=week')
   expect(appPath('/more/account')).toBe('/more/account')
-  for (const elsewhere of ['//evil.example/x', '/\\evil.example', '/.//evil.example/x', '/a/..//evil.example/x', '/%2e//evil.example', 'https://evil.example', '/api/me'])
+  for (const elsewhere of [
+    '//evil.example/x',
+    '/\\evil.example',
+    '/.//evil.example/x',
+    '/a/..//evil.example/x',
+    '/%2e//evil.example',
+    'https://evil.example',
+    '/api/me',
+  ])
     expect(appPath(elsewhere), elsewhere).toBeUndefined()
 })
 

@@ -212,7 +212,14 @@ function PeopleList({ people, onChanged }: { people: DevicePerson[]; onChanged: 
                 </span>
               </button>
               {!person.active && (
-                <Button type="button" variant="outline" size="sm" aria-label={t.signOutNamed(person.displayName)} disabled={busy} onClick={() => setLeaving(person)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={t.signOutNamed(person.displayName)}
+                  disabled={busy}
+                  onClick={() => setLeaving(person)}
+                >
                   {t.signOut}
                 </Button>
               )}

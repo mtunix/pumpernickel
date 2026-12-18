@@ -62,11 +62,7 @@ export function EmptyDay(props: { date: string; exercises: Exercise[] }) {
             </span>
             <ChevronRight />
           </Button>
-          <Button
-            variant="outline"
-            className="h-11 justify-between"
-            onClick={() => navigate({ tab: 'more', page: hasExercises ? 'plan' : 'exercises' })}
-          >
+          <Button variant="outline" className="h-11 justify-between" onClick={() => navigate({ tab: 'more', page: hasExercises ? 'plan' : 'exercises' })}>
             <span className="flex items-center gap-2">
               <ListChecks /> {t.own}
             </span>

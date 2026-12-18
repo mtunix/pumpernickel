@@ -28,7 +28,13 @@ export function CombosPanel() {
   useEffect(load, [archived])
 
   if (editing)
-    return <ComboEditor key={editing === 'new' ? 'new' : editing.id} combo={editing === 'new' ? undefined : editing} onDone={() => (setEditing(undefined), load())} />
+    return (
+      <ComboEditor
+        key={editing === 'new' ? 'new' : editing.id}
+        combo={editing === 'new' ? undefined : editing}
+        onDone={() => (setEditing(undefined), load())}
+      />
+    )
 
   return (
     <div className="flex flex-col gap-4">
@@ -38,17 +44,17 @@ export function CombosPanel() {
           <Plus /> {t.foods.combos.newCombo}
         </Button>
       </div>
-      {combos && combos.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {archived ? t.foods.combos.noArchived : t.foods.combos.empty}
-        </p>
-      )}
+      {combos && combos.length === 0 && <p className="text-sm text-muted-foreground">{archived ? t.foods.combos.noArchived : t.foods.combos.empty}</p>}
       {combos && combos.length > 0 && (
         <Card className="gap-0 py-0">
           <ul aria-label={t.foods.combos.list} className="divide-y">
             {combos.map((combo) => (
               <li key={combo.id}>
-                <button type="button" className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => setEditing(combo)}>
+                <button
+                  type="button"
+                  className="flex w-full flex-col px-4 py-3 text-left outline-none focus-visible:bg-muted"
+                  onClick={() => setEditing(combo)}
+                >
                   <span className="flex items-center gap-1.5 font-medium">
                     <span className="truncate">{combo.name}</span>
                     {combo.favourite && <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.foods.favourite} />}
@@ -94,7 +100,9 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
   }
 
   if (picking)
-    return <ItemPicker title={t.foods.combos.addFood} onCancel={() => setPicking(false)} onAdd={(draft) => (setDrafts([...drafts, draft]), setPicking(false))} />
+    return (
+      <ItemPicker title={t.foods.combos.addFood} onCancel={() => setPicking(false)} onAdd={(draft) => (setDrafts([...drafts, draft]), setPicking(false))} />
+    )
 
   return (
     <div className="flex flex-col gap-4">
@@ -127,7 +135,13 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
                       draft={draft}
                       onChange={(changed) => setDrafts(drafts.map((d) => (d.key === changed.key ? changed : d)))}
                       trailing={
-                        <Button type="button" variant="ghost" size="icon" aria-label={t.foods.recipes.remove(draft.food.name)} onClick={() => setDrafts(drafts.filter((d) => d !== draft))}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          aria-label={t.foods.recipes.remove(draft.food.name)}
+                          onClick={() => setDrafts(drafts.filter((d) => d !== draft))}
+                        >
                           <X />
                         </Button>
                       }
@@ -154,7 +168,13 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
                 </Button>
               )}
               {combo?.archived && (
-                <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => send(api.put(`/api/combos/${combo.id}`, { archived: false }))}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-11"
+                  onClick={() => send(api.put(`/api/combos/${combo.id}`, { archived: false }))}
+                >
                   <ArchiveRestore /> {t.foods.restore}
                 </Button>
               )}

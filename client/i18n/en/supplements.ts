@@ -87,16 +87,14 @@ export const supplements = {
     /** As needed: the days taken. */
     takenOnDays: (days: number) => `taken on ${days} ${days === 1 ? 'day' : 'days'} of the last 28`,
     /** Training days or chosen weekdays: among the days due. */
-    takenOnDue: (days: number, due: number, training: boolean) =>
-      `taken on ${days} of ${due} ${training ? 'training' : 'due'} days in the last 28 days`,
+    takenOnDue: (days: number, due: number, training: boolean) => `taken on ${days} of ${due} ${training ? 'training' : 'due'} days in the last 28 days`,
     fullAndPartlyDue: (full: number, partly: number, due: number, training: boolean) =>
       `full on ${full}, partly on ${partly} of ${due} ${training ? 'training' : 'due'} days in the last 28 days`,
     last: (day: string) => `last ${day}`,
     restore: 'Restore',
     deleteForGood: 'Delete for good',
     withDays: (n: number) => `(with ${n} days)`,
-    archivedNote: (creatine: boolean) =>
-      `Archived supplements leave Today; their days stay${creatine ? ' (and still count for the creatine water)' : ''}.`,
+    archivedNote: (creatine: boolean) => `Archived supplements leave Today; their days stay${creatine ? ' (and still count for the creatine water)' : ''}.`,
   },
 
   form: {

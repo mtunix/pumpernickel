@@ -16,9 +16,14 @@ const rules: { kind: Kind; what: string; pattern: RegExp }[] = [
     what: 'SQL by hand (no filter reaches it)',
     // the connection, Kysely, execute with SQL (a query builder's execute takes 'all', 'run' or 'get'), raw SQL,
     // node:sqlite (imported, or a statement of SQL text prepared or run on one)
-    pattern: /getKysely|getConnection\(|\.execute\((?!\s*\)|\s*['"`](all|run|get)['"`])|\braw\(|^import (?!type )[^;]*from 'node:sqlite'|\.(prepare|exec)\(\s*['"`]/,
+    pattern:
+      /getKysely|getConnection\(|\.execute\((?!\s*\)|\s*['"`](all|run|get)['"`])|\braw\(|^import (?!type )[^;]*from 'node:sqlite'|\.(prepare|exec)\(\s*['"`]/,
   },
-  { kind: 'text', what: "a query builder's SQL as text (run elsewhere, unfiltered)", pattern: /\.(getQuery|getFormattedQuery|getNativeQuery|getKnexQuery|getKysely)\(/ },
+  {
+    kind: 'text',
+    what: "a query builder's SQL as text (run elsewhere, unfiltered)",
+    pattern: /\.(getQuery|getFormattedQuery|getNativeQuery|getKnexQuery|getKysely)\(/,
+  },
   { kind: 'off', what: 'the owner filter switched off', pattern: /filters:\s*(false|\{[^}]*\bowner:\s*(false|\{))/ },
 ]
 
@@ -27,7 +32,7 @@ const rules: { kind: Kind; what: string; pattern: RegExp }[] = [
  * (A file here that no longer needs it fails too, so the list stays true.)
  */
 const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
-  'server/orm.ts': { kinds: ['sql'], reason: "`select 1` to connect (health check, sqliteConnection): reads no table" },
+  'server/orm.ts': { kinds: ['sql'], reason: '`select 1` to connect (health check, sqliteConnection): reads no table' },
   'server/orm-sqlite.ts': { kinds: ['sql'], reason: 'the SQLite driver itself (node:sqlite) and the schema it reads (pragma foreign_key_list): no rows' },
   'server/orm-types.ts': { kinds: ['sql'], reason: 'raw() only writes ±Infinity as a value (RealType); plainRows is a filtered query builder' },
   'server/export.ts': { kinds: ['sql'], reason: "raw() only quotes column names in a filtered query builder (applyFilters, the person's rows)" },
@@ -90,7 +95,9 @@ test('finds SQL by hand, SQL as text, the filter switched off and a query builde
   expect(findings('await em.execute(`delete from weights`)').map((f) => f.kind)).toEqual(['sql'])
   expect(findings("const db = em.getKysely()\nimport { DatabaseSync } from 'node:sqlite'").map((f) => f.kind)).toEqual(['sql', 'text', 'sql'])
   expect(findings("db.prepare('SELECT * FROM weights').all()\ndb.exec(`DELETE FROM weights`)").map((f) => f.kind)).toEqual(['sql', 'sql'])
-  expect(findings("await qb.execute('all')\nawait qb.execute()\nawait qb.applyFilters()\nimport type { DatabaseSync } from 'node:sqlite'\n/x/.exec(text)")).toEqual([])
+  expect(
+    findings("await qb.execute('all')\nawait qb.execute()\nawait qb.applyFilters()\nimport type { DatabaseSync } from 'node:sqlite'\n/x/.exec(text)"),
+  ).toEqual([])
   expect(findings('const sql = qb.getFormattedQuery()').map((f) => f.kind)).toEqual(['text'])
   expect(findings('em.find(Weight, {}, { filters: false })\nem.find(Weight, {}, { filters: { owner: false } })').map((f) => f.kind)).toEqual(['off', 'off'])
   expect(findings("em.createQueryBuilder(Weight).select('*').execute('all')").map((f) => f.kind)).toEqual(['builder'])
@@ -105,7 +112,9 @@ test('server code goes around the owner filter only in the allowed files, each f
     for (const finding of findings(readFileSync(path, 'utf8'))) {
       used.set(file, (used.get(file) ?? new Set()).add(finding.kind))
       if (!allowed[file]?.kinds.includes(finding.kind))
-        unexpected.push(`${file}:${finding.line}: ${rules.find((rule) => rule.kind === finding.kind)?.what ?? 'a query builder without applyFilters'}: ${finding.code}`)
+        unexpected.push(
+          `${file}:${finding.line}: ${rules.find((rule) => rule.kind === finding.kind)?.what ?? 'a query builder without applyFilters'}: ${finding.code}`,
+        )
     }
   }
   expect(unexpected).toEqual([])

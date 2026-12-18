@@ -218,7 +218,10 @@ function AddActivityForm(props: {
           <Input
             aria-label={t.common.note}
             placeholder={`${t.common.note} (${t.common.optional})`}
-            className="flex-1 bg-background" value={note} onChange={(e) => setNote(e.target.value)} />
+            className="flex-1 bg-background"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
         </div>
         <div className="flex gap-2">
           <Button type="submit" disabled={busy}>

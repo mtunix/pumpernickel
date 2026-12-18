@@ -12,8 +12,7 @@ export const records: Messages['records'] = {
   showAll: (n) => `Alle ${n} anzeigen`,
   milestones: 'Meilensteine',
   addMilestone: 'Meilenstein hinzufügen',
-  milestonesEmpty:
-    'Ein Maximum, dein erster Muscle-up, ein Boulder-Grad: trag es mit Datum ein. Sätze von vor der App zählen für die Rekorde oben.',
+  milestonesEmpty: 'Ein Maximum, dein erster Muscle-up, ein Boulder-Grad: trag es mit Datum ein. Sätze von vor der App zählen für die Rekorde oben.',
   rowLabel: (title, date) => `${title}, ${date}`,
   edit: (title) => `${title} bearbeiten`,
   delete: (title) => `${title} löschen`,

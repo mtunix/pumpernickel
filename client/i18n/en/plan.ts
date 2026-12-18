@@ -42,8 +42,7 @@ export const plan = {
     button: 'New plan',
     title: 'New plan',
     /** range: "since 7 Dec 2026" (range.sinceInSentence). */
-    text: (range: string) =>
-      `A copy of the plan ${range}, to change what is different. That plan ends the day before; the days before keep it.`,
+    text: (range: string) => `A copy of the plan ${range}, to change what is different. That plan ends the day before; the days before keep it.`,
     startsOn: 'New plan starts on',
     note: 'New plan note',
     notePlaceholder: 'Note (optional), e.g. why it changes',

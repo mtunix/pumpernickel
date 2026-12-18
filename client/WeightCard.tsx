@@ -114,9 +114,7 @@ export function WeightCard(props: {
         {weight ? (
           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-2xl font-semibold tabular-nums">{weight1(weight.kg, units)}</span>
-            <span className="text-sm text-muted-foreground">
-              {t.average(weight.asOf !== props.date ? formatShortDay(weight.asOf) : undefined)}
-            </span>
+            <span className="text-sm text-muted-foreground">{t.average(weight.asOf !== props.date ? formatShortDay(weight.asOf) : undefined)}</span>
             {weight.fewDataPoints && <Badge variant="secondary">{t.fewDataPoints}</Badge>}
             {weight.changeKg !== null && weight.changePct !== null && (
               <span className="w-full text-sm text-muted-foreground">
@@ -145,11 +143,7 @@ export function WeightCard(props: {
   )
 }
 
-function WeighInForm(props: {
-  weighIn: number | null
-  onSave: (kg: number) => Promise<boolean>
-  onDelete: () => Promise<boolean>
-}) {
+function WeighInForm(props: { weighIn: number | null; onSave: (kg: number) => Promise<boolean>; onDelete: () => Promise<boolean> }) {
   const t = useT().today.weight
   const units = useUnits()
   const unit = weightUnit(units)

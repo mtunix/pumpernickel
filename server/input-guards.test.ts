@@ -11,7 +11,19 @@ import { maxHistoryWeeks } from './training/log.ts'
 test('a date is a real one from 0100-01-01 to 9899-12-31', () => {
   expect([firstDate, lastDate]).toEqual(['0100-01-01', '9899-12-31'])
   for (const date of ['0100-01-01', '1900-02-28', '2024-02-29', '2026-12-07', '9899-12-31']) expect(isDate(date), date).toBe(true)
-  for (const date of ['0000-01-01', '0001-01-01', '0099-12-31', '9900-01-01', '9999-12-31', '2026-02-30', '2026-13-01', '2026-1-1', '+02026-01-01', 'abc', 20261207])
+  for (const date of [
+    '0000-01-01',
+    '0001-01-01',
+    '0099-12-31',
+    '9900-01-01',
+    '9999-12-31',
+    '2026-02-30',
+    '2026-13-01',
+    '2026-1-1',
+    '+02026-01-01',
+    'abc',
+    20261207,
+  ])
     expect(isDate(date), String(date)).toBe(false)
 })
 
@@ -27,8 +39,14 @@ async function setup(database: TestDatabase) {
   const { orm } = await database.open()
   const app = appWithoutLogin(orm, {}, { rateLimit: { scale: 0 } })
   for (const name of ['Back', 'Legs']) await request(app).post('/api/groups').send({ name }).expect(201)
-  await request(app).post('/api/exercises').send({ name: 'Row', groupIds: [1] }).expect(201)
-  await request(app).post('/api/exercises').send({ name: 'Squat', groupIds: [2] }).expect(201)
+  await request(app)
+    .post('/api/exercises')
+    .send({ name: 'Row', groupIds: [1] })
+    .expect(201)
+  await request(app)
+    .post('/api/exercises')
+    .send({ name: 'Squat', groupIds: [2] })
+    .expect(201)
   for (const exerciseId of [1, 2])
     await request(app).post('/api/plan').send({ weekday: 1, exerciseId, sets: '3', reps: '5', notes: '', optional: false }).expect(201)
   await request(app).put('/api/days/2026-12-01/exercises/2').send({ setsDone: 3 }).expect(204)
@@ -41,13 +59,16 @@ async function setup(database: TestDatabase) {
   const read = async (path: string) => JSON.parse((await answer('get', path))[1])
   /** 2026-12-01 as the day shows it: each exercise's sets done, skipped or not, and its noted sets. */
   const day = async () =>
-    (await read('/api/days/2026-12-01')).entries.map((e: { exerciseId: number; setsDone: number; skipped: boolean; details: { setNumber: number; reps: number }[] }) => [
-      e.exerciseId,
-      e.setsDone,
-      e.skipped,
-      e.details.map((d) => [d.setNumber, d.reps]),
-    ])
-  const plan = async () => (await read('/api/plan')).map((entry: { id: number; exerciseId: number; weekday: number }) => [entry.id, entry.exerciseId, entry.weekday])
+    (await read('/api/days/2026-12-01')).entries.map(
+      (e: { exerciseId: number; setsDone: number; skipped: boolean; details: { setNumber: number; reps: number }[] }) => [
+        e.exerciseId,
+        e.setsDone,
+        e.skipped,
+        e.details.map((d) => [d.setNumber, d.reps]),
+      ],
+    )
+  const plan = async () =>
+    (await read('/api/plan')).map((entry: { id: number; exerciseId: number; weekday: number }) => [entry.id, entry.exerciseId, entry.weekday])
   return { answer, read, day, plan }
 }
 
@@ -74,12 +95,17 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
     }
     expect(await day()).toEqual([[2, 3, false, [[2, 5]]]])
     // As before: one that is no number is NULL (refused by the NOT NULL), or for a skip nothing at all.
-    expect(await answer('put', '/api/days/2026-12-01/exercises/abc', { setsDone: 1 })).toEqual([400, '{"error":"NOT NULL constraint failed: set_logs.exercise_id"}'])
+    expect(await answer('put', '/api/days/2026-12-01/exercises/abc', { setsDone: 1 })).toEqual([
+      400,
+      '{"error":"NOT NULL constraint failed: set_logs.exercise_id"}',
+    ])
     expect(await answer('put', '/api/days/2026-12-01/exercises/abc/skip', {})).toEqual([204, ''])
 
     // In bodies: a plan entry's exercise, an exercise's groups.
     for (const exerciseId of [1.5, 2.5, 2147483648, '1.5', 'abc'])
-      expect(await answer('post', '/api/plan', { weekday: 2, exerciseId, sets: '1', reps: '1', notes: '', optional: false }), String(exerciseId)).toEqual(fkFailed)
+      expect(await answer('post', '/api/plan', { weekday: 2, exerciseId, sets: '1', reps: '1', notes: '', optional: false }), String(exerciseId)).toEqual(
+        fkFailed,
+      )
     expect(await answer('put', '/api/plan/1', { weekday: 1, exerciseId: 1.5, sets: '3', reps: '5', notes: '', optional: false })).toEqual(fkFailed)
     expect(await plan()).toEqual([
       [1, 1, 1],

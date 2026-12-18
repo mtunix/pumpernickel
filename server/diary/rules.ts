@@ -74,8 +74,7 @@ export function quickFrom(body: Record<string, unknown>) {
   const nutrients = {} as Nutrients
   for (const key of nutrientKeys) {
     const value = given[key] ?? null
-    if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0))
-      throw new InputError(`${key} must be a number of 0 or more.`)
+    if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) throw new InputError(`${key} must be a number of 0 or more.`)
     nutrients[key] = value
   }
   if (nutrients.kcal === null) nutrients.kcal = kcalFromMacros(nutrients)
@@ -154,10 +153,6 @@ export function findCombos<T extends ComboUse>(combos: T[], query: string): T[] 
       return words.every((word) => text.includes(word))
     })
     .sort(
-      (a, b) =>
-        Number(b.favourite) - Number(a.favourite) ||
-        b.uses - a.uses ||
-        (b.lastUsed ?? '').localeCompare(a.lastUsed ?? '') ||
-        byName(a.name, b.name),
+      (a, b) => Number(b.favourite) - Number(a.favourite) || b.uses - a.uses || (b.lastUsed ?? '').localeCompare(a.lastUsed ?? '') || byName(a.name, b.name),
     )
 }

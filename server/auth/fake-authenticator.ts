@@ -87,8 +87,7 @@ function authenticatorData(rpId: string, flags: number, counter: number, atteste
   return Buffer.concat([head, Buffer.alloc(16), length, attested.id, Buffer.from(attested.cose)])
 }
 
-const clientData = (type: string, challenge: string, origin: string) =>
-  Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }))
+const clientData = (type: string, challenge: string, origin: string) => Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }))
 
 /** An authenticator answering for pages at origin (and RP ID rpId: origin's host by default). */
 export function fakeAuthenticator(origin: string, rpId = new URL(origin).hostname): FakeAuthenticator {
@@ -110,7 +109,13 @@ export function fakeAuthenticator(origin: string, rpId = new URL(origin).hostnam
       }
       const flags = flagsOf({ uv: knobs.uv ?? true, backedUp: credential.backedUp, attested: true })
       const authData = authenticatorData(credential.rpId, flags, credential.counter, { id, cose: coseKey(privateKey) })
-      const attestationObject = isoCBOR.encode(new Map<string, unknown>([['fmt', 'none'], ['attStmt', new Map()], ['authData', new Uint8Array(authData)]]) as never)
+      const attestationObject = isoCBOR.encode(
+        new Map<string, unknown>([
+          ['fmt', 'none'],
+          ['attStmt', new Map()],
+          ['authData', new Uint8Array(authData)],
+        ]) as never,
+      )
       credentials.push(credential)
       return {
         id: credential.id,

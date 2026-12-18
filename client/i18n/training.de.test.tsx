@@ -34,9 +34,7 @@ test('the Training screen in German: Als Nächstes, sets with a decimal comma, t
   expect(card.getByText(/Letztes Mal, Mi\., 9\. Dez\./)).toBeInTheDocument()
   expect(card.getAllByText('zuletzt 8 × 47,5')).toHaveLength(2)
   expect(card.getByText('0 / 4 Sätze')).toBeInTheDocument()
-  expect(card.getByLabelText('Nächster Schritt')).toHaveTextContent(
-    'Letztes Mal hat jeder Satz 4–8 Wdh. geschafft: steigere auf 50 kg.',
-  )
+  expect(card.getByLabelText('Nächster Schritt')).toHaveTextContent('Letztes Mal hat jeder Satz 4–8 Wdh. geschafft: steigere auf 50 kg.')
 
   // The next set as a field holds it, with a decimal comma; logged as it stands.
   expect(card.getByRole('textbox', { name: 'Wiederholungen, nächster Satz' })).toHaveValue('8')

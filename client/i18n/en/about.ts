@@ -16,10 +16,8 @@ export const about = {
     genericFoods: (source: string) => `Generic foods: ${source}`,
     products: (source: string) => `Products: ${source}`,
     activities: (source: string) => `Activities: ${source}`,
-    bls:
-      'Licensed under CC BY 4.0. Changed: only energy and seven nutrients per 100 g are kept; traces count as 0, and missing salt is worked out from sodium. Used when the food country is Germany.',
-    usda:
-      'In the public domain (CC0 1.0). Changed: only energy and seven nutrients per 100 g and the household portions are kept; carbohydrate is by difference minus fibre, and salt is worked out from sodium. Used when the food country is the United States, the United Kingdom, Ireland, Canada, Australia or New Zealand.',
+    bls: 'Licensed under CC BY 4.0. Changed: only energy and seven nutrients per 100 g are kept; traces count as 0, and missing salt is worked out from sodium. Used when the food country is Germany.',
+    usda: 'In the public domain (CC0 1.0). Changed: only energy and seven nutrients per 100 g and the household portions are kept; carbohydrate is by difference minus fibre, and salt is worked out from sodium. Used when the food country is the United States, the United Kingdom, Ireland, Canada, Australia or New Zealand.',
     /** The attribution the ODbL asks for. */
     off: 'Contains information from Open Food Facts, which is made available here under the Open Database License (ODbL). Product data © the Open Food Facts contributors.',
     compendium: 'MET values from the 2024 Adult Compendium of Physical Activities, unchanged.',

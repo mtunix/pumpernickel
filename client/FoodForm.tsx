@@ -70,9 +70,7 @@ export function FoodForm(props: {
       if (form.nutrients[key].trim() !== '' && !(value >= 0)) return setProblem(t.foods.form.enterNumber(nutrientLabel(key)))
       nutrients[key] = form.nutrients[key].trim() === '' ? null : value
     }
-    const portions = form.portions
-      .filter((p) => p.name.trim() || p.amount.trim())
-      .map((p) => ({ name: p.name.trim(), amount: parseNumber(p.amount) }))
+    const portions = form.portions.filter((p) => p.name.trim() || p.amount.trim()).map((p) => ({ name: p.name.trim(), amount: parseNumber(p.amount) }))
     setProblem('')
     const food = {
       name: form.name,
@@ -150,7 +148,13 @@ export function FoodForm(props: {
             </Button>
           </div>
         ))}
-        <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => update({ portions: [...form.portions, { name: '', amount: '' }] })}>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="self-start"
+          onClick={() => update({ portions: [...form.portions, { name: '', amount: '' }] })}
+        >
           <Plus /> {t.foods.form.addPortion}
         </Button>
       </fieldset>
@@ -166,7 +170,13 @@ export function FoodForm(props: {
               value={code}
               onChange={(e) => update({ barcodes: form.barcodes.map((c, j) => (j === i ? e.target.value : c)) })}
             />
-            <Button type="button" variant="ghost" size="icon" aria-label={t.foods.form.removeBarcode(i + 1)} onClick={() => update({ barcodes: form.barcodes.filter((_, j) => j !== i) })}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t.foods.form.removeBarcode(i + 1)}
+              onClick={() => update({ barcodes: form.barcodes.filter((_, j) => j !== i) })}
+            >
               <X />
             </Button>
           </div>
@@ -175,9 +185,7 @@ export function FoodForm(props: {
           <Button type="button" variant="outline" size="sm" onClick={() => update({ barcodes: [...form.barcodes, ''] })}>
             <Plus /> {t.foods.form.addBarcode}
           </Button>
-          <ScanBarcodeButton
-            onCode={(code) => update({ barcodes: [...form.barcodes.filter((c) => c.trim() && c.trim() !== code), code] })}
-          />
+          <ScanBarcodeButton onCode={(code) => update({ barcodes: [...form.barcodes.filter((c) => c.trim() && c.trim() !== code), code] })} />
         </div>
       </fieldset>
 

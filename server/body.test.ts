@@ -10,7 +10,9 @@ const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 
 describe('profile', () => {
   test('is null until it is filled in', async () => {
-    await request(await newApp()).get('/api/profile').expect(200, 'null')
+    await request(await newApp())
+      .get('/api/profile')
+      .expect(200, 'null')
   })
 
   test('takes the defaults for settings that are left out', async () => {
@@ -49,33 +51,45 @@ describe('profile', () => {
 
   test('says in words which setting is out of range', async () => {
     const app = (await testApp()).app
-    const put = (settings: object) => request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ...settings }).expect(400)
+    const put = (settings: object) =>
+      request(app)
+        .put('/api/profile')
+        .send({ validFrom: '2026-11-01', ...person, ...settings })
+        .expect(400)
     expect((await put({ goalMode: 'kcal', fixedKcal: 1600 })).body.error).toBe('The deficit or surplus must be between 0 and 1,500 kcal a day.')
     expect((await put({ ratePct: 2.5 })).body.error).toBe('The pace must be between 0 and 2 % body weight per week.')
     expect((await put({ macroMode: 'ratio', proteinPct: 40, carbsPct: 40, fatPct: 30 })).body.error).toBe('Protein, carbs and fat must add up to 100 %.')
-    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, goalMode: 'kcal', fixedKcal: 1500 }).expect(200)
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-01', ...person, goalMode: 'kcal', fixedKcal: 1500 })
+      .expect(200)
   })
 
   test('keeps a version per start date, so a past day keeps its settings', async () => {
     const app = await newApp()
-    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ratePct: 0.5 })
-    await request(app).put('/api/profile').send({ validFrom: '2026-11-10', ...person, ratePct: 0.75 })
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-01', ...person, ratePct: 0.5 })
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-10', ...person, ratePct: 0.75 })
 
     expect((await request(app).get('/api/profile?date=2026-11-09')).body.ratePct).toBe(0.5)
     expect((await request(app).get('/api/profile?date=2026-11-10')).body.ratePct).toBe(0.75)
     expect((await request(app).get('/api/profile')).body.ratePct).toBe(0.75)
     // Days before the first version use the first one.
     expect((await request(app).get('/api/profile?date=2026-10-01')).body.ratePct).toBe(0.5)
-    expect((await request(app).get('/api/profile/versions')).body.map((p: { validFrom: string }) => p.validFrom)).toEqual([
-      '2026-11-01',
-      '2026-11-10',
-    ])
+    expect((await request(app).get('/api/profile/versions')).body.map((p: { validFrom: string }) => p.validFrom)).toEqual(['2026-11-01', '2026-11-10'])
   })
 
   test('saving again on the same start date replaces that version', async () => {
     const app = await newApp()
-    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person })
-    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, pal: 1.6 })
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-01', ...person })
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-01', ...person, pal: 1.6 })
     const versions = (await request(app).get('/api/profile/versions')).body
     expect(versions).toHaveLength(1)
     expect(versions[0].pal).toBe(1.6)
@@ -83,10 +97,22 @@ describe('profile', () => {
 
   test('refuses invalid settings', async () => {
     const app = await newApp()
-    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, heightCm: 'tall' }).expect(400)
-    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, sex: 'other' }).expect(400)
-    await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, proteinPct: 50 }).expect(400) // not 100 %
-    await request(app).put('/api/profile').send({ validFrom: 'today', ...person }).expect(400)
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-01', ...person, heightCm: 'tall' })
+      .expect(400)
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-01', ...person, sex: 'other' })
+      .expect(400)
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: '2026-11-01', ...person, proteinPct: 50 })
+      .expect(400) // not 100 %
+    await request(app)
+      .put('/api/profile')
+      .send({ validFrom: 'today', ...person })
+      .expect(400)
     await request(app).put('/api/profile').send({ validFrom: '2026-11-01' }).expect(400)
     await request(app).get('/api/profile').expect(200, 'null')
   })
@@ -112,8 +138,14 @@ describe.each(testDatabases)('$name', (database) => {
   describe('profile', () => {
     test('versions oldest first; ?date= compared as text, as SQLite did (not a date: after every version)', async () => {
       const app = await newApp()
-      await request(app).put('/api/profile').send({ validFrom: '2026-11-10', ...person, pal: 1.6 }).expect(200)
-      await request(app).put('/api/profile').send({ validFrom: '2026-10-01', ...person, goalWeightKg: 75.5 }).expect(200)
+      await request(app)
+        .put('/api/profile')
+        .send({ validFrom: '2026-11-10', ...person, pal: 1.6 })
+        .expect(200)
+      await request(app)
+        .put('/api/profile')
+        .send({ validFrom: '2026-10-01', ...person, goalWeightKg: 75.5 })
+        .expect(200)
       const versions = (await request(app).get('/api/profile/versions')).body
       expect(versions.map((v: { validFrom: string }) => v.validFrom)).toEqual(['2026-10-01', '2026-11-10'])
       // Every setting, in the order the API has always sent them, nulls included; numbers, not strings.
@@ -132,8 +164,14 @@ describe.each(testDatabases)('$name', (database) => {
 
     test("the table's checks answer 400 in the same words, and a refused version leaves the old one", async () => {
       const app = await newApp()
-      await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person }).expect(200)
-      const put = (settings: object) => request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person, ...settings })
+      await request(app)
+        .put('/api/profile')
+        .send({ validFrom: '2026-11-01', ...person })
+        .expect(200)
+      const put = (settings: object) =>
+        request(app)
+          .put('/api/profile')
+          .send({ validFrom: '2026-11-01', ...person, ...settings })
       expect((await put({ sex: 'other', pal: 2 }).expect(400)).body).toEqual({ error: 'CHECK constraint failed: profile_sex_check' })
       expect((await put({ goal: null }).expect(400)).body).toEqual({ error: 'NOT NULL constraint failed: profile.goal' })
       // What node:sqlite could not bind stays a server error.
@@ -161,9 +199,7 @@ describe.each(testDatabases)('$name', (database) => {
       ])
 
       await request(app).delete('/api/weights/2026-11-10').set('X-Pumpernickel', '1').expect(204)
-      expect((await request(app).get('/api/weights?from=2026-11-10&to=2026-11-11')).body.weighIns).toEqual([
-        { date: '2026-11-11', kg: 79.9 },
-      ])
+      expect((await request(app).get('/api/weights?from=2026-11-10&to=2026-11-11')).body.weighIns).toEqual([{ date: '2026-11-11', kg: 79.9 }])
     })
   })
 
@@ -171,13 +207,19 @@ describe.each(testDatabases)('$name', (database) => {
     const app = await newApp()
     await request(app).put('/api/weights/2026-11-10').send({ kg: 80 }).expect(200)
     await request(app).delete('/api/weights/today').set('X-Pumpernickel', '1').expect(204) // Postgres would take 'today' for a date
-    await request(app).get('/api/weight/2026-11-10').expect(200).expect((res) => expect(res.body.weighIn).toBe(80))
+    await request(app)
+      .get('/api/weight/2026-11-10')
+      .expect(200)
+      .expect((res) => expect(res.body.weighIn).toBe(80))
   })
 })
 
 test('dates that are not real calendar dates are refused, and so are unbounded ranges', async () => {
   const app = await newApp()
-  await request(app).put('/api/profile').send({ validFrom: '2026-02-30', ...person }).expect(400)
+  await request(app)
+    .put('/api/profile')
+    .send({ validFrom: '2026-02-30', ...person })
+    .expect(400)
   await request(app).put('/api/weights/2026-02-30').send({ kg: 80 }).expect(400)
   await request(app).put('/api/weights/2026-11-10').send({ kg: 80 }).expect(200)
   await request(app).get('/api/weights').expect(400) // no from/to: used to loop over "undefined"
@@ -188,7 +230,10 @@ test('dates that are not real calendar dates are refused, and so are unbounded r
   await request(app).post('/api/days/2026-02-30/activities').send({ code: '12150', minutes: 30 }).expect(400)
   await request(app).put('/api/days/2026-02-30/training-minutes/02054').send({ minutes: 10 }).expect(400)
   await request(app).put('/api/days/2026-11-10/training-minutes/nope').send({ minutes: 10 }).expect(400)
-  await request(app).put('/api/profile').send({ validFrom: '2026-11-01', ...person }).expect(200)
+  await request(app)
+    .put('/api/profile')
+    .send({ validFrom: '2026-11-01', ...person })
+    .expect(200)
   await request(app).post('/api/adaptive-tdee/2026-02-30/formula').set('X-Pumpernickel', '1').expect(400)
   expect((await request(app).get('/api/profile/versions')).body.map((v: { validFrom: string }) => v.validFrom)).toEqual(['2026-11-01'])
 })

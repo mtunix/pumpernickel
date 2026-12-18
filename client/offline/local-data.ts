@@ -59,16 +59,27 @@ export async function refreshOfflineData(get: (url: string) => Promise<unknown>,
   await Promise.all(['/api/your-foods', '/api/combos'].map((url) => get(url).catch(() => {}))) // offline: keep what is saved
 }
 
-export const searchFoods = (foods: YourFood[], query: string, limit = 20) => findFoods(foods.filter((food) => !food.archived), query).slice(0, limit)
+export const searchFoods = (foods: YourFood[], query: string, limit = 20) =>
+  findFoods(
+    foods.filter((food) => !food.archived),
+    query,
+  ).slice(0, limit)
 
-export const searchCombos = (combos: Combo[], query: string) => findCombos(combos.filter((combo) => !combo.archived), query)
+export const searchCombos = (combos: Combo[], query: string) =>
+  findCombos(
+    combos.filter((combo) => !combo.archived),
+    query,
+  )
 
 /** Suggestions without a saved answer for that meal: favourites, and the foods logged in the last 30 days. */
 function suggestionsFrom(foods: YourFood[], date: string): Suggestions {
   const active = foods.filter((food) => !food.archived)
   const monthAgo = new Date(Date.parse(`${date}T00:00:00Z`) - 30 * 86_400_000).toISOString().slice(0, 10)
   return {
-    favourites: findFoods(active.filter((food) => food.favourite), ''),
+    favourites: findFoods(
+      active.filter((food) => food.favourite),
+      '',
+    ),
     recent: active
       .filter((food) => food.lastUsed && food.lastUsed >= monthAgo)
       .sort((a, b) => b.lastUsed!.localeCompare(a.lastUsed!))
@@ -82,7 +93,13 @@ export async function offlineAnswer(url: string): Promise<unknown> {
   const params = new URLSearchParams(search)
   const query = params.get('q') ?? ''
   if (path === '/api/foods/search') {
-    const result: FoodSearch & { offline: true } = { yours: searchFoods((await load<YourFood[]>('foods')) ?? [], query), generic: [], products: [], databaseMissing: false, offline: true }
+    const result: FoodSearch & { offline: true } = {
+      yours: searchFoods((await load<YourFood[]>('foods')) ?? [], query),
+      generic: [],
+      products: [],
+      databaseMissing: false,
+      offline: true,
+    }
     return result
   }
   if (path === '/api/foods/search-other') return { items: [], error: 'unavailable' }

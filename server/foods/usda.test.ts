@@ -201,7 +201,9 @@ describe('import for an English-speaking country', () => {
     const counts = await importFoods({ out, country: us, usda: ['keep'], off: offSample, minRows, log: quiet })
     expect(counts).toMatchObject({ usda: 27 })
     expect(metaOf(out).usda_version).toBe(metaOf(usDb).usda_version)
-    const { body } = await request(await newApp({ dbPath: out })).get('/api/foods/ref/usda:171688').expect(200)
+    const { body } = await request(await newApp({ dbPath: out }))
+      .get('/api/foods/ref/usda:171688')
+      .expect(200)
     expect(body.portions).toHaveLength(7)
 
     copyFileSync(germanDb, out)
@@ -228,7 +230,9 @@ describe('import for an English-speaking country', () => {
 
 describe('search with USDA foods', () => {
   async function search(query: string) {
-    const { body } = await request(await newApp()).get(`/api/foods/search?q=${encodeURIComponent(query)}`).expect(200)
+    const { body } = await request(await newApp())
+      .get(`/api/foods/search?q=${encodeURIComponent(query)}`)
+      .expect(200)
     return body
   }
 
@@ -269,10 +273,16 @@ describe('search with USDA foods', () => {
   })
 
   test('one food by id; status has the USDA rows', async () => {
-    const { body } = await request(await newApp()).get('/api/foods/ref/usda:747447').expect(200)
+    const { body } = await request(await newApp())
+      .get('/api/foods/ref/usda:747447')
+      .expect(200)
     expect(body).toMatchObject({ id: 'usda:747447', name: 'Broccoli, raw', portions: [{ name: '1 cup, chopped', amount: 76 }] })
-    await request(await newApp()).get('/api/foods/ref/usda:1').expect(404)
-    const status = await request(await newApp()).get('/api/foods/status').expect(200)
+    await request(await newApp())
+      .get('/api/foods/ref/usda:1')
+      .expect(404)
+    const status = await request(await newApp())
+      .get('/api/foods/status')
+      .expect(200)
     expect(status.body).toMatchObject({
       country: { code: 'US', generic: 'usda' },
       bls: { version: null, rows: 0 },

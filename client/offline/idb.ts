@@ -136,8 +136,7 @@ export async function moveDatabase(from: string, to: string, change: Partial<Rec
       const transaction = target.transaction(storeNames, 'readwrite')
       transaction.objectStore('queue').clear()
       for (const value of queue) transaction.objectStore('queue').put(value)
-      for (const [name, values] of records)
-        if (name !== 'queue') for (const value of values) transaction.objectStore(name).put(change[name]?.(value) ?? value)
+      for (const [name, values] of records) if (name !== 'queue') for (const value of values) transaction.objectStore(name).put(change[name]?.(value) ?? value)
       await new Promise<void>((resolve, reject) => {
         transaction.oncomplete = () => resolve()
         transaction.onerror = () => reject(transaction.error)

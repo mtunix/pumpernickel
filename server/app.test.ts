@@ -8,7 +8,9 @@ async function newApp() {
 }
 
 test('health check answers ok and the version (see version.test.ts)', async () => {
-  const { body } = await request(await newApp()).get('/api/health').expect(200)
+  const { body } = await request(await newApp())
+    .get('/api/health')
+    .expect(200)
   expect(body).toEqual({ ok: true, version: expect.any(String) })
 })
 
@@ -30,7 +32,9 @@ describe('muscle groups', () => {
     const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Back' })
     await request(app).put('/api/groups/1').send({ name: 'Back & lats' }).expect(200, { id: 1, name: 'Back & lats' })
-    await request(app).get('/api/groups').expect(200, [{ id: 1, name: 'Back & lats' }])
+    await request(app)
+      .get('/api/groups')
+      .expect(200, [{ id: 1, name: 'Back & lats' }])
   })
 })
 
@@ -43,27 +47,54 @@ describe('exercises', () => {
     await request(app)
       .post('/api/exercises')
       .send({ name: 'Push-ups', groupIds: [1, 2] })
-      .expect(201, { id: 1, name: 'Push-ups', groupIds: [1, 2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false })
+      .expect(201, {
+        id: 1,
+        name: 'Push-ups',
+        groupIds: [1, 2],
+        measure: 'reps',
+        track: 'sets',
+        easier: null,
+        archived: false,
+        bodyweight: false,
+        ownEffort: false,
+        timer: null,
+        setting: null,
+        countsReps: false,
+      })
 
     await request(app)
       .get('/api/exercises')
-      .expect(200, [{ id: 1, name: 'Push-ups', groupIds: [1, 2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }])
+      .expect(200, [
+        {
+          id: 1,
+          name: 'Push-ups',
+          groupIds: [1, 2],
+          measure: 'reps',
+          track: 'sets',
+          easier: null,
+          archived: false,
+          bodyweight: false,
+          ownEffort: false,
+          timer: null,
+          setting: null,
+          countsReps: false,
+        },
+      ])
   })
 
   test('can be measured in seconds instead of reps', async () => {
     const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Hollow hold', groupIds: [] })
-    await request(app)
-      .put('/api/exercises/1')
-      .send({ name: 'Hollow hold', groupIds: [], measure: 'seconds', archived: false })
-      .expect(200)
+    await request(app).put('/api/exercises/1').send({ name: 'Hollow hold', groupIds: [], measure: 'seconds', archived: false }).expect(200)
     expect((await request(app).get('/api/exercises')).body[0].measure).toBe('seconds')
   })
 
   test('archiving takes an exercise out of the plan but keeps its logged sets', async () => {
     const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
-    await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [1] })
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Dips', groupIds: [1] })
     await request(app).post('/api/plan').send({ weekday: 3, exerciseId: 1, sets: '4', reps: '', notes: '', optional: false })
     await request(app).put('/api/days/2026-11-04/exercises/1').send({ setsDone: 4 })
 
@@ -82,26 +113,62 @@ describe('exercises', () => {
     const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
     await request(app).post('/api/groups').send({ name: 'Triceps' })
-    await request(app).post('/api/exercises').send({ name: 'Pushups', groupIds: [1] })
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Pushups', groupIds: [1] })
 
     await request(app)
       .put('/api/exercises/1')
       .send({ name: 'Push-ups', groupIds: [2], measure: 'reps', archived: false })
-      .expect(200, { id: 1, name: 'Push-ups', groupIds: [2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false })
+      .expect(200, {
+        id: 1,
+        name: 'Push-ups',
+        groupIds: [2],
+        measure: 'reps',
+        track: 'sets',
+        easier: null,
+        archived: false,
+        bodyweight: false,
+        ownEffort: false,
+        timer: null,
+        setting: null,
+        countsReps: false,
+      })
 
     await request(app)
       .get('/api/exercises')
-      .expect(200, [{ id: 1, name: 'Push-ups', groupIds: [2], measure: 'reps', track: 'sets', easier: null, archived: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }])
+      .expect(200, [
+        {
+          id: 1,
+          name: 'Push-ups',
+          groupIds: [2],
+          measure: 'reps',
+          track: 'sets',
+          easier: null,
+          archived: false,
+          bodyweight: false,
+          ownEffort: false,
+          timer: null,
+          setting: null,
+          countsReps: false,
+        },
+      ])
   })
 
   test('an edit that is refused changes nothing: not the name, not its groups', async () => {
     const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
     await request(app).post('/api/groups').send({ name: 'Triceps' })
-    await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [1, 2] }).expect(201)
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Dips', groupIds: [1, 2] })
+      .expect(201)
     await request(app).delete('/api/groups/2').set('X-Pumpernickel', '1').expect(204) // in another tab, meanwhile
 
-    await request(app).put('/api/exercises/1').send({ name: 'Ring dips', groupIds: [2, 1], measure: 'reps', archived: false }).expect(400)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ name: 'Ring dips', groupIds: [2, 1], measure: 'reps', archived: false })
+      .expect(400)
 
     expect((await request(app).get('/api/exercises')).body[0]).toMatchObject({ name: 'Dips', groupIds: [1] })
   })
@@ -115,7 +182,10 @@ describe('weekly plan', () => {
 
     const pushUps = { weekday: 3, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate with pistols', optional: false }
     const dips = { weekday: 1, exerciseId: 2, sets: '3–4', reps: '8–12', notes: '', optional: true }
-    await request(app).post('/api/plan').send(pushUps).expect(201, { id: 1, ...pushUps, minutes: null })
+    await request(app)
+      .post('/api/plan')
+      .send(pushUps)
+      .expect(201, { id: 1, ...pushUps, minutes: null })
     await request(app).post('/api/plan').send(dips).expect(201)
 
     await request(app)
@@ -133,25 +203,51 @@ describe('weekly plan', () => {
     await request(app).post('/api/plan').send(entry)
 
     const changed = { ...entry, sets: '4', notes: '', optional: true }
-    await request(app).put('/api/plan/1').send(changed).expect(200, { id: 1, ...changed, minutes: null })
-    await request(app).get('/api/plan').expect(200, [{ id: 1, ...changed, minutes: null }])
+    await request(app)
+      .put('/api/plan/1')
+      .send(changed)
+      .expect(200, { id: 1, ...changed, minutes: null })
+    await request(app)
+      .get('/api/plan')
+      .expect(200, [{ id: 1, ...changed, minutes: null }])
   })
 
   test('an entry can say how many minutes it takes in all: kept when left out, none again with null, copied into a new plan', async () => {
     const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
     const entry = { weekday: 4, exerciseId: 1, sets: '1', reps: '', notes: '', optional: false }
-    await request(app).post('/api/plan').send({ ...entry, minutes: 165 }).expect(201, { id: 1, ...entry, minutes: 165 })
-    await request(app).put('/api/plan/1').send({ ...entry, notes: 'Gym' }).expect(200, { id: 1, ...entry, notes: 'Gym', minutes: 165 })
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, minutes: 165 })
+      .expect(201, { id: 1, ...entry, minutes: 165 })
+    await request(app)
+      .put('/api/plan/1')
+      .send({ ...entry, notes: 'Gym' })
+      .expect(200, { id: 1, ...entry, notes: 'Gym', minutes: 165 })
     await request(app).post('/api/plans').send({ startsOn: '2099-01-05' }).expect(201)
-    await request(app).get('/api/plan?plan=2').expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165 }])
-    await request(app).put('/api/plan/1').send({ ...entry, minutes: null }).expect(200, { id: 1, ...entry, minutes: null })
-    await request(app).get('/api/plan?plan=1').expect(200, [{ id: 1, ...entry, minutes: null }])
+    await request(app)
+      .get('/api/plan?plan=2')
+      .expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165 }])
+    await request(app)
+      .put('/api/plan/1')
+      .send({ ...entry, minutes: null })
+      .expect(200, { id: 1, ...entry, minutes: null })
+    await request(app)
+      .get('/api/plan?plan=1')
+      .expect(200, [{ id: 1, ...entry, minutes: null }])
 
     for (const minutes of [0, -5, 1441, '90', true])
-      await request(app).put('/api/plan/2').send({ ...entry, minutes }).expect(400, { error: 'Minutes are a number above 0 and up to 1,440, or none.' })
-    await request(app).post('/api/plan').send({ ...entry, minutes: 0 }).expect(400)
-    await request(app).get('/api/plan?plan=2').expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165 }])
+      await request(app)
+        .put('/api/plan/2')
+        .send({ ...entry, minutes })
+        .expect(400, { error: 'Minutes are a number above 0 and up to 1,440, or none.' })
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, minutes: 0 })
+      .expect(400)
+    await request(app)
+      .get('/api/plan?plan=2')
+      .expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165 }])
   })
 })
 
@@ -160,12 +256,8 @@ describe('training days', () => {
     const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
-    await request(app)
-      .post('/api/plan')
-      .send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate', optional: false })
-    await request(app)
-      .post('/api/plan')
-      .send({ weekday: 3, exerciseId: 2, sets: '4', reps: '4–8', notes: '', optional: false })
+    await request(app).post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate', optional: false })
+    await request(app).post('/api/plan').send({ weekday: 3, exerciseId: 2, sets: '4', reps: '4–8', notes: '', optional: false })
     return app
   }
 
@@ -212,9 +304,7 @@ describe('training days', () => {
   test('keep showing logged sets after the exercise was moved to another day', async () => {
     const app = await appWithPlan()
     await request(app).put('/api/days/2026-11-02/exercises/1').send({ setsDone: 3 })
-    await request(app)
-      .put('/api/plan/1')
-      .send({ weekday: 2, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate', optional: false })
+    await request(app).put('/api/plan/1').send({ weekday: 2, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate', optional: false })
 
     await request(app)
       .get('/api/days/2026-11-02')
@@ -249,9 +339,7 @@ describe('extra exercises for one day', () => {
     const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
-    await request(app)
-      .post('/api/plan')
-      .send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: '', optional: false })
+    await request(app).post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: '', optional: false })
     return app
   }
 
@@ -343,7 +431,9 @@ describe('set details', () => {
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/2').send({ reps: 4.5, weightKg: 20 }).expect(400)
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/2').send({ reps: 4, weightKg: '20' }).expect(400)
 
-    expect((await request(app).get('/api/days/2026-11-06')).body.entries[0].details).toEqual([{ setNumber: 2, reps: 5, weightKg: 22.5, easierReps: null, timedReps: null }])
+    expect((await request(app).get('/api/days/2026-11-06')).body.entries[0].details).toEqual([
+      { setNumber: 2, reps: 5, weightKg: 22.5, easierReps: null, timedReps: null },
+    ])
   })
 
   test('each entry carries the last earlier session with details, to repeat or beat', async () => {
@@ -367,9 +457,15 @@ describe('set details', () => {
     const app = await appWithLoggedPullUps()
     const exercise = { name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: false }
     const saved = { id: 1, ...exercise, track: 'weighted', easier: null, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }
-    await request(app).put('/api/exercises/1').send({ ...exercise, track: 'weighted' }).expect(200, saved)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...exercise, track: 'weighted' })
+      .expect(200, saved)
     await request(app).put('/api/exercises/1').send(exercise).expect(200, saved)
-    await request(app).put('/api/exercises/1').send({ ...exercise, track: 'kg' }).expect(400)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...exercise, track: 'kg' })
+      .expect(400)
     expect((await request(app).get('/api/exercises')).body[0].track).toBe('weighted')
   })
 
@@ -383,7 +479,10 @@ describe('set details', () => {
       .expect(200, { id: 1, ...plank, easier: null, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: true })
     await request(app).put('/api/exercises/1').send(plank).expect(200) // left out: stays
     expect((await request(app).get('/api/exercises')).body[0].countsReps).toBe(true)
-    await request(app).put('/api/exercises/1').send({ ...plank, countsReps: 'yes' }).expect(400)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...plank, countsReps: 'yes' })
+      .expect(400)
 
     await request(app).put('/api/days/2026-12-03/exercises/1').send({ setsDone: 2 })
     await request(app).put('/api/days/2026-12-03/exercises/1/sets/1').send({ reps: 45, timedReps: 10 }).expect(204)
@@ -403,7 +502,10 @@ describe('set details', () => {
     expect(day.best).toMatchObject({ date: '2026-12-03', reps: 45, timedReps: 10 })
     expect(day.previous.details[0]).toMatchObject({ reps: 45, timedReps: 10 })
     const steps = (await request(app).get('/api/records')).body[0].steps
-    expect(steps.map((s: { reps: number; timedReps: number }) => [s.reps, s.timedReps])).toEqual([[45, 10], [40, 11]])
+    expect(steps.map((s: { reps: number; timedReps: number }) => [s.reps, s.timedReps])).toEqual([
+      [45, 10],
+      [40, 11],
+    ])
 
     // A copy counts them too.
     const { body: copy } = await request(app).post('/api/exercises/1/copy').send({ name: 'Side plank hip raises' }).expect(201)
@@ -418,8 +520,14 @@ describe('set details', () => {
       .put('/api/exercises/1')
       .send({ ...exercise, track: 'amount', easier: ' Band pull-ups ' })
       .expect(200, { id: 1, ...exercise, track: 'amount', easier: 'Band pull-ups', ...flags })
-    await request(app).put('/api/exercises/1').send(exercise).expect(200, { id: 1, ...exercise, track: 'amount', easier: 'Band pull-ups', ...flags })
-    await request(app).put('/api/exercises/1').send({ ...exercise, easier: 5 }).expect(400)
+    await request(app)
+      .put('/api/exercises/1')
+      .send(exercise)
+      .expect(200, { id: 1, ...exercise, track: 'amount', easier: 'Band pull-ups', ...flags })
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...exercise, easier: 5 })
+      .expect(400)
 
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/1').send({ reps: 4, easierReps: 4 }).expect(204)
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/2').send({ reps: null, easierReps: 6 }).expect(204)
@@ -435,7 +543,10 @@ describe('set details', () => {
       '2026-11-06,Weighted pull-ups,,3,,,,,,,',
     ])
 
-    await request(app).put('/api/exercises/1').send({ ...exercise, easier: '  ' }).expect(200, { id: 1, ...exercise, track: 'amount', easier: null, ...flags })
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...exercise, easier: '  ' })
+      .expect(200, { id: 1, ...exercise, track: 'amount', easier: null, ...flags })
   })
 })
 
@@ -443,7 +554,9 @@ describe('history', () => {
   test('gives the done sets per group for the last weeks, oldest first, and the training days', async () => {
     const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
-    await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [1] })
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Push-ups', groupIds: [1] })
     await request(app).put('/api/days/2026-10-20/exercises/1').send({ setsDone: 2 }) // too old
     await request(app).put('/api/days/2026-10-27/exercises/1').send({ setsDone: 4 })
     await request(app).put('/api/days/2026-11-02/exercises/1').send({ setsDone: 3 })
@@ -475,7 +588,14 @@ describe('history', () => {
       .get('/api/exercises/1/sessions')
       .expect(200, [
         { date: '2026-11-06', setsDone: 6, details: [], rpe: null, bodyKg: null, setting: null },
-        { date: '2026-10-30', setsDone: 5, details: [{ setNumber: 1, reps: null, weightKg: 18, easierReps: null, timedReps: null }], rpe: null, bodyKg: null, setting: null },
+        {
+          date: '2026-10-30',
+          setsDone: 5,
+          details: [{ setNumber: 1, reps: null, weightKg: 18, easierReps: null, timedReps: null }],
+          rpe: null,
+          bodyKg: null,
+          setting: null,
+        },
       ])
   })
 })
@@ -484,8 +604,12 @@ describe('weekly totals', () => {
   test('count each done set for every group of its exercise, Monday to Sunday', async () => {
     const app = await newApp()
     for (const name of ['Chest', 'Triceps', 'Calves']) await request(app).post('/api/groups').send({ name })
-    await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [1, 2] })
-    await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [2] })
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Push-ups', groupIds: [1, 2] })
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Dips', groupIds: [2] })
 
     await request(app).put('/api/days/2026-11-01/exercises/1').send({ setsDone: 2 }) // Sunday before
     await request(app).put('/api/days/2026-11-02/exercises/1').send({ setsDone: 4 }) // Monday
@@ -510,13 +634,25 @@ describe('sets still planned this week', () => {
   async function appWithPlan() {
     const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
-    await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [1] })
-    await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [1] })
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Push-ups', groupIds: [1] })
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Dips', groupIds: [1] })
     const entry = { exerciseId: 1, sets: '4', reps: '', notes: '', optional: false }
-    await request(app).post('/api/plan').send({ ...entry, weekday: 1 }) // Monday 2 Nov, already past
-    await request(app).post('/api/plan').send({ ...entry, weekday: 3, sets: '3–4' }) // Wednesday 4 Nov, today
-    await request(app).post('/api/plan').send({ ...entry, weekday: 5 }) // Friday 6 Nov
-    await request(app).post('/api/plan').send({ ...entry, weekday: 6, exerciseId: 2, optional: true }) // not counted
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, weekday: 1 }) // Monday 2 Nov, already past
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, weekday: 3, sets: '3–4' }) // Wednesday 4 Nov, today
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, weekday: 5 }) // Friday 6 Nov
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, weekday: 6, exerciseId: 2, optional: true }) // not counted
     return app
   }
 
@@ -542,7 +678,9 @@ describe('export', () => {
     const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Back & lats' })
     await request(app).post('/api/groups').send({ name: 'Biceps' })
-    await request(app).post('/api/exercises').send({ name: 'Weighted pull-ups', groupIds: [1, 2] })
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Weighted pull-ups', groupIds: [1, 2] })
     await request(app).put('/api/days/2026-11-06/exercises/1').send({ setsDone: 2 })
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/1').send({ reps: 6, weightKg: 20 })
     await request(app).put('/api/days/2026-11-06/note').send({ note: 'Strong day' })
@@ -622,10 +760,10 @@ describe('deleting', () => {
     const app = await newApp()
     await request(app).post('/api/groups').send({ name: 'Chest' })
     await request(app).post('/api/groups').send({ name: 'Triceps' })
-    await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [1, 2] })
     await request(app)
-      .post('/api/plan')
-      .send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: '', optional: false })
+      .post('/api/exercises')
+      .send({ name: 'Push-ups', groupIds: [1, 2] })
+    await request(app).post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: '', optional: false })
     await request(app).put('/api/days/2026-11-02/exercises/1').send({ setsDone: 4 })
     return app
   }
@@ -650,7 +788,9 @@ describe('deleting', () => {
     const app = await appWithLoggedPushUps()
     await request(app).delete('/api/groups/1').set('X-Pumpernickel', '1').expect(204)
 
-    await request(app).get('/api/groups').expect(200, [{ id: 2, name: 'Triceps' }])
+    await request(app)
+      .get('/api/groups')
+      .expect(200, [{ id: 2, name: 'Triceps' }])
     const exercises = await request(app).get('/api/exercises')
     expect(exercises.body[0].groupIds).toEqual([2])
   })
@@ -660,10 +800,7 @@ describe('invalid input', () => {
   test('a name that is already taken is refused', async () => {
     const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] })
-    await request(app)
-      .post('/api/exercises')
-      .send({ name: 'Dips', groupIds: [] })
-      .expect(400, { error: 'This name is already taken.' })
+    await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] }).expect(400, { error: 'This name is already taken.' })
   })
 
   test('an empty name is refused', async () => {

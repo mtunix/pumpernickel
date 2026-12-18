@@ -40,8 +40,7 @@ export const profile: Messages['profile'] = {
     noWeight: (unit) => `Trag ein Gewicht ein, um das in ${unit} und kcal zu sehen.`,
     byRate: (direction, perWeek, kcalPerDay) =>
       `= ${perWeek} pro Woche ${direction === 'cut' ? 'abnehmen' : 'zunehmen'}, etwa ${kcalPerDay} kcal am Tag ${direction === 'cut' ? 'unter' : 'über'} deiner Basis`,
-    byKcal: (direction, perWeek, percent, weight) =>
-      `= ${perWeek} pro Woche ${direction === 'cut' ? 'abnehmen' : 'zunehmen'} (${percent} % von ${weight})`,
+    byKcal: (direction, perWeek, percent, weight) => `= ${perWeek} pro Woche ${direction === 'cut' ? 'abnehmen' : 'zunehmen'} (${percent} % von ${weight})`,
     full: (first, perMonth, weight) => `${first}; ${perMonth} im Monat. Bezogen auf ${weight} (7-Tage-Schnitt).`,
   },
   macros: {
@@ -87,8 +86,7 @@ export const profile: Messages['profile'] = {
     estimated: 'geschätzter Gesamtumsatz',
     asBase: 'Als deine Basis:',
     activityOff: (percent, kcal) => `(− ${percent} % von Ø ${kcal} kcal Aktivität)`,
-    eaten: (kcal, perWeek, unit, complete, days) =>
-      `Ø ${kcal} kcal gegessen, Gewicht ${perWeek} ${unit} / Woche · ${complete} von ${days} Tagen vollständig`,
+    eaten: (kcal, perWeek, unit, complete, days) => `Ø ${kcal} kcal gegessen, Gewicht ${perWeek} ${unit} / Woche · ${complete} von ${days} Tagen vollständig`,
     baseNow: 'Deine Basis jetzt:',
     inUseAdaptive: 'übernommene Schätzung',
     inUseFormula: 'Grundumsatz × PAL',

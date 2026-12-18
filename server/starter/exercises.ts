@@ -29,9 +29,7 @@ const bodyweight = { track: 'amount', activityCode: '02022', minutesPerSet: 2.5 
 const hold = { track: 'amount', measure: 'seconds', activityCode: '02024', minutesPerSet: 2 } as const
 
 /** The library as written, so the type checker knows its names (each needs a translation, see de.ts). */
-function library<Name extends string, Easier extends string>(
-  exercises: (Omit<StarterExercise, 'name' | 'easier'> & { name: Name; easier?: Easier })[],
-) {
+function library<Name extends string, Easier extends string>(exercises: (Omit<StarterExercise, 'name' | 'easier'> & { name: Name; easier?: Easier })[]) {
   return exercises
 }
 

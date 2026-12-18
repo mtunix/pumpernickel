@@ -40,8 +40,7 @@ export function HangTimer(props: {
   const t = useT()
   const hang = t.training.hang
 
-  const duration = (phase: Phase) =>
-    phase === 'ready' ? readySeconds : phase === 'hang' ? timer.work : phase === 'rest' ? timer.restRep : timer.restSet
+  const duration = (phase: Phase) => (phase === 'ready' ? readySeconds : phase === 'hang' ? timer.work : phase === 'rest' ? timer.restRep : timer.restSet)
   const elapsed = running ? Math.max(0, (now - running.startedAt) / 1000) : 0
   const total = running ? duration(running.phase) : null
   const left = total === null ? null : total - elapsed
@@ -106,11 +105,7 @@ export function HangTimer(props: {
         props.onOpenChange(open)
       }}
     >
-      <SheetContent
-        side="bottom"
-        className="mx-auto max-w-xl gap-0 pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl"
-        onOpenAutoFocus={focusSheet}
-      >
+      <SheetContent side="bottom" className="mx-auto max-w-xl gap-0 pb-[env(safe-area-inset-bottom)] sm:rounded-t-xl" onOpenAutoFocus={focusSheet}>
         <div className="border-b px-4 py-3 pr-12">
           <SheetTitle>{hang.title(props.name)}</SheetTitle>
           <SheetDescription>{timerSummary(timer)}</SheetDescription>
@@ -120,19 +115,10 @@ export function HangTimer(props: {
             {hang.set(setNumber, props.setsPlanned)}
             {running && timer.reps > 1 && running.phase !== 'setRest' && hang.hangOf(running.rep, timer.reps)}
           </div>
-          <div
-            className={cn(
-              'font-heading text-xl font-semibold',
-              running?.phase === 'hang' ? 'text-primary' : 'text-muted-foreground',
-            )}
-          >
+          <div className={cn('font-heading text-xl font-semibold', running?.phase === 'hang' ? 'text-primary' : 'text-muted-foreground')}>
             {running ? hang.phase[running.phase] : finished ? hang.allDone : hang.ready}
           </div>
-          <div
-            role="timer"
-            aria-label={hang.time}
-            className={cn('text-7xl font-semibold tabular-nums', running?.phase === 'hang' && 'text-primary')}
-          >
+          <div role="timer" aria-label={hang.time} className={cn('text-7xl font-semibold tabular-nums', running?.phase === 'hang' && 'text-primary')}>
             {shown === null ? clock(timer.work ?? 0) : clock(shown)}
           </div>
           {props.load && <div className="text-sm text-muted-foreground">{props.load}</div>}
@@ -167,13 +153,7 @@ export function HangTimer(props: {
             </Button>
           )}
           {!running && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              aria-expanded={showSettings}
-              onClick={() => setShowSettings(!showSettings)}
-            >
+            <Button variant="ghost" size="sm" className="text-muted-foreground" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>
               <Settings2 /> {hang.settings}
             </Button>
           )}
@@ -235,13 +215,7 @@ function NumberField(props: { label: string; value: number | null; onSave: (valu
   return (
     <label className="flex flex-col gap-1 text-xs text-muted-foreground">
       {props.label}
-      <Input
-        inputMode="numeric"
-        className="h-9 bg-background tabular-nums"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={save}
-      />
+      <Input inputMode="numeric" className="h-9 bg-background tabular-nums" value={text} onChange={(e) => setText(e.target.value)} onBlur={save} />
     </label>
   )
 }

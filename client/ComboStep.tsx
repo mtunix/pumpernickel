@@ -45,7 +45,9 @@ export function ComboStep(props: { combo: Combo; meals: Meal[]; meal: MealKey; o
             draft={draft}
             onChange={change}
             dimmed={left.has(draft.key)}
-            leading={<Checkbox checked={!left.has(draft.key)} onCheckedChange={(on) => tick(draft.key, on === true)} aria-label={t.usual.log(draft.food.name)} />}
+            leading={
+              <Checkbox checked={!left.has(draft.key)} onCheckedChange={(on) => tick(draft.key, on === true)} aria-label={t.usual.log(draft.food.name)} />
+            }
           />
         ))}
       </ul>

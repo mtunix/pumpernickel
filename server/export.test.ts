@@ -99,7 +99,10 @@ test("the columns are the tables' own, in their order, but user_id and the ones 
   for (const name of exportTables) {
     const table = name === 'app_settings' ? 'user_settings' : name
     const meta = [...orm.getMetadata().getAll().values()].find((candidate) => candidate.tableName === table)!
-    const columns = db.prepare('SELECT name FROM pragma_table_info(?)').all(table).map((row) => String(row.name))
+    const columns = db
+      .prepare('SELECT name FROM pragma_table_info(?)')
+      .all(table)
+      .map((row) => String(row.name))
     expect(exportColumns(meta), table).toEqual(table === 'food_barcodes' ? ['barcode', 'food_id'] : columns.filter((column) => column !== 'user_id'))
   }
   await orm.close()

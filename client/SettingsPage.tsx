@@ -37,13 +37,7 @@ function Section(props: { title: string; description: string; children: React.Re
 }
 
 /** A row of a radio group: a label, a line (or a preview) under it and the round tick. */
-function Choice(props: {
-  label: string
-  hint?: string
-  preview?: React.ReactNode
-  checked: boolean
-  onChoose: () => void
-}) {
+function Choice(props: { label: string; hint?: string; preview?: React.ReactNode; checked: boolean; onChoose: () => void }) {
   return (
     <button
       type="button"
@@ -62,7 +56,10 @@ function Choice(props: {
       </span>
       <span
         aria-hidden
-        className={cn('flex size-5 shrink-0 items-center justify-center rounded-full border', props.checked && 'border-primary bg-primary text-primary-foreground')}
+        className={cn(
+          'flex size-5 shrink-0 items-center justify-center rounded-full border',
+          props.checked && 'border-primary bg-primary text-primary-foreground',
+        )}
       >
         {props.checked && <Check className="size-3.5" />}
       </span>
@@ -171,13 +168,7 @@ function ThemeSection() {
     <Section title={t.settings.theme.title} description={t.settings.theme.description}>
       <div role="radiogroup" aria-label={t.settings.theme.title} className="flex flex-col gap-2">
         {themes.map((theme) => (
-          <Choice
-            key={theme.id}
-            label={theme.name}
-            preview={<ThemeSwatches id={theme.id} />}
-            checked={chosen === theme.id}
-            onChoose={() => choose(theme.id)}
-          />
+          <Choice key={theme.id} label={theme.name} preview={<ThemeSwatches id={theme.id} />} checked={chosen === theme.id} onChoose={() => choose(theme.id)} />
         ))}
       </div>
       <ErrorLine error={error} />

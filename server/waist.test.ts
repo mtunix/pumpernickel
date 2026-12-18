@@ -13,16 +13,26 @@ describe('waist', () => {
     await request(app).put('/api/waist/2026-11-09').send({ cm: 88.5 }).expect(200)
 
     const none = { neckCm: null, lastNeck: null, bodyFatPct: null }
-    await request(app).get('/api/waist/2026-11-09').expect(200, { date: '2026-11-09', cm: 88.5, last: { date: '2026-11-09', cm: 88.5 }, ...none })
-    await request(app).get('/api/waist/2026-11-12').expect(200, { date: '2026-11-12', cm: null, last: { date: '2026-11-09', cm: 88.5 }, ...none })
-    await request(app).get('/api/waist/2026-11-01').expect(200, { date: '2026-11-01', cm: null, last: null, ...none })
-    await request(app).get('/api/waist?from=2026-11-01&to=2026-11-30').expect(200, [
-      { date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null },
-      { date: '2026-11-09', cm: 88.5, neckCm: null, bodyFatPct: null },
-    ])
+    await request(app)
+      .get('/api/waist/2026-11-09')
+      .expect(200, { date: '2026-11-09', cm: 88.5, last: { date: '2026-11-09', cm: 88.5 }, ...none })
+    await request(app)
+      .get('/api/waist/2026-11-12')
+      .expect(200, { date: '2026-11-12', cm: null, last: { date: '2026-11-09', cm: 88.5 }, ...none })
+    await request(app)
+      .get('/api/waist/2026-11-01')
+      .expect(200, { date: '2026-11-01', cm: null, last: null, ...none })
+    await request(app)
+      .get('/api/waist?from=2026-11-01&to=2026-11-30')
+      .expect(200, [
+        { date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null },
+        { date: '2026-11-09', cm: 88.5, neckCm: null, bodyFatPct: null },
+      ])
 
     await request(app).delete('/api/waist/2026-11-09').set('X-Pumpernickel', '1').expect(204)
-    await request(app).get('/api/waist').expect(200, [{ date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null }])
+    await request(app)
+      .get('/api/waist')
+      .expect(200, [{ date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null }])
   })
 
   test('refuses what is no waist in cm', async () => {
@@ -42,14 +52,16 @@ describe('waist', () => {
     expect((await request(app).get('/api/waist/2026-11-09')).body.bodyFatPct).toBeNull()
 
     await request(app).put('/api/profile').send({ validFrom: '2026-10-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }).expect(200)
-    await request(app).get('/api/waist/2026-11-12').expect(200, {
-      date: '2026-11-12',
-      cm: null,
-      neckCm: null,
-      last: { date: '2026-11-09', cm: 89 },
-      lastNeck: { date: '2026-11-02', cm: 39 },
-      bodyFatPct: navyBodyFatPct(89, 39, 180),
-    })
+    await request(app)
+      .get('/api/waist/2026-11-12')
+      .expect(200, {
+        date: '2026-11-12',
+        cm: null,
+        neckCm: null,
+        last: { date: '2026-11-09', cm: 89 },
+        lastNeck: { date: '2026-11-02', cm: 39 },
+        bodyFatPct: navyBodyFatPct(89, 39, 180),
+      })
     expect((await request(app).get('/api/waist')).body).toEqual([
       { date: '2026-11-02', cm: 90, neckCm: 39, bodyFatPct: 19.1 },
       { date: '2026-11-09', cm: 89, neckCm: null, bodyFatPct: navyBodyFatPct(89, 39, 180) },
@@ -70,14 +82,18 @@ describe('waist', () => {
     await request(app).get('/api/waist?from=2026-11').expect(400)
     await request(app).get('/api/waist?to=x').expect(400)
     await request(app).delete('/api/waist/today').set('X-Pumpernickel', '1').expect(204) // nothing there to delete, as before
-    await request(app).get('/api/waist?to=2026-11-02').expect(200, [{ date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null }])
+    await request(app)
+      .get('/api/waist?to=2026-11-02')
+      .expect(200, [{ date: '2026-11-02', cm: 90, neckCm: null, bodyFatPct: null }])
   })
 
   test('a waist entered again without a neck has none (replaced, not merged)', async () => {
     const app = await newApp()
     await request(app).put('/api/waist/2026-11-02').send({ cm: 90, neckCm: 39 }).expect(200)
     await request(app).put('/api/waist/2026-11-02').send({ cm: 91 }).expect(200)
-    await request(app).get('/api/waist').expect(200, [{ date: '2026-11-02', cm: 91, neckCm: null, bodyFatPct: null }])
+    await request(app)
+      .get('/api/waist')
+      .expect(200, [{ date: '2026-11-02', cm: 91, neckCm: null, bodyFatPct: null }])
   })
 })
 

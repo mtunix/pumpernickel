@@ -62,7 +62,8 @@ async function load() {
     const month = new Date(Date.now() - 30 * 86_400_000).toISOString()
     const known: [number, number][] = []
     for (const { temp, real, at } of await idb.getAll<{ temp: number; real: number; at: string }>('ids')) {
-      if (at < month) await idb.remove('ids', temp) // nothing refers to them any more
+      if (at < month)
+        await idb.remove('ids', temp) // nothing refers to them any more
       else known.push([temp, real])
     }
     if (loads !== loaded) return // forgotten meanwhile (another person's data is shown): theirs isn't this
@@ -166,7 +167,8 @@ async function writeNow<T>(method: Method, url: string, body: unknown, options: 
       return answer
     } catch (error) {
       if (error instanceof RateLimited) sendLater(error.retryAfter)
-      else if (isUnauthorized(error)) paused = true // kept for when they are signed in again
+      else if (isUnauthorized(error))
+        paused = true // kept for when they are signed in again
       else if (!isNetworkError(error)) throw error
       else setStatus({ online: false })
     }

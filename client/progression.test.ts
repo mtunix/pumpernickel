@@ -24,7 +24,11 @@ test('every set at the top of the range: more weight, 2.5 kg (1 kg on light load
     text: 'Every set reached 5–8 reps last time: go up to 40.5 kg.',
   })
   expect(progressionHint(entry('8–12', sets([12, 4])), 'reps', 'weighted')).toMatchObject({ kind: 'heavier', kg: 5 })
-  expect(progressionHint(entry('10 s', sets([10, 25], [11, 25])), 'seconds', 'weighted')).toMatchObject({ kind: 'heavier', kg: 27.5, text: expect.stringContaining('10 s') })
+  expect(progressionHint(entry('10 s', sets([10, 25], [11, 25])), 'seconds', 'weighted')).toMatchObject({
+    kind: 'heavier',
+    kg: 27.5,
+    text: expect.stringContaining('10 s'),
+  })
 })
 
 test('a set below the range: stay', () => {

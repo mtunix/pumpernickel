@@ -36,7 +36,14 @@ beforeEach(async () => {
 })
 
 const oidc = (env: Record<string, string> = {}) =>
-  authSettings({ OIDC_ISSUER: provider.issuer, OIDC_CLIENT_ID: 'pumpernickel', OIDC_CLIENT_SECRET: 'client secret', OIDC_NAME: 'Example ID', PUBLIC_URL: 'http://pn.test', ...env })
+  authSettings({
+    OIDC_ISSUER: provider.issuer,
+    OIDC_CLIENT_ID: 'pumpernickel',
+    OIDC_CLIENT_SECRET: 'client secret',
+    OIDC_NAME: 'Example ID',
+    PUBLIC_URL: 'http://pn.test',
+    ...env,
+  })
 
 /** The page at path, as a browser opens it (a new start of the app). */
 async function open(path: string) {
@@ -66,7 +73,14 @@ async function atProvider(user: ProviderUser | undefined) {
 const ann: ProviderUser = { sub: 'sub-ann', email: 'ann@example.com', name: 'Ann A.', preferred_username: 'ann' }
 
 async function linkAnn(server: Awaited<ReturnType<typeof startAccountsTestApi>>) {
-  await server.orm.em.fork().insert(Identity, { id: crypto.randomUUID(), provider: provider.issuer, subject: ann.sub, personId: server.ids.ann, email: ann.email, createdAt: new Date().toISOString() })
+  await server.orm.em.fork().insert(Identity, {
+    id: crypto.randomUUID(),
+    provider: provider.issuer,
+    subject: ann.sub,
+    personId: server.ids.ann,
+    email: ann.email,
+    createdAt: new Date().toISOString(),
+  })
 }
 
 test('the sign-in page: the password and the provider’s button; with it, back signed in; a login without an account says to ask for an invite', async () => {
@@ -121,7 +135,10 @@ test('the setup link completed with the provider: the admin, named from the logi
 
 test('More → Account: linking the login (the provider, then back with what came of it), unlinking it; the last way in stays', async () => {
   const server = await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc() })
-  await server.api.put('/api/setup').set('Cookie', await signedInCookie(server.orm, server.ids.ann)).send({ done: true })
+  await server.api
+    .put('/api/setup')
+    .set('Cookie', await signedInCookie(server.orm, server.ids.ann))
+    .send({ done: true })
   await open('/more/account')
   const form = within(await screen.findByRole('form', { name: 'Sign in' }))
   await userEvent.type(form.getByLabelText('Username'), 'ann')
@@ -152,7 +169,10 @@ test('More → Account: linking the login (the provider, then back with what cam
 
 test('"Sign in again" with the provider (a first password, 16 minutes after signing in): the provider is asked to ask anew; one that doesn\'t is refused as stale; then the password is set', async () => {
   const server = await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc() })
-  await server.api.put('/api/setup').set('Cookie', await signedInCookie(server.orm, server.ids.ann)).send({ done: true })
+  await server.api
+    .put('/api/setup')
+    .set('Cookie', await signedInCookie(server.orm, server.ids.ann))
+    .send({ done: true })
   await linkAnn(server)
   await server.orm.em.fork().nativeUpdate(User, { id: server.ids.ann }, { passwordHash: null })
   vi.useFakeTimers({ toFake: ['Date'], now: new Date() })
@@ -170,7 +190,11 @@ test('"Sign in again" with the provider (a first password, 16 minutes after sign
       return form
     }
     let form = await setPassword()
-    const again = within(await form.findByRole('group', { name: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then set it.' }))
+    const again = within(
+      await form.findByRole('group', {
+        name: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then set it.',
+      }),
+    )
     // A provider that keeps its session of before: refused, back here with why.
     provider.behave.ignoresPrompt = true
     await userEvent.click(again.getByRole('button', { name: 'Sign in again with Example ID' }))
@@ -204,7 +228,10 @@ test('the provider’s words in German: the button, what the callback said', asy
 test('PASSWORD_LOGIN=false: More → Account without the password card; the only login is the last way in', async () => {
   const server = await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc({ PASSWORD_LOGIN: 'false' }) })
   await linkAnn(server)
-  await server.api.put('/api/setup').set('Cookie', await signedInCookie(server.orm, server.ids.ann)).send({ done: true })
+  await server.api
+    .put('/api/setup')
+    .set('Cookie', await signedInCookie(server.orm, server.ids.ann))
+    .send({ done: true })
   await open('/more/account')
   await userEvent.click(await screen.findByRole('button', { name: 'Sign in with Example ID' }))
   expect(await atProvider(ann)).toBe('/more/account')

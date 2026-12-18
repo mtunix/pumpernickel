@@ -156,9 +156,15 @@ describe.each(testDatabases)('$name', (database) => {
         expect(await em.count(Weight, { date: { $gte: '2026-03-29', $lte: '2026-12-31' } }), timeZone).toBe(4)
         // Below the entities too: the query builder's rows and plain SQL give the strings as stored.
         const rows = await em.createQueryBuilder(Weight).select('date').orderBy({ date: 'asc' }).execute('all', false)
-        expect(rows.map((row) => row.date), timeZone).toEqual(days)
+        expect(
+          rows.map((row) => row.date),
+          timeZone,
+        ).toEqual(days)
         const raw = await em.execute('select date from weights order by date')
-        expect(raw.map((row) => row.date), timeZone).toEqual(days)
+        expect(
+          raw.map((row) => row.date),
+          timeZone,
+        ).toEqual(days)
       }
       // The zones really changed (else this proved nothing).
       process.env.TZ = 'Pacific/Kiritimati'
@@ -175,7 +181,10 @@ describe.each(testDatabases)('$name', (database) => {
     const em = base.fork()
     const food = { kind: 'own', name: 'A', unit: 'g', kcal: 1, favourite: 0, archived: 0, createdAt: 't', updatedAt: 't' }
     const id = await em.insert(Food, { ...food, protein: Infinity, carbs: -Infinity, fat: NaN, salt: 1e308 })
-    await em.insertMany(Food, [{ ...food, kcal: Infinity }, { ...food, kcal: 0.1 + 0.2 }])
+    await em.insertMany(Food, [
+      { ...food, kcal: Infinity },
+      { ...food, kcal: 0.1 + 0.2 },
+    ])
     await em.nativeUpdate(Food, { id }, { sugar: -Infinity, fibre: NaN })
     const rows = await base.fork().find(Food, {}, { orderBy: { id: 'asc' } })
     expect(rows.map(({ kcal, protein, carbs, sugar, fat, fibre, salt }) => [kcal, protein, carbs, sugar, fat, fibre, salt])).toEqual([
@@ -235,8 +244,15 @@ describe.each(testDatabases.slice(1))('$name', (database) => {
       await request(app).put('/api/profile').send({ validFrom: '2026-10-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
       // Numbers whose sums need the compensated mean (weight.ts) to come out as SQLite's avg() did.
       const kgs = [80.3, 80.2, 80.35, 80.1, 79.95, 80.05, 79.9, 80.15, 79.85, 79.8, 80.25, 79.7, 79.75, 79.65]
-      for (const [i, kg] of kgs.entries()) await request(app).put(`/api/weights/2026-11-${String(i + 1).padStart(2, '0')}`).send({ kg })
-      for (const [date, waist] of [['2026-11-02', { cm: 90.4, neckCm: 39.1 }], ['2026-11-09', { cm: 89.9 }], ['2026-11-16', { cm: 89.3, neckCm: 38.9 }]] as const)
+      for (const [i, kg] of kgs.entries())
+        await request(app)
+          .put(`/api/weights/2026-11-${String(i + 1).padStart(2, '0')}`)
+          .send({ kg })
+      for (const [date, waist] of [
+        ['2026-11-02', { cm: 90.4, neckCm: 39.1 }],
+        ['2026-11-09', { cm: 89.9 }],
+        ['2026-11-16', { cm: 89.3, neckCm: 38.9 }],
+      ] as const)
         await request(app).put(`/api/waist/${date}`).send(waist)
       await request(app).delete('/api/weights/2026-11-05').set('X-Pumpernickel', '1')
       const texts = []
@@ -267,12 +283,20 @@ describe("the ORM's own connection to a SQLite file", () => {
     const app = appWithoutLogin(orm)
     const day = (i: number) => `2026-${String(1 + Math.floor(i / 28)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`
     const responses = await Promise.all(
-      Array.from({ length: 120 }, (_, i) =>
-        i % 3 === 0
-          ? request(app).put(`/api/weights/${day(i)}`).send({ kg: 80 + i / 100 })
-          : i % 3 === 1
-            ? request(app).put(`/api/waist/${day(i)}`).send({ cm: 90 })
-            : request(app).put('/api/profile').send({ validFrom: day(i), sex: 'male', birthDate: '1990-01-01', heightCm: 180 }), // a transaction
+      Array.from(
+        { length: 120 },
+        (_, i) =>
+          i % 3 === 0
+            ? request(app)
+                .put(`/api/weights/${day(i)}`)
+                .send({ kg: 80 + i / 100 })
+            : i % 3 === 1
+              ? request(app)
+                  .put(`/api/waist/${day(i)}`)
+                  .send({ cm: 90 })
+              : request(app)
+                  .put('/api/profile')
+                  .send({ validFrom: day(i), sex: 'male', birthDate: '1990-01-01', heightCm: 180 }), // a transaction
       ),
     )
     expect(responses.map((response) => response.status)).toEqual(responses.map(() => 200))

@@ -78,8 +78,7 @@ export const foods = {
     /** Placeholder of the cooked weight: the raw weight added up. */
     raw: (weight: string) => `raw ${weight}`,
     portions: 'Portions',
-    weighHint:
-      'Weigh the pot after cooking for the cooked weight (water boils off or is soaked up); without it the raw weights are added up (ml count as g).',
+    weighHint: 'Weigh the pot after cooking for the cooked weight (water boils off or is soaked up); without it the raw weights are added up (ml count as g).',
     /** The previews' labels and captions. */
     per100Label: 'Per 100 g',
     per100: 'per 100 g',

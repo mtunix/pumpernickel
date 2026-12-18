@@ -109,7 +109,6 @@ describe.each(themes.map((theme): [string, Theme] => [theme.id, theme]))('theme 
     // light mode: light → dark; dark mode: dark → light (high is the strongest either way); visible steps
     const gaps = steps.slice(1).map((step, i) => (mode === 'light' ? steps[i] - step : step - steps[i]))
     for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(0.06)
-    for (const fill of ['zone-low', 'zone-in', 'zone-high'] as const)
-      expect(contrast(colors[fill], colors.card)).toBeGreaterThanOrEqual(2)
+    for (const fill of ['zone-low', 'zone-in', 'zone-high'] as const) expect(contrast(colors[fill], colors.card)).toBeGreaterThanOrEqual(2)
   })
 })

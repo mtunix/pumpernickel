@@ -145,9 +145,7 @@ test('what Today asks for per set: just the set, reps or seconds, with or withou
 
   // Held with reps in that time (side plank hip dips), and back to plain seconds.
   await userEvent.selectOptions(perSet, 'seconds + reps in that time')
-  await vi.waitFor(async () =>
-    expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'seconds', track: 'amount', countsReps: true }),
-  )
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'seconds', track: 'amount', countsReps: true }))
   expect(perSet).toHaveDisplayValue('seconds + reps in that time')
   await userEvent.selectOptions(perSet, 'seconds')
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ track: 'amount', countsReps: false }))
@@ -299,9 +297,7 @@ test('a setting names what makes an exercise harder without kg, its unit and whi
   await userEvent.type(pushUps.getByRole('textbox', { name: 'Setting' }), 'Feet to hands')
   await userEvent.type(pushUps.getByRole('textbox', { name: 'Setting unit' }), 'cm')
   await userEvent.tab()
-  await vi.waitFor(async () =>
-    expect((await api.get('/api/exercises')).body[0].setting).toEqual({ name: 'Feet to hands', unit: 'cm', harder: 'less' }),
-  )
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[0].setting).toEqual({ name: 'Feet to hands', unit: 'cm', harder: 'less' }))
   await userEvent.selectOptions(pushUps.getByRole('combobox', { name: 'Which way is harder' }), 'more')
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[0].setting.harder).toBe('more'))
 

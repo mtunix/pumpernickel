@@ -56,12 +56,7 @@ test('a request under way is answered, an idle keep-alive connection does not ho
   shutdown('SIGTERM')
   expect(await slow).toBe('slow done')
   expect(await exit).toBe(0)
-  expect(events).toEqual([
-    'SIGTERM: stopping (requests under way are finished first).',
-    'database closed',
-    'pumpernickel stopped',
-    'exit 0',
-  ])
+  expect(events).toEqual(['SIGTERM: stopping (requests under way are finished first).', 'database closed', 'pumpernickel stopped', 'exit 0'])
   agent.destroy()
 })
 

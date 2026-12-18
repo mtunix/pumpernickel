@@ -100,7 +100,14 @@ export async function startFakeProvider(clientId: string, clientSecret: string) 
     const now = Math.floor(Date.now() / 1000)
     const again = !behave.ignoresPrompt && ((query.get('prompt') ?? '').split(' ').includes('login') || query.get('max_age') === '0')
     const authTime = again ? now : (behave.signedInAt ?? now - 3600)
-    codes.set(code, { user: behave.user, nonce: query.get('nonce') ?? undefined, challenge: query.get('code_challenge') ?? undefined, method: query.get('code_challenge_method') ?? undefined, redirectUri: query.get('redirect_uri')!, authTime })
+    codes.set(code, {
+      user: behave.user,
+      nonce: query.get('nonce') ?? undefined,
+      challenge: query.get('code_challenge') ?? undefined,
+      method: query.get('code_challenge_method') ?? undefined,
+      redirectUri: query.get('redirect_uri')!,
+      authTime,
+    })
     back.searchParams.set('code', code)
     res.redirect(back.href)
   })
@@ -110,13 +117,18 @@ export async function startFakeProvider(clientId: string, clientSecret: string) 
     // client_secret_basic (each part form-encoded, RFC 6749 2.3.1) or client_secret_post.
     const basic = /^Basic (.+)$/.exec(req.get('Authorization') ?? '')
     const [id, secret] = basic
-      ? Buffer.from(basic[1], 'base64').toString().split(':').map((part) => decodeURIComponent(part.replace(/\+/g, ' ')))
+      ? Buffer.from(basic[1], 'base64')
+          .toString()
+          .split(':')
+          .map((part) => decodeURIComponent(part.replace(/\+/g, ' ')))
       : [form.get('client_id'), form.get('client_secret')]
     if (id !== clientId || secret !== clientSecret) return void res.status(401).json({ error: 'invalid_client' })
     const entry = codes.get(form.get('code') ?? '')
-    if (!entry || form.get('grant_type') !== 'authorization_code' || form.get('redirect_uri') !== entry.redirectUri) return void res.status(400).json({ error: 'invalid_grant' })
+    if (!entry || form.get('grant_type') !== 'authorization_code' || form.get('redirect_uri') !== entry.redirectUri)
+      return void res.status(400).json({ error: 'invalid_grant' })
     const verifier = form.get('code_verifier') ?? ''
-    if (entry.method !== 'S256' || b64url(createHash('sha256').update(verifier).digest()) !== entry.challenge) return void res.status(400).json({ error: 'invalid_grant', error_description: 'PKCE' })
+    if (entry.method !== 'S256' || b64url(createHash('sha256').update(verifier).digest()) !== entry.challenge)
+      return void res.status(400).json({ error: 'invalid_grant', error_description: 'PKCE' })
     if (!behave.reuseCodes) codes.delete(form.get('code')!)
     const now = Math.floor(Date.now() / 1000)
     const { sub, email, name, preferred_username } = entry.user

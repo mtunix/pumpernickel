@@ -141,7 +141,13 @@ export function SetupPage() {
             />
           </Field>
           <Field label={t.setup.displayName} hint={t.setup.displayNameHint}>
-            <Input className="h-11" autoComplete="name" value={admin.displayName} onChange={(e) => setAdmin({ ...admin, displayName: e.target.value })} required />
+            <Input
+              className="h-11"
+              autoComplete="name"
+              value={admin.displayName}
+              onChange={(e) => setAdmin({ ...admin, displayName: e.target.value })}
+              required
+            />
           </Field>
           {passwords && (
             <>

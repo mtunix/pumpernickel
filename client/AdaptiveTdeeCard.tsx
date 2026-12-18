@@ -52,9 +52,7 @@ export function AdaptiveSuggestion(props: { summary: AdaptiveSummary; onChange: 
   }
 
   const inUse =
-    current?.tdeeMode === 'adaptive' &&
-    current.adaptiveBaseKcal === estimate.tdee &&
-    (current.adaptiveActivityKcal ?? 0) === estimate.meanActivityKcal
+    current?.tdeeMode === 'adaptive' && current.adaptiveBaseKcal === estimate.tdee && (current.adaptiveActivityKcal ?? 0) === estimate.meanActivityKcal
   return (
     <div className="flex flex-col gap-3">
       {estimate.tdee === null ? (

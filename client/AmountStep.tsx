@@ -182,9 +182,7 @@ export function AmountStep(props: {
             aria-invalid={!valid}
           />
           <span className="text-sm text-muted-foreground">
-            {portion
-              ? `× ${portion.name}${valid ? ` = ${formatFoodAmount(amount, food.unit, system)}` : ''}`
-              : unit.label}
+            {portion ? `× ${portion.name}${valid ? ` = ${formatFoodAmount(amount, food.unit, system)}` : ''}` : unit.label}
           </span>
         </div>
         {food.portions.length + units.length > 1 && (
@@ -192,20 +190,18 @@ export function AmountStep(props: {
             {[
               ...units.map((u) => ({ name: null, unit: u.label, label: u.label })),
               ...food.portions.map((p) => ({ name: p.name, unit: food.unit as string, label: portionLabel(p, food.unit, system) })),
-            ].map(
-              (option) => (
-                <button
-                  key={option.name ?? `unit:${option.unit}`}
-                  type="button"
-                  role="radio"
-                  aria-checked={portion ? portionName === option.name : option.name === null && option.unit === unit.label}
-                  onClick={() => choose(option.name, option.unit)}
-                  className="min-h-8 rounded-full border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:border-primary aria-checked:bg-primary/10 aria-checked:text-primary"
-                >
-                  {option.label}
-                </button>
-              ),
-            )}
+            ].map((option) => (
+              <button
+                key={option.name ?? `unit:${option.unit}`}
+                type="button"
+                role="radio"
+                aria-checked={portion ? portionName === option.name : option.name === null && option.unit === unit.label}
+                onClick={() => choose(option.name, option.unit)}
+                className="min-h-8 rounded-full border px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:border-primary aria-checked:bg-primary/10 aria-checked:text-primary"
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
         )}
       </div>

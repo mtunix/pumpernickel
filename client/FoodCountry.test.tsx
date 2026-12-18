@@ -41,9 +41,7 @@ describe('food search by country', () => {
     const generic = within(await screen.findByRole('region', { name: 'Generic (USDA)' }))
     expect(generic.getAllByRole('button')[0]).toHaveTextContent(/^Apples, raw, with skin\s*USDA\s*52 kcal/)
     expect(screen.queryByRole('region', { name: 'Generic (BLS)' })).not.toBeInTheDocument()
-    expect(
-      screen.getByText('Food data: USDA FoodData Central (public domain) and the Open Food Facts contributors (ODbL). More → About.'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Food data: USDA FoodData Central (public domain) and the Open Food Facts contributors (ODbL). More → About.')).toBeInTheDocument()
   })
 
   test('in Germany as before: Generic (BLS), Products in Germany, both credits', async () => {
@@ -61,7 +59,17 @@ describe('food search by country', () => {
   })
 
   test('an answer without the country has neutral words', async () => {
-    const product = { id: 'off:20283360', source: 'off', name: 'Kernige Haferflocken', brand: null, barcodes: [], unit: 'g', nutrients: { kcal: 372, protein: 13.5 }, portions: [], countries: [] }
+    const product = {
+      id: 'off:20283360',
+      source: 'off',
+      name: 'Kernige Haferflocken',
+      brand: null,
+      barcodes: [],
+      unit: 'g',
+      nutrients: { kcal: 372, protein: 13.5 },
+      portions: [],
+      countries: [],
+    }
     answerWith({ yours: [], generic: [], products: [product], databaseMissing: false })
     renderSearch('kern')
     expect(await screen.findByRole('region', { name: 'Products' })).toHaveTextContent('Kernige Haferflocken')
@@ -76,9 +84,7 @@ describe('food search by country', () => {
   test('a food database for another country: only your foods, and what to do', async () => {
     startTestApi({ dbPath: germanDb, envCountry: 'FR' })
     renderSearch('apfel')
-    expect(
-      await screen.findByText('Only your own foods are searched. The food database is for Germany; it needs rebuilding for France.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('Only your own foods are searched. The food database is for Germany; it needs rebuilding for France.')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Generic (BLS)' })).not.toBeInTheDocument()
   })
 })
@@ -114,7 +120,9 @@ describe('More → Data: food database', () => {
     expect(screen.queryByText(/^BLS/)).not.toBeInTheDocument()
     const picker = screen.getByRole('combobox', { name: 'Food country' })
     // listed by name without "the": United Kingdom under U
-    const options = within(picker).getAllByRole('option').map((option) => option.textContent)
+    const options = within(picker)
+      .getAllByRole('option')
+      .map((option) => option.textContent)
     expect(options.indexOf('United Kingdom')).toBeGreaterThan(options.indexOf('Switzerland'))
 
     await userEvent.selectOptions(picker, 'FR')

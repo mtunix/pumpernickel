@@ -72,8 +72,7 @@ export function parseExpression(text: string): Expression {
       if (tokens[at++] !== ')') throw new Error(`not an SPDX expression: ${text}`)
       return inner
     }
-    if (!token || token === ')' || ['AND', 'OR', 'WITH'].some((operator) => isOperator(token, operator)))
-      throw new Error(`not an SPDX expression: ${text}`)
+    if (!token || token === ')' || ['AND', 'OR', 'WITH'].some((operator) => isOperator(token, operator))) throw new Error(`not an SPDX expression: ${text}`)
     return { license: token }
   }
 
@@ -119,8 +118,7 @@ export function checkLockfile(lockfile: { packages?: Record<string, LockEntry> }
     const name = entry.name ?? key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length)
     const id = `${name}@${entry.version ?? '?'}`
     shipped.add(id)
-    if (!isAllowed(entry.license, allowed))
-      failures.add(`${id}: ${typeof entry.license === 'string' && entry.license.trim() ? entry.license : '(no licence)'}`)
+    if (!isAllowed(entry.license, allowed)) failures.add(`${id}: ${typeof entry.license === 'string' && entry.license.trim() ? entry.license : '(no licence)'}`)
   }
   return { checked: shipped.size, failures: [...failures].sort() }
 }

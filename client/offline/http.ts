@@ -84,9 +84,7 @@ export const isGatewayError = (response: Response) =>
 /** No answer at all: no network, the server unreachable, or no answer in time. fetch() rejects with a TypeError then. */
 export function isNetworkError(error: unknown) {
   return (
-    error instanceof TypeError ||
-    error instanceof ServerUnreachable ||
-    ['AbortError', 'TimeoutError'].includes((error as { name?: string } | null)?.name ?? '') // a DOMException, not always an Error
+    error instanceof TypeError || error instanceof ServerUnreachable || ['AbortError', 'TimeoutError'].includes((error as { name?: string } | null)?.name ?? '') // a DOMException, not always an Error
   )
 }
 

@@ -93,7 +93,9 @@ const energy = (): Extract<Energy, { ready: true }> =>
     ready: true,
     date: '2026-11-10',
     weight: { kg: 80, asOf: '2026-11-10', count: 7, fewDataPoints: false, weighIn: null, changeKg: null, changePct: null },
-    activities: [{ source: 'manual', id: 9, code: '17200', description: 'Walking', met: 3.5, minutes: 60, kcal: 200, note: '', setMinutes: null, overridden: false }],
+    activities: [
+      { source: 'manual', id: 9, code: '17200', description: 'Walking', met: 3.5, minutes: 60, kcal: 200, note: '', setMinutes: null, overridden: false },
+    ],
     activityKcal: 200,
     activityShare: 0.5,
     creditedActivityKcal: 100,
@@ -112,7 +114,22 @@ describe('energy', () => {
       { method: 'POST', url: diaryUrl, optimistic: entry(-5, 'lunch', 300) },
       { method: 'DELETE', url: '/api/diary/1' },
       { method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 79.5 } },
-      { method: 'POST', url: '/api/days/2026-11-10/activities', optimistic: { source: 'manual', id: -3, code: '01015', description: 'Cycling', met: 7, minutes: 30, kcal: null, note: '', setMinutes: null, overridden: false } },
+      {
+        method: 'POST',
+        url: '/api/days/2026-11-10/activities',
+        optimistic: {
+          source: 'manual',
+          id: -3,
+          code: '01015',
+          description: 'Cycling',
+          met: 7,
+          minutes: 30,
+          kcal: null,
+          note: '',
+          setMinutes: null,
+          overridden: false,
+        },
+      },
       { method: 'DELETE', url: '/api/activities/9' },
     ]
     const result = applyPending('/api/energy/2026-11-10', energy(), writes, context({}, { [diaryUrl]: raw })) as Extract<Energy, { ready: true }>
@@ -138,7 +155,15 @@ describe('energy', () => {
 
   test("a planned session done offline: From training takes its place, with the plan's minutes, and the target stays", () => {
     // Today: bouldering planned 1 × 165 min (not done) = (5.8 − 1) × 80 kg × 2.75 h = 1,056 kcal, half credited.
-    const bouldering = { exerciseId: 7, name: 'Bouldering', code: '15537', minutesPerSet: 90, setsDone: 0, skipped: false, plan: { sets: '1', minutes: 165, optional: false } }
+    const bouldering = {
+      exerciseId: 7,
+      name: 'Bouldering',
+      code: '15537',
+      minutesPerSet: 90,
+      setsDone: 0,
+      skipped: false,
+      plan: { sets: '1', minutes: 165, optional: false },
+    }
     const planned = { code: '15537', description: 'rock climbing', met: 5.8, minutes: 165, kcal: 1056, note: 'Bouldering' }
     const served = {
       ...energy(),
@@ -164,7 +189,15 @@ describe('energy', () => {
   })
 
   test('climbing logged as an activity offline takes the place of the planned session', () => {
-    const bouldering = { exerciseId: 7, name: 'Bouldering', code: '15537', minutesPerSet: 90, setsDone: 0, skipped: false, plan: { sets: '1', minutes: 165, optional: false } }
+    const bouldering = {
+      exerciseId: 7,
+      name: 'Bouldering',
+      code: '15537',
+      minutesPerSet: 90,
+      setsDone: 0,
+      skipped: false,
+      plan: { sets: '1', minutes: 165, optional: false },
+    }
     const served = {
       ...energy(),
       training: { sources: [bouldering], overrides: [], codes: { '15537': { description: 'rock climbing', met: 5.8 } }, planned: true },
@@ -172,7 +205,18 @@ describe('energy', () => {
       plannedKcal: 1056,
       creditedPlannedKcal: 528,
     }
-    const climbing = { source: 'manual', id: -3, code: '15537', description: 'rock climbing', met: 5.8, minutes: 120, kcal: 768, note: '', setMinutes: null, overridden: false }
+    const climbing = {
+      source: 'manual',
+      id: -3,
+      code: '15537',
+      description: 'rock climbing',
+      met: 5.8,
+      minutes: 120,
+      kcal: 768,
+      note: '',
+      setMinutes: null,
+      overridden: false,
+    }
     const writes: PendingWrite[] = [{ method: 'POST', url: '/api/days/2026-11-10/activities', optimistic: climbing }]
     const result = applyPending('/api/energy/2026-11-10', served, writes, context()) as Extract<Energy, { ready: true }>
     expect(result).toMatchObject({ planned: [], plannedKcal: 0, creditedPlannedKcal: 0 })
@@ -180,11 +224,24 @@ describe('energy', () => {
 
   test('everything planned done offline leaves no Planned, also when the server rounded the sum of its items up', () => {
     // Two planned types of 13 min at 2 MET: (2 − 1) × 80 kg × 13/60 h = 17.33 kcal each, 17 an item, 35 the sum.
-    const source = (exerciseId: number, code: string) => ({ exerciseId, name: `E${exerciseId}`, code, minutesPerSet: 13, setsDone: 0, skipped: false, plan: { sets: '1', minutes: null, optional: false } })
+    const source = (exerciseId: number, code: string) => ({
+      exerciseId,
+      name: `E${exerciseId}`,
+      code,
+      minutesPerSet: 13,
+      setsDone: 0,
+      skipped: false,
+      plan: { sets: '1', minutes: null, optional: false },
+    })
     const item = (code: string) => ({ code, description: code, met: 2, minutes: 13, kcal: 17, note: '' })
     const served = {
       ...energy(),
-      training: { sources: [source(1, 'a'), source(2, 'b')], overrides: [], codes: { a: { description: 'a', met: 2 }, b: { description: 'b', met: 2 } }, planned: true },
+      training: {
+        sources: [source(1, 'a'), source(2, 'b')],
+        overrides: [],
+        codes: { a: { description: 'a', met: 2 }, b: { description: 'b', met: 2 } },
+        planned: true,
+      },
       planned: [item('a'), item('b')],
       plannedKcal: 35,
       creditedPlannedKcal: 18,
@@ -210,7 +267,19 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
     efforts: [{ exerciseId: 7, rpe: 8 }],
     bodyKg: null,
     entries: [
-      { exerciseId: 1, name: 'Push-ups', sets: '3', reps: '10', notes: '', optional: false, setsDone: 2, extra: false, skipped: false, details: [{ setNumber: 2, reps: 9, weightKg: null, easierReps: null, timedReps: null }], previous: null },
+      {
+        exerciseId: 1,
+        name: 'Push-ups',
+        sets: '3',
+        reps: '10',
+        notes: '',
+        optional: false,
+        setsDone: 2,
+        extra: false,
+        skipped: false,
+        details: [{ setNumber: 2, reps: 9, weightKg: null, easierReps: null, timedReps: null }],
+        previous: null,
+      },
       { exerciseId: 2, name: 'Rows', sets: '3', reps: '8', notes: '', optional: false, setsDone: 0, extra: false, skipped: false, details: [], previous: null },
       { exerciseId: 3, name: 'Dips', sets: '', reps: '', notes: '', optional: false, setsDone: 1, extra: true, skipped: false, details: [], previous: null },
     ],
@@ -242,8 +311,26 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
 
 test('training: a setting applies from its date on, on that day and later ones', () => {
   const pike = (setting: Day['entries'][number]['setting']): Day => ({
-    date: '2026-12-08', note: '', efforts: [], bodyKg: null,
-    entries: [{ exerciseId: 4, name: 'Pike push-ups', sets: '4', reps: '4–8', notes: '', optional: false, setsDone: 0, extra: false, skipped: false, details: [], previous: null, setting }],
+    date: '2026-12-08',
+    note: '',
+    efforts: [],
+    bodyKg: null,
+    entries: [
+      {
+        exerciseId: 4,
+        name: 'Pike push-ups',
+        sets: '4',
+        reps: '4–8',
+        notes: '',
+        optional: false,
+        setsDone: 0,
+        extra: false,
+        skipped: false,
+        details: [],
+        previous: null,
+        setting,
+      },
+    ],
   })
   const write = (date: string, value: number | null): PendingWrite => ({ method: 'PUT', url: `/api/days/${date}/exercises/4/setting`, body: { value } })
   const settingOf = (date: string, setting: Day['entries'][number]['setting'], writes: PendingWrite[]) =>
@@ -263,7 +350,13 @@ test('weigh-ins and waist in their date range', () => {
     { method: 'PUT', url: '/api/weights/2025-01-01', body: { kg: 90 } }, // outside
     { method: 'PUT', url: '/api/waist/2026-11-09', body: { cm: 88, neckCm: 39 } },
   ]
-  const weights = { weighIns: [{ date: '2026-11-08', kg: 81 }, { date: '2026-11-09', kg: 80.5 }], averages: [] }
+  const weights = {
+    weighIns: [
+      { date: '2026-11-08', kg: 81 },
+      { date: '2026-11-09', kg: 80.5 },
+    ],
+    averages: [],
+  }
   expect(applyPending('/api/weights?from=2026-11-01&to=2026-11-10', weights, writes, context())).toEqual({
     weighIns: [
       { date: '2026-11-09', kg: 80.5 },
@@ -293,7 +386,11 @@ test('supplement ticks on their day', () => {
     { method: 'PUT', url: '/api/supplements/3/intake/2026-11-10', body: { amount: 20 } },
     { method: 'PUT', url: '/api/supplements/3/intake/2026-11-09', body: { amount: 1 } }, // another day
   ]
-  expect((applyPending('/api/supplements/day/2026-11-10', supplements, writes, context()) as typeof supplements).items.map((i: { amount: number | null }) => i.amount)).toEqual([5, null, 20])
+  expect(
+    (applyPending('/api/supplements/day/2026-11-10', supplements, writes, context()) as typeof supplements).items.map(
+      (i: { amount: number | null }) => i.amount,
+    ),
+  ).toEqual([5, null, 20])
 })
 
 test('other answers and an empty queue pass through unchanged', () => {

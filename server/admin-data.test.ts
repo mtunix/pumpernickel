@@ -54,4 +54,3 @@ describe('as several people', () => {
     expect((await bea.get('/api/export.json').expect(200)).text).not.toMatch(/Ann/)
   })
 })
-

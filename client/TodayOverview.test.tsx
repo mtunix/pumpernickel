@@ -27,7 +27,7 @@ test('asks for the profile before showing numbers', async () => {
   expect(screen.getByText('No weigh-ins yet.')).toBeInTheDocument()
 })
 
-test("shows kcal left, target, macros, nutrient limits, the week and the current weight", async () => {
+test('shows kcal left, target, macros, nutrient limits, the week and the current weight', async () => {
   await seed()
   renderToday()
 
@@ -216,12 +216,8 @@ test('the goal lines give the year of a later arrival and say when a pace leads 
     'Goal 79.0 kg: 3.2 kg to go.',
     'Trend: −0.42 kg/week → around 9 Jan 2027. Plan: +0.20 kg/week, not heading there.',
   ])
-  expect(goalLines({ ...goal, trend: null, plan: { kgPerWeek: 0, date: null } }, '2026-11-17')[1]).toBe(
-    'Trend: needs 14 days of weigh-ins. Plan: maintain.',
-  )
-  expect(goalLines({ ...goal, toGoKg: 0.3, reached: true, trend: null, plan: { kgPerWeek: -0.4, date: null } }, '2026-11-17')[0]).toBe(
-    'Goal 79.0 kg reached.',
-  )
+  expect(goalLines({ ...goal, trend: null, plan: { kgPerWeek: 0, date: null } }, '2026-11-17')[1]).toBe('Trend: needs 14 days of weigh-ins. Plan: maintain.')
+  expect(goalLines({ ...goal, toGoKg: 0.3, reached: true, trend: null, plan: { kgPerWeek: -0.4, date: null } }, '2026-11-17')[0]).toBe('Goal 79.0 kg reached.')
 })
 
 test('supplements: a tap adds a step, minus takes one back, the pencil any amount; taken ones shrink to chips; all complete folds the card', async () => {
@@ -302,7 +298,10 @@ test('supplements by time of day: each time not complete under its name, Take al
   await api.put('/api/supplements/2/intake/2026-11-10').send({ amount: 1 }) // 1 of 2 capsules
   renderToday()
   const card = within((await screen.findByRole('heading', { name: 'Supplements' })).closest('[data-slot=card]') as HTMLElement)
-  const namesIn = (time: string) => within(card.getByRole('region', { name: time })).getAllByRole('button', { name: /taken$/ }).map((b) => b.textContent)
+  const namesIn = (time: string) =>
+    within(card.getByRole('region', { name: time }))
+      .getAllByRole('button', { name: /taken$/ })
+      .map((b) => b.textContent)
 
   expect(await card.findByText('0 of 6 complete · 1 partial')).toBeInTheDocument()
   expect(card.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['On waking', 'Lunch', 'Before bed'])
@@ -315,14 +314,7 @@ test('supplements by time of day: each time not complete under its name, Take al
   expect(card.queryByRole('region', { name: 'Lunch' })).not.toBeInTheDocument()
   const amounts = async () =>
     (await api.get('/api/supplements/day/2026-11-10')).body.items.map((s: { name: string; amount: number | null }) => `${s.name} ${s.amount}`)
-  await vi.waitFor(async () => expect(await amounts()).toEqual([
-    'Creatine null',
-    'Zinc null',
-    'Omega-3 2',
-    'Vitamin D3 1000',
-    'Calcium 500',
-    'Magnesium null',
-  ]))
+  await vi.waitFor(async () => expect(await amounts()).toEqual(['Creatine null', 'Zinc null', 'Omega-3 2', 'Vitamin D3 1000', 'Calcium 500', 'Magnesium null']))
 })
 
 test('supplements not due today (as needed, training days, other weekdays) are shown with how often, counted once taken', async () => {
@@ -336,13 +328,11 @@ test('supplements not due today (as needed, training days, other weekdays) are s
   const card = within((await screen.findByRole('heading', { name: 'Supplements' })).closest('[data-slot=card]') as HTMLElement)
 
   expect(await card.findByText('0 of 2 complete')).toBeInTheDocument()
-  expect(within(card.getByRole('region', { name: 'Lunch' })).getAllByRole('button', { name: /taken$/ }).map((b) => b.textContent)).toEqual([
-    'Omega-31 capsule',
-    'Zinc10 mg · Tue, Thu',
-    'Iron14 mg · Mon, Wed, Fri',
-    'Magnesium300 mg · as needed',
-    'Creatine5 g · training days',
-  ])
+  expect(
+    within(card.getByRole('region', { name: 'Lunch' }))
+      .getAllByRole('button', { name: /taken$/ })
+      .map((b) => b.textContent),
+  ).toEqual(['Omega-31 capsule', 'Zinc10 mg · Tue, Thu', 'Iron14 mg · Mon, Wed, Fri', 'Magnesium300 mg · as needed', 'Creatine5 g · training days'])
   // Take all takes the two due today.
   await userEvent.click(card.getByRole('button', { name: 'Take all at Lunch' }))
   expect(await card.findByText('All 2 taken')).toBeInTheDocument()
@@ -351,9 +341,7 @@ test('supplements not due today (as needed, training days, other weekdays) are s
   expect(await card.findByText('All 3 taken')).toBeInTheDocument()
   const amounts = async () =>
     (await api.get('/api/supplements/day/2026-11-10')).body.items.map((s: { name: string; amount: number | null }) => `${s.name} ${s.amount}`)
-  await vi.waitFor(async () =>
-    expect(await amounts()).toEqual(['Omega-3 1', 'Zinc 10', 'Iron null', 'Magnesium 300', 'Creatine null']),
-  )
+  await vi.waitFor(async () => expect(await amounts()).toEqual(['Omega-3 1', 'Zinc 10', 'Iron null', 'Magnesium 300', 'Creatine null']))
 })
 
 test("a meal's time says when the meal was logged while supplements due there are open", async () => {

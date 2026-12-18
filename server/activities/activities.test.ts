@@ -34,12 +34,14 @@ describe('Compendium', () => {
   })
 
   test('without a query the curated list comes back', async () => {
-    const { body } = await request(await newApp()).get('/api/activities/search').expect(200)
+    const { body } = await request(await newApp())
+      .get('/api/activities/search')
+      .expect(200)
     expect(body.map((a: { code: string }) => a.code)).toEqual(curatedCodes)
-    const found = await request(await newApp()).get('/api/activities/search?q=yoga%20power').expect(200)
-    expect(found.body).toEqual([
-      { code: '02160', met: 4, heading: 'Conditioning Exercise', description: 'Yoga, Power', curated: true },
-    ])
+    const found = await request(await newApp())
+      .get('/api/activities/search?q=yoga%20power')
+      .expect(200)
+    expect(found.body).toEqual([{ code: '02160', met: 4, heading: 'Conditioning Exercise', description: 'Yoga, Power', curated: true }])
   })
 })
 

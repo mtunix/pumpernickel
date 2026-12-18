@@ -136,7 +136,14 @@ async function findOrMake(orm: Orm, settings: AuthSettings, name: string, log: (
         said = `a new account "${username}" (${admin ? 'an admin' : 'a member'})`
       }
     }
-    await tx.insert(Identity, { id: randomUUID(), provider: headerProvider, subject: name, personId: user.id, email: emailOf(name), createdAt: now.toISOString() })
+    await tx.insert(Identity, {
+      id: randomUUID(),
+      provider: headerProvider,
+      subject: name,
+      personId: user.id,
+      email: emailOf(name),
+      createdAt: now.toISOString(),
+    })
     log(`AUTH=header: the proxy's "${name}" came for the first time: ${said}.`)
     return user
   })
@@ -163,7 +170,9 @@ async function followAdmins(orm: Orm, settings: AuthSettings, user: UserRow, nam
   } catch (error) {
     if (!(error instanceof LastAdmin)) throw error
     if (refused === undefined)
-      log(`AUTH=header: "${user.username}" is not named in AUTH_ADMINS but stays an admin until another admin named there has come through the proxy (never no admin).`)
+      log(
+        `AUTH=header: "${user.username}" is not named in AUTH_ADMINS but stays an admin until another admin named there has come through the proxy (never no admin).`,
+      )
     keptAdmin.set(user.id, now.getTime())
   }
 }
@@ -172,7 +181,14 @@ async function followAdmins(orm: Orm, settings: AuthSettings, user: UserRow, nam
  * The person the trusted proxy's name is (the rules at the top), or why they are refused: their account is disabled or
  * deleted. The role follows AUTH_ADMINS; last use (the admin's list's "last sign-in") is written at most once a minute.
  */
-export async function personFor(orm: Orm, settings: AuthSettings, name: string, log: (message: string) => void, keptAdmin: KeptAdmins, now = new Date()): Promise<HeaderPerson> {
+export async function personFor(
+  orm: Orm,
+  settings: AuthSettings,
+  name: string,
+  log: (message: string) => void,
+  keptAdmin: KeptAdmins,
+  now = new Date(),
+): Promise<HeaderPerson> {
   const user = (await identityUser(orm.em.fork(), name)) ?? (await oneAtATime(() => findOrMake(orm, settings, name, log, now)))
   if (user.disabledAt) return { refused: user.deleteAfter ? 'deleted' : 'disabled' }
   await followAdmins(orm, settings, user, name, log, now, keptAdmin)

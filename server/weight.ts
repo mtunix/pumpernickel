@@ -151,9 +151,7 @@ export function weightLogOf(rows: { date: string; kg: number }[], water: WaterLo
         weighIn: kgOn.get(date) ?? null,
         changeKg,
         changePct: before && changeKg !== null ? (changeKg / before.kg) * 100 : null,
-        water: water.tracked
-          ? { kg: mean.water, withoutKg, changeKg: before ? withoutKg - (before.kg - before.water) : null }
-          : null,
+        water: water.tracked ? { kg: mean.water, withoutKg, changeKg: before ? withoutKg - (before.kg - before.water) : null } : null,
       }
     },
     average: (date) => windowMean(date)?.kg ?? null,

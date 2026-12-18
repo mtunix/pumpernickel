@@ -6,8 +6,7 @@ export const barcode: Messages['barcode'] = {
   camera: 'Kamera',
   torchOn: 'Taschenlampe an',
   torchOff: 'Taschenlampe aus',
-  cameraDenied:
-    'Der Zugriff auf die Kamera wurde verweigert. Erlaube die Kamera für diese Seite in den Browser-Einstellungen oder gib den Barcode unten ein.',
+  cameraDenied: 'Der Zugriff auf die Kamera wurde verweigert. Erlaube die Kamera für diese Seite in den Browser-Einstellungen oder gib den Barcode unten ein.',
   noCamera: 'Keine Kamera gefunden. Gib den Barcode unten ein.',
   cameraBusy: 'Die Kamera ist belegt (eine andere App nutzt sie). Schließ diese App und versuch es nochmal.',
   needsHttps: 'Dieser Browser kann die Kamera hier nicht nutzen (dafür braucht es HTTPS). Gib den Barcode unten ein.',

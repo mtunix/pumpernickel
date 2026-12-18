@@ -20,12 +20,8 @@ async function seedMondayPlan() {
   await api.post('/api/exercises').send({ name: 'Push-ups', groupIds: [1] })
   await api.post('/api/exercises').send({ name: 'Bulgarian split squats', groupIds: [2] })
   await api.post('/api/exercises').send({ name: 'Dips', groupIds: [1] })
-  await api
-    .post('/api/plan')
-    .send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate with split squats', optional: false })
-  await api
-    .post('/api/plan')
-    .send({ weekday: 1, exerciseId: 2, sets: '5–6', reps: '4–8 per leg', notes: '', optional: true })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate with split squats', optional: false })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 2, sets: '5–6', reps: '4–8 per leg', notes: '', optional: true })
   return api
 }
 
@@ -125,15 +121,13 @@ test('the week shows the groups furthest behind, all of them on demand', async (
 
   expect(await screen.findByText(/1 of 5 groups at 8\+/)).toBeInTheDocument()
   // The three furthest behind, fewest first
-  await vi.waitFor(() =>
-    expect(screen.getAllByRole('row').map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual(['Calves', 'Core', 'Quads']),
-  )
+  await vi.waitFor(() => expect(screen.getAllByRole('row').map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual(['Calves', 'Core', 'Quads']))
   await userEvent.click(screen.getByRole('button', { name: 'All 5 muscle groups' }))
   expect(screen.getByRole('row', { name: 'Chest 9 / 8 In zone' })).toBeInTheDocument()
   expect(screen.getByRole('row', { name: 'Back 2 / 8' })).toBeInTheDocument()
 })
 
-test('sums up how many of the day\'s exercises are done', async () => {
+test("sums up how many of the day's exercises are done", async () => {
   const api = await seedMondayPlan()
   await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 4 })
   render(<TodayPage today="2026-11-02" />)
@@ -287,9 +281,7 @@ test('saves quick taps in order, even if the network delivers them out of order'
 test('says so when a set could not be saved and shows what is saved', async () => {
   await seedMondayPlan()
   const fetchToApi = globalThis.fetch
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
-    init?.method === 'PUT' ? new Response('', { status: 500 }) : fetchToApi(url, init),
-  )
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => (init?.method === 'PUT' ? new Response('', { status: 500 }) : fetchToApi(url, init)))
   render(<TodayPage today="2026-11-02" />)
   const pushUps = await screen.findByRole('listitem', { name: 'Push-ups' })
 
@@ -360,7 +352,11 @@ test('reps are saved while typing, without leaving the field', async () => {
   await userEvent.click(pushUps.getByRole('button', { name: 'Details' }))
   await userEvent.type(pushUps.getByRole('textbox', { name: 'Reps of set 1' }), '12')
 
-  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([{ setNumber: 1, reps: 12, weightKg: null, easierReps: null, timedReps: null }]))
+  await vi.waitFor(async () =>
+    expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([
+      { setNumber: 1, reps: 12, weightKg: null, easierReps: null, timedReps: null },
+    ]),
+  )
   expect(pushUps.getByRole('textbox', { name: 'Reps of set 1' })).toHaveFocus()
 })
 
@@ -374,15 +370,17 @@ test('marks what is no number and keeps the last number that was typed', async (
   await userEvent.tab()
 
   expect(pushUps.getByRole('textbox', { name: 'Reps of set 1' })).toHaveAttribute('aria-invalid', 'true')
-  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([{ setNumber: 1, reps: 8, weightKg: null, easierReps: null, timedReps: null }]))
+  await vi.waitFor(async () =>
+    expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([
+      { setNumber: 1, reps: 8, weightKg: null, easierReps: null, timedReps: null },
+    ]),
+  )
 })
 
 describe('an exercise with an easier variation (pistols, then box pistols)', () => {
   async function seedPistols() {
     const api = await seedMondayPlan()
-    await api
-      .put('/api/exercises/1')
-      .send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'amount', easier: 'Knee push-ups', archived: false })
+    await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'amount', easier: 'Knee push-ups', archived: false })
     // Last Monday: 4 + 4, 4 + 3
     await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: 2 })
     await api.put('/api/days/2026-10-26/exercises/1/sets/1').send({ reps: 4, easierReps: 4 })
@@ -425,9 +423,7 @@ describe('an exercise with an easier variation (pistols, then box pistols)', () 
 describe('a held exercise that counts reps in the time (side plank hip dips)', () => {
   test('each set notes seconds and reps, suggested from last time, and shows them as "12 in 45 s"', async () => {
     const api = await seedMondayPlan()
-    await api
-      .put('/api/exercises/1')
-      .send({ name: 'Push-ups', groupIds: [1], measure: 'seconds', track: 'amount', countsReps: true, archived: false })
+    await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'seconds', track: 'amount', countsReps: true, archived: false })
     await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: 2 })
     await api.put('/api/days/2026-10-26/exercises/1/sets/1').send({ reps: 45, timedReps: 12 })
     await api.put('/api/days/2026-10-26/exercises/1/sets/2').send({ reps: 40, timedReps: 10 })
@@ -587,7 +583,7 @@ describe('an exercise that tracks reps and kg', () => {
   })
 })
 
-test('a planned exercise can be skipped on purpose, which takes it out of the day\'s count', async () => {
+test("a planned exercise can be skipped on purpose, which takes it out of the day's count", async () => {
   const api = await seedMondayPlan()
   render(<TodayPage today="2026-11-02" />)
   const pushUps = await screen.findByRole('listitem', { name: 'Push-ups' })
@@ -700,9 +696,7 @@ describe('effort (RPE)', () => {
 describe('progression and % of body weight', () => {
   test('every set at the top of the range: go up, and "Use" fills the next set', async () => {
     const api = await seedMondayPlan()
-    await api
-      .put('/api/exercises/1')
-      .send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted', archived: false, bodyweight: true })
+    await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted', archived: false, bodyweight: true })
     await api.put('/api/weights/2026-10-26').send({ kg: 80 })
     await api.put('/api/weights/2026-11-02').send({ kg: 80 })
     await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: 2 })
@@ -761,9 +755,7 @@ describe('hang timer', () => {
     await userEvent.type(hang, '7')
     await userEvent.tab()
     expect(sheet.getByText('7 s hang, 3:00 rest')).toBeInTheDocument()
-    await vi.waitFor(async () =>
-      expect((await api.get('/api/exercises')).body[2].timer).toEqual({ work: 7, reps: 1, restRep: 0, restSet: 180 }),
-    )
+    await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[2].timer).toEqual({ work: 7, reps: 1, restRep: 0, restSet: 180 }))
   })
 })
 
@@ -792,9 +784,7 @@ describe('an exercise with a setting (pike push-ups: feet to hands, less is hard
 
     await userEvent.clear(field)
     await userEvent.type(field, '55{Enter}')
-    await vi.waitFor(async () =>
-      expect((await api.get('/api/days/2026-11-02')).body.entries[0].setting).toEqual({ value: 55, since: '2026-11-02' }),
-    )
+    await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].setting).toEqual({ value: 55, since: '2026-11-02' }))
     expect(await pushUps.findByText(/changed today/)).toBeInTheDocument()
     expect(pushUps.getByLabelText('Next step')).toHaveTextContent('Harder setting than last time (60 cm → 55 cm)')
 
@@ -823,14 +813,23 @@ describe('an exercise with a setting (pike push-ups: feet to hands, less is hard
 
   test('with a step, the hint suggests the next value and Use sets it from today on', async () => {
     const api = await seedPike()
-    await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'amount', archived: false, setting: { name: 'Feet to hands', unit: 'cm', harder: 'less', step: 5 } })
+    await api.put('/api/exercises/1').send({
+      name: 'Push-ups',
+      groupIds: [1],
+      measure: 'reps',
+      track: 'amount',
+      archived: false,
+      setting: { name: 'Feet to hands', unit: 'cm', harder: 'less', step: 5 },
+    })
     render(<TodayPage today="2026-11-02" />)
     const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
     expect(await pushUps.findByLabelText('Next step')).toHaveTextContent('make it harder, try 55 cm')
     await userEvent.click(pushUps.getByRole('button', { name: 'Use 55 cm' }))
     expect(await pushUps.findByText(/changed today/)).toBeInTheDocument()
     expect(pushUps.getByRole('textbox', { name: 'Feet to hands of Push-ups' })).toHaveValue('55')
-    await vi.waitFor(async () => expect((await api.get('/api/milestones')).body).toMatchObject([{ date: '2026-11-02', note: 'Harder: feet to hands 55 cm (was 60 cm)' }]))
+    await vi.waitFor(async () =>
+      expect((await api.get('/api/milestones')).body).toMatchObject([{ date: '2026-11-02', note: 'Harder: feet to hands 55 cm (was 60 cm)' }]),
+    )
   })
 
   test('the first value asks once what it was before, for the sets logged before', async () => {

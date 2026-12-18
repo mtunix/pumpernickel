@@ -44,10 +44,7 @@ export function FoodDatabaseCard() {
   // the status and the setting, both; current: false once the card is gone (an answer then is dropped)
   async function load(current = () => true) {
     try {
-      const [loadedStatus, loadedSetting] = await Promise.all([
-        api.get<FoodStatus>('/api/foods/status'),
-        api.get<FoodCountrySetting>('/api/foods/country'),
-      ])
+      const [loadedStatus, loadedSetting] = await Promise.all([api.get<FoodStatus>('/api/foods/status'), api.get<FoodCountrySetting>('/api/foods/country')])
       if (!current()) return
       setStatus(loadedStatus)
       setSetting(loadedSetting)

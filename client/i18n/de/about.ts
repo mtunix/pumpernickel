@@ -13,10 +13,8 @@ export const about: Messages['about'] = {
     genericFoods: (source) => `Allgemeine Lebensmittel: ${source}`,
     products: (source) => `Produkte: ${source}`,
     activities: (source) => `Aktivitäten: ${source}`,
-    bls:
-      'Lizenziert unter CC BY 4.0. Geändert: Nur Energie und sieben Nährwerte pro 100 g werden übernommen; Spuren zählen als 0, und fehlendes Salz wird aus Natrium berechnet. Genutzt, wenn das Lebensmittel-Land Deutschland ist.',
-    usda:
-      'Gemeinfrei (CC0 1.0). Geändert: Nur Energie und sieben Nährwerte pro 100 g und die haushaltsüblichen Portionen werden übernommen; Kohlenhydrate werden als Differenz berechnet, abzüglich Ballaststoffe, und Salz wird aus Natrium berechnet. Genutzt, wenn das Lebensmittel-Land die USA, das Vereinigte Königreich, Irland, Kanada, Australien oder Neuseeland ist.',
+    bls: 'Lizenziert unter CC BY 4.0. Geändert: Nur Energie und sieben Nährwerte pro 100 g werden übernommen; Spuren zählen als 0, und fehlendes Salz wird aus Natrium berechnet. Genutzt, wenn das Lebensmittel-Land Deutschland ist.',
+    usda: 'Gemeinfrei (CC0 1.0). Geändert: Nur Energie und sieben Nährwerte pro 100 g und die haushaltsüblichen Portionen werden übernommen; Kohlenhydrate werden als Differenz berechnet, abzüglich Ballaststoffe, und Salz wird aus Natrium berechnet. Genutzt, wenn das Lebensmittel-Land die USA, das Vereinigte Königreich, Irland, Kanada, Australien oder Neuseeland ist.',
     off: 'Enthält Informationen aus Open Food Facts, die hier unter der Open Database License (ODbL) bereitgestellt werden. Produktdaten © die Mitwirkenden von Open Food Facts.',
     compendium: 'MET-Werte aus dem 2024 Adult Compendium of Physical Activities, unverändert.',
     publication: 'Veröffentlichung',

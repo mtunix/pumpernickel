@@ -19,7 +19,15 @@ describe.each(testDatabases)('on $name', (database) => {
     const users = await em.find(User, {})
     expect(users).toHaveLength(1)
     const [admin] = users
-    expect(admin).toMatchObject({ username: 'admin', displayName: 'Admin', role: 'admin', passwordHash: null, switchPinHash: null, disabledAt: null, deleteAfter: null })
+    expect(admin).toMatchObject({
+      username: 'admin',
+      displayName: 'Admin',
+      role: 'admin',
+      passwordHash: null,
+      switchPinHash: null,
+      disabledAt: null,
+      deleteAfter: null,
+    })
     expect(admin.id).toMatch(uuid)
     expect(new Date(admin.createdAt).toISOString()).toBe(admin.createdAt)
     expect(await firstUserId(orm.em.fork())).toBe(admin.id)
@@ -87,7 +95,10 @@ describe('a request', () => {
   test("with AUTH=accounts (the default), is the signed-in person's, and nobody's without a session (401)", async () => {
     const { app, orm } = await whoAsks()
     const second = await createUser(orm.em.fork(), { username: 'second', displayName: 'Second', role: 'member' })
-    await request(app).get('/api/test/whoami').set('Cookie', await signedInCookie(orm, second)).expect(200, { userId: second })
+    await request(app)
+      .get('/api/test/whoami')
+      .set('Cookie', await signedInCookie(orm, second))
+      .expect(200, { userId: second })
     await request(app).get('/api/test/whoami').expect(401, { error: 'Please sign in.' })
     await request(app).get('/api/health').expect(200) // (needs nobody)
   })

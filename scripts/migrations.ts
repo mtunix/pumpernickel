@@ -41,9 +41,7 @@ async function create(kind: keyof typeof databases, name: string | undefined) {
     const migrator = orm.migrator as Migrator
     const first = (await migrator.getPending()).length === 0
     await migrator.up()
-    const result = first
-      ? await migrator.createInitial(undefined, name ?? 'baseline')
-      : await migrator.create(undefined, false, false, name)
+    const result = first ? await migrator.createInitial(undefined, name ?? 'baseline') : await migrator.create(undefined, false, false, name)
     return result.fileName || null
   } finally {
     await orm.close()

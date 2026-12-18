@@ -33,7 +33,8 @@ function Page() {
   // Nobody using the app: the device's people to pick from (the account switcher), or the sign-in page.
   if (account.status === 'signedOut') return <SignedOutPage previous={account.previous} refused={account.refused} adding={account.adding} />
   // The switcher's "Add person": the sign-in page, the person using the app staying signed in.
-  if (account.adding) return <SignInPage adding={account.me.displayName} back={{ label: t.account.switcher.backTo(account.me.displayName), onClick: cancelAdding }} />
+  if (account.adding)
+    return <SignInPage adding={account.me.displayName} back={{ label: t.account.switcher.backTo(account.me.displayName), onClick: cancelAdding }} />
   // Another person: the whole app anew, so no page keeps what it loaded for the one before.
   return <App key={account.me.id} />
 }

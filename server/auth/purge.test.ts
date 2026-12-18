@@ -32,7 +32,10 @@ describe.each(testDatabases)('on $name', (database) => {
 
   test('an undone delete stays; the job purges at start and logs only how many', async () => {
     const { orm } = await database.open()
-    const [bea, cid] = [await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' }), await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'member' })]
+    const [bea, cid] = [
+      await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' }),
+      await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'member' }),
+    ]
     const past = new Date(Date.now() - 1000).toISOString()
     await orm.em.fork().nativeUpdate(User, { id: { $in: [bea, cid] } }, { disabledAt: past, deleteAfter: past })
     await orm.em.fork().nativeUpdate(User, { id: cid }, { disabledAt: null, deleteAfter: null }) // undone

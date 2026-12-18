@@ -27,9 +27,7 @@ export function LibrarySheet(props: {
   const [error, setError] = useState('')
   const search = useRef<HTMLInputElement>(null)
   const wanted = query.trim().toLocaleLowerCase()
-  const shown = starter.exercises.filter(
-    (exercise) => exercise.name.toLocaleLowerCase().includes(wanted) && (!group || exercise.groups.includes(group)),
-  )
+  const shown = starter.exercises.filter((exercise) => exercise.name.toLocaleLowerCase().includes(wanted) && (!group || exercise.groups.includes(group)))
   const isYours = (name: string) => added.includes(name) || props.have.some((have) => sameName(have, name))
 
   function show(open: boolean) {
@@ -68,14 +66,7 @@ export function LibrarySheet(props: {
         <div className="flex flex-col gap-2 border-b px-4 pt-4 pb-3">
           <SheetTitle className="pr-8">{t.title}</SheetTitle>
           <SheetDescription className="sr-only">{t.description}</SheetDescription>
-          <Input
-            ref={search}
-            type="search"
-            aria-label={t.find}
-            placeholder={t.find}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <Input ref={search} type="search" aria-label={t.find} placeholder={t.find} value={query} onChange={(e) => setQuery(e.target.value)} />
           <div role="group" aria-label={t.group} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-0.5">
             {[null, ...starter.groups].map((name) => (
               <button

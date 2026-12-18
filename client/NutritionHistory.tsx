@@ -94,7 +94,12 @@ function DayTable({ days }: { days: HistoryDay[] }) {
               <td className="py-1 text-right tabular-nums">
                 {d.logged && `${formatNumber(d.eaten.protein)} g`}
                 {d.proteinHit && <span className="sr-only">{t.targetHit}</span>}
-                {d.proteinHit && <span aria-hidden className="text-success"> ✓</span>}
+                {d.proteinHit && (
+                  <span aria-hidden className="text-success">
+                    {' '}
+                    ✓
+                  </span>
+                )}
               </td>
               <td className={cn('py-1 pl-2 text-xs', d.logged && d.complete ? '' : 'text-muted-foreground')}>{dayState(d)}</td>
             </tr>
@@ -151,9 +156,7 @@ function WeekAverages({ weeks }: { weeks: History['weeks'] }) {
             <ChevronRight />
           </Button>
         </div>
-        <p className="text-center text-sm text-muted-foreground">
-          {t.summary(week.loggedDays, week.days, week.completeDays, week.proteinDaysHit)}
-        </p>
+        <p className="text-center text-sm text-muted-foreground">{t.summary(week.loggedDays, week.days, week.completeDays, week.proteinDaysHit)}</p>
         {week.eaten ? (
           <table aria-label={t.table(formatRange(week.start, week.end))} className="w-full text-sm">
             <thead className="text-left text-xs text-muted-foreground">
@@ -194,7 +197,10 @@ function WeekAverages({ weeks }: { weeks: History['weeks'] }) {
 
 /** The adaptive estimate at the end of each week (28 days back) next to the formula base, and its table. */
 function TdeeCard({ history }: { history: History }) {
-  const { common, history: { tdee: t } } = useT()
+  const {
+    common,
+    history: { tdee: t },
+  } = useT()
   const last = history.weeks[history.weeks.length - 1]
   const any = history.weeks.some((w) => w.adaptive.tdee !== null)
   return (

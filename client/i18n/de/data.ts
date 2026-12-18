@@ -1,9 +1,6 @@
 import type { Messages } from '../en/index.ts'
 
-const plural =
-  (one: string, many: string) =>
-  (n: number, count: string) =>
-    `${count} ${n === 1 ? one : many}`
+const plural = (one: string, many: string) => (n: number, count: string) => `${count} ${n === 1 ? one : many}`
 
 /** Countries that take an article after "für" / "auf" (the same form in both): "für die Schweiz". */
 const withArticle: Record<string, string> = {
@@ -76,8 +73,7 @@ export const data: Messages['data'] = {
   foodDatabase: {
     adminOnly: 'Das Lebensmittel-Land und seinen Import wählt ein Admin: Sie sind hier für alle gleich.',
     title: 'Lebensmitteldatenbank',
-    description:
-      'Allgemeine Lebensmittel und Produkte für die Lebensmittelsuche, für ein Land. Wird monatlich aus den Quellen neu aufgebaut.',
+    description: 'Allgemeine Lebensmittel und Produkte für die Lebensmittelsuche, für ein Land. Wird monatlich aus den Quellen neu aufgebaut.',
     countryLabel: 'Lebensmittel-Land',
     statusFailed: 'Der Status der Lebensmitteldatenbank kann gerade nicht geladen werden.',
     missing: 'Es gibt noch keine Lebensmitteldatenbank, darum findet die Suche nur deine eigenen Lebensmittel.',

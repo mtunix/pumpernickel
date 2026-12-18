@@ -112,8 +112,7 @@ export const de: StarterTranslation = {
     'Legs, push & core': 'Beine, Drücken & Rumpf',
     // Build my own
     'Build my own': 'Selbst zusammenstellen',
-    'Only the muscle groups: you add your exercises and days yourself.':
-      'Nur die Muskelgruppen: Übungen und Tage fügst du selbst hinzu.',
+    'Only the muscle groups: you add your exercises and days yourself.': 'Nur die Muskelgruppen: Übungen und Tage fügst du selbst hinzu.',
     // Notes of entries
     'Per leg': 'Pro Bein',
     'Per side': 'Pro Seite',

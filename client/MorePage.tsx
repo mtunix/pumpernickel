@@ -39,7 +39,11 @@ export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {
             <span className="flex flex-1 flex-col">
               <span className="text-sm text-muted-foreground">{t.account.more.signedInAs}</span>
               <span className="font-medium">
-                {me.displayName} <span className="font-normal text-muted-foreground">({me.username}{me.role === 'admin' ? ` · ${t.account.more.admin}` : ''})</span>
+                {me.displayName}{' '}
+                <span className="font-normal text-muted-foreground">
+                  ({me.username}
+                  {me.role === 'admin' ? ` · ${t.account.more.admin}` : ''})
+                </span>
               </span>
               <span className="text-sm text-muted-foreground">{(me.auth === 'header' ? t.app.moreByProxy : t.app.moreDescriptions).account}</span>
             </span>
@@ -59,7 +63,9 @@ export function MorePage({ onOpen }: { onOpen: (page: MorePageName) => void }) {
                 <Icon className="size-5 text-primary" aria-hidden />
                 <span className="flex flex-1 flex-col">
                   <span className="font-medium">{t.app.morePages[page]}</span>
-                  <span className="text-sm text-muted-foreground">{page === 'users' && me?.auth === 'header' ? t.app.moreByProxy.users : t.app.moreDescriptions[page]}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {page === 'users' && me?.auth === 'header' ? t.app.moreByProxy.users : t.app.moreDescriptions[page]}
+                  </span>
                 </span>
                 <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
               </button>

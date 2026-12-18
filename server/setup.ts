@@ -22,10 +22,7 @@ import { t } from './i18n/index.ts'
 export type Uses = { training: boolean; nutrition: boolean }
 
 const isUses = (value: unknown): value is Uses =>
-  typeof value === 'object' &&
-  value !== null &&
-  typeof (value as Uses).training === 'boolean' &&
-  typeof (value as Uses).nutrition === 'boolean'
+  typeof value === 'object' && value !== null && typeof (value as Uses).training === 'boolean' && typeof (value as Uses).nutrition === 'boolean'
 
 /**
  * Once (db.ts, setup_checked): a database that is in use already (a profile, an exercise, a logged set, a
@@ -55,8 +52,7 @@ async function instanceSteps(em: EntityManager) {
  */
 export async function markInstanceSetupDone(em: EntityManager, adminEms: EntityManager[]) {
   if ((await getInstanceSetting(em, 'instance_setup_done')) !== undefined) return
-  for (const adminEm of adminEms)
-    if ((await getSetting<boolean>(adminEm, 'setup_done')) === true) return setInstanceSetting(em, 'instance_setup_done', true)
+  for (const adminEm of adminEms) if ((await getSetting<boolean>(adminEm, 'setup_done')) === true) return setInstanceSetting(em, 'instance_setup_done', true)
 }
 
 export function registerSetupRoutes(app: Express, options: { foodsStatus: () => Promise<unknown> }) {

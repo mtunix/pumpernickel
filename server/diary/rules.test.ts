@@ -42,7 +42,10 @@ test('a quick add without kcal counts them from the macros (4/4/9); given kcal w
 })
 
 test('a quick add: the name trimmed or "Quick add", kcal needed, no negative values', () => {
-  expect(quickFrom({ name: '  Riegel ', nutrients: { kcal: 250 } })).toEqual({ name: 'Riegel', nutrients: { kcal: 250, protein: null, carbs: null, sugar: null, fat: null, saturatedFat: null, fibre: null, salt: null } })
+  expect(quickFrom({ name: '  Riegel ', nutrients: { kcal: 250 } })).toEqual({
+    name: 'Riegel',
+    nutrients: { kcal: 250, protein: null, carbs: null, sugar: null, fat: null, saturatedFat: null, fibre: null, salt: null },
+  })
   expect(quickFrom({ name: '  ', nutrients: { kcal: 1 } }).name).toBe('Quick add')
   expect(() => quickFrom({ nutrients: { sugar: 3 } })).toThrow('Enter the kcal or the macros.')
   expect(() => quickFrom({ nutrients: { kcal: 1, fat: -1 } })).toThrow('fat must be a number of 0 or more.')
@@ -50,11 +53,22 @@ test('a quick add: the name trimmed or "Quick add", kcal needed, no negative val
 
 describe('changing an entry', () => {
   test('a new amount scales its own snapshot', () => {
-    expect(changedEntry(food(), { amount: 50 })).toEqual({ name: 'Skyr', amount: 50, portionName: null, portionCount: null, nutrients: nutrients({ kcal: 50, protein: 5, fibre: null }) })
+    expect(changedEntry(food(), { amount: 50 })).toEqual({
+      name: 'Skyr',
+      amount: 50,
+      portionName: null,
+      portionCount: null,
+      nutrients: nutrients({ kcal: 50, protein: 5, fibre: null }),
+    })
   })
 
   test("portions of the food, and the portion it was logged with even when the food doesn't have it any more", () => {
-    expect(changedEntry(food(), { portionName: 'Becher', portionCount: 2 })).toMatchObject({ amount: 300, portionName: 'Becher', portionCount: 2, nutrients: { kcal: 300 } })
+    expect(changedEntry(food(), { portionName: 'Becher', portionCount: 2 })).toMatchObject({
+      amount: 300,
+      portionName: 'Becher',
+      portionCount: 2,
+      nutrients: { kcal: 300 },
+    })
     const asSlices = food({ amount: 120, portionName: 'Scheibe', portionCount: 3, portions: [], nutrients: nutrients({ kcal: 120 }) })
     expect(changedEntry(asSlices, { portionName: 'Scheibe', portionCount: 1 })).toMatchObject({ amount: 40, portionName: 'Scheibe', nutrients: { kcal: 40 } })
     expect(changedEntry(asSlices, { amount: 60 })).toMatchObject({ amount: 60, portionName: null, portionCount: null, nutrients: { kcal: 60 } })
@@ -62,7 +76,11 @@ describe('changing an entry', () => {
 
   test('a quick add takes a name and nutrients, merged into its own; nothing else changes it', () => {
     const quick = food({ quick: true, name: 'Bar', amount: null, portions: [], nutrients: nutrients({ kcal: 200, protein: 20 }) })
-    expect(changedEntry(quick, { name: ' Riegel ', nutrients: { kcal: 250 } })).toMatchObject({ name: 'Riegel', amount: null, nutrients: { kcal: 250, protein: 20 } })
+    expect(changedEntry(quick, { name: ' Riegel ', nutrients: { kcal: 250 } })).toMatchObject({
+      name: 'Riegel',
+      amount: null,
+      nutrients: { kcal: 250, protein: 20 },
+    })
     expect(changedEntry(quick, { name: '' }).name).toBe('Quick add')
     expect(changedEntry(quick, { amount: 50 })).toMatchObject({ name: 'Bar', amount: null, nutrients: { kcal: 200 } })
     expect(changedEntry(quick, { nutrients: { kcal: null } }).nutrients.kcal).toBe(80) // counted from its 20 g protein
@@ -80,7 +98,13 @@ describe('search', () => {
   const yours = (name: string, uses: number, lastUsed: string | null = null, brand: string | null = null) => ({ name, brand, uses, lastUsed })
 
   test('your foods: every word (short ones start a word), folded; most used, most recent, starting with the first word, shorter', () => {
-    const foods = [yours('Müsli Schoko', 2, '2026-11-01'), yours('Apfelmus', 2, '2026-11-02'), yours('Bio Apfel', 1), yours('Apfel', 1), yours('Skyr', 0, null, 'Arla')]
+    const foods = [
+      yours('Müsli Schoko', 2, '2026-11-01'),
+      yours('Apfelmus', 2, '2026-11-02'),
+      yours('Bio Apfel', 1),
+      yours('Apfel', 1),
+      yours('Skyr', 0, null, 'Arla'),
+    ]
     expect(findFoods(foods, 'apfel').map((f) => f.name)).toEqual(['Apfelmus', 'Apfel', 'Bio Apfel'])
     expect(findFoods(foods, 'musli').map((f) => f.name)).toEqual(['Müsli Schoko'])
     expect(findFoods(foods, 'ar').map((f) => f.name)).toEqual(['Skyr']) // the brand
@@ -98,7 +122,13 @@ describe('search', () => {
       lastUsed,
       items: foods.map((n) => ({ food: { name: n } })),
     })
-    const combos = [combo('Zz', ['Skyr']), combo('Abend', ['Brot', 'Käse'], false, 3, '2026-11-01'), combo('Frühstück', ['Skyr', 'Müsli'], true), combo('Brotzeit', ['Brot'], false, 3, '2026-11-05'), combo('B', [])]
+    const combos = [
+      combo('Zz', ['Skyr']),
+      combo('Abend', ['Brot', 'Käse'], false, 3, '2026-11-01'),
+      combo('Frühstück', ['Skyr', 'Müsli'], true),
+      combo('Brotzeit', ['Brot'], false, 3, '2026-11-05'),
+      combo('B', []),
+    ]
     expect(findCombos(combos, '').map((c) => c.name)).toEqual(['Frühstück', 'Brotzeit', 'Abend', 'B', 'Zz'])
     expect(findCombos(combos, 'skyr').map((c) => c.name)).toEqual(['Frühstück', 'Zz'])
     expect(findCombos(combos, 'kase brot').map((c) => c.name)).toEqual(['Abend'])

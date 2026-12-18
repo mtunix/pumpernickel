@@ -60,10 +60,30 @@ async function freshSchema() {
   }
 }
 
-const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
+const migrationsOf = (db: DatabaseSync) =>
+  db
+    .prepare('SELECT name FROM mikro_orm_migrations')
+    .all()
+    .map((row) => String(row.name))
 
 /** The migrations after the baseline, by the end of their names, in their order. */
-const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth', 'people', 'identities', 'passkeys', 'switch_pin', 'switched_in', 'planned_minutes', 'supplement_slots', 'supplement_schedules', 'supplement_slot_reminders']
+const afterBaseline = [
+  'barcode_position',
+  'imported_weight_key',
+  'users',
+  'settings',
+  'owners',
+  'auth',
+  'people',
+  'identities',
+  'passkeys',
+  'switch_pin',
+  'switched_in',
+  'planned_minutes',
+  'supplement_slots',
+  'supplement_schedules',
+  'supplement_slot_reminders',
+]
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
   afterBaseline.map((name) => expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_${name}$`)))
@@ -139,7 +159,11 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   // Every row kept, but the imported weigh-in's rowid: its key, the date, says which it is.
   const importedWeight = { ...before.imported_items[0], row_id: null }
   const { users, user_settings, instance_settings, devices, sessions, invites, identities, passkeys, ...after } = rowsOf(db)
-  const { app_settings, supplement_reminders_sent: [sent], ...kept } = before
+  const {
+    app_settings,
+    supplement_reminders_sent: [sent],
+    ...kept
+  } = before
   expect(users).toEqual([expect.objectContaining({ username: 'admin', role: 'admin' })]) // the first user, new
   expect([devices, sessions, invites, identities, passkeys]).toEqual([[], [], [], [], []]) // nobody signed in yet
   // Every row of every table, with its rowid and its columns as they were, and now the first user's.
@@ -188,10 +212,16 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
     { name: 'food_barcodes_food' },
   ])
   const app = appWithoutLogin(orm)
-  await request(app).get('/api/foods/barcode/4000417025005').expect(200).expect((res) => expect(res.body.name).toBe('Oats'))
+  await request(app)
+    .get('/api/foods/barcode/4000417025005')
+    .expect(200)
+    .expect((res) => expect(res.body.name).toBe('Oats'))
   const food = { name: 'Other', unit: 'g', nutrients: { kcal: 100 }, barcodes: ['4000417025005'] }
   await request(app).post('/api/your-foods').send(food).expect(400, { error: 'Barcode 4000417025005 already belongs to Oats.' })
-  await request(app).post('/api/your-foods').send({ ...food, barcodes: ['0020283361'] }).expect(201)
+  await request(app)
+    .post('/api/your-foods')
+    .send({ ...food, barcodes: ['0020283361'] })
+    .expect(201)
   expect(db.prepare("SELECT barcode_key FROM food_barcodes WHERE barcode = '0020283361'").get()).toEqual({ barcode_key: '20283361' })
   const written = rowsOf(db)
   await orm.close()
@@ -215,10 +245,22 @@ test("a food's barcodes keep the order they were entered in (their rowids' befor
   const baseline = new DatabaseSync(baselinePath)
   for (const db of [old, baseline]) {
     const keyed = db === baseline
-    db.exec(`INSERT INTO foods (kind, name, unit, kcal, created_at, updated_at) VALUES ('own', 'Oats', 'g', 370, 't', 't'), ('own', 'Milk', 'ml', 47, 't', 't')`)
+    db.exec(
+      `INSERT INTO foods (kind, name, unit, kcal, created_at, updated_at) VALUES ('own', 'Oats', 'g', 370, 't', 't'), ('own', 'Milk', 'ml', 47, 't', 't')`,
+    )
     // Two foods' barcodes interleaved, neither in the order of their digits.
-    for (const [code, food] of [['5000', 1], ['7000', 2], ['0012345678905', 1], ['3000', 1], ['6000', 2]] as const)
-      db.prepare(`INSERT INTO food_barcodes (barcode, food_id${keyed ? ', barcode_key' : ''}) VALUES (?, ?${keyed ? ', ?' : ''})`).run(code, food, ...(keyed ? [code.replace(/^0+/, '')] : []))
+    for (const [code, food] of [
+      ['5000', 1],
+      ['7000', 2],
+      ['0012345678905', 1],
+      ['3000', 1],
+      ['6000', 2],
+    ] as const)
+      db.prepare(`INSERT INTO food_barcodes (barcode, food_id${keyed ? ', barcode_key' : ''}) VALUES (?, ?${keyed ? ', ?' : ''})`).run(
+        code,
+        food,
+        ...(keyed ? [code.replace(/^0+/, '')] : []),
+      )
     db.close()
   }
   for (const path of [oldPath, baselinePath]) {
@@ -267,7 +309,8 @@ test("an ONT import's weigh-ins, remembered by their rowid before: by their date
     ])
     // Importing the export again: the weigh-ins count as imported, so the one corrected by hand stays, also with replace.
     const app = appWithoutLogin(orm)
-    const upload = (query: string) => request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').set('X-Pumpernickel', '1').send(ontFixtureZip())
+    const upload = (query: string) =>
+      request(app).post(`/api/import/ont${query}`).set('Content-Type', 'application/zip').set('X-Pumpernickel', '1').send(ontFixtureZip())
     expect((await upload('?dryRun=1').expect(200)).body.weights, path).toMatchObject({ new: 0, alreadyImported: 3, conflictDates: [] })
     expect((await upload('?weights=replace').expect(200)).body.weights, path).toBe(0)
     expect((await request(app).get('/api/weights?from=2026-10-05&to=2026-10-07')).body.weighIns, path).toEqual([
@@ -351,10 +394,7 @@ test('a fresh file: the baseline makes the tables, nothing is adopted', async ()
   const log: string[] = []
   const path = join(dir, 'training.db')
   const { orm, db } = await opened(path, (message) => log.push(message))
-  expect(log).toEqual([
-    expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_baseline$`)),
-    ...appliedAfterBaseline(path),
-  ])
+  expect(log).toEqual([expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_baseline$`)), ...appliedAfterBaseline(path)])
   expect(tablesIn(db)).toEqual(new Set([...entities.map((entity) => entity.meta.tableName), 'mikro_orm_migrations']))
   await orm.close()
 })

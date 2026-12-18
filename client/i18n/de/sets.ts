@@ -22,22 +22,16 @@ export const sets: Messages['sets'] = {
   hint: {
     planned: (min, max, seconds) => `${min === max ? min : `${min}–${max}`} ${unit(seconds)}`,
     amount: (n, seconds) => `${n} ${unit(seconds)}`,
-    harderSetting: (change, planned) =>
-      `Schwerere Einstellung als letztes Mal (${change}): weniger Wiederholungen sind okay, Ziel: ${planned}.`,
+    harderSetting: (change, planned) => `Schwerere Einstellung als letztes Mal (${change}): weniger Wiederholungen sind okay, Ziel: ${planned}.`,
     below: (planned, lowest, load, min) =>
       `Letztes Mal unter ${planned} (${lowest}): bleib${load === null ? '' : ` bei ${load}`}, bis jeder Satz ${min} schafft.`,
-    repeat: (planned, rpe) =>
-      `Obergrenze von ${planned} erreicht, aber es fühlte sich wie RPE ${rpe} an: wiederhole es noch einmal, bevor du steigerst.`,
+    repeat: (planned, rpe) => `Obergrenze von ${planned} erreicht, aber es fühlte sich wie RPE ${rpe} an: wiederhole es noch einmal, bevor du steigerst.`,
     heavier: (planned, load) => `Letztes Mal hat jeder Satz ${planned} geschafft: steigere auf ${load}.`,
     far: (lowest, seconds) => ` (${lowest}+ ${unit(seconds)}, weit über dem Plan: oder passe den Plan an)`,
     trySetting: (planned, setting, far) => `${reached(planned)}, versuch ${setting}${far}.`,
-    settingWay: (planned, name, harder, far) =>
-      `${reached(planned)} (${name}: ${harder === 'less' ? 'weniger' : 'mehr'} ist schwerer)${far}.`,
-    settingBeyond: (planned, name, harder, value, far) =>
-      `${reached(planned)}: ${name} ${harder === 'less' ? 'unter' : 'über'} ${value}${far}.`,
-    harderVariation: (planned, far) =>
-      `Letztes Mal hat jeder Satz ${planned} geschafft: mehr Gewicht oder eine schwerere Variante${far}.`,
-    more: (planned, seconds) =>
-      `Bei ${planned}: versuch pro Satz eine ${seconds ? 'Sekunde' : 'Wiederholung'} mehr als letztes Mal.`,
+    settingWay: (planned, name, harder, far) => `${reached(planned)} (${name}: ${harder === 'less' ? 'weniger' : 'mehr'} ist schwerer)${far}.`,
+    settingBeyond: (planned, name, harder, value, far) => `${reached(planned)}: ${name} ${harder === 'less' ? 'unter' : 'über'} ${value}${far}.`,
+    harderVariation: (planned, far) => `Letztes Mal hat jeder Satz ${planned} geschafft: mehr Gewicht oder eine schwerere Variante${far}.`,
+    more: (planned, seconds) => `Bei ${planned}: versuch pro Satz eine ${seconds ? 'Sekunde' : 'Wiederholung'} mehr als letztes Mal.`,
   },
 }

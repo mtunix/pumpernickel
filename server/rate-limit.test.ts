@@ -74,7 +74,9 @@ test("/api/health is never limited and uses up nothing (the container's healthch
 })
 
 test('by default the real limits apply', async () => {
-  const response = await request(await newApp()).get('/api/settings').expect(200)
+  const response = await request(await newApp())
+    .get('/api/settings')
+    .expect(200)
   expect(response.headers['ratelimit-policy']).toMatch(new RegExp(`^"general"; q=${rateLimitRules.general.limit}; w=60;`))
 })
 
@@ -84,7 +86,10 @@ describe('stricter groups, with the real numbers', () => {
     const urls = ['/api/export.json', '/api/export.csv', '/api/export-diary.csv']
     const first = await request(app).get(urls[0]).expect(200)
     expect(first.headers.ratelimit).toMatch(/^"general"; r=\d+; t=\d+, "export"; r=\d+; t=\d+$/)
-    for (let i = 1; i < rateLimitRules.export.limit; i++) await request(app).get(urls[i % 3]).expect(200)
+    for (let i = 1; i < rateLimitRules.export.limit; i++)
+      await request(app)
+        .get(urls[i % 3])
+        .expect(200)
     expect((await request(app).get('/api/export-diary.csv').expect(429)).body).toEqual({ error: 'Too many requests. Try again in 15 minutes.' })
     await request(app).get('/API/Export.json').expect(429) // Express would answer it: the limit doesn't care about case either
     await request(app).get('/api/settings').expect(200)
@@ -93,7 +98,12 @@ describe('stricter groups, with the real numbers', () => {
   test('the OpenNutriTracker import: dry runs and imports, refused ones too', async () => {
     const app = await newApp()
     for (let i = 0; i < rateLimitRules.ontImport.limit; i++)
-      await request(app).post(`/api/import/ont${i % 2 ? '?dryRun=1' : ''}`).set('Content-Type', 'text/plain').set('X-Pumpernickel', '1').send('x').expect(400)
+      await request(app)
+        .post(`/api/import/ont${i % 2 ? '?dryRun=1' : ''}`)
+        .set('Content-Type', 'text/plain')
+        .set('X-Pumpernickel', '1')
+        .send('x')
+        .expect(400)
     await request(app).post('/api/import/ont?dryRun=1').set('Content-Type', 'application/zip').set('X-Pumpernickel', '1').send(Buffer.from('PK')).expect(429)
   })
 
@@ -162,7 +172,7 @@ test('RATE_LIMIT: on by default, off, or every limit times a number; a typo stop
   await request(twice).get('/api/settings').expect(429)
 })
 
-test("TRUST_PROXY: true/false, a number of proxies, or addresses Express understands; a typo stops the start", () => {
+test('TRUST_PROXY: true/false, a number of proxies, or addresses Express understands; a typo stops the start', () => {
   expect([undefined, '', 'false', 'FALSE'].map(trustProxySetting)).toEqual([false, false, false, false])
   expect(trustProxySetting('true')).toBe(true)
   expect(trustProxySetting(' 2 ')).toBe(2)

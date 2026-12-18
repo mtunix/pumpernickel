@@ -212,7 +212,10 @@ test('offline sets, training minutes and a quick add show the same Today numbers
 test('entries changed offline (amount, portions, the portion logged with, a quick add) show what the server gives once synced', async () => {
   const { server, goOffline, goOnline } = await seed()
   const nutrients = { kcal: 383.7, protein: 27.13, carbs: 0.07, sugar: 0.07, fat: 30.41, saturatedFat: 19.73, fibre: null, salt: 1.53 }
-  const portions = [{ name: 'Scheibe', amount: 25 }, { name: 'Stück', amount: 50 }]
+  const portions = [
+    { name: 'Scheibe', amount: 25 },
+    { name: 'Stück', amount: 50 },
+  ]
   const food = { name: 'Bergkäse', brand: null, unit: 'g', barcodes: [], favourite: false, nutrients, portions }
   const id = (await server.post('/api/your-foods').send(food)).body.foodId as number
   const log = async (body: object) => (await server.post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: id, ...body })).body.id as number

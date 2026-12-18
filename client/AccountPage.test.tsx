@@ -25,7 +25,10 @@ beforeEach(async () => {
 /** Ann signed in on this page (at /more), with the setup done; also on a phone (Firefox on Android), whose cookie is returned. */
 async function annAtMore() {
   const server = await startAccountsTestApi({ ann: 'anns password' })
-  await server.api.put('/api/setup').set('Cookie', await signedInCookie(server.orm, server.ids.ann)).send({ done: true })
+  await server.api
+    .put('/api/setup')
+    .set('Cookie', await signedInCookie(server.orm, server.ids.ann))
+    .send({ done: true })
   const signedIn = await server.api.post('/api/auth/login').set('User-Agent', firefox).send({ username: 'ann', password: 'anns password' })
   const phone = String(signedIn.headers['set-cookie']).split(';')[0]
   window.history.replaceState(null, '', '/more')
@@ -200,12 +203,22 @@ test('the account page has the downloads of one’s data, and the place of the w
   const downloads = within(await screen.findByRole('region', { name: 'Your data' }))
   expect(downloads.getByRole('link', { name: /All data \(JSON\)/ })).toHaveAttribute('href', '/api/export.json')
   // (the cards in order: the later ones go between the devices and the downloads)
-  expect(screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'))).toEqual(['Name', 'Password', 'PIN for switching', 'Signed-in devices', 'Your data', 'Delete my account'])
+  expect(screen.getAllByRole('region').map((region) => region.getAttribute('aria-label'))).toEqual([
+    'Name',
+    'Password',
+    'PIN for switching',
+    'Signed-in devices',
+    'Your data',
+    'Delete my account',
+  ])
 })
 
 test('deleting one’s account: the password, asked once more, then signed out with the data here gone; signing in says it was deleted', async () => {
   const server = await startAccountsTestApi({ ann: 'anns password', bea: 'beas password' }) // (bea: a member)
-  await server.api.put('/api/setup').set('Cookie', await signedInCookie(server.orm, server.ids.bea)).send({ done: true })
+  await server.api
+    .put('/api/setup')
+    .set('Cookie', await signedInCookie(server.orm, server.ids.bea))
+    .send({ done: true })
   window.history.replaceState(null, '', '/more/account')
   render(<Root />)
   await startAccount()

@@ -23,7 +23,7 @@ test('reads name, version, licence and the licence file; says so when a package 
   writeFileSync(path.join(without, 'package.json'), JSON.stringify({ name: 'b', version: '2.0.0', license: { type: 'ISC' } }))
 
   expect(readPackage(withFile)).toEqual({ name: 'a', version: '1.0.0', license: 'MIT', text: 'MIT License\n\nCopyright (c) A' })
-  expect(readPackage(without)).toEqual({ name: 'b', version: '2.0.0', license: 'ISC', text: "(The package has no licence file; its package.json says ISC.)" })
+  expect(readPackage(without)).toEqual({ name: 'b', version: '2.0.0', license: 'ISC', text: '(The package has no licence file; its package.json says ISC.)' })
 })
 
 test('the file lists each package once, sorted, then every licence text', () => {

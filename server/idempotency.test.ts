@@ -40,7 +40,6 @@ test('empty answers (204) are replayed too', async () => {
   await request(app).delete(`/api/diary/${entry.id}`).set('X-Pumpernickel', '1').set('Idempotency-Key', 'd1').expect(204)
   const replay = await request(app).delete(`/api/diary/${entry.id}`).set('X-Pumpernickel', '1').set('Idempotency-Key', 'd1').expect(204)
   expect(replay.headers['idempotent-replay']).toBe('true')
-
 })
 
 test('a refusal is not stored: retried with the same key after fixing its cause, the write goes through', async () => {
@@ -57,8 +56,12 @@ test('a refusal is not stored: retried with the same key after fixing its cause,
 
 test('a combo log replayed after a lost answer gives the same entries', async () => {
   const { app } = await newApp()
-  const { body: food } = await request(app).post('/api/your-foods').send({ name: 'Skyr', unit: 'g', nutrients: { kcal: 60 } })
-  const { body: combo } = await request(app).post('/api/combos').send({ name: 'Frühstück', items: [{ foodId: food.foodId, amount: 200 }] })
+  const { body: food } = await request(app)
+    .post('/api/your-foods')
+    .send({ name: 'Skyr', unit: 'g', nutrients: { kcal: 60 } })
+  const { body: combo } = await request(app)
+    .post('/api/combos')
+    .send({ name: 'Frühstück', items: [{ foodId: food.foodId, amount: 200 }] })
   const body = { comboId: combo.id, meal: 'breakfast' }
   const first = await request(app).post('/api/days/2026-11-10/diary/combo').set('Idempotency-Key', 'c1').send(body).expect(201)
   const again = await request(app).post('/api/days/2026-11-10/diary/combo').set('Idempotency-Key', 'c1').send(body).expect(201)
@@ -80,14 +83,19 @@ test("keys older than 7 days are forgotten, everyone's (also a disabled person's
   await orm.em.fork().nativeUpdate(User, { id: other }, { disabledAt: '2026-01-01T00:00:00Z' })
   const now = new Date('2026-12-16T12:00:00Z')
   for (const user of [first, other])
-    for (const [key, createdAt] of [['old', '2026-12-09T11:59:59Z'], ['week', '2026-12-09T12:00:00Z']])
+    for (const [key, createdAt] of [
+      ['old', '2026-12-09T11:59:59Z'],
+      ['week', '2026-12-09T12:00:00Z'],
+    ])
       await userEm(orm, user).insert(IdempotencyKey, { key, method: 'PUT', path: '/x', status: 200, body: null, createdAt })
   // A write prunes nothing by itself.
   await request(app).put('/api/weights/2026-11-10').set('Idempotency-Key', 'new').send({ kg: 80 }).expect(200)
   expect(await userEm(orm, first).count(IdempotencyKey, {})).toBe(3)
   expect(await pruneIdempotencyKeys(orm, now)).toBe(2)
   for (const user of [first, other])
-    expect((await userEm(orm, user).find(IdempotencyKey, {}, { orderBy: { key: 'asc' } })).map((row) => row.key)).toEqual(user === first ? ['new', 'week'] : ['week'])
+    expect((await userEm(orm, user).find(IdempotencyKey, {}, { orderBy: { key: 'asc' } })).map((row) => row.key)).toEqual(
+      user === first ? ['new', 'week'] : ['week'],
+    )
 })
 
 test("the same key from two people: each their own answer, neither waits for the other's", async () => {
@@ -146,7 +154,11 @@ test('the same key while the first is still running gets 409; once answered, the
   }) as unknown as typeof globalThis.fetch
   const { app } = await testApp({ fetch })
   await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy.local' }).expect(200)
-  const first = request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Idempotency-Key', 't1').then((res) => res)
+  const first = request(app)
+    .post('/api/reminders/test')
+    .set('X-Pumpernickel', '1')
+    .set('Idempotency-Key', 't1')
+    .then((res) => res)
   await new Promise((resolve) => setTimeout(resolve, 50)) // the first is waiting for ntfy now
   const second = await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Idempotency-Key', 't1').expect(409)
   expect(second.body.error).toMatch(/still/i)
@@ -169,7 +181,12 @@ test('a client that gave up waiting (its timeout) leaves the key running: the re
   await request(app).put('/api/reminders').send({ serverUrl: 'http://ntfy.local' }).expect(200)
   const send = () => request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set('Idempotency-Key', 't2')
   await expect(send().timeout(100)).rejects.toThrow(/timeout/i) // the phone's 15 s, here 0.1 s: the connection closes
-  const resent = await send().timeout(1000).then((res) => res.status, () => 'ran again: waited for ntfy')
+  const resent = await send()
+    .timeout(1000)
+    .then(
+      (res) => res.status,
+      () => 'ran again: waited for ntfy',
+    )
   expect(resent).toBe(409)
   release()
   await vi.waitFor(async () => expect((await send()).headers['idempotent-replay']).toBe('true'))

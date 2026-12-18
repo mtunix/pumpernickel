@@ -35,19 +35,37 @@ describe('as several people', () => {
     const app = createApp(orm) // signing in (AUTH=accounts): each person through a session of theirs
     const ann = await firstUserId(orm.em.fork())
     const ids: Record<string, string> = { ann }
-    for (const [name, role] of [['bea', 'member'], ['cid', 'admin'], ['dan', 'admin']] as const) {
+    for (const [name, role] of [
+      ['bea', 'member'],
+      ['cid', 'admin'],
+      ['dan', 'admin'],
+    ] as const) {
       ids[name] = await createUser(orm.em.fork(), { username: name, displayName: name, role })
       await startUser(userEm(orm, ids[name]))
     }
     const cookies: Record<string, string> = {}
     for (const name of Object.keys(ids)) cookies[name] = await signedInCookie(orm, ids[name])
     const as = (name: string) => ({
-      put: (path: string, body: object) => request(app).put(path).set('Cookie', cookies[name]).send(body).expect((r) => expect(r.status).toBeLessThan(300)),
-      post: (path: string, body: object) => request(app).post(path).set('Cookie', cookies[name]).send(body).expect((r) => expect(r.status).toBeLessThan(300)),
+      put: (path: string, body: object) =>
+        request(app)
+          .put(path)
+          .set('Cookie', cookies[name])
+          .send(body)
+          .expect((r) => expect(r.status).toBeLessThan(300)),
+      post: (path: string, body: object) =>
+        request(app)
+          .post(path)
+          .set('Cookie', cookies[name])
+          .send(body)
+          .expect((r) => expect(r.status).toBeLessThan(300)),
     })
     const setups = {
       ann: { language: 'de-DE', reminders: { topic: 'ann', weighInBy: '10:00' }, supplement: ['Ann Omega-3', 2, 'capsule', 1] },
-      bea: { language: 'en-GB', reminders: { topic: 'bea', serverUrl: 'http://ntfy.bea', weighInBy: '11:00', loggedBy: null }, supplement: ['Bea Zinc', 10, 'mg', 3] },
+      bea: {
+        language: 'en-GB',
+        reminders: { topic: 'bea', serverUrl: 'http://ntfy.bea', weighInBy: '11:00', loggedBy: null },
+        supplement: ['Bea Zinc', 10, 'mg', 3],
+      },
       cid: { language: 'en-GB', reminders: { topic: 'cid', weighInBy: '10:00' }, supplement: ['Cid Iron', 5, 'mg', 1] },
       dan: { language: 'en-US', reminders: { topic: 'dan', weighInBy: null, loggedBy: null }, supplement: ['Dan Fish oil', 2, 'capsule', 1] },
     } as const
@@ -86,7 +104,11 @@ describe('as several people', () => {
     expect(byUrl(sent.slice(2))).toEqual([
       { url: 'http://ntfy.bea/bea', title: 'Dinner', text: 'Bea Zinc: 3 of 10 mg so far' },
       { url: 'http://ntfy.local/ann', ...de(() => t().reminders.logged) },
-      { url: 'http://ntfy.local/ann', title: 'Abendessen', text: inLocale('de-DE', () => t().reminders.soFar('Ann Omega-3', '1', '2', t().reminders.unit('capsule', 2))) },
+      {
+        url: 'http://ntfy.local/ann',
+        title: 'Abendessen',
+        text: inLocale('de-DE', () => t().reminders.soFar('Ann Omega-3', '1', '2', t().reminders.unit('capsule', 2))),
+      },
       { url: 'http://ntfy.local/dan', title: 'Dinner', text: 'Dan Fish oil: 1 of 2 capsules so far' },
     ])
     // Once a day each: a later check sends nothing again.
@@ -94,19 +116,40 @@ describe('as several people', () => {
     expect(sent).toHaveLength(6)
     expect(logs).toEqual([])
     // What was sent is each person's own record; nothing for the disabled one.
-    for (const [name, kinds] of [['ann', ['logged', 'weighIn']], ['bea', ['weighIn']], ['cid', []], ['dan', []]] as const)
-      expect((await userEm(orm, ids[name]).find(ReminderSent, {}, { orderBy: { kind: 'asc' } })).map((row) => row.kind), name).toEqual(kinds)
+    for (const [name, kinds] of [
+      ['ann', ['logged', 'weighIn']],
+      ['bea', ['weighIn']],
+      ['cid', []],
+      ['dan', []],
+    ] as const)
+      expect(
+        (await userEm(orm, ids[name]).find(ReminderSent, {}, { orderBy: { kind: 'asc' } })).map((row) => row.kind),
+        name,
+      ).toEqual(kinds)
   })
 
   test("completing past days: each person's own days, from their own diary; not the disabled person's", async () => {
     const { orm, ids } = await people(async (as) => {
-      for (const [name, date] of [['ann', '2026-11-08'], ['bea', '2026-11-09'], ['cid', '2026-11-07'], ['dan', '2026-11-06']])
+      for (const [name, date] of [
+        ['ann', '2026-11-08'],
+        ['bea', '2026-11-09'],
+        ['cid', '2026-11-07'],
+        ['dan', '2026-11-06'],
+      ])
         await as(name).post(`/api/days/${date}/diary`, { meal: 'lunch', quick: { name: `${name}'s lunch`, nutrients: { kcal: 500 } } })
     })
     const stop = await startCompletingPastDays(orm) // runs once before it returns
     stop()
-    for (const [name, dates] of [['ann', ['2026-11-08']], ['bea', ['2026-11-09']], ['cid', []], ['dan', ['2026-11-06']]] as const)
-      expect((await userEm(orm, ids[name]).find(DayStatus, { complete: 1 })).map((row) => row.date), name).toEqual(dates)
+    for (const [name, dates] of [
+      ['ann', ['2026-11-08']],
+      ['bea', ['2026-11-09']],
+      ['cid', []],
+      ['dan', ['2026-11-06']],
+    ] as const)
+      expect(
+        (await userEm(orm, ids[name]).find(DayStatus, { complete: 1 })).map((row) => row.date),
+        name,
+      ).toEqual(dates)
   })
 
   test('a failed food import: to every admin who is not disabled, each in their language through their own reminders', async () => {

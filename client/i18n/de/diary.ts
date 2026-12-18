@@ -20,8 +20,7 @@ export const diary: Messages['diary'] = {
   },
   saveCombo: {
     title: 'Als Kombi speichern',
-    description: (meal) =>
-      `Die Lebensmittel von ${meal} mit ihren Mengen, um sie mit einem Tipp wieder einzutragen. Schnelleinträge bleiben außen vor.`,
+    description: (meal) => `Die Lebensmittel von ${meal} mit ihren Mengen, um sie mit einem Tipp wieder einzutragen. Schnelleinträge bleiben außen vor.`,
     submit: 'Kombi speichern',
   },
 
@@ -68,8 +67,7 @@ export const diary: Messages['diary'] = {
       timeout: 'Open Food Facts hat nicht rechtzeitig geantwortet. Versuch es später nochmal.',
       unavailable: 'Open Food Facts ist gerade nicht erreichbar. Versuch es später nochmal.',
     },
-    creditsBls:
-      'Lebensmitteldaten: BLS 4.0 © Max Rubner-Institut (CC BY 4.0) und die Mitwirkenden von Open Food Facts (ODbL). Mehr → Über.',
+    creditsBls: 'Lebensmitteldaten: BLS 4.0 © Max Rubner-Institut (CC BY 4.0) und die Mitwirkenden von Open Food Facts (ODbL). Mehr → Über.',
     creditsUsda: 'Lebensmitteldaten: USDA FoodData Central (gemeinfrei) und die Mitwirkenden von Open Food Facts (ODbL). Mehr → Über.',
     creditsOff: 'Lebensmitteldaten: die Mitwirkenden von Open Food Facts (ODbL). Mehr → Über.',
     typeTwoLetters: 'Gib mindestens 2 Buchstaben ein. Lebensmittel, die du einträgst, erscheinen beim nächsten Mal hier.',

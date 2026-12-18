@@ -13,9 +13,7 @@ const browser = (languages: string[]) => Object.defineProperty(window.navigator,
 
 test('the German texts have every key of the English ones, each of the same kind (tsc checks it too)', async () => {
   const shape = (value: unknown): unknown =>
-    typeof value === 'object' && value !== null
-      ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]))
-      : typeof value
+    typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)])) : typeof value
   expect(shape(await loadLanguage('de'))).toEqual(shape(await loadLanguage('en')))
 })
 

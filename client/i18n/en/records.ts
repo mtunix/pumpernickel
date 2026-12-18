@@ -2,8 +2,7 @@
 
 export const records = {
   title: 'Records & milestones',
-  description:
-    'Best set per exercise: the harder setting first (feet closer), then heaviest, then most reps or seconds. Milestones count too.',
+  description: 'Best set per exercise: the harder setting first (feet closer), then heaviest, then most reps or seconds. Milestones count too.',
   /** unit: "kg" or "lb" */
   noneYet: (unit: string) => `No reps or ${unit} noted yet.`,
   listLabel: 'Personal records',
@@ -15,8 +14,7 @@ export const records = {
   showAll: (n: number) => `Show all ${n}`,
   milestones: 'Milestones',
   addMilestone: 'Add milestone',
-  milestonesEmpty:
-    'A max you hit, a first muscle-up, a boulder grade: add it with its date. Sets from before the app count for the records above.',
+  milestonesEmpty: 'A max you hit, a first muscle-up, a boulder grade: add it with its date. Sets from before the app count for the records above.',
   /** A milestone's row: its name (the exercise or note) and date. */
   rowLabel: (title: string, date: string) => `${title}, ${date}`,
   edit: (title: string) => `Edit ${title}`,

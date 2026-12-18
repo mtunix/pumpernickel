@@ -99,8 +99,8 @@ export function AboutPage() {
           <ul className="flex flex-col gap-4">
             <Source title={s.genericFoods('BLS 4.0')}>
               <p>
-                Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche Nährstoffdatenbank.
-                Karlsruhe. DOI 10.25826/Data20251217-134202-0.
+                Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 — Deutsche Nährstoffdatenbank. Karlsruhe. DOI
+                10.25826/Data20251217-134202-0.
               </p>
               <p>{s.bls}</p>
               <p className="flex flex-wrap gap-x-4">
@@ -110,9 +110,8 @@ export function AboutPage() {
             </Source>
             <Source title={s.genericFoods('USDA FoodData Central')}>
               <p>
-                U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center.
-                FoodData Central. [Internet]. [cited 2026 Dec 16]. Available from https://fdc.nal.usda.gov/. Datasets: SR
-                Legacy (April 2018) and Foundation Foods (October 2026).
+                U.S. Department of Agriculture, Agricultural Research Service, Beltsville Human Nutrition Research Center. FoodData Central. [Internet]. [cited
+                2026 Dec 16]. Available from https://fdc.nal.usda.gov/. Datasets: SR Legacy (April 2018) and Foundation Foods (October 2026).
               </p>
               <p>{s.usda}</p>
               <p className="flex flex-wrap gap-x-4">
@@ -129,8 +128,7 @@ export function AboutPage() {
             </Source>
             <Source title={s.activities('Compendium of Physical Activities')}>
               <p>
-                {s.compendium} Herrmann SD et al. (2024):
-                2024 Adult Compendium of Physical Activities: A third update of the energy costs of human activities.
+                {s.compendium} Herrmann SD et al. (2024): 2024 Adult Compendium of Physical Activities: A third update of the energy costs of human activities.
                 J Sport Health Sci 13(1):6–12.
               </p>
               <p className="flex flex-wrap gap-x-4">

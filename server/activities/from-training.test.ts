@@ -1,7 +1,15 @@
 // What today's plan still has to come (plannedTraining, from-training.ts): Planned.
 import { plannedTraining, type TrainingInputs, type TrainingSource } from './from-training.ts'
 
-const bouldering: TrainingSource = { exerciseId: 3, name: 'Bouldering', code: '15537', minutesPerSet: 90, setsDone: 0, skipped: false, plan: { sets: '1', minutes: 60, optional: false } }
+const bouldering: TrainingSource = {
+  exerciseId: 3,
+  name: 'Bouldering',
+  code: '15537',
+  minutesPerSet: 90,
+  setsDone: 0,
+  skipped: false,
+  plan: { sets: '1', minutes: 60, optional: false },
+}
 const today = (sources: TrainingSource[] = [bouldering]): TrainingInputs => ({
   sources,
   overrides: [],
@@ -20,7 +28,11 @@ test("what is still to come: the lower end of the planned sets minus those done,
   const minutes = (sources: TrainingInputs['sources'], overrides: TrainingInputs['overrides'] = []) =>
     plannedTraining({ ...today(sources), overrides }, 80).map((a) => [a.code, a.minutes, a.note])
   const planned = { sets: '1', minutes: 60 as number | null, optional: false }
-  const entry = (plan: Partial<typeof planned>, more: Partial<TrainingSource> = {}): TrainingSource => ({ ...bouldering, ...more, plan: { ...planned, ...plan } })
+  const entry = (plan: Partial<typeof planned>, more: Partial<TrainingSource> = {}): TrainingSource => ({
+    ...bouldering,
+    ...more,
+    plan: { ...planned, ...plan },
+  })
   // "3–4" × 60 min in all: 20 a set (the lower end); one done, two to come.
   expect(minutes([entry({ sets: '3–4' }, { setsDone: 1 })])).toEqual([['15537', 40, 'Bouldering']])
   // No minutes in all: the exercise's minutes per set.
@@ -31,7 +43,9 @@ test("what is still to come: the lower end of the planned sets minus those done,
   // More done than planned: nothing, never less than nothing.
   expect(minutes([entry({ sets: '1' }, { setsDone: 3 })])).toEqual([])
   // Skipped (also with sets done), optional, or minutes set by hand that day (0 too): nothing planned.
-  expect(minutes([entry({}, { skipped: true }), entry({ sets: '2' }, { exerciseId: 5, skipped: true, setsDone: 1 }), entry({ optional: true }, { exerciseId: 4 })])).toEqual([])
+  expect(
+    minutes([entry({}, { skipped: true }), entry({ sets: '2' }, { exerciseId: 5, skipped: true, setsDone: 1 }), entry({ optional: true }, { exerciseId: 4 })]),
+  ).toEqual([])
   expect(minutes([entry({})], [{ code: '15537', minutes: 0 }])).toEqual([])
   // Two exercises of one type: one line, their minutes added, both named (by id); one of them done: only the other.
   expect(minutes([entry({}, { exerciseId: 9, name: 'Board' }), entry({ minutes: 30 })])).toEqual([['15537', 90, 'Bouldering, Board']])

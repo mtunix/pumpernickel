@@ -57,7 +57,9 @@ async function pageOf(app: Express, device?: string) {
 
 /** POST start with body (as the device of cookie, and its person's page): the answer, and the flow's cookie. */
 async function start(app: Express, body: object, device?: string) {
-  const call = request(app).post('/api/auth/passkeys/start').set(await pageOf(app, device))
+  const call = request(app)
+    .post('/api/auth/passkeys/start')
+    .set(await pageOf(app, device))
   const answer = await (device ? call.set('Cookie', device) : call).send(body)
   return { answer, options: answer.body.options, flow: cookie(answer, 'pn_passkey').pair }
 }
@@ -68,7 +70,9 @@ async function start(app: Express, body: object, device?: string) {
  */
 function finish(app: Express, response: unknown, flow: string, device?: string, name?: string) {
   const sending = (async () => {
-    const call = request(app).post('/api/auth/passkeys/finish').set(await pageOf(app, device))
+    const call = request(app)
+      .post('/api/auth/passkeys/finish')
+      .set(await pageOf(app, device))
     const sent = join(flow, device)
     return (sent ? call.set('Cookie', sent) : call).send({ response, ...(name !== undefined && { name }) })
   })()
@@ -82,7 +86,14 @@ function finish(app: Express, response: unknown, flow: string, device?: string, 
 }
 
 /** A whole ceremony: start with body, the authenticator answers (create or get, by the intent), finish. */
-async function ceremony(app: Express, authenticator: FakeAuthenticator, body: { intent: string; [field: string]: unknown }, device?: string, knobs?: Knobs, name?: string) {
+async function ceremony(
+  app: Express,
+  authenticator: FakeAuthenticator,
+  body: { intent: string; [field: string]: unknown },
+  device?: string,
+  knobs?: Knobs,
+  name?: string,
+) {
   const begun = await start(app, body, device)
   expect(begun.answer.status, JSON.stringify(begun.answer.body)).toBe(200)
   const response = body.intent === 'signin' ? authenticator.get(begun.options, knobs) : authenticator.create(begun.options, knobs)
@@ -93,16 +104,32 @@ const handleOf = (id: string) => Buffer.from(id).toString('base64url')
 const count = (orm: Orm) => orm.em.fork().count(Passkey, {})
 /** How many passkeys a person has, as their own list shows it (GET /api/auth/passkeys, signed in as them). */
 const passkeysOf = async (orm: Orm, app: Express, person: string) =>
-  (await request(app).get('/api/auth/passkeys').set('Cookie', await signedInCookie(orm, person)).expect(200)).body.length
+  (
+    await request(app)
+      .get('/api/auth/passkeys')
+      .set('Cookie', await signedInCookie(orm, person))
+      .expect(200)
+  ).body.length
 
 /** A passkey row of personId stored directly (for counts and lists): name, RP ID. */
 async function storedPasskey(orm: Orm, personId: string, name = 'Stored', rpId = 'pn.example') {
   const id = crypto.randomUUID()
-  await orm.em.fork().insert(Passkey, { id, credentialId: `cred-${id}`, personId, rpId, publicKey: 'pk', counter: 0, deviceType: 'singleDevice', backedUp: false, name, createdAt: new Date().toISOString() })
+  await orm.em.fork().insert(Passkey, {
+    id,
+    credentialId: `cred-${id}`,
+    personId,
+    rpId,
+    publicKey: 'pk',
+    counter: 0,
+    deviceType: 'singleDevice',
+    backedUp: false,
+    name,
+    createdAt: new Date().toISOString(),
+  })
   return id
 }
 
-test('adding a passkey: the options (RP, the person\'s id as user handle, user verification, discoverable, no attestation); the flow in a signed cookie of 5 minutes, SameSite=Strict; the passkey listed', async () => {
+test("adding a passkey: the options (RP, the person's id as user handle, user verification, discoverable, no attestation); the flow in a signed cookie of 5 minutes, SameSite=Strict; the passkey listed", async () => {
   const { orm, app, bea, logged } = await setUp()
   const device = await signedInCookie(orm, bea)
   const authenticator = fakeAuthenticator(origin)
@@ -126,7 +153,14 @@ test('adding a passkey: the options (RP, the person\'s id as user handle, user v
   // (Her only way in, no password: not removable, as the list says.)
   expect(done.body).toEqual({ id: expect.any(String), name: 'Pixel 9', createdAt: expect.any(String), lastUsedAt: null, backedUp: false, removable: false })
   const row = await orm.em.fork().findOneOrFail(Passkey, { personId: bea })
-  expect(row).toMatchObject({ credentialId: authenticator.credentials[0].id, rpId: 'pn.example', counter: 0, deviceType: 'singleDevice', backedUp: false, transports: '["internal","hybrid"]' })
+  expect(row).toMatchObject({
+    credentialId: authenticator.credentials[0].id,
+    rpId: 'pn.example',
+    counter: 0,
+    deviceType: 'singleDevice',
+    backedUp: false,
+    transports: '["internal","hybrid"]',
+  })
   expect(logged).toEqual(['Passkey: "bea" added a passkey.'])
   // Her only way in now (no password): listed as not removable; the next add excludes it, with its transports.
   expect((await request(app).get('/api/auth/passkeys').set('Cookie', device).expect(200)).body).toEqual([done.body])
@@ -148,12 +182,22 @@ test('a new passkey is refused without user verification, from another origin, f
   const { orm, app, bea, logged } = await setUp()
   const device = await signedInCookie(orm, bea)
   const authenticator = fakeAuthenticator(origin)
-  for (const knobs of [{ uv: false }, { origin: 'https://evil.example' }, { origin: 'http://pn.example' }, { rpId: 'evil.example' }, { type: 'webauthn.get' }] as Knobs[]) {
+  for (const knobs of [
+    { uv: false },
+    { origin: 'https://evil.example' },
+    { origin: 'http://pn.example' },
+    { rpId: 'evil.example' },
+    { type: 'webauthn.get' },
+  ] as Knobs[]) {
     const answer = await ceremony(app, authenticator, { intent: 'add' }, device, knobs)
     expect(answer.status, JSON.stringify(knobs)).toBe(400)
     expect(answer.body).toEqual({ error: "The passkey couldn't be checked. Try again.", reason: 'failed' })
   }
-  expect(logged).toEqual(['no user verification', 'another origin', 'another origin', 'another RP ID', 'another ceremony'].map((why) => `Passkey: a new passkey was refused (add): ${why}.`))
+  expect(logged).toEqual(
+    ['no user verification', 'another origin', 'another origin', 'another RP ID', 'another ceremony'].map(
+      (why) => `Passkey: a new passkey was refused (add): ${why}.`,
+    ),
+  )
   expect(await count(orm)).toBe(0)
 })
 
@@ -184,11 +228,11 @@ test("the log hears why a passkey was refused in words of its own: never the lib
     'Passkey: a new passkey was refused (add): another ceremony.',
     'Passkey: "bea" added a passkey.',
     'Passkey: a sign-in of "bea" was refused: another origin.',
-    "Passkey: a sign-in of \"bea\" was refused: not the flow's challenge.",
+    'Passkey: a sign-in of "bea" was refused: not the flow\'s challenge.',
   ])
 })
 
-test('the flow: a missing, changed, ended, replayed one, another flow\'s, one signed for OIDC: refused, nothing written', async () => {
+test("the flow: a missing, changed, ended, replayed one, another flow's, one signed for OIDC: refused, nothing written", async () => {
   const { orm, app, bea, logged } = await setUp()
   const device = await signedInCookie(orm, bea)
   const authenticator = fakeAuthenticator(origin)
@@ -241,7 +285,12 @@ test('adding needs a session, a sign-in within 15 minutes or the password; the s
   // Ann has a password: it is asked then (a wrong one, or none, refused), and the right one does it.
   const anns = await signedInCookie(orm, ann, old)
   for (const password of [undefined, 'not her password'])
-    await request(app).post('/api/auth/passkeys/start').set('Cookie', anns).set('X-Pumpernickel-Person', ann).send({ intent: 'add', password }).expect(403, { error: 'The current password is wrong.' })
+    await request(app)
+      .post('/api/auth/passkeys/start')
+      .set('Cookie', anns)
+      .set('X-Pumpernickel-Person', ann)
+      .send({ intent: 'add', password })
+      .expect(403, { error: 'The current password is wrong.' })
   const authenticator = fakeAuthenticator(origin)
   expect((await ceremony(app, authenticator, { intent: 'add', password: annPassword }, anns)).status).toBe(201)
   // Within 15 minutes of signing in, the password isn't needed (the server ignores one sent).
@@ -249,10 +298,18 @@ test('adding needs a session, a sign-in within 15 minutes or the password; the s
   expect((await ceremony(app, authenticator, { intent: 'add', password: 'anything' }, fresh)).status).toBe(201)
 
   // Someone else signed in on the device between the start and the finish: refused.
-  const cid = await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'member', passwordHash: await hashPassword('cid has a long password') })
+  const cid = await createUser(orm.em.fork(), {
+    username: 'cid',
+    displayName: 'Cid',
+    role: 'member',
+    passwordHash: await hashPassword('cid has a long password'),
+  })
   const device = await signedInCookie(orm, bea)
   const begun = await start(app, { intent: 'add' }, device)
-  const cids = cookie(await request(app).post('/api/auth/login').set('Cookie', device).send({ username: 'cid', password: 'cid has a long password' }).expect(200), 'pn_device').pair
+  const cids = cookie(
+    await request(app).post('/api/auth/login').set('Cookie', device).send({ username: 'cid', password: 'cid has a long password' }).expect(200),
+    'pn_device',
+  ).pair
   const signedOut = { error: 'Someone else is signed in on this device now (or nobody): the passkey was not added.', reason: 'signed-out' }
   await finish(app, authenticator.create(begun.options), begun.flow, cids).expect(401, signedOut)
   expect([await passkeysOf(orm, app, bea), await passkeysOf(orm, app, cid)]).toEqual([1, 0])
@@ -262,14 +319,17 @@ test('adding needs a session, a sign-in within 15 minutes or the password; the s
   await request(app).post('/api/auth/logout').set('Cookie', again).set('X-Pumpernickel', '1').expect(204)
   await finish(app, authenticator.create(second.options), second.flow, again).expect(401, signedOut)
   const third = await start(app, { intent: 'add' }, fresh)
-  const renewed = cookie(await request(app).post('/api/auth/login').set('Cookie', fresh).send({ username: 'ann', password: annPassword }).expect(200), 'pn_device').pair
+  const renewed = cookie(
+    await request(app).post('/api/auth/login').set('Cookie', fresh).send({ username: 'ann', password: annPassword }).expect(200),
+    'pn_device',
+  ).pair
   await request(app).post('/api/auth/login').set('Cookie', renewed).send({ username: 'cid', password: 'cid has a long password' }).expect(200)
   expect(await orm.em.fork().count(Session, { personId: bea })).toBeGreaterThan(0)
   await finish(app, authenticator.create(third.options), third.flow, renewed).expect(401, signedOut)
   expect(await passkeysOf(orm, app, bea)).toBe(1)
 })
 
-test("a page of someone else (X-Pumpernickel-Person: another person than the one using the app, or nobody) adds no passkey: 401 person at the start and at the finish", async () => {
+test('a page of someone else (X-Pumpernickel-Person: another person than the one using the app, or nobody) adds no passkey: 401 person at the start and at the finish', async () => {
   const { orm, app, ann, bea } = await setUp()
   const authenticator = fakeAuthenticator(origin)
   const beas = await signedInCookie(orm, bea)
@@ -279,20 +339,34 @@ test("a page of someone else (X-Pumpernickel-Person: another person than the one
   const call = request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea)
   const begun = await call.send({ intent: 'add' }).expect(200)
   const flow = cookie(begun, 'pn_passkey').pair
-  await request(app).post('/api/auth/passkeys/finish').set('Cookie', join(flow, beas)).set('X-Pumpernickel-Person', ann).send({ response: authenticator.create(begun.body.options) }).expect(401, otherPerson)
+  await request(app)
+    .post('/api/auth/passkeys/finish')
+    .set('Cookie', join(flow, beas))
+    .set('X-Pumpernickel-Person', ann)
+    .send({ response: authenticator.create(begun.body.options) })
+    .expect(401, otherPerson)
   expect(await count(orm)).toBe(0)
   // A page that names nobody (an old version of the app, a script): the same, at the start and at the finish.
   await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).send({ intent: 'add' }).expect(401, otherPerson)
   const named = await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(200)
-  await request(app).post('/api/auth/passkeys/finish').set('Cookie', join(cookie(named, 'pn_passkey').pair, beas)).send({ response: authenticator.create(named.body.options) }).expect(401, otherPerson)
+  await request(app)
+    .post('/api/auth/passkeys/finish')
+    .set('Cookie', join(cookie(named, 'pn_passkey').pair, beas))
+    .send({ response: authenticator.create(named.body.options) })
+    .expect(401, otherPerson)
   expect(await count(orm)).toBe(0)
   // Bea's own page: added.
   const again = await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(200)
-  await request(app).post('/api/auth/passkeys/finish').set('Cookie', join(cookie(again, 'pn_passkey').pair, beas)).set('X-Pumpernickel-Person', bea).send({ response: authenticator.create(again.body.options) }).expect(201)
+  await request(app)
+    .post('/api/auth/passkeys/finish')
+    .set('Cookie', join(cookie(again, 'pn_passkey').pair, beas))
+    .set('X-Pumpernickel-Person', bea)
+    .send({ response: authenticator.create(again.body.options) })
+    .expect(201)
   expect(await passkeysOf(orm, app, bea)).toBe(1)
 })
 
-test('a credential is one person\'s (409, race-safe by the unique index); at most 20 a person', async () => {
+test("a credential is one person's (409, race-safe by the unique index); at most 20 a person", async () => {
   const { orm, app, ann, bea } = await setUp()
   const anns = await signedInCookie(orm, ann)
   const beas = await signedInCookie(orm, bea)
@@ -306,12 +380,20 @@ test('a credential is one person\'s (409, race-safe by the unique index); at mos
   const begun = await start(app, { intent: 'add' }, beas)
   expect(begun.answer.status).toBe(200)
   await storedPasskey(orm, bea, 'Meanwhile')
-  await finish(app, authenticator.create(begun.options), begun.flow, beas).expect(409, { error: 'You have 20 passkeys already: remove one first.', reason: 'too-many' })
-  await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(409, { error: 'You have 20 passkeys already: remove one first.', reason: 'too-many' })
+  await finish(app, authenticator.create(begun.options), begun.flow, beas).expect(409, {
+    error: 'You have 20 passkeys already: remove one first.',
+    reason: 'too-many',
+  })
+  await request(app)
+    .post('/api/auth/passkeys/start')
+    .set('Cookie', beas)
+    .set('X-Pumpernickel-Person', bea)
+    .send({ intent: 'add' })
+    .expect(409, { error: 'You have 20 passkeys already: remove one first.', reason: 'too-many' })
   expect(await passkeysOf(orm, app, bea)).toBe(maxPasskeys)
 })
 
-test('signing in with a passkey: discoverable, the passkey\'s person (method passkey, a new device token), others on the device kept', async () => {
+test("signing in with a passkey: discoverable, the passkey's person (method passkey, a new device token), others on the device kept", async () => {
   const { orm, app, ann, bea } = await setUp()
   const authenticator = fakeAuthenticator(origin)
   await ceremony(app, authenticator, { intent: 'add' }, await signedInCookie(orm, bea))
@@ -337,7 +419,7 @@ test('signing in with a passkey: discoverable, the passkey\'s person (method pas
   expect((await ceremony(app, authenticator, { intent: 'signin' }, undefined, { userHandle: null })).status).toBe(200)
 })
 
-test('signing in is refused: an unknown passkey, a wrong signature, no user verification, another origin or RP ID, another person\'s user handle, a counter that went back', async () => {
+test("signing in is refused: an unknown passkey, a wrong signature, no user verification, another origin or RP ID, another person's user handle, a counter that went back", async () => {
   const { orm, app, ann, bea, logged } = await setUp()
   const authenticator = fakeAuthenticator(origin)
   await ceremony(app, authenticator, { intent: 'add' }, await signedInCookie(orm, bea), { counter: 5 })
@@ -346,15 +428,27 @@ test('signing in is refused: an unknown passkey, a wrong signature, no user veri
   const stranger = fakeAuthenticator(origin)
   stranger.create({ challenge: 'x', rp: { id: 'pn.example', name: 'x' }, user: { id: handleOf(ann), name: 'ann', displayName: 'Ann' }, pubKeyCredParams: [] })
   const notKnown = await ceremony(app, stranger, { intent: 'signin' })
-  expect([notKnown.status, notKnown.body]).toEqual([401, { error: "This passkey isn't known here. Sign in another way, then add it in More → Account.", reason: 'unknown' }])
+  expect([notKnown.status, notKnown.body]).toEqual([
+    401,
+    { error: "This passkey isn't known here. Sign in another way, then add it in More → Account.", reason: 'unknown' },
+  ])
   const failed = { error: "The passkey couldn't be checked. Try again.", reason: 'failed' }
-  for (const knobs of [{ foreignKey: true }, { uv: false }, { origin: 'https://evil.example' }, { rpId: 'evil.example' }, { userHandle: handleOf(ann) }, { userHandle: 'not base64url!' }, { counter: 3 }, { counter: 5 }] as Knobs[]) {
+  for (const knobs of [
+    { foreignKey: true },
+    { uv: false },
+    { origin: 'https://evil.example' },
+    { rpId: 'evil.example' },
+    { userHandle: handleOf(ann) },
+    { userHandle: 'not base64url!' },
+    { counter: 3 },
+    { counter: 5 },
+  ] as Knobs[]) {
     const answer = await ceremony(app, authenticator, { intent: 'signin' }, undefined, knobs)
     expect([answer.status, answer.body], JSON.stringify(knobs)).toEqual([401, failed])
     expect(cookie(answer, 'pn_device').pair, JSON.stringify(knobs)).toBe('')
   }
   expect(logged.filter((line) => line.includes('(a cloned passkey, maybe)'))).toHaveLength(2) // 3 and 5: not above 5
-  expect(logged).toContain('Passkey: a sign-in was refused: its user handle is not the passkey\'s person\'s.')
+  expect(logged).toContain("Passkey: a sign-in was refused: its user handle is not the passkey's person's.")
   expect(await orm.em.fork().count(Session, {})).toBe(1) // (only the one that added it)
   expect((await orm.em.fork().findOneOrFail(Passkey, { personId: bea })).counter).toBe(5)
   // The counter going up: fine.
@@ -409,9 +503,15 @@ test('an invite completed with a passkey: the fields checked before the invite i
   const invite = await createInvite(orm.em.fork(), { role: 'admin', note: null, createdBy: ann })
   // Checked at the start: a bad username, a taken one, no display name (the invite not used).
   await request(app).post('/api/auth/passkeys/start').send({ intent: 'invite', token: invite.token, username: 'two words', displayName: 'Cid' }).expect(400)
-  await request(app).post('/api/auth/passkeys/start').send({ intent: 'invite', token: invite.token, username: 'Bea', displayName: 'Cid' }).expect(400, { error: 'This username is taken already. Pick another one.' })
+  await request(app)
+    .post('/api/auth/passkeys/start')
+    .send({ intent: 'invite', token: invite.token, username: 'Bea', displayName: 'Cid' })
+    .expect(400, { error: 'This username is taken already. Pick another one.' })
   await request(app).post('/api/auth/passkeys/start').send({ intent: 'invite', token: invite.token, username: 'cid', displayName: ' ' }).expect(400)
-  await request(app).post('/api/auth/passkeys/start').send({ intent: 'invite', token: 'x'.repeat(43), username: 'cid', displayName: 'Cid' }).expect(404)
+  await request(app)
+    .post('/api/auth/passkeys/start')
+    .send({ intent: 'invite', token: 'x'.repeat(43), username: 'cid', displayName: 'Cid' })
+    .expect(404)
   expect((await orm.em.fork().findOneOrFail(Invite, { kind: 'invite' })).usedAt).toBeNull()
   const begun = await start(app, { intent: 'invite', token: invite.token, username: ' Cid ', displayName: ' Cid C. ' })
   expect(begun.options.user).toEqual({ id: expect.any(String), name: 'cid', displayName: 'Cid C.' })
@@ -428,11 +528,20 @@ test('an invite completed with a passkey: the fields checked before the invite i
   // It signs in with it afterwards.
   expect((await ceremony(app, authenticator, { intent: 'signin' })).body.id).toBe(done.body.id)
   // Once: also when used between the start and the finish (with a password), and the username taken meanwhile.
-  await request(app).post('/api/auth/passkeys/start').send({ intent: 'invite', token: invite.token, username: 'dan', displayName: 'Dan' }).expect(404, { error: 'This link has been used already. Each link works once.', reason: 'used' })
+  await request(app)
+    .post('/api/auth/passkeys/start')
+    .send({ intent: 'invite', token: invite.token, username: 'dan', displayName: 'Dan' })
+    .expect(404, { error: 'This link has been used already. Each link works once.', reason: 'used' })
   const second = await createInvite(orm.em.fork(), { role: 'member', note: null, createdBy: ann })
   const raced = await start(app, { intent: 'invite', token: second.token, username: 'dan', displayName: 'Dan' })
-  await request(app).post('/api/auth/invite').send({ token: second.token, username: 'eve', displayName: 'Eve', password: 'eve has a long password' }).expect(200)
-  await finish(app, authenticator.create(raced.options), raced.flow).expect(404, { error: 'This link has been used already. Each link works once.', reason: 'used' })
+  await request(app)
+    .post('/api/auth/invite')
+    .send({ token: second.token, username: 'eve', displayName: 'Eve', password: 'eve has a long password' })
+    .expect(200)
+  await finish(app, authenticator.create(raced.options), raced.flow).expect(404, {
+    error: 'This link has been used already. Each link works once.',
+    reason: 'used',
+  })
   const third = await createInvite(orm.em.fork(), { role: 'member', note: null, createdBy: ann })
   const taken = await start(app, { intent: 'invite', token: third.token, username: 'fay', displayName: 'Fay' })
   await createUser(orm.em.fork(), { username: 'fay', displayName: 'Fay', role: 'member' })
@@ -442,11 +551,16 @@ test('an invite completed with a passkey: the fields checked before the invite i
   expect(await orm.em.fork().count(Passkey, {})).toBe(1)
 })
 
-test('the admin\'s setup completed with a passkey (also with PASSWORD_LOGIN=false: a passkey-only instance); once, then closed', async () => {
+test("the admin's setup completed with a passkey (also with PASSWORD_LOGIN=false: a passkey-only instance); once, then closed", async () => {
   const { orm, app, ann, settings, logged } = await setUp({ PASSWORD_LOGIN: 'false' })
   // Ann's password is no way in now: no admin can sign in, the setup is pending.
   expect(await adminCanSignIn(orm.em.fork(), settings)).toBe(false)
-  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({ auth: 'accounts', methods: ['passkey'], setupPending: true, passkeys: { origin } })
+  expect((await request(app).get('/api/auth/config').expect(200)).body).toEqual({
+    auth: 'accounts',
+    methods: ['passkey'],
+    setupPending: true,
+    passkeys: { origin },
+  })
   const token = await createLink(orm.em.fork(), 'setup', ann)
   await request(app).post('/api/auth/passkeys/start').send({ intent: 'setup', token, username: 'x y', displayName: 'A' }).expect(400)
   const begun = await start(app, { intent: 'setup', token, username: 'Root', displayName: 'Root R.' })
@@ -489,7 +603,7 @@ test('a reset link completed with a passkey: every other session ends, signed in
   await request(app).post('/api/auth/passkeys/start').send({ intent: 'reset', token: later }).expect(404)
 })
 
-test('the list, renaming and removing: one\'s own only (another\'s is no such passkey), never the last way in', async () => {
+test("the list, renaming and removing: one's own only (another's is no such passkey), never the last way in", async () => {
   const { orm, app, ann, bea } = await setUp()
   const beas = await signedInCookie(orm, bea)
   const anns = await signedInCookie(orm, ann)
@@ -501,7 +615,15 @@ test('the list, renaming and removing: one\'s own only (another\'s is no such pa
     put: (id: string, body: object) => request(app).put(`/api/auth/passkeys/${id}`).set('Cookie', device).send(body),
     delete: (id: string) => request(app).delete(`/api/auth/passkeys/${id}`).set('Cookie', device).set('X-Pumpernickel', '1'),
   })
-  expect((await request(app).get('/api/auth/passkeys').set('Cookie', beas).expect(200)).body.map((row: { name: string; removable: boolean }) => [row.name, row.removable])).toEqual([['Phone', true], ['Laptop', true]])
+  expect(
+    (await request(app).get('/api/auth/passkeys').set('Cookie', beas).expect(200)).body.map((row: { name: string; removable: boolean }) => [
+      row.name,
+      row.removable,
+    ]),
+  ).toEqual([
+    ['Phone', true],
+    ['Laptop', true],
+  ])
   expect((await as(beas).put(first.id, { name: '  Old phone ' }).expect(200)).body).toMatchObject({ id: first.id, name: 'Old phone', removable: true })
   for (const name of ['', '   ', 'x'.repeat(61), 3]) await as(beas).put(first.id, { name }).expect(400)
   const none = { error: 'There is no such passkey.' }
@@ -512,7 +634,9 @@ test('the list, renaming and removing: one\'s own only (another\'s is no such pa
   expect((await orm.em.fork().findOneOrFail(Passkey, { id: annsKey.id })).name).toBe('Ann')
   await as(beas).delete(second.id).expect(204)
   // Her last way in: not removed, and listed so.
-  expect((await request(app).get('/api/auth/passkeys').set('Cookie', beas).expect(200)).body).toEqual([expect.objectContaining({ id: first.id, removable: false })])
+  expect((await request(app).get('/api/auth/passkeys').set('Cookie', beas).expect(200)).body).toEqual([
+    expect.objectContaining({ id: first.id, removable: false }),
+  ])
   await as(beas).delete(first.id).expect(409, {
     error: "This is your last way to sign in: add another one first (a password, a passkey or a linked login). A person can't remove their last way in.",
     reason: 'lastWayIn',
@@ -536,7 +660,18 @@ test('passkeys made for another address count for nothing; with PASSKEYS=false (
   // Signing in with one made for another host (its row says so): not known here.
   const old = fakeAuthenticator(origin)
   old.create({ challenge: 'x', rp: { id: 'pn.example', name: 'x' }, user: { id: handleOf(bea), name: 'bea', displayName: 'Bea' }, pubKeyCredParams: [] })
-  await orm.em.fork().insert(Passkey, { id: crypto.randomUUID(), credentialId: old.credentials[0].id, personId: bea, rpId: 'old.example', publicKey: 'pk', counter: 0, deviceType: 'singleDevice', backedUp: false, name: 'Old', createdAt: new Date().toISOString() })
+  await orm.em.fork().insert(Passkey, {
+    id: crypto.randomUUID(),
+    credentialId: old.credentials[0].id,
+    personId: bea,
+    rpId: 'old.example',
+    publicKey: 'pk',
+    counter: 0,
+    deviceType: 'singleDevice',
+    backedUp: false,
+    name: 'Old',
+    createdAt: new Date().toISOString(),
+  })
   const answer = await ceremony(app, old, { intent: 'signin' })
   expect([answer.status, answer.body.reason]).toEqual([401, 'unknown'])
 
@@ -553,14 +688,27 @@ test('passkeys made for another address count for nothing; with PASSKEYS=false (
   expect(await adminCanSignIn(orm.em.fork(), { ...off, passwordLogin: false })).toBe(false)
   // AUTH=none and header: as their other sign-in routes.
   const none = createApp(orm, {}, { auth: authSettings({ AUTH: 'none' }), rateLimit: { scale: 0 } })
-  await request(none).post('/api/auth/passkeys/start').send({ intent: 'signin' }).expect(404, { error: 'Nobody signs in on this server: it is open to everyone who can reach it (AUTH=none).' })
+  await request(none)
+    .post('/api/auth/passkeys/start')
+    .send({ intent: 'signin' })
+    .expect(404, { error: 'Nobody signs in on this server: it is open to everyone who can reach it (AUTH=none).' })
   await request(none).get('/api/auth/passkeys').expect(404)
-  const header = createApp(orm, {}, { auth: authSettings({ AUTH: 'header', AUTH_HEADER: 'Remote-User', AUTH_TRUSTED_PROXIES: '127.0.0.1, ::1', AUTH_ADMINS: 'ann' }), rateLimit: { scale: 0 } })
-  await request(header).post('/api/auth/passkeys/finish').send({}).expect(404, { error: 'The proxy in front of this server signs you in and out (AUTH=header).', reason: 'proxy' })
-  await request(header).get('/api/auth/passkeys').set('Remote-User', 'ann').expect(404, { error: 'The proxy in front of this server signs you in and out (AUTH=header).', reason: 'proxy' })
+  const header = createApp(
+    orm,
+    {},
+    { auth: authSettings({ AUTH: 'header', AUTH_HEADER: 'Remote-User', AUTH_TRUSTED_PROXIES: '127.0.0.1, ::1', AUTH_ADMINS: 'ann' }), rateLimit: { scale: 0 } },
+  )
+  await request(header)
+    .post('/api/auth/passkeys/finish')
+    .send({})
+    .expect(404, { error: 'The proxy in front of this server signs you in and out (AUTH=header).', reason: 'proxy' })
+  await request(header)
+    .get('/api/auth/passkeys')
+    .set('Remote-User', 'ann')
+    .expect(404, { error: 'The proxy in front of this server signs you in and out (AUTH=header).', reason: 'proxy' })
 })
 
-test('failed passkey sign-ins count per address (the password limit\'s count), not per name', async () => {
+test("failed passkey sign-ins count per address (the password limit's count), not per name", async () => {
   const { orm, app, bea } = await setUp({}, { rateLimit: { rules: { signIn: { limit: 2, windowMs: 60_000 } } } })
   const authenticator = fakeAuthenticator(origin)
   await ceremony(app, authenticator, { intent: 'add' }, await signedInCookie(orm, bea))

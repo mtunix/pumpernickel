@@ -200,7 +200,14 @@ const foodRows = (em: EntityManager, where: FilterQuery<FoodRow>) => plainRows(e
 /** The foods ids (a food that doesn't exist left out), by id. */
 export async function foodsByIds(em: EntityManager, ids: number[]): Promise<Map<number, YourFood>> {
   const rows = ids.length ? await foodRows(em, { id: { $in: [...new Set(ids)] } }) : []
-  const items = await toItems(em, rows, await usesOf(em, rows.map((row) => row.id)))
+  const items = await toItems(
+    em,
+    rows,
+    await usesOf(
+      em,
+      rows.map((row) => row.id),
+    ),
+  )
   return new Map(items.map((item) => [item.foodId, item]))
 }
 
@@ -223,9 +230,17 @@ export type MealContext = { meal: string; date: string }
  */
 export async function searchYourFoods(em: EntityManager, query: string, options: { limit?: number; archived?: boolean; forMeal?: MealContext } = {}) {
   const rows = await foodRows(em, { archived: options.archived ? 1 : 0 })
-  const uses = await usesOf(em, rows.map((row) => row.id))
+  const uses = await usesOf(
+    em,
+    rows.map((row) => row.id),
+  )
   const found = findFoods(usesFor(rows, uses), query)
-  if (!options.forMeal) return toItems(em, found.slice(0, options.limit ?? rows.length).map(({ row }) => row), uses)
+  if (!options.forMeal)
+    return toItems(
+      em,
+      found.slice(0, options.limit ?? rows.length).map(({ row }) => row),
+      uses,
+    )
   const { meal, date } = options.forMeal
   const entries = await loggedBefore(em, date)
   const scores = mealScores(entries, meal, date)
@@ -234,7 +249,13 @@ export async function searchYourFoods(em: EntityManager, query: string, options:
   const best = found
     .sort((a, b) => score(b.row) - score(a.row)) // stable: equal scores keep the order by use
     .slice(0, options.limit ?? rows.length)
-  return (await toItems(em, best.map(({ row }) => row), uses)).map((food) => inMeal(food, amounts))
+  return (
+    await toItems(
+      em,
+      best.map(({ row }) => row),
+      uses,
+    )
+  ).map((food) => inMeal(food, amounts))
 }
 
 /** The hook for the food search (server/foods/routes.ts): your foods first, by use; barcodes of your foods first. */
@@ -294,8 +315,15 @@ export async function suggestions(em: EntityManager, meal: string, date: string,
   const recent = recentIds.map((id) => inMeal(foods.get(id)!, amounts))
   const usual = usualOnes.map(({ foodId, amount }) => ({ food: foods.get(foodId)!, amount }))
   const rows = await foodRows(em, { favourite: 1, archived: 0 })
-  const uses = await usesOf(em, rows.map((row) => row.id))
-  const favourites = await toItems(em, findFoods(usesFor(rows, uses), '').map(({ row }) => row), uses)
+  const uses = await usesOf(
+    em,
+    rows.map((row) => row.id),
+  )
+  const favourites = await toItems(
+    em,
+    findFoods(usesFor(rows, uses), '').map(({ row }) => row),
+    uses,
+  )
   return { favourites, recent, usual }
 }
 
@@ -319,8 +347,7 @@ export function checkFood(body: Partial<FoodInput>): FoodInput {
   const nutrients = {} as Nutrients
   for (const key of nutrientKeys) {
     const value = body.nutrients?.[key] ?? null
-    if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0))
-      throw new InputError(`${key} must be a number of 0 or more.`)
+    if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) throw new InputError(`${key} must be a number of 0 or more.`)
     nutrients[key] = value
   }
   if (nutrients.kcal === null) throw new InputError(t().diary.kcalPer100)
@@ -397,7 +424,11 @@ export async function createFood(em: EntityManager, food: FoodInput, options: Ne
 export async function updateFood(em: EntityManager, id: number, food: FoodInput) {
   await em.transactional(async (em) => {
     const { name, brand, unit, nutrients } = food
-    await em.nativeUpdate(Food, { id }, { name, brand, unit, ...nutrients, kcal: nutrients.kcal!, favourite: food.favourite ? 1 : 0, archived: food.archived ? 1 : 0, updatedAt: now() })
+    await em.nativeUpdate(
+      Food,
+      { id },
+      { name, brand, unit, ...nutrients, kcal: nutrients.kcal!, favourite: food.favourite ? 1 : 0, archived: food.archived ? 1 : 0, updatedAt: now() },
+    )
     await setPortionsAndBarcodes(em, id, food)
   })
 }
@@ -466,7 +497,8 @@ export function registerFoodListRoutes(app: Express) {
     const em = requestEm()
     const id = rowId(Number(req.params.id))
     if (id === undefined) return res.status(204).end() // no food has it: nothing to delete, as SQLite found nothing
-    const used = (await anyOf(em, DiaryEntry, { foodId: id })) || (await anyOf(em, RecipeIngredient, { foodId: id })) || (await anyOf(em, ComboItem, { foodId: id }))
+    const used =
+      (await anyOf(em, DiaryEntry, { foodId: id })) || (await anyOf(em, RecipeIngredient, { foodId: id })) || (await anyOf(em, ComboItem, { foodId: id }))
     if (used) {
       await em.nativeUpdate(Food, { id }, { archived: 1, updatedAt: now() })
       return res.json({ archived: true })

@@ -82,9 +82,10 @@ function fromForm(form: Form, units: UnitSystem, initial?: { form: Form; profile
   }
   if (units === 'imperial') {
     const unchanged = initial && initial.form.heightFt === form.heightFt && initial.form.heightIn === form.heightIn
-    profile.heightCm = unchanged && initial.profile.heightCm !== undefined
-      ? initial.profile.heightCm
-      : feetAndInchesToCm(number(form.heightFt), form.heightIn.trim() ? number(form.heightIn) : 0)
+    profile.heightCm =
+      unchanged && initial.profile.heightCm !== undefined
+        ? initial.profile.heightCm
+        : feetAndInchesToCm(number(form.heightFt), form.heightIn.trim() ? number(form.heightIn) : 0)
   }
   profile.activityShare = Number(profile.activityShare) / 100
   return profile
@@ -127,17 +128,15 @@ export function ProfilePage({ today }: { today: string }) {
   const p = t.profile
 
   useEffect(() => {
-    Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(
-      ([profile, defaults]) => {
-        setSaved(profile)
-        // A new profile: sex and goal are chosen, not preselected (Save waits for both).
-        const empty = { sex: '', goal: '', birthDate: '', heightCm: undefined } as unknown as Partial<ProfileSettings>
-        const loaded = profile ?? { ...defaults, ...empty }
-        const shown = toForm(loaded, today, units)
-        setForm(shown)
-        setInitial({ form: shown, profile: loaded })
-      },
-    )
+    Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(([profile, defaults]) => {
+      setSaved(profile)
+      // A new profile: sex and goal are chosen, not preselected (Save waits for both).
+      const empty = { sex: '', goal: '', birthDate: '', heightCm: undefined } as unknown as Partial<ProfileSettings>
+      const loaded = profile ?? { ...defaults, ...empty }
+      const shown = toForm(loaded, today, units)
+      setForm(shown)
+      setInitial({ form: shown, profile: loaded })
+    })
   }, [today, version, units])
 
   useEffect(() => {
@@ -147,8 +146,7 @@ export function ProfilePage({ today }: { today: string }) {
   if (!form) return null
 
   const chosen = !!form.sex && !!form.goal
-  const set = (key: keyof Form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm({ ...form, [key]: event.target.value })
+  const set = (key: keyof Form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [key]: event.target.value })
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -165,7 +163,6 @@ export function ProfilePage({ today }: { today: string }) {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={submit}>
-
       <Card>
         <CardHeader>
           <h2 className="font-heading text-base font-semibold">{p.body.title}</h2>
@@ -224,10 +221,7 @@ export function ProfilePage({ today }: { today: string }) {
                   <NumberInput value={form.ratePct} onChange={set('ratePct')} />
                 </Field>
               ) : (
-                <Field
-                  label={form.goal === 'cut' ? p.goal.deficit : p.goal.surplus}
-                  hint={paceHint(form.goal, 'kcal', form.fixedKcal, weight, units)}
-                >
+                <Field label={form.goal === 'cut' ? p.goal.deficit : p.goal.surplus} hint={paceHint(form.goal, 'kcal', form.fixedKcal, weight, units)}>
                   <NumberInput value={form.fixedKcal} onChange={set('fixedKcal')} />
                 </Field>
               )}
@@ -322,9 +316,7 @@ export function ProfilePage({ today }: { today: string }) {
           <Field label={p.appliesFrom} hint={p.appliesFromHint}>
             <Input type="date" value={form.validFrom} onChange={set('validFrom')} required />
           </Field>
-          {saved && (
-            <p className="text-sm text-muted-foreground">{p.currentFrom(formatShortDay(saved.validFrom))}</p>
-          )}
+          {saved && <p className="text-sm text-muted-foreground">{p.currentFrom(formatShortDay(saved.validFrom))}</p>}
           {/* Next to Save: on a phone the top of this long form is out of sight when saving. */}
           {error && (
             <Alert variant="destructive">

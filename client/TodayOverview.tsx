@@ -154,9 +154,7 @@ function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
       <CardContent className="flex flex-col gap-4">
         <div className="flex items-center gap-4">
           <div className="flex-1">
-            <p className={cn('text-4xl font-semibold tracking-tight tabular-nums', over && 'text-destructive')}>
-              {formatKcal(Math.abs(energy.left))}
-            </p>
+            <p className={cn('text-4xl font-semibold tracking-tight tabular-nums', over && 'text-destructive')}>{formatKcal(Math.abs(energy.left))}</p>
             <p className="text-sm text-muted-foreground">{over ? n.over : n.left}</p>
           </div>
           <dl className="grid grid-cols-[auto_auto] gap-x-3 gap-y-0.5 text-right text-sm">
@@ -173,13 +171,8 @@ function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
         </div>
         <div className="flex items-center gap-2 border-t pt-2">
           <p className="flex-1 text-sm" aria-label={n.thisWeek}>
-            <span className="font-medium tabular-nums">
-              {(energy.week.left < 0 ? n.weekOver : n.weekLeft)(formatKcal(Math.abs(energy.week.left)))}
-            </span>
-            <span className="text-muted-foreground">
-              {' '}
-              · {n.weekOf(formatKcal(energy.week.eaten), formatKcal(energy.week.target))}
-            </span>
+            <span className="font-medium tabular-nums">{(energy.week.left < 0 ? n.weekOver : n.weekLeft)(formatKcal(Math.abs(energy.week.left)))}</span>
+            <span className="text-muted-foreground"> · {n.weekOf(formatKcal(energy.week.eaten), formatKcal(energy.week.target))}</span>
             {!open && exceeded.length > 0 && <span className="block font-medium text-destructive">{n.overLimit(exceeded.join(', '))}</span>}
           </p>
           <Button variant="ghost" size="icon-sm" aria-label={open ? n.hideDetails : n.showDetails} aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -203,7 +196,11 @@ function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
                 value={`${grams(eaten.saturatedFat)} / ≤ ${grams(nutrients.saturatedFatMaxG)} g`}
                 warn={eaten.saturatedFat > nutrients.saturatedFatMaxG}
               />
-              <Nutrient label={t.common.nutrients.salt} value={`${grams(eaten.salt)} / ≤ ${grams(nutrients.saltMaxG)} g`} warn={eaten.salt > nutrients.saltMaxG} />
+              <Nutrient
+                label={t.common.nutrients.salt}
+                value={`${grams(eaten.salt)} / ≤ ${grams(nutrients.saltMaxG)} g`}
+                warn={eaten.salt > nutrients.saltMaxG}
+              />
             </dl>
             <p className="text-xs text-muted-foreground">
               {energy.tdeeSource === 'adaptive' ? n.adaptiveBase : n.bmr(formatKcal(energy.bmr), formatNumber(energy.pal, { digits: 3 }))} ={' '}

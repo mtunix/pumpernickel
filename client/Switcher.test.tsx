@@ -44,7 +44,12 @@ beforeEach(async () => {
  */
 async function device(names: string[], env: Record<string, string> = {}) {
   const server = await startAccountsTestApi({ ann: 'anns password', bea: 'beas password', cid: 'cids password' }, { auth: authSettings(env) })
-  for (const id of Object.values(server.ids)) await server.api.put('/api/setup').set('Cookie', await signedInCookie(server.orm, id)).send({ done: true }).expect(200)
+  for (const id of Object.values(server.ids))
+    await server.api
+      .put('/api/setup')
+      .set('Cookie', await signedInCookie(server.orm, id))
+      .send({ done: true })
+      .expect(200)
   const online = globalThis.fetch
   const sent: string[] = []
   const recording = (url: string, init: RequestInit = {}) => {
@@ -58,7 +63,11 @@ async function device(names: string[], env: Record<string, string> = {}) {
   const weighIn = async (username: string, date = '2026-11-10') =>
     (await server.api.get(`/api/weight/${date}`).set('Cookie', await signedInCookie(server.orm, server.ids[username]))).body?.weighIn ?? null
   const setPin = async (username: string, pin: string) =>
-    server.api.put('/api/me/pin').set('Cookie', await signedInCookie(server.orm, server.ids[username])).send({ pin }).expect(204)
+    server.api
+      .put('/api/me/pin')
+      .set('Cookie', await signedInCookie(server.orm, server.ids[username]))
+      .send({ pin })
+      .expect(204)
   return { ...server, sent, weighIn, setPin, goOffline: () => vi.stubGlobal('fetch', noNetwork), goOnline: () => vi.stubGlobal('fetch', recording) }
 }
 
@@ -70,17 +79,26 @@ async function openSwitcher(now: string) {
 
 /** The people of a list as it shows them: initials, name, a badge, username (and changes waiting). */
 /** The row of the person named in a list. */
-const row = (list: ReturnType<typeof within>, name: string) => within(list.getAllByRole('listitem').find((item: HTMLElement) => item.querySelector('button')!.textContent!.includes(name))!)
+const row = (list: ReturnType<typeof within>, name: string) =>
+  within(list.getAllByRole('listitem').find((item: HTMLElement) => item.querySelector('button')!.textContent!.includes(name))!)
 
 const rows = (list: ReturnType<typeof within>) => list.getAllByRole('listitem').map((item: HTMLElement) => item.querySelector('button')!.textContent)
 
-const databases = async () => (await indexedDB.databases()).map((db) => db.name!).filter((name) => name !== databaseName('tests')).sort()
+const databases = async () =>
+  (await indexedDB.databases())
+    .map((db) => db.name!)
+    .filter((name) => name !== databaseName('tests'))
+    .sort()
 const peopleOnDevice = async () => (await (await fetch('/api/auth/device')).json()).people.map((person: { username: string }) => person.username)
 
 test('Ann and Bea on one device: the switcher lists both; a tap switches to Ann (no PIN), her app at Today, nothing of Bea left in the page or the modules', async () => {
   const today = localToday()
   const { ids, api: server, orm, goOffline, goOnline } = await device(['ann', 'bea'])
-  await server.put(`/api/weights/${today}`).set('Cookie', await signedInCookie(orm, ids.ann)).send({ kg: 80.2 }).expect(200)
+  await server
+    .put(`/api/weights/${today}`)
+    .set('Cookie', await signedInCookie(orm, ids.ann))
+    .send({ kg: 80.2 })
+    .expect(200)
   // Bea's things: a weigh-in today (on her Today page), her foods saved for offline use, a change waiting, settings.
   await api.put(`/api/weights/${today}`, { kg: 61.7 })
   await api.post('/api/your-foods', { name: 'Beas Skyr', unit: 'g', nutrients: { kcal: 76 } })
@@ -206,7 +224,7 @@ test("Ann's waiting changes: shown next to her while Bea uses the app, never sen
   expect(await weighIn('bea')).toBeNull()
 })
 
-test("the PIN card sets a PIN; Lock (with a PIN only): nobody uses the app, the chooser lists everyone; picking Bea asks hers; signing out leaves the others to pick", async () => {
+test('the PIN card sets a PIN; Lock (with a PIN only): nobody uses the app, the chooser lists everyone; picking Bea asks hers; signing out leaves the others to pick', async () => {
   const { ids } = await device(['ann', 'bea'])
   let sheet = await openSwitcher('Bea')
   expect(sheet.queryByRole('button', { name: 'Lock' })).not.toBeInTheDocument() // no PIN
@@ -265,8 +283,16 @@ test('Add person: the sign-in page, back to the one using the app; a password or
   const cids = await server.post('/api/auth/login').send({ username: 'cid', password: 'cids password' }).expect(200)
   const cookie = String(cids.headers['set-cookie']).split(';')[0]
   const start = await server.post('/api/auth/passkeys/start').set('Cookie', cookie).set('X-Pumpernickel-Person', ids.cid).send({ intent: 'add' }).expect(200)
-  const flow = ([] as string[]).concat(start.headers['set-cookie']).find((value) => value.startsWith('pn_passkey='))!.split(';')[0]
-  await server.post('/api/auth/passkeys/finish').set('Cookie', `${cookie}; ${flow}`).set('X-Pumpernickel-Person', ids.cid).send({ response: authenticator.create(start.body.options) }).expect(201)
+  const flow = ([] as string[])
+    .concat(start.headers['set-cookie'])
+    .find((value) => value.startsWith('pn_passkey='))!
+    .split(';')[0]
+  await server
+    .post('/api/auth/passkeys/finish')
+    .set('Cookie', `${cookie}; ${flow}`)
+    .set('X-Pumpernickel-Person', ids.cid)
+    .send({ response: authenticator.create(start.body.options) })
+    .expect(201)
 
   window.history.replaceState(null, '', '/history')
   let sheet = await openSwitcher('Ann')
@@ -296,7 +322,7 @@ test('Add person: the sign-in page, back to the one using the app; a password or
   expect(await peopleOnDevice()).toEqual(['ann', 'bea', 'cid'])
 })
 
-test("Add person by someone with a PIN locks first: the sign-in page with the people to pick from as its way back; back to Ann asks her PIN", async () => {
+test('Add person by someone with a PIN locks first: the sign-in page with the people to pick from as its way back; back to Ann asks her PIN', async () => {
   const { ids, setPin } = await device([])
   await setPin('ann', '2468')
   await act(() => signIn('ann', 'anns password'))
@@ -315,7 +341,7 @@ test("Add person by someone with a PIN locks first: the sign-in page with the pe
   await vi.waitFor(() => expect(getAccount()).toMatchObject({ status: 'signedIn', me: { id: ids.ann } }))
 })
 
-test("signing out someone else on the device: the warning names their waiting changes; then their data here is gone, the one using the app stays", async () => {
+test('signing out someone else on the device: the warning names their waiting changes; then their data here is gone, the one using the app stays', async () => {
   const { ids, goOffline, goOnline } = await device(['ann', 'bea'])
   await act(() => switchTo(ids.ann))
   goOffline()
@@ -389,10 +415,12 @@ test('in German: the switcher, the PIN prompt, the chooser, the PIN card', async
   await setPin('ann', '4711')
   await api.put('/api/settings', { language: 'de-DE' })
   setLanguage('de-DE')
-  const sheet = within(await (async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'Wer nutzt das gerade? Jetzt: Bea' }))
-    return screen.findByRole('dialog', { name: 'Wer nutzt das gerade?' })
-  })())
+  const sheet = within(
+    await (async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Wer nutzt das gerade? Jetzt: Bea' }))
+      return screen.findByRole('dialog', { name: 'Wer nutzt das gerade?' })
+    })(),
+  )
   expect(sheet.getByRole('button', { name: 'Person hinzufügen' })).toBeInTheDocument()
   expect(sheet.getByRole('button', { name: 'Bea abmelden' })).toBeInTheDocument()
   await userEvent.click(await sheet.findByRole('button', { name: 'Zu Ann wechseln' }))
@@ -455,7 +483,10 @@ test('a change made in the moment between the queue of the person before put awa
   setActivePerson(bea) // (then, at once, as person-data.ts goes on)
   setDatabasePerson(ids.bea)
   resumeSync()
-  const outcome = await change.then(() => 'queued', (error: Error) => error.message)
+  const outcome = await change.then(
+    () => 'queued',
+    (error: Error) => error.message,
+  )
   await queueLoaded()
   expect(pendingWrites()).toEqual([])
   expect(await waitingChangesOf(ids.bea)).toBe(0) // (without the check: Ann's change in Bea's queue, sent as hers later)
@@ -483,4 +514,3 @@ test("a page of Ann's after another tab switched to Bea: adding a passkey adds n
   expect(await peopleOnDevice()).toEqual(['bea'])
   expect((await (await fetch('/api/me')).json()).id).toBe(ids.bea)
 })
-

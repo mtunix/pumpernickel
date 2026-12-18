@@ -57,7 +57,10 @@ async function seeded(database: TestDatabase) {
   await request(app).put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }).expect(200)
   await request(app).put('/api/weights/2026-11-02').send({ kg: 80.5 }).expect(200)
   await request(app).post('/api/exercises').send({ name: 'Squat', groupIds: [] }).expect(201)
-  await request(app).post('/api/days/2026-11-02/diary').send({ meal: 'lunch', quick: { name: 'Soup', nutrients: { kcal: 300 } } }).expect(201)
+  await request(app)
+    .post('/api/days/2026-11-02/diary')
+    .send({ meal: 'lunch', quick: { name: 'Soup', nutrients: { kcal: 300 } } })
+    .expect(201)
   return { app, orm }
 }
 
@@ -68,10 +71,23 @@ describe.each(testDatabases)('on $name', (database) => {
     const { orm } = await seeded(database)
     const em = await firstUserEm(orm)
     const before = await everything(em, ['foods'])
-    const food = (name: string, brand: string | null) => ({ kind: 'own', name, brand, unit: 'g', kcal: 1, favourite: 0, archived: 0, createdAt: 't', updatedAt: 't' })
+    const food = (name: string, brand: string | null) => ({
+      kind: 'own',
+      name,
+      brand,
+      unit: 'g',
+      kcal: 1,
+      favourite: 0,
+      archived: 0,
+      createdAt: 't',
+      updatedAt: 't',
+    })
     const ids = []
     for (const text of hostile) ids.push(await em.insert(Food, food(text, text)))
-    await em.insertMany(Food, hostile.map((text) => food(`many ${text}`, null)))
+    await em.insertMany(
+      Food,
+      hostile.map((text) => food(`many ${text}`, null)),
+    )
     const rows = await plainRows(em, Food, {}, { fields: ['id', 'name', 'brand'], orderBy: { id: 'asc' } })
     expect(rows.map((row) => row.name)).toEqual([...hostile, ...hostile.map((text) => `many ${text}`)])
     expect(rows.slice(0, hostile.length).map((row) => row.brand)).toEqual(hostile)
@@ -107,32 +123,48 @@ describe.each(testDatabases)('on $name', (database) => {
     expect(await everything(em, ['meal_names'])).toEqual(before)
   })
 
-  test('hostile strings through the API: your foods and their list, entries, quick adds, combos and meal names', async () => {
-    const { app, orm } = await seeded(database)
-    const before = await everything(await firstUserEm(orm), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])
-    for (const text of hostile) {
-      const { body: food } = await request(app)
-        .post('/api/your-foods')
-        .send({ name: text, brand: text, unit: 'g', nutrients: { kcal: 10 }, portions: [{ name: text, amount: 5 }] })
-        .expect(201)
-      expect([food.name, food.brand, food.portions]).toEqual([text, text, [{ name: text, amount: 5 }]])
-      expect((await request(app).get(`/api/your-foods/${food.foodId}`).expect(200)).body.name).toBe(text)
-      const { body: entry } = await request(app).post('/api/days/2026-11-03/diary').send({ meal: 'dinner', foodId: food.foodId, portionName: text }).expect(201)
-      expect([entry.name, entry.brand, entry.portionName]).toEqual([text, text, text])
-      const { body: quick } = await request(app).post('/api/days/2026-11-03/diary').send({ meal: 'snacks', quick: { name: text, nutrients: { kcal: 1 } } }).expect(201)
-      expect(quick.name).toBe(text)
-      const { body: combo } = await request(app).post('/api/combos').send({ name: text, items: [{ foodId: food.foodId, amount: 1 }] }).expect(201)
-      expect(combo.name).toBe(text)
-      await request(app).put('/api/meals').send([{ key: 'lunch', name: text }]).expect(200)
-      expect((await request(app).get('/api/meals')).body[1]).toEqual({ key: 'lunch', name: text })
-    }
-    const listed = (await request(app).get('/api/your-foods').expect(200)).body as { name: string }[]
-    expect(listed.map((food) => food.name).sort()).toEqual([...hostile].sort())
-    const day = (await request(app).get('/api/days/2026-11-03/diary').expect(200)).body
-    expect(day.meals[2].entries.map((entry: { name: string }) => entry.name)).toEqual(hostile)
-    expect(day.meals[3].entries.map((entry: { name: string }) => entry.name)).toEqual(hostile)
-    expect(await everything(await firstUserEm(orm), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])).toEqual(before)
-    // The one quick add of the seed is still there, as it was.
-    expect((await request(app).get('/api/days/2026-11-02/diary')).body.meals[1].entries.map((entry: { name: string }) => entry.name)).toEqual(['Soup'])
-  }, longTest(30_000)) // 27 strings × 8 requests: over 5 seconds on PGlite while the whole suite runs
+  test(
+    'hostile strings through the API: your foods and their list, entries, quick adds, combos and meal names',
+    async () => {
+      const { app, orm } = await seeded(database)
+      const before = await everything(await firstUserEm(orm), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])
+      for (const text of hostile) {
+        const { body: food } = await request(app)
+          .post('/api/your-foods')
+          .send({ name: text, brand: text, unit: 'g', nutrients: { kcal: 10 }, portions: [{ name: text, amount: 5 }] })
+          .expect(201)
+        expect([food.name, food.brand, food.portions]).toEqual([text, text, [{ name: text, amount: 5 }]])
+        expect((await request(app).get(`/api/your-foods/${food.foodId}`).expect(200)).body.name).toBe(text)
+        const { body: entry } = await request(app)
+          .post('/api/days/2026-11-03/diary')
+          .send({ meal: 'dinner', foodId: food.foodId, portionName: text })
+          .expect(201)
+        expect([entry.name, entry.brand, entry.portionName]).toEqual([text, text, text])
+        const { body: quick } = await request(app)
+          .post('/api/days/2026-11-03/diary')
+          .send({ meal: 'snacks', quick: { name: text, nutrients: { kcal: 1 } } })
+          .expect(201)
+        expect(quick.name).toBe(text)
+        const { body: combo } = await request(app)
+          .post('/api/combos')
+          .send({ name: text, items: [{ foodId: food.foodId, amount: 1 }] })
+          .expect(201)
+        expect(combo.name).toBe(text)
+        await request(app)
+          .put('/api/meals')
+          .send([{ key: 'lunch', name: text }])
+          .expect(200)
+        expect((await request(app).get('/api/meals')).body[1]).toEqual({ key: 'lunch', name: text })
+      }
+      const listed = (await request(app).get('/api/your-foods').expect(200)).body as { name: string }[]
+      expect(listed.map((food) => food.name).sort()).toEqual([...hostile].sort())
+      const day = (await request(app).get('/api/days/2026-11-03/diary').expect(200)).body
+      expect(day.meals[2].entries.map((entry: { name: string }) => entry.name)).toEqual(hostile)
+      expect(day.meals[3].entries.map((entry: { name: string }) => entry.name)).toEqual(hostile)
+      expect(await everything(await firstUserEm(orm), ['foods', 'food_portions', 'diary_entries', 'combos', 'combo_items', 'meal_names'])).toEqual(before)
+      // The one quick add of the seed is still there, as it was.
+      expect((await request(app).get('/api/days/2026-11-02/diary')).body.meals[1].entries.map((entry: { name: string }) => entry.name)).toEqual(['Soup'])
+    },
+    longTest(30_000),
+  ) // 27 strings × 8 requests: over 5 seconds on PGlite while the whole suite runs
 })

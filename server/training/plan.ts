@@ -163,8 +163,7 @@ export async function ensurePlan(em: EntityManager) {
  * The plan that applies on date among plans (by start date): the last one started by then, else the first one.
  * Compared in TypeScript as SQLite compared the text (date may be any text from a request's path).
  */
-export const planIdIn = (plans: PlanRow[], date: string) =>
-  (plans.findLast((plan) => compareText(plan.startsOn, date) <= 0) ?? plans[0])?.id
+export const planIdIn = (plans: PlanRow[], date: string) => (plans.findLast((plan) => compareText(plan.startsOn, date) <= 0) ?? plans[0])?.id
 
 /** The plan that applies on date: the last one started by then, else the first one. */
 export async function planIdOn(em: EntityManager, date: string): Promise<number> {
@@ -316,14 +315,12 @@ export function registerPlanRoutes(app: Express) {
   app.put('/api/exercises/:id', async (req, res) => {
     const id = Number(req.params.id)
     const { name, groupIds, measure, archived } = req.body
-    if (req.body.track !== undefined && !tracks.includes(req.body.track))
-      return res.status(400).json({ error: `track must be one of ${tracks.join(', ')}.` })
+    if (req.body.track !== undefined && !tracks.includes(req.body.track)) return res.status(400).json({ error: `track must be one of ${tracks.join(', ')}.` })
     if (req.body.easier !== undefined && req.body.easier !== null && typeof req.body.easier !== 'string')
       return res.status(400).json({ error: 'easier must be a name or null.' })
     for (const flag of ['bodyweight', 'ownEffort', 'countsReps'])
       if (req.body[flag] !== undefined && typeof req.body[flag] !== 'boolean') return res.status(400).json({ error: `${flag} is true or false.` })
-    if (req.body.timer !== undefined && req.body.timer !== null && !isTimer(req.body.timer))
-      return res.status(400).json({ error: t().training.timer })
+    if (req.body.timer !== undefined && req.body.timer !== null && !isTimer(req.body.timer)) return res.status(400).json({ error: t().training.timer })
     if (req.body.setting !== undefined && req.body.setting !== null && !isSetting(req.body.setting))
       return res.status(400).json({ error: t().training.setting })
     assertBindable(name, measure) // (the rest are checked above, or made here)
@@ -446,8 +443,7 @@ export function registerPlanRoutes(app: Express) {
   app.delete('/api/plans/:id', async (req, res) => {
     const plans = await plansOf(requestEm())
     const last = plans[plans.length - 1]
-    if (!plans.some((plan) => plan.id === Number(req.params.id)))
-      return res.status(404).json({ error: t().training.noSuchPlan })
+    if (!plans.some((plan) => plan.id === Number(req.params.id))) return res.status(404).json({ error: t().training.noSuchPlan })
     if (plans.length === 1 || last.id !== Number(req.params.id))
       return res.status(409).json({
         error: t().training.onlyLastPlan,
@@ -463,8 +459,7 @@ export function registerPlanRoutes(app: Express) {
   // positions, NULL, first, as SQLite sorted them), then id.
   app.get('/api/plan', async (req, res) => {
     const em = requestEm()
-    if (req.query.plan !== undefined && !(await planExists(em, Number(req.query.plan))))
-      return res.status(404).json({ error: t().training.noSuchPlan })
+    if (req.query.plan !== undefined && !(await planExists(em, Number(req.query.plan)))) return res.status(404).json({ error: t().training.noSuchPlan })
     const planId = req.query.plan !== undefined ? Number(req.query.plan) : await planIdOn(em, localDate())
     const rows = await em.find(PlanEntry, { planId }, { orderBy: { weekday: 'asc', position: 'asc nulls first', id: 'asc' } })
     res.json(rows.map(entryOf))
@@ -478,8 +473,7 @@ export function registerPlanRoutes(app: Express) {
     const minutes = req.body.minutes ?? null
     if (!isPlanMinutes(minutes)) return res.status(400).json({ error: t().training.planMinutes })
     const em = requestEm()
-    if (req.body.planId !== undefined && !(await planExists(em, Number(req.body.planId))))
-      return res.status(404).json({ error: t().training.noSuchPlan })
+    if (req.body.planId !== undefined && !(await planExists(em, Number(req.body.planId)))) return res.status(404).json({ error: t().training.noSuchPlan })
     const planId = req.body.planId ?? (await planIdOn(em, localDate()))
     const position = await endOfDay(em, Number(planId), Number(weekday))
     assertBindable(planId, weekday, position, exerciseId, sets, reps, notes)
@@ -541,12 +535,7 @@ export function registerPlanRoutes(app: Express) {
     if (!(await planExists(em, planId))) return res.status(404).json({ error: t().training.noSuchPlan })
     const ids: unknown = req.body?.entryIds
     const day = (await entriesOfDay(em, planId, weekday)).map((entry) => entry.id)
-    if (
-      !Array.isArray(ids) ||
-      ids.length !== day.length ||
-      new Set(ids).size !== ids.length ||
-      !ids.every((id) => day.includes(id))
-    )
+    if (!Array.isArray(ids) || ids.length !== day.length || new Set(ids).size !== ids.length || !ids.every((id) => day.includes(id)))
       return res.status(400).json({ error: t().training.order })
     await em.transactional(async (em) => {
       for (const [index, id] of ids.entries()) await em.nativeUpdate(PlanEntry, { id }, { position: index + 1 })

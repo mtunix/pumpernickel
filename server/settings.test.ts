@@ -26,7 +26,9 @@ describe('as several people', () => {
   test("a person's settings are theirs: language, theme and units, setup and uses", async () => {
     const { first, second, as } = await twoPeople()
     await as(first).put('/api/settings', { units: 'imperial', language: 'de-DE', theme: 'rye-field' }).expect(200)
-    await as(first).put('/api/setup', { done: true, uses: { training: true, nutrition: false } }).expect(200)
+    await as(first)
+      .put('/api/setup', { done: true, uses: { training: true, nutrition: false } })
+      .expect(200)
     await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'auto', theme: 'pumpernickel' })
     expect((await as(second).get('/api/setup').expect(200)).body).toMatchObject({ needed: true, uses: null })
     // The same keys, each their own.

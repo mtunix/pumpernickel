@@ -34,8 +34,7 @@ async function seed(port: number) {
   for (let i = days; i >= 0; i--) {
     kg += (random() - 0.52) * 0.4
     if (random() < 0.85) await send('PUT', `/api/weights/${day(i)}`, { kg: Math.round(kg * 100) / 100 })
-    if (i % 7 === 0)
-      await send('PUT', `/api/waist/${day(i)}`, { cm: Math.round((kg + 6 + random()) * 10) / 10, ...(i % 28 === 0 && { neckCm: 39 }) })
+    if (i % 7 === 0) await send('PUT', `/api/waist/${day(i)}`, { cm: Math.round((kg + 6 + random()) * 10) / 10, ...(i % 28 === 0 && { neckCm: 39 }) })
     for (const meal of ['breakfast', 'lunch', 'dinner', 'snacks'])
       await send('POST', `/api/days/${day(i)}/diary`, {
         meal,

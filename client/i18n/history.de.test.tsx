@@ -61,10 +61,11 @@ test('History in German: headings, weekday heads, German numbers and date ranges
 
   expect(screen.getByRole('heading', { name: 'Adaptiver Gesamtumsatz' })).toBeInTheDocument()
   const phases = screen.getByRole('list', { name: 'Ernährungsphasen' })
-  expect(within(phases).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-    'Haltenseit 4. Nov. · 2 Wo.',
-    'Abnehmen −0,5 % / Woche1. Sept. – 3. Nov. · 9 Wo.',
-  ])
+  expect(
+    within(phases)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent),
+  ).toEqual(['Haltenseit 4. Nov. · 2 Wo.', 'Abnehmen −0,5 % / Woche1. Sept. – 3. Nov. · 9 Wo.'])
   expect(screen.getByRole('button', { name: 'Wochen-Check-in' })).toBeInTheDocument()
 
   // Weight: a decimal comma
@@ -77,7 +78,11 @@ test('History in German: headings, weekday heads, German numbers and date ranges
   const grid = await screen.findByRole('table', { name: 'Sätze pro Muskelgruppe und Woche' })
   expect(within(grid).getByRole('cell', { name: 'Chest, Woche ab 2. Nov.: 3 Sätze' })).toHaveTextContent('3')
   const days = screen.getByRole('table', { name: 'Trainingstage' })
-  expect(within(days).getAllByRole('rowheader').map((head) => head.textContent)).toEqual(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'])
+  expect(
+    within(days)
+      .getAllByRole('rowheader')
+      .map((head) => head.textContent),
+  ).toEqual(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'])
   expect(within(days).getByRole('cell', { name: 'Mo., 16. Nov.: 1 Satz' })).toBeInTheDocument()
   expect(within(days).getByRole('cell', { name: 'Di., 10. Nov.: Ruhetag' })).toBeInTheDocument()
   expect(screen.getByText('2 Trainingstage in 8 Wochen')).toBeInTheDocument()

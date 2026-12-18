@@ -1,5 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleAlert, CircleCheck, Library, Minus, Plus, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  CircleAlert,
+  CircleCheck,
+  Library,
+  Minus,
+  Plus,
+  Timer as TimerIcon,
+  TrendingUp,
+  Trophy,
+  Undo2,
+  X,
+} from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -21,7 +38,20 @@ import { percentOfBody, progressionHint } from './progression.ts'
 import { offersTimer, timerFor } from './timer.ts'
 import { weekOf } from '../server/dates.ts'
 import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
-import { detailsLabel, fieldText, loadText, parseAmount, parseKg, parseLoad, parseSetting, setLabel, setsLabel, settingText, suggestedSet, weeklyZone } from './sets.ts'
+import {
+  detailsLabel,
+  fieldText,
+  loadText,
+  parseAmount,
+  parseKg,
+  parseLoad,
+  parseSetting,
+  setLabel,
+  setsLabel,
+  settingText,
+  suggestedSet,
+  weeklyZone,
+} from './sets.ts'
 import { formatNumber, loadStep, type UnitSystem, useUnits, weightUnit } from './units.ts'
 import type { Day, DayEntry, Effort, Exercise, SetDetail, Setting, Timer, Track, Week } from './types.ts'
 
@@ -337,12 +367,7 @@ export function TodayPage({ today, ...props }: { today: string; date?: string; o
           />
         </div>
       )}
-      <LibrarySheet
-        open={libraryOpen}
-        onOpenChange={setLibraryOpen}
-        have={exercises.map((exercise) => exercise.name)}
-        onAdded={loadExercises}
-      />
+      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises.map((exercise) => exercise.name)} onAdded={loadExercises} />
 
       {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={saveEffort} onSaveNote={saveNote} />}
 
@@ -395,9 +420,27 @@ function StatusRing({ entry }: { entry: DayEntry }) {
   const length = 2 * Math.PI * 8
   return (
     <svg viewBox="0 0 20 20" className="size-5 shrink-0" aria-hidden="true">
-      <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2.5" className={cn(share ? 'stroke-success/20' : 'stroke-border')} strokeDasharray={share ? undefined : '3 2.5'} />
+      <circle
+        cx="10"
+        cy="10"
+        r="8"
+        fill="none"
+        strokeWidth="2.5"
+        className={cn(share ? 'stroke-success/20' : 'stroke-border')}
+        strokeDasharray={share ? undefined : '3 2.5'}
+      />
       {share > 0 && (
-        <circle cx="10" cy="10" r="8" fill="none" strokeWidth="2.5" className="stroke-success" strokeDasharray={`${share * length} ${length}`} transform="rotate(-90 10 10)" strokeLinecap="round" />
+        <circle
+          cx="10"
+          cy="10"
+          r="8"
+          fill="none"
+          strokeWidth="2.5"
+          className="stroke-success"
+          strokeDasharray={`${share * length} ${length}`}
+          transform="rotate(-90 10 10)"
+          strokeLinecap="round"
+        />
       )}
     </svg>
   )
@@ -435,7 +478,13 @@ function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntry; exer
         {summary && <span className="truncate text-muted-foreground before:mr-1 before:content-['·']">{summary}</span>}
       </button>
       {quick ? (
-        <Button variant="outline" size="icon-lg" className="rounded-full text-primary" aria-label={t.training.logSetOf(entry.setsDone + 1, entry.name)} onClick={onLogSet}>
+        <Button
+          variant="outline"
+          size="icon-lg"
+          className="rounded-full text-primary"
+          aria-label={t.training.logSetOf(entry.setsDone + 1, entry.name)}
+          onClick={onLogSet}
+        >
           <Plus />
         </Button>
       ) : (
@@ -572,8 +621,7 @@ function EntryCard({
   const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
   // done sets to correct, or a setting to add (kept open while it is filled in: its name alone already saves it)
   const hasDetails = entry.setsDone > 0 || (tracked && !!exercise && (!setting || addingSetting))
-  const withSetting = (text: string, value: number | null | undefined) =>
-    [text, settingText(value, setting)].filter(Boolean).join(' · ')
+  const withSetting = (text: string, value: number | null | undefined) => [text, settingText(value, setting)].filter(Boolean).join(' · ')
   const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure, units), entry.previous.setting) : ''
   // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
@@ -584,7 +632,8 @@ function EntryCard({
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
     return percent === null ? '' : ` · ${tt.percentOfBody(formatNumber(percent, { digits: 0 }))}`
   }
-  const lastKg = entry.previous?.details.reduce<number | null>((max, d) => (d.weightKg !== null && (max === null || d.weightKg > max) ? d.weightKg : max), null) ?? null
+  const lastKg =
+    entry.previous?.details.reduce<number | null>((max, d) => (d.weightKg !== null && (max === null || d.weightKg > max) ? d.weightKg : max), null) ?? null
   const timer = timerFor(exercise, entry.reps)
   const hasTimer = offersTimer(exercise, entry.reps)
   const nextSet = entry.setsDone + 1
@@ -665,7 +714,11 @@ function EntryCard({
         <CardContent className="flex flex-col gap-2.5">
           <div className="flex items-start gap-1">
             <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
-              {focus && <h3 className={cn('text-[11px] font-bold tracking-wider uppercase', done ? 'text-success' : 'text-primary')}>{done ? tt.justDone : tt.upNext}</h3>}
+              {focus && (
+                <h3 className={cn('text-[11px] font-bold tracking-wider uppercase', done ? 'text-success' : 'text-primary')}>
+                  {done ? tt.justDone : tt.upNext}
+                </h3>
+              )}
               <span className="text-base leading-snug font-semibold">{entry.name}</span>
               <NameBadges entry={entry} record={!!record} />
             </div>
@@ -734,8 +787,22 @@ function EntryCard({
             <div className="grid grid-cols-4 gap-1.5">
               {tiles.map((n) => {
                 const doneSet = n <= entry.setsDone
-                const today = doneSet ? tileText(entry.details.find((d) => d.setNumber === n), measure, units) || '✓' : n === nextSet ? tt.tileNext : '–'
-                const was = tracked ? tileText(entry.previous?.details.find((d) => d.setNumber === n), measure, units) : ''
+                const today = doneSet
+                  ? tileText(
+                      entry.details.find((d) => d.setNumber === n),
+                      measure,
+                      units,
+                    ) || '✓'
+                  : n === nextSet
+                    ? tt.tileNext
+                    : '–'
+                const was = tracked
+                  ? tileText(
+                      entry.previous?.details.find((d) => d.setNumber === n),
+                      measure,
+                      units,
+                    )
+                  : ''
                 return (
                   <div
                     key={n}
@@ -766,7 +833,9 @@ function EntryCard({
                 onClick={() => setHintOpen(!hintOpen)}
               >
                 {hint.text}
-                {hint.kind === 'heavier' && exercise?.bodyweight && bodyKg ? ` (${tt.percentOfBody(formatNumber(percentOfBody(hint.kg, bodyKg) ?? 0, { digits: 0 }))})` : ''}
+                {hint.kind === 'heavier' && exercise?.bodyweight && bodyKg
+                  ? ` (${tt.percentOfBody(formatNumber(percentOfBody(hint.kg, bodyKg) ?? 0, { digits: 0 }))})`
+                  : ''}
               </button>
               {hint.kind === 'setting' && (
                 <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => onSaveSetting(hint.value)}>
@@ -774,7 +843,12 @@ function EntryCard({
                 </Button>
               )}
               {hint.kind === 'heavier' && (
-                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => setTypedNext({ ...nextText, kg: loadText(hint.kg, units) })}>
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto shrink-0 p-0 font-semibold"
+                  onClick={() => setTypedNext({ ...nextText, kg: loadText(hint.kg, units) })}
+                >
                   {tt.use(`${loadText(hint.kg, units)} ${unit}`)}
                 </Button>
               )}
@@ -800,13 +874,7 @@ function EntryCard({
                 </Button>
               )}
               {hasDetails && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="text-muted-foreground"
-                  aria-expanded={showDetails}
-                  onClick={() => setShowDetails(!showDetails)}
-                >
+                <Button variant="ghost" size="sm" className="text-muted-foreground" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
                   {tt.details} {showDetails ? <ChevronUp /> : <ChevronDown />}
                 </Button>
               )}
@@ -828,9 +896,11 @@ function EntryCard({
                   onLeave={onLeaveField}
                 />
               ))}
-              {tracked && exercise && (addingSetting || !setting) && (
+              {tracked &&
+                exercise &&
+                (addingSetting || !setting) &&
                 // stays open while it is filled in: the name alone already saves it
-                addingSetting ? (
+                (addingSetting ? (
                   <div className="flex flex-col gap-1.5">
                     <SettingInputs setting={setting} onSave={onAddSetting} autoFocus />
                     <Button variant="ghost" size="sm" className="self-end text-muted-foreground" onClick={() => setAddingSetting(false)}>
@@ -841,8 +911,7 @@ function EntryCard({
                   <Button variant="link" size="sm" className="h-auto self-start p-0 text-xs text-muted-foreground" onClick={() => setAddingSetting(true)}>
                     {tt.addSetting(unit)}
                   </Button>
-                )
-              )}
+                ))}
             </div>
           )}
 
@@ -972,52 +1041,52 @@ function SettingField({
 
   return (
     <>
-    <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-      <span className="shrink-0">{setting.name}</span>
-      <Input
-        aria-label={tt.of(setting.name, name)}
-        inputMode="decimal"
-        enterKeyHint="done"
-        className="h-7 w-14 bg-background text-center text-sm text-foreground tabular-nums"
-        placeholder="–"
-        value={text}
-        aria-invalid={parsed === undefined}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={save}
-        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-      />
-      {setting.unit && <span>{setting.unit}</span>}
-      <span>
-        {current === null ? tt.notSet : changedToday ? tt.changedToday : tt.since(formatShortDay(current.since))}
-        {' · '}
-        {tt.harder(setting.harder)}
-      </span>
-    </label>
-    {changedToday && askBefore && current && (
-      <form
-        className="flex basis-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (typeof before === 'number') onSave(current.value, before)
-        }}
-      >
-        <span className="shrink-0">{tt.beforeToday}</span>
+      <label className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <span className="shrink-0">{setting.name}</span>
         <Input
-          aria-label={tt.beforeOf(setting.name, name)}
+          aria-label={tt.of(setting.name, name)}
           inputMode="decimal"
-          className="h-8 w-16 bg-background text-center text-sm text-foreground tabular-nums"
+          enterKeyHint="done"
+          className="h-7 w-14 bg-background text-center text-sm text-foreground tabular-nums"
           placeholder="–"
-          value={beforeText}
-          aria-invalid={before === undefined}
-          onChange={(e) => setBeforeText(e.target.value)}
+          value={text}
+          aria-invalid={parsed === undefined}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={save}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
         {setting.unit && <span>{setting.unit}</span>}
-        <Button type="submit" variant="outline" size="sm" className="h-8" disabled={typeof before !== 'number'}>
-          {t.common.save}
-        </Button>
-        <span className="basis-full">{tt.beforeNote}</span>
-      </form>
-    )}
+        <span>
+          {current === null ? tt.notSet : changedToday ? tt.changedToday : tt.since(formatShortDay(current.since))}
+          {' · '}
+          {tt.harder(setting.harder)}
+        </span>
+      </label>
+      {changedToday && askBefore && current && (
+        <form
+          className="flex basis-full flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (typeof before === 'number') onSave(current.value, before)
+          }}
+        >
+          <span className="shrink-0">{tt.beforeToday}</span>
+          <Input
+            aria-label={tt.beforeOf(setting.name, name)}
+            inputMode="decimal"
+            className="h-8 w-16 bg-background text-center text-sm text-foreground tabular-nums"
+            placeholder="–"
+            value={beforeText}
+            aria-invalid={before === undefined}
+            onChange={(e) => setBeforeText(e.target.value)}
+          />
+          {setting.unit && <span>{setting.unit}</span>}
+          <Button type="submit" variant="outline" size="sm" className="h-8" disabled={typeof before !== 'number'}>
+            {t.common.save}
+          </Button>
+          <span className="basis-full">{tt.beforeNote}</span>
+        </form>
+      )}
     </>
   )
 }
@@ -1071,9 +1140,7 @@ function EffortRow({ label, shown, effort, onSave }: { label: string; shown: str
     <div role="group" aria-label={t.group(label)} className="flex flex-col gap-1.5">
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className="font-semibold">{shown}</span>
-        <span className="text-xs text-muted-foreground">
-          {effort ? t.given(effort.rpe, t.words[effort.rpe]) : t.ask}
-        </span>
+        <span className="text-xs text-muted-foreground">{effort ? t.given(effort.rpe, t.words[effort.rpe]) : t.ask}</span>
       </div>
       <div className="grid grid-cols-10 gap-0.5">
         {Array.from({ length: 10 }, (_, i) => i + 1).map((rpe) => (
@@ -1318,14 +1385,7 @@ function AddExtraForm(props: {
             <SheetTitle>{t.add}</SheetTitle>
             <SheetDescription className="sr-only">{t.description}</SheetDescription>
             {props.exercises.length > 0 && (
-              <Input
-                ref={search}
-                type="search"
-                aria-label={t.find}
-                placeholder={t.find}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
+              <Input ref={search} type="search" aria-label={t.find} placeholder={t.find} value={query} onChange={(e) => setQuery(e.target.value)} />
             )}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -1361,9 +1421,7 @@ function AddExtraForm(props: {
                 </Button>
               </div>
             ) : (
-              <p className="px-4 py-6 text-center text-muted-foreground">
-                {props.exercises.length ? t.noMatch(query) : t.allOnDay}
-              </p>
+              <p className="px-4 py-6 text-center text-muted-foreground">{props.exercises.length ? t.noMatch(query) : t.allOnDay}</p>
             )}
           </div>
         </SheetContent>
@@ -1407,9 +1465,7 @@ function WeekTotals({ week }: { week: Week }) {
         <div>
           <div className="flex items-baseline gap-1.5">
             <h3 className="text-sm font-semibold">{t.title}</h3>
-            <span className="flex-1 text-sm text-muted-foreground">
-              {count > 0 && t.reached(reached, count, weeklyZone.min)}
-            </span>
+            <span className="flex-1 text-sm text-muted-foreground">{count > 0 && t.reached(reached, count, weeklyZone.min)}</span>
             {count > behind.length && (
               <Button
                 variant="link"
@@ -1489,8 +1545,7 @@ function WeekTotals({ week }: { week: Week }) {
 /** The bars run from 0 to a bit above the zone, so sets over the top still show. */
 const meterMax = weeklyZone.max + 2
 const meterPercent = (sets: number) => `${(Math.min(sets, meterMax) / meterMax) * 100}%`
-const plannedStripes =
-  'repeating-linear-gradient(-45deg, var(--primary) 0 2px, color-mix(in oklab, var(--primary) 25%, transparent) 2px 5px)'
+const plannedStripes = 'repeating-linear-gradient(-45deg, var(--primary) 0 2px, color-mix(in oklab, var(--primary) 25%, transparent) 2px 5px)'
 
 /** Set numbers above the bars: 0, the goal (bold) and the top of the zone. */
 function ZoneScale() {
@@ -1519,24 +1574,17 @@ function ZoneMeter({ setsDone, setsPlanned }: { setsDone: number; setsPlanned: n
           className="absolute inset-y-0 bg-primary/20"
           style={{ left: meterPercent(weeklyZone.min), width: `calc(${meterPercent(weeklyZone.max)} - ${meterPercent(weeklyZone.min)})` }}
         />
-        <div
-          className="absolute inset-y-0 left-0 rounded-full"
-          style={{ width: meterPercent(setsDone + setsPlanned), backgroundImage: plannedStripes }}
-        />
+        <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: meterPercent(setsDone + setsPlanned), backgroundImage: plannedStripes }} />
         <div className="absolute inset-y-0 left-0 rounded-full bg-success" style={{ width: meterPercent(setsDone) }} />
       </div>
-      <div
-        className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
-        style={{ left: meterPercent(weeklyZone.min) }}
-      />
+      <div className="absolute -inset-y-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground" style={{ left: meterPercent(weeklyZone.min) }} />
     </div>
   )
 }
 
 function ZoneIcon({ setsDone }: { setsDone: number }) {
   const t = useT().training.week
-  if (setsDone > weeklyZone.max)
-    return <ArrowUp role="img" aria-label={t.above(weeklyZone.max)} className="size-4 text-muted-foreground" />
+  if (setsDone > weeklyZone.max) return <ArrowUp role="img" aria-label={t.above(weeklyZone.max)} className="size-4 text-muted-foreground" />
   if (setsDone >= weeklyZone.min) return <CircleCheck role="img" aria-label={t.inZone} className="size-4 text-success" />
   return null
 }

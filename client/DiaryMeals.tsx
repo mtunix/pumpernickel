@@ -130,9 +130,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
               />
               <span>
                 {m.dayComplete}
-                {props.date >= localToday() && (
-                  <span className="block text-xs font-normal text-muted-foreground">{m.dayCompleteAutomatic}</span>
-                )}
+                {props.date >= localToday() && <span className="block text-xs font-normal text-muted-foreground">{m.dayCompleteAutomatic}</span>}
               </span>
             </label>
             {dayEmpty && (

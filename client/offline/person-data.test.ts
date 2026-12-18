@@ -12,7 +12,17 @@ import { offlineAnswer } from './local-data.ts'
 import { deleteDataOf, showDataOf } from './person-data.ts'
 import { flush, pendingWrites, queueLoaded } from './queue.ts'
 
-const person = (id: string, role: Me['role'] = 'member', first = false): Me => ({ id, username: id, displayName: id, role, first, auth: 'accounts', methods: ['password'], hasPassword: true, hasPin: false })
+const person = (id: string, role: Me['role'] = 'member', first = false): Me => ({
+  id,
+  username: id,
+  displayName: id,
+  role,
+  first,
+  auth: 'accounts',
+  methods: ['password'],
+  hasPassword: true,
+  hasPin: false,
+})
 const ann = person('ann-id', 'admin', true)
 const bea = person('bea-id')
 
@@ -31,7 +41,11 @@ function recordingServer() {
 }
 
 /** The databases on the device (but the one of the tests that show nobody, test-setup.ts). */
-const databases = async () => (await indexedDB.databases()).map((db) => db.name!).filter((name) => name !== databaseName('tests')).sort()
+const databases = async () =>
+  (await indexedDB.databases())
+    .map((db) => db.name!)
+    .filter((name) => name !== databaseName('tests'))
+    .sort()
 
 const weighIn = (kg: number) => api.put('/api/weights/2026-11-10', { kg })
 
@@ -45,7 +59,17 @@ async function legacyDatabase(write: { error?: string } = {}) {
   }
   const db = await new Promise<IDBDatabase>((resolve) => (request.onsuccess = () => resolve(request.result)))
   const transaction = db.transaction(['queue', 'data'], 'readwrite')
-  transaction.objectStore('queue').put({ seq: 1, method: 'PUT', url: '/api/weights/2026-11-09', body: { kg: 79 }, key: 'k1', label: 'Weigh-in', createdAt: '2026-11-09T07:00:00Z', tempIds: [], ...write })
+  transaction.objectStore('queue').put({
+    seq: 1,
+    method: 'PUT',
+    url: '/api/weights/2026-11-09',
+    body: { kg: 79 },
+    key: 'k1',
+    label: 'Weigh-in',
+    createdAt: '2026-11-09T07:00:00Z',
+    tempIds: [],
+    ...write,
+  })
   transaction.objectStore('data').put({ key: 'foods', value: [{ foodId: 1, name: 'Skyr' }] })
   await new Promise((resolve) => (transaction.oncomplete = resolve))
   db.close()
@@ -105,7 +129,7 @@ test('what a device kept before there were people goes to the oldest account (Me
   expect(pendingWrites()).toEqual([])
 })
 
-test('a change the app of before kept as refused (the updated server asked for a sign-in) is sent as the first account\'s once they sign in', async () => {
+test("a change the app of before kept as refused (the updated server asked for a sign-in) is sent as the first account's once they sign in", async () => {
   // The app of before, still running after the server's update, sent its waiting weigh-in and got 401 "Please sign
   // in.", which it knew only as a refusal.
   await legacyDatabase({ error: 'Please sign in.' })
@@ -146,7 +170,7 @@ test("people on one device: one's waiting changes and settings are never another
   expect(pendingWrites()).toEqual([])
 })
 
-test("a 401 keeps the change waiting and stops sending; the same person shown again sends it", async () => {
+test('a 401 keeps the change waiting and stops sending; the same person shown again sends it', async () => {
   await showDataOf(ann)
   let answer = () => Response.json({ error: 'Please sign in.' }, { status: 401 })
   const sent: string[] = []

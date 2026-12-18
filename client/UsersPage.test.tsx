@@ -20,7 +20,11 @@ beforeEach(async () => {
 /** username signed in (ann: the admin; bea: a member), the setup done, at path. */
 async function signedInAt(username: 'ann' | 'bea', path: string) {
   const server = await startAccountsTestApi({ ann: 'anns password', bea: 'beas password' })
-  for (const id of Object.values(server.ids)) await server.api.put('/api/setup').set('Cookie', await signedInCookie(server.orm, id)).send({ done: true })
+  for (const id of Object.values(server.ids))
+    await server.api
+      .put('/api/setup')
+      .set('Cookie', await signedInCookie(server.orm, id))
+      .send({ done: true })
   await server.orm.em.fork().nativeUpdate(User, {}, { lastSignInAt: null })
   window.history.replaceState(null, '', path)
   render(<Root />)
@@ -115,7 +119,7 @@ test('the people: roles and states; disabling and deleting are asked first; undo
   expect(await bea.findByText('Admin')).toBeInTheDocument()
 })
 
-test('more than 15 minutes after signing in, an invite or a reset link asks the admin\'s password first (a wrong one refused)', async () => {
+test("more than 15 minutes after signing in, an invite or a reset link asks the admin's password first (a wrong one refused)", async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date() })
   try {
     await signedInAt('ann', '/more/users')

@@ -21,9 +21,7 @@ test('shows a dry run of an ONT export, then imports it', async () => {
 
   await userEvent.click(within(summary).getByRole('switch'))
   await userEvent.click(screen.getByRole('button', { name: 'Import' }))
-  expect(await screen.findByRole('status')).toHaveTextContent(
-    'Imported 9 diary entries, 2 foods, 3 weigh-ins and 3 activities; 3 days marked complete.',
-  )
+  expect(await screen.findByRole('status')).toHaveTextContent('Imported 9 diary entries, 2 foods, 3 weigh-ins and 3 activities; 3 days marked complete.')
   expect((await api.get('/api/days/2026-10-06/status')).body.complete).toBe(true)
 })
 

@@ -90,7 +90,13 @@ describe('first start', () => {
     vi.setSystemTime(local(16, 12))
     writeFileSync(
       join(dir, 'foods.db.import.json'),
-      JSON.stringify({ trigger: 'first-start', country: 'DE', startedAt: local(16, 11).toISOString(), finishedAt: local(16, 11, 2).toISOString(), error: 'HTTP 503' }),
+      JSON.stringify({
+        trigger: 'first-start',
+        country: 'DE',
+        startedAt: local(16, 11).toISOString(),
+        finishedAt: local(16, 11, 2).toISOString(),
+        error: 'HTTP 503',
+      }),
     )
     const { fake, runner } = setup()
     vi.advanceTimersByTime(30_000)

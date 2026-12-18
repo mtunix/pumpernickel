@@ -11,7 +11,10 @@ export type BundledPackage = { name: string; version: string; license: string; t
 
 /** The directory of the package a module belongs to (scoped names too), or none for the app's own files. */
 export function packageDir(id: string) {
-  const file = id.replace(/^\0/, '').replace(/[?#].*$/, '').replaceAll('\\', '/')
+  const file = id
+    .replace(/^\0/, '')
+    .replace(/[?#].*$/, '')
+    .replaceAll('\\', '/')
   const marker = '/node_modules/'
   const at = file.lastIndexOf(marker)
   if (at < 0) return undefined

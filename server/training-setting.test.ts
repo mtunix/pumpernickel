@@ -8,27 +8,51 @@ const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' }
 async function withPike() {
   const app = (await testApp()).app
   await request(app).post('/api/exercises').send({ name: 'Pike push-ups', groupIds: [] }).expect(201)
-  await request(app).put('/api/exercises/1').send({ ...pike, setting: feet }).expect(200)
+  await request(app)
+    .put('/api/exercises/1')
+    .send({ ...pike, setting: feet })
+    .expect(200)
   return app
 }
 
 async function logSets(app: ReturnType<typeof createApp>, date: string, reps: number[]) {
   await request(app).put(`/api/days/${date}/exercises/1`).send({ setsDone: reps.length }).expect(204)
-  for (const [i, n] of reps.entries()) await request(app).put(`/api/days/${date}/exercises/1/sets/${i + 1}`).send({ reps: n }).expect(204)
+  for (const [i, n] of reps.entries())
+    await request(app)
+      .put(`/api/days/${date}/exercises/1/sets/${i + 1}`)
+      .send({ reps: n })
+      .expect(204)
 }
 
-const setValue = (app: ReturnType<typeof createApp>, date: string, value: unknown) =>
-  request(app).put(`/api/days/${date}/exercises/1/setting`).send({ value })
+const setValue = (app: ReturnType<typeof createApp>, date: string, value: unknown) => request(app).put(`/api/days/${date}/exercises/1/setting`).send({ value })
 
 describe('the setting of an exercise', () => {
   test('is named per exercise, trimmed, and checked; left out it stays, null removes it', async () => {
     const app = await withPike()
-    const saved = (await request(app).put('/api/exercises/1').send({ ...pike, setting: { name: ' Box ', unit: ' cm ', harder: 'more' } }).expect(200)).body
+    const saved = (
+      await request(app)
+        .put('/api/exercises/1')
+        .send({ ...pike, setting: { name: ' Box ', unit: ' cm ', harder: 'more' } })
+        .expect(200)
+    ).body
     expect(saved.setting).toEqual({ name: 'Box', unit: 'cm', harder: 'more' })
     expect((await request(app).put('/api/exercises/1').send(pike).expect(200)).body.setting).toEqual(saved.setting)
-    await request(app).put('/api/exercises/1').send({ ...pike, setting: { name: ' ', unit: '', harder: 'less' } }).expect(400)
-    await request(app).put('/api/exercises/1').send({ ...pike, setting: { name: 'Box', unit: '', harder: 'easier' } }).expect(400)
-    expect((await request(app).put('/api/exercises/1').send({ ...pike, setting: null }).expect(200)).body.setting).toBeNull()
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...pike, setting: { name: ' ', unit: '', harder: 'less' } })
+      .expect(400)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...pike, setting: { name: 'Box', unit: '', harder: 'easier' } })
+      .expect(400)
+    expect(
+      (
+        await request(app)
+          .put('/api/exercises/1')
+          .send({ ...pike, setting: null })
+          .expect(200)
+      ).body.setting,
+    ).toBeNull()
   })
 
   test('applies from the day it is set until it changes; the same value again is no change; null takes a change back', async () => {
@@ -40,7 +64,10 @@ describe('the setting of an exercise', () => {
     await setValue(app, '2026-12-08', 55).expect(204)
     await setValue(app, '2026-12-15', 55).expect(204) // the same: nothing new
 
-    const day = (date: string) => request(app).get(`/api/days/${date}`).then((r) => r.body.entries[0])
+    const day = (date: string) =>
+      request(app)
+        .get(`/api/days/${date}`)
+        .then((r) => r.body.entries[0])
     expect((await day('2026-11-24')).setting).toEqual({ value: 60, since: '2026-11-24' })
     expect((await day('2026-12-01')).setting).toEqual({ value: 60, since: '2026-11-24' })
     const tuesday = await day('2026-12-08')
@@ -80,7 +107,9 @@ describe('the setting of an exercise', () => {
     expect(tuesday.best).toEqual({ date: '2026-11-24', reps: 13, weightKg: null, easierReps: null, timedReps: null, setting: 60, bodyKg: null })
 
     // Which way is harder belongs to the exercise: "more" turns the order around.
-    await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, harder: 'more' } })
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...pike, setting: { ...feet, harder: 'more' } })
     const more = (await request(app).get('/api/records')).body[0].steps
     expect(more.map((s: { date: string }) => s.date)).toEqual(['2026-11-17', '2026-11-24'])
   })
@@ -98,10 +127,25 @@ describe('the setting of an exercise', () => {
 
   test('a step is kept with the setting; it must be more than 0', async () => {
     const app = await withPike()
-    const saved = (await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, step: 5 } }).expect(200)).body
+    const saved = (
+      await request(app)
+        .put('/api/exercises/1')
+        .send({ ...pike, setting: { ...feet, step: 5 } })
+        .expect(200)
+    ).body
     expect(saved.setting).toEqual({ ...feet, step: 5 })
-    expect((await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, step: null } }).expect(200)).body.setting).toEqual(feet)
-    await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, step: 0 } }).expect(400)
+    expect(
+      (
+        await request(app)
+          .put('/api/exercises/1')
+          .send({ ...pike, setting: { ...feet, step: null } })
+          .expect(200)
+      ).body.setting,
+    ).toEqual(feet)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...pike, setting: { ...feet, step: 0 } })
+      .expect(400)
   })
 
   test('what it was before the first value applies from the first logged day on, once', async () => {
@@ -147,9 +191,13 @@ describe('the setting of an exercise', () => {
     await setValue(app, '2026-12-01', null)
     expect(await levelUps()).toEqual([['2026-12-08', 'Harder: feet to hands 50 cm (was 60 cm)']])
     // Turned around, the easier changes are the level-ups; without a setting there are none.
-    await request(app).put('/api/exercises/1').send({ ...pike, setting: { ...feet, harder: 'more' } })
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...pike, setting: { ...feet, harder: 'more' } })
     expect(await levelUps()).toEqual([['2026-12-15', 'Harder: feet to hands 65 cm (was 50 cm)']])
-    await request(app).put('/api/exercises/1').send({ ...pike, setting: null })
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...pike, setting: null })
     expect(await levelUps()).toEqual([])
     // Level-ups are notes: no record of their own.
     expect((await request(app).get('/api/records')).body).toEqual([])

@@ -30,7 +30,9 @@ function amount(value: unknown, max: number) {
 
 /** "500 g" → g, "1,5 l" or "250ml" → ml; null when the text names no unit. */
 export function unitOf(value: unknown): Unit | null {
-  const match = String(value ?? '').toLowerCase().match(/(?:^|[\d\s(])(kg|mg|g|ml|cl|dl|l)\b/)
+  const match = String(value ?? '')
+    .toLowerCase()
+    .match(/(?:^|[\d\s(])(kg|mg|g|ml|cl|dl|l)\b/)
   return match ? (match[1].endsWith('l') ? 'ml' : 'g') : null
 }
 
@@ -146,12 +148,7 @@ export const emptyOffStats = (): OffStats => ({ bytes: 0, lines: 0, inCountry: 0
  * Never holds more than a chunk in memory. allowTruncated (development only) accepts a file that was cut off,
  * e.g. the first few hundred MB of the export, and drops its incomplete last line.
  */
-export async function* readOffCsv(
-  input: Readable,
-  country: FoodCountry,
-  stats: OffStats = emptyOffStats(),
-  allowTruncated = false,
-): AsyncGenerator<RefFood> {
+export async function* readOffCsv(input: Readable, country: FoodCountry, stats: OffStats = emptyOffStats(), allowTruncated = false): AsyncGenerator<RefFood> {
   const gunzip = createGunzip()
   input.on('error', (error) => gunzip.destroy(error))
   const lines = input.pipe(gunzip).setEncoding('utf8')

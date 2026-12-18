@@ -58,8 +58,7 @@ export function createOffClient(
 ) {
   const now = options.now ?? Date.now
   const currentCountry = options.country ?? (() => foodCountry())
-  const fieldsFor = (languages: string[]) =>
-    [...baseFields, ...languages.flatMap((lang) => [`product_name_${lang}`, `generic_name_${lang}`])].join(',')
+  const fieldsFor = (languages: string[]) => [...baseFields, ...languages.flatMap((lang) => [`product_name_${lang}`, `generic_name_${lang}`])].join(',')
   const limits = { product: rateLimit(60, now), search: rateLimit(8, now) }
   const cache = new Map<string, { at: number; value: unknown }>() // oldest first
   const keepMs = 10 * 60_000
@@ -77,8 +76,9 @@ export function createOffClient(
       if (!response.ok && response.status !== 404) return { status: response.status, error: 'unavailable' }
       const value = { status: response.status, data: await response.json() }
       // Expired answers go (a search answer can be 100 kB+), and at most 100 are kept.
-      for (const [key, entry] of cache) if (entry.at <= now() - keepMs || cache.size >= 100) cache.delete(key)
-      else break
+      for (const [key, entry] of cache)
+        if (entry.at <= now() - keepMs || cache.size >= 100) cache.delete(key)
+        else break
       cache.delete(url)
       cache.set(url, { at: now(), value })
       return value
@@ -113,9 +113,7 @@ export function createOffClient(
     })
     const { data, error } = await getJson('search', `https://search.openfoodfacts.org/search?${params}`)
     if (error) return { items: [], error }
-    const hits = ((data as { hits?: Product[] })?.hits ?? []).filter(
-      (hit) => !(hit.countries_tags ?? []).includes(country.tag),
-    )
+    const hits = ((data as { hits?: Product[] })?.hits ?? []).filter((hit) => !(hit.countries_tags ?? []).includes(country.tag))
     const items = hits.flatMap((hit) => productToItem(hit, languages) ?? [])
     return { items: items.filter((item) => item.nutrients.kcal !== null) }
   }

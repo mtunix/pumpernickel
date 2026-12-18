@@ -61,9 +61,7 @@ async function loginLink(username: string, env: Record<string, string | undefine
     const token = await createLink(em, 'login', person.id)
     const minutes = linkLifetimeMs.login / 60_000
     return {
-      out:
-        `A sign-in link for "${name}", valid ${minutes} minutes and once (a new one replaces it):\n` +
-        `${linkBase(auth)}/login/link?token=${token}`,
+      out: `A sign-in link for "${name}", valid ${minutes} minutes and once (a new one replaces it):\n` + `${linkBase(auth)}/login/link?token=${token}`,
       code: 0,
     }
   } finally {

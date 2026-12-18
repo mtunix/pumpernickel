@@ -2,10 +2,7 @@
 // food country (FoodDatabaseCard.tsx) and the food import's progress (FoodImport.tsx, also in the setup).
 
 /** A count with its noun: the count comes formatted ("1,234"), n decides the plural. */
-const plural =
-  (one: string, many: string) =>
-  (n: number, count: string) =>
-    `${count} ${n === 1 ? one : many}`
+const plural = (one: string, many: string) => (n: number, count: string) => `${count} ${n === 1 ? one : many}`
 
 export const data = {
   download: {
@@ -68,8 +65,7 @@ export const data = {
     markComplete: 'Mark imported days complete',
     markCompleteHint: 'Only if you logged everything in ONT: the adaptive TDEE uses complete days.',
     profile: 'From your ONT profile (not applied)',
-    dailyGoal: (date: string, kcal: string, proteinG?: string) =>
-      `Daily goal on ${date}: ${kcal} kcal${proteinG ? `, protein ${proteinG} g` : ''}`,
+    dailyGoal: (date: string, kcal: string, proteinG?: string) => `Daily goal on ${date}: ${kcal} kcal${proteinG ? `, protein ${proteinG} g` : ''}`,
     kcalAdjustment: (value: string) => `kcal adjustment: ${value}`,
     macros: (carbs: string, protein: string, fat: string) => `Macros: ${carbs} % carbs, ${protein} % protein, ${fat} % fat`,
     lastWeight: (weight: string, date: string) => `Last weight: ${weight} on ${date}`,

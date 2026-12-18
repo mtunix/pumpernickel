@@ -89,8 +89,14 @@ function weekSummary(start: string, end: string, days: HistoryDay[]) {
         ) as Nutrients)
       : null
   const digits = (key: string) => (key === 'salt' ? 1 : 0)
-  const formulaBase = mean(days.filter((day) => day.formulaBase !== null), (day) => day.formulaBase!)
-  const base = mean(days.filter((day) => day.base !== null), (day) => day.base!)
+  const formulaBase = mean(
+    days.filter((day) => day.formulaBase !== null),
+    (day) => day.formulaBase!,
+  )
+  const base = mean(
+    days.filter((day) => day.base !== null),
+    (day) => day.base!,
+  )
   return {
     start,
     end,

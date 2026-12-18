@@ -81,21 +81,13 @@ function timedText(detail: Pick<SetDetail, 'reps' | 'easierReps' | 'timedReps'>)
  * out; "–" stands for reps not noted.
  */
 export function detailsLabel(details: SetDetail[], measure: Exercise['measure'], units: UnitSystem = getUnits()) {
-  const noted = details.filter(
-    (detail) => detail.reps !== null || detail.weightKg !== null || detail.easierReps !== null || detail.timedReps != null,
-  )
+  const noted = details.filter((detail) => detail.reps !== null || detail.weightKg !== null || detail.easierReps !== null || detail.timedReps != null)
   if (!noted.length) return ''
   const t = getT().sets
   const seconds = measure === 'seconds'
   const timed = noted.some((detail) => detail.timedReps != null)
   const amount = (detail: SetDetail) =>
-    timed
-      ? timedText(detail)
-      : detail.reps === null && detail.easierReps === null
-        ? '–'
-        : seconds
-          ? `${repsText(detail)} ${t.secondsUnit}`
-          : repsText(detail)
+    timed ? timedText(detail) : detail.reps === null && detail.easierReps === null ? '–' : seconds ? `${repsText(detail)} ${t.secondsUnit}` : repsText(detail)
   const weights = new Set(noted.map((detail) => detail.weightKg))
   if (weights.size === 1) {
     const [kg] = weights
@@ -135,8 +127,7 @@ export function setLabel(set: SetShown, measure: Exercise['measure'], units: Uni
   const timedReps = set.timedReps ?? null
   if (timedReps !== null) {
     const reps = t.reps(timedReps)
-    const amount =
-      set.reps === null && easierReps === null ? reps : t.inTime(reps, `${repsText({ reps: set.reps, easierReps })} ${t.secondsUnit}`)
+    const amount = set.reps === null && easierReps === null ? reps : t.inTime(reps, `${repsText({ reps: set.reps, easierReps })} ${t.secondsUnit}`)
     return set.weightKg === null ? amount : `${amount} × ${load(set.weightKg)}`
   }
   const noReps = set.reps === null && easierReps === null
@@ -158,8 +149,7 @@ export function recordGain(
   units: UnitSystem = getUnits(),
 ) {
   const [now, then] = [record.setting ?? null, before.setting ?? null]
-  if (setting && now !== null && now !== then)
-    return then === null ? settingText(now, setting) : `${kgText(then)} → ${settingText(now, setting)}`
+  if (setting && now !== null && now !== then) return then === null ? settingText(now, setting) : `${kgText(then)} → ${settingText(now, setting)}`
   const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
   if (kg) return formatWeight(kg, units, { digits: 2, signed: true })
   const t = getT().sets.gain

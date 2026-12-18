@@ -39,32 +39,34 @@ const machineFetch = globalThis.fetch
  */
 function routeFetchTo(app: Express, cookies?: Map<string, string>) {
   vi.stubGlobal('fetch', (url: string | URL, init: RequestInit = {}) =>
-    String(url).startsWith('http://127.0.0.1:') ? machineFetch(url, init) : track(
-      (async () => {
-        const method = (init.method ?? 'GET').toLowerCase() as 'get' | 'post' | 'put' | 'delete'
-        // JSON as a string, uploads (a File/Blob, e.g. the ONT zip) as bytes with their own Content-Type.
-        const binary = init.body instanceof Blob
-        const headers = new Headers(init.headers)
-        if (!headers.has('Content-Type')) headers.set('Content-Type', binary ? 'application/octet-stream' : 'application/json')
-        const body = binary ? Buffer.from(await (init.body as Blob).arrayBuffer()) : (init.body as string)
-        if (cookies?.size) headers.set('Cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '))
-        const response = await request(app)[method](String(url)).set(Object.fromEntries(headers)).send(body)
-        for (const cookie of ([] as string[]).concat(response.headers['set-cookie'] ?? [])) {
-          const [, name, value] = cookie.match(/^([^=]+)=([^;]*)/) ?? []
-          if (!cookies || !name) continue
-          if (value && !/Max-Age=0/i.test(cookie)) cookies.set(name, value)
-          else cookies.delete(name)
-        }
-        // The headers the client reads: the body's type, and the rate limit's (offline/http.ts, retryAfterOf); for
-        // tests, where a redirect goes (the OIDC callback's).
-        const answerHeaders = Object.fromEntries(
-          ['content-type', 'retry-after', 'ratelimit', 'ratelimit-policy', 'location'].flatMap((name) =>
-            response.headers[name] === undefined ? [] : [[name, String(response.headers[name])]],
-          ),
-        )
-        return new Response(response.status === 204 ? null : response.text, { status: response.status, headers: answerHeaders })
-      })(),
-    ),
+    String(url).startsWith('http://127.0.0.1:')
+      ? machineFetch(url, init)
+      : track(
+          (async () => {
+            const method = (init.method ?? 'GET').toLowerCase() as 'get' | 'post' | 'put' | 'delete'
+            // JSON as a string, uploads (a File/Blob, e.g. the ONT zip) as bytes with their own Content-Type.
+            const binary = init.body instanceof Blob
+            const headers = new Headers(init.headers)
+            if (!headers.has('Content-Type')) headers.set('Content-Type', binary ? 'application/octet-stream' : 'application/json')
+            const body = binary ? Buffer.from(await (init.body as Blob).arrayBuffer()) : (init.body as string)
+            if (cookies?.size) headers.set('Cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '))
+            const response = await request(app)[method](String(url)).set(Object.fromEntries(headers)).send(body)
+            for (const cookie of ([] as string[]).concat(response.headers['set-cookie'] ?? [])) {
+              const [, name, value] = cookie.match(/^([^=]+)=([^;]*)/) ?? []
+              if (!cookies || !name) continue
+              if (value && !/Max-Age=0/i.test(cookie)) cookies.set(name, value)
+              else cookies.delete(name)
+            }
+            // The headers the client reads: the body's type, and the rate limit's (offline/http.ts, retryAfterOf); for
+            // tests, where a redirect goes (the OIDC callback's).
+            const answerHeaders = Object.fromEntries(
+              ['content-type', 'retry-after', 'ratelimit', 'ratelimit-policy', 'location'].flatMap((name) =>
+                response.headers[name] === undefined ? [] : [[name, String(response.headers[name])]],
+              ),
+            )
+            return new Response(response.status === 204 ? null : response.text, { status: response.status, headers: answerHeaders })
+          })(),
+        ),
   )
 }
 

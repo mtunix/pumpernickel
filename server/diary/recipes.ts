@@ -105,7 +105,16 @@ export function registerRecipeRoutes(app: Express, options: { refFood: RefFood }
       const id = await em.transactional(async (em) => {
         // A food of kind 'recipe' with no nutrients yet: storeRecipeNutrients works them out from the ingredients.
         const nutrients = { ...noNutrients, kcal: 0 }
-        const food = { name: recipe.name, brand: null, unit: 'g' as const, nutrients, portions: [], barcodes: [], favourite: flag(body.favourite), archived: false }
+        const food = {
+          name: recipe.name,
+          brand: null,
+          unit: 'g' as const,
+          nutrients,
+          portions: [],
+          barcodes: [],
+          favourite: flag(body.favourite),
+          archived: false,
+        }
         const id = await createFood(em, food, { kind: 'recipe' })
         // recipe_weight and recipe_portions are this module's columns on foods.
         await em.nativeUpdate(Food, { id }, { recipeWeight: recipe.weight, recipePortions: recipe.servings })

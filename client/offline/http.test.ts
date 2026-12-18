@@ -12,7 +12,10 @@ test('the wait after a 429: Retry-After in seconds or as a date, else the RateLi
 })
 
 test("a change refused as another site's (a proxy changing the address) says so, not the server's English", async () => {
-  for (const error of ['A change needs Content-Type: application/json or the header X-Pumpernickel: 1.', 'This change comes from another site (its Origin) and is refused.']) {
+  for (const error of [
+    'A change needs Content-Type: application/json or the header X-Pumpernickel: 1.',
+    'This change comes from another site (its Origin) and is refused.',
+  ]) {
     vi.stubGlobal('fetch', async () => Response.json({ error }, { status: 403 }))
     await expect(send('PUT', '/api/weights/2026-12-16', { kg: 80 })).rejects.toThrow(/^The server refused this as coming from another site\./)
   }

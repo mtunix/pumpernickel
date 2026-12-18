@@ -158,7 +158,13 @@ export function SignInPage({
           )}
           {oidc && (
             <>
-              <Button type="button" variant={passwords || passkeys ? 'outline' : 'default'} className="h-11" disabled={busy || !oidc.available} onClick={provider}>
+              <Button
+                type="button"
+                variant={passwords || passkeys ? 'outline' : 'default'}
+                className="h-11"
+                disabled={busy || !oidc.available}
+                onClick={provider}
+              >
                 {t.oidc.signIn(oidc.name)}
               </Button>
               {!oidc.available && <p className="text-sm text-muted-foreground">{t.oidc.unavailable(oidc.name)}</p>}

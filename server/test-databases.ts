@@ -100,7 +100,11 @@ function postgres(name: string, migrated: () => Promise<Orm>, done?: (orm: Orm) 
     async open() {
       const orm = await (shared ??= migrated())
       const em = orm.em.fork()
-      await em.getConnection().execute(`truncate ${tableNames().map((table) => `"${table}"`).join(', ')} restart identity cascade`)
+      await em.getConnection().execute(
+        `truncate ${tableNames()
+          .map((table) => `"${table}"`)
+          .join(', ')} restart identity cascade`,
+      )
       await createFirstUser(em) // as the migrations made it
       await startDatabase(orm)
       return { orm }
@@ -270,7 +274,15 @@ export async function signedInCookie(orm: Orm, userId: string, now = new Date())
   const em = orm.em.fork()
   const deviceId = randomUUID()
   await em.insert(Device, { id: deviceId, tokenHash: hash, userAgent: 'test', activePersonId: userId, createdAt: at, lastUsedAt: at })
-  await em.insert(Session, { id: randomUUID(), deviceId, personId: userId, method: 'password', createdAt: at, lastUsedAt: at, expiresAt: new Date(now.getTime() + sessionMaxMs).toISOString() })
+  await em.insert(Session, {
+    id: randomUUID(),
+    deviceId,
+    personId: userId,
+    method: 'password',
+    createdAt: at,
+    lastUsedAt: at,
+    expiresAt: new Date(now.getTime() + sessionMaxMs).toISOString(),
+  })
   return `${deviceCookie}=${token}`
 }
 

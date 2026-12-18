@@ -34,7 +34,10 @@ export function vitestRunning(pid: number) {
   }
   try {
     // The program run is vitest (node …/.bin/vitest or …/vitest.mjs), not a command that only names it (sh -c "npx vitest").
-    return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').slice(0, 2).some((arg) => /(^|[\\/])vitest(\.mjs)?$/.test(arg))
+    return readFileSync(`/proc/${pid}/cmdline`, 'utf8')
+      .split('\0')
+      .slice(0, 2)
+      .some((arg) => /(^|[\\/])vitest(\.mjs)?$/.test(arg))
   } catch {
     return true // no /proc (macOS): the process is there
   }
@@ -85,7 +88,9 @@ export async function takeTestLock({
     }
     if (!told) {
       const { pid, cwd, since } = found.holder
-      say(`Waiting for the tests running in ${cwd} (pid ${pid}, since ${since}): test runs on this machine take turns (scripts/test-lock.ts; TEST_LOCK=off runs at once).`)
+      say(
+        `Waiting for the tests running in ${cwd} (pid ${pid}, since ${since}): test runs on this machine take turns (scripts/test-lock.ts; TEST_LOCK=off runs at once).`,
+      )
       told = true
     }
     await sleep(pollMs)

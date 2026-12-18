@@ -158,7 +158,12 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
   const used = new Map<string, number>()
 
   const cookieHeader = (req: Request, value: string, maxAge: number) =>
-    setCookie(passkeyCookie, value, { maxAge, path: flowPath, sameSite: 'Strict', secure: settings.cookieSecure === 'auto' ? req.secure : settings.cookieSecure })
+    setCookie(passkeyCookie, value, {
+      maxAge,
+      path: flowPath,
+      sameSite: 'Strict',
+      secure: settings.cookieSecure === 'auto' ? req.secure : settings.cookieSecure,
+    })
 
   // { intent, token?, username?, displayName?, password? }: a new flow; answers { options } (for the browser) and sets
   // the flow's cookie.
@@ -301,7 +306,8 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
     }
 
     // invite, setup, reset: the link used and the passkey stored together, or neither.
-    type Done = { ok: true; personId: string; username: string; role?: string } | { ok: false; problem: 'unknown' | 'used' | 'expired' | 'closed' | 'taken' | 'username' }
+    type Done =
+      { ok: true; personId: string; username: string; role?: string } | { ok: false; problem: 'unknown' | 'used' | 'expired' | 'closed' | 'taken' | 'username' }
     let done: Done
     try {
       done = await em.transactional(async (tx): Promise<Done> => {
@@ -352,7 +358,15 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
   })
 
   /** signin's finish: the passkey (by its id, for this RP ID), its person, its signature; then signed in. */
-  async function finishSignIn(req: Request, res: Response, em: EntityManager, passkeys: PasskeySettings, flow: Flow, response: AuthenticationResponseJSON, at: string) {
+  async function finishSignIn(
+    req: Request,
+    res: Response,
+    em: EntityManager,
+    passkeys: PasskeySettings,
+    flow: Flow,
+    response: AuthenticationResponseJSON,
+    at: string,
+  ) {
     const refused = () => res.status(401).json({ error: t().auth.passkeyFailed, reason: 'failed' })
     const row = await em.findOne(Passkey, { credentialId: response.id, rpId: passkeys.rpId })
     if (!row) return res.status(401).json({ error: t().auth.passkeyUnknown, reason: 'unknown' })
@@ -361,7 +375,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
     if (handle !== undefined && handle !== null) {
       const sent = typeof handle === 'string' && isoBase64URL.isBase64URL(handle) ? Buffer.from(handle, 'base64url').toString('utf8') : undefined
       if (sent !== row.personId) {
-        log('Passkey: a sign-in was refused: its user handle is not the passkey\'s person\'s.')
+        log("Passkey: a sign-in was refused: its user handle is not the passkey's person's.")
         return refused()
       }
     }

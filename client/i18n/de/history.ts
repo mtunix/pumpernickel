@@ -70,8 +70,7 @@ export const history: Messages['history'] = {
     description: 'Pro Tag mit Einträgen, gegen die Ziele dieser Tage.',
     previousWeek: 'Vorherige Woche',
     nextWeek: 'Nächste Woche',
-    summary: (logged, days, complete, proteinHit) =>
-      `${logged} von ${days} Tagen eingetragen · ${complete} vollständig · Eiweißziel an ${proteinHit} erreicht`,
+    summary: (logged, days, complete, proteinHit) => `${logged} von ${days} Tagen eingetragen · ${complete} vollständig · Eiweißziel an ${proteinHit} erreicht`,
     table: (range) => `Schnitt ${range}`,
     nutrient: 'Nährstoff',
     perDay: 'Ø pro Tag',
@@ -80,8 +79,7 @@ export const history: Messages['history'] = {
   },
   tdee: {
     title: 'Adaptiver Gesamtumsatz',
-    description:
-      'Jede Woche aus den 28 Tagen davor geschätzt (vollständige Tage und das 7-Tage-Gewicht), neben Grundumsatz × PAL.',
+    description: 'Jede Woche aus den 28 Tagen davor geschätzt (vollständige Tage und das 7-Tage-Gewicht), neben Grundumsatz × PAL.',
     noEstimate: (reason) => ` Noch keine Schätzung. ${reason}`,
     summary: 'Wochen als Tabelle',
     table: 'Adaptiver Gesamtumsatz pro Woche',

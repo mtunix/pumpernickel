@@ -10,7 +10,8 @@ process.on('disconnect', () => process.exit(1))
 
 const send = (message: ChildMessage) =>
   new Promise<void>((resolve) => {
-    if (process.send) process.send(message, () => resolve()) // also called when the channel is closed
+    if (process.send)
+      process.send(message, () => resolve()) // also called when the channel is closed
     else resolve() // run by hand, without the server
   })
 

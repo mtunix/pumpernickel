@@ -7,9 +7,7 @@ async function seed() {
   const api = startTestApi()
   await api.post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
   await api.post('/api/exercises').send({ name: 'Dips', groupIds: [] })
-  await api
-    .post('/api/plan')
-    .send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate', optional: false })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8', notes: 'Alternate', optional: false })
   await api.post('/api/plan').send({ weekday: 3, exerciseId: 2, sets: '3–4', reps: '8–12', notes: '', optional: true })
   return api
 }
@@ -127,9 +125,7 @@ describe('plans over time', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start plan' }))
 
     // The card shows the new plan (a new card: looked up again each time).
-    await vi.waitFor(() =>
-      expect(screen.getByRole('textbox', { name: 'Plan note' })).toHaveValue('Narrow push-ups for progression'),
-    )
+    await vi.waitFor(() => expect(screen.getByRole('textbox', { name: 'Plan note' })).toHaveValue('Narrow push-ups for progression'))
     const newPlan = within(screen.getByRole('region', { name: 'Plans' }))
     expect(newPlan.getByRole('combobox', { name: 'Plan to show' })).toBeInTheDocument()
     expect(newPlan.getByText('Current')).toBeInTheDocument()
@@ -155,9 +151,7 @@ describe('plans over time', () => {
 
     await userEvent.selectOptions(select, '6 Jan 2020 – 2 Feb 2020 · Base plan')
 
-    await vi.waitFor(() =>
-      expect(within(screen.getByRole('region', { name: 'Plans' })).getByText('Ended')).toBeInTheDocument(),
-    )
+    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Plans' })).getByText('Ended')).toBeInTheDocument())
     const ended = within(screen.getByRole('region', { name: 'Plans' }))
     expect(ended.getByText('Base plan')).toBeInTheDocument()
     expect(ended.queryByRole('button', { name: 'Delete plan' })).not.toBeInTheDocument()
@@ -192,9 +186,7 @@ describe('plans over time', () => {
     await userEvent.clear(start)
     await userEvent.type(start, '2020-01-01')
 
-    expect(
-      await screen.findByText('A plan starts after the one before it and before the one after it.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText('A plan starts after the one before it and before the one after it.')).toBeInTheDocument()
     await vi.waitFor(() => expect(start).toHaveValue('2020-02-03'))
   })
 })
@@ -204,7 +196,10 @@ test('moves an exercise up and down within its day', async () => {
   await api.post('/api/plan').send({ weekday: 1, exerciseId: 2, sets: '3', reps: '8', notes: '', optional: false })
   render(<PlanPage />)
   const monday = await screen.findByRole('region', { name: 'Monday' })
-  const names = () => within(monday).getAllByRole('group').map((group) => group.getAttribute('aria-label'))
+  const names = () =>
+    within(monday)
+      .getAllByRole('group')
+      .map((group) => group.getAttribute('aria-label'))
   await within(monday).findByRole('group', { name: 'Dips' })
   expect(names()).toEqual(['Push-ups', 'Dips'])
   expect(within(monday).getByRole('button', { name: 'Move Push-ups up' })).toBeDisabled()

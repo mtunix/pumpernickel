@@ -115,7 +115,13 @@ test('reminders: off by default; switched on with another topic and time; the te
   await userEvent.clear(form.getByLabelText('Nothing logged by'))
   await userEvent.click(form.getByRole('button', { name: 'Save reminders' }))
   expect(await form.findByText('Saved.')).toBeInTheDocument()
-  expect((await api.get('/api/reminders')).body).toMatchObject({ enabled: true, serverUrl: 'http://ntfy.local', topic: 'my-topic', weighInBy: '10:00', loggedBy: null })
+  expect((await api.get('/api/reminders')).body).toMatchObject({
+    enabled: true,
+    serverUrl: 'http://ntfy.local',
+    topic: 'my-topic',
+    weighInBy: '10:00',
+    loggedBy: null,
+  })
 
   await userEvent.click(form.getByRole('button', { name: /Send test message/ }))
   expect(await form.findByText(/Could not reach ntfy at http:\/\/ntfy.local/)).toBeInTheDocument() // no network in tests

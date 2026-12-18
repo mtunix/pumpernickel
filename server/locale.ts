@@ -16,8 +16,7 @@ export const locales: Locale[] = ['en-GB', 'en-US', 'de-DE']
 export type Language = 'en' | 'de'
 export const languageOf = (locale: Locale): Language => (locale === 'de-DE' ? 'de' : 'en')
 
-export const isLanguageSetting = (value: unknown): value is LanguageSetting =>
-  languageSettings.includes(value as LanguageSetting)
+export const isLanguageSetting = (value: unknown): value is LanguageSetting => languageSettings.includes(value as LanguageSetting)
 
 /**
  * The locale for a list of preferred languages, most wanted first (navigator.languages, Accept-Language): the first

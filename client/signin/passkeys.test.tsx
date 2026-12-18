@@ -38,7 +38,12 @@ afterEach(() => {
  */
 async function withPasskeys(env: Record<string, string> = {}) {
   const server = await startAccountsTestApi({ ann: 'anns password', bea: 'beas password' }, { auth: authSettings({ PUBLIC_URL: origin, ...env }) })
-  for (const id of Object.values(server.ids)) await server.api.put('/api/setup').set('Cookie', await signedInCookie(server.orm, id)).send({ done: true }).expect(200)
+  for (const id of Object.values(server.ids))
+    await server.api
+      .put('/api/setup')
+      .set('Cookie', await signedInCookie(server.orm, id))
+      .send({ done: true })
+      .expect(200)
   return server
 }
 
@@ -63,8 +68,16 @@ async function givePasskey(server: Awaited<ReturnType<typeof startAccountsTestAp
   const device = String(signedIn.headers['set-cookie']).split(';')[0]
   const page = { 'X-Pumpernickel-Person': signedIn.body.id as string } // (as their page: the app sends it)
   const start = await server.api.post('/api/auth/passkeys/start').set('Cookie', device).set(page).send({ intent: 'add' }).expect(200)
-  const flow = ([] as string[]).concat(start.headers['set-cookie']).find((value) => value.startsWith('pn_passkey='))!.split(';')[0]
-  await server.api.post('/api/auth/passkeys/finish').set('Cookie', `${device}; ${flow}`).set(page).send({ response: authenticator.create(start.body.options), name: 'Phone' }).expect(201)
+  const flow = ([] as string[])
+    .concat(start.headers['set-cookie'])
+    .find((value) => value.startsWith('pn_passkey='))!
+    .split(';')[0]
+  await server.api
+    .post('/api/auth/passkeys/finish')
+    .set('Cookie', `${device}; ${flow}`)
+    .set(page)
+    .send({ response: authenticator.create(start.body.options), name: 'Phone' })
+    .expect(201)
 }
 
 test('the sign-in page: "Sign in with a passkey" next to the password form; cancelled is calm; a passkey not known here says so', async () => {
@@ -194,7 +207,9 @@ test('More → Account: adding with the password after 15 minutes (a wrong one r
   // The authenticator has one for her already: said so.
   vi.mocked(passkeys.create).mockRejectedValueOnce(browserError('InvalidStateError'))
   await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
-  expect(await within(await screen.findByRole('region', { name: 'Passkeys' })).findByRole('alert')).toHaveTextContent('This device already has a passkey for you.')
+  expect(await within(await screen.findByRole('region', { name: 'Passkeys' })).findByRole('alert')).toHaveTextContent(
+    'This device already has a passkey for you.',
+  )
   // 16 minutes later: the password (a wrong one refused).
   vi.setSystemTime(Date.now() + 16 * 60_000)
   const second = fakeAuthenticator(origin) // (a security key: another authenticator)
@@ -229,7 +244,11 @@ test('without a password, after 15 minutes: "sign in again" with the passkey, th
   const second = fakeAuthenticator(origin) // (a security key: another authenticator)
   vi.mocked(passkeys.create).mockImplementation(async (options) => second.create(options))
   await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
-  const again = within(await screen.findByRole('group', { name: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then add it.' }))
+  const again = within(
+    await screen.findByRole('group', {
+      name: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then add it.',
+    }),
+  )
   await userEvent.click(again.getByRole('button', { name: 'Sign in again with a passkey' }))
   await vi.waitFor(() => expect(screen.queryByRole('group', { name: /sign in again first/ })).not.toBeInTheDocument()) // (signed in again: gone)
   await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
@@ -255,7 +274,9 @@ test('a first password (a passkey only before), more than 15 minutes after signi
     await userEvent.click(form.getByRole('button', { name: 'Change password' }))
   }
   await fill()
-  const again = within(await form.findByRole('group', { name: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then set it.' }))
+  const again = within(
+    await form.findByRole('group', { name: 'You signed in more than 15 minutes ago, or the app was switched to you since: sign in again first, then set it.' }),
+  )
   expect((await server.orm.em.fork().findOneOrFail(User, { id: server.ids.bea })).passwordHash).toBeNull()
   await userEvent.click(again.getByRole('button', { name: 'Sign in again with a passkey' }))
   await vi.waitFor(() => expect(form.queryByRole('group')).not.toBeInTheDocument())
@@ -269,7 +290,11 @@ test('a first password (a passkey only before), more than 15 minutes after signi
 test('in German', async () => {
   const server = await withPasskeys()
   setLanguage('de-DE') // (with nobody signed in: the device's)
-  await server.api.put('/api/settings').set('Cookie', await signedInCookie(server.orm, server.ids.bea)).send({ language: 'de-DE' }).expect(200) // (hers, once signed in)
+  await server.api
+    .put('/api/settings')
+    .set('Cookie', await signedInCookie(server.orm, server.ids.bea))
+    .send({ language: 'de-DE' })
+    .expect(200) // (hers, once signed in)
   await givePasskey(server, 'bea', 'beas password')
   await open('/')
   const page = within(await screen.findByRole('region', { name: 'Anmelden' }))

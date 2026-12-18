@@ -1,6 +1,17 @@
 // Column types of the ORM's entities that keep the tables exactly as node:sqlite made them, so an existing SQLite file
 // fits the entities as it is (orm.ts adopts it), while Postgres gets its own proper types.
-import { DateType, ForeignKeyConstraintViolationException, raw, Type, type EntityManager, type EntityName, type EntityProperty, type FilterQuery, type Platform, type QueryOrderMap } from '@mikro-orm/core'
+import {
+  DateType,
+  ForeignKeyConstraintViolationException,
+  raw,
+  Type,
+  type EntityManager,
+  type EntityName,
+  type EntityProperty,
+  type FilterQuery,
+  type Platform,
+  type QueryOrderMap,
+} from '@mikro-orm/core'
 import { SqlitePlatform, type SqlEntityManager } from '@mikro-orm/sql'
 
 /**
@@ -101,8 +112,7 @@ export function assertForeignIds(...values: unknown[]) {
 }
 
 /** A value node:sqlite binds to a statement's parameter: null, a number, a bigint, text or bytes. */
-export const isBindable = (value: unknown) =>
-  value === null || ['number', 'bigint', 'string'].includes(typeof value) || ArrayBuffer.isView(value)
+export const isBindable = (value: unknown) => value === null || ['number', 'bigint', 'string'].includes(typeof value) || ArrayBuffer.isView(value)
 
 /**
  * Throws what node:sqlite threw for a value from a request it could not bind (undefined, true, an object): a TypeError,
@@ -152,7 +162,10 @@ export async function plainRows<T extends object, F extends keyof T & string = k
   options: { fields?: F[]; orderBy?: QueryOrderMap<T>; limit?: number; distinct?: boolean } = {},
 ): Promise<Pick<T, F>[]> {
   // (The builder's types want the fields and the condition of one known entity; these are any entity's.)
-  const qb = (em as SqlEntityManager).createQueryBuilder(entity).select((options.fields ?? '*') as never).where(where as never)
+  const qb = (em as SqlEntityManager)
+    .createQueryBuilder(entity)
+    .select((options.fields ?? '*') as never)
+    .where(where as never)
   if (options.distinct) qb.distinct()
   if (options.orderBy) qb.orderBy(options.orderBy)
   if (options.limit !== undefined) qb.limit(options.limit)

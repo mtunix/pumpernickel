@@ -56,10 +56,7 @@ export function goalForecast(profile: Profile, kg: number, trendKgPerWeek: numbe
     currentKg: round2(kg),
     toGoKg: round2(toGoKg),
     reached,
-    trend:
-      trendKgPerWeek === null
-        ? null
-        : { kgPerWeek: round2(trendKgPerWeek), date: reached ? null : arrival(date, goalKg - settledKg, trendKgPerWeek) },
+    trend: trendKgPerWeek === null ? null : { kgPerWeek: round2(trendKgPerWeek), date: reached ? null : arrival(date, goalKg - settledKg, trendKgPerWeek) },
     plan: reached ? { ...plan, date: null } : plan,
     waterToComeKg: round2(waterToComeKg),
   }

@@ -85,10 +85,13 @@ export function PlanPage() {
       },
       () => setFailed(true),
     )
-    api.get<Exercise[]>('/api/exercises').then((list) => {
-      setExercises(list)
-      setExercisesLoaded(true)
-    }, () => {})
+    api.get<Exercise[]>('/api/exercises').then(
+      (list) => {
+        setExercises(list)
+        setExercisesLoaded(true)
+      },
+      () => {},
+    )
     api.get<Group[]>('/api/groups').then(setGroups, () => {})
     api.get<TrainingActivity[]>('/api/training-activities').then(setActivities, () => {})
   }
@@ -139,7 +142,12 @@ export function PlanPage() {
     if (from < 0 || to < 0 || to >= day.length) return
     const order = [...day]
     ;[order[from], order[to]] = [order[to], order[from]]
-    const entries = plan.filter((e) => e.weekday < entry.weekday).concat(order, plan.filter((e) => e.weekday > entry.weekday))
+    const entries = plan
+      .filter((e) => e.weekday < entry.weekday)
+      .concat(
+        order,
+        plan.filter((e) => e.weekday > entry.weekday),
+      )
     setLoaded({ planId: shown.id, entries })
     try {
       await api.put(`/api/plans/${shown.id}/days/${entry.weekday}/order`, { entryIds: order.map((e) => e.id) })
@@ -175,9 +183,7 @@ export function PlanPage() {
           readOnly={readOnly}
           onShow={(id) => reload(id)}
           onSave={(changed) => changePlans(() => api.put(`/api/plans/${shown.id}`, changed))}
-          onStart={(startsOn, note) =>
-            changePlans(async () => (await api.post<Plan>('/api/plans', { startsOn, note })).id)
-          }
+          onStart={(startsOn, note) => changePlans(async () => (await api.post<Plan>('/api/plans', { startsOn, note })).id)}
           onDelete={() => changePlans(() => api.delete(`/api/plans/${shown.id}`), null)}
         />
       )}
@@ -225,10 +231,7 @@ export function PlanPage() {
               )}
               {!readOnly && (
                 <CardFooter className="border-t bg-muted/50 py-3">
-                  <AddEntryForm
-                    exercises={exercises.filter((exercise) => !exercise.archived)}
-                    onAdd={(exerciseId) => addEntry(weekday, exerciseId)}
-                  />
+                  <AddEntryForm exercises={exercises.filter((exercise) => !exercise.archived)} onAdd={(exerciseId) => addEntry(weekday, exerciseId)} />
                 </CardFooter>
               )}
             </Card>
@@ -289,29 +292,21 @@ function PlansCard(props: {
 
   async function saveStart(value: string) {
     setStartsOn(value)
-    if (value && value !== shown.startsOn && !(await props.onSave({ startsOn: value, note: shown.note })))
-      setStartsOn(shown.startsOn)
+    if (value && value !== shown.startsOn && !(await props.onSave({ startsOn: value, note: shown.note }))) setStartsOn(shown.startsOn)
   }
 
   return (
     <Card role="region" aria-label={t.plan.plans.label}>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">{planRange(shown, today)}</h2>
-        <CardDescription>
-          {plans.length === 1 ? t.plan.plans.onlyOne : props.readOnly ? t.plan.plans.earlier : t.plan.plans.later}
-        </CardDescription>
+        <CardDescription>{plans.length === 1 ? t.plan.plans.onlyOne : props.readOnly ? t.plan.plans.earlier : t.plan.plans.later}</CardDescription>
         <CardAction>
           <Badge variant={state === 'current' ? 'default' : 'outline'}>{t.plan.plans[state]}</Badge>
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {plans.length > 1 && (
-          <NativeSelect
-            className="w-full"
-            aria-label={t.plan.plans.planToShow}
-            value={shown.id}
-            onChange={(e) => props.onShow(Number(e.target.value))}
-          >
+          <NativeSelect className="w-full" aria-label={t.plan.plans.planToShow} value={shown.id} onChange={(e) => props.onShow(Number(e.target.value))}>
             {[...plans].reverse().map((plan) => (
               <NativeSelectOption key={plan.id} value={plan.id}>
                 {planRange(plan, today)}
@@ -326,13 +321,7 @@ function PlansCard(props: {
           <>
             <label className="flex items-center gap-2 text-sm text-muted-foreground">
               <span className="w-12">{t.plan.plans.starts}</span>
-              <Input
-                type="date"
-                aria-label={t.plan.plans.startsOn}
-                className="w-44"
-                value={startsOn}
-                onChange={(e) => saveStart(e.target.value)}
-              />
+              <Input type="date" aria-label={t.plan.plans.startsOn} className="w-44" value={startsOn} onChange={(e) => saveStart(e.target.value)} />
             </label>
             <Input
               aria-label={t.plan.plans.note}
@@ -356,9 +345,7 @@ function PlansCard(props: {
             <AlertDialogContent>
               <AlertDialogHeader>
                 <AlertDialogTitle>{t.plan.plans.deleteTitle}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {t.plan.plans.deleteText(formatDate(plans[plans.length - 2].startsOn))}
-                </AlertDialogDescription>
+                <AlertDialogDescription>{t.plan.plans.deleteText(formatDate(plans[plans.length - 2].startsOn))}</AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
                 <AlertDialogCancel>{t.common.cancel}</AlertDialogCancel>
@@ -422,12 +409,7 @@ function NewPlanButton(props: { last: Plan; today: string; onStart: (startsOn: s
               required
             />
           </label>
-          <Input
-            aria-label={t.plan.newPlan.note}
-            placeholder={t.plan.newPlan.notePlaceholder}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
+          <Input aria-label={t.plan.newPlan.note} placeholder={t.plan.newPlan.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} />
           <AlertDialogFooter>
             <AlertDialogCancel type="button">{t.common.cancel}</AlertDialogCancel>
             <Button type="submit" disabled={!startsOn || startsOn < earliest}>
@@ -635,9 +617,7 @@ function VolumeCard(props: {
               </span>
               <ArrowUp role="img" aria-label={t.above(weeklyZone.max)} className="size-4 text-muted-foreground" />
             </div>
-            <p className="text-xs text-muted-foreground">
-              {t.from(group.from.map((f) => `${name(f.exerciseId)} ${f.sets}`).join(', '))}
-            </p>
+            <p className="text-xs text-muted-foreground">{t.from(group.from.map((f) => `${name(f.exerciseId)} ${f.sets}`).join(', '))}</p>
           </div>
         ))}
         {!below.length && !above.length && (

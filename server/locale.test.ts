@@ -76,9 +76,7 @@ describe('numbers per locale', () => {
 
 test('the German messages have every key of the English ones, each of the same kind', () => {
   const shape = (value: unknown): unknown =>
-    typeof value === 'object' && value !== null
-      ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)]))
-      : typeof value
+    typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, shape(inner)])) : typeof value
   expect(shape(serverMessages.de)).toEqual(shape(serverMessages.en))
 })
 

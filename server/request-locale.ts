@@ -36,5 +36,4 @@ export async function localeOf(em: EntityManager, req: Request): Promise<Locale>
  * Express middleware: the rest of the request runs in its locale (after express.json and ormContext, so next() runs
  * it directly and the request's EntityManager is there).
  */
-export const localeMiddleware = () => async (req: Request, _res: Response, next: NextFunction) =>
-  withLocale(await localeOf(requestEm(), req), next)
+export const localeMiddleware = () => async (req: Request, _res: Response, next: NextFunction) => withLocale(await localeOf(requestEm(), req), next)

@@ -122,9 +122,7 @@ describe('the setting', () => {
     expect(await error('/api/waist/2026-12-16', { cm: 80, neckCm: 5 })).toBe('Enter the neck in inches (7.9–31.4), or leave it empty.')
     const profile = { validFrom: '2026-12-16', sex: 'male', birthDate: '1990-01-01', heightCm: 90 }
     expect(await error('/api/profile', profile)).toBe('The height must be between 3′ 3.4″ and 8′ 2.4″.')
-    expect(await error('/api/profile', { ...profile, heightCm: 180, goalWeightKg: 10 })).toBe(
-      'The goal weight must be between 44.1 and 881.8 lb, or empty.',
-    )
+    expect(await error('/api/profile', { ...profile, heightCm: 180, goalWeightKg: 10 })).toBe('The goal weight must be between 44.1 and 881.8 lb, or empty.')
     expect((await request(app).post('/api/supplements').send({ name: 'Creatine', dose: 5, unit: 'g', waterKg: 4 }).expect(400)).body.error).toBe(
       'The water held must be between 0 and 6.6 lb.',
     )

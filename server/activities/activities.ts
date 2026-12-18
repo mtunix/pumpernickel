@@ -17,9 +17,7 @@ import { owner } from '../owner.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
 
-export const compendium: CompendiumActivity[] = JSON.parse(
-  readFileSync(join(import.meta.dirname, 'compendium-2024.json'), 'utf8'),
-)
+export const compendium: CompendiumActivity[] = JSON.parse(readFileSync(join(import.meta.dirname, 'compendium-2024.json'), 'utf8'))
 const byCode = new Map(compendium.map((activity) => [activity.code, activity]))
 
 /** Minutes of activity on a day (logged, set by hand, per set): a number from 0 to a day's 1440. */
@@ -137,20 +135,18 @@ function dayActivitiesOf(training: TrainingInputs, kg: number | undefined, manua
   const fromSets: DayActivity[] = fromTraining(training, kg)
   return [
     ...fromSets,
-    ...manual.map(
-      (row): DayActivity => ({
-        source: 'manual',
-        id: row.id,
-        code: row.code,
-        description: byCode.get(row.code)?.description ?? String(row.code),
-        met: byCode.get(row.code)?.met ?? 0,
-        minutes: row.minutes,
-        kcal: row.kcal,
-        note: row.note,
-        setMinutes: null,
-        overridden: false,
-      }),
-    ),
+    ...manual.map((row): DayActivity => ({
+      source: 'manual',
+      id: row.id,
+      code: row.code,
+      description: byCode.get(row.code)?.description ?? String(row.code),
+      met: byCode.get(row.code)?.met ?? 0,
+      minutes: row.minutes,
+      kcal: row.kcal,
+      note: row.note,
+      setMinutes: null,
+      overridden: false,
+    })),
   ]
 }
 
@@ -215,25 +211,21 @@ export function registerActivityRoutes(app: Express) {
   // Back to done sets × minutes per set.
   app.delete('/api/days/:date/training-minutes/:code', async (req, res) => {
     // Only real dates are stored, so nothing else can be there; Postgres would refuse it or take 'today' for a date.
-    if (isDate(req.params.date))
-      await requestEm().nativeDelete(TrainingMinutes, { date: req.params.date, activityCode: req.params.code })
+    if (isDate(req.params.date)) await requestEm().nativeDelete(TrainingMinutes, { date: req.params.date, activityCode: req.params.code })
     res.status(204).end()
   })
 
   // Per exercise: the activity its sets count as and the minutes per set incl. rest (activityCode null = not counted).
   app.get('/api/training-activities', async (_req, res) => {
     const exercises = await requestEm().find(Exercise, {}, { orderBy: { id: 'asc' } })
-    res.json(
-      exercises.map(({ id, activityCode, minutesPerSet }) => ({ exerciseId: id, activityCode: activityCode ?? null, minutesPerSet })),
-    )
+    res.json(exercises.map(({ id, activityCode, minutesPerSet }) => ({ exerciseId: id, activityCode: activityCode ?? null, minutesPerSet })))
   })
 
   app.put('/api/training-activities/:exerciseId', async (req, res) => {
     const exerciseId = Number(req.params.exerciseId)
     const { activityCode, minutesPerSet } = req.body
     if (activityCode !== null && !byCode.has(activityCode)) return res.status(400).json({ error: t().activities.unknown })
-    if (!isDayMinutes(minutesPerSet))
-      return res.status(400).json({ error: t().activities.minutesPerSet })
+    if (!isDayMinutes(minutesPerSet)) return res.status(400).json({ error: t().activities.minutesPerSet })
     // An :exerciseId no row can have changes nothing, as SQLite found nothing; the answer is as before (abc: null).
     const id = rowId(req.params.exerciseId)
     if (id !== undefined) await requestEm().nativeUpdate(Exercise, { id }, { activityCode, minutesPerSet })

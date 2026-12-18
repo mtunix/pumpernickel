@@ -162,8 +162,7 @@ export function amountUnits(unit: FoodUnit, units: UnitSystem): { label: string;
 }
 
 /** "250 g", "8.82 oz" (an amount of the food's unit shown in another unit, see amountUnits). */
-export const formatAmount = (amount: number, unit: { label: string; per: number }, digits = 2) =>
-  `${formatNumber(amount / unit.per, { digits })} ${unit.label}`
+export const formatAmount = (amount: number, unit: { label: string; per: number }, digits = 2) => `${formatNumber(amount / unit.per, { digits })} ${unit.label}`
 
 // Limits in messages ("The waist must be between …"), in the unit shown and rounded inwards to 0.1, so a value typed
 // at a limit shown is allowed (20 kg = 44.09 lb shows as 44.1 lb).

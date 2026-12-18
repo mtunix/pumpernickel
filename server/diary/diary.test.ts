@@ -67,7 +67,10 @@ describe('your foods', () => {
       last: null,
       kcalMismatch: false,
     })
-    await request(app).post('/api/your-foods').send({ name: 'Müsli Mix', unit: 'g', nutrients: { kcal: 380 } }).expect(201)
+    await request(app)
+      .post('/api/your-foods')
+      .send({ name: 'Müsli Mix', unit: 'g', nutrients: { kcal: 380 } })
+      .expect(201)
 
     for (const q of ['muesli', 'müsli', 'musli', 'mix']) {
       const { body } = await request(app).get('/api/your-foods').query({ q }).expect(200)
@@ -84,8 +87,7 @@ describe('your foods', () => {
   test('refuses bad input and a barcode of another food', async () => {
     const { app } = await newApp()
     await request(app).post('/api/your-foods').send(skyr).expect(201)
-    const refuse = async (food: object, error: string) =>
-      expect((await request(app).post('/api/your-foods').send(food).expect(400)).body.error).toBe(error)
+    const refuse = async (food: object, error: string) => expect((await request(app).post('/api/your-foods').send(food).expect(400)).body.error).toBe(error)
     await refuse({ ...skyr, name: ' ' }, 'Enter a name.')
     await refuse({ ...skyr, nutrients: { protein: 3 } }, 'Enter the kcal per 100.')
     await refuse({ ...skyr, unit: 'kg' }, 'The unit is g or ml.')
@@ -100,7 +102,9 @@ describe('your foods', () => {
   test('are deleted when never logged, else archived; archived ones can be restored', async () => {
     const { app } = await newApp()
     await request(app).post('/api/your-foods').send(skyr)
-    await request(app).post('/api/your-foods').send({ ...skyr, name: 'Quark', barcodes: [] })
+    await request(app)
+      .post('/api/your-foods')
+      .send({ ...skyr, name: 'Quark', barcodes: [] })
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 150 }).expect(201)
 
     await request(app).delete('/api/your-foods/2').set('X-Pumpernickel', '1').expect(204)
@@ -117,8 +121,12 @@ describe('your foods', () => {
 
   test('make the "yours" search group, most used first, and answer barcode lookups first', async () => {
     const { app } = await newApp()
-    await request(app).post('/api/your-foods').send({ ...skyr, name: 'Haferdrink', barcodes: [] })
-    await request(app).post('/api/your-foods').send({ ...skyr, name: 'Hafer Porridge', barcodes: [] })
+    await request(app)
+      .post('/api/your-foods')
+      .send({ ...skyr, name: 'Haferdrink', barcodes: [] })
+    await request(app)
+      .post('/api/your-foods')
+      .send({ ...skyr, name: 'Hafer Porridge', barcodes: [] })
     await request(app).post('/api/days/2026-11-09/diary').send({ meal: 'breakfast', foodId: 2, amount: 50 })
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 2, amount: 60 })
 
@@ -127,7 +135,10 @@ describe('your foods', () => {
     expect(body.yours[0]).toMatchObject({ uses: 2, lastUsed: '2026-11-10', last: { amount: 60, portionName: null } })
     expect(body.generic.length).toBeGreaterThan(0)
 
-    await request(app).put('/api/your-foods/1').send({ barcodes: ['20283360'] }).expect(200)
+    await request(app)
+      .put('/api/your-foods/1')
+      .send({ barcodes: ['20283360'] })
+      .expect(200)
     const scanned = await request(app).get('/api/foods/barcode/20283360').expect(200)
     expect(scanned.body).toMatchObject({ id: 'food:1', name: 'Haferdrink' }) // before the OFF product of that barcode
   })
@@ -171,7 +182,10 @@ describe('diary entries', () => {
   test('correcting a food changes later logs, never logged ones', async () => {
     const { app } = await newApp()
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', refId: 'bls:C133000', amount: 100 })
-    await request(app).put('/api/your-foods/1').send({ nutrients: { kcal: 370, protein: 13.5 } }).expect(200)
+    await request(app)
+      .put('/api/your-foods/1')
+      .send({ nutrients: { kcal: 370, protein: 13.5 } })
+      .expect(200)
     await request(app).post('/api/days/2026-11-11/diary').send({ meal: 'breakfast', refId: 'bls:C133000', amount: 100 })
 
     expect((await request(app).get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(348)
@@ -215,7 +229,10 @@ describe('diary entries', () => {
       .send({ meal: 'snacks', quick: { name: 'Kuchen bei Oma', nutrients: { kcal: 350, protein: 5 } } })
       .expect(201)
     expect(body).toMatchObject({ quick: true, foodId: null, amount: null, unit: null, name: 'Kuchen bei Oma', nutrients: { kcal: 350, protein: 5 } })
-    const changed = await request(app).put(`/api/diary/${body.id}`).send({ nutrients: { kcal: 400 } }).expect(200)
+    const changed = await request(app)
+      .put(`/api/diary/${body.id}`)
+      .send({ nutrients: { kcal: 400 } })
+      .expect(200)
     expect(changed.body).toMatchObject({ name: 'Kuchen bei Oma', nutrients: { kcal: 400, protein: 5 } })
   })
 
@@ -225,7 +242,9 @@ describe('diary entries', () => {
     const { body: entry } = await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 150 })
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: 1, amount: 100 })
     // the food changes after logging: the entry keeps its values per gram
-    await request(app).put('/api/your-foods/1').send({ nutrients: { kcal: 100 } })
+    await request(app)
+      .put('/api/your-foods/1')
+      .send({ nutrients: { kcal: 100 } })
     const doubled = await request(app).put(`/api/diary/${entry.id}`).send({ amount: 300 }).expect(200)
     expect(doubled.body.nutrients).toMatchObject({ kcal: 189, protein: 33, fibre: null })
 
@@ -245,8 +264,13 @@ describe('diary entries', () => {
     const { app } = await newApp()
     await request(app).post('/api/your-foods').send(skyr)
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 200 })
-    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'snacks', quick: { name: 'Riegel', nutrients: { kcal: 100, protein: 2.5 } } })
-    await request(app).put('/api/meals').send([{ key: 'breakfast', name: 'Frühstück' }]).expect(200)
+    await request(app)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'snacks', quick: { name: 'Riegel', nutrients: { kcal: 100, protein: 2.5 } } })
+    await request(app)
+      .put('/api/meals')
+      .send([{ key: 'breakfast', name: 'Frühstück' }])
+      .expect(200)
 
     const { body } = await request(app).get('/api/days/2026-11-10/diary').expect(200)
     expect(body.complete).toBe(false)
@@ -265,8 +289,12 @@ describe('diary entries', () => {
 
   test('feed what was eaten into the energy numbers', async () => {
     const { app, em } = await newApp()
-    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'snacks', quick: { name: 'Pizza', nutrients: { kcal: 800, fat: 30 } } })
-    await request(app).post('/api/days/2026-11-12/diary').send({ meal: 'snacks', quick: { name: 'Eis', nutrients: { kcal: 200 } } })
+    await request(app)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'snacks', quick: { name: 'Pizza', nutrients: { kcal: 800, fat: 30 } } })
+    await request(app)
+      .post('/api/days/2026-11-12/diary')
+      .send({ meal: 'snacks', quick: { name: 'Eis', nutrients: { kcal: 200 } } })
     expect(await diaryTotals(em, '2026-11-09', '2026-11-12')).toEqual([
       { date: '2026-11-09', kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
       { date: '2026-11-10', kcal: 800, protein: 0, carbs: 0, fat: 30, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 },
@@ -286,7 +314,9 @@ describe('copying, day complete, suggestions', () => {
     const { app } = await newApp()
     await request(app).post('/api/your-foods').send(skyr)
     await request(app).post('/api/days/2026-11-09/diary').send({ meal: 'breakfast', foodId: 1, portionName: '1 Becher' })
-    await request(app).post('/api/days/2026-11-09/diary').send({ meal: 'dinner', quick: { name: 'Brot', nutrients: { kcal: 250 } } })
+    await request(app)
+      .post('/api/days/2026-11-09/diary')
+      .send({ meal: 'dinner', quick: { name: 'Brot', nutrients: { kcal: 250 } } })
 
     const meal = await request(app).post('/api/days/2026-11-10/diary/copy').send({ from: '2026-11-09', meal: 'breakfast' }).expect(200)
     expect(meal.body.copied).toBe(1)
@@ -315,7 +345,11 @@ describe('copying, day complete, suggestions', () => {
 
   test('a day with entries is complete once it is over, unless it was unmarked after it', async () => {
     const { app, em } = await newApp()
-    const log = (date: string) => request(app).post(`/api/days/${date}/diary`).send({ meal: 'lunch', quick: { name: 'Brot', nutrients: { kcal: 200 } } }).expect(201)
+    const log = (date: string) =>
+      request(app)
+        .post(`/api/days/${date}/diary`)
+        .send({ meal: 'lunch', quick: { name: 'Brot', nutrients: { kcal: 200 } } })
+        .expect(201)
     const complete = async (date: string) => (await request(app).get(`/api/days/${date}/status`)).body.complete
     for (const date of ['2026-11-08', '2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12']) await log(date)
     await request(app).put('/api/days/2026-11-09/status').send({ complete: false }).expect(200) // over: stays incomplete
@@ -336,7 +370,10 @@ describe('copying, day complete, suggestions', () => {
 
   test('suggests the foods logged in that meal lately first, then other recent ones; favourites apart', async () => {
     const { app } = await newApp()
-    for (const name of ['Skyr', 'Brot', 'Apfel', 'Alt']) await request(app).post('/api/your-foods').send({ ...skyr, name, barcodes: [] })
+    for (const name of ['Skyr', 'Brot', 'Apfel', 'Alt'])
+      await request(app)
+        .post('/api/your-foods')
+        .send({ ...skyr, name, barcodes: [] })
     const log = (date: string, meal: string, foodId: number) => request(app).post(`/api/days/${date}/diary`).send({ meal, foodId, amount: 100 })
     await log('2026-11-08', 'breakfast', 1)
     await log('2026-11-09', 'breakfast', 1)
@@ -356,8 +393,14 @@ describe('copying, day complete, suggestions', () => {
 
   test("the meal's usual foods with their usual amounts, the amount last taken in that meal, steady ones", async () => {
     const { app } = await newApp()
-    for (const name of ['Kaffee', 'Hafer', 'Brot']) await request(app).post('/api/your-foods').send({ ...skyr, name, barcodes: [] })
-    const log = (date: string, meal: string, foodId: number, more: object) => request(app).post(`/api/days/${date}/diary`).send({ meal, foodId, ...more })
+    for (const name of ['Kaffee', 'Hafer', 'Brot'])
+      await request(app)
+        .post('/api/your-foods')
+        .send({ ...skyr, name, barcodes: [] })
+    const log = (date: string, meal: string, foodId: number, more: object) =>
+      request(app)
+        .post(`/api/days/${date}/diary`)
+        .send({ meal, foodId, ...more })
     for (let day = 1; day <= 6; day++) {
       const date = `2026-11-0${day}`
       await log(date, 'breakfast', 1, { amount: 200 })
@@ -387,7 +430,10 @@ describe('copying, day complete, suggestions', () => {
 
   test('with ?meal=&date= the search ranks your foods for that meal, with the amount last taken there', async () => {
     const { app } = await newApp()
-    for (const name of ['Sojamilch', 'Sojajoghurt', 'Sojawurst']) await request(app).post('/api/your-foods').send({ ...skyr, name, barcodes: [] })
+    for (const name of ['Sojamilch', 'Sojajoghurt', 'Sojawurst'])
+      await request(app)
+        .post('/api/your-foods')
+        .send({ ...skyr, name, barcodes: [] })
     const log = (date: string, meal: string, foodId: number, amount: number) => request(app).post(`/api/days/${date}/diary`).send({ meal, foodId, amount })
     for (let day = 1; day <= 5; day++) await log(`2026-11-0${day}`, 'breakfast', 1, 200) // most used
     await log('2026-11-04', 'dinner', 2, 150)
@@ -405,17 +451,28 @@ describe('copying, day complete, suggestions', () => {
 
   test('meal names can be changed and reset', async () => {
     const { app } = await newApp()
-    await request(app).put('/api/meals').send([{ key: 'snacks', name: ' Zwischendurch ' }]).expect(200)
+    await request(app)
+      .put('/api/meals')
+      .send([{ key: 'snacks', name: ' Zwischendurch ' }])
+      .expect(200)
     expect((await request(app).get('/api/meals')).body[3]).toEqual({ key: 'snacks', name: 'Zwischendurch' })
-    await request(app).put('/api/meals').send([{ key: 'snacks', name: '' }]).expect(200)
+    await request(app)
+      .put('/api/meals')
+      .send([{ key: 'snacks', name: '' }])
+      .expect(200)
     expect((await request(app).get('/api/meals')).body[3]).toEqual({ key: 'snacks', name: 'Snacks' })
-    await request(app).put('/api/meals').send([{ key: 'tea', name: 'Tea' }]).expect(400)
+    await request(app)
+      .put('/api/meals')
+      .send([{ key: 'tea', name: 'Tea' }])
+      .expect(400)
   })
 
   test('the diary downloads as CSV, one row per entry, and is in the JSON export', async () => {
     const { app } = await newApp()
     await request(app).post('/api/your-foods').send(skyr)
-    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'snacks', quick: { name: 'Kuchen, Oma', nutrients: { kcal: 350 } } })
+    await request(app)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'snacks', quick: { name: 'Kuchen, Oma', nutrients: { kcal: 350 } } })
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, portionName: '1 Becher', portionCount: 0.5 })
 
     const csv = await request(app).get('/api/export-diary.csv').expect(200)
@@ -441,16 +498,28 @@ test('one food or combo is read from its own entries, not by a pass over the who
   const { orm } = await testDatabases[0].open()
   const app = appWithoutLogin(orm)
   await request(app).post('/api/your-foods').send(skyr).expect(201)
-  await request(app).post('/api/combos').send({ name: 'Skyr', items: [{ foodId: 1, amount: 150 }] }).expect(201)
+  await request(app)
+    .post('/api/combos')
+    .send({ name: 'Skyr', items: [{ foodId: 1, amount: 150 }] })
+    .expect(201)
   const queries = captureQueries(orm)
-  await foodById((await firstUserEm(orm)), 1)
-  await comboById((await firstUserEm(orm)), 1)
+  await foodById(await firstUserEm(orm), 1)
+  await comboById(await firstUserEm(orm), 1)
   // eslint-disable-next-line no-control-regex -- the escape that starts the logger's colours
   const colours = /\x1b\[\d+m/g
-  const read = queries.map((query) => query.replace(colours, '').replace(/^\[query\] /, '').replace(/ \[took .*$/, ''))
+  const read = queries.map((query) =>
+    query
+      .replace(colours, '')
+      .replace(/^\[query\] /, '')
+      .replace(/ \[took .*$/, ''),
+  )
   expect(read.filter((sql) => /diary_entries/.test(sql))).toHaveLength(3) // the food's, the combo's, its item's food's
   const db = await sqliteConnection(orm)
-  const plan = (sql: string) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((row) => String(row.detail))
+  const plan = (sql: string) =>
+    db
+      .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+      .all()
+      .map((row) => String(row.detail))
   for (const sql of read) {
     const steps = plan(sql)
     expect(steps.filter((step) => /diary_entries/.test(step) && !/USING (COVERING )?INDEX|INTEGER PRIMARY KEY/.test(step))).toEqual([])

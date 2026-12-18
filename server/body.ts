@@ -159,14 +159,11 @@ export async function saveProfile(em: EntityManager, settings: Record<string, un
   const profile: Record<string, unknown> = { ...profileDefaults, ...settings }
   const invalid = numberFields.find((field) => typeof profile[field] !== 'number' || !Number.isFinite(profile[field]))
   if (invalid) return { error: `${invalid} must be a number.` }
-  if (!isDate(profile.validFrom) || !isDate(profile.birthDate))
-    return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
+  if (!isDate(profile.validFrom) || !isDate(profile.birthDate)) return { error: 'validFrom and birthDate must be dates (YYYY-MM-DD).' }
   const outside = ranges.find(({ field, min, max }) => !((profile[field] as number) >= min && (profile[field] as number) <= max))
   if (outside) return { error: outside.error(await unitsOf(em)) }
-  if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01)
-    return { error: t().body.macrosSum }
-  if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number')
-    return { error: 'adaptiveBaseKcal must be a number or null.' }
+  if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01) return { error: t().body.macrosSum }
+  if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number') return { error: 'adaptiveBaseKcal must be a number or null.' }
   const meanActivity = profile.adaptiveActivityKcal
   if (meanActivity !== null && (typeof meanActivity !== 'number' || !(meanActivity >= 0)))
     return { error: 'adaptiveActivityKcal must be a number of 0 or more, or null.' }

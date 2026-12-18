@@ -122,13 +122,23 @@ export async function completeDates(em: EntityManager, from: string, to: string)
 
 /** The portions of the foods ids now, per food (in their order). */
 async function portionsOf(em: EntityManager, ids: number[]) {
-  const rows = ids.length ? await plainRows(em, FoodPortion, { foodId: { $in: [...new Set(ids)] } }, { fields: ['foodId', 'name', 'amount'], orderBy: { position: 'asc', id: 'asc' } }) : []
+  const rows = ids.length
+    ? await plainRows(
+        em,
+        FoodPortion,
+        { foodId: { $in: [...new Set(ids)] } },
+        { fields: ['foodId', 'name', 'amount'], orderBy: { position: 'asc', id: 'asc' } },
+      )
+    : []
   return groupBy(rows, (row) => row.foodId)
 }
 
 /** Entries as the API returns them, with the portions of their foods. */
 async function toEntries(em: EntityManager, rows: EntryRow[]) {
-  const portions = await portionsOf(em, rows.flatMap((row) => (row.foodId ? [row.foodId] : [])))
+  const portions = await portionsOf(
+    em,
+    rows.flatMap((row) => (row.foodId ? [row.foodId] : [])),
+  )
   return rows.map((row) => ({
     id: row.id,
     date: row.date,
@@ -243,7 +253,10 @@ export async function setDayComplete(em: EntityManager, date: string, complete: 
 export async function completePastDays(em: EntityManager, today = localDate()) {
   const logged = await plainRows(em, DiaryEntry, { date: { $lt: today } }, { fields: ['date'], distinct: true })
   const marked = new Set((await plainRows(em, DayStatus, { date: { $lt: today } }, { fields: ['date'] })).map((row) => row.date))
-  const dates = logged.map((row) => row.date).filter((date) => !marked.has(date)).sort()
+  const dates = logged
+    .map((row) => row.date)
+    .filter((date) => !marked.has(date))
+    .sort()
   if (dates.length) {
     const insert = (em as unknown as import('@mikro-orm/sql').SqlEntityManager)
       .createQueryBuilder(DayStatus)
@@ -366,8 +379,7 @@ export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
     const { date } = req.params
     const { from, meal, toMeal = meal } = req.body ?? {}
     if (!isDate(date) || !isDate(from)) return res.status(400).json({ error: 'The dates must be YYYY-MM-DD.' })
-    if ((meal !== undefined && !isMeal(meal)) || (toMeal !== undefined && !isMeal(toMeal)))
-      return res.status(400).json({ error: t().diary.chooseMeal })
+    if ((meal !== undefined && !isMeal(meal)) || (toMeal !== undefined && !isMeal(toMeal))) return res.status(400).json({ error: t().diary.chooseMeal })
     const em = requestEm()
     const rows = await plainRows(em, DiaryEntry, { date: from, ...(meal ? { meal } : {}) }, { orderBy: { meal: 'asc', sort: 'asc', id: 'asc' } })
     // one transaction (before the ORM each entry was written on its own; the answer is the same)
@@ -375,7 +387,18 @@ export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
       for (const row of rows) {
         const { foodId = null, name, brand = null, unit = null, portionName = null, portionCount = null } = row
         const amount = row.amount ?? null
-        await insertEntry(em, { date, meal: (toMeal ?? row.meal) as MealKey, foodId, name, brand, amount, unit, portionName, portionCount, nutrients: nutrientsOf(row) })
+        await insertEntry(em, {
+          date,
+          meal: (toMeal ?? row.meal) as MealKey,
+          foodId,
+          name,
+          brand,
+          amount,
+          unit,
+          portionName,
+          portionCount,
+          nutrients: nutrientsOf(row),
+        })
       }
     })
     res.json({ copied: rows.length, day: await diaryDay(em, date) })
@@ -408,7 +431,24 @@ export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
     const order = [...names.keys()]
     rows.sort((a, b) => String(a.date).localeCompare(String(b.date)) || order.indexOf(a.meal as MealKey) - order.indexOf(b.meal as MealKey))
     const lines = [
-      ['date', 'meal', 'food', 'brand', 'amount', 'unit', 'portion', 'portions', 'kcal', 'protein g', 'carbs g', 'sugar g', 'fat g', 'saturated fat g', 'fibre g', 'salt g'],
+      [
+        'date',
+        'meal',
+        'food',
+        'brand',
+        'amount',
+        'unit',
+        'portion',
+        'portions',
+        'kcal',
+        'protein g',
+        'carbs g',
+        'sugar g',
+        'fat g',
+        'saturated fat g',
+        'fibre g',
+        'salt g',
+      ],
     ]
     for (const entry of await toEntries(em, rows)) {
       lines.push(

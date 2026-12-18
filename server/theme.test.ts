@@ -5,8 +5,7 @@ import { testApp } from './test-databases.ts'
 
 test('theme ids: lower-case words joined by "-", at most 40 characters', () => {
   for (const id of ['pumpernickel', 'rye-field', 'solarized-2']) expect(isThemeId(id)).toBe(true)
-  for (const id of ['', 'Rye Field', 'rye_field', '-rye', 'rye-', 'rye--field', '../x', 'a'.repeat(41), 7, null])
-    expect(isThemeId(id)).toBe(false)
+  for (const id of ['', 'Rye Field', 'rye_field', '-rye', 'rye-', 'rye--field', '../x', 'a'.repeat(41), 7, null]) expect(isThemeId(id)).toBe(false)
 })
 
 test('the theme is pumpernickel until changed, kept as any theme id, and exported', async () => {

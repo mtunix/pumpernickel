@@ -76,8 +76,7 @@ export function WaistEntry(props: {
               {shown.bodyFatPct !== null && (
                 <>
                   {' · '}
-                  {t.bodyFat} <span className="font-medium text-foreground tabular-nums">{formatNumber(shown.bodyFatPct, { digits: 0 })} %</span>{' '}
-                  {t.navyMethod}
+                  {t.bodyFat} <span className="font-medium text-foreground tabular-nums">{formatNumber(shown.bodyFatPct, { digits: 0 })} %</span> {t.navyMethod}
                 </>
               )}
             </>

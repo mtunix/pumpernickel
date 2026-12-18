@@ -253,9 +253,7 @@ export function TdeeChart({ weeks }: { weeks: NutritionHistory['weeks'] }) {
           <path d={line(estimates)} fill="none" className="stroke-(--zone-in)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {estimates.map(
             (value, i) =>
-              value !== null && (
-                <circle key={i} cx={x(i)} cy={y(value)} r={hovered === i ? 5 : 4} className="fill-(--zone-in) stroke-card" strokeWidth={2} />
-              ),
+              value !== null && <circle key={i} cx={x(i)} cy={y(value)} r={hovered === i ? 5 : 4} className="fill-(--zone-in) stroke-card" strokeWidth={2} />,
           )}
           <text x={x(0)} y={height - 4} textAnchor={weeks.length === 1 ? 'middle' : 'start'} className="fill-muted-foreground text-[10px]">
             {formatShortDay(weeks[0].adaptive.to)}
@@ -269,9 +267,7 @@ export function TdeeChart({ weeks }: { weeks: NutritionHistory['weeks'] }) {
       </svg>
       {shown && hovered !== undefined && (
         <Tooltip x={x(hovered)}>
-          <div className="font-semibold">
-            {shown.adaptive.tdee === null ? t.noEstimate : t.estimate(formatKcal(shown.adaptive.tdee))}
-          </div>
+          <div className="font-semibold">{shown.adaptive.tdee === null ? t.noEstimate : t.estimate(formatKcal(shown.adaptive.tdee))}</div>
           {shown.formulaBase !== null && <div>{t.formula(formatKcal(shown.formulaBase))}</div>}
           <div className="text-muted-foreground">{t.window(formatShortDay(shown.adaptive.to))}</div>
         </Tooltip>

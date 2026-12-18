@@ -8,8 +8,7 @@ import { startTestApi } from '../test-api.ts'
 import { TodayPage } from '../TodayPage.tsx'
 import type { PlanEntry } from '../types.ts'
 
-const names = async (api: ReturnType<typeof startTestApi>, url: string) =>
-  (await api.get(url)).body.map((row: { name: string }) => row.name)
+const names = async (api: ReturnType<typeof startTestApi>, url: string) => (await api.get(url)).body.map((row: { name: string }) => row.name)
 
 describe('Plan', () => {
   test('an empty plan offers the starter plans instead of seven empty days; one fills the week', async () => {

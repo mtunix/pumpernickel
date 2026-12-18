@@ -38,9 +38,7 @@ const perSetChoices = (unit: string, t: Messages['exercises']['perSet']) => [
   { value: 'weighted seconds reps', label: t.weightedSecondsReps(unit) },
 ]
 const perSetOf = (exercise: Exercise) =>
-  exercise.track === 'sets'
-    ? 'sets'
-    : `${exercise.track} ${exercise.measure}${exercise.measure === 'seconds' && exercise.countsReps ? ' reps' : ''}`
+  exercise.track === 'sets' ? 'sets' : `${exercise.track} ${exercise.measure}${exercise.measure === 'seconds' && exercise.countsReps ? ' reps' : ''}`
 
 function withPerSet(exercise: Exercise, choice: string): Exercise {
   const [track, measure = exercise.measure, reps] = choice.split(' ') as [Exercise['track'], Exercise['measure']?, string?]
@@ -101,9 +99,7 @@ export function ExercisesPage() {
   }
 
   function toggleGroup(exercise: Exercise, groupId: number) {
-    const groupIds = exercise.groupIds.includes(groupId)
-      ? exercise.groupIds.filter((id) => id !== groupId)
-      : [...exercise.groupIds, groupId]
+    const groupIds = exercise.groupIds.includes(groupId) ? exercise.groupIds.filter((id) => id !== groupId) : [...exercise.groupIds, groupId]
     saveExercise({ ...exercise, groupIds })
   }
 
@@ -135,21 +131,12 @@ export function ExercisesPage() {
             <summary className="cursor-pointer font-medium text-foreground">{t.howTitle}</summary>
             <p className="mt-2">{t.how(unit)}</p>
           </details>
-          {loaded && active.length === 0 && (
-            <p className="text-sm text-muted-foreground">{t.empty}</p>
-          )}
+          {loaded && active.length === 0 && <p className="text-sm text-muted-foreground">{t.empty}</p>}
           {active.map((exercise) => (
             <fieldset key={exercise.id} aria-label={exercise.name} className="flex flex-col gap-2 rounded-lg border p-3">
               <div className="flex items-center gap-2">
-                <NameInput
-                  label={t.name}
-                  name={exercise.name}
-                  onSave={(name) => saveExercise({ ...exercise, name })}
-                />
-                <CopyButton
-                  name={exercise.name}
-                  onCopy={(name) => saveAndReload(api.post(`/api/exercises/${exercise.id}/copy`, { name }))}
-                />
+                <NameInput label={t.name} name={exercise.name} onSave={(name) => saveExercise({ ...exercise, name })} />
+                <CopyButton name={exercise.name} onCopy={(name) => saveAndReload(api.post(`/api/exercises/${exercise.id}/copy`, { name }))} />
                 <ConfirmButton
                   icon={<Archive />}
                   buttonLabel={all.common.archive}
@@ -161,12 +148,7 @@ export function ExercisesPage() {
               </div>
               <div className="flex flex-wrap gap-1">
                 {groups.map((group) => (
-                  <GroupChip
-                    key={group.id}
-                    name={group.name}
-                    checked={exercise.groupIds.includes(group.id)}
-                    onChange={() => toggleGroup(exercise, group.id)}
-                  />
+                  <GroupChip key={group.id} name={group.name} checked={exercise.groupIds.includes(group.id)} onChange={() => toggleGroup(exercise, group.id)} />
                 ))}
               </div>
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -184,36 +166,20 @@ export function ExercisesPage() {
                   ))}
                 </NativeSelect>
               </label>
-              {exercise.track !== 'sets' && (
-                <EasierInput easier={exercise.easier} onSave={(easier) => saveExercise({ ...exercise, easier })} />
-              )}
-              {exercise.track !== 'sets' && (
-                <SettingInputs setting={exercise.setting} onSave={(setting) => saveExercise({ ...exercise, setting })} />
-              )}
+              {exercise.track !== 'sets' && <EasierInput easier={exercise.easier} onSave={(easier) => saveExercise({ ...exercise, easier })} />}
+              {exercise.track !== 'sets' && <SettingInputs setting={exercise.setting} onSave={(setting) => saveExercise({ ...exercise, setting })} />}
               <ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />
               <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {exercise.track === 'weighted' && (
-                  <Toggle
-                    label={t.bodyweight(unit)}
-                    checked={exercise.bodyweight}
-                    onChange={(bodyweight) => saveExercise({ ...exercise, bodyweight })}
-                  />
+                  <Toggle label={t.bodyweight(unit)} checked={exercise.bodyweight} onChange={(bodyweight) => saveExercise({ ...exercise, bodyweight })} />
                 )}
-                <Toggle
-                  label={t.ownEffort}
-                  checked={exercise.ownEffort}
-                  onChange={(ownEffort) => saveExercise({ ...exercise, ownEffort })}
-                />
+                <Toggle label={t.ownEffort} checked={exercise.ownEffort} onChange={(ownEffort) => saveExercise({ ...exercise, ownEffort })} />
               </div>
             </fieldset>
           ))}
         </CardContent>
         <CardFooter className="border-t bg-muted/50 py-3">
-          <AddForm
-            label={t.newExercise}
-            buttonLabel={t.addExercise}
-            onAdd={(name) => saveAndReload(api.post('/api/exercises', { name, groupIds: [] }))}
-          />
+          <AddForm label={t.newExercise} buttonLabel={t.addExercise} onAdd={(name) => saveAndReload(api.post('/api/exercises', { name, groupIds: [] }))} />
         </CardFooter>
       </Card>
 
@@ -248,20 +214,11 @@ export function ExercisesPage() {
           </ul>
         </CardContent>
         <CardFooter className="border-t bg-muted/50 py-3">
-          <AddForm
-            label={t.groups.newGroup}
-            buttonLabel={t.groups.addGroup}
-            onAdd={(name) => saveAndReload(api.post('/api/groups', { name }))}
-          />
+          <AddForm label={t.groups.newGroup} buttonLabel={t.groups.addGroup} onAdd={(name) => saveAndReload(api.post('/api/groups', { name }))} />
         </CardFooter>
       </Card>
 
-      <LibrarySheet
-        open={libraryOpen}
-        onOpenChange={setLibraryOpen}
-        have={exercises.map((exercise) => exercise.name)}
-        onAdded={reload}
-      />
+      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises.map((exercise) => exercise.name)} onAdded={reload} />
 
       {archived.length > 0 && (
         <Card>
@@ -353,14 +310,7 @@ function CopyButton(props: { name: string; onCopy: (name: string) => Promise<boo
             <AlertDialogTitle>{t.title(props.name)}</AlertDialogTitle>
             <AlertDialogDescription>{t.text}</AlertDialogDescription>
           </AlertDialogHeader>
-          <Input
-            aria-label={t.nameLabel}
-            value={name}
-            autoFocus
-            onFocus={(e) => e.target.select()}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
+          <Input aria-label={t.nameLabel} value={name} autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} required />
           <AlertDialogFooter>
             <AlertDialogCancel type="button">{all.common.cancel}</AlertDialogCancel>
             <Button type="submit" disabled={!name.trim()}>

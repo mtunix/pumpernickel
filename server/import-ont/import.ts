@@ -63,7 +63,11 @@ const fallbackCodes: Record<string, string> = {
 }
 const fallbackCode = '02060' // Health club exercise, general
 
-const words = (value: string) => value.toLowerCase().split(/[^a-z]+/).filter((word) => word.length >= 3 && !stopWords.has(word))
+const words = (value: string) =>
+  value
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((word) => word.length >= 3 && !stopWords.has(word))
 
 /**
  * Our 2024 Compendium code for an ONT activity. ONT uses Compendium codes too, but partly from the 2011 edition,
@@ -74,8 +78,7 @@ const words = (value: string) => value.toLowerCase().split(/[^a-z]+/).filter((wo
 export function matchActivity(activity: Pick<OntActivity, 'code' | 'name' | 'description' | 'mets' | 'type'>) {
   const nameWords = words(activity.name)
   const same = compendiumActivity(activity.code)
-  if (same && nameWords.length && `${same.heading} ${same.description}`.toLowerCase().includes(nameWords[0]))
-    return { code: same.code, exact: true }
+  if (same && nameWords.length && `${same.heading} ${same.description}`.toLowerCase().includes(nameWords[0])) return { code: same.code, exact: true }
   let best: { code: string; score: number; metGap: number } | undefined
   for (const candidate of compendium) {
     const haystack = `${candidate.heading} ${candidate.description}`.toLowerCase()
@@ -193,9 +196,8 @@ export async function planImport(em: EntityManager, data: OntExport) {
       withFood: newIntakes.filter((intake) => foodKeyOf(intake)).length,
       quickAdds: newIntakes.filter((intake) => intake.quickAdd).length,
       // Never imported, or deleted since and needed by a new entry (see runImport).
-      newFoods: foods.filter(
-        (food) => !foodKeys.has(food.key) || (!foodRows.has(food.key) && newIntakes.some((intake) => foodKeyOf(intake) === food.key)),
-      ).length,
+      newFoods: foods.filter((food) => !foodKeys.has(food.key) || (!foodRows.has(food.key) && newIntakes.some((intake) => foodKeyOf(intake) === food.key)))
+        .length,
       conflictDates: datesWithOwnRows(
         await plainRows(em, DiaryEntry, {}, { fields: ['id', 'date'] }),
         new Set(newIntakes.map((i) => i.date)),
@@ -223,7 +225,9 @@ export async function planImport(em: EntityManager, data: OntExport) {
     // Shown only: ONT exports no height, birthday or PAL, but its goals and the last weight are a starting point.
     profile: {
       lastWeight: lastWeight ?? null,
-      lastCalorieGoal: lastDay ? { date: lastDay.date, kcal: Math.round(lastDay.calorieGoal), proteinG: lastDay.proteinGoal, carbsG: lastDay.carbsGoal, fatG: lastDay.fatGoal } : null,
+      lastCalorieGoal: lastDay
+        ? { date: lastDay.date, kcal: Math.round(lastDay.calorieGoal), proteinG: lastDay.proteinGoal, carbsG: lastDay.carbsGoal, fatG: lastDay.fatGoal }
+        : null,
       goalSettings: data.goalSettings,
     },
   }

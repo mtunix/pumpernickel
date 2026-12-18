@@ -49,8 +49,7 @@ export function dayTarget(p: { base: number; deficit: number; activityKcal: numb
 }
 
 export type MacroSettings =
-  | { macroMode: 'perKg'; proteinPerKg: number; fatPerKg: number }
-  | { macroMode: 'ratio'; proteinPct: number; carbsPct: number; fatPct: number }
+  { macroMode: 'perKg'; proteinPerKg: number; fatPerKg: number } | { macroMode: 'ratio'; proteinPct: number; carbsPct: number; fatPct: number }
 
 export type MacroTargets = {
   proteinG: number
@@ -129,8 +128,7 @@ export function adaptiveTdee(days: AdaptiveDay[]): AdaptiveEstimate {
   const complete = days.filter((day) => day.complete)
   const counts = { completeDays: complete.length, days: days.length }
   if (days.length < adaptiveRules.minDays) return { tdee: null, reason: 'tooFewDays', ...counts }
-  if (complete.length < adaptiveRules.minCompleteShare * days.length)
-    return { tdee: null, reason: 'tooFewCompleteDays', ...counts }
+  if (complete.length < adaptiveRules.minCompleteShare * days.length) return { tdee: null, reason: 'tooFewCompleteDays', ...counts }
   const weights = days.flatMap((day, x) => (day.weightAvg === null ? [] : [{ x, y: day.weightAvg }]))
   if (weights.length < adaptiveRules.minWeightDays) return { tdee: null, reason: 'tooFewWeights', ...counts }
   const kgPerDay = slope(weights)

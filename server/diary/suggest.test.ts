@@ -51,7 +51,15 @@ describe('mealScores and ranked', () => {
     const entries = [e(day(3), 'snacks', 1), e(day(3), 'snacks', 2), e(day(10), 'snacks', 3)]
     const scores = mealScores(entries, 'snacks', day(5))
     expect([...scores.keys()].sort()).toEqual([1, 2])
-    expect(ranked(new Map([[1, 1], [3, 1]]), entries)).toEqual([3, 1])
+    expect(
+      ranked(
+        new Map([
+          [1, 1],
+          [3, 1],
+        ]),
+        entries,
+      ),
+    ).toEqual([3, 1])
   })
 })
 
@@ -95,7 +103,13 @@ describe('usualFoods', () => {
 
   test('none with fewer than two left: one already logged that day, or too few days', () => {
     expect(usualFoods([...breakfast, e(day(9), 'breakfast', 1)], 'breakfast', day(9))).toEqual([])
-    expect(usualFoods(breakfast.filter((entry) => entry.date <= day(3)), 'breakfast', day(4))).toEqual([])
+    expect(
+      usualFoods(
+        breakfast.filter((entry) => entry.date <= day(3)),
+        'breakfast',
+        day(4),
+      ),
+    ).toEqual([])
   })
 
   test('days with only a quick add count as days the meal was logged; older than four weeks do not count', () => {

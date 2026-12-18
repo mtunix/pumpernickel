@@ -98,8 +98,7 @@ export const training: Messages['training'] = {
   },
   empty: {
     noPlan: 'Noch kein Trainingsplan',
-    noPlanText:
-      'Ein Wochenplan sagt, was an welchem Tag dran ist; Training listet es dann hier auf, bereit zum Eintragen Satz für Satz.',
+    noPlanText: 'Ein Wochenplan sagt, was an welchem Tag dran ist; Training listet es dann hier auf, bereit zum Eintragen Satz für Satz.',
     starter: 'Einen Startplan wählen',
     own: 'Eigenen erstellen',
     restDay: 'Ruhetag',

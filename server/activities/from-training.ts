@@ -98,7 +98,11 @@ export type PlannedActivity = {
 /** The codes of the activities logged by hand among activities (for plannedTraining's logged). */
 export const manualCodes = (activities: { source: string; code: string }[]) => activities.filter((a) => a.source === 'manual').map((a) => a.code)
 
-export function plannedTraining({ sources, overrides, codes, planned }: TrainingInputs, kg: number | undefined, logged: Iterable<string> = []): PlannedActivity[] {
+export function plannedTraining(
+  { sources, overrides, codes, planned }: TrainingInputs,
+  kg: number | undefined,
+  logged: Iterable<string> = [],
+): PlannedActivity[] {
   if (!planned) return []
   // Minutes set by hand, or an activity of that type logged that day (logged: their codes): it is logged.
   const byHand = new Set([...overrides.map((o) => o.code), ...logged])

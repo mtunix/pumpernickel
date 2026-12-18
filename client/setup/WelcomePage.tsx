@@ -136,13 +136,7 @@ export function WelcomePage({ today }: { today: string }) {
 }
 
 /** A step's card: title, a line on it, its content and, at the bottom, its main button and "Skip". */
-function StepCard(props: {
-  title: string
-  description?: React.ReactNode
-  children?: React.ReactNode
-  action?: React.ReactNode
-  onSkip?: () => void
-}) {
+function StepCard(props: { title: string; description?: React.ReactNode; children?: React.ReactNode; action?: React.ReactNode; onSkip?: () => void }) {
   const t = useT().setup
   return (
     <Card role="region" aria-label={props.title}>
@@ -349,20 +343,23 @@ function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
 
   // A profile there already (from an earlier try): its values to start from.
   useEffect(() => {
-    api.get<Profile | null>('/api/profile').then((profile) => {
-      if (!profile) return
-      setYou((last) => ({
-        ...last,
-        sex: profile.sex,
-        birthDate: profile.birthDate,
-        heightCm: inputNumber(profile.heightCm),
-        heightFt: String(feetAndInches(profile.heightCm).feet),
-        heightIn: inputNumber(feetAndInches(profile.heightCm).inches),
-        pal: profile.pal,
-        goal: profile.goal,
-        ratePct: profile.ratePct,
-      }))
-    }, () => {})
+    api.get<Profile | null>('/api/profile').then(
+      (profile) => {
+        if (!profile) return
+        setYou((last) => ({
+          ...last,
+          sex: profile.sex,
+          birthDate: profile.birthDate,
+          heightCm: inputNumber(profile.heightCm),
+          heightFt: String(feetAndInches(profile.heightCm).feet),
+          heightIn: inputNumber(feetAndInches(profile.heightCm).inches),
+          pal: profile.pal,
+          goal: profile.goal,
+          ratePct: profile.ratePct,
+        }))
+      },
+      () => {},
+    )
   }, [])
 
   function pickGoal(goal: string) {
@@ -573,17 +570,11 @@ function TrainingStep({ onNext }: { onNext: () => void }) {
           </Button>
         }
       >
-        <p className="text-sm text-muted-foreground">
-          {t.added(added.name, added.result.exercises, added.result.entries, added.result.groups)}
-        </p>
+        <p className="text-sm text-muted-foreground">{t.added(added.name, added.result.exercises, added.result.entries, added.result.groups)}</p>
       </StepCard>
     )
   return (
-    <StepCard
-      title={t.title}
-      description={t.description}
-      onSkip={onNext}
-    >
+    <StepCard title={t.title} description={t.description} onSkip={onNext}>
       <StarterPlans withLibrary onAdded={(result, template) => setAdded({ result, name: template.name })} />
     </StepCard>
   )
@@ -606,11 +597,7 @@ function FoodStep({ setup, onNext, onImported }: { setup?: Setup; onNext: () => 
       }
     >
       <p className="text-sm">{setup ? foodDataText(setup.foods) : t.offline}</p>
-      {setup?.foods.databaseMissing && (
-        <p className="text-sm text-muted-foreground">
-          {running ? t.running : t.notRunning(formatNumber(1.5))}
-        </p>
-      )}
+      {setup?.foods.databaseMissing && <p className="text-sm text-muted-foreground">{running ? t.running : t.notRunning(formatNumber(1.5))}</p>}
       {(setup?.foods.databaseMissing || (imports.status && imports.status.state !== 'idle')) && (
         <FoodImportPanel imports={imports} databaseMissing={setup?.foods.databaseMissing} />
       )}

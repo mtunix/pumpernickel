@@ -70,7 +70,10 @@ describe.each([
     const a = await createUser(em, { username: 'a', displayName: 'A', role: 'admin' })
     const b = await createUser(em, { username: 'b', displayName: 'B', role: 'member' })
     const ids: Record<string, number> = {}
-    for (const [user, name] of [[a, 'a'], [b, 'b']] as const) {
+    for (const [user, name] of [
+      [a, 'a'],
+      [b, 'b'],
+    ] as const) {
       const mine = userEm(orm, user)
       ids[name] = Number(await mine.insert(Note, { name: 'same' }))
       await mine.insert(Day, { date: '2026-12-16', text: name })
@@ -79,7 +82,11 @@ describe.each([
   }
 
   /** Every row of a table, whoever's (for the tests: through the connection, around the filter). */
-  const all = (table: string) => orm.em.fork().getConnection().execute(`select * from ${table} order by user_id, ${table === 'days' ? 'date' : 'id'}`)
+  const all = (table: string) =>
+    orm.em
+      .fork()
+      .getConnection()
+      .execute(`select * from ${table} order by user_id, ${table === 'days' ? 'date' : 'id'}`)
 
   test('without a person, nothing of anyone is read or written: every way refuses', async () => {
     const { aNote } = await setup()
@@ -131,7 +138,10 @@ describe.each([
     em.create(Note, { name: 'create' })
     await em.flush()
     await em.createQueryBuilder(Note).insert({ name: 'qb' }).execute()
-    await em.createQueryBuilder(Note).insert([{ name: 'qb 1' }, { name: 'qb 2' }]).execute()
+    await em
+      .createQueryBuilder(Note)
+      .insert([{ name: 'qb 1' }, { name: 'qb 2' }])
+      .execute()
     await em.createQueryBuilder(Note).insert({ name: 'qb' }).onConflict(['userId', 'name']).ignore().execute()
     await em.createQueryBuilder(Note).insert({ name: 'qb' }).onConflict().ignore().execute()
     const notes = (await all('notes')).filter((row) => row.name !== 'same')
@@ -158,7 +168,10 @@ describe.each([
     note.userId = b
     await expect(em.flush()).rejects.toThrow(NotYours)
     expect((await all('notes')).map((row) => [row.name, row.user_id])).toEqual(
-      [['same', a], ['same', b]].sort((x, y) => (x[1] < y[1] ? -1 : 1)),
+      [
+        ['same', a],
+        ['same', b],
+      ].sort((x, y) => (x[1] < y[1] ? -1 : 1)),
     )
   })
 
@@ -198,7 +211,12 @@ describe.each([
     // The same date as b's day: a's own row (a's key), b's untouched.
     await em.upsert(Day, { date: '2026-12-16', text: 'a again' })
     await as(a).upsertMany(Day, [{ date: '2026-12-16', text: 'a once more' }])
-    expect((await all('days')).map((row) => [row.user_id, row.text]).sort()).toEqual([[a, 'a once more'], [b, 'b']].sort())
+    expect((await all('days')).map((row) => [row.user_id, row.text]).sort()).toEqual(
+      [
+        [a, 'a once more'],
+        [b, 'b'],
+      ].sort(),
+    )
     // By a key without user_id (the id, a name alone): refused, before anything is sent.
     const [bNote] = await as(b).find(Note, {})
     await expect(em.upsert(Note, { id: bNote.id, name: 'taken over' })).rejects.toThrow(NotYours)
@@ -207,7 +225,12 @@ describe.each([
     await expect(Promise.resolve().then(() => em.createQueryBuilder(Note).insert({ name: 'same' }).onConflict('name').merge())).rejects.toThrow(NotYours)
     // With user_id in the target: a's own row.
     await em.upsert(Note, { name: 'same' }, { onConflictFields: ['userId', 'name'] })
-    expect((await all('notes')).map((row) => [row.user_id, row.name]).sort()).toEqual([[a, 'same'], [b, 'same']].sort())
+    expect((await all('notes')).map((row) => [row.user_id, row.name]).sort()).toEqual(
+      [
+        [a, 'same'],
+        [b, 'same'],
+      ].sort(),
+    )
   })
 
   test("a row can't name another person's row: refused by every way of writing, as an id no row has", async () => {

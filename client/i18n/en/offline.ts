@@ -44,7 +44,7 @@ export const offline = {
     unreachable: (status: number) => `The server is not reachable (${status}).`,
     /** The server refused a change of the app as another site's (a proxy in front changing the address). */
     anotherSite:
-      "The server refused this as coming from another site. If the app is reached through a proxy, its address settings may be off (PUBLIC_URL, TRUST_PROXY: see the README).",
+      'The server refused this as coming from another site. If the app is reached through a proxy, its address settings may be off (PUBLIC_URL, TRUST_PROXY: see the README).',
     notLoaded: "No connection, and this wasn't loaded before.",
     needsConnection: "You're offline. This needs a connection.",
     /** A queued change to an entry made offline whose own creation was discarded. */

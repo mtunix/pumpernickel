@@ -68,7 +68,10 @@ test('AUTH=none: the app opens for the first person, without signing in; what th
 
 test("signing in: the page at any address, the server's refusal, then the app at that address as that person", async () => {
   const { api, orm, ids } = await twoPeople()
-  await api.put('/api/setup').set('Cookie', await signedInCookie(orm, ids.ann)).send({ done: true }) // (else /welcome opens)
+  await api
+    .put('/api/setup')
+    .set('Cookie', await signedInCookie(orm, ids.ann))
+    .send({ done: true }) // (else /welcome opens)
   window.history.replaceState(null, '', '/more/settings')
   render(<Root />)
   await startAccount()
@@ -101,7 +104,9 @@ test('a session ending mid-way keeps the waiting changes on the device; they are
   await act(() => flush())
 
   expect(await signInPage()).toBeInTheDocument()
-  expect(screen.getByRole('note')).toHaveTextContent('Ann, you have been signed out on this device. Sign in again to go on: your changes waiting here are sent then.')
+  expect(screen.getByRole('note')).toHaveTextContent(
+    'Ann, you have been signed out on this device. Sign in again to go on: your changes waiting here are sent then.',
+  )
   expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('ann')
   expect(await weighIn('ann')).toBeNull()
   expect(activePerson()).toBeNull() // a reload shows the sign-in page too

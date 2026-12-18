@@ -40,11 +40,7 @@ const isDue = (item: Item) => item.due !== false
  * tap). Creatine shows how full its stores are and the water that holds.
  * save is the Today screen's: it loads the numbers above again afterwards (the weight card shows the creatine water).
  */
-export function SupplementsCard(props: {
-  date: string
-  save: (request: Promise<unknown>) => Promise<boolean>
-  onManage: () => void
-}) {
+export function SupplementsCard(props: { date: string; save: (request: Promise<unknown>) => Promise<boolean>; onManage: () => void }) {
   const t = useT()
   const day = useDayData<SupplementDay>(`/api/supplements/day/${props.date}`)
   const [editing, setEditing] = useState<number>()
@@ -126,7 +122,13 @@ export function SupplementsCard(props: {
         )}
         <CardAction className="flex gap-1">
           {allDone && (
-            <Button variant="ghost" size="icon-sm" aria-label={open ? t.supplements.card.fold : t.supplements.card.show} aria-expanded={open} onClick={() => setOpen(!open)}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={open ? t.supplements.card.fold : t.supplements.card.show}
+              aria-expanded={open}
+              onClick={() => setOpen(!open)}
+            >
               <ChevronDown className={cn('transition-transform', open && 'rotate-180')} />
             </Button>
           )}
@@ -158,12 +160,7 @@ export function SupplementsCard(props: {
                         )}
                       </div>
                       {items.filter(isDue).length > 1 && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          aria-label={t.supplements.card.takeAllAt(slot.name)}
-                          onClick={() => takeAll(items.filter(isDue))}
-                        >
+                        <Button variant="outline" size="sm" aria-label={t.supplements.card.takeAllAt(slot.name)} onClick={() => takeAll(items.filter(isDue))}>
                           <CheckCheck /> {t.supplements.card.takeAll}
                         </Button>
                       )}
@@ -303,7 +300,16 @@ function Ring({ fraction, complete }: { fraction: number; complete: boolean }) {
     <svg viewBox="0 0 24 24" className="size-6 shrink-0 -rotate-90" aria-hidden>
       <circle cx="12" cy="12" r={r} fill="none" strokeWidth={2.5} className="stroke-muted-foreground/30" />
       {fraction > 0 && (
-        <circle cx="12" cy="12" r={r} fill="none" strokeWidth={2.5} className="stroke-success" strokeDasharray={`${fraction * length} ${length}`} strokeLinecap="round" />
+        <circle
+          cx="12"
+          cy="12"
+          r={r}
+          fill="none"
+          strokeWidth={2.5}
+          className="stroke-success"
+          strokeDasharray={`${fraction * length} ${length}`}
+          strokeLinecap="round"
+        />
       )}
     </svg>
   )

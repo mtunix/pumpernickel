@@ -82,7 +82,10 @@ async function rowsOf(orm: Orm, tables: string[]) {
   for (const table of tables) {
     const meta = [...orm.getMetadata().getAll().values()].find((candidate) => candidate.tableName === table)
     const keys = meta ? meta.getPrimaryProps().flatMap((prop) => prop.fieldNames) : (oldKeys[table] ?? ['key'])
-    const order = keys.filter((key: string) => key !== 'user_id').map((key: string) => `"${key}"`).join(', ')
+    const order = keys
+      .filter((key: string) => key !== 'user_id')
+      .map((key: string) => `"${key}"`)
+      .join(', ')
     result[table] = (await connection.execute(`select * from "${table}" order by ${order}`)).map((row: Record<string, unknown>) => ({ ...row }))
   }
   return result
@@ -109,7 +112,11 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     const pending = await migrator.getPending()
     await migrator.up({ to: pending.find((migration) => migration.name.endsWith('_imported_weight_key'))!.name })
     const connection = orm.em.getConnection()
-    for (const statement of everyTable.split(';').map((sql) => sql.trim()).filter(Boolean)) await connection.execute(statement)
+    for (const statement of everyTable
+      .split(';')
+      .map((sql) => sql.trim())
+      .filter(Boolean))
+      await connection.execute(statement)
     const before = await rowsOf(orm, [...tablesBefore, 'app_settings'])
     for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
@@ -122,7 +129,11 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     const owners = Object.entries(after).flatMap(([table, rows]) => rows.filter((row) => row.user_id !== first).map(() => table))
     expect(owners).toEqual([])
     const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
-    const { app_settings, supplement_reminders_sent: [sent], ...data } = before
+    const {
+      app_settings,
+      supplement_reminders_sent: [sent],
+      ...data
+    } = before
     // A plan entry's minutes came after people (planned_minutes), a supplement's time of day and how often too
     // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before. The supplement's
     // reminder at 08:00 became its time's (any time), and the reminder sent that day the time's (supplement_slot_reminders).
@@ -146,17 +157,27 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     expect(app_settings).toHaveLength(4)
 
     // The app sees all of it as the first user's, and goes on writing (a second reminder settings row needs a new id).
-    const offline = { fetch: (async () => { throw new Error('no network in tests') }) as typeof fetch }
+    const offline = {
+      fetch: (async () => {
+        throw new Error('no network in tests')
+      }) as typeof fetch,
+    }
     const app = appWithoutLogin(orm, offline)
     await request(app).get('/api/settings').expect(200, { units: 'imperial', language: 'en-US', theme: 'pumpernickel' })
     expect((await request(app).get('/api/reminders').expect(200)).body).toMatchObject({ enabled: true, weighInBy: '09:00', loggedBy: null })
     await request(app).put('/api/reminders').send({ enabled: false, serverUrl: null, topic: 'mine', weighInBy: null, loggedBy: null }).expect(200)
     expect(await connection.execute('select id, topic from reminder_settings')).toEqual([{ id: 1, topic: 'mine' }])
-    await connection.execute(`insert into users (id, username, display_name, role, created_at) values ('${crypto.randomUUID()}', 'second', 'Second', 'member', 'z')`)
+    await connection.execute(
+      `insert into users (id, username, display_name, role, created_at) values ('${crypto.randomUUID()}', 'second', 'Second', 'member', 'z')`,
+    )
     const second = String((await connection.execute("select id from users where username = 'second'"))[0].id)
     const asSecond = createApp(orm, offline) // signing in (AUTH=accounts), as the second person
     const secondCookie = await signedInCookie(orm, second)
-    await request(asSecond).put('/api/reminders').set('Cookie', secondCookie).send({ enabled: true, serverUrl: null, topic: 'theirs', weighInBy: null, loggedBy: null }).expect(200)
+    await request(asSecond)
+      .put('/api/reminders')
+      .set('Cookie', secondCookie)
+      .send({ enabled: true, serverUrl: null, topic: 'theirs', weighInBy: null, loggedBy: null })
+      .expect(200)
     // (Its id is whatever comes next: on Postgres an upsert that updated used one up too.)
     expect(await connection.execute('select id, topic from reminder_settings order by id')).toEqual([
       { id: 1, topic: 'mine' },

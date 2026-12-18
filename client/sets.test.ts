@@ -76,6 +76,10 @@ test('the next set is suggested from the set before it, else last time, else the
 test('a set with an easier variation reads "4 + 4"; its record gain counts pistols first', () => {
   expect(setLabel({ reps: 4, weightKg: null, easierReps: 4, timedReps: null }, 'reps')).toBe('4 + 4 reps')
   expect(setLabel({ reps: 4, weightKg: null }, 'reps')).toBe('4 reps') // a milestone
-  expect(recordGain({ reps: 5, weightKg: null, easierReps: 2, timedReps: null }, { reps: 4, weightKg: null, easierReps: 4, timedReps: null }, 'reps')).toBe('+1 rep')
-  expect(recordGain({ reps: 4, weightKg: null, easierReps: 6, timedReps: null }, { reps: 4, weightKg: null, easierReps: 4, timedReps: null }, 'reps')).toBe('+2 easier reps')
+  expect(recordGain({ reps: 5, weightKg: null, easierReps: 2, timedReps: null }, { reps: 4, weightKg: null, easierReps: 4, timedReps: null }, 'reps')).toBe(
+    '+1 rep',
+  )
+  expect(recordGain({ reps: 4, weightKg: null, easierReps: 6, timedReps: null }, { reps: 4, weightKg: null, easierReps: 4, timedReps: null }, 'reps')).toBe(
+    '+2 easier reps',
+  )
 })

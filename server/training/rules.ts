@@ -37,8 +37,7 @@ export const isReps = (value: unknown): value is number | null =>
 export const isKg = (value: unknown): value is number | null =>
   value === null || (typeof value === 'number' && value >= setLimits.minKg && value <= setLimits.maxKg)
 
-const noted = (values: SetValues) =>
-  values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps != null
+const noted = (values: SetValues) => values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps != null
 
 /** The details left when the sets done change: those of sets taken back go and don't reappear when done again. */
 export const detailsWithin = (details: SetDetail[], setsDone: number) => details.filter((detail) => detail.setNumber <= setsDone)
@@ -66,16 +65,18 @@ export function isSetting(value: unknown): value is Setting {
   if (typeof value !== 'object' || value === null) return false
   const { name, unit, harder, step } = value as Record<string, unknown>
   return (
-    typeof name === 'string' && name.trim().length >= 1 && name.trim().length <= 40 &&
-    typeof unit === 'string' && unit.trim().length <= 12 &&
+    typeof name === 'string' &&
+    name.trim().length >= 1 &&
+    name.trim().length <= 40 &&
+    typeof unit === 'string' &&
+    unit.trim().length <= 12 &&
     (harder === 'less' || harder === 'more') &&
     (step === undefined || step === null || (typeof step === 'number' && step > 0 && step <= 10_000))
   )
 }
 
 /** A setting's value on a day: a number up to ±100,000 (cm, a level, a band's kg). */
-export const isSettingValue = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 100_000
+export const isSettingValue = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 100_000
 
 /** A set with the setting it was done at (null: none noted, counts as the easiest). */
 export type Leveled = { setting?: number | null }
@@ -99,8 +100,7 @@ export function settingValueText(value: number, setting: Setting) {
 }
 
 /** Whether value a is a harder setting than b. */
-export const isHarder = (a: number | null | undefined, b: number | null | undefined, harder: Setting['harder']) =>
-  hardness(a, harder) > hardness(b, harder)
+export const isHarder = (a: number | null | undefined, b: number | null | undefined, harder: Setting['harder']) => hardness(a, harder) > hardness(b, harder)
 
 /**
  * Whether set a is a better record than set b: for exercises with a setting (harder: which way is harder) the harder

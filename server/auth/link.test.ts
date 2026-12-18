@@ -44,7 +44,9 @@ function server(auth: AuthSettings = authSettings({})) {
 test('login-link <username> prints a link (PUBLIC_URL as its start) while the server has the file open; it signs that person in, once', async () => {
   const printed = await runCli(['login-link', ' Bea '], env)
   expect(printed.code).toBe(0)
-  expect(printed.out).toMatch(/^A sign-in link for "bea", valid 15 minutes and once \(a new one replaces it\):\nhttps:\/\/pumpernickel\.example\.com\/login\/link\?token=[\w-]{43}$/)
+  expect(printed.out).toMatch(
+    /^A sign-in link for "bea", valid 15 minutes and once \(a new one replaces it\):\nhttps:\/\/pumpernickel\.example\.com\/login\/link\?token=[\w-]{43}$/,
+  )
   const { app, logged, use } = server()
   const token = tokenOf(printed.out)
   const signedIn = await use(token).expect(200)
@@ -103,10 +105,15 @@ test('the command refuses: no such person, a disabled one, AUTH=none, a wrong co
   await orm.em.fork().nativeUpdate(User, { username: 'bea' }, { deleteAfter: null })
   await server().use(link).expect(404, unknown)
   expect(await runCli(['login-link', 'ann'], { ...env, AUTH: 'none' })).toEqual({ out: 'AUTH=none: nobody signs in, so there are no sign-in links.', code: 1 })
-  expect(await runCli(['login-link'], env)).toEqual({ out: 'Usage: node server/cli.ts login-link <username>\n       node server/cli.ts backup <file>', code: 2 })
+  expect(await runCli(['login-link'], env)).toEqual({
+    out: 'Usage: node server/cli.ts login-link <username>\n       node server/cli.ts backup <file>',
+    code: 2,
+  })
   expect(await runCli(['something'], env)).toEqual({ out: 'Usage: node server/cli.ts login-link <username>\n       node server/cli.ts backup <file>', code: 2 })
   await expect(runCli(['login-link', 'ann'], { ...env, AUTH: 'header' })).rejects.toThrow(/AUTH=header/)
   // With AUTH=none the route isn't there.
-  await server(authSettings({ AUTH: 'none' })).use(link).expect(404)
+  await server(authSettings({ AUTH: 'none' }))
+    .use(link)
+    .expect(404)
   expect(await orm.em.fork().count(Invite, { kind: 'login' })).toBe(1)
 })

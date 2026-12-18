@@ -11,9 +11,15 @@ const today = '2026-11-17'
 /** An app with a cut at 0.5 %/week and daily weigh-ins over the last `days` days (28 + the 7-day lead-in), falling 0.06 kg a day to 82 kg. */
 async function setUp(settings: Record<string, unknown>, days = 34) {
   const app = (await testApp()).app
-  await request(app).put('/api/profile').send({ validFrom: '2026-10-01', ...person, ...settings }).expect(200)
+  await request(app)
+    .put('/api/profile')
+    .send({ validFrom: '2026-10-01', ...person, ...settings })
+    .expect(200)
   for (let i = 0; i < days; i++)
-    await request(app).put(`/api/weights/${addDays(today, -i)}`).send({ kg: Math.round((82 + 0.06 * i) * 100) / 100 }).expect(200)
+    await request(app)
+      .put(`/api/weights/${addDays(today, -i)}`)
+      .send({ kg: Math.round((82 + 0.06 * i) * 100) / 100 })
+      .expect(200)
   return app
 }
 
@@ -25,10 +31,19 @@ test('without a goal weight there is no forecast', async () => {
 
 test('the goal weight is optional and checked', async () => {
   const app = await setUp({})
-  const res = await request(app).put('/api/profile').send({ validFrom: today, ...person, goalWeightKg: 10 }).expect(400)
+  const res = await request(app)
+    .put('/api/profile')
+    .send({ validFrom: today, ...person, goalWeightKg: 10 })
+    .expect(400)
   expect(res.body.error).toMatch(/goal weight/)
-  await request(app).put('/api/profile').send({ validFrom: today, ...person, goalWeightKg: 'x' }).expect(400)
-  const saved = await request(app).put('/api/profile').send({ validFrom: today, ...person, goalWeightKg: 79 }).expect(200)
+  await request(app)
+    .put('/api/profile')
+    .send({ validFrom: today, ...person, goalWeightKg: 'x' })
+    .expect(400)
+  const saved = await request(app)
+    .put('/api/profile')
+    .send({ validFrom: today, ...person, goalWeightKg: 79 })
+    .expect(200)
   expect(saved.body.goalWeightKg).toBe(79)
 })
 

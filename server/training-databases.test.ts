@@ -38,8 +38,19 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/exercises/1', { ...pullUps, easier: '' })
   await call('put', '/api/exercises/5', { name: 'Bouldering', groupIds: [2, 4], measure: 'reps', archived: false, ownEffort: true })
   const hangs = { name: 'Hangs', groupIds: [], measure: 'seconds', track: 'amount', archived: false }
-  await call('put', '/api/exercises/6', { ...hangs, timer: { work: 7, reps: 6, restRep: 3, restSet: 180 }, countsReps: true, setting: { name: ' Edge ', unit: 'mm', harder: 'less', step: 2.5 } })
-  await call('put', '/api/exercises/4', { name: 'Dips', groupIds: [2, 1], measure: 'reps', archived: false, setting: { name: 'Band', unit: '', harder: 'less' } })
+  await call('put', '/api/exercises/6', {
+    ...hangs,
+    timer: { work: 7, reps: 6, restRep: 3, restSet: 180 },
+    countsReps: true,
+    setting: { name: ' Edge ', unit: 'mm', harder: 'less', step: 2.5 },
+  })
+  await call('put', '/api/exercises/4', {
+    name: 'Dips',
+    groupIds: [2, 1],
+    measure: 'reps',
+    archived: false,
+    setting: { name: 'Band', unit: '', harder: 'less' },
+  })
   await call('put', '/api/exercises/99', pullUps)
   await call('post', '/api/exercises/6/copy', { name: ' Hangs open hand ' })
   await call('post', '/api/exercises/99/copy', { name: 'New' })
@@ -47,7 +58,15 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/training-activities/6', { activityCode: '02022', minutesPerSet: 3.5 })
 
   await call('put', '/api/plans/1', { startsOn: '2026-11-02', note: ' first ' })
-  for (const [weekday, exerciseId] of [[1, 1], [1, 2], [1, 3], [3, 4], [3, 1], [5, 5], [5, 6]])
+  for (const [weekday, exerciseId] of [
+    [1, 1],
+    [1, 2],
+    [1, 3],
+    [3, 4],
+    [3, 1],
+    [5, 5],
+    [5, 6],
+  ])
     await call('post', '/api/plan', { weekday, exerciseId, sets: '3–4', reps: '5', notes: '', optional: exerciseId === 3 })
   await call('post', '/api/plans', { startsOn: '2026-12-07', note: ' Narrow ' })
   await call('post', '/api/plans', { startsOn: '2026-12-14' })
@@ -64,18 +83,39 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('get', '/api/plan')
   await call('get', '/api/plan?plan=1')
 
-  for (const [date, kg] of [['2026-11-01', 80.4], ['2026-11-20', 79.6], ['2026-11-30', 79.25], ['2026-12-06', 78.95]] as const)
+  for (const [date, kg] of [
+    ['2026-11-01', 80.4],
+    ['2026-11-20', 79.6],
+    ['2026-11-30', 79.25],
+    ['2026-12-06', 78.95],
+  ] as const)
     await call('put', `/api/weights/${date}`, { kg })
   const log = async (date: string, id: number, sets: (number | null)[][]) => {
     await call('put', `/api/days/${date}/exercises/${id}`, { setsDone: sets.length })
     for (const [i, [reps, weightKg, easierReps, timedReps]] of sets.entries())
       await call('put', `/api/days/${date}/exercises/${id}/sets/${i + 1}`, { reps, weightKg, easierReps, timedReps })
   }
-  await log('2026-11-02', 1, [[5, 10, null, null], [5, 10, 3, null], [4, null, null, null]])
-  await log('2026-11-02', 2, [[20, null, null, null], [20, null, null, null]])
-  await log('2026-11-09', 1, [[5, 12.5, null, null], [5, 12.5, null, null]])
-  await log('2026-11-30', 1, [[6, 12.5, null, null], [5, 12.5, null, null]])
-  await log('2026-11-30', 6, [[10, null, null, 4], [10, null, null, 6]])
+  await log('2026-11-02', 1, [
+    [5, 10, null, null],
+    [5, 10, 3, null],
+    [4, null, null, null],
+  ])
+  await log('2026-11-02', 2, [
+    [20, null, null, null],
+    [20, null, null, null],
+  ])
+  await log('2026-11-09', 1, [
+    [5, 12.5, null, null],
+    [5, 12.5, null, null],
+  ])
+  await log('2026-11-30', 1, [
+    [6, 12.5, null, null],
+    [5, 12.5, null, null],
+  ])
+  await log('2026-11-30', 6, [
+    [10, null, null, 4],
+    [10, null, null, 6],
+  ])
   await log('2026-12-07', 1, [[5, 12.5, null, null]])
   await log('2026-12-07', 4, [[10, null, 2, null]])
   await log('2026-12-07', 6, [[12, 2.5, null, 5]])
@@ -89,8 +129,7 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/days/2026-11-30/efforts/0', { rpe: 8 })
   await call('put', '/api/days/2026-12-07/note', { note: 'Felt strong' })
   for (const id of [7, 8, 9, 10, 11, 12]) await call('put', `/api/days/2026-12-09/exercises/${id}`, { setsDone: 1 })
-  for (const date of ['2026-12-07', '2026-12-08', '2026-12-09', '2026-11-30', '2026-11-02', '2026-10-26'])
-    await call('get', `/api/days/${date}`)
+  for (const date of ['2026-12-07', '2026-12-08', '2026-12-09', '2026-11-30', '2026-11-02', '2026-10-26']) await call('get', `/api/days/${date}`)
 
   await call('put', '/api/days/2026-11-02/exercises/4/setting', { value: 50 })
   await call('put', '/api/days/2026-12-07/exercises/4/setting', { value: 30 })
@@ -109,8 +148,7 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('get', '/api/milestones')
   await call('get', '/api/records')
   for (const date of ['2026-11-09', '2026-11-10', '2026-12-07']) await call('get', `/api/days/${date}`)
-  for (const path of ['/api/weeks/2026-12-07', '/api/weeks/2026-12-07?from=2026-12-09', '/api/weeks/2026-11-30?from=2026-12-07'])
-    await call('get', path)
+  for (const path of ['/api/weeks/2026-12-07', '/api/weeks/2026-12-07?from=2026-12-09', '/api/weeks/2026-11-30?from=2026-12-07']) await call('get', path)
   for (const path of ['/api/history/2026-12-07', '/api/history/2026-12-07?weeks=3']) await call('get', path)
   for (const id of [1, 2, 4, 6, 99]) await call('get', `/api/exercises/${id}/sessions`)
   await call('get', '/api/export.csv')
@@ -136,10 +174,14 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
 describe.each(testDatabases.slice(1))('on $name', (database) => {
   beforeAll(() => database.prepare(), 120_000)
 
-  test('the training routes answer byte for byte as on SQLite in memory', async () => {
-    const reference = await trainingAnswers(testDatabases[0])
-    expect(await trainingAnswers(database)).toEqual(reference)
-  }, longTest(30_000))
+  test(
+    'the training routes answer byte for byte as on SQLite in memory',
+    async () => {
+      const reference = await trainingAnswers(testDatabases[0])
+      expect(await trainingAnswers(database)).toEqual(reference)
+    },
+    longTest(30_000),
+  )
 })
 
 describe.each(testDatabases)('on $name', (database) => {
@@ -148,11 +190,23 @@ describe.each(testDatabases)('on $name', (database) => {
   test('a new row answers with its id', async () => {
     const { app } = await newApp(database)
     expect((await request(app).post('/api/groups').send({ name: 'Chest' }).expect(201)).body).toEqual({ id: 1, name: 'Chest' })
-    expect((await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [1] }).expect(201)).body.id).toBe(1)
+    expect(
+      (
+        await request(app)
+          .post('/api/exercises')
+          .send({ name: 'Dips', groupIds: [1] })
+          .expect(201)
+      ).body.id,
+    ).toBe(1)
     expect((await request(app).post('/api/exercises/1/copy').send({ name: 'Ring dips' }).expect(201)).body.id).toBe(2)
     const entry = { weekday: 1, exerciseId: 1, sets: '3', reps: '5', notes: '', optional: false }
     expect((await request(app).post('/api/plan').send(entry).expect(201)).body.id).toBe(1)
-    expect((await request(app).post('/api/plans').send({ startsOn: '2026-12-14' }).expect(201)).body).toEqual({ id: 2, startsOn: '2026-12-14', endsOn: null, note: '' })
+    expect((await request(app).post('/api/plans').send({ startsOn: '2026-12-14' }).expect(201)).body).toEqual({
+      id: 2,
+      startsOn: '2026-12-14',
+      endsOn: null,
+      note: '',
+    })
     expect((await request(app).get('/api/plan?plan=2').expect(200)).body).toEqual([{ id: 2, ...entry, minutes: null }])
     expect((await request(app).post('/api/milestones').send({ date: '2026-12-01', note: 'x' }).expect(201)).body.id).toBe(1)
   })
@@ -195,7 +249,8 @@ describe.each(testDatabases)('on $name', (database) => {
     const milestone = { date: '2026-01-01', exerciseId: 5, reps: 5, weightKg: 10 }
     await request(app).post('/api/milestones').send(milestone).expect(201) // id 1
     await request(app).post('/api/milestones').send(milestone).expect(201) // id 2: counts
-    const best = async (id: number) => (await request(app).get(`/api/days/2026-01-02`).expect(200)).body.entries.find((e: { exerciseId: number }) => e.exerciseId === id).best
+    const best = async (id: number) =>
+      (await request(app).get(`/api/days/2026-01-02`).expect(200)).body.entries.find((e: { exerciseId: number }) => e.exerciseId === id).best
     expect(await best(1)).toMatchObject({ reps: 0, weightKg: 10 })
     expect(await best(2)).toMatchObject({ reps: 0, weightKg: 10 })
     expect(await best(3)).toMatchObject({ reps: null, weightKg: 10 })

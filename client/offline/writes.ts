@@ -213,7 +213,19 @@ const definitions: Definition[] = [
           if (entry) Object.assign(entry, { setsDone, details: detailsWithin(entry.details, setsDone) })
           else {
             const name = (write.optimistic as { name?: string } | undefined)?.name ?? getT().offline.writes.extra
-            const extra: DayEntry = { exerciseId, name, sets: '', reps: '', notes: '', optional: false, setsDone, extra: true, skipped: false, details: [], previous: null }
+            const extra: DayEntry = {
+              exerciseId,
+              name,
+              sets: '',
+              reps: '',
+              notes: '',
+              optional: false,
+              setsDone,
+              extra: true,
+              skipped: false,
+              details: [],
+              previous: null,
+            }
             day.entries.push(extra)
           }
         } else if (entry?.extra) day.entries = day.entries.filter((e) => e !== entry)
@@ -268,8 +280,7 @@ const definitions: Definition[] = [
         const value = write.body.value
         if (!entry || typeof value !== 'number') return
         if (write.params.date === date) entry.setting = { value, since: date }
-        else if (write.params.date < date && (!entry.setting || entry.setting.since <= write.params.date))
-          entry.setting = { value, since: write.params.date }
+        else if (write.params.date < date && (!entry.setting || entry.setting.since <= write.params.date)) entry.setting = { value, since: write.params.date }
         // what it was before: the sessions logged before the first value count at it
         const before = write.body.before
         if (typeof before === 'number' && entry.previous && entry.previous.setting == null && entry.previous.date < write.params.date)
@@ -302,8 +313,7 @@ function parse(write: PendingWrite): (Write & { definition: Definition }) | unde
   for (const definition of definitions) {
     if (!definition.methods.includes(write.method as Method)) continue
     const match = write.url.match(definition.path)
-    if (match)
-      return { definition, method: write.method, params: { ...match.groups }, body: (write.body ?? {}) as Body, optimistic: write.optimistic }
+    if (match) return { definition, method: write.method, params: { ...match.groups }, body: (write.body ?? {}) as Body, optimistic: write.optimistic }
   }
   return undefined
 }

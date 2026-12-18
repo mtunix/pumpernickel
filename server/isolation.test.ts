@@ -71,7 +71,13 @@ async function seed(as: Client, who: 'A' | 'B') {
   }
   const day = (offset: number) => new Date(Date.UTC(2026, 9, 29 + offset)).toISOString().slice(0, 10) // from 2026-10-29
 
-  await ok(call('put', '/api/settings', { units: who === 'A' ? 'imperial' : 'metric', language: who === 'A' ? 'de-DE' : 'en-US', theme: who === 'A' ? 'rye-field' : 'pumpernickel' }))
+  await ok(
+    call('put', '/api/settings', {
+      units: who === 'A' ? 'imperial' : 'metric',
+      language: who === 'A' ? 'de-DE' : 'en-US',
+      theme: who === 'A' ? 'rye-field' : 'pumpernickel',
+    }),
+  )
   await ok(call('put', '/api/setup', { uses: { training: true, nutrition: true }, done: true }))
   await ok(call('post', '/api/setup/starter', { groups: true })) // the standard groups: the same names for both
 
@@ -90,7 +96,10 @@ async function seed(as: Client, who: 'A' | 'B') {
   await ok(call('post', '/api/plan', { weekday: 3, exerciseId: copy, sets: '2', reps: '10', notes: '', optional: false }))
   await ok(call('put', `/api/plans/${plan.id}/days/1/order`, { entryIds: [other, entry] }))
   const plan2 = (await ok(call('post', '/api/plans', { startsOn: '2026-12-14', note: `${M} next block` }))).id
-  for (const [date, kg] of [['2026-11-30', 10], ['2026-12-07', 12.5]] as const) {
+  for (const [date, kg] of [
+    ['2026-11-30', 10],
+    ['2026-12-07', 12.5],
+  ] as const) {
     await ok(call('put', `/api/days/${date}/exercises/${pull}`, { setsDone: 2 }))
     await ok(call('put', `/api/days/${date}/exercises/${pull}/sets/1`, { reps: 5, weightKg: kg + n }))
     await ok(call('put', `/api/days/${date}/exercises/${pull}/sets/2`, { reps: 4, weightKg: kg + n, easierReps: 2 }))
@@ -105,7 +114,16 @@ async function seed(as: Client, who: 'A' | 'B') {
   await ok(call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 25 + n }))
 
   // Body
-  const person = { sex: who === 'A' ? 'female' : 'male', birthDate: '1990-01-01', heightCm: 170 + n, pal: 1.5, goal: 'cut', goalMode: 'rate', ratePct: 0.5, goalWeightKg: 60 + n }
+  const person = {
+    sex: who === 'A' ? 'female' : 'male',
+    birthDate: '1990-01-01',
+    heightCm: 170 + n,
+    pal: 1.5,
+    goal: 'cut',
+    goalMode: 'rate',
+    ratePct: 0.5,
+    goalWeightKg: 60 + n,
+  }
   await ok(call('put', '/api/profile', { validFrom: '2026-10-01', ...person }))
   await ok(call('put', '/api/profile', { validFrom: '2026-11-20', ...person, pal: 1.6 }))
   for (let i = 0; i < 39; i++) await ok(call('put', `/api/weights/${day(i)}`, { kg: Math.round((70 + n - i * 0.05 + (i % 3) * 0.2) * 100) / 100 }))
@@ -119,11 +137,53 @@ async function seed(as: Client, who: 'A' | 'B') {
 
   // Food
   const barcodes = ['4056489000000', who === 'A' ? '11112222' : '33334444']
-  const skyr = (await ok(call('post', '/api/your-foods', { name: `${M} Skyr`, brand: `${M} Dairy`, unit: 'g', nutrients: { kcal: 63 + n, protein: 11, carbs: 4, fat: 0.2 }, portions: [{ name: `${M} cup`, amount: 150 }], barcodes }))).foodId
-  const oats = (await ok(call('post', '/api/your-foods', { name: `${M} Oats`, unit: 'g', nutrients: { kcal: 370 + n, protein: 13, carbs: 59, fat: 7 }, portions: [{ name: 'Tasse', amount: 80 }] }))).foodId
+  const skyr = (
+    await ok(
+      call('post', '/api/your-foods', {
+        name: `${M} Skyr`,
+        brand: `${M} Dairy`,
+        unit: 'g',
+        nutrients: { kcal: 63 + n, protein: 11, carbs: 4, fat: 0.2 },
+        portions: [{ name: `${M} cup`, amount: 150 }],
+        barcodes,
+      }),
+    )
+  ).foodId
+  const oats = (
+    await ok(
+      call('post', '/api/your-foods', {
+        name: `${M} Oats`,
+        unit: 'g',
+        nutrients: { kcal: 370 + n, protein: 13, carbs: 59, fat: 7 },
+        portions: [{ name: 'Tasse', amount: 80 }],
+      }),
+    )
+  ).foodId
   const spare = (await ok(call('post', '/api/your-foods', { name: `${M} Spare`, unit: 'ml', nutrients: { kcal: 40 + n }, favourite: true }))).foodId
-  const recipe = (await ok(call('post', '/api/recipes', { name: `${M} Porridge`, servings: 2, ingredients: [{ foodId: oats, amount: 80 }, { foodId: skyr, portionName: `${M} cup`, portionCount: 1 }] }))).foodId
-  const combo = (await ok(call('post', '/api/combos', { name: `${M} Breakfast`, favourite: true, items: [{ foodId: skyr, amount: 150 }, { foodId: oats, amount: 60 + n }] }))).id
+  const recipe = (
+    await ok(
+      call('post', '/api/recipes', {
+        name: `${M} Porridge`,
+        servings: 2,
+        ingredients: [
+          { foodId: oats, amount: 80 },
+          { foodId: skyr, portionName: `${M} cup`, portionCount: 1 },
+        ],
+      }),
+    )
+  ).foodId
+  const combo = (
+    await ok(
+      call('post', '/api/combos', {
+        name: `${M} Breakfast`,
+        favourite: true,
+        items: [
+          { foodId: skyr, amount: 150 },
+          { foodId: oats, amount: 60 + n },
+        ],
+      }),
+    )
+  ).id
   const entries: number[] = []
   for (const date of ['2026-12-01', '2026-12-02', '2026-12-03']) {
     entries.push((await ok(call('post', `/api/days/${date}/diary`, { meal: 'breakfast', foodId: oats, amount: 60 + n }))).id)
@@ -147,7 +207,20 @@ async function seed(as: Client, who: 'A' | 'B') {
   await ok(call('post', `/api/supplements/${omega}/period`, { from: '2026-11-20', to: '2026-11-30', amount: 1 }))
   await ok(call('put', '/api/reminders', { enabled: true, serverUrl: 'http://ntfy.test', topic: `${M}-topic`, weighInBy: '09:00' }))
 
-  return { groups: [back, legs], exercises: [pull, squat, copy], plans: [plan.id, plan2], entries: [entry, other], milestone, activity, foods: [skyr, oats, spare], recipe, combo, diary: entries, supplements: [creatine, omega], barcodes }
+  return {
+    groups: [back, legs],
+    exercises: [pull, squat, copy],
+    plans: [plan.id, plan2],
+    entries: [entry, other],
+    milestone,
+    activity,
+    foods: [skyr, oats, spare],
+    recipe,
+    combo,
+    diary: entries,
+    supplements: [creatine, omega],
+    barcodes,
+  }
 }
 
 /** Every GET of the app, for the person with ids. */
@@ -295,7 +368,12 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     call('put', `/api/combos/${a.combo}`, { favourite: false }),
     call('delete', `/api/combos/${a.combo}`),
     call('post', '/api/combos', { name: 'Bea combo', items: [{ foodId: aSkyr, amount: 100 }] }),
-    call('put', `/api/combos/${b.combo}`, { items: [{ foodId: bSkyr, amount: 10 }, { foodId: aSkyr, amount: 100 }] }),
+    call('put', `/api/combos/${b.combo}`, {
+      items: [
+        { foodId: bSkyr, amount: 10 },
+        { foodId: aSkyr, amount: 100 },
+      ],
+    }),
     call('post', `/api/days/${date}/diary/combo`, { comboId: a.combo, meal: 'lunch' }),
     call('post', `/api/days/${date}/diary/combo`, { comboId: b.combo, meal: 'lunch', items: [{ foodId: aSkyr, amount: 100 }] }),
     // supplements
@@ -342,7 +420,10 @@ function sameKeys(a: Ids, b: Ids): Call[] {
     call('post', '/api/days/2026-12-01/diary', { meal: 'snacks', quick: { name: 'Ann cake', nutrients: { kcal: 313 } } }),
     call('post', '/api/days/2026-12-08/diary/copy', { from: '2026-12-02' }),
     call('put', '/api/days/2026-12-02/status', { complete: true }),
-    call('put', '/api/meals', [{ key: 'breakfast', name: 'Ann morning' }, { key: 'lunch', name: 'Ann noon' }]),
+    call('put', '/api/meals', [
+      { key: 'breakfast', name: 'Ann morning' },
+      { key: 'lunch', name: 'Ann noon' },
+    ]),
     call('post', '/api/supplements', { name: 'Ann Creatine', dose: 5, unit: 'g' }, 'supplement-1'), // B's replay
     call('post', '/api/supplements', { name: 'Ann Omega-3', dose: 2, unit: 'capsule' }),
     call('put', '/api/supplements/slots/lunch', { remindBy: '12:30' }), // the same time of day as A's
@@ -393,7 +474,7 @@ const exempt: Record<string, string> = {
   // The account switcher (auth/switch.ts): sign-in rows and names, nobody's data (auth/switch.test.ts: the device's
   // people only, a request with the previous person's header after a switch refused and nothing written).
   'GET /api/auth/device': 'who is signed in on the asking device: names only (auth/switch.test.ts)',
-  'POST /api/auth/switch': "makes another person signed in on the asking device its active one, their PIN first (auth/switch.test.ts)",
+  'POST /api/auth/switch': 'makes another person signed in on the asking device its active one, their PIN first (auth/switch.test.ts)',
   'PUT /api/me/pin': "the signed-in person's own PIN (auth/switch.test.ts)",
   'DELETE /api/me/pin': "removes the signed-in person's own PIN (auth/switch.test.ts)",
   // The admin's management of people (auth/people.ts): accounts and invites, nobody's data; admins only, every route
@@ -446,7 +527,8 @@ function routesOf(app: Express) {
 }
 
 /** Fake fetch for the live OFF lookups and ntfy: nothing found, every message taken. */
-const offline = (async (url: string) => new Response(String(url).includes('ntfy') ? '' : '{}', { status: String(url).includes('ntfy') ? 200 : 404 })) as unknown as typeof fetch
+const offline = (async (url: string) =>
+  new Response(String(url).includes('ntfy') ? '' : '{}', { status: String(url).includes('ntfy') ? 200 : 404 })) as unknown as typeof fetch
 
 /**
  * A database with the people in order (B first, so B's ids are the same with and without A), each seeded. mode
@@ -470,7 +552,10 @@ async function world(database: TestDatabase, people: ('A' | 'B')[], mode: 'accou
       as[who] = client(app, { 'Remote-User': who })
       expect((await request(app).get('/api/me').set('Remote-User', who).expect(200)).body.id).toBe(id)
     } else {
-      const signedIn = await request(app).post('/api/auth/login').send({ username: who, password: `${who} password, long enough` }).expect(200)
+      const signedIn = await request(app)
+        .post('/api/auth/login')
+        .send({ username: who, password: `${who} password, long enough` })
+        .expect(200)
       expect(signedIn.body.id).toBe(id)
       as[who] = client(app, { Cookie: String(signedIn.headers['set-cookie']).split(';')[0] })
     }
@@ -541,7 +626,7 @@ describe('on SQLite', () => {
   }, 180_000)
 
   // AUTH=header: the same, the two named by the proxy's header.
-  test("AUTH=header: as B, every route answers as if B were alone", async () => {
+  test('AUTH=header: as B, every route answers as if B were alone', async () => {
     await asIfAlone(database, 'header')
   }, 180_000)
 })
@@ -552,43 +637,66 @@ describe.each(testDatabases)('on $name', (database) => {
   onAMonday()
   const timeout = timeoutOn(database)
 
-  test("deleting a person deletes every row of theirs, through every table (ON DELETE CASCADE), and nobody else's", async () => {
-    const { orm, as, ids, users } = await world(database, ['B', 'A'])
-    // What only the reminder check writes, for both.
-    for (const who of ['A', 'B'] as const) {
-      const em = userEm(orm, users[who]!)
-      await em.insert(ReminderSent, { date: '2026-12-07', kind: 'weighIn', sentAt: '2026-12-07T09:00:00.000Z' })
-      await em.insert(SupplementSlotReminderSent, { date: '2026-12-07', slot: 'lunch', sentAt: '2026-12-07T19:00:00.000Z' })
-    }
-    // Every row, whoever's (around the filter, as tests may).
-    const tables = ownedEntities.map((entity) => entity.meta.tableName).sort()
-    async function rowsOf() {
-      const rows: Record<string, Record<string, number>> = {}
-      for (const table of tables) {
-        const counts: { user_id: string; n: unknown }[] = await orm.em.fork().getConnection().execute(`select user_id, count(*) as n from ${table} group by user_id`)
-        rows[table] = Object.fromEntries(counts.map((row) => [row.user_id, Number(row.n)]))
+  test(
+    "deleting a person deletes every row of theirs, through every table (ON DELETE CASCADE), and nobody else's",
+    async () => {
+      const { orm, as, ids, users } = await world(database, ['B', 'A'])
+      // What only the reminder check writes, for both.
+      for (const who of ['A', 'B'] as const) {
+        const em = userEm(orm, users[who]!)
+        await em.insert(ReminderSent, { date: '2026-12-07', kind: 'weighIn', sentAt: '2026-12-07T09:00:00.000Z' })
+        await em.insert(SupplementSlotReminderSent, { date: '2026-12-07', slot: 'lunch', sentAt: '2026-12-07T19:00:00.000Z' })
       }
-      return rows
-    }
-    const before = await rowsOf()
-    expect(tables.filter((table) => !before[table][users.A!] || !before[table][users.B!]), 'tables without rows of both').toEqual([])
-    const readsOfB = await answers(as.B, reads(ids.B!))
+      // Every row, whoever's (around the filter, as tests may).
+      const tables = ownedEntities.map((entity) => entity.meta.tableName).sort()
+      async function rowsOf() {
+        const rows: Record<string, Record<string, number>> = {}
+        for (const table of tables) {
+          const counts: { user_id: string; n: unknown }[] = await orm.em
+            .fork()
+            .getConnection()
+            .execute(`select user_id, count(*) as n from ${table} group by user_id`)
+          rows[table] = Object.fromEntries(counts.map((row) => [row.user_id, Number(row.n)]))
+        }
+        return rows
+      }
+      const before = await rowsOf()
+      expect(
+        tables.filter((table) => !before[table][users.A!] || !before[table][users.B!]),
+        'tables without rows of both',
+      ).toEqual([])
+      const readsOfB = await answers(as.B, reads(ids.B!))
 
-    await orm.em.fork().nativeDelete(User, { id: users.A! })
-    const after = await rowsOf()
-    for (const table of tables) {
-      expect(after[table][users.A!], `${table}: A's rows`).toBeUndefined()
-      expect(after[table][users.B!], `${table}: B's rows`).toBe(before[table][users.B!])
-    }
-    expect(await answers(as.B, reads(ids.B!))).toEqual(readsOfB)
-  }, timeout)
+      await orm.em.fork().nativeDelete(User, { id: users.A! })
+      const after = await rowsOf()
+      for (const table of tables) {
+        expect(after[table][users.A!], `${table}: A's rows`).toBeUndefined()
+        expect(after[table][users.B!], `${table}: B's rows`).toBe(before[table][users.B!])
+      }
+      expect(await answers(as.B, reads(ids.B!))).toEqual(readsOfB)
+    },
+    timeout,
+  )
 })
 
 test('every route of the app is in the isolation suite, or exempt with the reason', async () => {
   const orm = sqliteOrm(':memory:') as Orm
   onTestFinished(() => orm.close())
   const routes = routesOf(createApp(orm)) // (no query: the routes only)
-  const ids: Ids = { groups: [1, 2], exercises: [1, 2, 3], plans: [1, 2], entries: [1, 2], milestone: 1, activity: 1, foods: [1, 2, 3], recipe: 4, combo: 1, diary: [1, 2, 3], supplements: [1, 2], barcodes: ['1234', '5678'] }
+  const ids: Ids = {
+    groups: [1, 2],
+    exercises: [1, 2, 3],
+    plans: [1, 2],
+    entries: [1, 2],
+    milestone: 1,
+    activity: 1,
+    foods: [1, 2, 3],
+    recipe: 4,
+    combo: 1,
+    diary: [1, 2, 3],
+    supplements: [1, 2],
+    barcodes: ['1234', '5678'],
+  }
   const hit = new Set<string>()
   for (const c of [...reads(ids), ...foreignIds(ids, ids), ...sameKeys(ids, ids)]) {
     const path = c.path.split('?')[0]
@@ -600,14 +708,40 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
   const withIds = new Set(foreignIds(ids, ids).map((c) => routes.find((r) => r.method === c.method && r.pattern.test(c.path.split('?')[0]) && !r.regexp)!.name))
   // A reference food's id ("bls:C133000"): foods.db, nobody's. A session's id: auth/routes.test.ts tries another's;
   // an identity's: auth/oidc.test.ts; a passkey's: auth/passkeys.test.ts.
-  const notRows = ['GET /api/foods/ref/:id', 'DELETE /api/auth/sessions/:id', 'DELETE /api/auth/identities/:id', 'PUT /api/auth/passkeys/:id', 'DELETE /api/auth/passkeys/:id']
+  const notRows = [
+    'GET /api/foods/ref/:id',
+    'DELETE /api/auth/sessions/:id',
+    'DELETE /api/auth/identities/:id',
+    'PUT /api/auth/passkeys/:id',
+    'DELETE /api/auth/passkeys/:id',
+  ]
   // A person's or an invite's id: accounts, not rows of anyone's data (auth/people.test.ts).
   notRows.push(...routes.filter((r) => r.name.includes(' /api/admin/')).map((r) => r.name))
   const takeIds = routes.filter((r) => /:(id|exerciseId)\b/.test(r.name) && !notRows.includes(r.name)).map((r) => r.name)
-  const bodyIds = ['POST /api/exercises', 'PUT /api/exercises/:id', 'POST /api/plan', 'PUT /api/plan/:id', 'PUT /api/plans/:id/days/:weekday/order', 'POST /api/milestones', 'PUT /api/milestones/:id', 'POST /api/days/:date/diary', 'POST /api/recipes', 'PUT /api/recipes/:id', 'POST /api/combos', 'PUT /api/combos/:id', 'POST /api/days/:date/diary/combo']
-  expect([...takeIds, ...bodyIds].filter((name) => !withIds.has(name)), "routes with ids not tried with A's").toEqual([])
+  const bodyIds = [
+    'POST /api/exercises',
+    'PUT /api/exercises/:id',
+    'POST /api/plan',
+    'PUT /api/plan/:id',
+    'PUT /api/plans/:id/days/:weekday/order',
+    'POST /api/milestones',
+    'PUT /api/milestones/:id',
+    'POST /api/days/:date/diary',
+    'POST /api/recipes',
+    'PUT /api/recipes/:id',
+    'POST /api/combos',
+    'PUT /api/combos/:id',
+    'POST /api/days/:date/diary/combo',
+  ]
+  expect(
+    [...takeIds, ...bodyIds].filter((name) => !withIds.has(name)),
+    "routes with ids not tried with A's",
+  ).toEqual([])
   // Besides the exempt ones, only the rate limit on every export (its path a pattern; createApp) is in no list.
   const missing = routes.filter((r) => !hit.has(r.name) && !(r.name in exempt) && !r.regexp)
-  expect(missing.map((r) => r.name), 'routes in no list of the isolation suite').toEqual([])
+  expect(
+    missing.map((r) => r.name),
+    'routes in no list of the isolation suite',
+  ).toEqual([])
   expect(Object.keys(exempt).filter((name) => !routes.some((r) => r.name === name))).toEqual([])
 })

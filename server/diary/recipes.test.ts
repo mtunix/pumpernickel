@@ -100,19 +100,31 @@ describe('recipes', () => {
   test('editing works the values out again; logged entries keep theirs; a changed ingredient changes the recipe', async () => {
     const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
-    await request(app).post('/api/recipes').send({ name: 'Hafer pur', ingredients: [{ foodId: 1, amount: 100 }] }).expect(201)
+    await request(app)
+      .post('/api/recipes')
+      .send({ name: 'Hafer pur', ingredients: [{ foodId: 1, amount: 100 }] })
+      .expect(201)
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 2, amount: 100 }).expect(201)
 
     // cooked weight 200 g: 370 kcal in 200 g
     const changed = await request(app).put('/api/recipes/2').send({ cookedWeight: 200, servings: 4 }).expect(200)
     expect(changed.body).toMatchObject({ nutrients: { kcal: 185 }, portions: [{ name: 'Portion', amount: 50 }], ingredients: [{ amount: 100 }] })
-    const replaced = await request(app).put('/api/recipes/2').send({ cookedWeight: null, servings: null, ingredients: [{ foodId: 1, amount: 50 }] }).expect(200)
+    const replaced = await request(app)
+      .put('/api/recipes/2')
+      .send({ cookedWeight: null, servings: null, ingredients: [{ foodId: 1, amount: 50 }] })
+      .expect(200)
     expect(replaced.body).toMatchObject({ nutrients: { kcal: 370 }, portions: [], rawWeight: 50, cookedWeight: null })
 
     // correcting the oats changes the recipe; nutrients typed into the recipe itself are overwritten
-    await request(app).put('/api/your-foods/1').send({ nutrients: { ...oats.nutrients, kcal: 380 } }).expect(200)
+    await request(app)
+      .put('/api/your-foods/1')
+      .send({ nutrients: { ...oats.nutrients, kcal: 380 } })
+      .expect(200)
     expect((await request(app).get('/api/recipes/2')).body.nutrients.kcal).toBe(380)
-    await request(app).put('/api/your-foods/2').send({ nutrients: { kcal: 1 } }).expect(200)
+    await request(app)
+      .put('/api/your-foods/2')
+      .send({ nutrients: { kcal: 1 } })
+      .expect(200)
     expect((await request(app).get('/api/recipes/2')).body.nutrients.kcal).toBe(380)
 
     expect((await request(app).get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(370)
@@ -121,7 +133,9 @@ describe('recipes', () => {
   test('refuse a recipe as ingredient, no ingredients and bad weights', async () => {
     const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
-    await request(app).post('/api/recipes').send({ name: 'Hafer pur', ingredients: [{ foodId: 1, amount: 100 }] })
+    await request(app)
+      .post('/api/recipes')
+      .send({ name: 'Hafer pur', ingredients: [{ foodId: 1, amount: 100 }] })
     const refuse = async (body: object, error: string) => expect((await request(app).post('/api/recipes').send(body).expect(400)).body.error).toBe(error)
     await refuse({ name: '', ingredients: [{ foodId: 1, amount: 1 }] }, 'Enter a name.')
     await refuse({ name: 'X', ingredients: [] }, 'Add at least one ingredient.')
@@ -143,7 +157,14 @@ describe('combos', () => {
     await request(app).post('/api/your-foods').send(milk)
     const created = await request(app)
       .post('/api/combos')
-      .send({ name: 'Frühstück', items: [{ foodId: 1, portionName: 'Tasse', portionCount: 1 }, { foodId: 2, amount: 200 }, { refId: 'off:20283360', amount: 40 }] })
+      .send({
+        name: 'Frühstück',
+        items: [
+          { foodId: 1, portionName: 'Tasse', portionCount: 1 },
+          { foodId: 2, amount: 200 },
+          { refId: 'off:20283360', amount: 40 },
+        ],
+      })
       .expect(201)
     expect(created.body).toMatchObject({
       id: 1,
@@ -163,7 +184,14 @@ describe('combos', () => {
     // the oats changed, the milk left out
     const logged = await request(app)
       .post('/api/days/2026-11-10/diary/combo')
-      .send({ comboId: 1, meal: 'breakfast', items: [{ foodId: 1, amount: 120, portionName: 'Tasse', portionCount: 1.5 }, { foodId: 3, amount: 40 }] })
+      .send({
+        comboId: 1,
+        meal: 'breakfast',
+        items: [
+          { foodId: 1, amount: 120, portionName: 'Tasse', portionCount: 1.5 },
+          { foodId: 3, amount: 40 },
+        ],
+      })
       .expect(201)
     expect(logged.body.entries.map((e: { name: string; amount: number }) => [e.name, e.amount])).toEqual([
       ['Haferflocken', 120],
@@ -177,15 +205,25 @@ describe('combos', () => {
     expect((await request(app).get('/api/combos/1')).body).toMatchObject({ uses: 2, lastUsed: '2026-11-11' })
 
     // save a logged meal as a combo; quick adds are left out
-    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', quick: { name: 'Kaffee', nutrients: { kcal: 5 } } })
-    const fromMeal = await request(app).post('/api/combos').send({ name: 'Wie Dienstag', from: { date: '2026-11-10', meal: 'breakfast' } }).expect(201)
+    await request(app)
+      .post('/api/days/2026-11-10/diary')
+      .send({ meal: 'breakfast', quick: { name: 'Kaffee', nutrients: { kcal: 5 } } })
+    const fromMeal = await request(app)
+      .post('/api/combos')
+      .send({ name: 'Wie Dienstag', from: { date: '2026-11-10', meal: 'breakfast' } })
+      .expect(201)
     expect(fromMeal.body.items.map((i: { amount: number; portionCount: number | null }) => [i.amount, i.portionCount])).toEqual([
       [120, 1.5],
       [40, null],
     ])
-    expect((await request(app).post('/api/combos').send({ name: 'Leer', from: { date: '2026-11-12', meal: 'lunch' } }).expect(400)).body.error).toBe(
-      "This meal has no foods to save (quick adds can't be part of a combo).",
-    )
+    expect(
+      (
+        await request(app)
+          .post('/api/combos')
+          .send({ name: 'Leer', from: { date: '2026-11-12', meal: 'lunch' } })
+          .expect(400)
+      ).body.error,
+    ).toBe("This meal has no foods to save (quick adds can't be part of a combo).")
   })
 
   test('suggestions: favourites, then logged in the last 30 days, then new ones; changed, archived and deleted', async () => {
@@ -193,7 +231,10 @@ describe('combos', () => {
     vi.setSystemTime(new Date('2026-10-25T08:00:00Z')) // the combos are made on 25 October
     const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
-    for (const name of ['A', 'B', 'C']) await request(app).post('/api/combos').send({ name, items: [{ foodId: 1, amount: 50 }] })
+    for (const name of ['A', 'B', 'C'])
+      await request(app)
+        .post('/api/combos')
+        .send({ name, items: [{ foodId: 1, amount: 50 }] })
     await request(app).post('/api/days/2026-11-01/diary/combo').send({ comboId: 1, meal: 'lunch' })
     await request(app).post('/api/days/2026-09-01/diary/combo').send({ comboId: 2, meal: 'lunch' }) // long ago
     await request(app).put('/api/combos/3').send({ favourite: true }).expect(200)
@@ -205,7 +246,10 @@ describe('combos', () => {
     const later = await request(app).get('/api/combos/suggestions?meal=breakfast&date=2026-12-20').expect(200)
     expect(later.body.map((c: { name: string }) => c.name)).toEqual(['C'])
 
-    const renamed = await request(app).put('/api/combos/1').send({ name: 'A2', items: [{ foodId: 1, amount: 70 }] }).expect(200)
+    const renamed = await request(app)
+      .put('/api/combos/1')
+      .send({ name: 'A2', items: [{ foodId: 1, amount: 70 }] })
+      .expect(200)
     expect(renamed.body).toMatchObject({ name: 'A2', items: [{ amount: 70 }], totals: { kcal: 259 } })
     await request(app).put('/api/combos/3').send({ archived: true }).expect(200)
     expect((await request(app).get('/api/combos')).body.map((c: { name: string }) => c.name)).toEqual(['A2', 'B'])
@@ -220,9 +264,15 @@ describe('combos', () => {
   test('refuse bad input', async () => {
     const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
-    await request(app).post('/api/combos').send({ name: ' ', items: [{ foodId: 1, amount: 50 }] }).expect(400)
+    await request(app)
+      .post('/api/combos')
+      .send({ name: ' ', items: [{ foodId: 1, amount: 50 }] })
+      .expect(400)
     await request(app).post('/api/combos').send({ name: 'X', items: [] }).expect(400)
-    await request(app).post('/api/combos').send({ name: 'X', items: [{ foodId: 1, amount: 50 }] }).expect(201)
+    await request(app)
+      .post('/api/combos')
+      .send({ name: 'X', items: [{ foodId: 1, amount: 50 }] })
+      .expect(201)
     const log = (body: object) => request(app).post('/api/days/2026-11-10/diary/combo').send(body)
     await log({ comboId: 1, meal: 'tea' }).expect(400)
     await log({ comboId: 7, meal: 'lunch' }).expect(404)
@@ -234,9 +284,16 @@ describe('combos', () => {
 describe('foods used in recipes and combos', () => {
   test('are archived instead of deleted, and say where they are used', async () => {
     const app = await newApp()
-    for (const name of ['In Rezept', 'In Combo', 'Frei']) await request(app).post('/api/your-foods').send({ ...oats, name, portions: [] })
-    await request(app).post('/api/recipes').send({ name: 'Rezept', ingredients: [{ foodId: 1, amount: 10 }] })
-    await request(app).post('/api/combos').send({ name: 'Combo', items: [{ foodId: 2, amount: 10 }] })
+    for (const name of ['In Rezept', 'In Combo', 'Frei'])
+      await request(app)
+        .post('/api/your-foods')
+        .send({ ...oats, name, portions: [] })
+    await request(app)
+      .post('/api/recipes')
+      .send({ name: 'Rezept', ingredients: [{ foodId: 1, amount: 10 }] })
+    await request(app)
+      .post('/api/combos')
+      .send({ name: 'Combo', items: [{ foodId: 2, amount: 10 }] })
     expect((await request(app).get('/api/your-foods/1')).body).toMatchObject({ uses: 0, usedIn: 1 })
 
     await request(app).delete('/api/your-foods/1').set('X-Pumpernickel', '1').expect(200, { archived: true })
@@ -253,8 +310,12 @@ describe('foods used in recipes and combos', () => {
   test('are in the JSON export', async () => {
     const app = await newApp()
     await request(app).post('/api/your-foods').send(oats)
-    await request(app).post('/api/recipes').send({ name: 'Rezept', cookedWeight: 150, ingredients: [{ foodId: 1, amount: 100 }] })
-    await request(app).post('/api/combos').send({ name: 'Combo', items: [{ foodId: 1, amount: 10 }] })
+    await request(app)
+      .post('/api/recipes')
+      .send({ name: 'Rezept', cookedWeight: 150, ingredients: [{ foodId: 1, amount: 100 }] })
+    await request(app)
+      .post('/api/combos')
+      .send({ name: 'Combo', items: [{ foodId: 1, amount: 10 }] })
     await request(app).post('/api/days/2026-11-10/diary/combo').send({ comboId: 1, meal: 'lunch' })
     const data = JSON.parse((await request(app).get('/api/export.json')).text)
     expect(data.recipe_ingredients).toMatchObject([{ recipe_id: 2, food_id: 1, amount: 100 }])

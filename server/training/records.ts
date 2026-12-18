@@ -93,12 +93,7 @@ async function recordSets(em: EntityManager, exerciseId: number, before = '9999-
       return { set, order: -m.id }
     })
   return [...milestones, ...sets]
-    .sort(
-      (a, b) =>
-        compareText(a.set.date, b.set.date) ||
-        Number(a.set.milestoneId === null) - Number(b.set.milestoneId === null) ||
-        a.order - b.order,
-    )
+    .sort((a, b) => compareText(a.set.date, b.set.date) || Number(a.set.milestoneId === null) - Number(b.set.milestoneId === null) || a.order - b.order)
     .map(({ set }) => set)
 }
 
@@ -121,7 +116,10 @@ export async function recordBefore(em: EntityManager, exerciseId: number, date: 
 export function recordSteps(sets: RecordSet[], harder: Setting['harder'] | null = null) {
   const steps: RecordSet[] = []
   for (const date of new Set(sets.map((set) => set.date))) {
-    const dayBest = bestOf(sets.filter((set) => set.date === date), harder)
+    const dayBest = bestOf(
+      sets.filter((set) => set.date === date),
+      harder,
+    )
     if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!, harder))) steps.push(dayBest)
   }
   return steps

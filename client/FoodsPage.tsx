@@ -101,9 +101,7 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
         <Card>
           <CardHeader>
             <h2 className="font-heading text-base font-semibold">{food ? food.name : t.foods.yours.newFood}</h2>
-            {food?.kind === 'copy' && (
-              <p className="text-sm text-muted-foreground">{t.foods.yours.copyNote(t.foods.yours.copyOf[copyOf(food.refId)])}</p>
-            )}
+            {food?.kind === 'copy' && <p className="text-sm text-muted-foreground">{t.foods.yours.copyNote(t.foods.yours.copyOf[copyOf(food.refId)])}</p>}
           </CardHeader>
           <CardContent>
             <FoodForm
@@ -112,12 +110,24 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
               onSubmit={(input: FoodInput) => save(food ? api.put(`/api/your-foods/${food.foodId}`, input) : api.post('/api/your-foods', input))}
             >
               {food && !food.archived && (
-                <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => save(api.put(`/api/your-foods/${food.foodId}`, { archived: true }))}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-11"
+                  onClick={() => save(api.put(`/api/your-foods/${food.foodId}`, { archived: true }))}
+                >
                   <Archive /> {t.common.archive}
                 </Button>
               )}
               {food?.archived && (
-                <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => save(api.put(`/api/your-foods/${food.foodId}`, { archived: false }))}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="lg"
+                  className="h-11"
+                  onClick={() => save(api.put(`/api/your-foods/${food.foodId}`, { archived: false }))}
+                >
                   <ArchiveRestore /> {t.foods.restore}
                 </Button>
               )}
@@ -139,7 +149,14 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-          <Input type="search" aria-label={t.foods.yours.search} placeholder={t.foods.yours.search} className="h-10 bg-background pl-9" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <Input
+            type="search"
+            aria-label={t.foods.yours.search}
+            placeholder={t.foods.yours.search}
+            className="h-10 bg-background pl-9"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
         </div>
         <Button size="lg" className="h-10" onClick={() => setEditing('new')}>
           <Plus /> {t.foods.yours.newFood}
@@ -147,16 +164,18 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
       </div>
       <ArchivedToggle value={archived} onChange={setArchived} />
       {foods && foods.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {archived ? t.foods.yours.noArchived : query ? t.foods.yours.nothingFound : t.foods.yours.empty}
-        </p>
+        <p className="text-sm text-muted-foreground">{archived ? t.foods.yours.noArchived : query ? t.foods.yours.nothingFound : t.foods.yours.empty}</p>
       )}
       {foods && foods.length > 0 && (
         <Card className="gap-0 py-0">
           <ul aria-label={t.foods.yours.list} className="divide-y">
             {foods.map((food) => (
               <li key={food.id}>
-                <button type="button" className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-muted" onClick={() => (food.kind === 'recipe' ? props.onOpenRecipe(food.foodId) : setEditing(food))}>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none focus-visible:bg-muted"
+                  onClick={() => (food.kind === 'recipe' ? props.onOpenRecipe(food.foodId) : setEditing(food))}
+                >
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="flex items-center gap-1.5 font-medium">
                       <span className="truncate">{food.name}</span>

@@ -108,7 +108,14 @@ describe('least-squares slope', () => {
   })
 
   test('evens out noise', () => {
-    expect(slope([{ x: 0, y: 1 }, { x: 1, y: 3 }, { x: 2, y: 2 }, { x: 3, y: 4 }])).toBeCloseTo(0.8)
+    expect(
+      slope([
+        { x: 0, y: 1 },
+        { x: 1, y: 3 },
+        { x: 2, y: 2 },
+        { x: 3, y: 4 },
+      ]),
+    ).toBeCloseTo(0.8)
   })
 
   test('of a single x is 0', () => {

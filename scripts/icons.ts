@@ -55,7 +55,12 @@ function dumbbell() {
     }
     points.push(...top, ...left, ...right)
   }
-  const shadow = [[-22, -9], [22, -9], [22, 9], [-22, 9]].map(([x, y]) => project(x + 3, y + 3, 0))
+  const shadow = [
+    [-22, -9],
+    [22, -9],
+    [22, 9],
+    [-22, 9],
+  ].map(([x, y]) => project(x + 3, y + 3, 0))
   parts.push(polygon(shadow, colours.shadow, ' opacity="0.2"'))
   const plate = (x0: number, x1: number, seed: number) => box(x0, -9, 0, x1, 9, 18, colours.plate, 22, seed)
   const bar = (x0: number, x1: number) => box(x0, -1.4, 7.6, x1, 1.4, 10.4, colours.bar)
@@ -88,7 +93,8 @@ const background = `<rect width="100" height="100" fill="${colours.background}"/
 
 // the regular icon: a rounded tile, the mark large
 const full = background + mark(8, 16, 84, 68)
-const icon = head('Rounded tile.') + svg(`<defs><clipPath id="tile"><rect width="100" height="100" rx="22"/></clipPath></defs><g clip-path="url(#tile)">${full}</g>`)
+const icon =
+  head('Rounded tile.') + svg(`<defs><clipPath id="tile"><rect width="100" height="100" rx="22"/></clipPath></defs><g clip-path="url(#tile)">${full}</g>`)
 // maskable: full bleed, the mark inside the central safe circle (radius 40), its diagonal 74
 const { points } = dumbbell()
 const w = Math.max(...points.map((p) => p[0])) - Math.min(...points.map((p) => p[0]))

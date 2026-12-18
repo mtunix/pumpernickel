@@ -61,7 +61,13 @@ export function registerSwitchRoutes(app: Express, options: SignInOptions) {
   async function devicePeople(em: EntityManager, deviceId: string, now = new Date()) {
     const sessions = (await em.find(Session, { deviceId }, { orderBy: { createdAt: 'asc', id: 'asc' } })).filter((row) => !sessionEnded(row, settings, now))
     const users = new Map(
-      (await em.find(User, { id: { $in: sessions.map((row) => row.personId) }, disabledAt: null }, { fields: ['id', 'username', 'displayName', 'switchPinHash'] })).map((user) => [user.id, user]),
+      (
+        await em.find(
+          User,
+          { id: { $in: sessions.map((row) => row.personId) }, disabledAt: null },
+          { fields: ['id', 'username', 'displayName', 'switchPinHash'] },
+        )
+      ).map((user) => [user.id, user]),
     )
     return sessions.flatMap((row) => {
       const user = users.get(row.personId)

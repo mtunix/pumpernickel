@@ -62,7 +62,11 @@ test('both: profile and first weigh-in with the target, a starter plan, the food
 
   const done = await step('All set')
   await waitFor(async () => expect((await api.get('/api/setup')).body).toMatchObject({ needed: false, uses: { training: true, nutrition: true } }))
-  expect(within(done).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Log your first set', 'Log your first meal'])
+  expect(
+    within(done)
+      .getAllByRole('button')
+      .map((b) => b.textContent?.trim()),
+  ).toEqual(['Log your first set', 'Log your first meal'])
   await click(done, 'Log your first set')
   await waitFor(() => expect(window.location.pathname).toBe('/training'))
 })
@@ -79,7 +83,11 @@ test('nutrition only: no training step; every step can be skipped', async () => 
   await click(await step('Food data'), /Next/)
 
   const done = await step('All set')
-  expect(within(done).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual(['Log your first meal'])
+  expect(
+    within(done)
+      .getAllByRole('button')
+      .map((b) => b.textContent?.trim()),
+  ).toEqual(['Log your first meal'])
   expect((await api.get('/api/profile')).body).toBeNull()
   await waitFor(async () => expect((await api.get('/api/setup')).body.uses).toEqual({ training: false, nutrition: true }))
 })

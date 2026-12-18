@@ -7,9 +7,18 @@ async function withExercises() {
   const app = (await testApp()).app
   await request(app).post('/api/groups').send({ name: 'Fingers' })
   await request(app).post('/api/groups').send({ name: 'Back' })
-  await request(app).post('/api/exercises').send({ name: 'Max hangs: half crimp', groupIds: [1] }).expect(201)
-  await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [1, 2] }).expect(201)
-  await request(app).post('/api/exercises').send({ name: 'Pull-ups', groupIds: [2] }).expect(201)
+  await request(app)
+    .post('/api/exercises')
+    .send({ name: 'Max hangs: half crimp', groupIds: [1] })
+    .expect(201)
+  await request(app)
+    .post('/api/exercises')
+    .send({ name: 'Bouldering', groupIds: [1, 2] })
+    .expect(201)
+  await request(app)
+    .post('/api/exercises')
+    .send({ name: 'Pull-ups', groupIds: [2] })
+    .expect(201)
   return app
 }
 
@@ -20,7 +29,10 @@ describe('copying an exercise', () => {
     const app = await withExercises()
     const timer = { work: 10, reps: 1, restRep: 0, restSet: 180 }
     const setting = { name: 'Edge', unit: 'mm', harder: 'less' }
-    await request(app).put('/api/exercises/1').send({ ...hangs, easier: 'Box hangs', bodyweight: true, timer, setting, countsReps: true }).expect(200)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...hangs, easier: 'Box hangs', bodyweight: true, timer, setting, countsReps: true })
+      .expect(200)
     await request(app).put('/api/training-activities/1').send({ activityCode: '02022', minutesPerSet: 3.5 }).expect(200)
     await request(app).post('/api/plan').send({ weekday: 5, exerciseId: 1, sets: '5', reps: '10 s', notes: '', optional: false })
     await request(app).put('/api/days/2026-11-20/exercises/1').send({ setsDone: 2 })
@@ -59,17 +71,37 @@ describe('exercise settings', () => {
   test('body weight, own effort and timer stay when left out; a timer can be cleared', async () => {
     const app = await withExercises()
     const timer = { work: null, reps: 6, restRep: 3, restSet: 120 }
-    await request(app).put('/api/exercises/1').send({ ...hangs, bodyweight: true, ownEffort: true, timer }).expect(200)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...hangs, bodyweight: true, ownEffort: true, timer })
+      .expect(200)
     const { body } = await request(app).put('/api/exercises/1').send(hangs).expect(200)
     expect(body).toMatchObject({ bodyweight: true, ownEffort: true, timer })
-    expect((await request(app).put('/api/exercises/1').send({ ...hangs, timer: null })).body.timer).toBeNull()
+    expect(
+      (
+        await request(app)
+          .put('/api/exercises/1')
+          .send({ ...hangs, timer: null })
+      ).body.timer,
+    ).toBeNull()
   })
 
   test('refuses flags that are no booleans and timers that make no sense', async () => {
     const app = await withExercises()
-    await request(app).put('/api/exercises/1').send({ ...hangs, bodyweight: 'yes' }).expect(400)
-    for (const timer of [{ work: 0, reps: 1, restRep: 0, restSet: 60 }, { work: 10, reps: 0, restRep: 0, restSet: 60 }, { work: 10, reps: 1, restRep: -1, restSet: 60 }, 'fast'])
-      await request(app).put('/api/exercises/1').send({ ...hangs, timer }).expect(400)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...hangs, bodyweight: 'yes' })
+      .expect(400)
+    for (const timer of [
+      { work: 0, reps: 1, restRep: 0, restSet: 60 },
+      { work: 10, reps: 0, restRep: 0, restSet: 60 },
+      { work: 10, reps: 1, restRep: -1, restSet: 60 },
+      'fast',
+    ])
+      await request(app)
+        .put('/api/exercises/1')
+        .send({ ...hangs, timer })
+        .expect(400)
     await request(app).put('/api/exercises/99').send(hangs).expect(404)
   })
 
@@ -106,7 +138,9 @@ describe('the day effort (RPE)', () => {
 
   test('last time carries the effort that applied to the exercise: its own, else the rest of the day', async () => {
     const app = await withExercises()
-    await request(app).put('/api/exercises/2').send({ name: 'Bouldering', groupIds: [1, 2], measure: 'reps', archived: false, ownEffort: true })
+    await request(app)
+      .put('/api/exercises/2')
+      .send({ name: 'Bouldering', groupIds: [1, 2], measure: 'reps', archived: false, ownEffort: true })
     for (const id of [2, 3]) {
       await request(app).put(`/api/days/2026-11-20/exercises/${id}`).send({ setsDone: 1 })
       await request(app).put(`/api/days/2026-11-20/exercises/${id}/sets/1`).send({ reps: 5 })
@@ -120,7 +154,14 @@ describe('the day effort (RPE)', () => {
     expect(entries.find((e: { exerciseId: number }) => e.exerciseId === 3).previous.rpe).toBe(6)
     expect((await request(app).get('/api/exercises/3/sessions')).body[0].rpe).toBe(6)
     const history = (await request(app).get('/api/history/2026-11-27?weeks=2')).body
-    expect(history.trainingDays[0]).toEqual({ date: '2026-11-20', setsDone: 2, efforts: [{ exerciseId: 0, rpe: 6 }, { exerciseId: 2, rpe: 9 }] })
+    expect(history.trainingDays[0]).toEqual({
+      date: '2026-11-20',
+      setsDone: 2,
+      efforts: [
+        { exerciseId: 0, rpe: 6 },
+        { exerciseId: 2, rpe: 9 },
+      ],
+    })
   })
 
   test('goes with an exercise deleted for good; the rest of the day stays', async () => {
@@ -160,7 +201,9 @@ describe('database', () => {
     const path = join(tmpdir(), `training-effort-test-${process.pid}.db`)
     rmSync(path, { force: true })
     const old = new DatabaseSync(path)
-    old.exec("CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); INSERT INTO exercises (name) VALUES ('Bouldering'), ('Weighted pull-ups'), ('Max hangs'), ('Push-ups')")
+    old.exec(
+      "CREATE TABLE exercises (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE); INSERT INTO exercises (name) VALUES ('Bouldering'), ('Weighted pull-ups'), ('Max hangs'), ('Push-ups')",
+    )
     old.close()
     const exercises = (await request(appWithoutLogin(await openDatabase(path))).get('/api/exercises')).body
     expect(exercises.map((e: { ownEffort: boolean; bodyweight: boolean }) => [e.ownEffort, e.bodyweight])).toEqual([
