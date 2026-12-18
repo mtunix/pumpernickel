@@ -178,16 +178,14 @@ describe('diary entries', () => {
     expect((await request(app).get('/api/days/2026-11-11/diary')).body.totals).toMatchObject({ kcal: 370, protein: 13.5, fat: 0 })
   })
 
-  test('unknown foods, meals and amounts are refused', async () => {
+  test('unknown foods, meals and amounts are refused (what each rule says: rules.test.ts)', async () => {
     const { app } = await newApp()
     await request(app).post('/api/your-foods').send(skyr)
     const post = (body: object) => request(app).post('/api/days/2026-11-10/diary').send(body)
     expect((await post({ meal: 'brunch', foodId: 1, amount: 100 }).expect(400)).body.error).toBe('Choose a meal.')
     expect((await post({ meal: 'lunch', foodId: 1 }).expect(400)).body.error).toBe('Enter the amount.')
-    expect((await post({ meal: 'lunch', foodId: 1, portionName: 'Glas' }).expect(400)).body.error).toBe('The food has no portion "Glas".')
     await post({ meal: 'lunch', foodId: 7, amount: 100 }).expect(404)
     await post({ meal: 'lunch', refId: 'bls:NOPE', amount: 100 }).expect(404)
-    expect((await post({ meal: 'lunch', quick: { name: 'Kuchen' } }).expect(400)).body.error).toBe('Enter the kcal or the macros.')
     await request(app).post('/api/days/10.11.2026/diary').send({ meal: 'lunch', foodId: 1, amount: 1 }).expect(400)
   })
 
@@ -210,37 +208,31 @@ describe('diary entries', () => {
     expect(body).toMatchObject({ name: 'Pesto Genovese', amount: 50, portionCount: 1, nutrients: { kcal: 258, fibre: null } })
   })
 
-  test('quick adds have a name and kcal, macros optional', async () => {
+  test('a quick add is stored as one, and changed in its own nutrients (the rules: rules.test.ts)', async () => {
     const { app } = await newApp()
     const { body } = await request(app)
       .post('/api/days/2026-11-10/diary')
       .send({ meal: 'snacks', quick: { name: 'Kuchen bei Oma', nutrients: { kcal: 350, protein: 5 } } })
       .expect(201)
-    expect(body).toMatchObject({ quick: true, foodId: null, amount: null, unit: null, name: 'Kuchen bei Oma' })
-    expect(body.nutrients).toEqual({ kcal: 350, protein: 5, carbs: null, sugar: null, fat: null, saturatedFat: null, fibre: null, salt: null })
-
-    const changed = await request(app).put(`/api/diary/${body.id}`).send({ nutrients: { kcal: 400 }, meal: 'dinner' }).expect(200)
-    expect(changed.body).toMatchObject({ meal: 'dinner', name: 'Kuchen bei Oma', nutrients: { kcal: 400, protein: 5 } })
+    expect(body).toMatchObject({ quick: true, foodId: null, amount: null, unit: null, name: 'Kuchen bei Oma', nutrients: { kcal: 350, protein: 5 } })
+    const changed = await request(app).put(`/api/diary/${body.id}`).send({ nutrients: { kcal: 400 } }).expect(200)
+    expect(changed.body).toMatchObject({ name: 'Kuchen bei Oma', nutrients: { kcal: 400, protein: 5 } })
   })
 
-  test('a new amount, portion or meal rescales the entry\'s own snapshot', async () => {
+  test("a changed entry: from its own snapshot, moved to the end of its new meal; 400, 404; the day's totals after a delete", async () => {
     const { app } = await newApp()
     await request(app).post('/api/your-foods').send(skyr)
     const { body: entry } = await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 150 })
     await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', foodId: 1, amount: 100 })
     // the food changes after logging: the entry keeps its values per gram
     await request(app).put('/api/your-foods/1').send({ nutrients: { kcal: 100 } })
-
     const doubled = await request(app).put(`/api/diary/${entry.id}`).send({ amount: 300 }).expect(200)
     expect(doubled.body.nutrients).toMatchObject({ kcal: 189, protein: 33, fibre: null })
 
-    const asPortion = await request(app).put(`/api/diary/${entry.id}`).send({ portionName: '1 Becher', portionCount: 0.5 }).expect(200)
-    expect(asPortion.body).toMatchObject({ amount: 225, portionName: '1 Becher', portionCount: 0.5, nutrients: { kcal: 141.75 } })
-
     const moved = await request(app).put(`/api/diary/${entry.id}`).send({ meal: 'lunch' }).expect(200)
-    expect(moved.body).toMatchObject({ meal: 'lunch', amount: 225 })
+    expect(moved.body).toMatchObject({ meal: 'lunch', amount: 300 })
     const day = (await request(app).get('/api/days/2026-11-10/diary')).body
-    expect(day.meals[1].entries.map((e: { amount: number }) => e.amount)).toEqual([100, 225]) // moved to the end
+    expect(day.meals[1].entries.map((e: { amount: number }) => e.amount)).toEqual([100, 300]) // moved to the end
     expect(day.meals[0].entries).toEqual([])
 
     await request(app).put(`/api/diary/${entry.id}`).send({ amount: 0 }).expect(400)
