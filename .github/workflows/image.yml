@@ -157,7 +157,20 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # The Dockerfile runs the tests, the type check and the client build, so arm64 is tested on arm64.
+      # Before a release, the Dockerfile's test stage (the tests and the type check) on each platform, so arm64 is
+      # tested on arm64; nothing is pushed. The same cache scope as the build below, which then reuses the build stage.
+      - name: Test
+        if: github.ref_type == 'tag'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: ${{ matrix.platform }}
+          target: test
+          outputs: type=cacheonly
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=image-${{ env.PLATFORM_PAIR }}
+
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

@@ -1,7 +1,8 @@
 # Pumpernickel: training log and nutrition tracker; everyone signs in and sees only their own data (README.md, "Security").
 # Start: docker compose up -d (pulls the newest release), then open the setup link the server prints in its log
 # (docker compose logs pumpernickel | grep Setup) to choose the admin's username and password.
-# Or build from this checkout instead: docker compose up -d --build (the build runs the tests and the type check).
+# Or build from this checkout instead: docker compose up -d --build (without the tests and the type check, which CI
+# runs; docker build --target test . runs them in the build's container).
 # Update a release: docker compose pull && docker compose up -d.
 # Host-specific changes (ports, paths, networks) go in docker-compose.override.yml, which Compose reads on top of this
 # file and git ignores.

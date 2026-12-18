@@ -79,8 +79,9 @@ docker run -d --name pumpernickel --restart unless-stopped -p 127.0.0.1:3000:300
   -v "$PWD/data:/data" -e TZ=Europe/Berlin ghcr.io/mtunix/pumpernickel:latest
 ```
 
-To build it from source instead, run `docker compose up -d --build` in the checkout. The build runs the tests and the
-type check. The image it builds gets the same name as the published one, so a later `docker compose pull` replaces it.
+To build it from source instead, run `docker compose up -d --build` in the checkout. The image it builds gets the same
+name as the published one, so a later `docker compose pull` replaces it. The build skips the tests and the type check
+(CI runs them on every commit); `docker build --target test .` runs them in the build's container.
 
 Put changes for your own host (port, data path, networks) in a `docker-compose.override.yml` next to
 `docker-compose.yml`. Compose reads it automatically and git ignores it. Example:

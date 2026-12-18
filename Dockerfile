@@ -1,10 +1,16 @@
-# Build and test the React app, then run the API. Node runs the TypeScript server directly (type stripping).
+# Build the React app, then run the API. Node runs the TypeScript server directly (type stripping).
 FROM node:26.15.1-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-RUN npm test && npm run typecheck && npm run build
+RUN npm run build
+
+# The tests and the type check, on the build stage. The image doesn't need this stage, so a plain build (docker build .,
+# docker compose up --build) skips it: CI has run them on the commit. By hand: docker build --target test . The Image
+# workflow builds it on each platform before a release, so arm64 is tested on arm64.
+FROM build AS test
+RUN npm test && npm run typecheck
 
 # The production dependencies, installed with npm here: the image the app runs in has no npm (and no shell).
 FROM node:26.15.1-slim AS deps
