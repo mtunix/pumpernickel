@@ -3,14 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
 import { completePastDays, DiaryEntry, diaryTotals, setDayComplete } from './diary.ts'
-import { importFoods } from '../foods/import.ts'
-import type { FoodOptions } from '../foods/routes.ts'
+import { importFoods } from '../food-data/import.ts'
+import type { FoodOptions } from '../food-data/foods.routes.ts'
 import { comboById } from './combos.ts'
 import { foodById } from './foods.ts'
 import { sqliteConnection } from '../platform/orm.ts'
 import { appWithoutLogin, captureQueries, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 
-const fixtures = join(import.meta.dirname, '..', 'foods', 'fixtures')
+const fixtures = join(import.meta.dirname, '..', 'food-data', 'fixtures')
 let dir: string
 let foodsDb: string
 

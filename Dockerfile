@@ -23,7 +23,7 @@ RUN mkdir /data
 # Distroless: node and the libraries it needs (libc, libstdc++, OpenSSL, tzdata, CA certificates), no shell, apt, npm
 # or other tools. The slim image's own packages (util-linux, perl, tar, SQLite, login…) were nearly all of the image's
 # known vulnerabilities, most with no fix in Debian; the app uses none of them (its SQLite is node:sqlite, the food
-# import forks node, see server/foods/import-runner.ts). Pinned by digest: Dependabot updates it. Same node major as
+# import forks node, see server/food-data/import-runner.ts). Pinned by digest: Dependabot updates it. Same node major as
 # the build stage; the patch versions may differ for a week. The digest is the multi-platform index's, not one
 # platform's: 0.2.1 and 0.3.0 pinned the amd64 image's, so their arm64 images had an x86-64 node and didn't start.
 FROM gcr.io/distroless/nodejs26-debian13@sha256:351a33934f885827006929ac6195ad0b6dacd860f039285affa9ff7f23daa578

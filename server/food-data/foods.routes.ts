@@ -24,7 +24,7 @@ export type YourFoods = {
 
 export type FoodOptions = {
   dbPath?: string // foods.db; without it (as in most tests) there is no reference data
-  envCountry?: string // FOOD_COUNTRY: the food country while none is stored in the app (country-setting.ts)
+  envCountry?: string // FOOD_COUNTRY: the food country while none is stored in the app (country.ts)
   store?: FoodsStore
   off?: OffClient
   fetch?: typeof fetch // for the live OFF calls (tests pass a fake)

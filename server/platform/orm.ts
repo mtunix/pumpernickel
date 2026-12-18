@@ -2,7 +2,7 @@
 // (listed in server/entities.ts), opening it, its migrations, and the EntityManager of each request (request-em.ts).
 // Every table of training.db is the ORM's, on SQLite (the default) and on Postgres alike. On SQLite the ORM has one
 // connection to the file of its own (orm-sqlite.ts), which it opens when it connects and closes when it is closed.
-// foods.db (reference foods, FTS5) is not the ORM's: it stays node:sqlite (foods/).
+// foods.db (reference foods, FTS5) is not the ORM's: it stays node:sqlite (food-data/).
 //
 // How the modules use it:
 // - The EntityManager: in a route, requestEm() (request-em.ts: a fork per request, which throws outside one, and is the

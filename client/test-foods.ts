@@ -1,13 +1,13 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { foodCountry } from '../server/foods/countries.ts'
-import { importFoods } from '../server/foods/import.ts'
+import { foodCountry } from '../server/food-data/countries.ts'
+import { importFoods } from '../server/food-data/import.ts'
 
-const fixtures = join(import.meta.dirname, '..', 'server', 'foods', 'fixtures')
+const fixtures = join(import.meta.dirname, '..', 'server', 'food-data', 'fixtures')
 
 /**
- * A foods.db from the samples (server/foods/fixtures), for startTestApi({ dbPath }): for Germany BLS and OFF; for
+ * A foods.db from the samples (server/food-data/fixtures), for startTestApi({ dbPath }): for Germany BLS and OFF; for
  * another country (e.g. 'GB') the OFF products sold there only, plus the USDA sample where USDA is the generic source,
  * as the import does.
  */

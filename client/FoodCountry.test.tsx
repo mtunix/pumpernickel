@@ -5,7 +5,7 @@ import { FoodSearch } from './FoodSearch.tsx'
 import { buildTestFoodsDb } from './test-foods.ts'
 import { startAccountsTestApi, startTestApi } from './test-api.ts'
 import { resetAccount, signIn, startAccount } from './account.ts'
-import type { FoodImportRunner } from '../server/foods/import-runner.ts'
+import type { FoodImportRunner } from '../server/food-data/import-runner.ts'
 
 let germanDb: string
 let britishDb: string

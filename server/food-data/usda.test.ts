@@ -8,7 +8,7 @@ import { readMeta } from './database.ts'
 import { importFoods, type ImportProgress } from './import.ts'
 import type { FoodItem, RefFood } from '../../shared/food-data/item.ts'
 import { englishForms } from '../../shared/food-data/normalize.ts'
-import type { FoodOptions } from './routes.ts'
+import type { FoodOptions } from './foods.routes.ts'
 import { csvFields, emptyUsdaStats, readUsda, usdaPortionName } from './usda.ts'
 import { testApp } from '../testing/test-databases.ts'
 

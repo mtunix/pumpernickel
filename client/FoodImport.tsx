@@ -1,4 +1,4 @@
-// The food import run by the server (GET/POST /api/foods/import, server/foods/import-runner.ts): its state, asked
+// The food import run by the server (GET/POST /api/foods/import, server/food-data/import-runner.ts): its state, asked
 // again every 2 s while it runs, and what More → Data → Food database and the setup's food step show of it.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CircleAlert, RefreshCw } from 'lucide-react'
@@ -20,7 +20,7 @@ const listName = (name: string) => name.replace(/^the /, '')
 const regionNames = new Map<string, Intl.DisplayNames>()
 
 /**
- * A food country's name in the language shown. English: the server's name (server/foods/countries.ts), which reads
+ * A food country's name in the language shown. English: the server's name (server/food-data/countries.ts), which reads
  * after "for" ("the United Kingdom"). Other languages: Intl's name for the ISO code ("Frankreich"), in a sentence
  * with the article it needs ("die Schweiz", from the texts). list: for the picker, without an article, capitalised.
  */

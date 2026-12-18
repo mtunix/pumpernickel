@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import type { FoodOptions } from '../server/foods/routes.ts'
+import type { FoodOptions } from '../server/food-data/foods.routes.ts'
 import { buildTestFoodsDb } from './test-foods.ts'
 import { startTestApi } from './test-api.ts'
 import { TodayOverview } from './TodayOverview.tsx'

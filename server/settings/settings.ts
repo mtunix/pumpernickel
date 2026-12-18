@@ -2,7 +2,7 @@
 // - A person's (user_settings): whether their first-run setup is done and what they use the app for (setup.ts), their
 //   unit system, language & format and colour theme (GET/PUT /api/settings, More → Settings). Every key not listed in
 //   instanceKeys is a person's.
-// - The instance's (instance_settings), the same for everyone: the food country (foods/country-setting.ts, one food
+// - The instance's (instance_settings), the same for everyone: the food country (food-data/country.ts, one food
 //   import for all), setup_checked (db.ts: the one-time check of the data from before the setup wizard) and
 //   instance_setup_done (setup.ts: an admin finished the wizard, its instance's steps included), device_data_owner
 //   (db.ts: the account whose is what a device kept from before there were accounts), oidc_state_key (auth/oidc.ts: the

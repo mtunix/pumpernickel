@@ -51,7 +51,7 @@ export type FoodItem = {
   countries: string[]
   popularity: number | null
   kcalMismatch: boolean
-  refId?: string // set by the diary on its copies of reference foods (see routes.ts)
+  refId?: string // set by the diary on its copies of reference foods (see server/food-data/foods.routes.ts)
 }
 
 export const nutrientKeys = ['kcal', 'protein', 'carbs', 'sugar', 'fat', 'saturatedFat', 'fibre', 'salt'] as const

@@ -8,9 +8,9 @@
 import type { Express, Response } from 'express'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import { addDays, isDate } from '../../shared/dates.ts'
-import { barcodeKey } from '../foods/database.ts'
+import { barcodeKey } from '../food-data/database.ts'
 import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../../shared/food-data/item.ts'
-import type { YourFoods } from '../foods/routes.ts'
+import type { YourFoods } from '../food-data/foods.routes.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { ComboItem } from './combos.ts'
 import { DiaryEntry } from './diary.ts'
@@ -67,7 +67,7 @@ export const Food = defineEntity({
 
 /**
  * Barcodes as typed; the same code with or without leading zeros (UPC-A / EAN-13) is one barcode: barcodeKey is the
- * code without them (barcodeKey() in foods/database.ts), unique, and every write sets it. A food's barcodes are listed
+ * code without them (barcodeKey() in food-data/database.ts), unique, and every write sets it. A food's barcodes are listed
  * in the order they were entered in (position; before that column, the order of their rowids, which Postgres lacks).
  */
 export const FoodBarcode = defineEntity({
@@ -258,7 +258,7 @@ export async function searchYourFoods(em: EntityManager, query: string, options:
   ).map((food) => inMeal(food, amounts))
 }
 
-/** The hook for the food search (server/foods/routes.ts): your foods first, by use; barcodes of your foods first. */
+/** The hook for the food search (server/food-data/foods.routes.ts): your foods first, by use; barcodes of your foods first. */
 export function yourFoodsHook(): YourFoods {
   return {
     search: (query, limit, context) => searchYourFoods(requestEm(), query, { limit, forMeal: context && isDate(context.date) ? context : undefined }),

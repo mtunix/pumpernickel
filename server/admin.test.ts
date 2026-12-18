@@ -3,7 +3,7 @@
 // everyone's. On one database (who may change what is the route's rule).
 import request from 'supertest'
 import { createApp } from './app.ts'
-import type { FoodImportRunner } from './foods/import-runner.ts'
+import type { FoodImportRunner } from './food-data/import-runner.ts'
 import { signedInCookie, testDatabase } from './testing/test-databases.ts'
 import { createUser, firstUserId } from './platform/users.ts'
 

@@ -82,7 +82,7 @@ export type FoodStatus = {
   usda?: { version: string | null; rows: number } // missing from a server before USDA
   off?: { version: string | null; rows: number }
 }
-/** GET /api/foods/import (server/foods/import-runner.ts): the food import run by the server. */
+/** GET /api/foods/import (server/food-data/import-runner.ts): the food import run by the server. */
 export type FoodImportStatus = {
   state: 'idle' | 'running' | 'failed'
   mode: 'auto' | 'manual' | 'off' // FOOD_IMPORT; off: not started from the app

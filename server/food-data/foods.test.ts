@@ -11,7 +11,7 @@ import { createOffClient } from './live.ts'
 import { queryWords, searchText } from '../../shared/food-data/normalize.ts'
 import { foodCountry } from './countries.ts'
 import { emptyOffStats, readOffCsv } from './off.ts'
-import type { FoodOptions } from './routes.ts'
+import type { FoodOptions } from './foods.routes.ts'
 import { testApp } from '../testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')

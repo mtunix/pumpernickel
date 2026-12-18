@@ -477,7 +477,7 @@ they aren't completed automatically). Then **Import** (one transaction). It is w
 with a fixture built from them (`server/import-ont/fixtures/`).
 
 - The upload is the zip itself as the request body (`Content-Type: application/zip`, up to 64 MB; no multipart, no new
-  dependency), streamed into a temporary file (never held in memory as a whole) and read with `server/foods/zip.ts`.
+  dependency), streamed into a temporary file (never held in memory as a whole) and read with `server/food-data/zip.ts`.
   Its JSON/CSV files may unpack to at most 24 MB together (parsing takes about 4× that in memory; the container has 256 MB).
 - **Diary**: `user_intake.json` (or `.csv`). ONT stores the amount already in g/ml (servings and oz are converted when
   logging) and nutrients per 100, so the snapshot is amount × value / 100. Unit ml for `ml`/`fl.oz`, else g (for
@@ -518,10 +518,10 @@ foods where there is a source for them: BLS for Germany, USDA FoodData Central f
 Kingdom, Ireland, Canada, Australia and New Zealand (American foods, but English names: better than none).
 
 - The country is a setting: More → Data → Food database → Food country (stored in `training.db`, the instance setting
-  `food_country`, the ISO code, the same for everyone; `GET/PUT /api/foods/country`, see `server/foods/country-setting.ts`). Until one is
+  `food_country`, the ISO code, the same for everyone; `GET/PUT /api/foods/country`, see `server/food-data/country.ts`). Until one is
   picked there it is `FOOD_COUNTRY` from the environment (an ISO 3166-1 alpha-2 code, any case), else `DE`. An unknown
   `FOOD_COUNTRY` stops the server and the import at the start, with the list of codes.
-- The countries are a table in `server/foods/countries.ts`: code, OFF countries tag (`en:united-kingdom`, as in OFF's
+- The countries are a table in `server/food-data/countries.ts`: code, OFF countries tag (`en:united-kingdom`, as in OFF's
   taxonomy), English name as it reads after "in" ("the United Kingdom"), languages (OFF codes, most used first) and
   the generic source: `generic: 'bls'` for Germany, `generic: 'usda'` for US, GB, IE, CA, AU, NZ. 38 countries: the
   EU, UK, CH, NO, US, CA, AU, NZ, MX, BR, IN, JP. Adding one is a line there; `generic` is the only switch for the
@@ -552,7 +552,7 @@ Sources:
 - **USDA FoodData Central** (U.S. Department of Agriculture, Agricultural Research Service; public domain under
   [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)): 8,070 generic foods with English names, for US, GB,
   IE, CA, AU, NZ; for other countries it is not downloaded. Two CSV downloads from
-  https://fdc.nal.usda.gov/download-datasets, pinned in `server/foods/usda.ts`: SR Legacy
+  https://fdc.nal.usda.gov/download-datasets, pinned in `server/food-data/usda.ts`: SR Legacy
   (`FoodData_Central_sr_legacy_food_csv_2018-04.zip`, 6 MB, 7,793 foods, final release) and Foundation Foods
   (`FoodData_Central_foundation_food_csv_2026-10-29.zip`, 4 MB, 424 foods, analysed anew; updated twice a year, so the
   URL wants a bump now and then). Citation (as FDC asks): U.S. Department of Agriculture, Agricultural Research Service,
@@ -588,10 +588,10 @@ Sources:
   (OFF allows 100 and 10), answers kept 10 minutes, 5 s timeout. Problems come back as an error value
   (`rateLimited`, `timeout`, `unavailable`), never as a crash.
 
-**The import in the app.** The server runs the import itself (`server/foods/import-runner.ts`), so one container is
+**The import in the app.** The server runs the import itself (`server/food-data/import-runner.ts`), so one container is
 enough:
 
-- In a child process (`server/foods/import-child.ts`, forked with its own `--max-old-space-size=384` instead of the
+- In a child process (`server/food-data/import-child.ts`, forked with its own `--max-old-space-size=384` instead of the
   server's `NODE_OPTIONS` limit, at nice 10), never in the server process. The server keeps answering from the old
   `foods.db` until the child renames the new one into place (see below); the store notices the new file.
 - One at a time: a lock in the server's memory. A second start answers 409. A country change while an import for
@@ -601,7 +601,7 @@ enough:
   a failure is still shown after a restart and the schedule knows when it last tried. It is a record, not a lock:
   the child quits when the server goes away, and a record without an end (the server stopped meanwhile) counts as
   failed ("Interrupted") and its temporary files are removed.
-- Triggers (`server/foods/import-schedule.ts`): **first start**: no `foods.db`, or one for another country than the
+- Triggers (`server/food-data/import-schedule.ts`): **first start**: no `foods.db`, or one for another country than the
   food country → 30 s after the server starts (not again within 24 h of a failed import, so a restarting container
   doesn't download 1.5 GB each time); **schedule**: the last import (`imported_at` of `foods.db`, also when the CLI
   built it) is 30 days old, or there is no usable `foods.db` → in the next 04:00–05:00 local-time window (`TZ`),
@@ -620,8 +620,8 @@ enough:
 - Memory: the child peaks at ~170 MB RSS reading OFF (measured, below) plus the index build, within its 384 MB heap
   limit; with the fixtures it peaks at ~85 MB (Node's own baseline). Hence `mem_limit: 768m` for the container.
 
-How the import works (`node server/foods/import.ts [--country XX] [--bls path|url|keep] [--usda path|url|keep …] [--off path|url|keep] [--out path] [--force]`;
-in the container `docker exec -e NODE_OPTIONS=--max-old-space-size=384 training node server/foods/import.ts`, without
+How the import works (`node server/food-data/import.ts [--country XX] [--bls path|url|keep] [--usda path|url|keep …] [--off path|url|keep] [--out path] [--force]`;
+in the container `docker exec -e NODE_OPTIONS=--max-old-space-size=384 training node server/food-data/import.ts`, without
 the server's smaller heap limit; the app's import and the CLI must not run at the
 same time, so use `FOOD_IMPORT=off` or wait for the app's to finish):
 
@@ -673,7 +673,7 @@ databaseCountry }`; `products` are the OFF products of the food country, `countr
   sugar, fat, saturatedFat, fibre, salt; null when unknown), `portions` (`{ name, amount }`, OFF serving and
   package), quantity, nutriscore, countries, popularity, and `kcalMismatch`: kcal more than 15 % (and 10 kcal) away
   from 4 × protein + 4 × carbs + 9 × fat (+ 2 × fibre + 7 × alcohol, as on EU labels).
-- `yours` is filled by a hook (`yours` in the options of `registerFoodRoutes`, see `server/foods/routes.ts`) with your
+- `yours` is filled by a hook (`yours` in the options of `registerFoodRoutes`, see `server/food-data/foods.routes.ts`) with your
   foods from `training.db` (see Diary); a copy with `refId` hides that reference food from the other groups.
 
 Other endpoints: `GET /api/foods/ref/:id` (one food; OFF ids not in `foods.db` are looked up live),
@@ -1438,7 +1438,7 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
   general limit is about 10 times a busy minute (~100: opening the app, a few pages, a food search) and lets a queue
   of several hundred changes go out at once. An ONT import is 2 uploads (dry run, import) of up to 64 MB each; an
   export or a rebuild is a click. The Open Food Facts calls also keep OFF's own limits for the whole server
-  (`server/foods/live.ts`: 60 products, 8 searches a minute). The other tests run with these limits (`createApp`'s
+  (`server/food-data/live.ts`: 60 products, 8 searches a minute). The other tests run with these limits (`createApp`'s
   default); they also pass with half of each.
 - Each group counts on its own; a request to a stricter route counts in `general` too. Counts are kept in memory
   (a restart resets them); a window starts with a client's first request in it.
@@ -1767,17 +1767,17 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   one-time `setup_done` for a database that was in use before), `shared/training/starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `training/starter.ts` adds them
   as ordinary rows).
-- `server/foods/` — food data: `import.ts` (import job), `import-runner.ts` (the import run by the server, in a child
+- `server/food-data/` — food data: `import.ts` (import job), `import-runner.ts` (the import run by the server, in a child
   process `import-child.ts`; its API), `import-schedule.ts` (first start, monthly, `FOOD_IMPORT`), `fake-import.ts`
-  (a fake child for tests), `countries.ts` (the food countries), `country-setting.ts`
+  (a fake child for tests), `countries.ts` (the food countries), `country.ts`
   (the food country setting and its API), `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts`
   (readers for the BLS and USDA downloads), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
-  `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources).
+  `live.ts` (live OFF API), `foods.routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources).
 - Tests: `server/*.test.ts` (the API; `version.test.ts` the version from `APP_VERSION` or `package.json`),
   `shared/**/*.test.ts` (the pure rules: the energy math, sets, diary entries, From training),
   `client/AboutPage.test.tsx` (the version online and offline), `scripts/check-licenses.test.ts`
-  (SPDX expressions, the lockfile check, the current `package-lock.json`), `server/foods/foods.test.ts` (food import and endpoints,
-  live OFF faked), `usda.test.ts` (USDA), `server/foods/import-runner.test.ts` and `import-schedule.test.ts` (the import in the app, a fake
+  (SPDX expressions, the lockfile check, the current `package-lock.json`), `server/food-data/foods.test.ts` (food import and endpoints,
+  live OFF faked), `usda.test.ts` (USDA), `server/food-data/import-runner.test.ts` and `import-schedule.test.ts` (the import in the app, a fake
   child and fake timers; one test forks the real child on the fixtures), `client/FoodImport.test.tsx`, `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
   in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
   `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).

@@ -33,7 +33,7 @@ Licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Source
   countries it is neither downloaded nor shown.
 - Changes: only energy and seven nutrients per 100 g are kept (protein, carbohydrate, sugar, fat, saturated fat,
   fibre, salt); "<LOD", "<LOQ" and traces count as 0; missing salt is sodium × 2.5.
-- `server/foods/fixtures/bls-sample.zip` holds 11 rows of it as a test fixture, under the same licence.
+- `server/food-data/fixtures/bls-sample.zip` holds 11 rows of it as a test fixture, under the same licence.
 
 ### USDA FoodData Central (generic foods)
 
@@ -49,7 +49,7 @@ named as the source (the citation above, as suggested on its home page).
 - Changes: only energy and seven nutrients per 100 g and the household portions are kept; carbohydrate is by
   difference minus fibre; salt is sodium × 2.5; the note "(Includes foods for USDA's Food Distribution Program)" is
   taken off names; a food named alike in both datasets is kept once.
-- `server/foods/fixtures/usda-sample.zip` holds rows of 30 of its foods as a test fixture, also under CC0 1.0.
+- `server/food-data/fixtures/usda-sample.zip` holds rows of 30 of its foods as a test fixture, also under CC0 1.0.
 
 ### Open Food Facts (products)
 
@@ -61,9 +61,9 @@ under the [Database Contents License (DbCL) 1.0](https://opendatacommons.org/lic
 - Not shipped: the food import downloads the export to each server; barcodes and the "other countries" search are
   looked up live through the Open Food Facts API.
 - `foods.db` built from the export is a derived database under the ODbL. Keeping it for your own use needs nothing
-  more. If you make it public, offer it, or the means to rebuild it, under the ODbL: `server/foods/import.ts` is
+  more. If you make it public, offer it, or the means to rebuild it, under the ODbL: `server/food-data/import.ts` is
   that means.
-- `server/foods/fixtures/off-sample.csv.gz` holds 13 rows of the export as a test fixture, under the ODbL.
+- `server/food-data/fixtures/off-sample.csv.gz` holds 13 rows of the export as a test fixture, under the ODbL.
 
 ### 2024 Adult Compendium of Physical Activities (activities and MET values)
 
