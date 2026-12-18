@@ -6,7 +6,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import { Profile } from './body.ts'
-import { DiaryEntry } from './diary/diary.ts'
+import { DiaryEntry } from './diary/entities.ts'
 import { requestEm } from './platform/request-em.ts'
 import { userOf } from './platform/owner.ts'
 import { getInstanceSetting, getSetting, setInstanceSetting, setSetting } from './settings/index.ts'

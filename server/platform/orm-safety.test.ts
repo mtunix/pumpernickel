@@ -4,8 +4,7 @@
 // conditions (also with operators, and through plainRows' query builder), and no other row of any table changes.
 import request from 'supertest'
 import type { EntityManager } from '@mikro-orm/core'
-import { Food } from '../diary/your-foods.ts'
-import { MealName } from '../diary/meals.ts'
+import { Food, MealName } from '../diary/entities.ts'
 import { plainRows } from './orm-types.ts'
 import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
 

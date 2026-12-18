@@ -12,97 +12,12 @@ import { barcodeKey } from '../food-data/index.ts'
 import { kcalMismatch, nutrientKeys, type FoodItem, type Nutrients, type Portion, type Unit } from '../../shared/food-data/item.ts'
 import type { YourFoods } from '../food-data/index.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { ComboItem } from './combos.ts'
-import { DiaryEntry } from './diary.ts'
+import { ComboItem, DiaryEntry, Food, FoodBarcode, FoodPortion, RecipeIngredient } from './entities.ts'
 import { updateRecipesWith } from './recipe-nutrients.ts'
-import { RecipeIngredient } from './recipes.ts'
 import { findFoods, InputError } from '../../shared/diary/rules.ts'
 import { mealAmounts, mealScores, ranked, usualFoods, windowDays, type Logged } from './suggest.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { defineEntity, p } from '@mikro-orm/core'
-import { compareText, FlagType, plainRows, RealType, rowId } from '../platform/orm-types.ts'
-import { owner } from '../platform/owner.ts'
-
-/**
- * Your foods: own ones (from a label), copies of reference foods (made the first time one is logged; editing a copy is
- * your correction, an import never touches it) and recipes (kind 'recipe', their ingredients in recipe_ingredients, see
- * recipes.ts). Nutrients per 100 g or 100 ml of unit; NULL = not known.
- */
-export const Food = defineEntity({
-  name: 'Food',
-  tableName: 'foods',
-  properties: {
-    id: p.integer().primary().autoincrement(),
-    kind: p.text(), // 'own', 'copy' or 'recipe'
-    refId: p.text().nullable(), // copies: the reference food ("bls:C133000", "off:4000417025005")
-    name: p.text(),
-    brand: p.text().nullable(),
-    unit: p.text(), // 'g' or 'ml'
-    kcal: p.type(RealType),
-    protein: p.type(RealType).nullable(),
-    carbs: p.type(RealType).nullable(),
-    sugar: p.type(RealType).nullable(),
-    fat: p.type(RealType).nullable(),
-    saturatedFat: p.type(RealType).nullable(),
-    fibre: p.type(RealType).nullable(),
-    salt: p.type(RealType).nullable(),
-    favourite: p.type(FlagType).default(0),
-    archived: p.type(FlagType).default(0), // hidden from search and pickers; logged entries keep their snapshot
-    createdAt: p.text(), // ISO timestamp
-    updatedAt: p.text(),
-    recipeWeight: p.type(RealType).nullable(), // recipes: cooked weight in g; NULL = sum of the ingredients
-    recipePortions: p.type(RealType).nullable(), // recipes: number of portions; NULL = none
-    userId: owner, // the person's (owner.ts)
-  },
-  uniques: [{ name: 'foods_ref_id_unique', properties: ['userId', 'refId'] }],
-  checks: [
-    { name: 'foods_kind_check', expression: "kind IN ('own', 'copy', 'recipe')" },
-    { name: 'foods_name_check', expression: "name <> ''" },
-    { name: 'foods_unit_check', expression: "unit IN ('g', 'ml')" },
-    { name: 'foods_kcal_check', expression: 'kcal >= 0' },
-    { name: 'foods_recipe_weight_check', expression: 'recipe_weight > 0' },
-    { name: 'foods_recipe_portions_check', expression: 'recipe_portions > 0' },
-  ],
-})
-
-/**
- * Barcodes as typed; the same code with or without leading zeros (UPC-A / EAN-13) is one barcode: barcodeKey is the
- * code without them (barcodeKey() in food-data/database.ts), unique, and every write sets it. A food's barcodes are listed
- * in the order they were entered in (position; before that column, the order of their rowids, which Postgres lacks).
- */
-export const FoodBarcode = defineEntity({
-  name: 'FoodBarcode',
-  tableName: 'food_barcodes',
-  properties: {
-    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
-    barcode: p.text().primary(),
-    foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').deleteRule('cascade').updateRule('no action'),
-    barcodeKey: p.text().nullable(), // NULL only without a barcode, which a row never is
-    position: p.integer().default(0), // the order the food's barcodes were entered in (0, 1, …)
-  },
-  uniques: [{ name: 'food_barcodes_barcode_key_unique', properties: ['userId', 'barcodeKey'] }],
-  indexes: [{ name: 'food_barcodes_food', properties: ['foodId'] }],
-})
-
-/** "1 Scheibe = 40 g": amount in the food's unit. */
-export const FoodPortion = defineEntity({
-  name: 'FoodPortion',
-  tableName: 'food_portions',
-  properties: {
-    id: p.integer().primary().autoincrement(),
-    foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').deleteRule('cascade').updateRule('no action'),
-    name: p.text(),
-    amount: p.type(RealType),
-    position: p.integer(),
-    userId: owner, // the person's (owner.ts)
-  },
-  indexes: [{ name: 'food_portions_user', properties: ['userId'] }],
-  uniques: [{ properties: ['foodId', 'name'] }],
-  checks: [
-    { name: 'food_portions_name_check', expression: "name <> ''" },
-    { name: 'food_portions_amount_check', expression: 'amount > 0' },
-  ],
-})
+import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
 
 export type FoodKind = 'own' | 'copy' | 'recipe'
 

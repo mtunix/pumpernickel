@@ -13,17 +13,6 @@ const sourceFolders = ['server', 'shared', 'client', 'scripts']
 const knownCycles: { files: string[]; reason: string }[] = [
   {
     files: [
-      'server/diary/combos.ts',
-      'server/diary/diary.ts',
-      'server/diary/your-foods.ts',
-      'server/diary/items.ts',
-      'server/diary/recipe-nutrients.ts',
-      'server/diary/recipes.ts',
-    ],
-    reason: "the diary's entities live in the files that use them (restructure plan, phase 3)",
-  },
-  {
-    files: [
       'server/creatine.ts',
       'server/supplements.ts',
       'server/training/log.ts',

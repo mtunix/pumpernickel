@@ -6,57 +6,14 @@ import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
 import { addDays } from '../../shared/dates.ts'
 import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { DiaryEntry, diaryDay, entryById, insertEntry, isDate, type NewEntry } from './diary.ts'
-import { Food, foodById, sendInputError } from './your-foods.ts'
+import { diaryDay, entryById, insertEntry, isDate, type NewEntry } from './diary.ts'
+import { foodById, sendInputError } from './your-foods.ts'
 import { checkItems, itemsOf, saveItems, type Item, type ItemInput, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
 import { findCombos, InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { defineEntity, p } from '@mikro-orm/core'
-import { compareText, FlagType, plainRows, RealType, rowId } from '../platform/orm-types.ts'
-import { owner } from '../platform/owner.ts'
-
-/** A combo: foods logged together in one go (ComboItem). */
-export const Combo = defineEntity({
-  name: 'Combo',
-  tableName: 'combos',
-  properties: {
-    id: p.integer().primary().autoincrement(),
-    name: p.text(),
-    favourite: p.type(FlagType).default(0),
-    archived: p.type(FlagType).default(0), // hidden from the add sheet
-    createdAt: p.text(), // ISO timestamp
-    updatedAt: p.text(),
-    userId: owner, // the person's (owner.ts)
-  },
-  indexes: [{ name: 'combos_user', properties: ['userId'] }],
-  checks: [{ name: 'combos_name_check', expression: "name <> ''" }],
-})
-
-/** A food in a combo. A food that is in a combo is archived instead of deleted, so foodId always points to a food. */
-export const ComboItem = defineEntity({
-  name: 'ComboItem',
-  tableName: 'combo_items',
-  properties: {
-    id: p.integer().primary().autoincrement(),
-    comboId: () => p.manyToOne(Combo).mapToPk().fieldName('combo_id').deleteRule('cascade').updateRule('no action'),
-    foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').deleteRule('no action').updateRule('no action'),
-    amount: p.type(RealType), // in the food's unit
-    portionName: p.text().nullable(), // entered as portions: amount = portionCount × that portion (just a label)
-    portionCount: p.type(RealType).nullable(),
-    position: p.integer(),
-    userId: owner, // the person's (owner.ts)
-  },
-  indexes: [
-    { name: 'combo_items_combo', properties: ['comboId', 'position'] },
-    { name: 'combo_items_food', properties: ['foodId'] },
-    { name: 'combo_items_user', properties: ['userId'] },
-  ],
-  checks: [{ name: 'combo_items_amount_check', expression: 'amount > 0' }],
-})
-
-// diary_entries.combo_id (added column, see db.ts) marks entries logged from a combo.
-export const comboTables = ['combos', 'combo_items']
+import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
+import { Combo, DiaryEntry } from './entities.ts'
 
 type ComboRow = InferEntity<typeof Combo>
 

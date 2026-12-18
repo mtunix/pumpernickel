@@ -4,8 +4,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
-import { Food, FoodPortion } from './your-foods.ts'
-import { RecipeIngredient } from './recipes.ts'
+import { Food, FoodPortion, RecipeIngredient } from './entities.ts'
 
 export type Ingredient = { amount: number; nutrients: Nutrients } // amount in the ingredient's unit, nutrients per 100
 

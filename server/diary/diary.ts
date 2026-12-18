@@ -13,72 +13,12 @@ import type { Orm } from '../platform/orm.ts'
 import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { copyOfRef, Food, FoodPortion, foodById, registerFoodListRoutes, sendInputError, suggestions } from './your-foods.ts'
+import { copyOfRef, foodById, registerFoodListRoutes, sendInputError, suggestions } from './your-foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { defineEntity, p } from '@mikro-orm/core'
-import { DayType, FlagType, groupBy, plainRows, RealType, rowId, sqliteSum } from '../platform/orm-types.ts'
-import { Combo } from './combos.ts'
-import { owner } from '../platform/owner.ts'
-
-/**
- * What was eaten. Each entry keeps a snapshot of the nutrients of the eaten amount, so changing or archiving the food
- * (or a new import) never changes a logged day. Quick adds have no food and no amount.
- */
-export const DiaryEntry = defineEntity({
-  name: 'DiaryEntry',
-  tableName: 'diary_entries',
-  properties: {
-    id: p.integer().primary().autoincrement(),
-    date: p.type(DayType), // YYYY-MM-DD
-    meal: p.text(), // breakfast | lunch | dinner | snacks (names in meal_names)
-    foodId: () => p.manyToOne(Food).mapToPk().fieldName('food_id').nullable().deleteRule('set null').updateRule('no action'),
-    name: p.text(), // the food's name when logged
-    brand: p.text().nullable(),
-    amount: p.type(RealType).nullable(), // in unit; NULL for a quick add
-    unit: p.text().nullable(), // 'g' or 'ml'
-    portionName: p.text().nullable(), // logged as portions: amount = portionCount × that portion
-    portionCount: p.type(RealType).nullable(),
-    kcal: p.type(RealType),
-    protein: p.type(RealType).nullable(), // grams in this entry; NULL = not known (counts as 0 in totals)
-    carbs: p.type(RealType).nullable(),
-    sugar: p.type(RealType).nullable(),
-    fat: p.type(RealType).nullable(),
-    saturatedFat: p.type(RealType).nullable(),
-    fibre: p.type(RealType).nullable(),
-    salt: p.type(RealType).nullable(),
-    createdAt: p.text(), // ISO timestamp
-    sort: p.integer(), // order within the date's meal
-    comboId: () => p.manyToOne(Combo).mapToPk().fieldName('combo_id').nullable().deleteRule('set null').updateRule('no action'), // logged as part of this combo
-    userId: owner, // the person's (owner.ts)
-  },
-  indexes: [
-    { name: 'diary_entries_date', properties: ['userId', 'date', 'meal', 'sort'] },
-    { name: 'diary_entries_food', properties: ['foodId'] },
-    { name: 'diary_entries_food_date', properties: ['foodId', 'date'] },
-    { name: 'diary_entries_combo', properties: ['comboId'] },
-  ],
-  checks: [
-    { name: 'diary_entries_name_check', expression: "name <> ''" },
-    { name: 'diary_entries_amount_check', expression: 'amount > 0' },
-    { name: 'diary_entries_unit_check', expression: "unit IN ('g', 'ml')" },
-    { name: 'diary_entries_kcal_check', expression: 'kcal >= 0' },
-  ],
-})
-
-/** "I logged everything on this day" (the adaptive TDEE only uses complete days). */
-export const DayStatus = defineEntity({
-  name: 'DayStatus',
-  tableName: 'day_status',
-  properties: {
-    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
-    date: p.type(DayType).primary(),
-    complete: p.type(FlagType).default(0),
-  },
-})
-
-export const diaryTables = ['foods', 'food_barcodes', 'food_portions', 'meal_names', 'diary_entries', 'day_status']
+import { groupBy, plainRows, rowId, sqliteSum } from '../platform/orm-types.ts'
+import { DayStatus, DiaryEntry, FoodPortion } from './entities.ts'
 
 export { isDate } from '../../shared/dates.ts'
 const now = () => new Date().toISOString()

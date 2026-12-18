@@ -4,8 +4,9 @@
 // that own them (the diary, your foods, the weigh-ins, the activities), as the app's own routes write them.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { Activity, compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/activities.ts'
-import { DayStatus, deleteEntry, DiaryEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
-import { createFood, Food, type FoodInput } from '../diary/your-foods.ts'
+import { deleteEntry, insertEntry, setDayComplete, type NewEntry } from '../diary/diary.ts'
+import { DayStatus, DiaryEntry, Food } from '../diary/entities.ts'
+import { createFood, type FoodInput } from '../diary/your-foods.ts'
 import type { Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { putWeighIn, Weight } from '../weight.ts'

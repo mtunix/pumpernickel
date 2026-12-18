@@ -6,7 +6,7 @@
 import type { Express } from 'express'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { localDate } from '../shared/dates.ts'
-import { DayStatus, DiaryEntry } from './diary/diary.ts'
+import { DayStatus, DiaryEntry } from './diary/entities.ts'
 import { t } from '../shared/i18n/index.ts'
 import type { Orm } from './platform/orm.ts'
 import { requestEm } from './platform/request-em.ts'

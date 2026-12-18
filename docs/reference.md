@@ -1652,8 +1652,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     `createFood` makes a food with its portions and barcodes, also for recipes, copies and the import),
     `meals.ts` (meal keys and names), `diary.ts` (entries, copy, day complete, `diaryTotals`, diary CSV; `insertEntry`,
     `deleteEntry`, `setDayComplete`), `recipes.ts` (`/api/recipes`) and `combos.ts` (`/api/combos`, logging a combo)
-    with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values).
-    `shared/diary/rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds
+    with `items.ts` (their foods with amounts) and `recipe-nutrients.ts` (a recipe's per-100 values). `entities.ts`
+    holds the diary's tables (and the lists of them the export takes). `shared/diary/rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds
     them, a changed amount or portion (also the portion an entry was logged with), a quick add's name and nutrients,
     meal and day totals, and how your foods and combos are matched and ordered in a search.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,
