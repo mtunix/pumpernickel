@@ -27,7 +27,6 @@ import { randomUUID } from 'node:crypto'
 import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import type { Express, Request, Response } from 'express'
 import * as client from 'openid-client'
-import { startUser } from '../db.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { userEmIn, userOf } from '../platform/owner.ts'
 import { namesSomeoneElse, notTheirPage, requestEm } from '../platform/request-em.ts'
@@ -173,7 +172,7 @@ async function namesFrom(em: EntityManager, claims: client.IDToken, except?: str
  * /api/auth/oidc/callback. Without OIDC settings (or with AUTH=none/header) they answer 404.
  */
 export function registerOidcRoutes(app: Express, options: SignInOptions, provider: OidcProvider | undefined) {
-  const { settings, log } = options
+  const { settings, log, startUser } = options
   const off = (res: Response) => res.status(404).json({ error: t().auth.oidcOff, reason: 'off' })
   /** States used by a callback, until their flow would have ended: none comes back. */
   const used = new Map<string, number>()

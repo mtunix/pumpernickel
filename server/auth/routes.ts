@@ -13,7 +13,6 @@
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express, RequestHandler, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
-import { startUser } from '../db.ts'
 import { userEmIn, userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { createUser, normalUsername, User, usernameLength, usernameProblem } from '../platform/users.ts'
@@ -50,6 +49,8 @@ export type SignInOptions = {
   addressLimits?: RequestHandler[]
   /** The OpenID Connect provider (oidc.ts), with OIDC_* set. */
   oidc?: OidcProvider
+  /** What a new person needs to start (their first plan; em is theirs): db.ts startUser, handed in by app.ts. */
+  startUser: (em: EntityManager) => Promise<void>
 }
 
 /** Whether text is a UUID (session ids; anything else would be an error in Postgres's uuid column, not "none"). */
@@ -140,7 +141,7 @@ export async function resetPerson(em: EntityManager, token: unknown) {
 
 /** The routes anyone may ask (no session needed): see the top. */
 export function registerSignInRoutes(app: Express, options: SignInOptions) {
-  const { settings, log } = options
+  const { settings, log, startUser } = options
   const accounts = settings.mode === 'accounts'
   const off = offIn(settings)
 

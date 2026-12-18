@@ -14,6 +14,7 @@ import { registerDiaryRoutes } from './diary/diary.ts'
 import { yourFoodsHook } from './diary/foods.ts'
 import { registerRecipeRoutes } from './diary/recipes.ts'
 import { registerEnergyRoutes } from './energy-api.ts'
+import { startUser } from './db.ts'
 import { registerExportRoutes } from './export.ts'
 import { currentFoodCountry, envFoodCountry, registerFoodCountryRoutes } from './foods/country-setting.ts'
 import { registerFoodImportRoutes } from './foods/import-runner.ts'
@@ -73,13 +74,13 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   const log = options.log ?? console.log
   // The OpenID Connect provider (OIDC_*): its discovery begins now, and a provider that can't be reached never stops
   // the start (auth/oidc.ts).
-  const signIn: SignInOptions = { settings: auth, log, oidc: auth.oidc && oidcProvider(auth.oidc, log) }
+  const signIn: SignInOptions = { settings: auth, log, oidc: auth.oidc && oidcProvider(auth.oidc, log), startUser }
   // Who a request is for (request-em.ts): with AUTH=accounts the person of the device's active session, if any
   // (auth/sessions.ts, found first of all: the rate limits count per person); with AUTH=header the person the trusted
   // proxy's header names (auth/header.ts, found as early); with AUTH=none the first user, always.
   const userOf: UserOfRequest = auth.mode === 'none' ? firstUserOfRequest : async (req) => personIdOf(req)
   if (auth.mode === 'accounts') app.use(deviceSessions(orm, auth))
-  if (auth.mode === 'header') app.use(headerSignIn(orm, auth, log))
+  if (auth.mode === 'header') app.use(headerSignIn(orm, signIn))
 
   // Rate limits first, before anything reads a body or the database but the device's session above, one look-up by
   // the cookie (docs/reference.md, "Rate limits"). The general

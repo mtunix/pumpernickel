@@ -21,12 +21,12 @@
 import { randomUUID } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
-import { startUser } from '../db.ts'
 import type { Orm } from '../platform/orm.ts'
 import { userEmIn } from '../platform/owner.ts'
 import { createUser, freeUsername, User, usernameProblem, type UserRow } from '../platform/users.ts'
 import { changeAccounts, LastAdmin, oneAtATime } from './people.ts'
 import { setAuthOf, touchEveryMs, type HeaderPerson } from './sessions.ts'
+import type { SignInOptions } from './routes.ts'
 import { headerName, type AuthSettings } from './settings.ts'
 import { adminToClaim } from './setup.ts'
 import { headerProvider, Identity } from './tables.ts'
@@ -54,7 +54,7 @@ const asksForPerson = (req: Request) => /^\/api(\/|$)/i.test(req.path) && !/^\/a
  * request of each address that didn't come through the proxy, and the first from the proxy without a name (at most 100
  * addresses each); never the header's value.
  */
-export function headerSignIn(orm: Orm, settings: AuthSettings, log: (message: string) => void) {
+export function headerSignIn(orm: Orm, { settings, log, startUser }: SignInOptions) {
   const { header } = settings.header!
   const keptAdmin: KeptAdmins = new Map()
   const logged = new Set<string>()
@@ -85,7 +85,7 @@ export function headerSignIn(orm: Orm, settings: AuthSettings, log: (message: st
       )
       return next()
     }
-    personFor(orm, settings, name, log, keptAdmin).then((person) => {
+    personFor(orm, settings, name, log, startUser, keptAdmin).then((person) => {
       setAuthOf(req, { header: person })
       next()
     }, next)
@@ -109,7 +109,7 @@ async function unclaimedFirstAdmin(em: EntityManager) {
 }
 
 /** Finds the name's account by the rules at the top, 2. to 4. (the identity, 1., is looked for first), with its identity. */
-async function findOrMake(orm: Orm, settings: AuthSettings, name: string, log: (message: string) => void, now: Date) {
+async function findOrMake(orm: Orm, settings: AuthSettings, name: string, log: (message: string) => void, startUser: SignInOptions['startUser'], now: Date) {
   return orm.em.fork().transactional(async (tx) => {
     const made = await identityUser(tx, name) // (meanwhile, by a request before this one)
     if (made) return made
@@ -185,10 +185,11 @@ export async function personFor(
   settings: AuthSettings,
   name: string,
   log: (message: string) => void,
+  startUser: SignInOptions['startUser'],
   keptAdmin: KeptAdmins,
   now = new Date(),
 ): Promise<HeaderPerson> {
-  const user = (await identityUser(orm.em.fork(), name)) ?? (await oneAtATime(() => findOrMake(orm, settings, name, log, now)))
+  const user = (await identityUser(orm.em.fork(), name)) ?? (await oneAtATime(() => findOrMake(orm, settings, name, log, startUser, now)))
   if (user.disabledAt) return { refused: user.deleteAfter ? 'deleted' : 'disabled' }
   await followAdmins(orm, settings, user, name, log, now, keptAdmin)
   if (!user.lastSignInAt || now.getTime() - Date.parse(user.lastSignInAt) >= touchEveryMs)

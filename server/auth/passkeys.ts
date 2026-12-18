@@ -35,7 +35,6 @@ import {
 } from '@simplewebauthn/server'
 import { isoBase64URL } from '@simplewebauthn/server/helpers'
 import type { Express, Request, Response } from 'express'
-import { startUser } from '../db.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { userEmIn, userOf } from '../platform/owner.ts'
 import { notTheirPage, requestEm } from '../platform/request-em.ts'
@@ -153,7 +152,7 @@ export function refusalOf(error: unknown) {
  * /api/auth/passkeys/finish. With passkeys off they answer 404 (reason "off"); with AUTH=none/header as offIn.
  */
 export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) {
-  const { settings, log } = options
+  const { settings, log, startUser } = options
   /** Challenges a finish took, until their flow would have ended: none comes back. */
   const used = new Map<string, number>()
 
