@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Archive, ArchiveRestore, ChevronDown, CircleAlert, Droplets, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, ChevronDown, CircleAlert, Droplets, Info, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -29,6 +29,7 @@ import {
   type Slot,
   type Schedule,
 } from './supplement-types.ts'
+import { suggestedSlot, timingHints, type Hint } from './supplement-hints.ts'
 import { formatWeight, inputNumber, shownToKg, useUnits, weightUnit } from './units.ts'
 import { useBusy } from './use-busy.ts'
 
@@ -39,6 +40,7 @@ const presets = [
   { key: 'omega3', dose: 1, unit: 'capsule' },
   { key: 'magnesium', dose: 300, unit: 'mg' },
   { key: 'zinc', dose: 10, unit: 'mg' },
+  { key: 'calcium', dose: 500, unit: 'mg' },
 ] as const
 
 /** More → Supplements: what you take, the usual dose, creatine's water, the days taken and filling in past periods. */
@@ -79,6 +81,7 @@ export function SupplementsPage() {
         </Alert>
       )}
       <ArchivedToggle value={archived} onChange={setArchived} />
+      {!archived && list && <TimingHints hints={timingHints(list)} />}
       {list && list.length === 0 && (
         <p className="text-muted-foreground">{archived ? t.supplements.page.noArchived : t.supplements.page.empty}</p>
       )}
@@ -88,12 +91,13 @@ export function SupplementsPage() {
           item={item}
           today={today}
           slots={slots}
+          others={list.filter((other) => other.id !== item.id && !other.archived)}
           open={open === item.id}
           onToggle={() => setOpen(open === item.id ? undefined : item.id)}
           run={run}
         />
       ))}
-      {!archived && <AddSupplement run={run} slots={slots} />}
+      {!archived && <AddSupplement run={run} slots={slots} others={list ?? []} />}
       {!archived && list && (
         <SlotReminders slots={slots} inUse={new Set(list.map((item) => item.slot ?? 'any'))} onSaved={setSlots} />
       )}
@@ -117,7 +121,17 @@ function takenText(item: SupplementListItem) {
     : t.fullAndPartlyDue(full, item.days28 - full, item.due28, training)
 }
 
-function SupplementCard(props: { item: SupplementListItem; today: string; slots: Slot[]; open: boolean; onToggle: () => void; run: Run }) {
+type Other = { name: string; slot?: string }
+
+function SupplementCard(props: {
+  item: SupplementListItem
+  today: string
+  slots: Slot[]
+  others: Other[] // the other active supplements, for the timing hints
+  open: boolean
+  onToggle: () => void
+  run: Run
+}) {
   const { item } = props
   const t = useT()
   const remindBy = props.slots.find((slot) => slot.key === (item.slot ?? 'any'))?.remindBy // its time's reminder
@@ -153,6 +167,7 @@ function SupplementCard(props: { item: SupplementListItem; today: string; slots:
           <SupplementForm
             initial={item}
             slots={props.slots}
+            others={props.others}
             submitLabel={t.common.save}
             onSubmit={(fields) => props.run(api.put(`/api/supplements/${item.id}`, fields))}
           />
@@ -206,6 +221,7 @@ type Fields = {
 function SupplementForm(props: {
   initial?: Partial<Fields>
   slots: Slot[]
+  others: Other[]
   isNew?: boolean // a new one named creatine holds water unless switched off
   submitLabel: string
   onSubmit: (fields: Fields) => Promise<boolean>
@@ -222,7 +238,9 @@ function SupplementForm(props: {
   const waterShown = formatWeight(initial.waterKg ?? 1, units, { digits: 2, unit: false })
   const [water, setWater] = useState(waterShown)
   const [step, setStep] = useState(initial.step == null ? '' : inputNumber(initial.step, 3))
-  const [slot, setSlot] = useState(initial.slot ?? 'any')
+  // A new one starts at the time its name suggests, until When is picked by hand.
+  const [slot, setSlot] = useState(initial.slot ?? (props.isNew ? suggestedSlot(initial.name ?? '') : 'any'))
+  const [slotPicked, setSlotPicked] = useState(false)
   const [schedule, setSchedule] = useState<Schedule>(initial.schedule ?? 'daily')
   const [weekdays, setWeekdays] = useState<number[]>(initial.weekdays ?? [])
   const [busy, run] = useBusy()
@@ -237,8 +255,9 @@ function SupplementForm(props: {
     (!holdsWater || (waterValue >= 0 && waterValue <= 3)) &&
     (schedule !== 'weekdays' || weekdays.length > 0)
 
-  // A new supplement named creatine holds water unless switched off.
+  // A new supplement named creatine holds water unless switched off; its time follows the name until picked by hand.
   function changeName(next: string) {
+    if (props.isNew && !slotPicked) setSlot(suggestedSlot(next))
     if (props.isNew && isCreatineName(next) !== isCreatineName(name)) {
       setHoldsWater(isCreatineName(next))
       if (isCreatineName(next)) setUnit('g')
@@ -288,7 +307,14 @@ function SupplementForm(props: {
       </div>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{t.supplements.form.when}</span>
-        <NativeSelect value={slot} onChange={(e) => setSlot(e.target.value)} className="w-full">
+        <NativeSelect
+          value={slot}
+          onChange={(e) => {
+            setSlot(e.target.value)
+            setSlotPicked(true)
+          }}
+          className="w-full"
+        >
           {props.slots.map((s) => (
             <NativeSelectOption key={s.key} value={s.key}>
               {s.name}
@@ -296,6 +322,13 @@ function SupplementForm(props: {
           ))}
         </NativeSelect>
       </label>
+      {name.trim() && (
+        <HintLines
+          hints={timingHints([...props.others, { name: name.trim(), slot }]).filter((hint) =>
+            hint.kind === 'apart' ? hint.names.includes(name.trim()) : hint.name === name.trim(),
+          )}
+        />
+      )}
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium">{t.supplements.form.howOften}</span>
         <NativeSelect value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)} className="w-full">
@@ -370,7 +403,7 @@ function SupplementForm(props: {
   )
 }
 
-function AddSupplement({ run, slots }: { run: Run; slots: Slot[] }) {
+function AddSupplement({ run, slots, others }: { run: Run; slots: Slot[]; others: Other[] }) {
   const t = useT()
   const [preset, setPreset] = useState<{ name: string; dose: number; unit: string; shown: number }>()
   const [open, setOpen] = useState(false)
@@ -406,6 +439,7 @@ function AddSupplement({ run, slots }: { run: Run; slots: Slot[] }) {
           initial={preset && { name: preset.name, dose: preset.dose, unit: preset.unit, waterKg: isCreatineName(preset.name) ? 1 : null }}
           isNew
           slots={slots}
+          others={others} // the list shown with Add: the active ones
           submitLabel={t.common.add}
           onSubmit={(fields) => run(api.post('/api/supplements', fields))}
           onDone={() => {
@@ -607,6 +641,31 @@ function CreatineNote() {
       </div>
     </details>
   )
+}
+
+/** Timing hints above the list (none: nothing shown). */
+function TimingHints({ hints }: { hints: Hint[] }) {
+  const t = useT()
+  if (!hints.length) return null
+  return (
+    <section aria-label={t.supplements.hints.title} className="rounded-lg border border-dashed p-3">
+      <HintLines hints={hints} />
+    </section>
+  )
+}
+
+/** "Zinc and Calcium compete for absorption: …", "Vitamin D3 is taken up better with a meal that has some fat." */
+function HintLines({ hints }: { hints: Hint[] }) {
+  const t = useT()
+  return hints.map((hint) => {
+    const text = hint.kind === 'apart' ? t.supplements.hints.apart(...hint.names) : t.supplements.hints.withMeal(hint.name)
+    return (
+      <p key={text} className="flex items-start gap-1.5 text-xs text-muted-foreground">
+        <Info className="mt-px size-3.5 shrink-0" aria-hidden />
+        <span>{text}</span>
+      </p>
+    )
+  })
 }
 
 /** The times of day in their order, with their names and reminders; [] until loaded (the form then has no times to pick). */

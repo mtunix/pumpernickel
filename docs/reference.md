@@ -369,7 +369,7 @@ both (an existing profile keeps its values).
 - **Supplements** (`supplements`: name, usual dose, unit — g, mg, µg, IU, ml, capsule, tablet, drop, scoop —, `water_kg`,
   archived; `supplement_intake`: one row per supplement and date with the amount). Today has a card right below the numbers: one tap logs the
   usual dose for the shown date (again takes it back), the pencil another amount ("Not taken" clears it); ticks go through
-  the offline queue. More → Supplements: add (presets Creatine 5 g, Vitamin D3, Omega-3, Magnesium, Zinc), edit, the last
+  the offline queue. More → Supplements: add (presets Creatine 5 g, Vitamin D3, Omega-3, Magnesium, Zinc, Calcium), edit, the last
   8 weeks as dots, **Log a period** (every day from–to with an amount, or clear those days: for what was taken before the
   app knew; a loading phase is a period of its own), archive (a supplement ever taken is archived instead of deleted; its
   days stay and still count for the water) and delete for good from Archived. Protein powder belongs in the diary (kcal).
@@ -398,6 +398,14 @@ both (an existing profile keeps its values).
   days counted (28-day line, check-in, the 8-week dots) are the days due: "taken on 3 of 4 training days in the last
   28 days", check-in "Creatine 3/4" (as needed: "Magnesium 3 days"); a day not due and not taken is no missed dot.
   Only supplements due that day are reminded of.
+- **Timing hints** (`client/supplement-hints.ts`, by name in English and German, a product may be several: "Calcium +
+  D3"): calcium, zinc, iron and magnesium compete for absorption, so two of calcium + zinc, calcium + iron, calcium +
+  magnesium and zinc + iron at the same time of day (not Any time) get "Calcium and Zinc compete for absorption: take
+  them at different times."; vitamin D, A, E, K and omega-3 at On waking or Before bed get "Vitamin D3 is taken up
+  better with a meal that has some fat." They show above the list on More → Supplements and under When in the form
+  (for the time picked); nothing is refused. A new supplement starts at a suggested time: vitamin D, A, E, K and omega-3
+  at Lunch, calcium at Dinner, zinc at Breakfast, iron On waking, magnesium Before bed (else Any time), until When is
+  changed by hand.
 - **Reminders per time of day** (`supplement_slot_reminders`: a time and its "Remind by", local "HH:MM"; no row = no
   reminder; More → Supplements → Reminders, which lists the times in use): with Reminders on (Profile & targets →
   Reminders, ntfy), one push per time, titled by its name, naming its supplements due that day and not complete

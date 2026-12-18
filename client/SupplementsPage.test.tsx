@@ -90,3 +90,26 @@ test('reminders per time of day: the times in use, each with its Remind by; whil
   await userEvent.click(screen.getByRole('button', { name: /Omega-3/, expanded: false }))
   expect(screen.queryByLabelText('Remind at')).not.toBeInTheDocument()
 })
+
+test('timing hints: a new supplement starts at its suggested time until When is changed; competing ones at one time are named in the form and above the list', async () => {
+  const api = startTestApi()
+  await api.post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg', slot: 'dinner' })
+  render(<SupplementsPage />)
+  const apart = 'Zinc and Calcium compete for absorption: take them at different times.'
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add supplement' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Calcium' }))
+  expect(screen.getByRole('combobox', { name: 'When' })).toHaveDisplayValue('Dinner')
+  expect(screen.getByText(apart)).toBeInTheDocument() // under When, for the time picked
+  await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+  expect(within(await screen.findByRole('region', { name: 'Timing hints' })).getByText(apart)).toBeInTheDocument()
+  expect((await api.get('/api/supplements')).body[1]).toMatchObject({ name: 'Calcium', dose: 500, unit: 'mg', slot: 'dinner' })
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Add supplement' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Vitamin D3')
+  expect(screen.getByRole('combobox', { name: 'When' })).toHaveDisplayValue('Lunch')
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'When' }), 'Before bed')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), ' 2000')
+  expect(screen.getByRole('combobox', { name: 'When' })).toHaveDisplayValue('Before bed') // picked by hand: kept
+  expect(screen.getByText('Vitamin D3 2000 is taken up better with a meal that has some fat.')).toBeInTheDocument()
+})

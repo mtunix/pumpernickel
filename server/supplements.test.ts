@@ -363,5 +363,5 @@ describe.each(testDatabases.slice(1))('on $name', (database) => {
   test('the supplement routes answer byte for byte as on SQLite in memory', async () => {
     const reference = await supplementAnswers(await testDatabases[0].open())
     expect(await supplementAnswers(await database.open())).toEqual(reference)
-  })
+  }, 60_000) // ~3 s alone on PGlite, more under the whole suite's load
 })

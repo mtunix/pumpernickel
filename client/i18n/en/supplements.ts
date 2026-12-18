@@ -60,6 +60,13 @@ export const supplements = {
     logged: (time: string) => `logged ${time}`,
   },
 
+  /** Timing hints (supplement-hints.ts), above the list and under When in the form. */
+  hints: {
+    title: 'Timing hints',
+    apart: (a: string, b: string) => `${a} and ${b} compete for absorption: take them at different times.`,
+    withMeal: (name: string) => `${name} is taken up better with a meal that has some fat.`,
+  },
+
   /** More → Supplements → Reminders: per time of day. */
   reminders: {
     title: 'Reminders',
@@ -112,7 +119,7 @@ export const supplements = {
     title: 'Add supplement',
     description: 'Pick one to start from, or type your own. Protein powder belongs in the diary (it has kcal).',
     /** The presets' names (a suggestion; saved, the name is the user's). */
-    presets: { creatine: 'Creatine', vitaminD3: 'Vitamin D3', omega3: 'Omega-3', magnesium: 'Magnesium', zinc: 'Zinc' },
+    presets: { creatine: 'Creatine', vitaminD3: 'Vitamin D3', omega3: 'Omega-3', magnesium: 'Magnesium', zinc: 'Zinc', calcium: 'Calcium' },
   },
 
   history: {

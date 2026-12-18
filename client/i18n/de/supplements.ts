@@ -53,6 +53,12 @@ export const supplements: Messages['supplements'] = {
     logged: (time) => `eingetragen ${time}`,
   },
 
+  hints: {
+    title: 'Hinweise zur Einnahme',
+    apart: (a, b) => `${a} und ${b} konkurrieren bei der Aufnahme: nimm sie zu verschiedenen Zeiten.`,
+    withMeal: (name) => `${name} wird mit einer Mahlzeit, die etwas Fett enthält, besser aufgenommen.`,
+  },
+
   reminders: {
     title: 'Erinnerungen',
     description: 'Eine Push-Nachricht, wenn die Supplements einer Zeit bis dahin nicht genommen sind; bei einer Mahlzeit auch 30 Minuten, nachdem du sie einträgst.',
@@ -98,7 +104,7 @@ export const supplements: Messages['supplements'] = {
   add: {
     title: 'Supplement hinzufügen',
     description: 'Wähle eins als Vorlage oder gib dein eigenes ein. Proteinpulver gehört ins Tagebuch (es hat kcal).',
-    presets: { creatine: 'Kreatin', vitaminD3: 'Vitamin D3', omega3: 'Omega-3', magnesium: 'Magnesium', zinc: 'Zink' },
+    presets: { creatine: 'Kreatin', vitaminD3: 'Vitamin D3', omega3: 'Omega-3', magnesium: 'Magnesium', zinc: 'Zink', calcium: 'Kalzium' },
   },
 
   history: {
