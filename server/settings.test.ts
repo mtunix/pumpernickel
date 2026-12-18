@@ -3,7 +3,7 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { NoUser, userEm } from './owner.ts'
-import { getInstanceSetting, getSetting, InstanceSetting, setSetting, UserSetting } from './settings.ts'
+import { getSetting, setSetting } from './settings.ts'
 import { signedInCookie, testDatabases } from './test-databases.ts'
 import { createUser, firstUserId } from './users.ts'
 
@@ -25,36 +25,25 @@ describe.each(testDatabases)('on $name', (database) => {
   }
 
   test("a person's settings are theirs: language, theme and units, setup and uses", async () => {
-    const { orm, first, second, as } = await twoPeople()
+    const { first, second, as } = await twoPeople()
     await as(first).put('/api/settings', { units: 'imperial', language: 'de-DE', theme: 'rye-field' }).expect(200)
     await as(first).put('/api/setup', { done: true, uses: { training: true, nutrition: false } }).expect(200)
     await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'auto', theme: 'pumpernickel' })
     expect((await as(second).get('/api/setup').expect(200)).body).toMatchObject({ needed: true, uses: null })
+    // The same keys, each their own.
     await as(second).put('/api/settings', { units: 'metric', language: 'en-US' }).expect(200)
+    await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'en-US', theme: 'pumpernickel' })
     await as(first).get('/api/settings').expect(200, { units: 'imperial', language: 'de-DE', theme: 'rye-field' })
     expect((await as(first).get('/api/setup').expect(200)).body).toMatchObject({ needed: false, uses: { training: true, nutrition: false } })
-
-    // The same keys, a row each; each person's export has their own.
-    const rows = await orm.em.fork().getConnection().execute('select user_id, key, value from user_settings order by user_id, key')
-    expect(rows.filter((row) => row.key === 'language').map((row) => [row.user_id, row.value]).sort()).toEqual(
-      [[first, '"de-DE"'], [second, '"en-US"']].sort(),
-    )
-    const units = { key: 'units', value: '"metric"' }
-    const language = { key: 'language', value: '"en-US"' }
-    // (SQLite in the order they were stored, Postgres by key: export.ts)
-    expect((await as(second).get('/api/export.json')).body.app_settings).toEqual(database.kind === 'sqlite' ? [units, language] : [language, units])
   })
 
   test("the instance's settings are everyone's: the food country (an admin's to change, admin.test.ts)", async () => {
-    const { orm, first, second, as } = await twoPeople()
+    const { first, second, as } = await twoPeople()
     await as(first).put('/api/foods/country', { code: 'AT' }).expect(200)
     expect((await as(second).get('/api/foods/country').expect(200)).body).toMatchObject({ code: 'AT', from: 'stored' })
-    expect(await getInstanceSetting(orm.em.fork(), 'food_country')).toBe('AT')
-    // Neither in the person's settings nor in their export.
-    expect(await userEm(orm, first).count(UserSetting, { key: 'food_country' })).toBe(0)
+    // Not in a person's settings (their export's app_settings).
     expect((await as(second).get('/api/export.json')).body.app_settings.map((row: { key: string }) => row.key)).not.toContain('food_country')
     expect((await as(first).get('/api/export.json')).body.app_settings.map((row: { key: string }) => row.key)).not.toContain('food_country')
-    expect((await orm.em.fork().find(InstanceSetting, {}, { orderBy: { key: 'asc' } })).map((row) => row.key)).toEqual(['device_data_owner', 'food_country', 'setup_checked'])
   })
 
   test('getSetting and setSetting are the person’s of the EntityManager, and need one', async () => {

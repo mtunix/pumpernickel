@@ -5,9 +5,8 @@
 import request from 'supertest'
 import { firstDate, isDate, lastDate } from './dates.ts'
 import { storedAlike } from './orm-types.ts'
-import { appWithoutLogin, firstUserEm, type TestDatabase, testDatabases } from './test-databases.ts'
-import { maxHistoryWeeks, SetDetail, SetLog, SkippedExercise } from './training/log.ts'
-import { ExerciseGroup, PlanEntry } from './training/plan.ts'
+import { appWithoutLogin, type TestDatabase, testDatabases } from './test-databases.ts'
+import { maxHistoryWeeks } from './training/log.ts'
 
 test('a date is a real one from 0100-01-01 to 9899-12-31', () => {
   expect([firstDate, lastDate]).toEqual(['0100-01-01', '9899-12-31'])
@@ -38,7 +37,18 @@ async function setup(database: TestDatabase) {
     const response = body === undefined ? await request(app)[method](path) : await request(app)[method](path).send(body)
     return [response.status, response.text] as const
   }
-  return { app, orm, answer }
+  /** The answer to a GET, read. */
+  const read = async (path: string) => JSON.parse((await answer('get', path))[1])
+  /** 2026-12-01 as the day shows it: each exercise's sets done, skipped or not, and its noted sets. */
+  const day = async () =>
+    (await read('/api/days/2026-12-01')).entries.map((e: { exerciseId: number; setsDone: number; skipped: boolean; details: { setNumber: number; reps: number }[] }) => [
+      e.exerciseId,
+      e.setsDone,
+      e.skipped,
+      e.details.map((d) => [d.setNumber, d.reps]),
+    ])
+  const plan = async () => (await read('/api/plan')).map((entry: { id: number; exerciseId: number; weekday: number }) => [entry.id, entry.exerciseId, entry.weekday])
+  return { answer, read, day, plan }
 }
 
 /** The date of every test here. */
@@ -56,15 +66,13 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
   const fkFailed = [400, '{"error":"FOREIGN KEY constraint failed"}']
 
   test('an id Postgres would round or refuse is refused before anything is written', async () => {
-    const { orm, answer } = await setup(database)
-    const sets = async () => (await (await firstUserEm(orm)).find(SetLog, {}, { orderBy: { exerciseId: 'asc' } })).map((log) => [log.exerciseId, log.setsDone])
+    const { answer, read, day, plan } = await setup(database)
     // Postgres would have stored 1.5 as exercise 2, and refused 2147483648 with a 500.
     for (const id of ['1.5', '2.5', '2147483648', '99999999999']) {
       expect(await answer('put', `/api/days/2026-12-01/exercises/${id}`, { setsDone: 1 }), id).toEqual(fkFailed)
       expect(await answer('put', `/api/days/2026-12-01/exercises/${id}/skip`, {}), id).toEqual(fkFailed)
     }
-    expect(await sets()).toEqual([[2, 3]])
-    expect(await (await firstUserEm(orm)).count(SkippedExercise)).toBe(0)
+    expect(await day()).toEqual([[2, 3, false, [[2, 5]]]])
     // As before: one that is no number is NULL (refused by the NOT NULL), or for a skip nothing at all.
     expect(await answer('put', '/api/days/2026-12-01/exercises/abc', { setsDone: 1 })).toEqual([400, '{"error":"NOT NULL constraint failed: set_logs.exercise_id"}'])
     expect(await answer('put', '/api/days/2026-12-01/exercises/abc/skip', {})).toEqual([204, ''])
@@ -73,15 +81,16 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
     for (const exerciseId of [1.5, 2.5, 2147483648, '1.5', 'abc'])
       expect(await answer('post', '/api/plan', { weekday: 2, exerciseId, sets: '1', reps: '1', notes: '', optional: false }), String(exerciseId)).toEqual(fkFailed)
     expect(await answer('put', '/api/plan/1', { weekday: 1, exerciseId: 1.5, sets: '3', reps: '5', notes: '', optional: false })).toEqual(fkFailed)
-    expect((await (await firstUserEm(orm)).find(PlanEntry, {}, { orderBy: { id: 'asc' } })).map((entry) => [entry.id, entry.exerciseId, entry.weekday])).toEqual([
+    expect(await plan()).toEqual([
       [1, 1, 1],
       [2, 2, 1],
     ])
     expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [1.5] })).toEqual(fkFailed) // made without groups, as before
     expect(await answer('put', '/api/exercises/1', { name: 'Row', groupIds: [2.5], measure: 'reps', archived: false })).toEqual(fkFailed)
-    expect((await (await firstUserEm(orm)).find(ExerciseGroup, {}, { orderBy: { exerciseId: 'asc' } })).map((link) => [link.exerciseId, link.groupId])).toEqual([
-      [1, 1], // a refused edit changes nothing (one transaction: training/plan.ts)
-      [2, 2],
+    expect((await read('/api/exercises')).map((e: { id: number; name: string; groupIds: number[] }) => [e.id, e.name, e.groupIds])).toEqual([
+      [1, 'Row', [1]], // a refused edit changes nothing (one transaction: training/plan.ts)
+      [2, 'Squat', [2]],
+      [3, 'Dips', []],
     ])
 
     // Digits are still that id, on both.
@@ -90,11 +99,14 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
   })
 
   test('a weekday, sets done or a set number that is no whole number is refused, or no set', async () => {
-    const { orm, answer } = await setup(database)
+    const { answer, day, plan } = await setup(database)
     const weekdayError = [400, '{"error":"weekday is a whole number from 1 (Monday) to 7."}']
     expect(await answer('post', '/api/plan', { weekday: 1.5, exerciseId: 1, sets: '1', reps: '1', notes: '', optional: false })).toEqual(weekdayError)
     expect(await answer('put', '/api/plan/1', { weekday: 2.5, exerciseId: 1, sets: '3', reps: '5', notes: '', optional: false })).toEqual(weekdayError)
-    expect((await (await firstUserEm(orm)).find(PlanEntry, {}, { orderBy: { id: 'asc' } })).map((entry) => entry.weekday)).toEqual([1, 1])
+    expect(await plan()).toEqual([
+      [1, 1, 1],
+      [2, 2, 1],
+    ])
     // A weekday out of range: the database's check, as before.
     const [status, text] = await answer('post', '/api/plan', { weekday: 8, exerciseId: 1, sets: '1', reps: '1', notes: '', optional: false })
     expect([status, text]).toEqual([400, expect.stringMatching(/^\{"error":"CHECK constraint failed: /)])
@@ -103,8 +115,7 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
       expect(await answer('put', '/api/days/2026-12-01/exercises/2', { setsDone }), String(setsDone)).toEqual([400, '{"error":"setsDone is a whole number."}'])
     // Set 1.5 is no set: nothing is noted (Postgres would have changed set 2).
     expect(await answer('put', '/api/days/2026-12-01/exercises/2/sets/1.5', { reps: 9 })).toEqual([204, ''])
-    expect((await (await firstUserEm(orm)).find(SetDetail, {})).map((detail) => [detail.setNumber, detail.reps])).toEqual([[2, 5]])
-    expect((await (await firstUserEm(orm)).find(SetLog, {})).map((log) => log.setsDone)).toEqual([3])
+    expect(await day()).toEqual([[2, 3, false, [[2, 5]]]])
   })
 })
 

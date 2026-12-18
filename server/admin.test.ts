@@ -4,7 +4,6 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import type { FoodImportRunner } from './foods/import-runner.ts'
-import { getInstanceSetting } from './settings.ts'
 import { signedInCookie, testDatabases } from './test-databases.ts'
 import { createUser, firstUserId } from './users.ts'
 
@@ -36,15 +35,13 @@ describe.each(testDatabases)('on $name', (database) => {
     }
     await request(app).put('/api/settings').set('Cookie', cookie[member]).send({ language: 'de-DE' }).expect(200)
     expect((await as(member, instanceWide[0]).expect(403)).body.error).toBe('Das kann nur ein Admin ändern, weil es hier für alle gleich ist.')
-    expect(await getInstanceSetting(orm.em.fork(), 'food_country')).toBeUndefined()
     expect(started).toEqual([])
-    // Reading them is everyone's.
-    await request(app).get('/api/foods/country').set('Cookie', cookie[member]).expect(200)
+    // Reading them is everyone's: the country still the default.
+    expect((await request(app).get('/api/foods/country').set('Cookie', cookie[member]).expect(200)).body).toMatchObject({ code: 'DE', from: 'default' })
     await request(app).get('/api/foods/import').set('Cookie', cookie[member]).expect(200)
 
     await as(admin, instanceWide[0]).expect(200)
     await as(admin, instanceWide[1]).expect(202)
-    expect(await getInstanceSetting(orm.em.fork(), 'food_country')).toBe('FR')
     expect(started).toEqual(['manual FR'])
     expect((await request(app).get('/api/foods/country').set('Cookie', cookie[member]).expect(200)).body.code).toBe('FR')
   })
