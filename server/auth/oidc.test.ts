@@ -365,6 +365,21 @@ test('the admin’s setup link completed with the provider (PASSWORD_LOGIN=false
   expect((await begin(app, { intent: 'setup', token })).start.status).toBe(404)
 })
 
+test('the setup closed between the start and the callback (an admin can sign in meanwhile): ?oidc=setup-closed, the claimed admin unchanged', async () => {
+  const { orm, app, ann: annId } = await setUp({ PASSWORD_LOGIN: 'false' })
+  const lines: string[] = []
+  await prepareAdmin(orm, authSettings({ ...oidc(), PASSWORD_LOGIN: 'false' }), (line) => lines.push(line))
+  const token = /token=([\w-]{43})/.exec(lines[0])![1]
+  provider.behave.user = cid
+  const begun = await begin(app, { intent: 'setup', token })
+  expect(begun.start.status).toBe(200)
+  await linkAnn(orm, annId) // the setup done in another tab: the admin signs in with their own login
+  const before = await orm.em.fork().findOneOrFail(User, { id: annId })
+  expect((await callback(app, begun.callback, begun.flow)).headers.location).toBe('/?oidc=setup-closed')
+  expect(await orm.em.fork().findOneOrFail(User, { id: annId })).toMatchObject({ username: before.username, displayName: before.displayName })
+  expect(await orm.em.fork().count(Identity, { subject: cid.sub })).toBe(0)
+})
+
 test('a disabled or deleted account is refused with its reason, as a sign-in with the password', async () => {
   const { orm, app, bea } = await setUp()
   await orm.em.fork().insert(Identity, { id: crypto.randomUUID(), provider: provider.issuer, subject: cid.sub, personId: bea, createdAt: new Date().toISOString() })
