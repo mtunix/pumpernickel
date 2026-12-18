@@ -68,6 +68,12 @@ const everyTable = `
 // (Not the sign-in tables either: made by a later migration, and nobody's.)
 const notData = ['users', 'user_settings', 'instance_settings', ...signInEntities.map((entity) => entity.meta.tableName)]
 const dataTables = entities.map((entity) => entity.meta.tableName).filter((table) => !notData.includes(table))
+/** The tables before people: the reminders per time of day (supplement_slot_reminders) replaced the ones sent per supplement. */
+const slotTables = ['supplement_slot_reminders', 'supplement_slot_reminders_sent']
+const tablesBefore = [...dataTables.filter((table) => !slotTables.includes(table)), 'supplement_reminders_sent']
+
+/** The keys of tables no entity has any more. */
+const oldKeys: Record<string, string[]> = { supplement_reminders_sent: ['date', 'supplement_id'] }
 
 /** Every row of the tables, by their keys (so the same on both databases), as plain objects; user_id kept apart. */
 async function rowsOf(orm: Orm, tables: string[]) {
@@ -75,7 +81,7 @@ async function rowsOf(orm: Orm, tables: string[]) {
   const result: Record<string, Record<string, unknown>[]> = {}
   for (const table of tables) {
     const meta = [...orm.getMetadata().getAll().values()].find((candidate) => candidate.tableName === table)
-    const keys = meta ? meta.getPrimaryProps().flatMap((prop) => prop.fieldNames) : ['key']
+    const keys = meta ? meta.getPrimaryProps().flatMap((prop) => prop.fieldNames) : (oldKeys[table] ?? ['key'])
     const order = keys.filter((key: string) => key !== 'user_id').map((key: string) => `"${key}"`).join(', ')
     result[table] = (await connection.execute(`select * from "${table}" order by ${order}`)).map((row: Record<string, unknown>) => ({ ...row }))
   }
@@ -104,7 +110,7 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     await migrator.up({ to: pending.find((migration) => migration.name.endsWith('_imported_weight_key'))!.name })
     const connection = orm.em.getConnection()
     for (const statement of everyTable.split(';').map((sql) => sql.trim()).filter(Boolean)) await connection.execute(statement)
-    const before = await rowsOf(orm, [...dataTables, 'app_settings'])
+    const before = await rowsOf(orm, [...tablesBefore, 'app_settings'])
     for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
     await migrate(orm)
@@ -116,13 +122,16 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     const owners = Object.entries(after).flatMap(([table, rows]) => rows.filter((row) => row.user_id !== first).map(() => table))
     expect(owners).toEqual([])
     const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
-    const { app_settings, ...data } = before
+    const { app_settings, supplement_reminders_sent: [sent], ...data } = before
     // A plan entry's minutes came after people (planned_minutes), a supplement's time of day and how often too
-    // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before.
+    // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before. The supplement's
+    // reminder at 08:00 became its time's (any time), and the reminder sent that day the time's (supplement_slot_reminders).
     expect(withoutOwner).toEqual({
       ...data,
       plan_entries: data.plan_entries.map((row) => ({ ...row, minutes: null })),
-      supplements: data.supplements.map((row) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null })),
+      supplements: data.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null })),
+      supplement_slot_reminders: [{ slot: 'any', remind_by: '08:00' }],
+      supplement_slot_reminders_sent: [{ date: sent.date, slot: 'any', sent_at: '2026-01-05T08:00:00.000Z' }],
     })
     // The settings: the instance's, the rest the first user's.
     expect(await connection.execute('select key, value from instance_settings order by key')).toEqual([

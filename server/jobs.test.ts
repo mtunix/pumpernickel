@@ -55,7 +55,8 @@ describe('as several people', () => {
       await as(name).put('/api/settings', { language: setup.language })
       await as(name).put('/api/reminders', { enabled: true, ...setup.reminders })
       const [supplement, dose, unit, taken] = setup.supplement
-      const { id } = (await as(name).post('/api/supplements', { name: supplement, dose, unit, remindAt: '20:00' })).body
+      const { id } = (await as(name).post('/api/supplements', { name: supplement, dose, unit, slot: 'dinner' })).body
+      await as(name).put('/api/supplements/slots/dinner', { remindBy: '20:00' })
       await as(name).put(`/api/supplements/${id}/intake/2026-11-10`, { amount: taken })
     }
     await more?.(as) // (a disabled person can't sign in: what is theirs is written before)
@@ -83,10 +84,10 @@ describe('as several people', () => {
     expect(sent.slice(1)).toEqual([{ url: 'http://ntfy.bea/bea', ...en(() => t().reminders.weighIn) }])
     await check(at('20:00'))
     expect(byUrl(sent.slice(2))).toEqual([
-      { url: 'http://ntfy.bea/bea', title: 'Bea Zinc', text: 'Bea Zinc: 3 of 10 mg so far' },
+      { url: 'http://ntfy.bea/bea', title: 'Dinner', text: 'Bea Zinc: 3 of 10 mg so far' },
       { url: 'http://ntfy.local/ann', ...de(() => t().reminders.logged) },
-      { url: 'http://ntfy.local/ann', title: 'Ann Omega-3', text: inLocale('de-DE', () => t().reminders.soFar('Ann Omega-3', '1', '2', t().reminders.unit('capsule', 2))) },
-      { url: 'http://ntfy.local/dan', title: 'Dan Fish oil', text: 'Dan Fish oil: 1 of 2 capsules so far' },
+      { url: 'http://ntfy.local/ann', title: 'Abendessen', text: inLocale('de-DE', () => t().reminders.soFar('Ann Omega-3', '1', '2', t().reminders.unit('capsule', 2))) },
+      { url: 'http://ntfy.local/dan', title: 'Dinner', text: 'Dan Fish oil: 1 of 2 capsules so far' },
     ])
     // Once a day each: a later check sends nothing again.
     await check(at('21:00'))

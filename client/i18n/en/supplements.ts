@@ -56,6 +56,17 @@ export const supplements = {
     notTaken: 'Not taken',
     takeAll: 'Take all',
     takeAllAt: (time: string) => `Take all at ${time}`,
+    /** After a meal's time: when the meal was first logged today. */
+    logged: (time: string) => `logged ${time}`,
+  },
+
+  /** More → Supplements → Reminders: per time of day. */
+  reminders: {
+    title: 'Reminders',
+    description: "A push when a time's supplements aren't taken by then; for a meal also 30 minutes after you log it.",
+    remindAt: (time: string) => `Remind at ${time}`,
+    /** profilePage: "Profile & targets" (app.morePages.profile). */
+    off: (profilePage: string) => `Reminders are off: switch them on under ${profilePage} → Reminders.`,
   },
 
   /** More → Supplements. */
@@ -86,15 +97,10 @@ export const supplements = {
     unit: 'Unit',
     perTap: 'Per tap',
     wholeDose: 'Whole dose',
-    remindAt: 'Remind at',
     when: 'When',
     howOften: 'How often',
     weekdays: 'Weekdays',
-    /** remindersPage: "Profile & targets" (app.morePages.profile), when the reminders are switched off. */
-    hint: (remindersPage: string | null) =>
-      "Per tap: take a dose in steps (2 capsules, 1 per tap); the day is complete at the dose, partial below. Remind at: a push when the dose isn't complete by then (empty: none)" +
-      (remindersPage ? `. Reminders are off: switch them on under ${remindersPage} → Reminders` : '') +
-      '.',
+    hint: 'Per tap: take a dose in steps (2 capsules, 1 per tap); the day is complete at the dose, partial below.',
     holdsWater: 'Holds water (creatine)',
     holdsWaterHint: 'Takes the water out of the weight trend, adaptive TDEE and goal forecast.',
     water: (unit: string) => `Water with full stores (${unit})`,

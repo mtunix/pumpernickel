@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { SupplementsPage } from './SupplementsPage.tsx'
 import { startTestApi } from './test-api.ts'
@@ -71,4 +71,22 @@ test('how often: every day, as needed, training days, or chosen weekdays; days n
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How often' }), 'As needed')
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
   expect(await screen.findByText(/^10 mg · as needed · taken on 0 days of the last 28/)).toBeInTheDocument()
+})
+
+test('reminders per time of day: the times in use, each with its Remind by; while reminders are off it says where to switch them on', async () => {
+  const api = startTestApi()
+  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 1, unit: 'capsule', slot: 'lunch' })
+  await api.post('/api/supplements').send({ name: 'Magnesium', dose: 300, unit: 'mg', slot: 'bed', schedule: 'optional' })
+  render(<SupplementsPage />)
+
+  const reminders = within(await screen.findByRole('region', { name: 'Reminders' }))
+  expect(reminders.getAllByLabelText(/^Remind at /).map((input) => input.getAttribute('aria-label'))).toEqual(['Remind at Lunch', 'Remind at Before bed'])
+  expect(await reminders.findByText(/Reminders are off: switch them on under Profile & targets → Reminders/)).toBeInTheDocument()
+  await userEvent.type(reminders.getByLabelText('Remind at Lunch'), '14:00')
+  await userEvent.tab()
+  await vi.waitFor(async () => expect((await api.get('/api/supplements/slots')).body[2]).toMatchObject({ key: 'lunch', remindBy: '14:00' }))
+  expect(await screen.findByText(/^1 capsule · Lunch · reminder 14:00 · /)).toBeInTheDocument()
+  // The supplement's own reminder time is gone from the form.
+  await userEvent.click(screen.getByRole('button', { name: /Omega-3/, expanded: false }))
+  expect(screen.queryByLabelText('Remind at')).not.toBeInTheDocument()
 })

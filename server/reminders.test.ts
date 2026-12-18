@@ -156,25 +156,70 @@ test('POST /api/reminders/test sends a test message or says why not', async () =
 })
 
 describe('supplement reminders', () => {
-  test('at its time, while the dose is not complete, once a day; those due at once share a message', async () => {
+  /** Reminders on (no weigh-in or diary ones), Omega-3, D3 and calcium at lunch, zinc on waking, magnesium as needed before bed. */
+  async function supplements() {
     const { app, check, sent } = await setup()
     await request(app).put('/api/reminders').send({ enabled: true, weighInBy: null, loggedBy: null })
-    await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' }).expect(201)
-    await request(app).post('/api/supplements').send({ name: 'Creatine', dose: 3, unit: 'g', remindAt: '20:00' }).expect(201)
-    await request(app).post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' }).expect(201) // no reminder
-    await request(app).put('/api/supplements/1/intake/2026-11-10').send({ amount: 1 })
-    await check(at('19:59'))
-    expect(sent).toEqual([])
-    await check(at('20:00'))
-    expect(sent).toHaveLength(1)
-    expect(sent[0].init).toMatchObject({ body: 'Omega-3: 1 of 2 capsules so far · Creatine: not taken yet', headers: { Title: 'Supplements', Tags: 'pill' } })
-    await check(at('20:30'))
+    const post = (body: object) => request(app).post('/api/supplements').send(body).expect(201)
+    await post({ name: 'Zinc', dose: 10, unit: 'mg', slot: 'waking' })
+    await post({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, slot: 'lunch' })
+    await post({ name: 'Vitamin D3', dose: 1000, unit: 'IU', slot: 'lunch' })
+    await post({ name: 'Calcium', dose: 500, unit: 'mg', slot: 'lunch' })
+    await post({ name: 'Magnesium', dose: 300, unit: 'mg', slot: 'bed', schedule: 'optional' })
+    const remind = (slot: string, remindBy: string | null) => request(app).put(`/api/supplements/slots/${slot}`).send({ remindBy }).expect(200)
+    return { app, check, sent, remind }
+  }
+  const messages = (sent: { init: RequestInit }[]) => sent.map((s) => [(s.init.headers as Record<string, string>).Title, s.init.body])
+
+  test("per time of day at its Remind by: one message per time with its supplements due and not complete, once a day", async () => {
+    const { app, check, sent, remind } = await supplements()
+    for (const [slot, time] of [['waking', '09:00'], ['lunch', '14:00'], ['bed', '22:00']]) await remind(slot, time)
+    await request(app).put('/api/supplements/1/intake/2026-11-10').send({}) // zinc taken
+    await request(app).put('/api/supplements/2/intake/2026-11-10').send({ amount: 1 })
+    await request(app).put('/api/supplements/4/intake/2026-11-10').send({})
+    await check(at('13:59'))
+    expect(sent).toEqual([]) // zinc complete at 09:00
+    await check(at('14:00'))
+    expect(messages(sent)).toEqual([['Lunch', 'Omega-3: 1 of 2 capsules so far · Vitamin D3: not taken yet']])
+    await check(at('14:30'))
+    await check(at('23:00')) // magnesium is as needed: never reminded
     expect(sent).toHaveLength(1)
 
-    // Complete the next day: no reminder; one still missing: a message of its own.
-    await request(app).put('/api/supplements/1/intake/2026-11-11').send({})
-    await check(at('20:00', '2026-11-11'))
-    expect(sent[1].init).toMatchObject({ body: 'Creatine: not taken yet', headers: { Title: 'Creatine' } })
+    // The next day zinc isn't taken; lunch complete. A time without Remind by is never reminded.
+    for (const id of [2, 3, 4]) await request(app).put(`/api/supplements/${id}/intake/2026-11-11`).send({})
+    await remind('waking', null)
+    await check(at('23:00', '2026-11-11'))
+    expect(sent).toHaveLength(1)
+  })
+
+  test('a meal time 30 minutes after its meal is first logged that day, if before its Remind by', async () => {
+    const { app, check, sent, remind } = await supplements()
+    await remind('lunch', '15:00')
+    const logLunch = async (now: Date, date = '2026-11-10') => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(now)
+      try {
+        await request(app).post(`/api/days/${date}/diary`).send({ meal: 'lunch', quick: { name: 'Stew', nutrients: { kcal: 600 } } }).expect(201)
+      } finally {
+        vi.useRealTimers()
+      }
+    }
+    await logLunch(at('20:00', '2026-11-09'), '2026-11-10') // logged ahead the evening before: not lunch on the day
+    await logLunch(at('12:10'))
+    await logLunch(at('12:25')) // the first entry counts
+    const day = (await request(app).get('/api/supplements/day/2026-11-10')).body
+    expect(day.slots.find((slot: { key: string }) => slot.key === 'lunch')).toEqual({
+      key: 'lunch',
+      name: 'Lunch',
+      remindBy: '15:00',
+      loggedAt: '2026-11-10T11:10:00.000Z',
+    })
+    await check(at('12:39'))
+    expect(sent).toEqual([])
+    await check(at('12:40'))
+    expect(messages(sent)).toEqual([['Lunch', 'Omega-3: not taken yet · Vitamin D3: not taken yet · Calcium: not taken yet']])
+    await check(at('15:00'))
+    expect(sent).toHaveLength(1)
   })
 })
 

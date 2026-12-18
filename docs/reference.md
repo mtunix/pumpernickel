@@ -386,7 +386,8 @@ both (an existing profile keeps its values).
   lists the supplements by their time in the order of the day (then by their order), those not complete under the
   time's name; a time with two or more not complete has **Take all** ("Take all at Lunch"), which brings each of them
   to its dose (one PUT each, through the queue). With every supplement at Any time the card names no time.
-  `GET /api/supplements/slots`: the times in the order of the day, each `{ key, name }`.
+  `GET /api/supplements/slots`: the times in the order of the day, each `{ key, name, remindBy }`;
+  `PUT /api/supplements/slots/:key` (`{ remindBy: "HH:MM" | null }`) answers them all.
 - **How often** (`supplements.schedule`): **Every day** (`daily`, the default), **As needed** (`optional`: never
   expected), **Training days** (`training`: a day the plan in force has a required exercise on its weekday, or with sets
   logged), or **On weekdays** (`weekdays`, with `supplements.weekdays`: the chosen ones, Monday 1 to Sunday 7, stored as
@@ -397,9 +398,17 @@ both (an existing profile keeps its values).
   days counted (28-day line, check-in, the 8-week dots) are the days due: "taken on 3 of 4 training days in the last
   28 days", check-in "Creatine 3/4" (as needed: "Magnesium 3 days"); a day not due and not taken is no missed dot.
   Only supplements due that day are reminded of.
-- **Reminders** (`supplements.remind_at`, "Remind at"): with Reminders on (Profile & targets → Reminders, ntfy), a push
-  when the dose isn't complete by then, once a day (`supplement_reminders_sent`); those due at the same check share one
-  message ("Omega-3: 1 of 2 capsules so far · Creatine: not taken yet").
+- **Reminders per time of day** (`supplement_slot_reminders`: a time and its "Remind by", local "HH:MM"; no row = no
+  reminder; More → Supplements → Reminders, which lists the times in use): with Reminders on (Profile & targets →
+  Reminders, ntfy), one push per time, titled by its name, naming its supplements due that day and not complete
+  ("Lunch": "Omega-3: 1 of 2 capsules so far · Vitamin D3: not taken yet"). It goes out at the time's Remind by, or for
+  Breakfast, Lunch and Dinner 30 minutes after that meal's first entry logged that day (its `created_at` on that local
+  date), whichever comes first; once a day per time (`supplement_slot_reminders_sent`). Today names a meal's time
+  whose meal is logged and that has supplements due not complete: "Lunch · logged 12:40" (the day answer's slots carry
+  `loggedAt`: the `created_at` of the meal's first entry logged on that date, else null; one logged ahead the day
+  before doesn't count). Before, each supplement had its own
+  time (`remind_at`): the migration `supplement_slot_reminders` made each person's earliest one among the active
+  supplements of a time that time's Remind by, and carried the reminders sent that day over.
 - **Weekly check-in**: per supplement last week's complete days and partial ones among its due days ("Omega-3 5/7 + 2
   partial", `due`: 7 every day, the due days by its schedule, null as needed).
 - **Creatine** = a supplement with "Holds water" on (`water_kg`, default 1 kg, 0–3; counted in g). Full creatine stores
@@ -833,7 +842,7 @@ to the topic (default `training`) in the ntfy app.
   by" (default 10:00) and "Nothing logged by" (default 20:00); an empty time switches that reminder off. "Send test
   message" posts one right away.
 - The messages are in the stored language (More → Settings; `auto` → English). A title that isn't plain ASCII
-  ("Ernährungstagebuch", a supplement with an umlaut) is sent RFC 2047 encoded, which ntfy decodes.
+  ("Ernährungstagebuch", a time of day named "Frühstück") is sent RFC 2047 encoded, which ntfy decodes.
 - The server process checks once a minute (`server/reminders.ts`): from that time on, if today (local time, `TZ`) has no
   weigh-in, or no diary entry and isn't marked complete, it posts to `<server>/<topic>` (title, text, tag; `Click` =
   `APP_URL` if set, `Authorization: Bearer NTFY_TOKEN` if set). Each reminder goes out at most once a day

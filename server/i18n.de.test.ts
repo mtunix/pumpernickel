@@ -91,12 +91,13 @@ describe('reminders (ntfy) in the stored language', () => {
     const { app, sent, check } = await withNtfy()
     await request(app).put('/api/settings').send({ language: 'de-DE' })
     await request(app).put('/api/reminders').send({ enabled: true, weighInBy: null, loggedBy: null })
-    await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' }).expect(201)
-    await request(app).post('/api/supplements').send({ name: 'Kreatin', dose: 3.5, unit: 'g', step: 1.5, remindAt: '20:00' }).expect(201)
+    await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1, slot: 'bed' }).expect(201)
+    await request(app).post('/api/supplements').send({ name: 'Kreatin', dose: 3.5, unit: 'g', step: 1.5, slot: 'bed' }).expect(201)
+    await request(app).put('/api/supplements/slots/bed').send({ remindBy: '20:00' }).expect(200)
     await request(app).put('/api/supplements/1/intake/2026-11-10').send({ amount: 1 })
     await check(at('20:00'))
     expect(sent.map((s) => [(s.init.headers as Record<string, string>).Title, s.init.body])).toEqual([
-      ['Supplements', 'Omega-3: erst 1 von 2 Kapseln · Kreatin: noch nicht genommen'],
+      ['Vor dem Schlafen', 'Omega-3: erst 1 von 2 Kapseln · Kreatin: noch nicht genommen'],
     ])
   })
 

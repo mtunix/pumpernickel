@@ -11,7 +11,6 @@ export type Supplement = {
   unit: string
   waterKg: number | null // creatine: kg of water held with full stores; null = holds none
   step?: number | null // amount one tap adds; null = the whole dose (missing in answers saved before it existed)
-  remindAt?: string | null // "HH:MM": a push when the dose isn't complete by then
   slot?: string // the time of day: waking, breakfast, lunch, dinner, bed, any (missing in answers saved before it existed)
   schedule?: Schedule // how often (missing in answers saved before it existed: every day)
   weekdays?: number[] | null // schedule weekdays: Monday 1 … Sunday 7
@@ -70,8 +69,11 @@ export type CreatineState = {
   daysTo: { full: number | null } | { baseline: number | null }
 }
 
-/** A time of day a supplement is taken, with its name (the meals' as named in the diary). */
-export type Slot = { key: string; name: string }
+/**
+ * A time of day a supplement is taken, with its name (the meals' as named in the diary), its reminder time ("HH:MM",
+ * null: none) and, in a day's answer, when its meal was first logged that day (ISO; null: not yet, or no meal).
+ */
+export type Slot = { key: string; name: string; remindBy?: string | null; loggedAt?: string | null }
 
 export type SupplementDay = {
   date: string

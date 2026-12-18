@@ -63,7 +63,7 @@ async function freshSchema() {
 const migrationsOf = (db: DatabaseSync) => db.prepare('SELECT name FROM mikro_orm_migrations').all().map((row) => String(row.name))
 
 /** The migrations after the baseline, by the end of their names, in their order. */
-const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth', 'people', 'identities', 'passkeys', 'switch_pin', 'switched_in', 'planned_minutes', 'supplement_slots', 'supplement_schedules']
+const afterBaseline = ['barcode_position', 'imported_weight_key', 'users', 'settings', 'owners', 'auth', 'people', 'identities', 'passkeys', 'switch_pin', 'switched_in', 'planned_minutes', 'supplement_slots', 'supplement_schedules', 'supplement_slot_reminders']
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
   afterBaseline.map((name) => expect.stringMatching(new RegExp(`^${path}: applied migration Migration\\d+_${name}$`)))
@@ -125,8 +125,9 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   old.exec(everyTable)
   const before = rowsOf(old)
   old.close()
-  // Really every table (but users, the settings in app_settings then, and the sign-in tables).
-  expect(Object.keys(before)).toHaveLength(entities.length - 2 - signInEntities.length)
+  // Really every table (but users, the settings in app_settings then, and the sign-in tables; the supplement reminders
+  // sent then are now two tables, the reminder times per time of day and the ones sent).
+  expect(Object.keys(before)).toHaveLength(entities.length - 3 - signInEntities.length)
   for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
   const log: string[] = []
@@ -138,20 +139,29 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   // Every row kept, but the imported weigh-in's rowid: its key, the date, says which it is.
   const importedWeight = { ...before.imported_items[0], row_id: null }
   const { users, user_settings, instance_settings, devices, sessions, invites, identities, passkeys, ...after } = rowsOf(db)
-  const { app_settings, ...kept } = before
+  const { app_settings, supplement_reminders_sent: [sent], ...kept } = before
   expect(users).toEqual([expect.objectContaining({ username: 'admin', role: 'admin' })]) // the first user, new
   expect([devices, sessions, invites, identities, passkeys]).toEqual([[], [], [], [], []]) // nobody signed in yet
   // Every row of every table, with its rowid and its columns as they were, and now the first user's.
   const first = users[0].id
-  expect(Object.keys(after)).toEqual(Object.keys(kept))
+  expect(Object.keys(after).sort()).toEqual([...Object.keys(kept), 'supplement_slot_reminders', 'supplement_slot_reminders_sent'].sort())
   const owners = Object.entries(after).flatMap(([table, rows]) => rows.map((row) => [table, row.user_id]))
   expect(owners.filter(([, owner]) => owner !== first)).toEqual([])
   const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
   // A plan entry's minutes came later (planned_minutes), a supplement's time of day and how often too
-  // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before.
+  // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before. Its reminder at
+  // 08:00 became its time's (any time), the reminder sent that day the time's (supplement_slot_reminders).
   const planEntries = kept.plan_entries.map((row) => ({ ...row, minutes: null }))
-  const supplements = kept.supplements.map((row) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null }))
-  expect(withoutOwner).toEqual({ ...kept, imported_items: [importedWeight], plan_entries: planEntries, supplements })
+  const supplements = kept.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null }))
+  expect(sent).toMatchObject({ date: '2026-01-05', supplement_id: 1, sent_at: '2026-01-05T08:00:00.000Z' })
+  expect(withoutOwner).toEqual({
+    ...kept,
+    imported_items: [importedWeight],
+    plan_entries: planEntries,
+    supplements,
+    supplement_slot_reminders: [{ row_id_: 1, slot: 'any', remind_by: '08:00' }],
+    supplement_slot_reminders_sent: [{ row_id_: 1, date: '2026-01-05', slot: 'any', sent_at: '2026-01-05T08:00:00.000Z' }],
+  })
   // The settings split: the instance's, and the rest the first user's, each in the order they were stored.
   expect(app_settings.map((row) => row.key)).toEqual(['setup_checked', 'units', 'food_country', 'language'])
   expect(instance_settings).toEqual([

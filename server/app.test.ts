@@ -586,7 +586,8 @@ describe('export', () => {
       'reminders_sent',
       'supplements',
       'supplement_intake',
-      'supplement_reminders_sent',
+      'supplement_slot_reminders',
+      'supplement_slot_reminders_sent',
       'app_settings',
       'imported_items',
     ])

@@ -5,6 +5,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader } from '@/co
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
+import { formatTime } from './dates.ts'
 import { useDayData } from './day-data.ts'
 import { getT, useT } from './i18n/index.ts'
 import {
@@ -22,6 +23,12 @@ import {
 import { inputNumber } from './units.ts'
 
 type Item = SupplementDay['items'][number]
+
+/** A moment's local time as written: "12:40", "12:40 PM". */
+const clockOf = (iso: string) => {
+  const moment = new Date(iso)
+  return formatTime(`${String(moment.getHours()).padStart(2, '0')}:${String(moment.getMinutes()).padStart(2, '0')}`)
+}
 
 /** Expected today by its schedule (answers from before schedules: yes). */
 const isDue = (item: Item) => item.due !== false
@@ -144,7 +151,12 @@ export function SupplementsCard(props: {
                 groups.map(({ slot, items }) => (
                   <section key={slot.key} aria-label={slot.name} className="flex flex-col gap-2">
                     <div className="flex min-h-8 items-center justify-between gap-2">
-                      <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{slot.name}</h3>
+                      <div className="flex items-baseline gap-2">
+                        <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{slot.name}</h3>
+                        {slot.loggedAt && items.some(isDue) && (
+                          <span className="text-xs text-success">{t.supplements.card.logged(clockOf(slot.loggedAt))}</span>
+                        )}
+                      </div>
                       {items.filter(isDue).length > 1 && (
                         <Button
                           variant="outline"

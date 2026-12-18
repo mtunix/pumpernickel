@@ -49,7 +49,7 @@ export function SupplementsPage() {
   const [list, setList] = useState<SupplementListItem[]>()
   const [open, setOpen] = useState<number>()
   const [error, setError] = useState('')
-  const slots = useSlots()
+  const [slots, setSlots] = useSlots()
 
   function load() {
     api.get<SupplementListItem[]>(`/api/supplements?date=${today}${archived ? '&archived=1' : ''}`).then(setList, () => {})
@@ -94,6 +94,9 @@ export function SupplementsPage() {
         />
       ))}
       {!archived && <AddSupplement run={run} slots={slots} />}
+      {!archived && list && (
+        <SlotReminders slots={slots} inUse={new Set(list.map((item) => item.slot ?? 'any'))} onSaved={setSlots} />
+      )}
       <CreatineNote />
     </div>
   )
@@ -117,6 +120,7 @@ function takenText(item: SupplementListItem) {
 function SupplementCard(props: { item: SupplementListItem; today: string; slots: Slot[]; open: boolean; onToggle: () => void; run: Run }) {
   const { item } = props
   const t = useT()
+  const remindBy = props.slots.find((slot) => slot.key === (item.slot ?? 'any'))?.remindBy // its time's reminder
   return (
     <Card className="gap-0 py-0">
       <button
@@ -138,7 +142,7 @@ function SupplementCard(props: { item: SupplementListItem; today: string; slots:
             {amountText(item.dose, item.unit)}
             {item.slot && item.slot !== 'any' && ` · ${props.slots.find((slot) => slot.key === item.slot)?.name ?? ''}`}
             {scheduleText(item) && ` · ${scheduleText(item)}`}
-            {item.remindAt && ` · ${t.supplements.page.reminder(formatTime(item.remindAt))}`} · {takenText(item)}
+            {remindBy && ` · ${t.supplements.page.reminder(formatTime(remindBy))}`} · {takenText(item)}
             {item.lastTaken && item.lastTaken !== props.today && `, ${t.supplements.page.last(formatShortDay(item.lastTaken))}`}
           </span>
         </span>
@@ -193,7 +197,6 @@ type Fields = {
   unit: string
   waterKg: number | null
   step: number | null
-  remindAt: string | null
   slot: string
   schedule: Schedule
   weekdays: number[] | null
@@ -219,11 +222,9 @@ function SupplementForm(props: {
   const waterShown = formatWeight(initial.waterKg ?? 1, units, { digits: 2, unit: false })
   const [water, setWater] = useState(waterShown)
   const [step, setStep] = useState(initial.step == null ? '' : inputNumber(initial.step, 3))
-  const [remindAt, setRemindAt] = useState(initial.remindAt ?? '')
   const [slot, setSlot] = useState(initial.slot ?? 'any')
   const [schedule, setSchedule] = useState<Schedule>(initial.schedule ?? 'daily')
   const [weekdays, setWeekdays] = useState<number[]>(initial.weekdays ?? [])
-  const remindersOn = useRemindersOn()
   const [busy, run] = useBusy()
   const doseValue = parseNumber(dose)
   const waterValue = water === waterShown ? (initial.waterKg ?? 1) : shownToKg(parseNumber(water), units) // kg
@@ -255,7 +256,6 @@ function SupplementForm(props: {
         unit,
         waterKg: holdsWater ? waterValue : null,
         step: stepValue,
-        remindAt: remindAt || null,
         slot,
         schedule,
         weekdays: schedule === 'weekdays' ? [...weekdays].sort() : null,
@@ -321,25 +321,18 @@ function SupplementForm(props: {
           ))}
         </fieldset>
       )}
-      <div className="flex gap-2">
-        <label className="flex flex-1 flex-col gap-1 text-sm">
-          <span className="font-medium">{t.supplements.form.perTap}</span>
-          <Input
-            inputMode="decimal"
-            value={step}
-            placeholder={t.supplements.form.wholeDose}
-            onChange={(e) => setStep(e.target.value)}
-            aria-invalid={!stepValid}
-          />
-        </label>
-        <label className="flex flex-1 flex-col gap-1 text-sm">
-          <span className="font-medium">{t.supplements.form.remindAt}</span>
-          <Input type="time" value={remindAt} onChange={(e) => setRemindAt(e.target.value)} />
-        </label>
-      </div>
-      <p className="-mt-1.5 text-xs text-muted-foreground">
-        {t.supplements.form.hint(remindAt && remindersOn === false ? t.app.morePages.profile : null)}
-      </p>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">{t.supplements.form.perTap}</span>
+        <Input
+          inputMode="decimal"
+          className="w-32"
+          value={step}
+          placeholder={t.supplements.form.wholeDose}
+          onChange={(e) => setStep(e.target.value)}
+          aria-invalid={!stepValid}
+        />
+      </label>
+      <p className="-mt-1.5 text-xs text-muted-foreground">{t.supplements.form.hint}</p>
       <div className="flex flex-col gap-2 rounded-lg border p-3">
         <label className="flex items-center justify-between gap-3 text-sm">
           <span className="flex flex-col">
@@ -616,13 +609,67 @@ function CreatineNote() {
   )
 }
 
-/** The times of day in their order, with their names; [] until loaded (the form then has no times to pick). */
+/** The times of day in their order, with their names and reminders; [] until loaded (the form then has no times to pick). */
 function useSlots() {
   const [slots, setSlots] = useState<Slot[]>([])
   useEffect(() => {
     api.get<Slot[]>('/api/supplements/slots').then(setSlots, () => {})
   }, [])
-  return slots
+  return [slots, setSlots] as const
+}
+
+/**
+ * Reminders per time of day: the times in use (and any with a reminder), each with its Remind by (empty: none), saved
+ * when the field is left. While the ntfy reminders are off it says where to switch them on.
+ */
+function SlotReminders(props: { slots: Slot[]; inUse: Set<string>; onSaved: (slots: Slot[]) => void }) {
+  const t = useT()
+  const remindersOn = useRemindersOn()
+  const shown = props.slots.filter((slot) => props.inUse.has(slot.key) || slot.remindBy)
+  if (!shown.length) return null
+  return (
+    <Card>
+      <section aria-labelledby="slot-reminders" className="contents">
+        <CardHeader>
+          <h2 id="slot-reminders" className="font-heading text-base font-semibold">
+            {t.supplements.reminders.title}
+          </h2>
+          <CardDescription>{t.supplements.reminders.description}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {shown.map((slot) => (
+            <SlotReminder key={slot.key} slot={slot} onSaved={props.onSaved} />
+          ))}
+          {remindersOn === false && <p className="text-xs text-muted-foreground">{t.supplements.reminders.off(t.app.morePages.profile)}</p>}
+        </CardContent>
+      </section>
+    </Card>
+  )
+}
+
+function SlotReminder(props: { slot: Slot; onSaved: (slots: Slot[]) => void }) {
+  const t = useT()
+  const [value, setValue] = useState(props.slot.remindBy ?? '')
+  useEffect(() => setValue(props.slot.remindBy ?? ''), [props.slot.remindBy])
+
+  function save() {
+    if (value === (props.slot.remindBy ?? '')) return
+    api.put<Slot[]>(`/api/supplements/slots/${props.slot.key}`, { remindBy: value || null }).then(props.onSaved, () => {})
+  }
+
+  return (
+    <label className="flex items-center justify-between gap-3 text-sm">
+      <span className="font-medium">{props.slot.name}</span>
+      <Input
+        type="time"
+        className="w-32"
+        aria-label={t.supplements.reminders.remindAt(props.slot.name)}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onBlur={save}
+      />
+    </label>
+  )
 }
 
 /** Whether the ntfy reminders are switched on (undefined while unknown, e.g. offline). */

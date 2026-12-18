@@ -83,7 +83,7 @@ import { NodeSqliteDialect, NodeSqliteDriver, type SqliteOpen } from './orm-sqli
 import { OwnedEntityManager, OwnerCheck, ownerFilter } from './owner.ts'
 import { ReminderSent, ReminderSettings } from './reminders.ts'
 import { InstanceSetting, UserSetting } from './settings.ts'
-import { Supplement, SupplementIntake, SupplementReminderSent } from './supplements.ts'
+import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from './supplements.ts'
 import { User } from './users.ts'
 import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from './training/log.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './training/plan.ts'
@@ -142,7 +142,8 @@ export const entities = [
   ReminderSent,
   Supplement,
   SupplementIntake,
-  SupplementReminderSent,
+  SupplementSlotReminder,
+  SupplementSlotReminderSent,
   UserSetting,
   InstanceSetting,
   Device,

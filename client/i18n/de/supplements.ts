@@ -50,6 +50,14 @@ export const supplements: Messages['supplements'] = {
     notTaken: 'Nicht genommen',
     takeAll: 'Alle genommen',
     takeAllAt: (time) => `Alle für ${time} genommen`,
+    logged: (time) => `eingetragen ${time}`,
+  },
+
+  reminders: {
+    title: 'Erinnerungen',
+    description: 'Eine Push-Nachricht, wenn die Supplements einer Zeit bis dahin nicht genommen sind; bei einer Mahlzeit auch 30 Minuten, nachdem du sie einträgst.',
+    remindAt: (time) => `Erinnern um (${time})`,
+    off: (profilePage) => `Erinnerungen sind aus: schalte sie unter ${profilePage} → Erinnerungen ein.`,
   },
 
   page: {
@@ -76,14 +84,10 @@ export const supplements: Messages['supplements'] = {
     unit: 'Einheit',
     perTap: 'Pro Tippen',
     wholeDose: 'Ganze Dosis',
-    remindAt: 'Erinnern um',
     when: 'Wann',
     howOften: 'Wie oft',
     weekdays: 'Wochentage',
-    hint: (remindersPage) =>
-      'Pro Tippen: nimm eine Dosis in Schritten (2 Kapseln, 1 pro Tippen); der Tag ist bei der Dosis vollständig, darunter teilweise. Erinnern um: eine Push-Nachricht, wenn die Dosis bis dahin nicht vollständig ist (leer: keine)' +
-      (remindersPage ? `. Erinnerungen sind aus: schalte sie unter ${remindersPage} → Erinnerungen ein` : '') +
-      '.',
+    hint: 'Pro Tippen: nimm eine Dosis in Schritten (2 Kapseln, 1 pro Tippen); der Tag ist bei der Dosis vollständig, darunter teilweise.',
     holdsWater: 'Bindet Wasser (Kreatin)',
     holdsWaterHint: 'Rechnet das Wasser aus Gewichtstrend, adaptivem Gesamtumsatz und Zielprognose heraus.',
     water: (unit) => `Wasser bei vollen Speichern (${unit})`,

@@ -20,7 +20,7 @@ import { ownedEntities, sqliteOrm, type Orm } from './orm.ts'
 import { userEm } from './owner.ts'
 import { testDatabases, type TestDatabase } from './test-databases.ts'
 import { ReminderSent } from './reminders.ts'
-import { SupplementReminderSent } from './supplements.ts'
+import { SupplementSlotReminderSent } from './supplements.ts'
 import { createUser, User } from './users.ts'
 
 type Method = 'get' | 'put' | 'post' | 'delete'
@@ -140,7 +140,8 @@ async function seed(as: Client, who: 'A' | 'B') {
 
   // Supplements, reminders
   const creatine = (await ok(call('post', '/api/supplements', { name: `${M} Creatine`, dose: 5, unit: 'g', waterKg: 1 }, 'supplement-1'))).id
-  const omega = (await ok(call('post', '/api/supplements', { name: `${M} Omega-3`, dose: 2, unit: 'capsule', step: 1, remindAt: '20:00' }))).id
+  const omega = (await ok(call('post', '/api/supplements', { name: `${M} Omega-3`, dose: 2, unit: 'capsule', step: 1, slot: 'lunch' }))).id
+  await ok(call('put', '/api/supplements/slots/lunch', { remindBy: '14:00' }))
   for (let d = 1; d <= 7; d++) await ok(call('put', `/api/supplements/${creatine}/intake/2026-12-0${d}`, d < 3 ? { amount: 20 } : {}))
   await ok(call('post', `/api/supplements/${omega}/period`, { from: '2026-11-20', to: '2026-11-30', amount: 1 }))
   await ok(call('put', '/api/reminders', { enabled: true, serverUrl: 'http://ntfy.test', topic: `${M}-topic`, weighInBy: '09:00' }))
@@ -343,6 +344,7 @@ function sameKeys(a: Ids, b: Ids): Call[] {
     call('put', '/api/meals', [{ key: 'breakfast', name: 'Ann morning' }, { key: 'lunch', name: 'Ann noon' }]),
     call('post', '/api/supplements', { name: 'Ann Creatine', dose: 5, unit: 'g' }, 'supplement-1'), // B's replay
     call('post', '/api/supplements', { name: 'Ann Omega-3', dose: 2, unit: 'capsule' }),
+    call('put', '/api/supplements/slots/lunch', { remindBy: '12:30' }), // the same time of day as A's
     call('put', '/api/reminders', { topic: 'Ann-topic' }),
     call('post', '/api/reminders/test'),
     { method: 'post', path: '/api/import/ont?diary=replace&weights=replace&activities=replace', zip: true },
@@ -555,7 +557,7 @@ describe.each(testDatabases)('on $name', (database) => {
     for (const who of ['A', 'B'] as const) {
       const em = userEm(orm, users[who]!)
       await em.insert(ReminderSent, { date: '2026-12-07', kind: 'weighIn', sentAt: '2026-12-07T09:00:00.000Z' })
-      await em.insert(SupplementReminderSent, { date: '2026-12-07', supplementId: ids[who]!.supplements[1], sentAt: '2026-12-07T19:00:00.000Z' })
+      await em.insert(SupplementSlotReminderSent, { date: '2026-12-07', slot: 'lunch', sentAt: '2026-12-07T19:00:00.000Z' })
     }
     // Every row, whoever's (around the filter, as tests may).
     const tables = ownedEntities.map((entity) => entity.meta.tableName).sort()

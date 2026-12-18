@@ -185,8 +185,6 @@ export const en = {
   reminders: {
     weighIn: { title: 'Weigh-in', text: 'No weigh-in today yet.' },
     logged: { title: 'Food diary', text: 'Nothing logged today yet.' },
-    /** Title of a message with several supplements. */
-    supplements: 'Supplements',
     notTaken: (name: string) => `${name}: not taken yet`,
     /** "Omega-3: 1 of 2 capsules so far"; unit as supplementUnit gives it. */
     soFar: (name: string, amount: string, dose: string, unit: string) => `${name}: ${amount} of ${dose} ${unit} so far`,

@@ -1,5 +1,5 @@
-// Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00", and per supplement
-// with a reminder time "Omega-3: 1 of 2 capsules so far" (supplements.ts; those due at once go in one message).
+// Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00", and per time of day
+// with a reminder time its supplements not complete, "Lunch: Omega-3: 1 of 2 capsules so far" (supplements.ts).
 // GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process: for every person
 // (not disabled), on an EntityManager of their own (owner.ts userEm), with their settings and in their language
 // (request-locale.ts storedLocale: 'auto' is English, as there is no request).
@@ -11,7 +11,7 @@ import { t } from './i18n/index.ts'
 import type { Orm } from './orm.ts'
 import { requestEm } from './request-em.ts'
 import { storedLocale, withLocale } from './request-locale.ts'
-import { dueSupplementReminders, markSupplementRemindersSent, type DueSupplement } from './supplements.ts'
+import { dueSlotReminders, markSlotReminderSent, type DueSlot } from './supplements.ts'
 import { formatNumber } from './units.ts'
 import { Weight } from './weight.ts'
 import { userEm } from './owner.ts'
@@ -90,8 +90,8 @@ export async function reminderSettings(em: EntityManager): Promise<ReminderSetti
 type Env = { NTFY_URL?: string; NTFY_TOKEN?: string; APP_URL?: string }
 
 /**
- * A header value as ntfy takes it: plain ASCII as it is, else RFC 2047 encoded ("Ernährungstagebuch", a supplement
- * named "Eisen–Präparat"): fetch sends header values as Latin-1 and refuses characters beyond it.
+ * A header value as ntfy takes it: plain ASCII as it is, else RFC 2047 encoded ("Ernährungstagebuch", a
+ * time of day named "Frühstück"): fetch sends header values as Latin-1 and refuses characters beyond it.
  */
 const headerText = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text).toString('base64')}?=`)
 
@@ -115,16 +115,16 @@ type Kind = (typeof kinds)[number]
 /** The message of a reminder, in the language now. */
 const message = (kind: Kind) => ({ ...t().reminders[kind], tags: kind === 'weighIn' ? 'scales' : 'fork_and_knife' })
 
-/** "Creatine: not taken yet · Omega-3: 1 of 2 capsules so far". */
-function supplementMessage(due: DueSupplement[]) {
+/** Titled by the time: "Lunch", "Omega-3: 1 of 2 capsules so far · Vitamin D3: not taken yet". */
+function supplementMessage(due: DueSlot) {
   const { reminders } = t()
   const number = (value: number) => formatNumber(value, { digits: 2 })
-  const parts = due.map((s) =>
+  const parts = due.supplements.map((s) =>
     s.amount > 0
       ? reminders.soFar(s.name, number(s.amount), number(s.dose), reminders.unit(s.unit, s.dose))
       : reminders.notTaken(s.name),
   )
-  return { title: due.length === 1 ? due[0].name : reminders.supplements, text: parts.join(' · '), tags: 'pill' }
+  return { title: due.name, text: parts.join(' · '), tags: 'pill' }
 }
 
 /** Whether the reminder of kind is due on date: nothing weighed in / nothing logged (and the day not marked complete). */
@@ -197,16 +197,14 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
         log(`reminders: could not send the ${kind} reminder to ${url}: ${(error as Error).message}`)
       }
     }
-    const supplements = await dueSupplementReminders(em, date, time)
-    if (supplements.length) {
+    for (const due of await dueSlotReminders(em, date, time, now)) {
       try {
-        await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(supplements))
-        await markSupplementRemindersSent(em, date, supplements.map((s) => s.id), now.toISOString())
+        await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(due))
+        await markSlotReminderSent(em, date, due.slot, now.toISOString())
       } catch (error) {
-        if (!failedLogged.has(`${userId} ${date} supplements`)) {
-          failedLogged.add(`${userId} ${date} supplements`)
-          log(`reminders: could not send the supplement reminder to ${url}: ${(error as Error).message}`)
-        }
+        if (failedLogged.has(`${userId} ${date} supplements ${due.slot}`)) continue
+        failedLogged.add(`${userId} ${date} supplements ${due.slot}`)
+        log(`reminders: could not send the ${due.slot} supplement reminder to ${url}: ${(error as Error).message}`)
       }
     }
   }

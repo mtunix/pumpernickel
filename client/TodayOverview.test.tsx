@@ -356,6 +356,25 @@ test('supplements not due today (as needed, training days, other weekdays) are s
   )
 })
 
+test("a meal's time says when the meal was logged while supplements due there are open", async () => {
+  const api = await seed()
+  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 1, unit: 'capsule', slot: 'lunch' })
+  await api.post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg', slot: 'waking' })
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-10T12:40:00+01:00'))
+  try {
+    await api.post('/api/days/2026-11-10/diary').send({ meal: 'lunch', quick: { name: 'Stew', nutrients: { kcal: 600 } } })
+  } finally {
+    vi.useRealTimers()
+  }
+  renderToday()
+  const card = within((await screen.findByRole('heading', { name: 'Supplements' })).closest('[data-slot=card]') as HTMLElement)
+
+  expect(await card.findByRole('heading', { name: 'Lunch' })).toBeInTheDocument()
+  expect(within(card.getByRole('region', { name: 'Lunch' })).getByText('logged 12:40')).toBeInTheDocument()
+  expect(within(card.getByRole('region', { name: 'On waking' })).queryByText(/logged/)).not.toBeInTheDocument()
+})
+
 test('a supplement opened from its chip, taken back and taken again, is a chip again', async () => {
   const api = await seed()
   await api.post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1 })

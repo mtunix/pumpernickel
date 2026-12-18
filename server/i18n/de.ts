@@ -140,7 +140,6 @@ export const de: ServerMessages = {
   reminders: {
     weighIn: { title: 'Wiegen', text: 'Heute noch nicht gewogen.' },
     logged: { title: 'Ernährungstagebuch', text: 'Heute noch nichts eingetragen.' },
-    supplements: 'Supplements',
     notTaken: (name) => `${name}: noch nicht genommen`,
     soFar: (name, amount, dose, unit) => `${name}: erst ${amount} von ${dose} ${unit}`,
     unit: (unit, count) => {

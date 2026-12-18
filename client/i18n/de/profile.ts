@@ -108,7 +108,7 @@ export const profile: Messages['profile'] = {
   reminders: {
     title: 'Erinnerungen',
     description:
-      'Push-Nachrichten über ntfy (abonniere das Thema in der ntfy-App): kein Wiegen bis zu einer Uhrzeit, nichts eingetragen bis zu einer Uhrzeit und Supplements nicht vollständig bis zu ihrer Uhrzeit (pro Supplement unter Mehr → Supplements einstellbar). Höchstens eine von jeder Art pro Tag.',
+      'Push-Nachrichten über ntfy (abonniere das Thema in der ntfy-App): kein Wiegen bis zu einer Uhrzeit, nichts eingetragen bis zu einer Uhrzeit und Supplements nicht genommen bis zur Uhrzeit ihrer Tageszeit (pro Zeit unter Mehr → Supplements einstellbar, bei einer Mahlzeit auch 30 Minuten nach dem Eintragen). Höchstens eine von jeder Art pro Tag.',
     on: 'Erinnerungen an',
     server: 'ntfy-Server',
     serverDefault: (url) => `Leer: ${url} (auf dem Server eingestellt).`,

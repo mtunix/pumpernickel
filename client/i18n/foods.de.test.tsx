@@ -74,7 +74,8 @@ test('a recipe and a combo in German: amounts with a decimal comma, ingredient c
 
 test('the supplements page in German: plurals of counted units, the reminder time, presets; 12 h in en-US', async () => {
   const api = startTestApi()
-  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', remindAt: '20:30' })
+  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule' })
+  await api.put('/api/supplements/slots/any').send({ remindBy: '20:30' })
   setLanguage('de-DE')
   const { unmount } = render(<SupplementsPage />)
 

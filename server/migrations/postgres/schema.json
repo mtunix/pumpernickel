@@ -6384,7 +6384,100 @@
       "comment": null
     },
     {
-      "name": "supplement_reminders_sent",
+      "name": "supplement_slot_reminders",
+      "schema": "public",
+      "columns": {
+        "remind_by": {
+          "name": "remind_by",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": "C",
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "slot": {
+          "name": "slot",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": "C",
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        }
+      },
+      "indexes": [
+        {
+          "columnNames": [
+            "user_id",
+            "slot"
+          ],
+          "composite": true,
+          "constraint": true,
+          "keyName": "supplement_slot_reminders_pkey",
+          "primary": true,
+          "unique": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "supplement_slot_reminders_slot_check",
+          "expression": "slot IN ('waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any')",
+          "definition": "check (slot IN ('waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any'))"
+        }
+      ],
+      "triggers": [],
+      "foreignKeys": {
+        "supplement_slot_reminders_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "supplement_slot_reminders_user_id_foreign",
+          "localTableName": "public.supplement_slot_reminders",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
+      "comment": null
+    },
+    {
+      "name": "supplement_slot_reminders_sent",
       "schema": "public",
       "columns": {
         "date": {
@@ -6421,9 +6514,9 @@
           "enumItems": [],
           "mappedType": "text"
         },
-        "supplement_id": {
-          "name": "supplement_id",
-          "type": "int",
+        "slot": {
+          "name": "slot",
+          "type": "text",
           "unsigned": false,
           "autoincrement": false,
           "primary": true,
@@ -6434,9 +6527,9 @@
           "scale": null,
           "default": null,
           "comment": null,
-          "collation": null,
+          "collation": "C",
           "enumItems": [],
-          "mappedType": "integer"
+          "mappedType": "text"
         },
         "user_id": {
           "name": "user_id",
@@ -6461,11 +6554,11 @@
           "columnNames": [
             "user_id",
             "date",
-            "supplement_id"
+            "slot"
           ],
           "composite": true,
           "constraint": true,
-          "keyName": "supplement_reminders_sent_pkey",
+          "keyName": "supplement_slot_reminders_sent_pkey",
           "primary": true,
           "unique": true
         }
@@ -6473,24 +6566,12 @@
       "checks": [],
       "triggers": [],
       "foreignKeys": {
-        "supplement_reminders_sent_supplement_id_foreign": {
-          "columnNames": [
-            "supplement_id"
-          ],
-          "constraintName": "supplement_reminders_sent_supplement_id_foreign",
-          "localTableName": "public.supplement_reminders_sent",
-          "referencedColumnNames": [
-            "id"
-          ],
-          "referencedTableName": "public.supplements",
-          "deleteRule": "cascade"
-        },
-        "supplement_reminders_sent_user_id_foreign": {
+        "supplement_slot_reminders_sent_user_id_foreign": {
           "columnNames": [
             "user_id"
           ],
-          "constraintName": "supplement_reminders_sent_user_id_foreign",
-          "localTableName": "public.supplement_reminders_sent",
+          "constraintName": "supplement_slot_reminders_sent_user_id_foreign",
+          "localTableName": "public.supplement_slot_reminders_sent",
           "referencedColumnNames": [
             "id"
           ],
@@ -6588,23 +6669,6 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
-        },
-        "remind_at": {
-          "name": "remind_at",
-          "type": "text",
-          "unsigned": false,
-          "autoincrement": false,
-          "primary": false,
-          "nullable": true,
-          "unique": false,
-          "length": null,
-          "precision": null,
-          "scale": null,
-          "default": null,
-          "comment": null,
-          "collation": "C",
-          "enumItems": [],
-          "mappedType": "text"
         },
         "schedule": {
           "name": "schedule",

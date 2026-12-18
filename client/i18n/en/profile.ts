@@ -117,7 +117,7 @@ export const profile = {
   reminders: {
     title: 'Reminders',
     description:
-      'Push messages via ntfy (subscribe to the topic in the ntfy app): no weigh-in by a time, nothing logged by a time, and supplements not complete by their time (set per supplement under More → Supplements). At most one of each a day.',
+      'Push messages via ntfy (subscribe to the topic in the ntfy app): no weigh-in by a time, nothing logged by a time, and supplements not taken by their time of day (set per time under More → Supplements, for a meal also 30 minutes after you log it). At most one of each a day.',
     on: 'Reminders on',
     server: 'ntfy server',
     serverDefault: (url: string) => `Empty: ${url} (set on the server).`,
