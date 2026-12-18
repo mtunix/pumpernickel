@@ -1565,7 +1565,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   pruning, nothing for a disabled (or deleted) person. Deleted people are removed with all their rows 30 days after
   the delete (Accounts and sign-in, "People"). A failed food import is sent to every admin who is not disabled, in their language.
 - **The instance's routes**: two routes change what is everyone's, and only an admin's request does
-  (`requireAdmin`, `server/platform/request-em.ts`; anyone else's is answered 403): `PUT /api/foods/country` and
+  (`requireAdmin`, `server/auth/guards.ts`; anyone else's is answered 403): `PUT /api/foods/country` and
   `POST /api/foods/import`. Reading them (`GET /api/foods/country`, `GET /api/foods/import`) is anyone's. The admin's
   management of accounts (`/api/admin/*`, Accounts and sign-in) reads and writes only `users` and `invites`.
 - **Rules for new code**:
@@ -1610,8 +1610,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `backup.ts`, `legacy-schema.ts`, `version.ts`, `client.ts` and `shutdown.ts` (below); `testing/` the tests' helpers
   (`test-databases.ts`, `test-pglite.ts`, `test-setup.ts`; see Database). `auth/` signing in
   (`settings.ts`, `passwords.ts`, `cookies.ts`, `tokens.ts`, `tables.ts`, `sessions.ts`, `links.ts`, `setup.ts`,
-  `routes.ts`, `csrf.ts`, `people.ts`, `purge.ts`, `header.ts`, `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the
-  switcher and the PIN), `reauth.ts` (a recent sign-in or the password), `ways-in.ts` (a person's ways in),
+  `routes.ts`, `guards.ts` (`requirePerson`, `requireAdmin`), `csrf.ts`, `people.ts`, `purge.ts`, `header.ts`,
+  `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and the PIN), `reauth.ts` (a recent sign-in or the
+  password), `ways-in.ts` (a person's ways in),
   `sealed.ts` (the signed flow cookies); for tests only `fake-oidc.ts` and `fake-authenticator.ts`; see Accounts and
   sign-in), `cli.ts` the command line (`login-link`, `backup`), `platform/backup.ts` the copy of a SQLite file,
   `platform/legacy-schema.ts` the adoption of old files, `app.ts` puts the routes

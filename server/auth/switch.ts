@@ -1,6 +1,6 @@
 // The account switcher (docs/reference.md, "Accounts and sign-in"): several people signed in on one device (a browser:
 // sessions.ts), one of them active. The server keeps who is active (devices.active_user_id) and answers every request
-// for that person only (a request naming someone else in X-Pumpernickel-Person gets 401: request-em.ts); switching
+// for that person only (a request naming someone else in X-Pumpernickel-Person gets 401: guards.ts); switching
 // is a request here, so a PIN is checked here, never by the page.
 // - GET /api/auth/device: who is signed in on this device (names only, nothing of anyone's data), for the switcher and
 //   the chooser that shows when nobody is active.

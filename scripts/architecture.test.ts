@@ -41,7 +41,6 @@ const knownClientImports: { target: string; reason: string }[] = []
 
 /** Imports from platform/ of code above it, each with the commit of phase 2 that removes it. */
 const knownPlatformImports: { from: string; to: string; reason: string }[] = [
-  { from: 'server/platform/request-em.ts', to: 'server/auth/sessions.ts', reason: 'the sign-in guards, which go to auth/guards.ts (phase 2, commit 4)' },
   { from: 'server/platform/users.ts', to: 'server/auth/passwords.ts', reason: 'the username rules, which come to users.ts (phase 2, commit 5)' },
 ]
 

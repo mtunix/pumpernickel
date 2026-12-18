@@ -1,4 +1,4 @@
-// What changes the instance rather than someone's data is an admin's (requireAdmin, request-em.ts): the food country
+// What changes the instance rather than someone's data is an admin's (requireAdmin, auth/guards.ts): the food country
 // (instance_settings) and starting the food import (foods.db). A member is refused, changing nothing; reading is
 // everyone's. On one database (who may change what is the route's rule).
 import request from 'supertest'

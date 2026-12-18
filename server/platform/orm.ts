@@ -14,7 +14,7 @@
 //   refuses both. An id of another row a row is written with (exerciseId, groupId, …) must be one of the person's
 //   rows: another person's is refused as an id no row has (the foreign keys are on the id alone and wouldn't). The
 //   users table and instance-wide settings are nobody's; a route that changes the instance's is behind requireAdmin
-//   (request-em.ts).
+//   (auth/guards.ts).
 // - The person comes from the EntityManager, never from a request's body or query. A new table of someone's data:
 //   `userId: () => owner()` first, first in its primary key and unique keys (an upsert's conflict target includes
 //   it), listed in server/entities.ts; the migration gets the column, its foreign key and ON DELETE CASCADE from it.

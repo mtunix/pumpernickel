@@ -4,15 +4,13 @@
 // (MikroORM's RequestContext), so the routes get it with requestEm() wherever they are.
 import type { NextFunction, Request, Response } from 'express'
 import { RequestContext, type EntityManager, type MikroORM } from '@mikro-orm/core'
-import { authOf } from '../auth/sessions.ts'
-import { t } from '../../shared/i18n/index.ts'
-import { asUser, personOf, userOf } from './owner.ts'
-import { firstUserId, User } from './users.ts'
+import { asUser } from './owner.ts'
+import { firstUserId } from './users.ts'
 
 /**
  * Who a request is for: their user id, or undefined when nobody is signed in (then the request's EntityManager has no
- * person, and only the routes that need none answer: requirePerson). With AUTH=accounts the person of the
- * device's active session (server/auth/sessions.ts); with AUTH=none the first user (firstUserOfRequest), for every
+ * person, and only the routes that need none answer: requirePerson, auth/guards.ts). With AUTH=accounts the person of
+ * the device's active session (server/auth/sessions.ts); with AUTH=none the first user (firstUserOfRequest), for every
  * request.
  */
 export type UserOfRequest = (req: Request, em: EntityManager) => Promise<string | undefined>
@@ -61,39 +59,3 @@ export const namesSomeoneElse = (req: Request, personId: string) => {
  * it: a page that doesn't (an old version of it, a script) is refused too.
  */
 export const notTheirPage = (req: Request, personId: string) => req.get(personHeader) !== personId
-
-/**
- * After the routes that need nobody signed in (health, signing in: server/auth/routes.ts), before every other /api
- * route: a request without a person is answered 401, in the request's language; so is one whose X-Pumpernickel-Person
- * names someone else (reason "person"). With AUTH=header, a person the proxy names whose account is disabled or
- * deleted gets 403 with the reason (as a password sign-in does). Installed with app.use('/api', …), so it matches every path the routes after it
- * match (Express compares paths case-insensitively and ignores a trailing slash, for both alike).
- */
-export function requirePerson(req: Request, res: Response, next: NextFunction) {
-  const person = personOf(requestEm())
-  if (!person) {
-    // AUTH=header: the proxy named someone whose account is disabled or deleted: said as a sign-in says it.
-    const header = authOf(req).header
-    if (header && 'refused' in header) return void res.status(403).json({ error: t().auth[header.refused], reason: header.refused })
-    return void res.status(401).json({ error: t().auth.signIn })
-  }
-  if (namesSomeoneElse(req, person)) return void res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
-  next()
-}
-
-/**
- * Before a route that changes the instance rather than someone's data (instance_settings, foods.db: the food country,
- * starting the food import): only an admin's request goes on; anyone else's is answered 403. (docs/reference.md, "Users
- * and ownership", lists the routes.)
- */
-export const requireAdmin = adminOnly(() => t().adminOnly)
-
-/** requireAdmin with message as the 403's text (the admin's management of people has its own: auth/people.ts). */
-export function adminOnly(message: () => string) {
-  return async (_req: Request, res: Response, next: NextFunction) => {
-    const em = requestEm()
-    const user = await em.findOne(User, { id: userOf(em) }, { fields: ['role'] })
-    if (user?.role !== 'admin') return void res.status(403).json({ error: message() })
-    next()
-  }
-}
