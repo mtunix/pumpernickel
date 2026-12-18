@@ -1487,6 +1487,13 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   the code that uses it (`Weight` in `weight.ts`, …); `server/orm.ts` lists them all. On SQLite the ORM opens the file
   itself, on one connection, with foreign keys switched on (`server/orm-sqlite.ts`, on `node:sqlite`); on PostgreSQL
   it uses `pg`.
+- **Write-ahead log (SQLite)**: once a file is opened and its tables are up to date (a file that is refused is left
+  as it was), it is switched to `journal_mode = WAL`, with `synchronous = NORMAL` (`writeAhead`,
+  `server/orm-sqlite.ts`): the server and the command line share the file, and a reader isn't held up by a write nor
+  a write by readers. While the server runs, recent commits are in `training.db-wal` next to the file, so copying
+  `training.db` alone then is not a backup. Closing the database (the server's stop, `shutdown.ts`) writes the log
+  into the file and removes it: after a clean stop `training.db` alone is complete. A database in memory (the tests)
+  has no log.
 - **Migrations**: the tables are made and changed only by migrations, one set per database
   (`server/migrations/sqlite`, `server/migrations/postgres`, each starting with a baseline). They run on every start,
   before the server listens. After changing an entity, `npm run migrations -- create <name>` writes the migration for

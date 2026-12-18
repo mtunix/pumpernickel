@@ -210,7 +210,9 @@ volumes:
 
 Back up the database, which holds everything you entered:
 
-- SQLite: copy `training.db` with SQLite's `.backup` command, or stop the container first and copy the file.
+- SQLite: copying `training.db` while the server runs is not safe: the latest changes are in `training.db-wal` next
+  to it (SQLite's write-ahead log) until they are written into the file. After a clean stop (`docker compose stop`)
+  they are, and the file alone is complete: copy it then. Keep `training.db` on a local disk, not a network share.
 - PostgreSQL: `pg_dump`, e.g. `docker compose exec postgres pg_dump -U pumpernickel pumpernickel > backup.sql`.
 
 `foods.db` and the `foods.db.*` work files don't need a backup: the app rebuilds them from the sources.

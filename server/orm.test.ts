@@ -1,5 +1,5 @@
 // What the move to the ORM (orm.ts) relies on, proven on every database it is tested on (test-databases.ts).
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -299,6 +299,26 @@ describe("the ORM's own connection to a SQLite file", () => {
     expect(db.isOpen).toBe(false)
     // Opened again: the row is in the file.
     const again = await openDatabase(path)
+    expect((await (await firstUserEm(again)).find(Weight, {})).map((row) => row.kg)).toEqual([80])
+    await again.close()
+  })
+
+  test('writes ahead (journal_mode WAL, synchronous NORMAL), and once closed the file alone is complete', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-wal-'))
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+    const path = join(dir, 'training.db')
+    const orm = await openDatabase(path)
+    const db = await sqliteConnection(orm)
+    expect(db.prepare('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' })
+    expect(db.prepare('PRAGMA synchronous').get()).toEqual({ synchronous: 1 }) // NORMAL
+    await (await firstUserEm(orm)).upsert(Weight, { date: '2026-11-01', kg: 80 })
+    expect(existsSync(`${path}-wal`)).toBe(true) // the row is in the log until a checkpoint
+    await orm.close()
+    // Closed (the server's stop, shutdown.ts): the log is written into the file and removed.
+    expect([existsSync(`${path}-wal`), existsSync(`${path}-shm`)]).toEqual([false, false])
+    const copy = join(dir, 'copy.db')
+    copyFileSync(path, copy)
+    const again = await openDatabase(copy)
     expect((await (await firstUserEm(again)).find(Weight, {})).map((row) => row.kg)).toEqual([80])
     await again.close()
   })

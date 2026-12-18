@@ -79,7 +79,7 @@ import { RecipeIngredient } from './diary/recipes.ts'
 import { IdempotencyKey } from './idempotency.ts'
 import { ImportedItem } from './import-ont/import.ts'
 import { adoptLegacyFile, tablesIn } from './legacy-schema.ts'
-import { NodeSqliteDialect, NodeSqliteDriver, type SqliteOpen } from './orm-sqlite.ts'
+import { NodeSqliteDialect, NodeSqliteDriver, writeAhead, type SqliteOpen } from './orm-sqlite.ts'
 import { OwnedEntityManager, OwnerCheck, ownerFilter } from './owner.ts'
 import { ReminderSent, ReminderSettings } from './reminders.ts'
 import { InstanceSetting, UserSetting } from './settings.ts'
@@ -244,12 +244,14 @@ export async function postgresOptions(url: string): Promise<Partial<Options>> {
 
 /**
  * Opens the SQLite file at path (made when it isn't there) and brings its tables up to date (migrate): a file from
- * before the ORM is adopted first, one that isn't this app's is refused, and closed. log hears what was done.
+ * before the ORM is adopted first, one that isn't this app's is refused, and closed. Then it writes ahead (WAL,
+ * writeAhead in orm-sqlite.ts). log hears what was done.
  */
 export async function openSqlite(path: string, log: (message: string) => void = () => {}) {
   const orm = sqliteOrm(path)
   try {
     for (const done of await migrate(orm)) log(`${path}: ${done}`)
+    writeAhead(await sqliteConnection(orm))
   } catch (error) {
     await orm.close()
     throw error

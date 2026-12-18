@@ -60,6 +60,20 @@ export class NodeSqliteDialect extends SqliteDialect {
   }
 }
 
+/**
+ * Write-ahead logging for a file the app has opened and brought up to date (openSqlite, orm.ts; not before: a file
+ * that is refused stays exactly as it was, and switching to WAL writes the file's header). The server and the command
+ * line (cli.ts) share the file: with WAL a reader isn't held up by a write, nor a write by readers, and a commit
+ * appends to training.db-wal instead of writing pages twice. synchronous NORMAL is safe with WAL (a power cut may lose
+ * the last commits, never the file) and is set for each connection; WAL stays in the file. Closing the last
+ * connection writes the log into the file and removes it, so after a clean stop training.db alone is complete. A
+ * database in memory has no WAL (it stays 'memory').
+ */
+export function writeAhead(db: DatabaseSync) {
+  db.exec('PRAGMA journal_mode = WAL')
+  db.exec('PRAGMA synchronous = NORMAL')
+}
+
 type ForeignKeyRow = { id: number; seq: number; table: string; from: string; to: string | null; on_update: string; on_delete: string }
 
 class SchemaHelper extends SqliteSchemaHelper {
