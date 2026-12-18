@@ -246,3 +246,18 @@ test('existing entries keep the order they were added in when the column comes',
   await orm.close()
   rmSync(path)
 })
+
+test('a plan entry with a field missing or of the wrong kind is refused (400), nothing written: added or changed', async () => {
+  const app = (await testApp()).app
+  await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] }).expect(201)
+  const whole = { weekday: 1, exerciseId: 1, ...entry, minutes: null }
+  await request(app).post('/api/plan').send(whole).expect(201)
+  const wrong = [{ weekday: undefined }, { weekday: 0 }, { weekday: 8 }, { exerciseId: undefined }, { sets: undefined }, { sets: 4 }, { reps: undefined }, { notes: undefined }, { notes: null }, { optional: 'yes' }]
+  for (const fields of wrong) {
+    const label = JSON.stringify(fields, (_key, value) => (value === undefined ? 'undefined' : value))
+    expect((await request(app).post('/api/plan').send({ ...whole, ...fields })).status, `POST ${label}`).toBe(400)
+    expect((await request(app).put('/api/plan/1').send({ ...whole, ...fields })).status, `PUT ${label}`).toBe(400)
+  }
+  expect((await request(app).put('/api/plan/1').send({ minutes: 120 })).status, 'PUT minutes only').toBe(400)
+  expect((await request(app).get('/api/plan').expect(200)).body).toEqual([{ id: 1, ...whole }])
+})

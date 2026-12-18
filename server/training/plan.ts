@@ -125,6 +125,21 @@ export const isPlanMinutes = (value: unknown): value is number | null =>
 /** For a plan entry's weekday that the databases would store differently (storedAlike): 1.5 stayed 1.5 in SQLite. */
 const weekdayError = 'weekday is a whole number from 1 (Monday) to 7.'
 
+/**
+ * Why a plan entry's body is none (400), or undefined: a weekday 1–7 and an exercise's id (numbers, or their digits),
+ * sets, reps and notes as text, optional true or false (left out: no). The whole entry, also to change one: a field
+ * left out was a 500 (a value no database statement takes), before anything was written.
+ */
+function entryProblem(body: Record<string, unknown> | undefined) {
+  const { weekday, exerciseId, sets, reps, notes, optional } = body ?? {}
+  const whole = (value: unknown) => (typeof value === 'number' || (typeof value === 'string' && value !== '')) && storedAlike(value)
+  if (!whole(weekday) || Number(weekday) < 1 || Number(weekday) > 7) return weekdayError
+  if (typeof exerciseId !== 'number' && typeof exerciseId !== 'string') return "exerciseId is an exercise's id."
+  for (const [name, value] of Object.entries({ sets, reps, notes })) if (typeof value !== 'string') return `${name} is text.`
+  if (optional !== undefined && typeof optional !== 'boolean') return 'optional is true or false.'
+  return undefined
+}
+
 type PlanRow = { id: number; startsOn: string; note: string }
 
 /** All plans, by start date. Read again each time (refresh): a plan changed in this request is shown as it is now. */
@@ -457,6 +472,8 @@ export function registerPlanRoutes(app: Express) {
 
   // Into planId (else the plan that applies today), at the end of its day. minutes left out: none.
   app.post('/api/plan', async (req, res) => {
+    const problem = entryProblem(req.body)
+    if (problem) return res.status(400).json({ error: problem })
     const { weekday, exerciseId, sets, reps, notes, optional } = req.body
     const minutes = req.body.minutes ?? null
     if (!isPlanMinutes(minutes)) return res.status(400).json({ error: t().training.planMinutes })
@@ -483,6 +500,8 @@ export function registerPlanRoutes(app: Express) {
 
   // Moved to another weekday, it goes to the end of that day. minutes left out: stay as they are.
   app.put('/api/plan/:id', async (req, res) => {
+    const problem = entryProblem(req.body)
+    if (problem) return res.status(400).json({ error: problem })
     const id = Number(req.params.id)
     const { weekday, exerciseId, sets, reps, notes, optional, minutes } = req.body
     if (minutes !== undefined && !isPlanMinutes(minutes)) return res.status(400).json({ error: t().training.planMinutes })

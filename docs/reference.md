@@ -89,7 +89,9 @@ pipeline and a map of the code. For installing and running it, see the [README](
   deleted (the one before then goes on). `GET /api/plans`, `POST/PUT/DELETE /api/plans/:id`; `GET /api/plan?plan=`
   and `POST /api/plan` with `planId` (both default to the plan of today). Entries have `minutes` (in all, or null; see
   Minutes in all under Body & energy): `POST` without it is none, `PUT` without it keeps them, 400 for anything but
-  null or a number above 0 up to 1,440. On first start the existing plan became
+  null or a number above 0 up to 1,440. `POST` and `PUT /api/plan/:id` take the whole entry (`weekday` 1–7,
+  `exerciseId`, `sets`, `reps` and `notes` as text, `optional` true or false or left out): a field missing or of
+  another kind is 400, nothing written. On first start the existing plan became
   plan 1, starting on the first logged day.
 - **Order within a day** (Plan page, up/down arrows on each entry of a day with more than one): Today lists a day's
   exercises in that order. `plan_entries.position` (existing entries got their old order, by id); new entries and

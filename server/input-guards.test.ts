@@ -107,9 +107,8 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
       [1, 1, 1],
       [2, 2, 1],
     ])
-    // A weekday out of range: the database's check, as before.
-    const [status, text] = await answer('post', '/api/plan', { weekday: 8, exerciseId: 1, sets: '1', reps: '1', notes: '', optional: false })
-    expect([status, text]).toEqual([400, expect.stringMatching(/^\{"error":"CHECK constraint failed: /)])
+    // A weekday out of range: the route's check (training-plans.test.ts), before the database's.
+    expect(await answer('post', '/api/plan', { weekday: 8, exerciseId: 1, sets: '1', reps: '1', notes: '', optional: false })).toEqual(weekdayError)
 
     for (const setsDone of [1.5, '2.5', 2147483648])
       expect(await answer('put', '/api/days/2026-12-01/exercises/2', { setsDone }), String(setsDone)).toEqual([400, '{"error":"setsDone is a whole number."}'])
