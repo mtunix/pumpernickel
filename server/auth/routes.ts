@@ -361,8 +361,10 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
     // The password, to be sure it is them, if it is a way in (with AUTH=header or PASSWORD_LOGIN=false it isn't: the
     // proxy or the provider signed them in; the app asks once more, as for everyone).
     const asked = settings.mode === 'accounts' && settings.passwordLogin && user.passwordHash
-    if (asked && !(await verifyPassword(asked, typeof password === 'string' ? password : '')).ok)
+    if (asked && !(await verifyPassword(asked, typeof password === 'string' ? password : '')).ok) {
+      res.locals.wrongPassword = true // (counts as a failed sign-in: app.ts)
       return res.status(403).json({ error: t().auth.wrongCurrent })
+    }
     try {
       await changeAccounts(em, settings, async (tx) => markDeleted(tx, await tx.findOneOrFail(User, { id: user.id }), new Date()))
     } catch (error) {
@@ -388,7 +390,10 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
     const fromLink = session.method === 'link' && signedInRecently(session) // (not after a switch into it: reauth.ts)
     if (user.passwordHash && !fromLink) {
       const { ok } = await verifyPassword(user.passwordHash, typeof current === 'string' ? current : '')
-      if (!ok) return res.status(403).json({ error: t().auth.wrongCurrent })
+      if (!ok) {
+        res.locals.wrongPassword = true // (counts as a failed sign-in: app.ts)
+        return res.status(403).json({ error: t().auth.wrongCurrent })
+      }
     }
     // A first password is a new way in, as a passkey (reauth.ts): only within 15 minutes of signing in; else sign in
     // again first (someone using a session left open on a shared device mustn't add one).

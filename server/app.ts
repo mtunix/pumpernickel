@@ -114,7 +114,15 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   app.post('/api/reminders/test', live)
   // (Sign-in's own: on its routes, after the body is read, auth/routes.ts.)
   // (A passkey's sign-in has no username: it counts per address only, with the same count as passwords.)
-  const signInLimit = rateLimit(limits.signIn)
+  // On the routes of a signed-in person (res.locals.onlyWrongPassword) only a wrong password counts
+  // (res.locals.wrongPassword, set where one is refused): a 403 reauth, a 400, a 401 person or a passkey being added
+  // that fails is no guess, and must not spend the household's failed sign-ins at the address.
+  const countsOnlyWrongPassword = (_req: Request, res: Response) => (res.locals.onlyWrongPassword ? res.locals.wrongPassword !== true : res.statusCode < 400)
+  const onlyWrongPassword = (_req: Request, res: Response, next: NextFunction) => {
+    res.locals.onlyWrongPassword = true
+    next()
+  }
+  const signInLimit = rateLimit({ ...limits.signIn, requestWasSuccessful: countsOnlyWrongPassword })
   signIn.passwordLimits = [signInLimit, rateLimit(limits.signInName)]
   // (A signed-in person's password: counted per person, whatever username a body names. On an admin's link routes
   // only a wrong password counts (res.locals.wrongPassword: people.ts), there per person only: an admin's 404 or 409
@@ -123,16 +131,10 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
     ...limits.signInName,
     identifier: 'signInPerson',
     keyGenerator: (req) => `person:${personIdOf(req) ?? ''}`,
-    requestWasSuccessful: (_req, res) => (res.locals.onlyWrongPassword ? res.locals.wrongPassword !== true : res.statusCode < 400),
+    requestWasSuccessful: countsOnlyWrongPassword,
   })
-  signIn.reauthLimits = [signInLimit, signInPerson]
-  signIn.linkLimits = [
-    (_req: Request, res: Response, next: NextFunction) => {
-      res.locals.onlyWrongPassword = true
-      next()
-    },
-    signInPerson,
-  ]
+  signIn.reauthLimits = [onlyWrongPassword, signInLimit, signInPerson]
+  signIn.linkLimits = [onlyWrongPassword, signInPerson]
   signIn.addressLimits = [signInLimit]
 
   // A change (not GET, HEAD, OPTIONS) is JSON or says X-Pumpernickel: 1, and comes from this server's pages, not

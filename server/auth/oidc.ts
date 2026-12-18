@@ -195,7 +195,10 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       if (notTheirPage(req, session.userId)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
       const recent = await recentSignIn(em, settings, session, body.password)
       if (recent === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
-      if (recent === 'wrong') return res.status(403).json({ error: t().auth.wrongCurrent })
+      if (recent === 'wrong') {
+        res.locals.wrongPassword = true // (counts as a failed sign-in: app.ts)
+        return res.status(403).json({ error: t().auth.wrongCurrent })
+      }
       flow.userId = session.userId
       flow.begun = Date.now()
     } else if (intent === 'reauth') {

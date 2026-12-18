@@ -115,6 +115,26 @@ test("an admin's reset link and invite: only a wrong password counts, per person
   await post('/api/admin/invites', { role: 'member', password }, '10.0.2.1').expect(429, tooMany)
 })
 
+test("on the routes of a signed-in person only a wrong password counts: a 403 reauth, a 400, a 401 person or a failed passkey add counts nothing, for the address or the person", async () => {
+  const { orm, app, ann, bea, signIn } = await setUp({ auth: authSettings({ PUBLIC_URL: 'https://pn.example' }) })
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: null }) // (a passkey only: adding one later asks a new sign-in)
+  const old = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000))
+  const fresh = await signedInCookie(orm, ann)
+  const from = (cookie: string, person: string) => ({ 'X-Forwarded-For': '10.6.0.1', Cookie: cookie, 'X-Pumpernickel-Person': person })
+  for (let i = 0; i < 11; i++) {
+    await request(app).post('/api/auth/passkeys/start').set(from(old, bea)).send({ intent: 'add' }).expect(403) // reauth
+    await request(app).post('/api/auth/password').set(from(fresh, ann)).send({ current: password, next: 'short' }).expect(400)
+    await request(app).post('/api/auth/passkeys/start').set(from(fresh, ann)).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(401) // person
+    // An add whose answer is refused (a signed-in person's, no sign-in): its flow's cookie, then a broken answer.
+    const begun = await request(app).post('/api/auth/passkeys/start').set(from(fresh, ann)).send({ intent: 'add' }).expect(200)
+    const flow = ([] as string[]).concat(begun.headers['set-cookie']).find((c) => c.startsWith('pn_passkey='))!.split(';')[0]
+    await request(app).post('/api/auth/passkeys/finish').set(from(`${fresh}; ${flow}`, ann)).send({ response: {} }).expect(400)
+  }
+  // Nothing counted: Ann's password works at the address, and her change with the right current one too.
+  await signIn('10.6.0.1', 'ann', password).expect(200)
+  await request(app).post('/api/auth/password').set(from(fresh, ann)).send({ current: password, next: 'a new password 123' }).expect(200)
+})
+
 test('the 429 of failed sign-ins is in the language of the request', async () => {
   const { signIn } = await setUp({ rateLimit: { rules: { signIn: { limit: 1, windowMs: 60_000 } } } })
   await signIn('10.0.0.1', 'bea').expect(401)

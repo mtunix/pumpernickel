@@ -186,7 +186,10 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
         // Signed in recently, or the password (where it is a way in); else sign in again first (reauth.ts).
         const recent = await recentSignIn(em, settings, session, body.password)
         if (recent === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
-        if (recent === 'wrong') return res.status(403).json({ error: t().auth.wrongCurrent })
+        if (recent === 'wrong') {
+          res.locals.wrongPassword = true // (counts as a failed sign-in: app.ts)
+          return res.status(403).json({ error: t().auth.wrongCurrent })
+        }
         if ((await em.count(Passkey, { personId: person.id, rpId: passkeys.rpId })) >= maxPasskeys)
           return res.status(409).json({ error: t().auth.passkeysTooMany(maxPasskeys), reason: 'too-many' })
         user = person
@@ -243,6 +246,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
       return res.status(400).json({ error: t().auth.passkeyFlow, reason: 'flow' })
     }
     used.set(flow.challenge, flow.expires)
+    if (flow.intent === 'add') res.locals.onlyWrongPassword = true // (a signed-in person's: no failed sign-in, app.ts)
     const body = (req.body ?? {}) as { response?: unknown; name?: unknown }
     const response = body.response
     if (!response || typeof response !== 'object' || typeof (response as { id?: unknown }).id !== 'string')
