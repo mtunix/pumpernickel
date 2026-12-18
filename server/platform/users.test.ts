@@ -6,9 +6,17 @@ import { migrate, sqliteOrm } from './orm.ts'
 import { userOf } from './owner.ts'
 import { requestEm } from './request-em.ts'
 import { signedInCookie, testDatabase, testDatabases, withoutLogin } from '../testing/test-databases.ts'
-import { activeUsers, createUser, firstUserId, User } from './users.ts'
+import { activeUsers, createUser, firstUserId, normalUsername, User, usernameProblem } from './users.ts'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+test('usernames: trimmed and lower-case, 1 to 64 of a-z 0-9 . _ -', () => {
+  expect(normalUsername('  Ann.B ')).toBe('ann.b')
+  for (const ok of ['a', 'ann', 'ann.b', 'ann_b-2', 'x'.repeat(64)]) expect(usernameProblem(ok), ok).toBeUndefined()
+  expect(usernameProblem('')).toBe('length')
+  expect(usernameProblem('x'.repeat(65))).toBe('length')
+  for (const bad of ['ann b', 'änn', 'ann@home', 'Ann', 'ann/b']) expect(usernameProblem(bad), bad).toBe('characters')
+})
 
 describe.each(testDatabases)('on $name', (database) => {
   beforeAll(() => database.prepare(), 120_000)

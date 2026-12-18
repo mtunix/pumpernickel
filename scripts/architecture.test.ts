@@ -39,10 +39,8 @@ const knownCycles: { files: string[]; reason: string }[] = [
 /** Server modules the client still imports directly (each should be in shared/), with why. */
 const knownClientImports: { target: string; reason: string }[] = []
 
-/** Imports from platform/ of code above it, each with the commit of phase 2 that removes it. */
-const knownPlatformImports: { from: string; to: string; reason: string }[] = [
-  { from: 'server/platform/users.ts', to: 'server/auth/passwords.ts', reason: 'the username rules, which come to users.ts (phase 2, commit 5)' },
-]
+/** Imports from platform/ of the features above it, each with why it is still there. */
+const knownPlatformImports: { from: string; to: string; reason: string }[] = []
 
 /** An import of a file (`to` its path from the repository's root) or of a package or builtin (`to` as written). */
 type Import = { from: string; to: string; runtime: boolean }

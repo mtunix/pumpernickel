@@ -10,13 +10,12 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createLink, linkLifetimeMs } from './auth/links.ts'
-import { normalUsername } from './auth/passwords.ts'
 import { linkBase } from './auth/setup.ts'
 import { authSettings } from './auth/settings.ts'
 import { backupSqlite, BackupRefused } from './platform/backup.ts'
 import { openDatabase } from './db.ts'
 import { databaseConfig } from './platform/orm.ts'
-import { User } from './platform/users.ts'
+import { normalUsername, User } from './platform/users.ts'
 
 const usage = 'Usage: node server/cli.ts login-link <username>\n       node server/cli.ts backup <file>'
 

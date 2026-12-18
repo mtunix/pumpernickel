@@ -903,8 +903,8 @@ with a wrong password. Only with the right password is a disabled or deleted per
 or `"deleted"`, "ask your admin"): that tells nothing about whether a name is someone's to anyone without the
 password. At most 2 hashes run
 at once (the others wait), so a burst of sign-ins can't take a small server's memory. Passwords: 10 to 256 characters
-(code points, after Unicode NFC), nothing else required. Usernames: trimmed and lower-cased, 1 to 64 of `a–z`, `0–9`,
-`.`, `_`, `-`. The display name is free text (1 to 100 characters).
+(code points, after Unicode NFC), nothing else required. Usernames (`server/platform/users.ts`): trimmed and
+lower-cased, 1 to 64 of `a–z`, `0–9`, `.`, `_`, `-`. The display name is free text (1 to 100 characters).
 
 **Devices and sessions** (`server/auth/sessions.ts`, tables `devices`, `sessions`):
 
@@ -1603,17 +1603,17 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   folding for search) and `activities/from-training.ts`. Each is described below with what uses it.
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
   SQLite or PostgreSQL, migrations, then the start-up fix-ups), `entities.ts` lists every feature's tables for the ORM.
-  `platform/` holds what every feature builds on: `orm.ts` the ORM (options, migrations, conventions), `orm-types.ts`
+  `platform/` holds what every feature builds on, and imports none of them but the list of tables
+  (`scripts/architecture.test.ts` checks it): `orm.ts` the ORM (options, migrations, conventions), `orm-types.ts`
   column types and helpers shared by the entities (`plainRows`, `rowId`, …), `orm-sqlite.ts` its SQLite driver,
-  `users.ts` the people, `owner.ts` whose rows (see Database), `request-em.ts` each request's EntityManager,
-  `idempotency.ts` and `rate-limit.ts` (see Offline and Rate limits), `csv.ts` CSV quoting for both exports, and
-  `backup.ts`, `legacy-schema.ts`, `version.ts`, `client.ts` and `shutdown.ts` (below); `testing/` the tests' helpers
-  (`test-databases.ts`, `test-pglite.ts`, `test-setup.ts`; see Database). `auth/` signing in
-  (`settings.ts`, `passwords.ts`, `cookies.ts`, `tokens.ts`, `tables.ts`, `sessions.ts`, `links.ts`, `setup.ts`,
-  `routes.ts`, `guards.ts` (`requirePerson`, `requireAdmin`), `csrf.ts`, `people.ts`, `purge.ts`, `header.ts`,
-  `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and the PIN), `reauth.ts` (a recent sign-in or the
-  password), `ways-in.ts` (a person's ways in),
-  `sealed.ts` (the signed flow cookies); for tests only `fake-oidc.ts` and `fake-authenticator.ts`; see Accounts and
+  `users.ts` the people (and what a username may be), `owner.ts` whose rows (see Database), `request-em.ts` each
+  request's EntityManager, `idempotency.ts` and `rate-limit.ts` (see Offline and Rate limits), `csv.ts` CSV quoting
+  for both exports, and `backup.ts`, `legacy-schema.ts`, `version.ts`, `client.ts` and `shutdown.ts` (below);
+  `testing/` the tests' helpers (`test-databases.ts`, `test-pglite.ts`, `test-setup.ts`; see Database). `auth/`
+  signing in (`settings.ts`, `passwords.ts`, `cookies.ts`, `tokens.ts`, `tables.ts`, `sessions.ts`, `links.ts`,
+  `setup.ts`, `routes.ts`, `guards.ts` (`requirePerson`, `requireAdmin`), `csrf.ts`, `people.ts`, `purge.ts`,
+  `header.ts`, `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and the PIN), `reauth.ts` (a recent
+  sign-in or the password), `ways-in.ts` (a person's ways in), `sealed.ts` (the signed flow cookies); for tests only `fake-oidc.ts` and `fake-authenticator.ts`; see Accounts and
   sign-in), `cli.ts` the command line (`login-link`, `backup`), `platform/backup.ts` the copy of a SQLite file,
   `platform/legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),

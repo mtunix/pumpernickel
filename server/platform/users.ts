@@ -4,10 +4,10 @@
 // password_hash is the sign-in's (auth/passwords.ts); a disabled person (disabled_at) can't sign in; a deleted one is
 // disabled with delete_after set, when the purge (auth/purge.ts) removes them and every row of theirs (30 days later).
 // switch_pin_hash is the account switcher's PIN (auth/switch.ts), hashed as a password is. The admin's list of people
-// (auth/people.ts) shows these columns, never anything of a person's data.
+// (auth/people.ts) shows these columns, never anything of a person's data. What a username may be is here too
+// (usernameProblem), for every way in that names someone.
 import { randomUUID } from 'node:crypto'
 import { defineEntity, p, type EntityManager, type InferEntity } from '@mikro-orm/core'
-import { usernameLength, usernameProblem } from '../auth/passwords.ts'
 
 /**
  * A person. id: a UUID (text in SQLite, uuid in Postgres: the same lower-case text in and out on both, and it sorts
@@ -72,6 +72,19 @@ export async function firstUserId(em: EntityManager) {
 /** The people whose data the background work (reminders, completing past days) is done for: all but disabled ones. */
 export async function activeUsers(em: EntityManager) {
   return em.find(User, { disabledAt: null }, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
+}
+
+/** Usernames: 1 to 64 of a–z, 0–9, '.', '_', '-', after trimming and lower-casing. */
+export const usernameLength = { min: 1, max: 64 } as const
+
+/** A username as it is stored and looked up: trimmed and lower-case ("  Ann.B " → "ann.b"). */
+export const normalUsername = (name: string) => name.trim().toLowerCase()
+
+/** What is wrong with a (normalUsername) username, or undefined. */
+export function usernameProblem(name: string): 'length' | 'characters' | undefined {
+  if (name.length < usernameLength.min || name.length > usernameLength.max) return 'length'
+  if (!/^[a-z0-9._-]+$/.test(name)) return 'characters'
+  return undefined
 }
 
 /**

@@ -3,7 +3,8 @@
 // OIDC_CLIENT_SECRET (+ OIDC_NAME), PASSKEYS; with AUTH=header AUTH_HEADER, AUTH_TRUSTED_PROXIES, AUTH_ADMINS. A typo, or a
 // setting that leaves no way to sign in, stops the start with what to write (as FOOD_IMPORT and RATE_LIMIT do).
 import { BlockList, isIP } from 'node:net'
-import { passwordProblem, usernameProblem, normalUsername } from './passwords.ts'
+import { passwordProblem } from './passwords.ts'
+import { usernameProblem, normalUsername } from '../platform/users.ts'
 
 /**
  * accounts: people sign in (the default). none: nobody signs in, every request is the first person's (as before

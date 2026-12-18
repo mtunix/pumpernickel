@@ -1,4 +1,4 @@
-import { hashPassword, mostAtOnce, normalUsername, passwordProblem, scryptRuns, usernameProblem, verifyPassword } from './passwords.ts'
+import { hashPassword, mostAtOnce, passwordProblem, scryptRuns, verifyPassword } from './passwords.ts'
 
 // Each password hashed or checked is ~80 ms of scrypt on a laptop, several times that on a Raspberry Pi.
 vi.setConfig({ testTimeout: 30_000 })
@@ -65,12 +65,4 @@ test('password rules: 10 to 256 characters, nothing else', () => {
   expect(passwordProblem('x'.repeat(257))).toBe('long')
   expect(passwordProblem('😀'.repeat(256))).toBeUndefined() // characters, not UTF-16 units
   expect(passwordProblem('         a')).toBeUndefined() // spaces count
-})
-
-test('usernames: trimmed and lower-case, 1 to 64 of a-z 0-9 . _ -', () => {
-  expect(normalUsername('  Ann.B ')).toBe('ann.b')
-  for (const ok of ['a', 'ann', 'ann.b', 'ann_b-2', 'x'.repeat(64)]) expect(usernameProblem(ok), ok).toBeUndefined()
-  expect(usernameProblem('')).toBe('length')
-  expect(usernameProblem('x'.repeat(65))).toBe('length')
-  for (const bad of ['ann b', 'änn', 'ann@home', 'Ann', 'ann/b']) expect(usernameProblem(bad), bad).toBe('characters')
 })

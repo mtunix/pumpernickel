@@ -1,4 +1,4 @@
-// Passwords and usernames (docs/reference.md, "Accounts and sign-in").
+// Passwords (docs/reference.md, "Accounts and sign-in"); the rules of usernames are platform/users.ts's.
 // A password is stored as scrypt$N$r$p$salt$hash (salt and hash base64): node:crypto's scrypt with N=2^15, r=8, p=1,
 // which takes 32 MB and ~80 ms on a laptop per hash (more on a Raspberry Pi). Checking one does the same work whether
 // the person exists or not (a dummy hash), so the time of an answer doesn't tell. A stored hash of a lower cost is
@@ -28,18 +28,6 @@ const parallel = 2
 
 /** Passwords: 10 to 256 characters (Unicode code points, after NFC), nothing else asked. */
 export const passwordLength = { min: 10, max: 256 } as const
-/** Usernames: 1 to 64 of a–z, 0–9, '.', '_', '-', after trimming and lower-casing. */
-export const usernameLength = { min: 1, max: 64 } as const
-
-/** A username as it is stored and looked up: trimmed and lower-case ("  Ann.B " → "ann.b"). */
-export const normalUsername = (name: string) => name.trim().toLowerCase()
-
-/** What is wrong with a (normalUsername) username, or undefined. */
-export function usernameProblem(name: string): 'length' | 'characters' | undefined {
-  if (name.length < usernameLength.min || name.length > usernameLength.max) return 'length'
-  if (!/^[a-z0-9._-]+$/.test(name)) return 'characters'
-  return undefined
-}
 
 /** What is wrong with a new password, or undefined. */
 export function passwordProblem(password: string): 'short' | 'long' | undefined {
