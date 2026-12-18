@@ -16,7 +16,7 @@ import { SetLog } from './training/log.ts'
 import { Exercise } from './training/plan.ts'
 import { User } from './users.ts'
 import { Weight } from './weight.ts'
-import { t } from './i18n/index.ts'
+import { t } from '../shared/i18n/index.ts'
 
 /** What the app is used for, as picked in the wizard; it decides which steps follow and which tab opens first. */
 export type Uses = { training: boolean; nutrition: boolean }

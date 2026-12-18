@@ -1,6 +1,6 @@
 import request from 'supertest'
 import { creatineRules, daysUntil, nextSaturation, waterLog } from './creatine.ts'
-import { addDays } from './dates.ts'
+import { addDays } from '../shared/dates.ts'
 import type { Orm } from './orm.ts'
 import { dueSlotReminders, supplementAdherence } from './supplements.ts'
 import { appWithoutLogin, firstUserEm, testApp, testDatabases } from './test-databases.ts'

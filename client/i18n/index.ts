@@ -1,5 +1,5 @@
 // Language & format: the `language` setting (More → Settings, the first question of the setup) decides the texts
-// (English or German) and how numbers, dates and times are written (server/locale.ts). 'auto' follows the browser.
+// (English or German) and how numbers, dates and times are written (shared/locale.ts). 'auto' follows the browser.
 // Like the units (units.ts) it is loaded once per start (app-settings.ts) and kept in localStorage, as the person's own
 // and as the device's last (the sign-in page's: person.ts), so the first render after a start, also offline, is
 // already in the right language.
@@ -7,14 +7,14 @@
 // The texts: en/ is the source of truth, one file per page or feature, put together in en/index.ts; de/ has the same
 // shape (typed as Messages, so tsc fails when a German text is missing). Components use `const t = useT()` and
 // `t.settings.title`; code outside components getT(). A new language: copy en/ to xx/, type it as Messages, add it
-// to `loaders` below and to server/locale.ts (and the server's own words, server/i18n/).
+// to `loaders` below and to shared/locale.ts (and the server's own words, shared/i18n/).
 //
 // Only the language shown is loaded: English is in the app's first chunk (the fallback), every other language is a
 // chunk of its own (a dynamic import; the service worker caches it on install, so it loads offline too). main.tsx
 // waits for languageReady() before the first render; a change to a language not loaded yet shows once its texts are
 // there (a moment), the setting itself at once.
 import { useSyncExternalStore } from 'react'
-import { isLanguageSetting, type Language, languageOf, type LanguageSetting, type Locale, localeFromLanguages, setLocaleSource } from '../../server/locale.ts'
+import { isLanguageSetting, type Language, languageOf, type LanguageSetting, type Locale, localeFromLanguages, setLocaleSource } from '../../shared/locale.ts'
 import { getPersonal, setPersonal, storage } from '../person.ts'
 import { en, type Messages } from './en/index.ts'
 
@@ -62,7 +62,7 @@ export function storedLanguage(): LanguageSetting {
 
 let setting = storedLanguage()
 let locale = resolve(setting)
-setLocaleSource(() => locale) // formatNumber and shared server code (server/i18n) follow the app's setting
+setLocaleSource(() => locale) // formatNumber and shared server code (shared/i18n) follow the app's setting
 markDocument()
 let ready = loadLanguage(languageOf(locale)).then(
   () => notify(),

@@ -5,10 +5,10 @@
 // Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate, nativeDelete) and read with find.
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
-import { isDate } from '../dates.ts'
+import { isDate } from '../../shared/dates.ts'
 import { requestEm } from '../request-em.ts'
 import { isHarder, isSetting, isSettingValue, settingValueText, type Setting } from './rules.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { compareText, DayType, RealType, rowId } from '../orm-types.ts'
 import { SetLog } from './log.ts'

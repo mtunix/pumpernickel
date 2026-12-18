@@ -28,7 +28,7 @@ import { UniqueConstraintViolationException, type EntityManager } from '@mikro-o
 import type { Express, Request, Response } from 'express'
 import * as client from 'openid-client'
 import { startUser } from '../db.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { userEmIn, userOf } from '../owner.ts'
 import { namesSomeoneElse, notTheirPage, requestEm } from '../request-em.ts'
 import { createUser, freeUsername, User } from '../users.ts'

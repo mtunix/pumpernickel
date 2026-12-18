@@ -1,5 +1,6 @@
 // The server's messages in English (en-GB and en-US): the source of truth for their shape (de.ts must match it).
-// Plain strings, or small functions for numbers and names. Grouped by the module that uses them.
+// Plain strings, or small functions for numbers and names. Grouped by the module that uses them (the file names in
+// the comments are under server/).
 //
 // Not here (they stay English): messages about the shape of a request that only a broken client can cause, which
 // name API fields, query parameters or wire formats ("done can only be true.", "Send ?from= and ?to= (YYYY-MM-DD).",

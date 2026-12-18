@@ -10,7 +10,7 @@ import { manualCodes, plannedTraining, type PlannedActivity, type TrainingInputs
 import { profileVersions, versionOn, type Profile } from './body.ts'
 import { diaryTotals } from './diary/diary.ts'
 import type { Eaten } from './diary/rules.ts'
-import { adaptiveBase, ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek, roundEaten } from './energy.ts'
+import { adaptiveBase, ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek, roundEaten } from '../shared/energy.ts'
 import { goalForecast, type GoalForecast } from './goal.ts'
 import { loadWeightLog, type WeightInfo } from './weight.ts'
 

@@ -14,7 +14,7 @@
 // These routes need AUTH=accounts; with AUTH=header or none they answer as the other routes of signing in (offIn).
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../owner.ts'
 import { requestEm } from '../request-em.ts'
 import { User } from '../users.ts'

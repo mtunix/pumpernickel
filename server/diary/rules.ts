@@ -3,7 +3,7 @@
 // entry means the same on both sides. The server passes what it stores; the client what the API sent (rounded).
 import { nutrientKeys, round, type Nutrients, type Portion } from '../foods/item.ts'
 import { queryWords, searchText } from '../foods/normalize.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 
 /** Input the user has to fix; the server answers 400 with the message. */
 export class InputError extends Error {}

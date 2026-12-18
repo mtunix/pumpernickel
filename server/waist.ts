@@ -8,8 +8,8 @@ import { isDate } from './diary/diary.ts'
 import { DayType, RealType } from './orm-types.ts'
 import { requestEm } from './request-em.ts'
 import { unitsOf } from './settings.ts'
-import { lengthLimits, lengthUnit } from './units.ts'
-import { t } from './i18n/index.ts'
+import { lengthLimits, lengthUnit } from '../shared/units.ts'
+import { t } from '../shared/i18n/index.ts'
 import { owner } from './owner.ts'
 
 export const waistTables = ['waist']

@@ -11,7 +11,7 @@ import { createFood, Food, foodById, searchYourFoods, sendInputError } from './f
 import { checkItems, itemsOf, saveItems, type RefFood } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
 import { InputError } from './rules.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { plainRows, RealType } from '../orm-types.ts'
 import { owner } from '../owner.ts'

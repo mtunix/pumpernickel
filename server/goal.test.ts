@@ -1,7 +1,7 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
 import { profileDefaults, type Profile } from './body.ts'
-import { addDays } from './dates.ts'
+import { addDays } from '../shared/dates.ts'
 import { goalForecast } from './goal.ts'
 import { testApp } from './test-databases.ts'
 

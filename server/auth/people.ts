@@ -16,7 +16,7 @@
 // admin undoes it first. The log hears what an admin did, with both usernames; never a link's token.
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express, NextFunction, Request, Response } from 'express'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../owner.ts'
 import { adminOnly, requestEm } from '../request-em.ts'
 import { User, type Role, type UserRow } from '../users.ts'

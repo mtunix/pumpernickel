@@ -1,6 +1,6 @@
 // The rules of the training log as pure functions, used by the server (training/log.ts) and the client (the Today
 // page and the offline overlay), so a set means the same thing on both sides.
-import { formatNumber } from '../units.ts'
+import { formatNumber } from '../../shared/units.ts'
 
 /**
  * Reps (or seconds) and kg of one done set, the reps of the easier variation it ended with (exercises with one, like

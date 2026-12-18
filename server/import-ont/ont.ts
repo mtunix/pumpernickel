@@ -3,11 +3,11 @@
 // (lib/core/data/dbo/*.g.dart, csv_data_exporter.dart, day_boundary_calc.dart); see docs/reference.md.
 import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
-import { isDate } from '../dates.ts'
+import { isDate } from '../../shared/dates.ts'
 import type { MealKey } from '../diary/meals.ts'
 import type { Nutrients, Unit } from '../foods/item.ts'
 import { readZipEntries, readZipText } from '../foods/zip.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 
 export class OntFormatError extends Error {}
 

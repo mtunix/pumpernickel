@@ -1,9 +1,9 @@
 // The four meals of a day: stored by a fixed key, shown with a name you can change (GET/PUT /api/meals). A name not
-// changed is the default in the request's language (i18n/); a changed one is stored as typed and never translated.
-// Through the ORM (orm.ts).
+// changed is the default in the request's language (shared/i18n/); a changed one is stored as typed and never
+// translated. Through the ORM (orm.ts).
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { plainRows } from '../orm-types.ts'
 import { requestEm } from '../request-em.ts'
 import { defineEntity, p } from '@mikro-orm/core'

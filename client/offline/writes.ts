@@ -5,7 +5,7 @@
 // its own function is used here.
 import { fromTraining, manualCodes, plannedTraining } from '../../server/activities/from-training.ts'
 import { changedEntry as changeOf, InputError, snapshot, totals } from '../../server/diary/rules.ts'
-import { activityKcal, roundEaten } from '../../server/energy.ts'
+import { activityKcal, roundEaten } from '../../shared/energy.ts'
 import { round } from '../../server/foods/item.ts'
 import { detailsWithin, withSetDetail } from '../../server/training/rules.ts'
 import type { DiaryDay, DiaryEntry } from '../diary-types.ts'

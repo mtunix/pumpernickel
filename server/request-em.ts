@@ -5,7 +5,7 @@
 import type { NextFunction, Request, Response } from 'express'
 import { RequestContext, type EntityManager, type MikroORM } from '@mikro-orm/core'
 import { authOf } from './auth/sessions.ts'
-import { t } from './i18n/index.ts'
+import { t } from '../shared/i18n/index.ts'
 import { asUser, personOf, userOf } from './owner.ts'
 import { firstUserId, User } from './users.ts'
 

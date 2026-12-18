@@ -6,7 +6,7 @@
 import type { Express } from 'express'
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { csvField } from '../csv.ts'
-import { addDays, isDate, localDate } from '../dates.ts'
+import { addDays, isDate, localDate } from '../../shared/dates.ts'
 import { nutrientKeys, round, type FoodItem, type Nutrients, type Portion } from '../foods/item.ts'
 import type { Orm } from '../orm.ts'
 import { userEm } from '../owner.ts'
@@ -15,7 +15,7 @@ import { requestEm } from '../request-em.ts'
 import { copyOfRef, Food, FoodPortion, foodById, registerFoodListRoutes, sendInputError, suggestions } from './foods.ts'
 import { isMeal, meals, registerMealRoutes, type MealKey } from './meals.ts'
 import { amountFrom, changedEntry, noNutrients, quickFrom, scale, snapshot, totals, type Eaten } from './rules.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { DayType, FlagType, groupBy, plainRows, RealType, rowId, sqliteSum } from '../orm-types.ts'
 import { Combo } from './combos.ts'
@@ -79,7 +79,7 @@ export const DayStatus = defineEntity({
 
 export const diaryTables = ['foods', 'food_barcodes', 'food_portions', 'meal_names', 'diary_entries', 'day_status']
 
-export { isDate } from '../dates.ts'
+export { isDate } from '../../shared/dates.ts'
 const now = () => new Date().toISOString()
 
 type EntryRow = InferEntity<typeof DiaryEntry>

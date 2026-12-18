@@ -1,12 +1,12 @@
 // Profile & goal settings, and the weigh-in routes: GET/PUT /api/profile, /api/weights, /api/weight/:date (the
 // weigh-ins themselves are weight.ts's).
 import type { Express } from 'express'
-import { addDays, isDate } from './dates.ts'
+import { addDays, isDate } from '../shared/dates.ts'
 import { unitsOf } from './settings.ts'
-import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from './units.ts'
+import { formatKcal, formatNumber, heightLimits, weightLimits, type UnitSystem } from '../shared/units.ts'
 import { requestEm } from './request-em.ts'
 import { deleteWeighIn, loadWeightLog, putWeighIn } from './weight.ts'
-import { t } from './i18n/index.ts'
+import { t } from '../shared/i18n/index.ts'
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { assertBindable, DayType, RealType } from './orm-types.ts'
 import { owner } from './owner.ts'

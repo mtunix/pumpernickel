@@ -25,7 +25,7 @@ import {
   shownToKg,
   shownToPerKg,
   weightLimits,
-} from './units.ts'
+} from '../shared/units.ts'
 
 describe('conversions', () => {
   test('both ways, exact', () => {

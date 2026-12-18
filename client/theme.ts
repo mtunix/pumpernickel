@@ -3,7 +3,7 @@
 // last (the sign-in page's: person.ts), and loaded from the server once per start (app-settings.ts), as it may have been
 // changed on another phone.
 import { useSyncExternalStore } from 'react'
-import { defaultThemeId, isThemeId } from '../server/theme.ts'
+import { defaultThemeId, isThemeId } from '../shared/theme.ts'
 import { getPersonal, setPersonal, storage } from './person.ts'
 import { type Theme, themeById, themeCss } from './themes/index.ts'
 

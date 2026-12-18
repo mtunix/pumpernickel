@@ -9,7 +9,7 @@ import { AdaptiveTdeeCard } from './AdaptiveTdeeCard.tsx'
 import { api } from './api.ts'
 import { formatShortDay } from './dates.ts'
 import { getT, useT } from './i18n/index.ts'
-import { dailyDeficit, paceKgPerWeek, type Goal } from '../server/energy.ts'
+import { dailyDeficit, paceKgPerWeek, type Goal } from '../shared/energy.ts'
 import type { Profile, ProfileSettings, WeightInfo } from './nutrition-types.ts'
 import {
   feetAndInches,
@@ -94,7 +94,7 @@ function fromForm(form: Form, units: UnitSystem, initial?: { form: Form; profile
 const weightText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { digits: 2 })
 
 /**
- * What the pace means for this body weight (the 7-day average), with the server's own pace math (server/energy.ts):
+ * What the pace means for this body weight (the 7-day average), with the server's own pace math (shared/energy.ts):
  * "0.5 %" → kg a week and kcal a day, "500 kcal" → % and kg a week (lb with imperial).
  */
 export function paceHint(goal: string, goalMode: string, value: string, weight: WeightInfo | null, units: UnitSystem = getUnits()) {

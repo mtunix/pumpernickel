@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises'
 import { requestEm } from '../request-em.ts'
 import { planImport, runImport, type Choice } from './import.ts'
 import { OntFormatError, parseOntExport, readZip } from './ont.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 
 export const uploadLimit = 64 * 1024 * 1024 // ONT exports are small; photos (JSON bundle) can make them bigger (only on disk)
 const zipTypes = ['application/zip', 'application/x-zip-compressed', 'application/octet-stream']

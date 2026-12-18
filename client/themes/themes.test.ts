@@ -1,7 +1,7 @@
 // Every theme in client/themes/: found by its file, complete, and readable: each text on its background at least
 // 4.5:1 (WCAG AA), each number in the History grid on its fill, and the History ramp a one-way ramp that stands off
 // the card (the checks of the dataviz palette validator's ordinal mode).
-import { defaultThemeId, isThemeId } from '../../server/theme.ts'
+import { defaultThemeId, isThemeId } from '../../shared/theme.ts'
 import { type Theme, themeById, themeColorNames, themeCss, themeFiles, themes, type ThemeColors } from './index.ts'
 
 /** A colour as linear sRGB (0–1 each): #rrggbb or oklch(L C H). Others (a colour with alpha) are refused. */

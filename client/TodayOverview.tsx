@@ -148,7 +148,7 @@ function Numbers({ energy }: { energy: Extract<Energy, { ready: true }> }) {
     eaten.saturatedFat > nutrients.saturatedFatMaxG && n.exceeded.saturatedFat,
     eaten.salt > nutrients.saltMaxG && n.exceeded.salt,
   ].filter((name) => name !== false)
-  const grams = (value: number) => formatNumber(value) // whole grams, salt to 0.1 g (server/energy.ts)
+  const grams = (value: number) => formatNumber(value) // whole grams, salt to 0.1 g (shared/energy.ts)
   return (
     <Card>
       <CardContent className="flex flex-col gap-4">

@@ -2,7 +2,7 @@
 // activity (done sets × minutes per set, or the minutes set by hand for that date) → kcal at the current weight.
 // And "Planned" (today only): what the day's plan still has to come, as an estimate the target counts until it is
 // logged. The server (activities.ts) and the offline overlay (client/offline/writes.ts) both work them out here.
-import { activityKcal } from '../energy.ts'
+import { activityKcal } from '../../shared/energy.ts'
 import { setRange } from '../training/rules.ts'
 
 /** An exercise whose sets count as an activity, with the date's sets. */

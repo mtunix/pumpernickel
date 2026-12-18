@@ -3,7 +3,7 @@
 // (kg, lb, g, ml, oz, kcal). Not translated: food names from the databases, Compendium activity descriptions, what
 // the user typed, the app's name.
 //
-// Glossary (the same terms everywhere, also in server/i18n/de.ts and server/starter/de.ts):
+// Glossary (the same terms everywhere, also in shared/i18n/de.ts and server/starter/de.ts):
 //   Today / Training / History / More     Heute / Training / Verlauf / Mehr
 //   set, sets / rep, reps                 Satz, Sätze / Wiederholung, Wiederholungen (Wdh. where space is tight)
 //   weight (on a set) / body weight       Gewicht / Körpergewicht

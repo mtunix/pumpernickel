@@ -41,6 +41,7 @@ COPY package.json package-lock.json ./
 COPY --from=deps /app/node_modules ./node_modules
 COPY LICENSE NOTICE.md ./
 COPY server ./server
+COPY shared ./shared
 COPY --from=build /app/dist ./dist
 # The data lives in /data, also when the image is started without the compose file's environment (docker run):
 # training.db there, and foods.db next to it. The folder belongs to uid 1000 (the node user of earlier images; this

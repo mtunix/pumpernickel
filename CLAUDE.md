@@ -29,7 +29,7 @@ don't set `TEST_LOCK=off` to skip the wait.
 
 Test each behaviour once, at the closest seam that can see it, from the cheapest up:
 
-1. **A pure function** (e.g. `server/energy.ts`, `server/training/rules.ts`, `client/progression.ts`): plain inputs, plain outputs.
+1. **A pure function** (e.g. `shared/energy.ts`, `server/training/rules.ts`, `client/progression.ts`): plain inputs, plain outputs.
 2. **A module with a fake at its edge** (a fake clock, `fakeImports`, `fake-oidc.ts`, `fake-authenticator.ts`, `fake-indexeddb`).
 3. **A route** through `supertest` on one app (`testApp` in `server/test-databases.ts`, SQLite in memory by default): for what only the route decides (status codes, owner scoping, rate limits, auth checks).
 4. **Both databases** (`testDatabases`, or `TEST_DATABASE_URL=pglite`): only where SQLite and PostgreSQL can differ (types, constraints, SQL).

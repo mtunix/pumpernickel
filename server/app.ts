@@ -46,7 +46,7 @@ import { registerRecordRoutes } from './training/records.ts'
 import { registerSettingRoutes } from './training/setting.ts'
 import { appVersion } from './version.ts'
 import { registerWaistRoutes } from './waist.ts'
-import { t } from './i18n/index.ts'
+import { t } from '../shared/i18n/index.ts'
 
 export type AppOptions = {
   /** Rate limits (rate-limit.ts): default the real ones; tests pass other numbers, RATE_LIMIT a scale or off. */

@@ -1,19 +1,19 @@
-// The adaptive TDEE in the app: the estimate of energy.ts (adaptiveTdee) over the last 28 days, worked out each time
-// it is asked for, and accepting it (or going back to the formula) as a new profile version.
+// The adaptive TDEE in the app: the estimate of shared/energy.ts (adaptiveTdee) over the last 28 days, worked out each
+// time it is asked for, and accepting it (or going back to the formula) as a new profile version.
 // GET /api/adaptive-tdee/:date, POST /api/adaptive-tdee/:date/accept, POST /api/adaptive-tdee/:date/formula.
 // Through the ORM (orm.ts).
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { activitiesFrom } from './activities/activities.ts'
 import { profileOn, saveProfile } from './body.ts'
-import { addDays, isDate } from './dates.ts'
+import { addDays, isDate } from '../shared/dates.ts'
 import { energyDay } from './day-energy.ts'
 import { requestEm } from './request-em.ts'
 import { completeDates, DayStatus, DiaryEntry, diaryTotals } from './diary/diary.ts'
-import { adaptiveBase, adaptiveRules, adaptiveTdee } from './energy.ts'
+import { adaptiveBase, adaptiveRules, adaptiveTdee } from '../shared/energy.ts'
 import { compareText, plainRows } from './orm-types.ts'
 import { loadWeightLog } from './weight.ts'
-import { t } from './i18n/index.ts'
+import { t } from '../shared/i18n/index.ts'
 
 export const windowDays = 28
 

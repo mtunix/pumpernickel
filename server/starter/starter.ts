@@ -5,9 +5,9 @@
 // German setup adds German rows (ordinary data afterwards, never translated again).
 import type { EntityManager, QueryResult } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
-import { localDate } from '../dates.ts'
+import { localDate } from '../../shared/dates.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry, planIdOn } from '../training/plan.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { localStarter, type LocalStarterExercise } from './localized.ts'
 import type { TemplateId } from './templates.ts'
 

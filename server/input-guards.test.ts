@@ -3,7 +3,7 @@
 // where SQLite stored what Postgres would round (1.5 → another row) or refuse, and where days before the year 1 or
 // after 9999 made loops that never ended.
 import request from 'supertest'
-import { firstDate, isDate, lastDate } from './dates.ts'
+import { firstDate, isDate, lastDate } from '../shared/dates.ts'
 import { storedAlike } from './orm-types.ts'
 import { appWithoutLogin, type TestDatabase, testDatabases } from './test-databases.ts'
 import { maxHistoryWeeks } from './training/log.ts'

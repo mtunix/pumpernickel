@@ -4,7 +4,7 @@
 // #rrggbb, #rrggbbaa or oklch(…); themes.test.ts checks the contrast of each text on its background and the History
 // ramp of every theme. client/theme.ts puts the chosen theme on the page; client/styles.css maps the colours to
 // Tailwind's classes (bg-primary, text-muted-foreground, …).
-import { defaultThemeId } from '../../server/theme.ts'
+import { defaultThemeId } from '../../shared/theme.ts'
 import { type Theme, type ThemeColors, themeColorNames } from './define.ts'
 
 export { defineTheme, type Theme, type ThemeColorName, type ThemeColors, themeColorNames } from './define.ts'

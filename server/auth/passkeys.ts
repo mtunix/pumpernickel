@@ -36,7 +36,7 @@ import {
 import { isoBase64URL } from '@simplewebauthn/server/helpers'
 import type { Express, Request, Response } from 'express'
 import { startUser } from '../db.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { userEmIn, userOf } from '../owner.ts'
 import { notTheirPage, requestEm } from '../request-em.ts'
 import { createUser, User } from '../users.ts'

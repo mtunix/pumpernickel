@@ -10,7 +10,7 @@ import type { FoodImportStatus } from './diary-types.ts'
 import { getLocale, getT, useT } from './i18n/index.ts'
 import { HttpError } from './offline/http.ts'
 import { formatCount, formatNumber } from './units.ts'
-import { languageOf } from '../server/locale.ts'
+import { languageOf } from '../shared/locale.ts'
 
 export const importPollMs = 2000
 

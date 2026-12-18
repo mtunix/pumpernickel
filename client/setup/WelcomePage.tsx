@@ -12,7 +12,7 @@ import { navigate, type Route } from '../router.ts'
 import type { Energy, Profile } from '../nutrition-types.ts'
 import type { AppSettings } from '../app-settings.ts'
 import { type Locale, localeNames, setLanguage, useLocale, useT } from '../i18n/index.ts'
-import { locales } from '../../server/locale.ts'
+import { locales } from '../../shared/locale.ts'
 import {
   feetAndInches,
   feetAndInchesToCm,

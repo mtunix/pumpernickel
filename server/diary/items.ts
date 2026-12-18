@@ -7,7 +7,7 @@ import { ComboItem } from './combos.ts'
 import { copyOfRef, foodById, foodsByIds, type YourFood } from './foods.ts'
 import { RecipeIngredient } from './recipes.ts'
 import { InputError, positive, scale } from './rules.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 
 /** One item as stored: amount in the food's unit; a portion name + count only says how it was entered. */
 export type ItemInput = { foodId: number; amount: number; portionName: string | null; portionCount: number | null }

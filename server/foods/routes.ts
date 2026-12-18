@@ -7,7 +7,7 @@ import type { FoodImportRunner } from './import-runner.ts'
 import { createOffClient, type OffClient } from './live.ts'
 import { queryWords } from './normalize.ts'
 import { openFoodsStore, type FoodsStore } from './store.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 
 /**
  * Hook for the user's own foods (they live in training.db, outside this module). When given, search answers

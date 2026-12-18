@@ -13,7 +13,7 @@ pipeline and a map of the code. For installing and running it, see the [README](
   the card): the first one still to do (optional ones last), or the one tapped in "Later today". Its card shows the
   target and notes in one line, the setting, "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
   "was" last time's; sets over the lower end of "5–6" dashed), the hint in one line (tap for all of it), the next set
-  with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, lb by 1 below 20 lb and 5 from there, `loadStep` in `server/units.ts`; one amount sits beside the
+  with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, lb by 1 below 20 lb and 5 from there, `loadStep` in `shared/units.ts`; one amount sits beside the
   button, more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; Skip at the top, Undo set and Details (the
   done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
   "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
@@ -146,7 +146,7 @@ cooked weight and portion weight. Nutrients stay per 100 g, and the own-food for
 value. The server's
 messages with weights or lengths follow the setting too (limits rounded inwards: "between 44.1 and 881.8 lb"). The
 client keeps the setting in localStorage (the person's own on that device, see Accounts and sign-in, "The app"), so a
-start (also offline) uses the last value known, and asks the server once per start. Conversions, unit labels, the load step and number + unit formatting are all in `server/units.ts` (shared
+start (also offline) uses the last value known, and asks the server once per start. Conversions, unit labels, the load step and number + unit formatting are all in `shared/units.ts` (shared
 with the server), the setting app-wide in `client/units.ts` (`useUnits`, `getUnits`). Things the user names stay as
 typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's free-text targets.
 
@@ -270,7 +270,7 @@ both (an existing profile keeps its values).
   asks for it instead of showing numbers. Defaults: PAL 1.4, lose 0.5 % body weight per week, protein 2.0 g/kg,
   fat 0.8 g/kg, 50 % of activity kcal added, fibre ≥ 30 g, salt ≤ 6 g, sugar and saturated fat ≤ 10 % of kcal each.
   Under the pace the profile page shows what it means for today's 7-day average weight (`paceHint` in
-  `client/ProfilePage.tsx`, with `paceKgPerWeek` and `dailyDeficit` of `server/energy.ts`, as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
+  `client/ProfilePage.tsx`, with `paceKgPerWeek` and `dailyDeficit` of `shared/energy.ts`, as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
   a month; "500 kcal" → kg and % a week. Without a weigh-in it asks for one.
 - **Weight**: one weigh-in per date (again replaces it, can be deleted). The current weight on a date is the mean of
   the weigh-ins of that date and the 6 days before; under 3 weigh-ins it is marked "few data points"; with none in
@@ -311,7 +311,7 @@ both (an existing profile keeps its values).
     a date or a range in, per date the target, eaten, left, macros, nutrient limits, base, pace and goal forecast out,
     rounded for display. Today, the weekly line, the nutrition history, the check-in and the adaptive card read it.
     The current weight, its 7-day averages and its trend come from the weight log (`server/weight.ts`).
-  - **Adaptive TDEE** (`adaptiveTdee` in `server/energy.ts`, used by `server/adaptive.ts`): the window is the 28 days
+  - **Adaptive TDEE** (`adaptiveTdee` in `shared/energy.ts`, used by `server/adaptive.ts`): the window is the 28 days
     up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
     and ≥ 14 days with a 7-day weight average (mean of the weigh-ins of that day and the 6 before, no fallback);
     TDEE = mean intake of the complete days − slope of the least-squares line through the averages (kg/day) × 7,700.
@@ -810,7 +810,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   shows them right away: the pages lay the waiting changes over what they load. Each queueable change is defined once
   in `client/offline/writes.ts`: its url, its label in the status bar and what it changes in each answer (entries,
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
-  the rule it is imported, not copied: activity kcal and the rounding (`server/energy.ts`), which set details are kept
+  the rule it is imported, not copied: activity kcal and the rounding (`shared/energy.ts`), which set details are kept
   (`server/training/rules.ts`), From training and Planned (`server/activities/from-training.ts`; `/api/energy/:date`
   sends their inputs as `training`, with each exercise's plan entry of the day and whether the date is today, so sets
   and training minutes logged offline move kcal left too, and a planned session done offline leaves Planned) and the diary's
@@ -1444,7 +1444,7 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
 - **Headers**: every counted answer has `RateLimit` and `RateLimit-Policy` (IETF draft 8, each group by name, e.g.
   `RateLimit: "general"; r=998; t=59, "export"; r=19; t=899`); no `X-RateLimit-*`. Over the limit: HTTP 429 with
   `Retry-After` (seconds); for `/api/*` the body is `{ error }` in the request's language like other errors ("Too many
-  requests. Try again in a minute." / "Zu viele Anfragen. …", `server/i18n/`), for pages plain text.
+  requests. Try again in a minute." / "Zu viele Anfragen. …", `shared/i18n/`), for pages plain text.
 - **`/api/health`** is not limited: the container's healthcheck asks it from 127.0.0.1, which can be everyone's
   address (a proxy in the container's network), and its answer costs no more than a 429.
 - **The app with a 429**: a queued change is never refused for it. It stays queued and the queue waits for
@@ -1594,6 +1594,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 
 ## Code
 
+- `shared/` — pure code that both the server and the client run, so a rule is written once (no Node, Express or ORM):
+  `dates.ts` (the week math), `energy.ts` (the energy math), `units.ts`, `locale.ts`, `theme.ts` and `i18n/` (the
+  server's words, which shared code says too). Each is described below with what uses it.
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
   SQLite or PostgreSQL, migrations, then the start-up fix-ups), `orm.ts` the ORM (entities, options, migrations,
   conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
@@ -1607,7 +1610,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
   `export.ts` `/api/export.json`, `version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
-  `dates.ts` the week math, `client.ts` the built app (after the API, behind its general rate limit), `shutdown.ts`
+  `client.ts` the built app (after the API, behind its general rate limit), `shutdown.ts`
   the stop on SIGTERM (`docker stop`) or SIGINT (Ctrl-C): no new connections, requests under way get 5 s to finish,
   the database is closed, exit 0 (a second signal, or still running after 8 s: exit 1 at once). Writes that
   belong together run in one `em.transactional` (nested ones are savepoints). The ONT import, recipes and combos
@@ -1618,7 +1621,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`, and the minutes done sets
     count as for From training), `rules.ts` (what a set means: done at the lower end of "5–6", which details are
     kept, what a set may hold; also imported by the client).
-  - `energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
+  - `shared/energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
     `energyDay`). `weight.ts`: the weigh-ins (table, `saveWeighIn`, `deleteWeighIn`) and the weight log (the
@@ -1727,12 +1730,12 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - Server: `idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy),
   `rate-limit.ts` (the rate limits' numbers, their 429, `RATE_LIMIT`, `TRUST_PROXY`; the limiters are installed first
   thing in `app.ts`, see Rate limits).
-- Server: `units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
+- Units: `shared/units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
   `formatNumber`, `inputNumber`, `parseNumber`, `formatKcal`, `formatCount`; pure, also imported by the client).
-- Language & format (see Screens): `server/locale.ts` (the setting's values, the locale from `navigator.languages` or
+- Language & format (see Screens): `shared/locale.ts` (the setting's values, the locale from `navigator.languages` or
   `Accept-Language`, `currentLocale()`: the request's on the server, the app's on the client; pure, shared),
   `server/request-locale.ts` (each request runs in its locale, an AsyncLocalStorage; `withLocale`, `storedLocale`),
-  `server/i18n/` (the server's words: `en.ts` the source of truth, `de.ts` the same shape, `t()`),
+  `shared/i18n/` (the server's words: `en.ts` the source of truth, `de.ts` the same shape, `t()`),
   `server/starter/localized.ts` + `de.ts` (starter content in the language now). Client: `client/i18n/index.ts` (the
   setting kept like the units, `useT()` in components, `getT()` elsewhere, `useLocale`; only the language shown is
   loaded: English is in the first chunk, German a chunk of its own loaded when first shown, and `client/main.tsx`
@@ -1742,14 +1745,14 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `de/index.ts`), `client/app-settings.ts` (loads the units, the language and the theme once per start), `client/dates.ts` (every
   date and time shown, through Intl in the locale shown). No i18n library: plain objects and small functions for
   plurals were enough, and the types check completeness.
-  **Adding a language**: add its locale to `languageSettings`/`locales` in `server/locale.ts` (and to
+  **Adding a language**: add its locale to `languageSettings`/`locales` in `shared/locale.ts` (and to
   `localeFromLanguages`, `languageOf` and `Language`), copy `client/i18n/en/` to `client/i18n/<xx>/` (each file typed
   `Messages['<namespace>']` as in `de/`), add it to `loaders` in `client/i18n/index.ts` and to `localeNames`, copy
-  `server/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
+  `shared/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
   content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
 - Server, first run (see First run): `settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,
   the language, the theme and `GET/PUT /api/settings`; the instance's in `instance_settings`, the food country,
-  `setup_checked`, `instance_setup_done` and `device_data_owner`), `theme.ts` (the default theme id and what an id may be), `setup.ts`
+  `setup_checked`, `instance_setup_done` and `device_data_owner`), `shared/theme.ts` (the default theme id and what an id may be), `setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, the instance's step of the setup, `POST /api/setup/starter`, and the
   one-time `setup_done` for a database that was in use before), `starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `starter.ts` adds them as
@@ -1760,8 +1763,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   (the food country setting and its API), `bls.ts`/`usda.ts`/`off.ts` (the sources), `zip.ts`/`xlsx.ts`
   (readers for the BLS and USDA downloads), `database.ts` (foods.db layout, search), `store.ts` (opening/reopening foods.db),
   `live.ts` (live OFF API), `routes.ts` (the `/api/foods` endpoints), `fixtures/` (samples of the sources).
-- Tests: `server/*.test.ts` (API and energy math; `version.test.ts` the version from `APP_VERSION` or
-  `package.json`), `client/AboutPage.test.tsx` (the version online and offline), `scripts/check-licenses.test.ts`
+- Tests: `server/*.test.ts` (the API; `version.test.ts` the version from `APP_VERSION` or `package.json`),
+  `shared/energy.test.ts` (the energy math), `client/AboutPage.test.tsx` (the version online and offline), `scripts/check-licenses.test.ts`
   (SPDX expressions, the lockfile check, the current `package-lock.json`), `server/foods/foods.test.ts` (food import and endpoints,
   live OFF faked), `usda.test.ts` (USDA), `server/foods/import-runner.test.ts` and `import-schedule.test.ts` (the import in the app, a fake
   child and fake timers; one test forks the real child on the fixtures), `client/FoodImport.test.tsx`, `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an

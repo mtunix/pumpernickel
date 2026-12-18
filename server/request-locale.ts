@@ -1,11 +1,11 @@
-// The locale of the server's answers (locale.ts): the stored `language` setting, or with 'auto' the request's
+// The locale of the server's answers (shared/locale.ts): the stored `language` setting, or with 'auto' the request's
 // Accept-Language (the client sends the locale it shows), else en-GB. Kept per request in an AsyncLocalStorage, so
-// any message made while answering (deep in a module, t() of i18n/) is in that language without passing it around.
-// Work without a request (the reminders' ntfy messages) runs withLocale(await storedLocale(em)).
+// any message made while answering (deep in a module, t() of shared/i18n/) is in that language without passing it
+// around. Work without a request (the reminders' ntfy messages) runs withLocale(await storedLocale(em)).
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
-import { acceptedLanguages, type LanguageSetting, type Locale, localeFromLanguages, setScopedLocale } from './locale.ts'
+import { acceptedLanguages, type LanguageSetting, type Locale, localeFromLanguages, setScopedLocale } from '../shared/locale.ts'
 import { personOf } from './owner.ts'
 import { requestEm } from './request-em.ts'
 import { languageSettingOf } from './settings.ts'

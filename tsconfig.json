@@ -14,5 +14,5 @@
     "skipLibCheck": true,
     "paths": { "@/*": ["./client/*"] }
   },
-  "include": ["client", "vite.config.ts", "sw-plugin.ts", "licenses-plugin.ts", "licenses-plugin.test.ts"]
+  "include": ["client", "shared", "vite.config.ts", "sw-plugin.ts", "licenses-plugin.ts", "licenses-plugin.test.ts"]
 }

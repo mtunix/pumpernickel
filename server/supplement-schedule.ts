@@ -1,6 +1,6 @@
 // How often a supplement is taken, and so whether it is due on a date: every day, as needed (never expected), on
 // training days, or on chosen weekdays. Pure; supplements.ts reads the training days and stores the weekdays as bits.
-import { weekdayOf } from './dates.ts'
+import { weekdayOf } from '../shared/dates.ts'
 
 export const schedules = ['daily', 'optional', 'training', 'weekdays'] as const
 export type Schedule = (typeof schedules)[number]

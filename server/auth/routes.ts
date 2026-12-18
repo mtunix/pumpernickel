@@ -12,7 +12,7 @@
 // account works, and the routes of passwords, links and sessions answer 404 (reason "proxy").
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express, RequestHandler, Response } from 'express'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { startUser } from '../db.ts'
 import { userEmIn, userOf } from '../owner.ts'
 import { requestEm } from '../request-em.ts'

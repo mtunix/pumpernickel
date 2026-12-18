@@ -1,13 +1,13 @@
 // The unit system the app shows (More → Settings, or the first-run setup): metric or imperial. The conversions and
-// formatting are in server/units.ts (shared with the server's messages); this keeps the setting for the whole app.
+// formatting are in shared/units.ts (shared with the server's messages); this keeps the setting for the whole app.
 // It is loaded once per start (app-settings.ts) and kept in localStorage as the person's own (person.ts), so the first
 // render after a start, also offline, already uses the last value known; the service worker keeps /api/settings like
 // any other answer.
 import { useSyncExternalStore } from 'react'
-import { isUnitSystem, type UnitSystem } from '../server/units.ts'
+import { isUnitSystem, type UnitSystem } from '../shared/units.ts'
 import { getPersonal, setPersonal } from './person.ts'
 
-export * from '../server/units.ts'
+export * from '../shared/units.ts'
 
 const storageKey = 'units'
 const changed = new Set<() => void>()

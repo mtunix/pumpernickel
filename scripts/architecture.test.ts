@@ -39,16 +39,11 @@ const knownCycles: { files: string[]; reason: string }[] = [
 /** Server modules the client still imports directly (each should be in shared/), with why. */
 const knownClientImports: { target: string; reason: string }[] = [
   { target: 'server/activities/from-training.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
-  { target: 'server/dates.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
   { target: 'server/diary/rules.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
-  { target: 'server/energy.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
   { target: 'server/foods/item.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
-  { target: 'server/locale.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
   { target: 'server/starter/localized.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
   { target: 'server/starter/templates.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
-  { target: 'server/theme.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
   { target: 'server/training/rules.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
-  { target: 'server/units.ts', reason: 'pure, shared with the client: moves to shared/ (phase 1)' },
 ]
 
 type Import = { from: string; to: string; runtime: boolean }

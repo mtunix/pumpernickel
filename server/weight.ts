@@ -6,8 +6,8 @@
 // targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that water.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import { waterLog, type WaterLog } from './creatine.ts'
-import { addDays } from './dates.ts'
-import { slope } from './energy.ts'
+import { addDays } from '../shared/dates.ts'
+import { slope } from '../shared/energy.ts'
 import { DayType, plainRows, RealType } from './orm-types.ts'
 import { owner } from './owner.ts'
 

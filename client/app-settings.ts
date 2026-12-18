@@ -1,7 +1,7 @@
 // The app-wide settings of More → Settings (GET/PUT /api/settings): the units (units.ts), the language & format
 // (i18n/) and the colour theme (theme.ts). All are kept in localStorage for the first render; the server is asked once
 // per start (App), as they may have been changed on another phone. Offline: as kept.
-import { isThemeId } from '../server/theme.ts'
+import { isThemeId } from '../shared/theme.ts'
 import { isLanguageSetting, type LanguageSetting, setLanguage, storedLanguage } from './i18n/index.ts'
 import { send } from './offline/http.ts'
 import { setThemeId, storedThemeId } from './theme.ts'

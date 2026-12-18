@@ -3,7 +3,7 @@
 // - schedule: the last import is 30 days old (or the first-start one failed) → in the next 04:00–05:00 window, local
 //   time (TZ), checked hourly; at most one try a day, so a failure is tried again the next night, not in a loop.
 // "Rebuild now" and a country change start it through the API (import-runner.ts), also with FOOD_IMPORT=manual.
-import { localDate } from '../dates.ts'
+import { localDate } from '../../shared/dates.ts'
 import type { FoodCountry } from './countries.ts'
 import type { FoodImportRunner, FoodsDbInfo, ImportMode } from './import-runner.ts'
 

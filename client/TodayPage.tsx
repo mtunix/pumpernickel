@@ -36,7 +36,7 @@ import { SettingInputs } from './SettingInputs.tsx'
 import { LibrarySheet } from './setup/LibrarySheet.tsx'
 import { percentOfBody, progressionHint } from './progression.ts'
 import { offersTimer, timerFor } from './timer.ts'
-import { weekOf } from '../server/dates.ts'
+import { weekOf } from '../shared/dates.ts'
 import { detailsWithin, isDone as setsAreDone, newRecord, setRange, withSetDetail, type SetValues } from '../server/training/rules.ts'
 import {
   detailsLabel,

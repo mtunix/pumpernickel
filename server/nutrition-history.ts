@@ -6,12 +6,12 @@ import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { adaptiveInputs, adaptiveSummary, estimateEnding, firstLoggedDate, windowDays, type AdaptiveInput } from './adaptive.ts'
 import { profileVersions, type Profile } from './body.ts'
-import { addDays, isDate, weekOf } from './dates.ts'
+import { addDays, isDate, weekOf } from '../shared/dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from './diary/rules.ts'
 import { requestEm } from './request-em.ts'
 import { supplementAdherence } from './supplements.ts'
-import { t } from './i18n/index.ts'
+import { t } from '../shared/i18n/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
 const round = (value: number) => Math.round(value)

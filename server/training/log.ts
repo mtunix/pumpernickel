@@ -15,15 +15,15 @@ import type { SqlEntityManager } from '@mikro-orm/sql'
 import { csvField } from '../csv.ts'
 import { requestEm } from '../request-em.ts'
 import { unitsOf } from '../settings.ts'
-import { weightUnit } from '../units.ts'
-import { addDays, isDate, weekdayOf, weekOf } from '../dates.ts'
+import { weightUnit } from '../../shared/units.ts'
+import { addDays, isDate, weekdayOf, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../weight.ts'
 import type { TrainingSource } from '../activities/from-training.ts'
 import { ExerciseGroup, MuscleGroup, PlanEntry, planIdIn, planIdOn, plansOf } from './plan.ts'
 import { recordBefore } from './records.ts'
 import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from './rules.ts'
-import { t } from '../i18n/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 import { defineEntity, p } from '@mikro-orm/core'
 import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, plainRows, RealType, rowId, storedAlike } from '../orm-types.ts'
 import { Exercise } from './plan.ts'
@@ -449,7 +449,7 @@ async function setsCsv(em: EntityManager) {
 export const maxHistoryWeeks = 520
 
 export function registerLogRoutes(app: Express) {
-  /** For the routes that read or write a :date's log: answers 400 when it is no date (dates.ts), and says so. */
+  /** For the routes that read or write a :date's log: answers 400 when it is no date (shared/dates.ts), and says so. */
   function refuseNoDate(date: string, res: Response) {
     if (isDate(date)) return false
     res.status(400).json({ error: 'The date is YYYY-MM-DD.' })

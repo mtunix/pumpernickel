@@ -9,7 +9,7 @@ import { settleRequests } from './test-requests.ts'
 import { loadLanguage, setLanguage } from './i18n/index.ts'
 import { setUnits } from './units.ts'
 import { setThemeId } from './theme.ts'
-import { defaultThemeId } from '../server/theme.ts'
+import { defaultThemeId } from '../shared/theme.ts'
 
 // The offline queue and food data are a person's (offline/idb.ts): the tests that render pages without signing in keep
 // theirs in one database of a stand-in person. Nobody is the active person (person.ts) there, so no request says
