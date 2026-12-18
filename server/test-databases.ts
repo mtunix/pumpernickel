@@ -19,7 +19,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { MikroORM, type DefaultLogger, type EntityManager } from '@mikro-orm/core'
-import { PgliteDriver } from '@mikro-orm/pglite'
 import { createApp, type AppOptions } from './app.ts'
 import { deviceCookie, sessionMaxMs } from './auth/sessions.ts'
 import { authSettings } from './auth/settings.ts'
@@ -29,8 +28,9 @@ import { localDate } from './dates.ts'
 import { openDatabase, startDatabase } from './db.ts'
 import type { FoodOptions } from './foods/routes.ts'
 import { upgradeLegacySchema } from './legacy-schema.ts'
-import { baseOptions, entities, migrate, postgresOptions, sqliteConnection, sqliteOrm, type Orm } from './orm.ts'
+import { entities, migrate, postgresOptions, sqliteConnection, sqliteOrm, type Orm } from './orm.ts'
 import { setInstanceSetting } from './settings.ts'
+import { migratedPglite } from './test-pglite.ts'
 import { createUser, firstUserId } from './users.ts'
 import { userEm } from './owner.ts'
 
@@ -79,17 +79,12 @@ export const createFirstUser = (em: EntityManager) => createUser(em, { username:
 export const firstUserEm = async (orm: Orm) => userEm(orm, await firstUserId(orm.em.fork()))
 
 /**
- * Postgres: one ORM per test file (made by create, its tables made by the migrations); each test then finds them
+ * Postgres: one ORM per test file (made by migrated, its tables made by the migrations); each test then finds them
  * empty, the ids starting at 1 again. After the file, done(orm) cleans up and the ORM is closed. (Made while the file
  * is collected, so that its afterAll belongs to the file.)
  */
-function postgres(name: string, create: () => Promise<Orm>, done?: (orm: Orm) => Promise<void>): TestDatabase {
+function postgres(name: string, migrated: () => Promise<Orm>, done?: (orm: Orm) => Promise<void>): TestDatabase {
   let shared: Promise<Orm> | undefined
-  async function migrated() {
-    const orm = await create()
-    await migrate(orm)
-    return orm
-  }
   afterAll(async () => {
     if (!shared) return
     const orm = await shared
@@ -113,12 +108,8 @@ function postgres(name: string, create: () => Promise<Orm>, done?: (orm: Orm) =>
   }
 }
 
-/** PGlite in this process, its tables in the default schema (it is this file's alone). */
-const pglite = () =>
-  postgres('Postgres (PGlite)', async () => {
-    const options = { ...baseOptions('postgres'), driver: PgliteDriver, dbName: 'memory://' }
-    return (await MikroORM.init(options)) as Orm
-  })
+/** PGlite in this process, its tables in the default schema (it is this file's alone); test-pglite.ts. */
+const pglite = () => postgres('Postgres (PGlite)', () => migratedPglite())
 
 /**
  * The Postgres at url, in a schema of this test file's own: so files running at the same time don't meet. Every
@@ -142,6 +133,7 @@ function postgresAt(url: string) {
         schemaGenerator: { ...options.schemaGenerator, skipTables: [new RegExp(`^(?!${schema}\\.)[^.]+\\.`)] },
       })) as Orm
       await orm.em.getConnection().execute(`create schema "${schema}"`)
+      await migrate(orm)
       return orm
     },
     async (orm) => {

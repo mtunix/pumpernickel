@@ -40,6 +40,7 @@ const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
   'server/foods/import.ts': { kinds: ['sql'], reason: "builds foods.db (reference foods, nobody's)" },
   'server/foods/country-setting.ts': { kinds: ['sql'], reason: "the import job's country from instance_settings (the instance's, nobody's), read-only" },
   'server/test-databases.ts': { kinds: ['sql'], reason: 'tests only: empties and makes test databases (truncate, schemas, node:sqlite copies)' },
+  'server/test-pglite.ts': { kinds: ['sql'], reason: "tests only: the connection's PGlite, to save a copy of a migrated one (no rows)" },
 }
 
 /** The files of the server's code: .ts under server/, not tests (*.test.ts) and not the migrations. */
