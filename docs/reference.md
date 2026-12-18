@@ -1595,12 +1595,12 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 
 ## Code
 
-- `shared/` — pure code that both the server and the client run, so a rule is written once (no Node, Express or ORM):
-  `dates.ts` (the week math), `energy.ts` (the energy math), `units.ts`, `locale.ts`, `theme.ts` and `i18n/` (the
-  server's words, which shared code says too); and the features' rules the client runs too: `training/rules.ts`,
-  `training/starter/` (the starter content), `diary/rules.ts`, `food-data/` (`item.ts`, a food item and its
-  nutrients; `normalize.ts`, the folding for search) and `activities/from-training.ts`. Each is described below with
-  what uses it.
+- `shared/` — pure code that both the server and the client run, so a rule is written once. It imports only `shared/`:
+  no server or client code, no package, no Node builtin (`scripts/architecture.test.ts` checks it). It holds `dates.ts`
+  (the week math), `energy.ts` (the energy math), `units.ts`, `locale.ts`, `theme.ts` and `i18n/` (the server's words,
+  which shared code says too); and the features' rules the client runs too: `training/rules.ts`, `training/starter/`
+  (the starter content), `diary/rules.ts`, `food-data/` (`item.ts`, a food item and its nutrients; `normalize.ts`, the
+  folding for search) and `activities/from-training.ts`. Each is described below with what uses it.
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
   SQLite or PostgreSQL, migrations, then the start-up fix-ups), `orm.ts` the ORM (entities, options, migrations,
   conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
