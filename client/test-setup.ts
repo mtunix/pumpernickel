@@ -6,7 +6,7 @@ import { resetShown, shownPerson } from './offline/person-data.ts'
 import { resetQueue } from './offline/queue.ts'
 import { activePerson, setActivePerson } from './person.ts'
 import { settleRequests } from './test-requests.ts'
-import { setLanguage } from './i18n/index.ts'
+import { loadLanguage, setLanguage } from './i18n/index.ts'
 import { setUnits } from './units.ts'
 import { setThemeId } from './theme.ts'
 import { defaultThemeId } from '../server/theme.ts'
@@ -54,6 +54,9 @@ const browserLanguages = (languages: string[]) =>
   Object.defineProperty(window.navigator, 'languages', { value: languages, configurable: true })
 browserLanguages(['en-GB', 'en'])
 setLanguage('auto')
+// The app loads a language's texts when first shown (a moment later); the tests have German at once, so a test that
+// switches to it sees it right away (i18n/loading.test.ts: the loading itself).
+await loadLanguage('de')
 afterEach(() => {
   browserLanguages(['en-GB', 'en'])
   setLanguage('auto')

@@ -160,7 +160,7 @@ has: any German → de-DE, en-US → en-US, other English → en-GB, none → en
 comma in every language but no thousands separator ("1.234,5" is refused, "1.234" is 1.234), and fields are filled
 without grouping. The week starts on Monday in every language. Like the units, the client keeps the setting in
 localStorage (the first start offline is already in the right language) and asks the server once per start; a change
-shows at once. The server writes its messages (errors the app shows, reminders, default meal names, a quick add's
+shows at once (German the first time once its texts have loaded, a moment: only the language shown is loaded). The server writes its messages (errors the app shows, reminders, default meal names, a quick add's
 name, starter content) in the stored language, or with `auto` in the request's `Accept-Language` (the client always
 sends the locale it shows), else en-GB; reminders, which have no request, use the stored language (`auto` → en-GB).
 Starter content is added in the language of that moment and is ordinary data afterwards (never translated again);
@@ -1730,7 +1730,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `server/request-locale.ts` (each request runs in its locale, an AsyncLocalStorage; `withLocale`, `storedLocale`),
   `server/i18n/` (the server's words: `en.ts` the source of truth, `de.ts` the same shape, `t()`),
   `server/starter/localized.ts` + `de.ts` (starter content in the language now). Client: `client/i18n/index.ts` (the
-  setting kept like the units, `useT()` in components, `getT()` elsewhere, `useLocale`), `client/i18n/en/` (the texts
+  setting kept like the units, `useT()` in components, `getT()` elsewhere, `useLocale`; only the language shown is
+  loaded: English is in the first chunk, German a chunk of its own loaded when first shown, and `client/main.tsx`
+  renders once `languageReady()`), `client/i18n/en/` (the texts
   by page or feature, put together in `en/index.ts`, which lists which files each serves) and `client/i18n/de/` (typed
   as `Messages`, so `tsc` fails when a German text is missing; the glossary of German terms is at the top of
   `de/index.ts`), `client/app-settings.ts` (loads the units, the language and the theme once per start), `client/dates.ts` (every
@@ -1738,7 +1740,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   plurals were enough, and the types check completeness.
   **Adding a language**: add its locale to `languageSettings`/`locales` in `server/locale.ts` (and to
   `localeFromLanguages`, `languageOf` and `Language`), copy `client/i18n/en/` to `client/i18n/<xx>/` (each file typed
-  `Messages['<namespace>']` as in `de/`), add it to `messages` in `client/i18n/index.ts` and to `localeNames`, copy
+  `Messages['<namespace>']` as in `de/`), add it to `loaders` in `client/i18n/index.ts` and to `localeNames`, copy
   `server/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the starter
   content (`server/starter/de.ts` as the model), then run `npm run typecheck`: every missing text is an error.
 - Server, first run (see First run): `settings.ts` (key/value settings as JSON: a person's in `user_settings`, the units,

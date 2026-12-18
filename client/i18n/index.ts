@@ -7,7 +7,12 @@
 // The texts: en/ is the source of truth, one file per page or feature, put together in en/index.ts; de/ has the same
 // shape (typed as Messages, so tsc fails when a German text is missing). Components use `const t = useT()` and
 // `t.settings.title`; code outside components getT(). A new language: copy en/ to xx/, type it as Messages, add it
-// to `messages` below and to server/locale.ts (and the server's own words, server/i18n/).
+// to `loaders` below and to server/locale.ts (and the server's own words, server/i18n/).
+//
+// Only the language shown is loaded: English is in the app's first chunk (the fallback), every other language is a
+// chunk of its own (a dynamic import; the service worker caches it on install, so it loads offline too). main.tsx
+// waits for languageReady() before the first render; a change to a language not loaded yet shows once its texts are
+// there (a moment), the setting itself at once.
 import { useSyncExternalStore } from 'react'
 import {
   isLanguageSetting,
@@ -19,13 +24,29 @@ import {
   setLocaleSource,
 } from '../../server/locale.ts'
 import { getPersonal, setPersonal, storage } from '../person.ts'
-import { de } from './de/index.ts'
 import { en, type Messages } from './en/index.ts'
 
 export type { Language, LanguageSetting, Locale, Messages }
 export { isLanguageSetting }
 
-export const messages: Record<Language, Messages> = { en, de }
+/** Each language's texts, fetched when first shown. */
+const loaders: Record<Language, () => Promise<Messages>> = {
+  en: async () => en,
+  de: async () => (await import('./de/index.ts')).de,
+}
+const loaded: Partial<Record<Language, Messages>> = { en }
+const loading = new Map<Language, Promise<Messages>>()
+
+/** A language's texts, loaded once (e.g. the tests: every language's at the start, or to compare their shapes). */
+export function loadLanguage(language: Language): Promise<Messages> {
+  let texts = loading.get(language)
+  if (!texts) {
+    texts = loaders[language]().then((messages) => (loaded[language] = messages))
+    texts.catch(() => loading.delete(language)) // (offline and never cached: tried again on the next change)
+    loading.set(language, texts)
+  }
+  return texts
+}
 
 /** The locales' names in their own language, so each can be found whatever language is shown. */
 export const localeNames: Record<Locale, string> = { 'en-GB': 'English (UK)', 'en-US': 'English (US)', 'de-DE': 'Deutsch' }
@@ -51,11 +72,18 @@ let setting = storedLanguage()
 let locale = resolve(setting)
 setLocaleSource(() => locale) // formatNumber and shared server code (server/i18n) follow the app's setting
 markDocument()
+let ready = loadLanguage(languageOf(locale)).then(
+  () => notify(),
+  () => {}, // (couldn't be loaded: English until it is)
+)
 
 /** <html lang>, so the browser reads and hyphenates the page in its language. */
 function markDocument() {
   if (typeof document !== 'undefined') document.documentElement.lang = locale
 }
+
+/** Resolves once the texts of the language chosen last (or at the start: main.tsx renders then) are shown. */
+export const languageReady = () => ready
 
 /** The setting as chosen ('auto' included). */
 export const getLanguageSetting = () => setting
@@ -64,18 +92,41 @@ export const getLanguageSetting = () => setting
 export const getLocale = () => locale
 
 /** The texts now, for code outside components (components use useT, which renders again on a change). */
-export const getT = (): Messages => messages[languageOf(locale)]
+export const getT = (): Messages => loaded[languageOf(locale)] ?? en
 
-/** Shows the app in this language from now on (and after the next start). Saving it is the caller's (PUT /api/settings). */
+function notify() {
+  for (const onChange of changed) onChange()
+}
+
+/**
+ * Shows the app in this language from now on (and after the next start): at once when its texts are loaded, else once
+ * they are (languageReady); the setting is the new one at once. Saving it is the caller's (PUT /api/settings).
+ */
 export function setLanguage(next: LanguageSetting) {
   setPersonal(storageKey, next)
   storage.set(storageKey, next)
+  if (next !== setting) {
+    setting = next
+    notify()
+  }
+  ready = show(next)
+}
+
+async function show(next: LanguageSetting) {
+  const language = languageOf(resolve(next))
+  if (!loaded[language]) {
+    try {
+      await loadLanguage(language)
+    } catch {
+      return // offline and never cached: the language shown stays
+    }
+    if (setting !== next) return // changed again meanwhile
+  }
   const nextLocale = resolve(next)
-  if (next === setting && nextLocale === locale) return
-  setting = next
+  if (nextLocale === locale) return
   locale = nextLocale
   markDocument()
-  for (const onChange of changed) onChange()
+  notify()
 }
 
 function subscribe(onChange: () => void) {
@@ -90,4 +141,4 @@ export const useLanguageSetting = () => useSyncExternalStore(subscribe, getLangu
 export const useLocale = () => useSyncExternalStore(subscribe, getLocale)
 
 /** The texts in the language shown: `const t = useT()`, then `t.today.title`. */
-export const useT = (): Messages => messages[languageOf(useLocale())]
+export const useT = (): Messages => useSyncExternalStore(subscribe, getT)
