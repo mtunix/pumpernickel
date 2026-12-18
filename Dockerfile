@@ -19,7 +19,7 @@ RUN mkdir /data
 # known vulnerabilities, most with no fix in Debian; the app uses none of them (its SQLite is node:sqlite, the food
 # import forks node, see server/foods/import-runner.ts). Pinned by digest: Dependabot updates it. Same node major as
 # the build stage; the patch versions may differ for a week.
-FROM gcr.io/distroless/nodejs26-debian13@sha256:b2334fd4b1c07cff92a6b30e3bf9878f2317ef5aeb8e78a73133b7e5bf3ca0ab
+FROM gcr.io/distroless/nodejs26-debian13@sha256:351a33934f885827006929ac6195ad0b6dacd860f039285affa9ff7f23daa578
 WORKDIR /app
 # "node" on the PATH, for the command below and those run in the container (the healthcheck, server/cli.ts); the
 # image's own entrypoint (node itself) goes, so a command names node as with the earlier image.
