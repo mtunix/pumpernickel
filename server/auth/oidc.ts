@@ -151,8 +151,11 @@ export function oidcProvider(settings: OidcSettings, log: (message: string) => v
 }
 
 /** A path of this app to open after signing in, or undefined: one slash, not the API, nothing odd. */
-function appPath(value: unknown) {
-  return typeof value === 'string' && value.length <= 500 && /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !/^\/api(\/|$)/i.test(value) ? value : undefined
+export function appPath(value: unknown) {
+  if (typeof value !== 'string' || value.length > 500 || !/^\/(?![/\\])[\x21-\x7e]*$/.test(value) || /^\/api(\/|$)/i.test(value)) return undefined
+  // As it stands, not after the URL parser's clean-up: "/.//evil.example" becomes "//evil.example", another site.
+  const url = new URL(value, 'http://app')
+  return url.origin === 'http://app' && url.pathname + url.search + url.hash === value ? value : undefined
 }
 
 /** What the provider says of the person, for a new account: a username and a name to show. */

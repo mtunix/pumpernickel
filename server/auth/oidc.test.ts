@@ -11,7 +11,7 @@ import { signedInCookie, testDatabase } from '../test-databases.ts'
 import { createUser, firstUserId, User } from '../users.ts'
 import { startFakeProvider, type FakeProvider, type ProviderUser } from './fake-oidc.ts'
 import { createInvite } from './links.ts'
-import { errorKind } from './oidc.ts'
+import { appPath, errorKind } from './oidc.ts'
 import { hashPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
 import { prepareAdmin } from './setup.ts'
@@ -414,4 +414,11 @@ test('linking a login begun while fresh is refused at the callback when the swit
   await orm.em.fork().nativeUpdate(Session, { personId: bea }, { switchedInAt: new Date(Date.now() + 1000).toISOString() })
   expect((await callback(app, begun.callback, begun.flow, beas)).headers.location).toBe('/more/account?oidc=reauth')
   expect(await orm.em.fork().count(Identity, { personId: bea })).toBe(0)
+})
+
+test('a page to return to is a path of this app as it stands: no other site, also not through dot segments', () => {
+  expect(appPath('/history?tab=week')).toBe('/history?tab=week')
+  expect(appPath('/more/account')).toBe('/more/account')
+  for (const elsewhere of ['//evil.example/x', '/\\evil.example', '/.//evil.example/x', '/a/..//evil.example/x', '/%2e//evil.example', 'https://evil.example', '/api/me'])
+    expect(appPath(elsewhere), elsewhere).toBeUndefined()
 })
