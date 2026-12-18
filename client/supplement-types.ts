@@ -1,5 +1,6 @@
 // What the supplement routes answer (server/supplements.ts, server/creatine.ts).
 
+import { weekdayName } from './dates.ts'
 import { getT } from './i18n/index.ts'
 import { formatNumber, formatWeight, getUnits, parseNumber, type UnitSystem } from './units.ts'
 
@@ -12,11 +13,33 @@ export type Supplement = {
   step?: number | null // amount one tap adds; null = the whole dose (missing in answers saved before it existed)
   remindAt?: string | null // "HH:MM": a push when the dose isn't complete by then
   slot?: string // the time of day: waking, breakfast, lunch, dinner, bed, any (missing in answers saved before it existed)
+  schedule?: Schedule // how often (missing in answers saved before it existed: every day)
+  weekdays?: number[] | null // schedule weekdays: Monday 1 … Sunday 7
   archived: boolean
   position: number
 }
 
-export type SupplementListItem = Supplement & { days28: number; full28?: number; lastTaken: string | null; logged: number }
+/** How often: every day, as needed (never expected), on training days, on chosen weekdays. */
+export type Schedule = 'daily' | 'optional' | 'training' | 'weekdays'
+export const schedules: Schedule[] = ['daily', 'optional', 'training', 'weekdays']
+
+/** days28 and full28 among the due28 days due in the last 28 (null: as needed, among all). */
+export type SupplementListItem = Supplement & {
+  days28: number
+  full28?: number
+  due28?: number | null
+  lastTaken: string | null
+  logged: number
+}
+
+/** How often, after the dose: "" every day, "as needed", "training days", "Mon, Wed, Fri". */
+export function scheduleText(s: Pick<Supplement, 'schedule' | 'weekdays'>) {
+  const t = getT().supplements.scheduleShort
+  if (s.schedule === 'optional') return t.optional
+  if (s.schedule === 'training') return t.training
+  if (s.schedule === 'weekdays') return (s.weekdays ?? []).map((day) => weekdayName(day, 'short')).join(', ')
+  return ''
+}
 
 /** A day's amount against the dose: complete from the dose on, partial below it. */
 export function statusOf(amount: number | null | undefined, dose: number): 'complete' | 'partial' | 'none' {
@@ -52,7 +75,8 @@ export type Slot = { key: string; name: string }
 
 export type SupplementDay = {
   date: string
-  items: (Supplement & { amount: number | null })[] // in the order of the day's times; amount taken on date, null = not taken
+  // In the order of the day's times; amount taken on date, null = not taken; due: expected that day (missing: yes).
+  items: (Supplement & { amount: number | null; due?: boolean })[]
   slots?: Slot[] // the times of day in their order (missing in answers saved before they existed)
   creatine: CreatineState[]
 }
@@ -62,6 +86,7 @@ export type SupplementIntake = {
   from: string
   to: string
   days: { date: string; amount: number }[]
+  notDue?: string[] // the dates it wasn't due on
   water: { date: string; saturationPct: number; waterKg: number }[] | null
 }
 

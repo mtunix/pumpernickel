@@ -117,12 +117,12 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     expect(owners).toEqual([])
     const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
     const { app_settings, ...data } = before
-    // A plan entry's minutes came after people (planned_minutes), a supplement's time of day too (supplement_slots):
-    // none and any time on the rows from before.
+    // A plan entry's minutes came after people (planned_minutes), a supplement's time of day and how often too
+    // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before.
     expect(withoutOwner).toEqual({
       ...data,
       plan_entries: data.plan_entries.map((row) => ({ ...row, minutes: null })),
-      supplements: data.supplements.map((row) => ({ ...row, slot: 'any' })),
+      supplements: data.supplements.map((row) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null })),
     })
     // The settings: the instance's, the rest the first user's.
     expect(await connection.execute('select key, value from instance_settings order by key')).toEqual([

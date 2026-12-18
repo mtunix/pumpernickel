@@ -176,6 +176,8 @@ export const en = {
     period: 'Enter a start date on or before the end date.',
     periodDays: (days: number) => `At most ${days} days at a time.`,
     slot: (slots: string) => `The time must be one of ${slots}.`,
+    schedule: (schedules: string) => `How often must be one of ${schedules}.`,
+    weekdays: 'Pick at least one weekday (1 = Monday … 7 = Sunday).',
     /** The times of day that aren't meals (the meals are named as in the diary). */
     slots: { waking: 'On waking', bed: 'Before bed', any: 'Any time' },
   },

@@ -325,6 +325,37 @@ test('supplements by time of day: each time not complete under its name, Take al
   ]))
 })
 
+test('supplements not due today (as needed, training days, other weekdays) are shown with how often, counted once taken', async () => {
+  const api = await seed() // 10 Nov is a Tuesday; no plan, so no training day
+  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 1, unit: 'capsule', slot: 'lunch' })
+  await api.post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg', slot: 'lunch', schedule: 'weekdays', weekdays: [2, 4] })
+  await api.post('/api/supplements').send({ name: 'Iron', dose: 14, unit: 'mg', slot: 'lunch', schedule: 'weekdays', weekdays: [1, 3, 5] })
+  await api.post('/api/supplements').send({ name: 'Magnesium', dose: 300, unit: 'mg', slot: 'lunch', schedule: 'optional' })
+  await api.post('/api/supplements').send({ name: 'Creatine', dose: 5, unit: 'g', slot: 'lunch', schedule: 'training' })
+  renderToday()
+  const card = within((await screen.findByRole('heading', { name: 'Supplements' })).closest('[data-slot=card]') as HTMLElement)
+
+  expect(await card.findByText('0 of 2 complete')).toBeInTheDocument()
+  expect(within(card.getByRole('region', { name: 'Lunch' })).getAllByRole('button', { name: /taken$/ }).map((b) => b.textContent)).toEqual([
+    'Omega-31 capsule',
+    'Zinc10 mg · Tue, Thu',
+    'Iron14 mg · Mon, Wed, Fri',
+    'Magnesium300 mg · as needed',
+    'Creatine5 g · training days',
+  ])
+  // Take all takes the two due today.
+  await userEvent.click(card.getByRole('button', { name: 'Take all at Lunch' }))
+  expect(await card.findByText('All 2 taken')).toBeInTheDocument()
+  await userEvent.click(card.getByRole('button', { name: 'Show supplements' }))
+  await userEvent.click(card.getByRole('button', { name: 'Magnesium: not taken' }))
+  expect(await card.findByText('All 3 taken')).toBeInTheDocument()
+  const amounts = async () =>
+    (await api.get('/api/supplements/day/2026-11-10')).body.items.map((s: { name: string; amount: number | null }) => `${s.name} ${s.amount}`)
+  await vi.waitFor(async () =>
+    expect(await amounts()).toEqual(['Omega-3 1', 'Zinc 10', 'Iron null', 'Magnesium 300', 'Creatine null']),
+  )
+})
+
 test('a supplement opened from its chip, taken back and taken again, is a chip again', async () => {
   const api = await seed()
   await api.post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1 })

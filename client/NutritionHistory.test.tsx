@@ -97,10 +97,19 @@ test('the profile page says why there is no estimate yet', async () => {
 
 test("Today shows the weekly check-in on Mondays until it is closed (the person's own, on this device); History opens it again", async () => {
   localStorage.clear()
-  const me = await showTestPerson(await seed())
+  const api = await seed()
+  // Supplements last week: among the days due, as needed in days.
+  await api.post('/api/supplements').send({ name: 'Omega-3', dose: 1, unit: 'capsule' })
+  await api.post('/api/supplements').send({ name: 'Magnesium', dose: 300, unit: 'mg', schedule: 'optional' })
+  await api.post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg', schedule: 'weekdays', weekdays: [6, 7] })
+  await api.post('/api/supplements/1/period').send({ from: '2026-11-09', to: '2026-11-13' })
+  for (const date of ['2026-11-10', '2026-11-12']) await api.put(`/api/supplements/2/intake/${date}`).send({})
+  await api.put('/api/supplements/3/intake/2026-11-14').send({})
+  const me = await showTestPerson(api)
   const { unmount } = render(<TodayOverview today="2026-11-16" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
 
   const checkIn = await screen.findByRole('region', { name: 'Weekly check-in' })
+  expect(within(checkIn).getByLabelText('Supplements last week')).toHaveTextContent('Omega-3 5/7Magnesium 2 daysZinc 1/2')
   expect(checkIn).toHaveTextContent('Last week, 9–15 Nov')
   expect(checkIn).toHaveTextContent('−0.35 kg (−0.43 %) in 7 days')
   expect(checkIn).toHaveTextContent('Planned: keep it')

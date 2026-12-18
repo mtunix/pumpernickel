@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Archive, ArchiveRestore, ChevronDown, CircleAlert, Droplets, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -10,13 +11,15 @@ import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
 import { api } from './api.ts'
 import { ArchivedToggle } from './ArchivedToggle.tsx'
-import { addDays, formatShortDay, formatTime, localToday } from './dates.ts'
-import { useT } from './i18n/index.ts'
+import { addDays, formatShortDay, formatTime, formatWeekdayShort, localToday, weekdayName } from './dates.ts'
+import { getT, useT } from './i18n/index.ts'
 import { LineChart } from './LineChart.tsx'
 import {
   amountText,
   isCreatineName,
   parseNumber,
+  scheduleText,
+  schedules,
   statusOf,
   supplementUnits,
   unitText,
@@ -24,6 +27,7 @@ import {
   type SupplementIntake,
   type SupplementListItem,
   type Slot,
+  type Schedule,
 } from './supplement-types.ts'
 import { formatWeight, inputNumber, shownToKg, useUnits, weightUnit } from './units.ts'
 import { useBusy } from './use-busy.ts'
@@ -97,6 +101,19 @@ export function SupplementsPage() {
 
 type Run = (request: Promise<unknown>) => Promise<boolean>
 
+/** "taken on 27 of the last 28 days", "taken on 3 of 4 training days in the last 28 days", "taken on 5 days of the last 28". */
+function takenText(item: SupplementListItem) {
+  const t = getT().supplements.page
+  const full = item.full28 ?? item.days28
+  if (item.due28 === null) return t.takenOnDays(item.days28)
+  if (item.due28 === undefined || item.schedule === undefined || item.schedule === 'daily')
+    return full === item.days28 ? t.takenOn(item.days28) : t.fullAndPartly(full, item.days28 - full)
+  const training = item.schedule === 'training'
+  return full === item.days28
+    ? t.takenOnDue(item.days28, item.due28, training)
+    : t.fullAndPartlyDue(full, item.days28 - full, item.due28, training)
+}
+
 function SupplementCard(props: { item: SupplementListItem; today: string; slots: Slot[]; open: boolean; onToggle: () => void; run: Run }) {
   const { item } = props
   const t = useT()
@@ -120,10 +137,8 @@ function SupplementCard(props: { item: SupplementListItem; today: string; slots:
           <span className="text-sm text-muted-foreground">
             {amountText(item.dose, item.unit)}
             {item.slot && item.slot !== 'any' && ` · ${props.slots.find((slot) => slot.key === item.slot)?.name ?? ''}`}
-            {item.remindAt && ` · ${t.supplements.page.reminder(formatTime(item.remindAt))}`} ·{' '}
-            {item.full28 === undefined || item.full28 === item.days28
-              ? t.supplements.page.takenOn(item.days28)
-              : t.supplements.page.fullAndPartly(item.full28, item.days28 - item.full28)}
+            {scheduleText(item) && ` · ${scheduleText(item)}`}
+            {item.remindAt && ` · ${t.supplements.page.reminder(formatTime(item.remindAt))}`} · {takenText(item)}
             {item.lastTaken && item.lastTaken !== props.today && `, ${t.supplements.page.last(formatShortDay(item.lastTaken))}`}
           </span>
         </span>
@@ -172,7 +187,17 @@ function SupplementCard(props: { item: SupplementListItem; today: string; slots:
   )
 }
 
-type Fields = { name: string; dose: number; unit: string; waterKg: number | null; step: number | null; remindAt: string | null; slot: string }
+type Fields = {
+  name: string
+  dose: number
+  unit: string
+  waterKg: number | null
+  step: number | null
+  remindAt: string | null
+  slot: string
+  schedule: Schedule
+  weekdays: number[] | null
+}
 
 /** Name, usual dose, unit and (creatine) the water held with full stores. */
 function SupplementForm(props: {
@@ -196,13 +221,20 @@ function SupplementForm(props: {
   const [step, setStep] = useState(initial.step == null ? '' : inputNumber(initial.step, 3))
   const [remindAt, setRemindAt] = useState(initial.remindAt ?? '')
   const [slot, setSlot] = useState(initial.slot ?? 'any')
+  const [schedule, setSchedule] = useState<Schedule>(initial.schedule ?? 'daily')
+  const [weekdays, setWeekdays] = useState<number[]>(initial.weekdays ?? [])
   const remindersOn = useRemindersOn()
   const [busy, run] = useBusy()
   const doseValue = parseNumber(dose)
   const waterValue = water === waterShown ? (initial.waterKg ?? 1) : shownToKg(parseNumber(water), units) // kg
   const stepValue = step.trim() ? parseNumber(step) : null
   const stepValid = stepValue === null || (stepValue > 0 && (!(doseValue > 0) || stepValue <= doseValue))
-  const valid = name.trim() !== '' && doseValue > 0 && stepValid && (!holdsWater || (waterValue >= 0 && waterValue <= 3))
+  const valid =
+    name.trim() !== '' &&
+    doseValue > 0 &&
+    stepValid &&
+    (!holdsWater || (waterValue >= 0 && waterValue <= 3)) &&
+    (schedule !== 'weekdays' || weekdays.length > 0)
 
   // A new supplement named creatine holds water unless switched off.
   function changeName(next: string) {
@@ -225,6 +257,8 @@ function SupplementForm(props: {
         step: stepValue,
         remindAt: remindAt || null,
         slot,
+        schedule,
+        weekdays: schedule === 'weekdays' ? [...weekdays].sort() : null,
       })
       if (ok) props.onDone?.()
     })
@@ -262,6 +296,31 @@ function SupplementForm(props: {
           ))}
         </NativeSelect>
       </label>
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">{t.supplements.form.howOften}</span>
+        <NativeSelect value={schedule} onChange={(e) => setSchedule(e.target.value as Schedule)} className="w-full">
+          {schedules.map((s) => (
+            <NativeSelectOption key={s} value={s}>
+              {t.supplements.schedules[s]}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </label>
+      {schedule === 'weekdays' && (
+        <fieldset className="flex flex-wrap gap-x-3 gap-y-2 text-sm">
+          <legend className="sr-only">{t.supplements.form.weekdays}</legend>
+          {[1, 2, 3, 4, 5, 6, 7].map((day) => (
+            <label key={day} className="flex items-center gap-1.5">
+              <Checkbox
+                checked={weekdays.includes(day)}
+                onCheckedChange={(on) => setWeekdays(on === true ? [...weekdays, day] : weekdays.filter((d) => d !== day))}
+                aria-label={weekdayName(day)}
+              />
+              <span aria-hidden>{weekdayName(day, 'short')}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <div className="flex gap-2">
         <label className="flex flex-1 flex-col gap-1 text-sm">
           <span className="font-medium">{t.supplements.form.perTap}</span>
@@ -379,10 +438,12 @@ function History(props: { item: Supplement; today: string; run: Run }) {
     if (item.waterKg !== null)
       api.get<SupplementIntake>(`/api/supplements/${item.id}/intake?from=${addDays(today, -89)}&to=${today}`).then((r) => setWater(r.water), () => {})
   }
-  useEffect(load, [item.id, item.waterKg, today])
+  // Again once how often changes: the days due change with it.
+  useEffect(load, [item.id, item.waterKg, item.schedule, item.weekdays?.join(), today])
 
   if (!intake) return null
   const taken = new Map(intake.days.map((d) => [d.date, d.amount]))
+  const notDue = new Set(intake.notDue ?? [])
   // Weeks Monday to Sunday, ending with this week.
   const weekday = (new Date(`${today}T00:00:00Z`).getUTCDay() + 6) % 7
   const lastMonday = addDays(today, -weekday)
@@ -404,7 +465,7 @@ function History(props: { item: Supplement; today: string; run: Run }) {
           </span>
         ))}
         {weeks.map((monday) => (
-          <Week key={monday} monday={monday} today={today} taken={taken} dose={item.dose} unit={item.unit} />
+          <Week key={monday} monday={monday} today={today} taken={taken} notDue={notDue} dose={item.dose} unit={item.unit} />
         ))}
       </div>
       <p className="-mt-1 flex gap-3 text-[11px] text-muted-foreground">
@@ -448,7 +509,7 @@ function History(props: { item: Supplement; today: string; run: Run }) {
   )
 }
 
-function Week(props: { monday: string; today: string; taken: Map<string, number>; dose: number; unit: string }) {
+function Week(props: { monday: string; today: string; taken: Map<string, number>; notDue: Set<string>; dose: number; unit: string }) {
   const t = useT()
   return (
     <>
@@ -458,10 +519,13 @@ function Week(props: { monday: string; today: string; taken: Map<string, number>
         const amount = props.taken.get(date)
         const status = statusOf(amount, props.dose)
         const future = date > props.today
+        const skipped = amount === undefined && props.notDue.has(date) // not due: no missed day
+        const said =
+          amount !== undefined ? amountText(amount, props.unit) : skipped ? t.supplements.history.notDue : t.supplements.history.notTaken
         return (
           <span
             key={date}
-            title={t.supplements.history.day(formatShortDay(date), amount === undefined ? t.supplements.history.notTaken : amountText(amount, props.unit))}
+            title={future ? formatWeekdayShort(date) : t.supplements.history.day(formatWeekdayShort(date), said)}
             className={cn(
               'mx-auto flex size-5 items-center justify-center rounded-full',
               status === 'complete'
@@ -470,7 +534,9 @@ function Week(props: { monday: string; today: string; taken: Map<string, number>
                   ? 'bg-[linear-gradient(90deg,var(--color-success)_50%,var(--color-muted)_50%)]'
                   : future
                     ? 'border border-dashed border-border'
-                    : 'bg-muted',
+                    : skipped
+                      ? 'scale-50 bg-muted'
+                      : 'bg-muted',
               amount !== undefined && amount > props.dose && 'ring-2 ring-success/40 ring-offset-1 ring-offset-card',
             )}
           />

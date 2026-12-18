@@ -132,6 +132,8 @@ export const de: ServerMessages = {
     period: 'Gib ein Startdatum ein, das am oder vor dem Enddatum liegt.',
     periodDays: (days) => `Höchstens ${days} Tage auf einmal.`,
     slot: (slots) => `Die Zeit muss eine davon sein: ${slots}.`,
+    schedule: (schedules) => `Wie oft muss eines davon sein: ${schedules}.`,
+    weekdays: 'Wähl mindestens einen Wochentag (1 = Montag … 7 = Sonntag).',
     slots: { waking: 'Nach dem Aufstehen', bed: 'Vor dem Schlafen', any: 'Jederzeit' },
   },
 

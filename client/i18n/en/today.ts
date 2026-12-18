@@ -143,6 +143,8 @@ export const today = {
     supplements: 'Supplements',
     supplementsLastWeek: 'Supplements last week',
     partial: (n: number) => ` + ${n} partial`,
+    /** A supplement taken as needed: on how many days. */
+    days: (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`,
     differs: 'Your adaptive estimate differs from your base by more than 100 kcal.',
     adaptive: 'Adaptive estimate:',
     closeToBase: (kcal: string) => `${kcal} kcal as your base, close to the one in use.`,

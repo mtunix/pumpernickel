@@ -575,3 +575,17 @@ export function registerLogRoutes(app: Express) {
       .send(csv)
   })
 }
+
+/**
+ * The training days from..to: those whose weekday has a required exercise in the plan in force then, and those with
+ * sets logged (supplements taken on training days are due on them).
+ */
+export async function trainingDates(em: EntityManager, from: string, to: string) {
+  const plans = await plansOf(em)
+  const required = new Set((await em.find(PlanEntry, { optional: 0 })).map((entry) => `${entry.planId} ${entry.weekday}`))
+  const dates = new Set<string>()
+  for (let date = from; date <= to; date = addDays(date, 1))
+    if (required.has(`${planIdIn(plans, date)} ${weekdayOf(date)}`)) dates.add(date)
+  for (const log of await em.find(SetLog, { date: { $gte: from, $lte: to }, setsDone: { $gt: 0 } })) dates.add(log.date)
+  return dates
+}

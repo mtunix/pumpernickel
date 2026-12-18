@@ -90,7 +90,8 @@ export type CheckIn = {
   goal: { goal: DietPhase['goal']; pctPerWeek: number; kgPerWeek: number } | null
   goalWeight: GoalForecast | null // as of last Sunday
   adaptive: AdaptiveSummary
-  supplements?: { id: number; name: string; dose: number; unit: string; full: number; partial: number }[] // last week
+  // last week: among the days due (due: missing in answers from before it, 7), as needed (due null) among all days
+  supplements?: { id: number; name: string; dose: number; unit: string; full: number; partial: number; due?: number | null }[]
 }
 
 type Choice = 'skip' | 'replace'

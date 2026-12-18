@@ -126,6 +126,7 @@ export const today: Messages['today'] = {
     supplements: 'Supplements',
     supplementsLastWeek: 'Supplements letzte Woche',
     partial: (n) => ` + ${n} teilweise`,
+    days: (n) => `${n} ${n === 1 ? 'Tag' : 'Tage'}`,
     differs: 'Deine adaptive Schätzung weicht um mehr als 100 kcal von deiner Basis ab.',
     adaptive: 'Adaptive Schätzung:',
     closeToBase: (kcal) => `${kcal} kcal als Basis, nah an der aktuellen.`,

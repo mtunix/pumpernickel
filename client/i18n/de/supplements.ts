@@ -24,6 +24,9 @@ export const supplements: Messages['supplements'] = {
     notTaken: (pct, water) => `Zuletzt nicht genommen: Speicher ≈ ${pct} % · ${water}`,
   },
 
+  schedules: { daily: 'Jeden Tag', optional: 'Bei Bedarf', training: 'An Trainingstagen', weekdays: 'An Wochentagen' },
+  scheduleShort: { optional: 'bei Bedarf', training: 'an Trainingstagen' },
+
   card: {
     title: 'Supplements',
     allTaken: (n) => `Alle ${n} genommen`,
@@ -56,6 +59,10 @@ export const supplements: Messages['supplements'] = {
     reminder: (time) => `Erinnerung ${time}`,
     takenOn: (days) => `an ${days} der letzten 28 Tage genommen`,
     fullAndPartly: (full, partly) => `vollständig an ${full}, teilweise an ${partly} der letzten 28 Tage`,
+    takenOnDays: (days) => `an ${days} ${days === 1 ? 'Tag' : 'Tagen'} der letzten 28 genommen`,
+    takenOnDue: (days, due, training) => `an ${days} von ${due} ${training ? 'Trainingstagen' : 'fälligen Tagen'} der letzten 28 Tage genommen`,
+    fullAndPartlyDue: (full, partly, due, training) =>
+      `vollständig an ${full}, teilweise an ${partly} von ${due} ${training ? 'Trainingstagen' : 'fälligen Tagen'} der letzten 28 Tage`,
     last: (day) => `zuletzt ${day}`,
     restore: 'Wiederherstellen',
     deleteForGood: 'Endgültig löschen',
@@ -71,6 +78,8 @@ export const supplements: Messages['supplements'] = {
     wholeDose: 'Ganze Dosis',
     remindAt: 'Erinnern um',
     when: 'Wann',
+    howOften: 'Wie oft',
+    weekdays: 'Wochentage',
     hint: (remindersPage) =>
       'Pro Tippen: nimm eine Dosis in Schritten (2 Kapseln, 1 pro Tippen); der Tag ist bei der Dosis vollständig, darunter teilweise. Erinnern um: eine Push-Nachricht, wenn die Dosis bis dahin nicht vollständig ist (leer: keine)' +
       (remindersPage ? `. Erinnerungen sind aus: schalte sie unter ${remindersPage} → Erinnerungen ein` : '') +
@@ -100,6 +109,7 @@ export const supplements: Messages['supplements'] = {
     waterHeld: (perFull, now) => `Gebundenes Wasser ≈ ${perFull} × Speicher: jetzt ≈ ${now}.`,
     day: (day, amount) => `${day}: ${amount}`,
     notTaken: 'nicht genommen',
+    notDue: 'nicht fällig',
   },
 
   period: {

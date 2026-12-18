@@ -43,3 +43,32 @@ test("a supplement's time of day is picked by name (the meals as renamed in the 
   expect(await screen.findByText(/^1 capsule · Mittag · /)).toBeInTheDocument()
   expect((await api.get('/api/supplements')).body[0].slot).toBe('lunch')
 })
+
+test('how often: every day, as needed, training days, or chosen weekdays; days not due are no missed dots', async () => {
+  const api = startTestApi()
+  await api.post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' })
+  render(<SupplementsPage />)
+
+  await userEvent.click(await screen.findByRole('button', { name: /Zinc/, expanded: false }))
+  const often = screen.getByRole('combobox', { name: 'How often' })
+  expect([...(often as HTMLSelectElement).options].map((o) => o.text)).toEqual(['Every day', 'As needed', 'Training days', 'On weekdays'])
+  await userEvent.selectOptions(often, 'On weekdays')
+  // A weekday must be picked before it can be saved.
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Saturday' }))
+  await userEvent.click(screen.getByRole('checkbox', { name: 'Sunday' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText(/^10 mg · Sat, Sun · taken on 0 of 8 due days in the last 28 days/)).toBeInTheDocument()
+  expect((await api.get('/api/supplements')).body[0]).toMatchObject({ schedule: 'weekdays', weekdays: [6, 7] })
+  // The dots: only Saturdays and Sundays can be missed.
+  await vi.waitFor(() => {
+    const missed = screen.getAllByTitle(/: not taken$/).map((dot) => dot.title)
+    expect(missed.length).toBeGreaterThan(0)
+    expect(missed.filter((title) => !/^(Sat|Sun) /.test(title))).toEqual([])
+  })
+  expect(screen.getAllByTitle(/^Mon .*: not due$/).length).toBeGreaterThan(0)
+
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'How often' }), 'As needed')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByText(/^10 mg · as needed · taken on 0 days of the last 28/)).toBeInTheDocument()
+})

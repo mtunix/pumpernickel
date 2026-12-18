@@ -25,6 +25,11 @@ export const supplements = {
     notTaken: (pct: string, water: string) => `Not taken lately: stores ≈ ${pct} % · ${water}`,
   },
 
+  /** How often, as picked in the form. */
+  schedules: { daily: 'Every day', optional: 'As needed', training: 'Training days', weekdays: 'On weekdays' },
+  /** How often, after a dose ("300 mg · as needed"); chosen weekdays are their short names. */
+  scheduleShort: { optional: 'as needed', training: 'training days' },
+
   /** The card on Today. */
   card: {
     title: 'Supplements',
@@ -61,6 +66,13 @@ export const supplements = {
     reminder: (time: string) => `reminder ${time}`,
     takenOn: (days: number) => `taken on ${days} of the last 28 days`,
     fullAndPartly: (full: number, partly: number) => `full on ${full}, partly on ${partly} of the last 28 days`,
+    /** As needed: the days taken. */
+    takenOnDays: (days: number) => `taken on ${days} ${days === 1 ? 'day' : 'days'} of the last 28`,
+    /** Training days or chosen weekdays: among the days due. */
+    takenOnDue: (days: number, due: number, training: boolean) =>
+      `taken on ${days} of ${due} ${training ? 'training' : 'due'} days in the last 28 days`,
+    fullAndPartlyDue: (full: number, partly: number, due: number, training: boolean) =>
+      `full on ${full}, partly on ${partly} of ${due} ${training ? 'training' : 'due'} days in the last 28 days`,
     last: (day: string) => `last ${day}`,
     restore: 'Restore',
     deleteForGood: 'Delete for good',
@@ -76,6 +88,8 @@ export const supplements = {
     wholeDose: 'Whole dose',
     remindAt: 'Remind at',
     when: 'When',
+    howOften: 'How often',
+    weekdays: 'Weekdays',
     /** remindersPage: "Profile & targets" (app.morePages.profile), when the reminders are switched off. */
     hint: (remindersPage: string | null) =>
       "Per tap: take a dose in steps (2 capsules, 1 per tap); the day is complete at the dose, partial below. Remind at: a push when the dose isn't complete by then (empty: none)" +
@@ -109,6 +123,7 @@ export const supplements = {
     /** A dot's title: "16 Dec: 5 g" or "16 Dec: not taken". */
     day: (day: string, amount: string) => `${day}: ${amount}`,
     notTaken: 'not taken',
+    notDue: 'not due',
   },
 
   /** Filling in or clearing past days. */

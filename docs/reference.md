@@ -387,10 +387,21 @@ both (an existing profile keeps its values).
   time's name; a time with two or more not complete has **Take all** ("Take all at Lunch"), which brings each of them
   to its dose (one PUT each, through the queue). With every supplement at Any time the card names no time.
   `GET /api/supplements/slots`: the times in the order of the day, each `{ key, name }`.
+- **How often** (`supplements.schedule`): **Every day** (`daily`, the default), **As needed** (`optional`: never
+  expected), **Training days** (`training`: a day the plan in force has a required exercise on its weekday, or with sets
+  logged), or **On weekdays** (`weekdays`, with `supplements.weekdays`: the chosen ones, Monday 1 to Sunday 7, stored as
+  bits 1 = Monday … 64 = Sunday; the API takes and sends `[1, 3, 5]`). A supplement is **due** on a date by its schedule
+  (`server/supplement-schedule.ts`). Today shows the ones not due in their time as well (so taking one is a tap), with
+  the schedule after the dose ("300 mg · as needed", "5 g · training days", "1,000 IU · Mon, Wed, Fri"), dimmed while
+  not taken; the header and "All 3 taken" count those due plus those taken anyway, Take all takes only those due. The
+  days counted (28-day line, check-in, the 8-week dots) are the days due: "taken on 3 of 4 training days in the last
+  28 days", check-in "Creatine 3/4" (as needed: "Magnesium 3 days"); a day not due and not taken is no missed dot.
+  Only supplements due that day are reminded of.
 - **Reminders** (`supplements.remind_at`, "Remind at"): with Reminders on (Profile & targets → Reminders, ntfy), a push
   when the dose isn't complete by then, once a day (`supplement_reminders_sent`); those due at the same check share one
   message ("Omega-3: 1 of 2 capsules so far · Creatine: not taken yet").
-- **Weekly check-in**: per supplement last week's complete days and partial ones ("Omega-3 5/7 + 2 partial").
+- **Weekly check-in**: per supplement last week's complete days and partial ones among its due days ("Omega-3 5/7 + 2
+  partial", `due`: 7 every day, the due days by its schedule, null as needed).
 - **Creatine** = a supplement with "Holds water" on (`water_kg`, default 1 kg, 0–3; counted in g). Full creatine stores
   hold extra water, which the scale shows but which is neither fat nor muscle. `server/creatine.ts` estimates the stores s
   (0–1) per day from the days ticked: a day with g grams fills 1 − e^(−g/28) of what is missing (20 g/day: 95 % in 5 days;
@@ -408,11 +419,13 @@ both (an existing profile keeps its values).
   3 days —, to go after stopping); "kg to go" and "reached" stay on the scale. Today's weight card shows
   "Incl. ≈ 0.9 kg creatine water · without it 79.3 kg, −0.4 kg per week", the check-in the week's change without water.
 - It is an estimate: people hold 0.5–2 kg. If the scale jumped when you started, set that jump as `water_kg`.
-- API: `GET/POST /api/supplements` (`?archived=1`, `?date=` for `days28`/`lastTaken`), `PUT/DELETE /api/supplements/:id`,
-  `GET /api/supplements/day/:date` (`items` with `amount`, in the order of the day's times; `slots`, as
+- API: `GET/POST /api/supplements` (`?archived=1`, `?date=` for `days28`/`full28` among the `due28` days due, null as
+  needed, and `lastTaken`; a supplement has `slot`, `schedule`, `weekdays`), `PUT/DELETE /api/supplements/:id`,
+  `GET /api/supplements/day/:date` (`items` with `amount` and `due`, in the order of the day's times; `slots`, as
   `/api/supplements/slots` gives them; `creatine` states), `PUT/DELETE /api/supplements/:id/intake/:date`
   (`{ amount? }`, default the dose), `POST /api/supplements/:id/period` (`{ from, to, amount | null }`, ≤ 400 days),
-  `GET /api/supplements/:id/intake?from&to` (days, and for creatine the stores and water per day).
+  `GET /api/supplements/:id/intake?from&to` (days, `notDue`: the dates it wasn't due on, and for creatine the stores and
+  water per day).
 
 ## Nutrition history & weekly check-in
 

@@ -13,6 +13,8 @@ import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from './dates.ts'
 import { t } from './i18n/index.ts'
 import { meals } from './diary/meals.ts'
+import { isDue, schedules, weekdayBits, weekdaysOf, type Schedule } from './supplement-schedule.ts'
+import { trainingDates } from './training/log.ts'
 import { defineEntity, p, UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { DayType, FlagType, RealType, rowId } from './orm-types.ts'
@@ -33,6 +35,8 @@ export const Supplement = defineEntity({
     step: p.type(RealType).nullable(), // amount one tap on Today adds; NULL = the whole dose
     remindAt: p.text().nullable(), // local "HH:MM": a reminder when the dose isn't complete by then; NULL = none
     slot: p.text().default('any'), // the time of day it is taken: supplementSlots
+    schedule: p.text().default('daily'), // how often: daily, optional (as needed), training (days), weekdays
+    weekdays: p.integer().nullable(), // schedule weekdays: bit 1 = Monday … 64 = Sunday (supplement-schedule.ts); else NULL
     userId: owner, // the person's (owner.ts)
   },
   uniques: [{ name: 'supplements_name_unique', properties: ['userId', 'name'] }],
@@ -42,6 +46,8 @@ export const Supplement = defineEntity({
     { name: 'supplements_water_kg_check', expression: 'water_kg BETWEEN 0 AND 3' },
     { name: 'supplements_step_check', expression: 'step > 0' },
     { name: 'supplements_slot_check', expression: "slot IN ('waking', 'breakfast', 'lunch', 'dinner', 'bed', 'any')" },
+    { name: 'supplements_schedule_check', expression: "schedule IN ('daily', 'optional', 'training', 'weekdays')" },
+    { name: 'supplements_weekdays_check', expression: 'weekdays BETWEEN 1 AND 127' },
   ],
 })
 
@@ -96,6 +102,22 @@ const byTimeOfDay = <S extends { slot: string; position: number; id: number }>(l
       a.id - b.id,
   )
 
+/**
+ * Whether each supplement is due on a date from..to (supplement-schedule.ts); the training days are read only when one
+ * is taken on them.
+ */
+async function dueIn(em: EntityManager, supplements: Pick<Supplement, 'schedule' | 'weekdays'>[], from: string, to: string) {
+  const training = supplements.some((s) => s.schedule === 'training') ? await trainingDates(em, from, to) : new Set<string>()
+  return (s: Pick<Supplement, 'schedule' | 'weekdays'>, date: string) => isDue(s, date, training.has(date))
+}
+
+/** The dates from..to. */
+function datesIn(from: string, to: string) {
+  const dates: string[] = []
+  for (let date = from; date <= to; date = addDays(date, 1)) dates.push(date)
+  return dates
+}
+
 /** Longest range "Log a period" fills or clears at once. */
 const maxPeriodDays = 400
 
@@ -108,6 +130,8 @@ export type Supplement = {
   step: number | null // amount one tap adds; null = the whole dose
   remindAt: string | null // "HH:MM"
   slot: SupplementSlot
+  schedule: Schedule
+  weekdays: number[] | null // Monday 1 … Sunday 7, for schedule weekdays
   archived: boolean
   position: number
 }
@@ -123,6 +147,8 @@ type SupplementRow = {
   step?: number | null
   remindAt?: string | null
   slot?: string
+  schedule?: string
+  weekdays?: number | null
   archived: number
   position: number
 }
@@ -137,6 +163,8 @@ const toSupplement = (row: SupplementRow): Supplement => ({
   step: row.step ?? null,
   remindAt: row.remindAt ?? null,
   slot: (row.slot ?? 'any') as SupplementSlot,
+  schedule: (row.schedule ?? 'daily') as Schedule,
+  weekdays: row.weekdays == null ? null : weekdaysOf(row.weekdays),
   archived: row.archived === 1,
   position: row.position,
 })
@@ -157,6 +185,8 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
   const step = body.step === undefined ? (old?.step ?? null) : body.step === '' ? null : body.step
   const remindAt = body.remindAt === undefined ? (old?.remindAt ?? null) : body.remindAt === '' ? null : body.remindAt
   const slot = body.slot === undefined ? (old?.slot ?? 'any') : body.slot
+  const schedule = body.schedule === undefined ? (old?.schedule ?? 'daily') : body.schedule
+  const weekdays = body.weekdays === undefined && body.schedule === undefined ? (old?.weekdays ?? null) : body.weekdays
   if (!name) throw new InputError(t().supplements.enterName)
   if (name.length > 60) throw new InputError(t().supplements.nameTooLong)
   if (typeof dose !== 'number' || !(dose > 0 && dose <= 100_000)) throw new InputError(t().supplements.dose)
@@ -169,7 +199,22 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
   if (step !== null && step > dose) throw new InputError(t().supplements.stepAtMostDose)
   if (remindAt !== null && !isTime(remindAt)) throw new InputError('The reminder time is HH:MM, e.g. 20:00.')
   if (!isSlot(slot)) throw new InputError(t().supplements.slot(supplementSlots.join(', ')))
-  return { name, dose, unit, waterKg, archived, step: step === dose ? null : (step as number | null), remindAt: remindAt as string | null, slot }
+  if (!schedules.includes(schedule as Schedule)) throw new InputError(t().supplements.schedule(schedules.join(', ')))
+  const isWeekdays =
+    Array.isArray(weekdays) && weekdays.length > 0 && weekdays.every((day) => Number.isInteger(day) && day >= 1 && day <= 7)
+  if (schedule === 'weekdays' && !isWeekdays) throw new InputError(t().supplements.weekdays)
+  return {
+    name,
+    dose,
+    unit,
+    waterKg,
+    archived,
+    step: step === dose ? null : (step as number | null),
+    remindAt: remindAt as string | null,
+    slot,
+    schedule: schedule as Schedule,
+    weekdays: schedule === 'weekdays' ? weekdayBits(weekdays as number[]) : null, // as stored
+  }
 }
 
 function checkAmount(amount: unknown) {
@@ -198,17 +243,22 @@ export function registerSupplementRoutes(app: Express) {
     const date = isDate(req.query.date) ? req.query.date : localDate()
     const from = addDays(date, -27)
     const em = requestEm()
-    const supplements = await supplementsIn(em, { archived: req.query.archived === '1' ? 1 : 0 })
+    const supplements = (await supplementsIn(em, { archived: req.query.archived === '1' ? 1 : 0 })).map(toSupplement)
     const intakes = await em.find(SupplementIntake, { supplementId: { $in: supplements.map((s) => s.id) } })
+    const due = await dueIn(em, supplements, from, date)
+    const dates = datesIn(from, date)
     res.json(
       supplements.map((s) => {
         const taken = intakes.filter((i) => i.supplementId === s.id)
-        const in28 = taken.filter((i) => i.date >= from && i.date <= date)
+        // Counted on the days due; as needed, on every day.
+        const counted = s.schedule === 'optional' ? null : new Set(dates.filter((day) => due(s, day)))
+        const in28 = taken.filter((i) => i.date >= from && i.date <= date && (!counted || counted.has(i.date)))
         const before = taken.filter((i) => i.date <= date).map((i) => i.date)
         return {
-          ...toSupplement(s),
+          ...s,
           days28: in28.length,
           full28: in28.filter((i) => i.amount >= s.dose).length,
+          due28: counted && counted.size,
           lastTaken: before.length ? before.reduce((last, day) => (day > last ? day : last)) : null,
           logged: taken.length,
         }
@@ -232,6 +282,8 @@ export function registerSupplementRoutes(app: Express) {
           step: s.step,
           remindAt: s.remindAt,
           slot: s.slot,
+          schedule: s.schedule,
+          weekdays: s.weekdays,
           archived: s.archived ? 1 : 0,
           position,
         })
@@ -252,7 +304,18 @@ export function registerSupplementRoutes(app: Express) {
       await em.nativeUpdate(
         Supplement,
         { id: old.id },
-        { name: s.name, dose: s.dose, unit: s.unit, waterKg: s.waterKg, step: s.step, remindAt: s.remindAt, slot: s.slot, archived: s.archived ? 1 : 0 },
+        {
+          name: s.name,
+          dose: s.dose,
+          unit: s.unit,
+          waterKg: s.waterKg,
+          step: s.step,
+          remindAt: s.remindAt,
+          slot: s.slot,
+          schedule: s.schedule,
+          weekdays: s.weekdays,
+          archived: s.archived ? 1 : 0,
+        },
       )
       res.json(await byId(em, old.id))
     } catch (error) {
@@ -293,10 +356,9 @@ export function registerSupplementRoutes(app: Express) {
     const em = requestEm()
     const supplements = await supplementsIn(em)
     const amounts = new Map((await em.find(SupplementIntake, { date })).map((i) => [i.supplementId, i.amount]))
-    const items = byTimeOfDay(supplements.filter((s) => s.archived === 0 || amounts.has(s.id))).map((s) => ({
-      ...toSupplement(s),
-      amount: amounts.get(s.id) ?? null,
-    }))
+    const shown = byTimeOfDay(supplements.filter((s) => s.archived === 0 || amounts.has(s.id))).map(toSupplement)
+    const due = await dueIn(em, shown, date, date)
+    const items = shown.map((s) => ({ ...s, amount: amounts.get(s.id) ?? null, due: due(s, date) }))
     res.json({ date, items, slots: await slotsOf(em), creatine: (await waterLog(em)).states(date) })
   })
 
@@ -360,6 +422,8 @@ export function registerSupplementRoutes(app: Express) {
     const days = (
       await em.find(SupplementIntake, { supplementId: supplement.id, date: { $gte: from, $lte: to } }, { orderBy: { date: 'asc' } })
     ).map(({ date, amount }) => ({ date, amount }))
+    const due = await dueIn(em, [supplement], from, to)
+    const notDue = datesIn(from, to).filter((date) => !due(supplement, date))
     const water =
       supplement.waterKg === null
         ? null
@@ -370,21 +434,28 @@ export function registerSupplementRoutes(app: Express) {
               saturationPct: Math.round(saturation * 100),
               waterKg: Math.round(saturation * supplement.waterKg! * 100) / 100,
             }))
-    res.json({ supplement, from, to, days, water })
+    res.json({ supplement, from, to, days, notDue, water })
   })
 }
 
-export type Adherence = { id: number; name: string; dose: number; unit: string; full: number; partial: number }
+export type Adherence = { id: number; name: string; dose: number; unit: string; full: number; partial: number; due: number | null }
 
-/** Per supplement taken in from..to (active ones, and archived ones taken then): days complete and days partial. */
+/**
+ * Per supplement taken in from..to (active ones, and archived ones taken then): the days due (null as needed), and
+ * among them (as needed: among all) the days complete and the days partial.
+ */
 export async function supplementAdherence(em: EntityManager, from: string, to: string): Promise<Adherence[]> {
-  const supplements = await supplementsIn(em)
+  const supplements = (await supplementsIn(em)).map(toSupplement)
   const intakes = await em.find(SupplementIntake, { date: { $gte: from, $lte: to } })
+  const isDueOn = await dueIn(em, supplements, from, to)
+  const dates = datesIn(from, to)
   return supplements.flatMap((s) => {
-    const taken = intakes.filter((i) => i.supplementId === s.id)
-    if (s.archived !== 0 && !taken.length) return []
+    const all = intakes.filter((i) => i.supplementId === s.id)
+    if (s.archived && !all.length) return []
+    const due = s.schedule === 'optional' ? null : dates.filter((date) => isDueOn(s, date))
+    const taken = due ? all.filter((i) => due.includes(i.date)) : all
     const full = taken.filter((i) => i.amount >= s.dose).length
-    return [{ id: s.id, name: s.name, dose: s.dose, unit: s.unit, full, partial: taken.length - full }]
+    return [{ id: s.id, name: s.name, dose: s.dose, unit: s.unit, full, partial: taken.length - full, due: due && due.length }]
   })
 }
 
@@ -399,7 +470,9 @@ export async function dueSupplementReminders(em: EntityManager, date: string, ti
   )
   const amounts = new Map((await em.find(SupplementIntake, { date })).map((i) => [i.supplementId, i.amount]))
   const reminded = new Set((await em.find(SupplementReminderSent, { date })).map((r) => r.supplementId))
+  const due = await dueIn(em, supplements.map(toSupplement), date, date)
   return supplements
+    .filter((s) => due(toSupplement(s), date))
     .map((s) => ({ id: s.id, name: s.name, dose: s.dose, unit: s.unit, amount: amounts.get(s.id) ?? 0 }))
     .filter((s) => s.amount < s.dose && !reminded.has(s.id))
 }

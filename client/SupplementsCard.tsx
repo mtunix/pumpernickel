@@ -12,6 +12,7 @@ import {
   creatineText,
   numberText,
   parseNumber,
+  scheduleText,
   statusOf,
   tapped,
   unitText,
@@ -21,6 +22,9 @@ import {
 import { inputNumber } from './units.ts'
 
 type Item = SupplementDay['items'][number]
+
+/** Expected today by its schedule (answers from before schedules: yes). */
+const isDue = (item: Item) => item.due !== false
 
 /**
  * Today's supplements. A tap adds a step (the whole dose, or e.g. 1 of 2 capsules), the minus takes one back, the pencil
@@ -65,9 +69,11 @@ export function SupplementsCard(props: {
   }
 
   if (!shown) return null
-  const complete = shown.items.filter((item) => statusOf(item.amount, item.dose) === 'complete').length
-  const partial = shown.items.filter((item) => statusOf(item.amount, item.dose) === 'partial').length
-  const allDone = shown.items.length > 0 && complete === shown.items.length
+  // Counted: those due today and those taken anyway.
+  const counted = shown.items.filter((item) => isDue(item) || item.amount !== null)
+  const complete = counted.filter((item) => statusOf(item.amount, item.dose) === 'complete').length
+  const partial = counted.filter((item) => statusOf(item.amount, item.dose) === 'partial').length
+  const allDone = counted.length > 0 && complete === counted.length
   const folded = allDone && !open
   const pending = shown.items.filter((item) => statusOf(item.amount, item.dose) !== 'complete')
   // By time of day, those not complete under the time's name; none named while everything is at any time.
@@ -97,15 +103,15 @@ export function SupplementsCard(props: {
     <Card>
       <CardHeader>
         <h2 className="font-heading text-base font-semibold">{t.supplements.card.title}</h2>
-        {shown.items.length > 0 && (
+        {counted.length > 0 && (
           <CardDescription>
             {allDone ? (
               <span className="inline-flex items-center gap-1 font-medium text-success">
-                <Check className="size-4" aria-hidden /> {t.supplements.card.allTaken(shown.items.length)}
+                <Check className="size-4" aria-hidden /> {t.supplements.card.allTaken(counted.length)}
               </span>
             ) : (
               <>
-                {t.supplements.card.progress(complete, shown.items.length)}
+                {t.supplements.card.progress(complete, counted.length)}
                 {partial > 0 && ` · ${t.supplements.card.partial(partial)}`}
               </>
             )}
@@ -139,8 +145,13 @@ export function SupplementsCard(props: {
                   <section key={slot.key} aria-label={slot.name} className="flex flex-col gap-2">
                     <div className="flex min-h-8 items-center justify-between gap-2">
                       <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{slot.name}</h3>
-                      {items.length > 1 && (
-                        <Button variant="outline" size="sm" aria-label={t.supplements.card.takeAllAt(slot.name)} onClick={() => takeAll(items)}>
+                      {items.filter(isDue).length > 1 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={t.supplements.card.takeAllAt(slot.name)}
+                          onClick={() => takeAll(items.filter(isDue))}
+                        >
                           <CheckCheck /> {t.supplements.card.takeAll}
                         </Button>
                       )}
@@ -209,6 +220,7 @@ function SupplementRow(props: {
             'flex min-h-11 flex-1 items-center gap-3 rounded-lg border px-3 py-2 text-left transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
             status === 'complete' && 'border-success/40 bg-success/10',
             status === 'partial' && 'border-success/30 bg-success/5',
+            status === 'none' && !isDue(item) && 'border-dashed text-muted-foreground',
           )}
         >
           <Ring fraction={item.amount ? Math.min(1, item.amount / item.dose) : 0} complete={status === 'complete'} />
@@ -250,8 +262,13 @@ function CreatineLine(props: { name: string; state: SupplementDay['creatine'][nu
   )
 }
 
-/** "5 g", "1 of 2 capsules · tap for the next", "2,000 IU (usually 1,000 IU)". */
+/** "5 g", "1 of 2 capsules · tap for the next", "2,000 IU (usually 1,000 IU)"; how often after it: "300 mg · as needed". */
 function amountLine(item: Item, stepped: boolean) {
+  const often = scheduleText(item)
+  return often ? `${doseLine(item, stepped)} · ${often}` : doseLine(item, stepped)
+}
+
+function doseLine(item: Item, stepped: boolean) {
   const t = getT().supplements.card
   const status = statusOf(item.amount, item.dose)
   if (status === 'partial') return t.partly(numberText(item.amount!), amountText(item.dose, item.unit))
