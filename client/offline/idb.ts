@@ -127,8 +127,17 @@ export async function moveDatabase(from: string, to: string, change: Partial<Rec
       if (source.objectStoreNames.contains(name)) records.set(name, await done(source.transaction(name, 'readonly').objectStore(name).getAll()))
     const target = (await openNamed(to))!
     try {
+      // The queue is numbered (seq: the order of sending): changes waiting in `to` already (a move that failed before,
+      // and changes made since) would be overwritten by moved ones of the same number. All of them, renumbered: the
+      // moved ones first (they are older), then those of `to`.
+      const waiting = await done(target.transaction('queue', 'readonly').objectStore('queue').getAll())
+      const moved = (records.get('queue') ?? []).map((value) => change.queue?.(value) ?? value)
+      const queue = [...moved, ...waiting].map((value, index) => ({ ...(value as object), seq: index + 1 }))
       const transaction = target.transaction(storeNames, 'readwrite')
-      for (const [name, values] of records) for (const value of values) transaction.objectStore(name).put(change[name]?.(value) ?? value)
+      transaction.objectStore('queue').clear()
+      for (const value of queue) transaction.objectStore('queue').put(value)
+      for (const [name, values] of records)
+        if (name !== 'queue') for (const value of values) transaction.objectStore(name).put(change[name]?.(value) ?? value)
       await new Promise<void>((resolve, reject) => {
         transaction.oncomplete = () => resolve()
         transaction.onerror = () => reject(transaction.error)
