@@ -4,7 +4,7 @@
 // sign someone else out (a warning when changes of theirs wait), Add person (the sign-in page, the active person
 // staying signed in), Lock (for a person with a PIN: nobody uses the app until someone picks their name), and signing
 // out the active person. With nobody active, the chooser (Root.tsx) shows the same list, and "Sign in someone else".
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Lock } from 'lucide-react'
 import {
   AlertDialog,
@@ -21,11 +21,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { devicePeople, lock, type DevicePerson, type Me, signOutOther, startAdding, switchTo, waitingChangesOf } from './account.ts'
-import { SignOutButton } from './AccountPage.tsx'
+import { SignOutButton } from './SignOutButton.tsx'
 import { useT } from './i18n/index.ts'
 import { HttpError } from './offline/http.ts'
+import { SignInPage } from './pages.ts'
 import { ErrorLine, Field, Note, SignInFrame } from './signin/Frame.tsx'
-import { SignInPage } from './signin/SignInPage.tsx'
 import { useBusy } from './use-busy.ts'
 
 /** "Ann Lee" → "AL", "bea" → "B": the header button's letters. */
@@ -302,7 +302,11 @@ export function SignedOutPage({ previous, refused, adding }: { previous?: Me; re
 
   if (people === undefined) return null
   if (other || !people?.length)
-    return <SignInPage previous={previous} refused={refused} back={people?.length ? { label: all.switcher.title, onClick: () => setOther(false) } : undefined} />
+    return (
+      <Suspense fallback={null}>
+        <SignInPage previous={previous} refused={refused} back={people?.length ? { label: all.switcher.title, onClick: () => setOther(false) } : undefined} />
+      </Suspense>
+    )
   return (
     <SignInFrame title={t.title} description={t.description}>
       {/* (Signed out, not locked: a locked person is still on the list.) */}

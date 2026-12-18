@@ -789,8 +789,8 @@ portionName?, portionCount? }] }`).
 The app keeps working without a connection to the server (no network, VPN down, server restarting).
 
 - **Service worker** (`client/sw.js`, hand-written, ~100 lines; the build fills in a version and the file lists via
-  `sw-plugin.ts`, so no workbox). On install it caches the app shell: `index.html`, the JS/CSS bundles, fonts, icons and
-  the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
+  `sw-plugin.ts`, so no workbox). On install it caches the app shell: `index.html`, the JS/CSS bundles (every page's
+  chunk and the German texts too, so a page never opened before opens offline as well), fonts, icons and the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
   new build still uses the same file.
 - **Each person's own**: with sign-in, everything below is kept per person on the device (the saved answers, the
   queue, the saved foods): see Accounts and sign-in, "The app".
@@ -1431,7 +1431,7 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
 | `signInPerson` | the same for the routes of a signed-in person, per person (a username in the body counts for nothing there); on an admin's reset link and invite only a wrong password counts, and only here (not per address) | 10 in 15 minutes |
 
 - **Why these numbers** (measured in the client tests, counting the requests against the real API): opening the app
-  makes 8 API requests, plus about 25 for the built files on a first visit (the service worker caches the shell);
+  makes 8 API requests, plus about 60 for the built files on a first visit (the service worker caches the shell);
   switching pages 4–8; typing a food name slowly 2 per key (the search and the combos); the offline queue sends its
   changes back to back, one request each (200 in under a second on a laptop), then the pages reload (about 10). The
   general limit is about 10 times a busy minute (~100: opening the app, a few pages, a food search) and lets a queue
@@ -1645,7 +1645,11 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     amount or portion (also the portion an entry was logged with), a quick add's name and nutrients, meal and day
     totals, and how your foods and combos are matched and ordered in a search.
     `csv.ts`: CSV quoting for both exports.
-- `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui): `progression.ts` (next-step hint, % of body weight),
+- `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,
+  the header and its switcher, English): `pages.ts` makes every other page (Training, History, the pages behind More,
+  the setup, the pages outside the app) a chunk of its own with `React.lazy`, loaded when first opened inside a
+  `<Suspense fallback={null}>` (nothing meanwhile, as while a page's data loads); `pages.test.ts` checks that starting
+  the app loads none of them. `progression.ts` (next-step hint, % of body weight),
   `timer.ts` + `HangTimer.tsx` (hang timer), `plan-volume.ts` (Plan's weekly volume); `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
   `ActivitiesCard`), `router.ts` (the open page in the URL, see Screens), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
   Training screen (Up next card, Later today and Done lines, finish the day, week totals),
@@ -1712,7 +1716,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   keys), `signin/` (`SignInPage`, `SetupPage`, `LinkPage`, `InvitePage`, `ResetPage`, `Frame` with their shared
   pieces, `Passkey.tsx` (a passkey's outcome, the note where they work), `webauthn.ts` (the browser's passkeys, a seam
   the tests replace), `SignInAgain.tsx`, `oidc-result.ts`), `Switcher.tsx` (the header's switcher, the PIN prompt, the
-  chooser), `AccountPage.tsx` (More → Account, `SignOutButton`), `UsersPage.tsx` (More → Users), `user-agent.ts`.
+  chooser), `AccountPage.tsx` (More → Account), `SignOutButton.tsx` (More's and the switcher's), `UsersPage.tsx` (More → Users), `user-agent.ts`.
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
   entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with the

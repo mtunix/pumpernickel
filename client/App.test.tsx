@@ -25,7 +25,7 @@ test("opens on today's date in local time and switches pages with the bottom bar
   expect(await screen.findByRole('heading', { name: 'Set up your profile' })).toBeInTheDocument()
 
   await userEvent.click(nav().getByRole('button', { name: 'Training' }))
-  expect(screen.getByRole('heading', { name: 'Wed 4 Nov' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Wed 4 Nov' })).toBeInTheDocument()
   expect(await screen.findByRole('heading', { name: 'No plan yet' })).toBeInTheDocument()
 
   await userEvent.click(nav().getByRole('button', { name: 'History' }))
@@ -38,7 +38,7 @@ test("opens on today's date in local time and switches pages with the bottom bar
 
   await userEvent.click(screen.getByRole('button', { name: 'Back' }))
   await userEvent.click(screen.getByRole('button', { name: /^Exercises/ }))
-  expect(screen.getByRole('heading', { level: 2, name: 'Exercises' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { level: 2, name: 'Exercises' })).toBeInTheDocument()
 
   await userEvent.click(screen.getByRole('button', { name: 'Back' }))
   await userEvent.click(screen.getByRole('button', { name: /^Foods/ }))
@@ -47,7 +47,7 @@ test("opens on today's date in local time and switches pages with the bottom bar
 
   await userEvent.click(screen.getByRole('button', { name: 'Back' }))
   await userEvent.click(screen.getByRole('button', { name: /^Data/ }))
-  expect(screen.getByRole('link', { name: 'Food diary (CSV)' })).toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Food diary (CSV)' })).toBeInTheDocument()
 
   await userEvent.click(nav().getByRole('button', { name: 'Today' }))
   expect(screen.getByRole('heading', { name: 'Wednesday 4 November' })).toBeInTheDocument()
@@ -111,7 +111,7 @@ test('a URL opens its page: the day on Today and Training, the tab of Foods', as
 
   window.history.replaceState(null, '', '/more/foods/combos')
   render(<App />)
-  expect(screen.getByRole('tab', { name: 'Combos' })).toHaveAttribute('aria-selected', 'true')
+  expect(await screen.findByRole('tab', { name: 'Combos' })).toHaveAttribute('aria-selected', 'true')
   await userEvent.click(screen.getByRole('tab', { name: 'Recipes' }))
   expect(window.location.pathname).toBe('/more/foods/recipes')
 })
@@ -173,7 +173,7 @@ test('More → About links the source code and credits the data sources', async 
   expect(screen.getByRole('heading', { level: 1, name: 'About' })).toBeInTheDocument()
 
   // The AGPL asks a server to offer its users the source: the link comes from package.json.
-  expect(screen.getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/mtunix/pumpernickel')
+  expect(await screen.findByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/mtunix/pumpernickel')
   expect(screen.getByRole('link', { name: 'Open-source software in the app' })).toHaveAttribute('href', '/third-party-licenses.txt')
   expect(screen.getByText(/GNU Affero General Public License, version 3 or later/)).toBeInTheDocument()
 

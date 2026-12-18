@@ -150,7 +150,7 @@ test('a reset link: "Use a passkey instead"; signed in with the new passkey', as
   const server = await withPasskeys()
   await open(`/reset?token=${await server.resetLink('bea')}`)
   const page = within(await screen.findByRole('region', { name: 'Set a new password' }))
-  expect(page.getByLabelText('New password')).toBeInTheDocument()
+  expect(await page.findByLabelText('New password')).toBeInTheDocument() // once the link is checked
   await userEvent.click(await page.findByRole('button', { name: 'Use a passkey instead' }))
   await vi.waitFor(() => expect(getAccount()).toMatchObject({ status: 'signedIn', me: { username: 'bea' } }))
   expect(await server.orm.em.fork().count(Passkey, { personId: server.ids.bea })).toBe(1)

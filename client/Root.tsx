@@ -1,21 +1,27 @@
+import { Suspense } from 'react'
 import { App } from './App.tsx'
 import { cancelAdding, useAccount } from './account.ts'
 import { useT } from './i18n/index.ts'
+import { InvitePage, LinkPage, ResetPage, SetupPage, SignInPage } from './pages.ts'
 import { usePathname } from './router.ts'
-import { InvitePage } from './signin/InvitePage.tsx'
-import { LinkPage } from './signin/LinkPage.tsx'
-import { ResetPage } from './signin/ResetPage.tsx'
-import { SetupPage } from './signin/SetupPage.tsx'
-import { SignInPage } from './signin/SignInPage.tsx'
 import { SignedOutPage } from './Switcher.tsx'
 
 /**
  * The page: the admin's setup link, a sign-in link, an invite and a reset link at their addresses, whoever is signed
  * in; else the app for the
  * person using the app on this device (account.ts), or while nobody is the device's other people to pick from
- * (Switcher.tsx) or the sign-in page; nothing while that is being asked at the first start.
+ * (Switcher.tsx) or the sign-in page; nothing while that is being asked at the first start. The pages but the app's
+ * start page are loaded when first shown (pages.ts): nothing until then.
  */
 export function Root() {
+  return (
+    <Suspense fallback={null}>
+      <Page />
+    </Suspense>
+  )
+}
+
+function Page() {
   const account = useAccount()
   const path = usePathname()
   const t = useT()

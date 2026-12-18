@@ -1,32 +1,34 @@
-import { useEffect } from 'react'
+import { Suspense, useEffect } from 'react'
 import { ChartLine, ChevronLeft, Dumbbell, Ellipsis, House } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { AboutPage } from './AboutPage.tsx'
-import { AccountPage } from './AccountPage.tsx'
 import { useMe } from './account.ts'
 import { loadSettings } from './app-settings.ts'
-import { DataPage } from './DataPage.tsx'
-import { ExercisesPage } from './ExercisesPage.tsx'
-import { FoodsPage } from './FoodsPage.tsx'
 import { localToday } from './dates.ts'
-import { HistoryPage } from './HistoryPage.tsx'
-import { MealNamesCard } from './MealNamesCard.tsx'
 import { useT } from './i18n/index.ts'
 import { MorePage } from './MorePage.tsx'
-import { PlanPage } from './PlanPage.tsx'
-import { ProfilePage } from './ProfilePage.tsx'
-import { SupplementsPage } from './SupplementsPage.tsx'
-import { RemindersCard } from './RemindersCard.tsx'
-import { SettingsPage } from './SettingsPage.tsx'
+import {
+  AboutPage,
+  AccountPage,
+  DataPage,
+  ExercisesPage,
+  FoodsPage,
+  HistoryPage,
+  MealNamesCard,
+  PlanPage,
+  ProfilePage,
+  RemindersCard,
+  SettingsPage,
+  SupplementsPage,
+  TodayPage,
+  UsersPage,
+  WelcomePage,
+} from './pages.ts'
 import { setupNeeded } from './setup/setup-check.ts'
-import { WelcomePage } from './setup/WelcomePage.tsx'
 import { navigate, navigateUp, type MorePageName, type Route, type Tab, useRoute } from './router.ts'
 import { SwitcherButton } from './Switcher.tsx'
 import { SyncStatus } from './SyncStatus.tsx'
 import { TodayOverview } from './TodayOverview.tsx'
-import { TodayPage } from './TodayPage.tsx'
-import { UsersPage } from './UsersPage.tsx'
 
 const tabs = [
   { name: 'today', icon: House },
@@ -56,7 +58,12 @@ export function App() {
     })
   }, [])
 
-  if (tab === 'welcome') return <WelcomePage today={today} />
+  if (tab === 'welcome')
+    return (
+      <Suspense fallback={null}>
+        <WelcomePage today={today} />
+      </Suspense>
+    )
   const title = tab === 'more' && morePage ? t.app.morePages[morePage] : t.app.tabs[tab]
 
   function open(next: Tab, page?: MorePageName) {
@@ -68,7 +75,8 @@ export function App() {
   const change = (next: Partial<Route>) => navigate({ ...route, ...next }, { replace: true })
   const changeDate = (date: string) => change({ date: date === today ? undefined : date })
 
-  // Only the open page is mounted, so each page loads fresh when opened.
+  // Only the open page is mounted, so each page loads fresh when opened. Today and More are in the first chunk, the
+  // others are loaded when first opened (pages.ts): until then the header and the bottom bar stay, the page is empty.
   return (
     <div className="min-h-svh bg-muted">
       <header className="sticky top-0 z-10 border-b bg-background/80 pt-[env(safe-area-inset-top)] backdrop-blur-lg">
@@ -86,35 +94,37 @@ export function App() {
       </header>
       <SyncStatus />
       <main className="mx-auto w-full max-w-xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]">
-        {tab === 'today' && (
-          <TodayOverview
-            today={today}
-            date={route.date ?? today}
-            onDateChange={changeDate}
-            onOpenProfile={() => open('more', 'profile')}
-            onOpenSupplements={() => open('more', 'supplements')}
-            onOpenTraining={() => open('training')}
-          />
-        )}
-        {tab === 'training' && <TodayPage today={today} date={route.date ?? today} onDateChange={changeDate} />}
-        {tab === 'history' && <HistoryPage today={today} />}
-        {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
-        {tab === 'more' && morePage === 'plan' && <PlanPage />}
-        {tab === 'more' && morePage === 'exercises' && <ExercisesPage />}
-        {tab === 'more' && morePage === 'foods' && <FoodsPage tab={route.foodsTab ?? 'foods'} onTabChange={(foodsTab) => change({ foodsTab })} />}
-        {tab === 'more' && morePage === 'profile' && (
-          <div className="flex flex-col gap-4">
-            <ProfilePage today={today} />
-            <MealNamesCard />
-            <RemindersCard />
-          </div>
-        )}
-        {tab === 'more' && morePage === 'supplements' && <SupplementsPage />}
-        {tab === 'more' && morePage === 'data' && <DataPage />}
-        {tab === 'more' && morePage === 'settings' && <SettingsPage />}
-        {tab === 'more' && morePage === 'about' && <AboutPage />}
-        {tab === 'more' && morePage === 'account' && <AccountPage />}
-        {tab === 'more' && morePage === 'users' && <UsersPage />}
+        <Suspense fallback={null}>
+          {tab === 'today' && (
+            <TodayOverview
+              today={today}
+              date={route.date ?? today}
+              onDateChange={changeDate}
+              onOpenProfile={() => open('more', 'profile')}
+              onOpenSupplements={() => open('more', 'supplements')}
+              onOpenTraining={() => open('training')}
+            />
+          )}
+          {tab === 'training' && <TodayPage today={today} date={route.date ?? today} onDateChange={changeDate} />}
+          {tab === 'history' && <HistoryPage today={today} />}
+          {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
+          {tab === 'more' && morePage === 'plan' && <PlanPage />}
+          {tab === 'more' && morePage === 'exercises' && <ExercisesPage />}
+          {tab === 'more' && morePage === 'foods' && <FoodsPage tab={route.foodsTab ?? 'foods'} onTabChange={(foodsTab) => change({ foodsTab })} />}
+          {tab === 'more' && morePage === 'profile' && (
+            <div className="flex flex-col gap-4">
+              <ProfilePage today={today} />
+              <MealNamesCard />
+              <RemindersCard />
+            </div>
+          )}
+          {tab === 'more' && morePage === 'supplements' && <SupplementsPage />}
+          {tab === 'more' && morePage === 'data' && <DataPage />}
+          {tab === 'more' && morePage === 'settings' && <SettingsPage />}
+          {tab === 'more' && morePage === 'about' && <AboutPage />}
+          {tab === 'more' && morePage === 'account' && <AccountPage />}
+          {tab === 'more' && morePage === 'users' && <UsersPage />}
+        </Suspense>
       </main>
       <nav
         aria-label={t.app.mainNav}

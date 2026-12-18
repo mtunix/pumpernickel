@@ -45,7 +45,7 @@ test('More shows who is signed in, opening their account; a new password needs t
   expect(window.location.pathname).toBe('/more/account')
   expect(screen.getByRole('heading', { level: 1, name: 'Account' })).toBeInTheDocument()
 
-  const form = within(screen.getByRole('form', { name: 'Password' }))
+  const form = within(await screen.findByRole('form', { name: 'Password' }))
   await userEvent.type(form.getByLabelText('Current password'), 'not my password')
   await userEvent.type(form.getByLabelText('New password'), 'anns new password')
   await userEvent.type(form.getByLabelText('New password again'), 'anns new password')

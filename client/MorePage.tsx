@@ -1,7 +1,7 @@
 import { Apple, CalendarDays, ChevronRight, CircleUserRound, HardDriveDownload, Info, ListChecks, Pill, Settings, UserRound, Users } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { useMe } from './account.ts'
-import { SignOutButton } from './AccountPage.tsx'
+import { SignOutButton } from './SignOutButton.tsx'
 import { useT } from './i18n/index.ts'
 import type { MorePageName } from './router.ts'
 
