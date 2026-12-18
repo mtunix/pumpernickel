@@ -97,6 +97,9 @@ services:
 To update: `docker compose pull && docker compose up -d`, or `git pull && docker compose up -d --build` when you
 build from source. The database schema is updated on start.
 
+Since 0.2.1 the image has Node and nothing else: no shell or other tools, so `docker exec … sh` doesn't work, but
+`docker exec … node …` (e.g. `server/cli.ts`) does. To look at the data, use the folder mounted at `/data`.
+
 ### Upgrading from 0.1.x to 0.2.0
 
 0.2.0 adds signing in. Everyone who uses the app signs in, and all the data there is now becomes the first admin's:
