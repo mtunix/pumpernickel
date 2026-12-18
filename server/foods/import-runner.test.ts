@@ -174,6 +174,17 @@ describe('runner', () => {
     expect(notes).toEqual([]) // stopped on purpose, not a failure
   })
 
+  test('changed back while the stopped import still ends: the newest country is imported, once', async () => {
+    const { runner, fake } = setup()
+    runner.start('manual', germany)
+    expect(runner.start('country', france)).toEqual({ started: true })
+    expect(runner.start('country', germany)).toEqual({ started: true }) // before the stopped child has ended
+    expect(runner.start('country', germany)).toEqual({ started: false, reason: 'running' }) // the same again: on it
+    await vi.waitFor(() => expect(fake.children).toHaveLength(2))
+    expect(fake.children.map((child) => child.job.country)).toEqual(['DE', 'DE'])
+    expect(runner.status()).toMatchObject({ state: 'running', country: { code: 'DE' } })
+  })
+
   test('FOOD_IMPORT=off: never starts', () => {
     const { runner, fake } = setup({ mode: 'off' })
     expect(runner.start('manual', germany)).toEqual({ started: false, reason: 'off' })

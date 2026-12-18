@@ -247,10 +247,12 @@ export function createFoodImportRunner(options: RunnerOptions) {
     start(trigger: ImportTrigger, country: FoodCountry): { started: true } | { started: false; reason: 'running' | 'off' } {
       if (mode === 'off') return { started: false, reason: 'off' }
       if (child) {
-        // The running import is for a country that is no longer wanted: stop it, the new one follows (end()).
-        if (trigger === 'country' && status.country?.code !== country.code) {
+        // The running import is for a country that is no longer wanted: stop it, the new one follows (end()). While a
+        // stopped one still ends, the newest change is the one that follows (changed back: that country again).
+        const wanted = next?.country ?? status.country
+        if (trigger === 'country' && wanted?.code !== country.code) {
+          if (!next) child.kill('SIGTERM')
           next = { trigger, country }
-          child.kill('SIGTERM')
           return { started: true }
         }
         return { started: false, reason: 'running' }
