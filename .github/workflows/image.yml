@@ -337,6 +337,9 @@ jobs:
           format: sarif
           output: trivy-${{ env.PLATFORM_PAIR }}.sarif
           exit-code: "0"
+          # Only what a newer base image or package can fix: Debian's known issues without a fix stay out of the
+          # Security tab (they were most of it, none actionable), and an alert appears once its fix is out.
+          ignore-unfixed: true
 
       - name: Upload results to the Security tab
         if: ${{ !cancelled() && hashFiles(format('trivy-{0}.sarif', env.PLATFORM_PAIR)) != '' }}

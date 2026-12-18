@@ -14,8 +14,8 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
-  # The Node base image. Both FROM lines use the same image and tag, so Dependabot
-  # updates them together in one pull request.
+  # The base images: node:<version>-slim for building and installing, and the distroless
+  # Node image the app runs in (pinned by digest). Dependabot updates each on its own.
   - package-ecosystem: docker
     directory: /
     target-branch: dev

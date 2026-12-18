@@ -27,7 +27,7 @@ services:
       # - TRUST_PROXY=1 # the number of reverse proxies in front (or their addresses), so the rate limits count each client on its own
       # - RATE_LIMIT=on # off, or a number every rate limit is multiplied by (docs/reference.md, "Rate limits")
     volumes:
-      - ./data:/data # SQLite databases; the directory must be writable by uid 1000 (the image's node user)
+      - ./data:/data # SQLite databases; the directory must be writable by uid 1000 (the user the app runs as)
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 1m

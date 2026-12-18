@@ -1,29 +1,41 @@
 # Build and test the React app, then run the API. Node runs the TypeScript server directly (type stripping).
-FROM node:26.15.0-slim AS build
+FROM node:26.15.1-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
 RUN npm test && npm run typecheck && npm run build
 
-FROM node:26.15.0-slim
-# Debian's security updates that came out after the base image was built. (A build that reuses its layer cache keeps
-# the ones of that earlier build; a new base image always gets them fresh.)
-RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
+# The production dependencies, installed with npm here: the image the app runs in has no npm (and no shell).
+FROM node:26.15.1-slim AS deps
 WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+# The data folder, empty, to be copied with its owner: the image below can't run mkdir or chown.
+RUN mkdir /data
+
+# Distroless: node and the libraries it needs (libc, libstdc++, OpenSSL, tzdata, CA certificates), no shell, apt, npm
+# or other tools. The slim image's own packages (util-linux, perl, tar, SQLite, login…) were nearly all of the image's
+# known vulnerabilities, most with no fix in Debian; the app uses none of them (its SQLite is node:sqlite, the food
+# import forks node, see server/foods/import-runner.ts). Pinned by digest: Dependabot updates it. Same node major as
+# the build stage; the patch versions may differ for a week.
+FROM gcr.io/distroless/nodejs26-debian13@sha256:b2334fd4b1c07cff92a6b30e3bf9878f2317ef5aeb8e78a73133b7e5bf3ca0ab
+WORKDIR /app
+# "node" on the PATH, for the command below and those run in the container (the healthcheck, server/cli.ts); the
+# image's own entrypoint (node itself) goes, so a command names node as with the earlier image.
+ENV PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin
+ENTRYPOINT []
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
-# npm is only needed to install the dependencies: the app runs on node alone (the food import forks node, see
-# server/foods/import-runner.ts). npm's own bundled packages were most of the image's known vulnerabilities, so it
-# goes, with its cache.
-RUN npm ci --omit=dev && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /root/.npm
+COPY --from=deps /app/node_modules ./node_modules
 COPY LICENSE NOTICE.md ./
 COPY server ./server
 COPY --from=build /app/dist ./dist
 # The data lives in /data, also when the image is started without the compose file's environment (docker run):
-# training.db there, and foods.db next to it. The folder belongs to the node user, so the app can write to it even
-# before a volume is mounted; mount one, or the data goes with the container.
-RUN mkdir /data && chown node:node /data
+# training.db there, and foods.db next to it. The folder belongs to uid 1000 (the node user of earlier images; this
+# image has no user of that name), so the app can write to it even before a volume is mounted, and a data folder of
+# an earlier version stays writable; mount one, or the data goes with the container.
+COPY --from=deps --chown=1000:1000 /data /data
 ENV DB_PATH=/data/training.db
 # The version More → About shows: a release build passes it (--build-arg APP_VERSION=0.1.0); without it APP_VERSION
 # is empty and the server says package.json's version with "-dev" (server/version.ts). Set after the steps above, so
@@ -35,6 +47,6 @@ LABEL org.opencontainers.image.title="Pumpernickel" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.source="https://github.com/mtunix/pumpernickel" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
-USER node
+USER 1000:1000
 EXPOSE 3000
 CMD ["node", "server/main.ts"]
