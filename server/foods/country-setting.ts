@@ -6,7 +6,7 @@ import type { Express } from 'express'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { requestEm } from '../platform/request-em.ts'
-import { requireAdmin } from '../auth/guards.ts'
+import { requireAdmin } from '../auth/index.ts'
 import { getInstanceSetting, setInstanceSetting } from '../settings/index.ts'
 import { foodCountries, foodCountry, type FoodCountry } from './countries.ts'
 

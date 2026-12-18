@@ -1,11 +1,11 @@
-// The sign-in tables (tables.ts) on every database: the instance's, not anyone's data.
+// The sign-in tables (entities.ts) on every database: the instance's, not anyone's data.
 import { randomUUID } from 'node:crypto'
 import { isOwned, NoUser } from '../platform/owner.ts'
 import { ownedEntities } from '../entities.ts'
 import { testDatabases } from '../testing/test-databases.ts'
 import { Weight } from '../weight.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
-import { Device, Identity, Invite, Passkey, Session, signInEntities } from './tables.ts'
+import { Device, Identity, Invite, Passkey, Session, signInEntities } from './entities.ts'
 
 const now = '2026-12-17T10:00:00.000Z'
 

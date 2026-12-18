@@ -29,7 +29,7 @@ import { setAuthOf, touchEveryMs, type HeaderPerson } from './sessions.ts'
 import type { SignInOptions } from './routes.ts'
 import { headerName, type AuthSettings } from './settings.ts'
 import { adminToClaim } from './setup.ts'
-import { headerProvider, Identity } from './tables.ts'
+import { headerProvider, Identity } from './entities.ts'
 
 /** The address of req's TCP peer (an IPv4 address mapped into IPv6 as the IPv4 one), or undefined. */
 export function peerOf(req: Request) {

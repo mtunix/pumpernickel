@@ -1,7 +1,7 @@
 // Signing in with an OpenID Connect provider (docs/reference.md, "Accounts and sign-in"): OIDC_ISSUER, OIDC_CLIENT_ID,
 // OIDC_CLIENT_SECRET (settings.ts), with openid-client: the authorization code flow with PKCE (S256), a state and a
 // nonce, the scopes openid, profile and email. The provider's `sub` (at its issuer) is who someone is (an identity,
-// tables.ts); the e-mail address is kept for display only.
+// entities.ts); the e-mail address is kept for display only.
 //
 // Invited only: a provider's login signs in the account it was linked to; else, in a flow that began on an invite's
 // page, it makes the invited account with it (as the password invite does: routes.ts); else it is refused, and nothing
@@ -39,7 +39,7 @@ import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { OidcSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
-import { Identity, Invite } from './tables.ts'
+import { Identity, Invite } from './entities.ts'
 import { hashToken } from './tokens.ts'
 import { forIntent, recentSignIn, switchedInSince } from './reauth.ts'
 import { LastWayIn, waysIn } from './ways-in.ts'

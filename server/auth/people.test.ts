@@ -10,7 +10,7 @@ import { checkInvite, checkLink } from './links.ts'
 import { hashPassword } from './passwords.ts'
 import { changeAccounts, keepDeletedMs, LastAdmin } from './people.ts'
 import { authSettings } from './settings.ts'
-import { Device, Invite, Session } from './tables.ts'
+import { Device, Invite, Session } from './entities.ts'
 
 afterEach(() => {
   vi.useRealTimers()

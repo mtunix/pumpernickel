@@ -3,7 +3,7 @@
 import { testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { checkInvite, checkLink, createInvite, createLink, linkLifetimeMs, useInvite, useLink } from './links.ts'
-import { Invite } from './tables.ts'
+import { Invite } from './entities.ts'
 import { hashToken } from './tokens.ts'
 
 const made = new Date('2026-12-17T10:00:00.000Z')

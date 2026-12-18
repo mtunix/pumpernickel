@@ -10,7 +10,7 @@ import { createUser, firstUserId, User } from '../platform/users.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
 import { hashPassword, verifyPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
-import { Invite, Session } from './tables.ts'
+import { Invite, Session } from './entities.ts'
 
 // Each password hashed or checked is ~80 ms of scrypt on a laptop, several times that on a Raspberry Pi.
 vi.setConfig({ testTimeout: longTest(30_000) })

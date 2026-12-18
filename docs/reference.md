@@ -1279,7 +1279,7 @@ always sends it, so only an old version of a page or a script doesn't); signing 
 one that names someone else (`namesSomeoneElse`). Who sends no header
 (sign-ins, `GET /api/me`, the switcher's routes) acts on what it names itself: `switch` and `logout` take a `userId`.
 
-- Tests: `server/auth/` — `passwords.test.ts`, `cookies.test.ts`, `settings.test.ts`, `tables.test.ts` (on every
+- Tests: `server/auth/` — `passwords.test.ts`, `cookies.test.ts`, `settings.test.ts`, `entities.test.ts` (on every
   database), `routes.test.ts` (sign-in and out, the cookie's flags, expiry, last use, two people on a device, the
   password, sessions, the 401 for every route), `setup.test.ts`, `link.test.ts` (the command line), `csrf.test.ts`,
   `limits.test.ts` (failed sign-ins with the real numbers), `sessions.test.ts` (pruning, on every database),
@@ -1610,10 +1610,10 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   request's EntityManager, `idempotency.ts` and `rate-limit.ts` (see Offline and Rate limits), `csv.ts` CSV quoting
   for both exports, and `backup.ts`, `legacy-schema.ts`, `version.ts`, `client.ts` and `shutdown.ts` (below);
   `testing/` the tests' helpers (`test-databases.ts`, `test-pglite.ts`, `test-setup.ts`; see Database). `auth/`
-  signing in (`settings.ts`, `passwords.ts`, `cookies.ts`, `tokens.ts`, `tables.ts`, `sessions.ts`, `links.ts`,
+  signing in (`settings.ts`, `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts`, `sessions.ts`, `links.ts`,
   `setup.ts`, `routes.ts`, `guards.ts` (`requirePerson`, `requireAdmin`), `csrf.ts`, `people.ts`, `purge.ts`,
   `header.ts`, `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and the PIN), `reauth.ts` (a recent
-  sign-in or the password), `ways-in.ts` (a person's ways in), `sealed.ts` (the signed flow cookies); for tests only `fake-oidc.ts` and `fake-authenticator.ts`; see Accounts and
+  sign-in or the password), `ways-in.ts` (a person's ways in), `sealed.ts` (the signed flow cookies), `index.ts` (what other features use: `requireAdmin`); for tests only `fake-oidc.ts` and `fake-authenticator.ts`; see Accounts and
   sign-in), `cli.ts` the command line (`login-link`, `backup`), `platform/backup.ts` the copy of a SQLite file,
   `platform/legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),

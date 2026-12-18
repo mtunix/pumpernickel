@@ -11,7 +11,7 @@ import { testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { putWeighIn } from '../weight.ts'
 import { authSettings } from './settings.ts'
-import { Device, Identity, Session } from './tables.ts'
+import { Device, Identity, Session } from './entities.ts'
 
 afterEach(() => {
   vi.useRealTimers()

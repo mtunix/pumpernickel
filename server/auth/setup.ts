@@ -10,7 +10,7 @@ import { User } from '../platform/users.ts'
 import { createLink } from './links.ts'
 import { hashPassword } from './passwords.ts'
 import type { AuthSettings } from './settings.ts'
-import { headerProvider, Identity, Invite, Passkey } from './tables.ts'
+import { headerProvider, Identity, Invite, Passkey } from './entities.ts'
 
 /**
  * Whether an admin can sign in (and so the setup is closed, and a change of accounts may go ahead: people.ts): one who

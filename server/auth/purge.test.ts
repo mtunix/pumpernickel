@@ -1,13 +1,13 @@
 // Removing deleted accounts (purge.ts): who goes and when. Only once their 30 days are over; an undone delete or a
 // disabled account stays; links they made for others stay, without their maker. On every database (delete_after is
 // compared there). What goes with a person, every row of theirs and nobody else's: isolation.test.ts; their sessions
-// and links: tables.test.ts.
+// and links: entities.test.ts.
 import { testDatabases } from '../testing/test-databases.ts'
 import { createUser, User } from '../platform/users.ts'
 import { createInvite } from './links.ts'
 import { keepDeletedMs } from './people.ts'
 import { purgeDeletedAccounts, startPurgingDeletedAccounts } from './purge.ts'
-import { Invite } from './tables.ts'
+import { Invite } from './entities.ts'
 
 describe.each(testDatabases)('on $name', (database) => {
   beforeAll(() => database.prepare(), 120_000)

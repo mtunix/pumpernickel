@@ -27,7 +27,7 @@ import type { SignInOptions } from './routes.ts'
 import { authOf } from './sessions.ts'
 import { adminCanSignIn } from './setup.ts'
 import type { AuthSettings } from './settings.ts'
-import { Invite, Session } from './tables.ts'
+import { Invite, Session } from './entities.ts'
 
 const day = 86_400_000
 /** How long a deleted person's account and data are kept, so that an admin can undo it. */

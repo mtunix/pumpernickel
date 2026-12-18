@@ -22,7 +22,7 @@ import { MikroORM, type DefaultLogger, type EntityManager } from '@mikro-orm/cor
 import { createApp, type AppOptions } from '../app.ts'
 import { deviceCookie, sessionMaxMs } from '../auth/sessions.ts'
 import { authSettings } from '../auth/settings.ts'
-import { Device, Session } from '../auth/tables.ts'
+import { Device, Session } from '../auth/entities.ts'
 import { newToken } from '../auth/tokens.ts'
 import { localDate } from '../../shared/dates.ts'
 import { openDatabase, startDatabase } from '../db.ts'

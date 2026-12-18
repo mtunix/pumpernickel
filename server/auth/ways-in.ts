@@ -4,7 +4,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { User } from '../platform/users.ts'
 import type { AuthSettings } from './settings.ts'
-import { Identity, Passkey } from './tables.ts'
+import { Identity, Passkey } from './entities.ts'
 
 /**
  * How many ways in the person userId has with settings: a password while password sign-in is on, their identities at

@@ -1,6 +1,6 @@
 import request from 'supertest'
 import { entities } from './entities.ts'
-import { signInEntities } from './auth/tables.ts'
+import { signInEntities } from './auth/entities.ts'
 import { testApp } from './testing/test-databases.ts'
 
 async function newApp() {

@@ -16,7 +16,7 @@ import type { Orm } from '../platform/orm.ts'
 import { User } from '../platform/users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import type { AuthSettings } from './settings.ts'
-import { Device, Invite, Session, type SignedInWith } from './tables.ts'
+import { Device, Invite, Session, type SignedInWith } from './entities.ts'
 import { hashToken, isToken, newToken } from './tokens.ts'
 
 export const deviceCookie = 'pn_device'

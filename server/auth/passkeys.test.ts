@@ -17,7 +17,7 @@ import { maxPasskeys } from './passkeys.ts'
 import { instanceKey, sealed } from './sealed.ts'
 import { authSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
-import { Invite, Passkey, Session } from './tables.ts'
+import { Invite, Passkey, Session } from './entities.ts'
 import { waysIn } from './ways-in.ts'
 
 vi.setConfig({ testTimeout: longTest(30_000) }) // (passwords hashed, several ceremonies a test: slow on PGlite)

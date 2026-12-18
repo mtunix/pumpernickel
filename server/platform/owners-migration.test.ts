@@ -12,7 +12,7 @@ import request from 'supertest'
 import { startDatabase } from '../db.ts'
 import { entities } from '../entities.ts'
 import { baseOptions, migrate, sqliteOrm, type Orm } from './orm.ts'
-import { signInEntities } from '../auth/tables.ts'
+import { signInEntities } from '../auth/entities.ts'
 import { createApp } from '../app.ts'
 import { appWithoutLogin, signedInCookie } from '../testing/test-databases.ts'
 

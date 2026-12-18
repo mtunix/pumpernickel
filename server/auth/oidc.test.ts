@@ -15,7 +15,7 @@ import { appPath, errorKind } from './oidc.ts'
 import { hashPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
 import { prepareAdmin } from './setup.ts'
-import { Identity, Invite, Session } from './tables.ts'
+import { Identity, Invite, Session } from './entities.ts'
 
 let provider: FakeProvider
 beforeAll(async () => {

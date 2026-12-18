@@ -25,7 +25,7 @@ import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './peopl
 import { adminCanSignIn } from './setup.ts'
 import { signInMethods, type AuthSettings } from './settings.ts'
 import type { OidcProvider } from './oidc.ts'
-import { Device, Invite, Session } from './tables.ts'
+import { Device, Invite, Session } from './entities.ts'
 import { hashToken } from './tokens.ts'
 
 export type SignInOptions = {

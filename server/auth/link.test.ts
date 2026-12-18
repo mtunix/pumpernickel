@@ -12,7 +12,7 @@ import { longTest } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { createLink } from './links.ts'
 import { authSettings, type AuthSettings } from './settings.ts'
-import { Invite } from './tables.ts'
+import { Invite } from './entities.ts'
 
 vi.setConfig({ testTimeout: longTest(30_000) })
 

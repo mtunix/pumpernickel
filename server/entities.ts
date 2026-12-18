@@ -2,7 +2,7 @@
 // all to open a database, make the migrations and filter someone's data. Like app.ts, it may import every feature; it
 // holds no table of its own (each is defined next to the code that uses it).
 import { Activity, TrainingMinutes } from './activities/activities.ts'
-import { Device, Identity, Invite, Passkey, Session } from './auth/tables.ts'
+import { Device, Identity, Invite, Passkey, Session } from './auth/entities.ts'
 import { Profile } from './body.ts'
 import { Combo, ComboItem } from './diary/combos.ts'
 import { DayStatus, DiaryEntry } from './diary/diary.ts'

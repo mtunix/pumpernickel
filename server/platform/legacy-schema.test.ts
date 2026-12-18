@@ -11,7 +11,7 @@ import { tablesIn } from './legacy-schema.ts'
 import type { Migrator } from '@mikro-orm/migrations'
 import { entities } from '../entities.ts'
 import { sqliteConnection, sqliteOrm } from './orm.ts'
-import { signInEntities } from '../auth/tables.ts'
+import { signInEntities } from '../auth/entities.ts'
 import { appWithoutLogin, legacyDatabase } from '../testing/test-databases.ts'
 
 let dir: string

@@ -14,7 +14,7 @@ import { startFakeProvider } from './fake-oidc.ts'
 import { createLink } from './links.ts'
 import { adminCanSignIn } from './setup.ts'
 import { countSeam } from './switch.ts'
-import { Device, Session } from './tables.ts'
+import { Device, Session } from './entities.ts'
 import { waysIn } from './ways-in.ts'
 
 vi.setConfig({ testTimeout: longTest(30_000) }) // (passwords and PINs hashed: ~80 ms each, more on PGlite)

@@ -21,7 +21,7 @@ import { User } from '../platform/users.ts'
 import { hashPassword, verifyPassword } from './passwords.ts'
 import { me, offIn, type SignInOptions } from './routes.ts'
 import { authOf, deviceCookieHeader, endSession, sessionEnded } from './sessions.ts'
-import { Device, Session } from './tables.ts'
+import { Device, Session } from './entities.ts'
 
 /** A test's way in between countTry's read and its write (switch.test.ts holds tries there, so they read at once). */
 export const countSeam = { read: async () => {} }
