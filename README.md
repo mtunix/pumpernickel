@@ -145,7 +145,7 @@ Environment variables of the `pumpernickel` service:
 | `FOODS_DB_PATH` | `foods.db` next to `DB_PATH` | Food reference data, rebuilt by the app. |
 | `FOOD_COUNTRY` | `DE` | Food country until one is picked in the app (More → Data). ISO 3166-1 alpha-2 code. |
 | `FOOD_IMPORT` | `auto` | `auto`: build the food database at first start, after a country change and monthly. `manual`: only when started in the app. `off`: never (command line only). |
-| `TZ` | UTC | Time zone, used by the reminders. |
+| `TZ` | UTC | The household's time zone: when the reminders go out, and which day is today on the server (a day is completed once it is over, today's plan counts as Planned, archiving changes today's plan). Set it to yours. |
 | `NTFY_URL` | none | Default ntfy server for reminders (they are off until switched on in the app). |
 | `NTFY_TOKEN` | none | Token, if the ntfy topic needs one. |
 | `APP_URL` | none | Address opened when a reminder is tapped. |

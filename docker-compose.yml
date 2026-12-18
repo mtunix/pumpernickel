@@ -18,7 +18,7 @@ services:
       - DB_PATH=/data/training.db
       - FOODS_DB_PATH=/data/foods.db # food reference data, rebuilt by the app's food import; no need to back it up
       - FOOD_COUNTRY=DE # food country until one is picked in the app (More → Data); ISO 3166-1 alpha-2 code
-      - TZ=Europe/Berlin # the reminders check the local time
+      - TZ=Europe/Berlin # the household's time zone: the reminders, and which day is today on the server
       - NODE_OPTIONS=--max-old-space-size=160 # the server's heap; the food import child gets its own 384 MB limit
       # - FOOD_IMPORT=auto # default: at first start, after a country change, monthly at 04:00–05:00; manual: only from the app; off: never (CLI only)
       # - NTFY_URL=https://ntfy.sh # default ntfy server for the reminders (off until switched on in the app)
