@@ -24,12 +24,17 @@ RUN mkdir /data
 # or other tools. The slim image's own packages (util-linux, perl, tar, SQLite, login…) were nearly all of the image's
 # known vulnerabilities, most with no fix in Debian; the app uses none of them (its SQLite is node:sqlite, the food
 # import forks node, see server/foods/import-runner.ts). Pinned by digest: Dependabot updates it. Same node major as
-# the build stage; the patch versions may differ for a week.
-FROM gcr.io/distroless/nodejs26-debian13@sha256:b2334fd4b1c07cff92a6b30e3bf9878f2317ef5aeb8e78a73133b7e5bf3ca0ab
+# the build stage; the patch versions may differ for a week. The digest is the multi-platform index's, not one
+# platform's: 0.2.1 and 0.3.0 pinned the amd64 image's, so their arm64 images had an x86-64 node and didn't start.
+FROM gcr.io/distroless/nodejs26-debian13@sha256:351a33934f885827006929ac6195ad0b6dacd860f039285affa9ff7f23daa578
 WORKDIR /app
 # "node" on the PATH, for the command below and those run in the container (the healthcheck, server/cli.ts); the
 # image's own entrypoint (node itself) goes, so a command names node as with the earlier image.
 ENV PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin
+# The image's node runs, built for the platform the image is for: else the build fails here, not the container later.
+# (Nothing else runs in this stage: the tests run in the build stage's node.)
+ARG TARGETARCH
+RUN ["node", "-e", "const want = { amd64: 'x64' }[process.env.TARGETARCH] ?? process.env.TARGETARCH; if (process.arch !== want) { console.error(`node is built for ${process.arch}, the image for ${process.env.TARGETARCH}`); process.exit(1) }"]
 ENTRYPOINT []
 ENV NODE_ENV=production
 COPY package.json package-lock.json ./
