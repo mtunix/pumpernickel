@@ -66,9 +66,9 @@ The image tags:
 
 | Tag | |
 |---|---|
-| `:latest` | The release tagged last. |
+| `:latest` | The newest release. |
 | `:X.Y.Z`, `:X.Y`, `:X` | A release, or the newest release of that minor or major version, to pin one. |
-| `:edge` | The newest commit on `master`, not released yet. |
+| `:edge` | The newest commit on `dev` that passed CI, not released yet. |
 
 To pin a version, set `image: ghcr.io/mtunix/pumpernickel:0.2` (for example) in `docker-compose.override.yml` (below).
 
@@ -413,8 +413,12 @@ missing colour and `npm test` checks the contrast of every text on its backgroun
 
 ### Releases
 
-The version is `version` in `package.json`. To release: bump it, commit, tag the commit `vX.Y.Z` (the same version)
-and push the tag. CI then builds the images and the GitHub Release.
+Work happens on `dev`; `master` only moves to a commit of `dev` that bumps the version. The version is `version` in
+`package.json`. To release: bump it on `dev`, push, and once CI has passed fast-forward `master` to that commit with
+`git push origin dev:master` (GitHub's merge buttons make a new commit instead). The rest is automatic: when CI has
+passed on `master`, the Image workflow tests and builds the images on both platforms, pushes `:X.Y.Z`, `:X.Y`, `:X`
+and `:latest`, tags the commit `vX.Y.Z` and creates the GitHub Release. A push to `master` without a new version fails
+and publishes nothing. Each push to `dev` that passes CI updates `:edge`.
 
 ## Licence
 

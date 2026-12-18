@@ -1,6 +1,6 @@
-# Weekly version updates, opened against dev.
-# Note: target-branch applies to version updates only. Dependabot security updates
-# always target the default branch (master) and ignore the options below.
+# Weekly version updates, opened against dev, where work happens: master only takes version bumps (README.md,
+# "Releases"). Note: target-branch applies to version updates only. Dependabot security updates always target the
+# default branch (master) and ignore the options below: change such a pull request's base to dev before merging it.
 version: 2
 updates:
   - package-ecosystem: npm

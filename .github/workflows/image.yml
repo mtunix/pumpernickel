@@ -1,35 +1,55 @@
-# Container image for GHCR, built natively per platform and merged into one multi-arch index.
+# Container image for GHCR, built natively per platform and merged into one multi-arch index. It runs when CI has
+# passed on a push to dev or master, on the commit CI tested, so no image is published from a commit CI failed on.
 #
-#   push to master  -> tags "edge" and "sha-<7 char sha>", APP_VERSION=<package.json version>-edge+<7 char sha>
-#   push of vX.Y.Z  -> tags "X.Y.Z", "X.Y", "X" and "latest", APP_VERSION=X.Y.Z, then a GitHub Release
+#   CI passed on dev    -> tags "edge" and "sha-<7 char sha>", APP_VERSION=<package.json version>-edge+<7 char sha>
+#   CI passed on master -> tags "X.Y.Z", "X.Y", "X" and "latest", APP_VERSION=X.Y.Z, then the git tag vX.Y.Z on the
+#                          commit and a GitHub Release. master only takes version bumps (README.md, "Releases"): if
+#                          vX.Y.Z is tagged on another commit already, or a newer release exists, the run fails and
+#                          publishes nothing.
 #
-# Jobs: prepare (version check, metadata) -> build (amd64 + arm64, push by digest)
-#       -> merge (manifest list, provenance attestation) -> scan (Trivy, per platform) and release (tags only)
+# Jobs: prepare (CI result, version check, metadata) -> build (amd64 + arm64; on master the tests first; push by
+#       digest) -> merge (manifest list, provenance attestation) -> scan (Trivy, per platform) and release (master
+#       only: git tag, then GitHub Release)
+#
+# workflow_run takes this file from the default branch (master), whichever branch CI ran on: a change to it takes
+# effect once it is on master. To retry a failed run, re-run its jobs (same commit, same event).
 name: Image
 
 on:
-  push:
-    branches: [master]
-    tags: ["v*"]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [dev, master]
 
 permissions: {}
 
-# One run per ref at a time, and a running build is never cancelled (a release must not be cut off
-# halfway through pushing tags). GitHub keeps at most one pending run per group and drops older
-# pending ones, so a burst of master pushes still ends with a build of the newest commit.
+# One run per branch at a time, and a running build is never cancelled (a release must not be cut off halfway through
+# pushing tags). GitHub keeps at most one pending run per group and drops older pending ones, so a burst of dev pushes
+# still ends with a build of the newest commit. Runs that build nothing (CI failed, or ran on a pull request) get a
+# group of their own, so they don't push out a pending build.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: >-
+    ${{ github.workflow }}-${{ github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   prepare:
+    # Only a CI run that passed, on a push (not a pull request) to this repository; the jobs below need this one.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
     outputs:
       image: ${{ steps.version.outputs.image }}
+      sha: ${{ steps.version.outputs.sha }}
+      version: ${{ steps.version.outputs.version }}
       app-version: ${{ steps.version.outputs.app-version }}
+      release: ${{ steps.version.outputs.release }}
       tags: ${{ steps.meta.outputs.tags }}
       labels: ${{ steps.meta.outputs.labels }}
       manifest-annotations: ${{ steps.annotations.outputs.manifest }}
@@ -38,42 +58,95 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
 
+      # On master, the version must be new: v<version> not tagged yet (or tagged on this very commit, by an earlier
+      # attempt of this run), and no release newer than it (so "latest" never moves back). The tags are listed through
+      # the API: the checkout has none.
       - name: Check and compute version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
           set -euo pipefail
+          if [[ ! "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Unexpected commit \"$HEAD_SHA\""
+            exit 1
+          fi
           pkg_version="$(jq -r '.version // empty' package.json)"
           if [[ -z "$pkg_version" ]]; then
             echo "::error file=package.json::package.json has no \"version\" field"
             exit 1
           fi
-          if [[ ! "$pkg_version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ ! "$pkg_version" =~ $semver ]]; then
             echo "::error file=package.json::package.json version \"$pkg_version\" is not X.Y.Z"
             exit 1
           fi
-          case "$GITHUB_REF_TYPE" in
-            tag)
-              if [[ "$GITHUB_REF_NAME" != "v$pkg_version" ]]; then
-                echo "::error::Tag \"$GITHUB_REF_NAME\" does not match package.json version \"$pkg_version\" (expected \"v$pkg_version\")"
+          major="${BASH_REMATCH[1]}"
+          minor="${BASH_REMATCH[2]}"
+          short="${HEAD_SHA:0:7}"
+          case "$HEAD_BRANCH" in
+            dev)
+              release=false
+              app_version="$pkg_version-edge+$short"
+              tags=(edge "sha-$short")
+              ;;
+            master)
+              release=true
+              app_version="$pkg_version"
+              # {{major}} is published for 0.x as well (v0.1.0 -> 0.1.0, 0.1, 0, latest).
+              tags=("$pkg_version" "$major.$minor" "$major" latest)
+              tag="v$pkg_version"
+              refs="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" \
+                --jq '.[] | [.ref, .object.type, .object.sha] | @tsv')"
+              releases=("$tag")
+              tagged=""
+              while IFS=$'\t' read -r ref type sha; do
+                name="${ref#refs/tags/}"
+                if [[ ! "${name#v}" =~ $semver ]]; then continue; fi
+                releases+=("$name")
+                if [[ "$name" == "$tag" ]]; then
+                  # An annotated tag points at a tag object, which points at the commit.
+                  if [[ "$type" == tag ]]; then
+                    sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq '.object.sha')"
+                  fi
+                  tagged="$sha"
+                fi
+              done <<<"$refs"
+              if [[ -n "$tagged" && "$tagged" != "$HEAD_SHA" ]]; then
+                echo "::error file=package.json::master was pushed without a version bump: $tag is tagged on ${tagged:0:7} already. Bump \"version\" in package.json on dev, let CI pass, then fast-forward master to that commit."
                 exit 1
               fi
-              app_version="$pkg_version"
-              ;;
-            branch)
-              app_version="$pkg_version-edge+${GITHUB_SHA:0:7}"
+              newest="$(printf '%s\n' "${releases[@]}" | sort -V | tail -n 1)"
+              if [[ "$newest" != "$tag" ]]; then
+                echo "::error file=package.json::package.json version $pkg_version is older than the newest release, $newest: nothing is published."
+                exit 1
+              fi
+              if [[ -n "$tagged" ]]; then
+                echo "::notice::$tag is tagged on this commit already (an earlier attempt): the images are pushed again, the tag and an existing release stay."
+              fi
               ;;
             *)
-              echo "::error::Unexpected ref type \"$GITHUB_REF_TYPE\""
+              echo "::error::Unexpected branch \"$HEAD_BRANCH\""
               exit 1
               ;;
           esac
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "Image: $image, APP_VERSION: $app_version"
+          echo "Image: $image, tags: ${tags[*]}, APP_VERSION: $app_version, commit: $HEAD_SHA"
+          delimiter="EOF_$(openssl rand -hex 16)"
           {
             echo "image=$image"
+            echo "sha=$HEAD_SHA"
+            echo "version=$pkg_version"
             echo "app-version=$app_version"
+            echo "release=$release"
+            echo "tags<<$delimiter"
+            printf 'type=raw,value=%s\n' "${tags[@]}"
+            echo "$delimiter"
           } >> "$GITHUB_OUTPUT"
 
       - name: Image metadata
@@ -83,25 +156,23 @@ jobs:
           DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
         with:
           images: ${{ steps.version.outputs.image }}
+          # The tags come from the step above: under workflow_run the action's own context is the default branch's
+          # newest commit, not the one built, so the revision is given here too.
           flavor: |
-            latest=auto
-          # {{major}} is published for 0.x as well (v0.1.0 -> 0.1.0, 0.1, 0, latest).
-          tags: |
-            type=edge,branch=master
-            type=sha,enable=${{ github.ref == 'refs/heads/master' }}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=semver,pattern={{major}}
+            latest=false
+          tags: ${{ steps.version.outputs.tags }}
           labels: |
             org.opencontainers.image.title=Pumpernickel
             org.opencontainers.image.description=Self-hosted training log and nutrition tracker
             org.opencontainers.image.licenses=AGPL-3.0-or-later
             org.opencontainers.image.version=${{ steps.version.outputs.app-version }}
+            org.opencontainers.image.revision=${{ steps.version.outputs.sha }}
           annotations: |
             org.opencontainers.image.title=Pumpernickel
             org.opencontainers.image.description=Self-hosted training log and nutrition tracker
             org.opencontainers.image.licenses=AGPL-3.0-or-later
             org.opencontainers.image.version=${{ steps.version.outputs.app-version }}
+            org.opencontainers.image.revision=${{ steps.version.outputs.sha }}
 
       # Manifest-level annotations go on each platform image, index-level ones on the merged index.
       - name: Split annotations by level
@@ -145,6 +216,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.prepare.outputs.sha }}
           persist-credentials: false
 
       - name: Log in to GHCR
@@ -158,9 +230,10 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Before a release, the Dockerfile's test stage (the tests and the type check) on each platform, so arm64 is
-      # tested on arm64; nothing is pushed. The same cache scope as the build below, which then reuses the build stage.
+      # tested on arm64 (CI ran them on amd64); nothing is pushed. The same cache scope as the build below, which then
+      # reuses the build stage (often from the edge build of the same commit on dev).
       - name: Test
-        if: github.ref_type == 'tag'
+        if: needs.prepare.outputs.release == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -331,6 +404,7 @@ jobs:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.prepare.outputs.sha }}
           persist-credentials: false
 
       - name: Log in to GHCR
@@ -361,22 +435,44 @@ jobs:
           sarif_file: trivy-${{ env.PLATFORM_PAIR }}.sarif
           category: trivy-${{ env.PLATFORM_PAIR }}
 
+  # The git tag once the images are pushed (a failed build leaves no tag), then the release. Each step leaves what an
+  # earlier attempt made. A tag pushed with GITHUB_TOKEN starts no workflow, so this run does all of the release.
   release:
-    if: github.ref_type == 'tag'
+    if: needs.prepare.outputs.release == 'true'
     needs: [prepare, merge]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.prepare.outputs.version }}
+      SHA: ${{ needs.prepare.outputs.sha }}
     steps:
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
+      - name: Tag the commit
         run: |
           set -euo pipefail
-          # A re-run of a tag whose release already exists (e.g. to retry a failed scan) leaves it as it is.
+          found="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
+            | jq -r --arg ref "refs/tags/$TAG" '.[] | select(.ref == $ref) | "\(.object.type) \(.object.sha)"')"
+          if [[ -z "$found" ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$SHA" >/dev/null
+            echo "Tagged ${SHA:0:7} $TAG"
+            exit 0
+          fi
+          read -r type sha <<<"$found"
+          if [[ "$type" == tag ]]; then
+            sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$sha" --jq '.object.sha')"
+          fi
+          if [[ "$sha" != "$SHA" ]]; then
+            echo "::error::$TAG is tagged on ${sha:0:7}, not on ${SHA:0:7}"
+            exit 1
+          fi
+          echo "$TAG is on ${SHA:0:7} already"
+
+      - name: Create GitHub Release
+        run: |
+          set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG exists already"
             exit 0

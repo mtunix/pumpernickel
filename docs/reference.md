@@ -1772,7 +1772,11 @@ AGPL-3.0, OFL-1.1 for fonts; the full list is in the script). It prints `name@ve
 and a count, and exits with 1 if any fails.
 
 **Version and releases**: `version` in `package.json` is the release version. A release image is built with
-`--build-arg APP_VERSION=...` (by CI: e.g. `0.1.0` for the tag `v0.1.0`, `0.1.0-edge+<commit>` for master), which
-the server reports in `GET /api/health` and More → About shows; any other build or `npm start` reports
-`<version>-dev`. To release: bump `version` in `package.json`, commit, tag `vX.Y.Z` (equal to that version) and push
-the tag; CI builds the images and the GitHub Release.
+`--build-arg APP_VERSION=...` (by CI: e.g. `0.1.0` for the release `v0.1.0`, `0.1.0-edge+<commit>` for `dev`),
+which the server reports in `GET /api/health` and More → About shows; any other build or `npm start` reports
+`<version>-dev`. Work happens on `dev`; `master` only moves, by fast-forward, to a commit of `dev` that bumps
+`version` and passed CI. The Image workflow (`.github/workflows/image.yml`) runs when CI has passed on a push to `dev`
+or `master`, on that commit: for `dev` it pushes `edge` and `sha-<commit>`; for `master` it runs the Dockerfile's test
+stage on each platform, pushes `X.Y.Z`, `X.Y`, `X` and `latest`, then tags the commit `vX.Y.Z` and creates the
+GitHub Release. A `master` whose `vX.Y.Z` is on another commit, or that is older than the newest release, fails and
+publishes nothing.
