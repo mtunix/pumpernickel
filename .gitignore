@@ -3,3 +3,4 @@ dist
 data
 .cache
 docker-compose.override.yml
+.claude/worktrees/
