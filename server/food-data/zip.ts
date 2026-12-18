@@ -18,8 +18,13 @@ export async function readZipEntries(path: string) {
     const end = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
     if (end < 0) throw new Error(`${path} is not a zip file`)
     const count = tail.readUInt16LE(end + 10)
-    const directory = Buffer.alloc(tail.readUInt32LE(end + 12))
-    await file.read(directory, 0, directory.length, tail.readUInt32LE(end + 16))
+    const directorySize = tail.readUInt32LE(end + 12)
+    const directoryAt = tail.readUInt32LE(end + 16)
+    // The directory lies in the file, before its end record. One said to be bigger (an upload of 22 bytes can claim
+    // 4 GiB, which made node abort the process on reading it) is refused before anything is allocated or read.
+    if (directoryAt + directorySize > size - tail.length + end) throw new Error(`${path}: broken zip directory`)
+    const directory = Buffer.alloc(directorySize)
+    await file.read(directory, 0, directory.length, directoryAt)
 
     const entries: ZipEntry[] = []
     const localHeader = Buffer.alloc(30)
