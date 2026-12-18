@@ -913,7 +913,8 @@ before it is spent (a typo or a taken username leaves it working). The kinds and
 A reset link works a day rather than a week: whoever holds it can take the account over, so it should not lie around;
 a day is enough to send it through a chat and use it. A new `login` or `reset` link for a person replaces their unused
 one; several invites may be open at once. Disabling or deleting a person, and a password change, end their unused
-`login` and `reset` links. Links are pruned a month after they expired (used or not, kept until then so a page can say
+`login` and `reset` links. An admin's invites and reset links work only while that admin is an admin who can sign
+in: disabled, deleted or made a member, their open links answer "not valid". Links are pruned a month after they expired (used or not, kept until then so a page can say
 "used" or "expired" rather than "not valid").
 
 **People** (`server/auth/people.ts`, admins only): every route is under `/api/admin`, behind one check for the whole

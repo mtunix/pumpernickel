@@ -1,7 +1,7 @@
 // One-time links (links.ts): invites (the role they give, a week) and reset links (a person's, a day), next to the
 // setup and sign-in links; each once, until it expires.
 import { testDatabase } from '../test-databases.ts'
-import { createUser, firstUserId } from '../users.ts'
+import { createUser, firstUserId, User } from '../users.ts'
 import { checkInvite, checkLink, createInvite, createLink, linkLifetimeMs, useInvite, useLink } from './links.ts'
 import { Invite } from './tables.ts'
 import { hashToken } from './tokens.ts'
@@ -50,4 +50,34 @@ test('several invites are open at once; a reset link replaces the person’s ear
   expect(await checkInvite(orm.em.fork(), reset, made)).toEqual({ ok: false, problem: 'unknown' })
   expect(await useLink(orm.em.fork(), 'reset', reset, made)).toEqual({ ok: true, personId: bea })
   expect(await useLink(orm.em.fork(), 'reset', reset, made)).toEqual({ ok: false, problem: 'used' })
+})
+
+test('an invite or a reset link works only while its maker is an admin who can sign in; a link without a maker (CLI) stays', async () => {
+  const { orm } = await testDatabase()
+  const em = () => orm.em.fork()
+  const ann = await firstUserId(em())
+  const cid = await createUser(em(), { username: 'cid', displayName: 'Cid', role: 'admin' })
+  const links = async () => ({
+    invite: (await createInvite(em(), { role: 'admin', note: null, createdBy: cid }, made)).token,
+    reset: await createLink(em(), 'reset', ann, made, cid),
+    cli: await createLink(em(), 'login', ann, made),
+  })
+  const works = async (made: Awaited<ReturnType<typeof links>>) => [
+    (await checkInvite(em(), made.invite, later(1))).ok,
+    (await checkLink(em(), 'reset', made.reset, later(1))).ok,
+    (await useInvite(em(), made.invite, later(1))).ok,
+    (await useLink(em(), 'reset', made.reset, later(1))).ok,
+    (await checkLink(em(), 'login', made.cli, later(1))).ok,
+  ]
+
+  const disabled = await links()
+  await em().nativeUpdate(User, { id: cid }, { disabledAt: made.toISOString() }) // also how a deleted account is kept
+  expect(await works(disabled)).toEqual([false, false, false, false, true])
+
+  await em().nativeUpdate(User, { id: cid }, { disabledAt: null, role: 'member' })
+  const demoted = await links()
+  expect(await works(demoted)).toEqual([false, false, false, false, true])
+
+  await em().nativeUpdate(User, { id: cid }, { role: 'admin' })
+  expect(await works(await links())).toEqual([true, true, true, true, true])
 })

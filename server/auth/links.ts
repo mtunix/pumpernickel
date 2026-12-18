@@ -4,7 +4,7 @@
 // person gets; once used, who it made), until when, and when it was used. Each works once, until it expires; a new
 // one of a kind for a person replaces the ones before it that weren't used.
 import type { EntityManager } from '@mikro-orm/core'
-import type { Role } from '../users.ts'
+import { User, type Role } from '../users.ts'
 import { Invite, type InviteKind } from './tables.ts'
 import { hashToken, isToken, newToken } from './tokens.ts'
 
@@ -78,6 +78,12 @@ async function findLink(em: EntityManager, kind: InviteKind, token: unknown, now
   if (!link) return { ok: false, problem: 'unknown' } as const
   if (link.usedAt) return { ok: false, problem: 'used' } as const
   if (Date.parse(link.expiresAt) <= now.getTime()) return { ok: false, problem: 'expired' } as const
+  // An admin's invite or reset link works only while its maker is an admin who can sign in: disabling, deleting or
+  // demoting them ends their open links too. (The setup and CLI links have no maker.)
+  if (link.createdBy) {
+    const maker = await em.findOne(User, { id: link.createdBy }, { fields: ['role', 'disabledAt'] })
+    if (!maker || maker.role !== 'admin' || maker.disabledAt) return { ok: false, problem: 'unknown' } as const
+  }
   return { ok: true, link } as const
 }
 
