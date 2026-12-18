@@ -35,6 +35,7 @@ const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
     kinds: ['sql'],
     reason: 'adopts a file from before the ORM, before any migration: there are no people yet (the users migration gives every row to the first)',
   },
+  'server/backup.ts': { kinds: ['sql'], reason: 'copies the SQLite file page by page (node:sqlite backup()): no SQL, reads no rows' },
   'server/foods/database.ts': { kinds: ['sql'], reason: "foods.db, the reference foods: a file of its own, nobody's data" },
   'server/foods/store.ts': { kinds: ['sql'], reason: "opens foods.db (reference foods, nobody's)" },
   'server/foods/import.ts': { kinds: ['sql'], reason: "builds foods.db (reference foods, nobody's)" },

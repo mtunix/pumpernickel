@@ -210,9 +210,14 @@ volumes:
 
 Back up the database, which holds everything you entered:
 
-- SQLite: copying `training.db` while the server runs is not safe: the latest changes are in `training.db-wal` next
+- SQLite: `node server/cli.ts backup <file>` writes a complete copy of `training.db` to a new file, also while the
+  server runs. In the container (the image has no shell or `sqlite3`), into the data folder:
+  `docker compose exec pumpernickel node server/cli.ts backup /data/backup-2026-12-18.db`. It never overwrites a
+  file. To restore, stop the server, put the copy in place of `training.db` and delete any `training.db-wal` and
+  `training.db-shm` next to it.
+  Copying `training.db` itself while the server runs is not safe: the latest changes are in `training.db-wal` next
   to it (SQLite's write-ahead log) until they are written into the file. After a clean stop (`docker compose stop`)
-  they are, and the file alone is complete: copy it then. Keep `training.db` on a local disk, not a network share.
+  they are, and the file alone is complete. Keep `training.db` on a local disk, not a network share.
 - PostgreSQL: `pg_dump`, e.g. `docker compose exec postgres pg_dump -U pumpernickel pumpernickel > backup.sql`.
 
 `foods.db` and the `foods.db.*` work files don't need a backup: the app rebuilds them from the sources.

@@ -945,7 +945,7 @@ page there sends `POST /api/auth/link` (a POST: a preview of the address doesn't
 login off too. Signed in by it, the person may set a new password without the current one for 15 minutes (not once
 the switcher switched into that session: Re-authentication). The
 server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`), 2
-(usage).
+(usage). The command line's other command, `backup`, is under Database.
 
 **Links** (`server/auth/links.ts`) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry,
 when used (and for an invite its role, the admin's note, and once used, the person it made). The token is only ever in
@@ -1491,9 +1491,19 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   as it was), it is switched to `journal_mode = WAL`, with `synchronous = NORMAL` (`writeAhead`,
   `server/orm-sqlite.ts`): the server and the command line share the file, and a reader isn't held up by a write nor
   a write by readers. While the server runs, recent commits are in `training.db-wal` next to the file, so copying
-  `training.db` alone then is not a backup. Closing the database (the server's stop, `shutdown.ts`) writes the log
+  `training.db` alone then is not a backup (the backup command is: Backup). Closing the database (the server's stop, `shutdown.ts`) writes the log
   into the file and removes it: after a clean stop `training.db` alone is complete. A database in memory (the tests)
   has no log.
+- **Backup**: `node server/cli.ts backup <file>` (in the container:
+  `docker compose exec pumpernickel node server/cli.ts backup /data/backup-2026-12-18.db`) writes a copy of the
+  SQLite file to file, also while the server runs (`server/backup.ts`). It reads the server's environment
+  (`DATABASE_URL` or `DB_PATH`) and copies with SQLite's online backup API (`node:sqlite`'s `backup()`) in one step:
+  one read transaction, so the copy is the database as of one commit, with what is only in the write-ahead log yet,
+  while the server goes on writing (in several steps, a write between two would start the copy over). The file must
+  not exist (it is made exclusively, never overwritten: `<file> is there already: a backup never overwrites a file.
+  Choose a new name.`); a copy that fails is removed. Without a database there: `There is no database at <path>.`
+  With PostgreSQL it copies nothing: `DATABASE_URL is PostgreSQL: back it up with pg_dump (README.md, "Data and
+  backups").` Prints `Backed up <database> to <file>.`; exit codes 0, 1 (refused), 2 (usage).
 - **Migrations**: the tables are made and changed only by migrations, one set per database
   (`server/migrations/sqlite`, `server/migrations/postgres`, each starting with a baseline). They run on every start,
   before the server listens. After changing an entity, `npm run migrations -- create <name>` writes the migration for
@@ -1592,7 +1602,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `routes.ts`, `csrf.ts`, `people.ts`, `purge.ts`, `header.ts`, `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the
   switcher and the PIN), `reauth.ts` (a recent sign-in or the password), `ways-in.ts` (a person's ways in),
   `sealed.ts` (the signed flow cookies); for tests only `fake-oidc.ts` and `fake-authenticator.ts`; see Accounts and
-  sign-in), `cli.ts` the command line (`login-link`),
+  sign-in), `cli.ts` the command line (`login-link`, `backup`), `backup.ts` the copy of a SQLite file,
   `legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
   `export.ts` `/api/export.json`, `version.ts` the version this server runs

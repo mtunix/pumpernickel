@@ -4,21 +4,49 @@
 // someone without a password, or who forgot it: signed in by the link, they may set a new one without the old one).
 // It reads the same environment as the server (DATABASE_URL or DB_PATH, AUTH, PUBLIC_URL) and may run while the
 // server runs. The link is printed here only, never in the server's log.
+//   node server/cli.ts backup <file>
+// writes a copy of training.db (SQLite) to file, which must not exist yet, also while the server runs (backup.ts;
+// README, "Data and backups"). PostgreSQL is backed up with pg_dump.
+import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createLink, linkLifetimeMs } from './auth/links.ts'
 import { normalUsername } from './auth/passwords.ts'
 import { linkBase } from './auth/setup.ts'
 import { authSettings } from './auth/settings.ts'
+import { backupSqlite, BackupRefused } from './backup.ts'
 import { openDatabase } from './db.ts'
 import { databaseConfig } from './orm.ts'
 import { User } from './users.ts'
 
-const usage = 'Usage: node server/cli.ts login-link <username>'
+const usage = 'Usage: node server/cli.ts login-link <username>\n       node server/cli.ts backup <file>'
+
+type Result = { out: string; code: number }
 
 /** Runs the command args (process.argv after the script) with env; what to print, and the exit code. */
-export async function runCli(args: string[], env: Record<string, string | undefined>): Promise<{ out: string; code: number }> {
-  const [command, username, ...rest] = args
-  if (command !== 'login-link' || !username || rest.length > 0) return { out: usage, code: 2 }
+export async function runCli(args: string[], env: Record<string, string | undefined>): Promise<Result> {
+  const [command, argument, ...rest] = args
+  if (!argument || rest.length > 0) return { out: usage, code: 2 }
+  if (command === 'login-link') return loginLink(argument, env)
+  if (command === 'backup') return backup(argument, env)
+  return { out: usage, code: 2 }
+}
+
+/** backup <file>: a copy of the SQLite file the server uses (backup.ts). */
+async function backup(file: string, env: Record<string, string | undefined>): Promise<Result> {
+  const database = databaseConfig(env)
+  if (database.kind === 'postgres') return { out: 'DATABASE_URL is PostgreSQL: back it up with pg_dump (README.md, "Data and backups").', code: 1 }
+  const target = resolve(file)
+  try {
+    await backupSqlite(database.path, target)
+  } catch (error) {
+    if (error instanceof BackupRefused) return { out: error.message, code: 1 }
+    throw error
+  }
+  return { out: `Backed up ${database.path} to ${target}.`, code: 0 }
+}
+
+/** login-link <username>: a sign-in link for that person. */
+async function loginLink(username: string, env: Record<string, string | undefined>): Promise<Result> {
   const auth = authSettings(env)
   if (auth.mode === 'none') return { out: 'AUTH=none: nobody signs in, so there are no sign-in links.', code: 1 }
   if (auth.mode === 'header') return { out: 'AUTH=header: the proxy in front signs people in, so there are no sign-in links.', code: 1 }
