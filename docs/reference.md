@@ -1501,7 +1501,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
   (SQLite in memory, a SQLite file, PGlite). Each test file's PGlite starts from a saved copy of a migrated one
   (`server/test-pglite.ts`, in `node_modules/.cache`, made again when the migrations change). The tests hash
-  passwords and PINs at scrypt N=2^10 instead of 2^15 (`server/test-setup.ts`).
+  passwords and PINs at scrypt N=2^10 instead of 2^15, and `vi.waitFor` keeps trying for 5 s, as Testing Library's
+  waits do (`server/test-setup.ts`).
 
 **Users and ownership.** Everything someone enters is theirs; nobody else's request reads it, changes it or names it.
 
