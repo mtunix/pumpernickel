@@ -10,7 +10,9 @@
 // The suite on Postgres: TEST_DATABASE_URL=… npx vitest run --project server (the client's tests always use SQLite,
 // startTestApi).
 //
-// testDatabases lists every kind, for the tests that prove the ORM on each of them (describe.each).
+// testDatabases lists every kind (SQLite in memory and PostgreSQL), for the tests that prove the ORM on each of them
+// (describe.each). A SQLite file is the same engine and SQL as SQLite in memory: what a file adds (its pragmas, writes
+// at the same time, opening and closing) has tests of its own on sqliteFile (orm.test.ts, legacy-schema, owners-migration).
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -209,8 +211,8 @@ const sqliteInMemory: TestDatabase = {
   },
 }
 
-/** A SQLite file, opened as main.ts does. */
-const sqliteFile: TestDatabase = {
+/** A SQLite file, opened as main.ts does: for the tests of what a file adds to SQLite in memory. */
+export const sqliteFile: TestDatabase = {
   name: 'SQLite file',
   kind: 'sqlite',
   async prepare() {},
@@ -235,10 +237,9 @@ const fromEnvironment = (() => {
   return database
 })()
 
-/** Every kind of database, for the tests that prove the ORM on each (describe.each). */
+/** Every kind of database, for the tests that prove the ORM on each (describe.each): SQLite (in memory), then Postgres. */
 export const testDatabases: TestDatabase[] = [
   sqliteInMemory,
-  sqliteFile,
   ...(fromEnvironment?.name === 'Postgres (PGlite)' ? [fromEnvironment] : [pglite()]),
   ...(fromEnvironment && fromEnvironment.name !== 'Postgres (PGlite)' ? [fromEnvironment] : []),
 ]

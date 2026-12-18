@@ -15,7 +15,7 @@ import { Food } from './diary/foods.ts'
 import { RecipeIngredient } from './diary/recipes.ts'
 import { databaseConfig, migrate, sqliteConnection, sqliteOptions, sqliteOrm, type Orm } from './orm.ts'
 import { requestEm } from './request-em.ts'
-import { appWithoutLogin, captureQueries, firstUserEm, testDatabases, type TestDatabase } from './test-databases.ts'
+import { appWithoutLogin, captureQueries, firstUserEm, sqliteFile, testDatabases, type TestDatabase } from './test-databases.ts'
 import { userOf } from './owner.ts'
 import { SetDetail, SetLog } from './training/log.ts'
 import { Exercise } from './training/plan.ts'
@@ -254,7 +254,7 @@ describe.each(testDatabases)('$name', (database) => {
 })
 
 describe("the ORM's own connection to a SQLite file", () => {
-  const sqlite = testDatabases.find((database) => database.name === 'SQLite file')!
+  const sqlite = sqliteFile
 
   test('requests that write at the same time all succeed', async () => {
     const { orm, base } = await opened(sqlite)
