@@ -21,8 +21,6 @@ export type DayData<T> = {
   show: (write: PendingWrite) => void
   /** Loads again, e.g. after a change sent some other way. */
   reload: () => void
-  /** Shows a change on the loaded data before the server has it. */
-  update: (change: (data: T) => T) => void
 }
 
 /**
@@ -89,10 +87,6 @@ export function useDayData<T>(url: string, options: { beforeRead?: () => void } 
     }
   }
 
-  function update(change: (data: T) => T) {
-    setLoaded((loaded) => (loaded?.url === current.current.url ? { url: loaded.url, data: change(loaded.data) } : loaded))
-  }
-
   const data = loaded?.url === url ? loaded.data : undefined
-  return { data, failed: data === undefined && failedUrl === url, error, save, show, reload, update }
+  return { data, failed: data === undefined && failedUrl === url, error, save, show, reload }
 }

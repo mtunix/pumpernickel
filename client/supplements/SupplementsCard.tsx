@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
 import { formatTime } from '../common/dates.ts'
 import { useDayData } from '../common/day-data.ts'
+import { writes } from '../offline/writes.ts'
 import { getT, useT } from '../i18n/index.ts'
 import {
   amountText,
@@ -56,18 +57,17 @@ export function SupplementsCard(props: { date: string; save: (request: Promise<u
 
   // Shown at once, sent through the queue (works offline) with the day's new total, so a resent tap can't count twice.
   async function setAmount(item: Item, amount: number | null) {
-    day.update((d) => ({ ...d, items: d.items.map((i) => (i.id === item.id ? { ...i, amount } : i)) }))
-    const url = `/api/supplements/${item.id}/intake/${props.date}`
-    await props.save(amount === null ? api.delete(url) : api.put(url, { amount }, { optimistic: { name: item.name } }))
+    const write = writes.supplementIntake({ id: item.id, date: props.date }, amount, item.name)
+    day.show(write)
+    await props.save(api.send(write))
     day.reload()
   }
 
   /** Take all: each one brought to its dose, shown at once, one request each through the queue. */
   async function takeAll(items: Item[]) {
-    const ids = new Set(items.map((item) => item.id))
-    day.update((d) => ({ ...d, items: d.items.map((i) => (ids.has(i.id) ? { ...i, amount: i.dose } : i)) }))
-    for (const item of items)
-      await props.save(api.put(`/api/supplements/${item.id}/intake/${props.date}`, { amount: item.dose }, { optimistic: { name: item.name } }))
+    const changes = items.map((item) => writes.supplementIntake({ id: item.id, date: props.date }, item.dose, item.name))
+    for (const write of changes) day.show(write)
+    for (const write of changes) await props.save(api.send(write))
     day.reload()
   }
 
