@@ -1625,12 +1625,15 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   belong together run in one `em.transactional` (nested ones are savepoints). The ONT import, recipes and combos
   write the diary, your foods, weigh-ins and activities through those modules' write functions, not with SQL of their
   own (recipes keep their columns and nutrients on `foods`). Node runs the `.ts` files directly.
-  - `training/`: `plan.ts` (muscle groups, exercises, the weekly plan: `/api/groups`, `/api/exercises`, `/api/plan`),
-    `log.ts` (the training log: sets done, set details, skips, day notes; the Training day `/api/days/:date`, the week
-    `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`, and the minutes done sets
-    count as for From training); their rules are `shared/training/rules.ts` (what a set means: done at the lower end
-    of "5–6", which details are kept, what a set may hold; also imported by the client). `entities.ts` holds the
-    training's tables (and the lists of them the export takes).
+  - `training/`: `plan.ts` (muscle groups, exercises, the weekly plan), `log.ts` (the training log: sets done, set
+    details, skips, day notes; the Training day, the week, the history, the CSV of the sets, and the minutes done sets
+    count as for From training), `records.ts` (personal records), `setting.ts` (an exercise's setting over time and
+    its level-ups); their rules are `shared/training/rules.ts` (what a set means: done at the lower end of "5–6",
+    which details are kept, what a set may hold; also imported by the client). Each topic's routes are in its
+    `.routes.ts`: `plan.routes.ts` (`/api/groups`, `/api/exercises`, `/api/plans`, `/api/plan`), `log.routes.ts`
+    (the Training day `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions,
+    `/api/export.csv`), `records.routes.ts` (`/api/milestones`, `/api/records`) and `setting.routes.ts` (a day's
+    setting). `entities.ts` holds the training's tables (and the lists of them the export takes).
   - `shared/energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,

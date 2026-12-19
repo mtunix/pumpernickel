@@ -6,7 +6,7 @@ import request from 'supertest'
 import { firstDate, isDate, lastDate } from '../shared/dates.ts'
 import { storedAlike } from './platform/orm-types.ts'
 import { appWithoutLogin, type TestDatabase, testDatabases } from './testing/test-databases.ts'
-import { maxHistoryWeeks } from './training/log.ts'
+import { maxHistoryWeeks } from './training/log.routes.ts'
 
 test('a date is a real one from 0100-01-01 to 9899-12-31', () => {
   expect([firstDate, lastDate]).toEqual(['0100-01-01', '9899-12-31'])

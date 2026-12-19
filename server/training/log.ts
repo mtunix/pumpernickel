@@ -2,21 +2,17 @@
 // exercises skipped on purpose and the day's note; read back as the Training day, the week's sets per muscle group,
 // the history, an exercise's sessions, the CSV, and what "From training" is worked out from (trainingSources).
 // Also the effort of a day (session RPE 1–10): one for the exercises with their own (bouldering), one for the rest.
-// The rules of a set are in shared/training/rules.ts, shared with the client.
+// The rules of a set are in shared/training/rules.ts, shared with the client. The tables are in entities.ts, the
+// routes in log.routes.ts.
 //
 // Through the ORM (orm.ts). Rows are written with insert, upsert, nativeUpdate and nativeDelete, never by changing a
 // loaded entity, and read with find: an entity found again in the same EntityManager after its row changed keeps the
 // values it had where the column became NULL (MikroORM merges only what isn't NULL), so a request never reads a row
 // again after changing it. Joins and sums are worked out in TypeScript from the rows (no bigint sums as strings, no
 // NULL ordering); text is ordered by the database or by compareText, as SQL did.
-import type { Express, Response } from 'express'
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
-import type { SqlEntityManager } from '@mikro-orm/sql'
 import { csvField } from '../platform/csv.ts'
-import { requestEm } from '../platform/request-em.ts'
-import { unitsOf } from '../settings/index.ts'
-import { weightUnit } from '../../shared/units.ts'
-import { addDays, isDate, weekdayOf, weekOf } from '../../shared/dates.ts'
+import { addDays, weekdayOf, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../body/index.ts'
 import type { TrainingSource } from '../../shared/activities/from-training.ts'
 import { planIdIn, planIdOn, plansOf } from './plan.ts'
@@ -24,8 +20,7 @@ import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, Se
 import { recordBefore } from './records.ts'
 import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
-import { t } from '../../shared/i18n/index.ts'
-import { asParameter, assertBindable, assertForeignIds, compareText, groupBy, plainRows, rowId, storedAlike } from '../platform/orm-types.ts'
+import { asParameter, assertBindable, assertForeignIds, compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { userOf } from '../platform/owner.ts'
 
 export type Effort = { exerciseId: number; rpe: number }
@@ -36,7 +31,7 @@ async function effortsOn(em: EntityManager, date: string): Promise<Effort[]> {
 }
 
 /** The effort that applies to an exercise on a date: its own, or the one of the rest. Null when none was given. */
-async function effortOf(em: EntityManager, date: string, exerciseId: number) {
+export async function effortOf(em: EntityManager, date: string, exerciseId: number) {
   const id = rowId(exerciseId)
   const exercise = id === undefined ? null : await em.findOne(Exercise, { id })
   if (!exercise) return null
@@ -72,7 +67,7 @@ export function setDetailsOf(em: EntityManager, exerciseId: number, before?: str
 }
 
 /** Reps/weight of the done sets of one exercise on one date. */
-async function setDetails(em: EntityManager, date: string, exerciseId: number) {
+export async function setDetails(em: EntityManager, date: string, exerciseId: number) {
   const id = rowId(exerciseId) // a :exerciseId no row can have: none, as SQLite found none
   if (id === undefined) return []
   return (await em.find(SetDetail, { setLog: [userOf(em), date, id] }, { orderBy: { setNumber: 'asc' } })).map(detailOf)
@@ -341,7 +336,7 @@ function sourcesOf(
 }
 
 /** One row per done set, for spreadsheets: by date, then exercise name. */
-async function setsCsv(em: EntityManager) {
+export async function setsCsv(em: EntityManager) {
   const exercises = new Map((await em.find(Exercise, {})).map((e) => [e.id, e]))
   const groupNames = new Map((await em.find(MuscleGroup, {})).map((g) => [g.id, g.name]))
   const groupsOf = await groupsByExercise(em)
@@ -374,133 +369,6 @@ async function setsCsv(em: EntityManager) {
     }
   }
   return lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n'
-}
-
-/** Most weeks GET /api/history/:date sends (ten years; the app asks for 8). */
-export const maxHistoryWeeks = 520
-
-export function registerLogRoutes(app: Express) {
-  /** For the routes that read or write a :date's log: answers 400 when it is no date (shared/dates.ts), and says so. */
-  function refuseNoDate(date: string, res: Response) {
-    if (isDate(date)) return false
-    res.status(400).json({ error: 'The date is YYYY-MM-DD.' })
-    return true
-  }
-
-  app.get('/api/days/:date', async (req, res) => {
-    if (refuseNoDate(req.params.date, res)) return
-    res.json(await trainingDay(requestEm(), req.params.date))
-  })
-
-  app.put('/api/days/:date/exercises/:exerciseId', async (req, res) => {
-    if (refuseNoDate(req.params.date, res)) return
-    // As SQLite would store it: Postgres would round 1.5 sets to 2.
-    if (!storedAlike(req.body.setsDone)) return res.status(400).json({ error: 'setsDone is a whole number.' })
-    await setSetsDone(requestEm(), req.params.date, Number(req.params.exerciseId), req.body.setsDone)
-    res.status(204).end()
-  })
-
-  app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', async (req, res) => {
-    const { date, exerciseId, setNumber } = req.params
-    if (refuseNoDate(date, res)) return
-    if (!(await noteSet(requestEm(), date, Number(exerciseId), Number(setNumber), req.body ?? {})))
-      return res.status(400).json({ error: t().training.reps(weightUnit(await unitsOf(requestEm()))) })
-    res.status(204).end()
-  })
-
-  // INSERT OR IGNORE as before: a second time changes nothing; an :exerciseId that is no number (NULL, which the NOT
-  // NULL ignored) neither. One that is no exercise is refused (the foreign key), as before.
-  app.put('/api/days/:date/exercises/:exerciseId/skip', async (req, res) => {
-    if (refuseNoDate(req.params.date, res)) return
-    const exerciseId = Number(req.params.exerciseId)
-    if (!Number.isNaN(exerciseId)) {
-      assertForeignIds(exerciseId)
-      const qb = (requestEm() as SqlEntityManager).createQueryBuilder(SkippedExercise).insert({ date: req.params.date, exerciseId }).onConflict().ignore()
-      await qb.applyFilters()
-      await qb.execute('run')
-    }
-    res.status(204).end()
-  })
-
-  app.delete('/api/days/:date/exercises/:exerciseId/skip', async (req, res) => {
-    const exerciseId = rowId(req.params.exerciseId)
-    if (exerciseId !== undefined) await requestEm().nativeDelete(SkippedExercise, { date: req.params.date, exerciseId })
-    res.status(204).end()
-  })
-
-  // The day's effort: 0 for the exercises without one of their own, else that exercise's id.
-  app.put('/api/days/:date/efforts/:exerciseId', async (req, res) => {
-    const { date } = req.params
-    const exerciseId = Number(req.params.exerciseId)
-    const rpe = req.body?.rpe
-    if (!isDate(date)) return res.status(400).json({ error: 'The date is YYYY-MM-DD.' })
-    if (!Number.isInteger(rpe) || rpe < 1 || rpe > 10) return res.status(400).json({ error: t().training.rpe })
-    const em = requestEm()
-    const id = rowId(exerciseId)
-    if (exerciseId !== 0 && (id === undefined || !(await em.findOne(Exercise, { id })))) return res.status(400).json({ error: t().training.noSuchExercise })
-    await em.upsert(DayEffort, { date, exerciseId, rpe })
-    res.status(204).end()
-  })
-
-  app.delete('/api/days/:date/efforts/:exerciseId', async (req, res) => {
-    const exerciseId = rowId(req.params.exerciseId)
-    if (exerciseId !== undefined) await requestEm().nativeDelete(DayEffort, { date: req.params.date, exerciseId })
-    res.status(204).end()
-  })
-
-  app.put('/api/days/:date/note', async (req, res) => {
-    if (refuseNoDate(req.params.date, res)) return
-    assertBindable(req.params.date, req.body.note)
-    await requestEm().upsert(DayNote, { date: req.params.date, note: req.body.note })
-    res.status(204).end()
-  })
-
-  // Takes the exercise out of the date's log (an extra disappears); its details go with it (ON DELETE CASCADE).
-  app.delete('/api/days/:date/exercises/:exerciseId', async (req, res) => {
-    const exerciseId = rowId(req.params.exerciseId)
-    if (exerciseId !== undefined) await requestEm().nativeDelete(SetLog, { date: req.params.date, exerciseId })
-    res.status(204).end()
-  })
-
-  app.get('/api/weeks/:date', async (req, res) => {
-    if (refuseNoDate(req.params.date, res)) return
-    // Planned sets still to come count from ?from (the viewer's today) on; earlier days are over.
-    res.json(await trainingWeek(requestEm(), req.params.date, String(req.query.from ?? req.params.date)))
-  })
-
-  app.get('/api/history/:date', async (req, res) => {
-    if (refuseNoDate(req.params.date, res)) return
-    const weeks = Number(req.query.weeks ?? 8)
-    if (!Number.isInteger(weeks) || weeks < 1 || weeks > maxHistoryWeeks) return res.status(400).json({ error: `Send ?weeks= from 1 to ${maxHistoryWeeks}.` })
-    res.json(await trainingHistory(requestEm(), req.params.date, weeks))
-  })
-
-  app.get('/api/exercises/:id/sessions', async (req, res) => {
-    const id = Number(req.params.id)
-    const em = requestEm()
-    const exerciseId = rowId(id) // one no row can have: none, as SQLite found none
-    const sessions = exerciseId === undefined ? [] : await em.find(SetLog, { exerciseId, setsDone: { $gt: 0 } }, { orderBy: { date: 'desc' }, limit: 30 })
-    const weights = await loadWeightLog(em)
-    const answer = []
-    for (const session of sessions)
-      answer.push({
-        date: session.date,
-        setsDone: session.setsDone,
-        details: await setDetails(em, session.date, id),
-        rpe: await effortOf(em, session.date, id),
-        bodyKg: bodyKgOn(weights, session.date),
-        setting: (await settingOn(em, id, session.date))?.value ?? null,
-      })
-    res.json(answer)
-  })
-
-  app.get('/api/export.csv', async (_req, res) => {
-    const csv = await setsCsv(requestEm())
-    res
-      .attachment(`training-sets-${new Date().toISOString().slice(0, 10)}.csv`)
-      .type('text/csv')
-      .send(csv)
-  })
 }
 
 /**
