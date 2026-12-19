@@ -1,23 +1,14 @@
 // The import structure of the code (docs/reference.md, "Code"): read from the source files themselves, the way
-// server/platform/raw-sql.test.ts reads them for SQL. Each check has a list of known exceptions, each with its reason;
-// an exception that no longer happens fails too, so the lists only shrink. The check of shared/ has none: it starts
-// pure and stays so; nor has the check that a feature reaches another only through its index.ts, which holds since the
-// restructure's phase 5. Test files and test helpers are exempt from every check but the cycles: they may reach
-// anywhere to set up what they test.
+// server/platform/raw-sql.test.ts reads them for SQL. Each check expects no violation and lists what it finds. A
+// lasting exception is written into the check itself, with its reason (platform/'s list of tables; express in auth/
+// and settings/request-locale.ts). There are no temporary ones: code that breaks a rule is changed until it holds.
+// Test files and test helpers are exempt from every check but the cycles: they may reach anywhere to set up what they
+// test.
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const root = path.join(import.meta.dirname, '..')
 const sourceFolders = ['server', 'shared', 'client', 'scripts']
-
-/** Import cycles allowed for now: each the exact set of files that import each other, with why it is still there. */
-const knownCycles: { files: string[]; reason: string }[] = []
-
-/** Server modules the client still imports directly (each should be in shared/), with why. */
-const knownClientImports: { target: string; reason: string }[] = []
-
-/** Imports from platform/ of the features above it, each with why it is still there. */
-const knownPlatformImports: { from: string; to: string; reason: string }[] = []
 
 /**
  * The server's features, in their order (docs/reference.md, "Code", names it): each builds on those to its left and
@@ -38,15 +29,6 @@ const featureOrder = [
   'setup',
   'export',
 ]
-
-/** Imports of a feature against the order (or of a server file outside the features), each with why it is still there. */
-const knownFeatureImports: { from: string; to: string; reason: string }[] = []
-
-/** Server files that import express but are no routes file, platform/ or composition, each with why it is still there. */
-const knownExpressImports: { file: string; reason: string }[] = []
-
-/** Server files that define a table (defineEntity) but are no entities.ts or platform/, each with why it is still there. */
-const knownEntityDefinitions: { file: string; reason: string }[] = []
 
 /** The composition files: they put the features together, so they may import every feature, and express. */
 const compositionFiles = ['server/main.ts', 'server/app.ts', 'server/cli.ts', 'server/db.ts', 'server/entities.ts']
@@ -140,20 +122,12 @@ test('the files it reads are the code, with their imports', () => {
 })
 
 test('no module imports itself back, through any chain of imports', () => {
-  const cycles = importCycles().map((files) => files.join(' → '))
-  const known = knownCycles.map(({ files }) => [...files].sort().join(' → '))
-  expect({ new: cycles.filter((cycle) => !known.includes(cycle)), gone: known.filter((cycle) => !cycles.includes(cycle)) }).toEqual({ new: [], gone: [] })
+  expect(importCycles().map((files) => files.join(' → '))).toEqual([])
 })
 
 test('the client imports server code only from shared/', () => {
-  const targets = [
-    ...new Set(imports.filter(({ from, to }) => from.startsWith('client/') && !isTestCode(from) && to.startsWith('server/')).map(({ to }) => to)),
-  ].sort()
-  const known = knownClientImports.map(({ target }) => target)
-  expect({ new: targets.filter((target) => !known.includes(target)), gone: known.filter((target) => !targets.includes(target)) }).toEqual({
-    new: [],
-    gone: [],
-  })
+  const outside = imports.filter(({ from, to }) => from.startsWith('client/') && !isTestCode(from) && to.startsWith('server/'))
+  expect(outside.map(({ from, to }) => `${from} → ${to}`)).toEqual([])
 })
 
 test('shared/ imports only shared/: no server or client code, no package, no builtin', () => {
@@ -172,11 +146,7 @@ test('platform/ imports only platform/, shared/ and packages', () => {
   const outside = imports
     .filter(({ from, to }) => from.startsWith('server/platform/') && !isTestCode(from) && !isAllowed(from, to))
     .map(({ from, to }) => `${from} → ${to}`)
-  const known = knownPlatformImports.map(({ from, to }) => `${from} → ${to}`)
-  expect({ new: [...new Set(outside)].filter((edge) => !known.includes(edge)), gone: known.filter((edge) => !outside.includes(edge)) }).toEqual({
-    new: [],
-    gone: [],
-  })
+  expect([...new Set(outside)]).toEqual([])
 })
 
 test('a feature imports only itself, the features to its left, platform/, shared/ and packages', () => {
@@ -190,11 +160,7 @@ test('a feature imports only itself, the features to its left, platform/, shared
     to.startsWith('shared/') ||
     (rank(to) !== -1 && rank(to) <= rank(from))
   const outside = imports.filter(({ from, to }) => rank(from) !== -1 && !isTestCode(from) && !isAllowed(from, to)).map(({ from, to }) => `${from} → ${to}`)
-  const known = knownFeatureImports.map(({ from, to }) => `${from} → ${to}`)
-  expect({ new: [...new Set(outside)].filter((edge) => !known.includes(edge)), gone: known.filter((edge) => !outside.includes(edge)) }).toEqual({
-    new: [],
-    gone: [],
-  })
+  expect([...new Set(outside)]).toEqual([])
 })
 
 test("a feature reaches another only through its index.ts, which hands out the feature's own functions and types", () => {
@@ -244,8 +210,7 @@ test('only routes files, platform/ and the composition files import express', ()
         .map(({ from }) => from),
     ),
   ]
-  const known = knownExpressImports.map(({ file }) => file)
-  expect({ new: found.filter((file) => !known.includes(file)), gone: known.filter((file) => !found.includes(file)) }).toEqual({ new: [], gone: [] })
+  expect(found).toEqual([])
 })
 
 test('only entities.ts files and platform/ define tables', () => {
@@ -257,6 +222,5 @@ test('only entities.ts files and platform/ define tables', () => {
       !file.startsWith('server/platform/') &&
       readFileSync(path.join(root, file), 'utf8').includes('defineEntity('),
   )
-  const known = knownEntityDefinitions.map(({ file }) => file)
-  expect({ new: found.filter((file) => !known.includes(file)), gone: known.filter((file) => !found.includes(file)) }).toEqual({ new: [], gone: [] })
+  expect(found).toEqual([])
 })
