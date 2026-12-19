@@ -1750,9 +1750,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
   `licenses-plugin.ts` (Vite plugin) writes `dist/third-party-licenses.txt`: the licence of each npm package with code
   in the bundle, plus zxing-cpp's (`licenses/zxing-cpp.txt`); the service worker caches it on first open only.
-- `client/setup/` — first run: `WelcomePage` (the setup at `/welcome`), `setup-check.ts` (whether App opens it),
-  `StarterPlans` (the starter plan cards, on an empty Plan and in the setup), `LibrarySheet` (Add from library),
-  `food-data.ts` (the food data's state in words), `setup-types.ts`.
+- `client/setup/` — first run: `WelcomePage` (the setup at `/welcome`; most steps in `steps/`), `setup-check.ts`
+  (whether App opens it), `StarterPlans` (the starter plan cards, on an empty Plan and in the setup), `LibrarySheet`
+  (Add from library), `food-data.ts` (the food data's state in words), `setup-types.ts`.
   `client/training/EmptyDay.tsx`: Training on a day with nothing on it (no plan yet, or a rest day and the next planned one).
 - Signing in (see Accounts and sign-in, "The app"): `client/app/Root.tsx` (the app or a page outside it), `accounts/account.ts` (who
   is signed in, signing in and out, passkeys, switching), `common/person.ts` (the active person, each person's localStorage

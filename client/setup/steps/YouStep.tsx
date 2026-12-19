@@ -1,0 +1,274 @@
+// The setup's step about you, with nutrition (WelcomePage.tsx): the profile and the first weigh-in, then the target
+// they give.
+import { useEffect, useState } from 'react'
+import { ChevronRight, CircleAlert } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
+import { api } from '../../common/api.ts'
+import type { Energy, Profile } from '../../energy/nutrition-types.ts'
+import { useT } from '../../i18n/index.ts'
+import { feetAndInches, feetAndInchesToCm, formatKcal, formatNumber, inputNumber, parseNumber, shownToKg, useUnits, weightUnit } from '../../common/units.ts'
+import { ChoiceRow, StepCard } from './WelcomeStep.tsx'
+
+// The activity level of a day without training (PAL), in plain words (setup.you.levels).
+const activityLevels = [
+  { pal: 1.4, level: 'sitting' },
+  { pal: 1.6, level: 'onFeet' },
+  { pal: 1.8, level: 'physical' },
+  { pal: 2.0, level: 'veryPhysical' },
+] as const
+
+// Paces as % of body weight a week (setup.you.paces).
+const paces = {
+  cut: [
+    { pct: 0.25, pace: 'gently' },
+    { pct: 0.5, pace: 'steady' },
+    { pct: 0.75, pace: 'faster' },
+  ],
+  gain: [
+    { pct: 0.1, pace: 'gently' },
+    { pct: 0.25, pace: 'steady' },
+  ],
+} as const
+
+// as typed, in the units shown: with imperial the height in feet and inches, the weight in lb
+type You = {
+  sex: string
+  birthDate: string
+  heightCm: string
+  heightFt: string
+  heightIn: string
+  kg: string
+  pal: number | null
+  goal: string
+  ratePct: number | null
+}
+
+/** Sex, birth date, height, today's weight, activity and goal: the profile and the first weigh-in, then the target. */
+export function YouStep({ today, onNext }: { today: string; onNext: () => void }) {
+  const all = useT()
+  const t = all.setup.you
+  const units = useUnits()
+  const imperial = units === 'imperial'
+  const [you, setYou] = useState<You>({ sex: '', birthDate: '', heightCm: '', heightFt: '', heightIn: '', kg: '', pal: null, goal: '', ratePct: null })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [target, setTarget] = useState<number | null>()
+  const complete = you.sex && you.birthDate && (imperial ? you.heightFt : you.heightCm) && you.kg && you.pal && you.goal
+
+  // A profile there already (from an earlier try): its values to start from.
+  useEffect(() => {
+    api.get<Profile | null>('/api/profile').then(
+      (profile) => {
+        if (!profile) return
+        setYou((last) => ({
+          ...last,
+          sex: profile.sex,
+          birthDate: profile.birthDate,
+          heightCm: inputNumber(profile.heightCm),
+          heightFt: String(feetAndInches(profile.heightCm).feet),
+          heightIn: inputNumber(feetAndInches(profile.heightCm).inches),
+          pal: profile.pal,
+          goal: profile.goal,
+          ratePct: profile.ratePct,
+        }))
+      },
+      () => {},
+    )
+  }, [])
+
+  function pickGoal(goal: string) {
+    const steady = goal === 'cut' ? 0.5 : goal === 'gain' ? 0.25 : 0
+    setYou({ ...you, goal, ratePct: steady })
+  }
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await api.put('/api/profile', {
+        validFrom: today,
+        sex: you.sex,
+        birthDate: you.birthDate,
+        heightCm: imperial ? feetAndInchesToCm(parseNumber(you.heightFt), parseNumber(you.heightIn || '0')) : parseNumber(you.heightCm),
+        pal: you.pal,
+        goal: you.goal,
+        goalMode: 'rate',
+        ratePct: you.ratePct ?? 0,
+      })
+      await api.put(`/api/weights/${today}`, { kg: shownToKg(parseNumber(you.kg), units) }) // 154 lb: the exact kg
+      setError('')
+      const energy = await api.get<Energy>(`/api/energy/${today}`).catch(() => null)
+      setTarget(energy?.ready ? energy.target : null)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (target !== undefined)
+    return (
+      <StepCard
+        title={all.setup.target.title}
+        action={
+          <Button className="h-11" onClick={onNext}>
+            {all.common.next} <ChevronRight />
+          </Button>
+        }
+      >
+        <p className="text-sm text-muted-foreground">
+          {target === null ? (
+            all.setup.target.saved
+          ) : (
+            <>
+              <span className="block text-3xl font-semibold text-foreground tabular-nums">{formatKcal(target)} kcal</span>
+              {all.setup.target.perDay}
+            </>
+          )}
+        </p>
+        <p className="text-sm text-muted-foreground">{all.setup.target.changeLater}</p>
+      </StepCard>
+    )
+
+  return (
+    <form onSubmit={save} className="contents">
+      <StepCard
+        title={t.title}
+        description={t.description}
+        action={
+          <Button type="submit" className="h-11" disabled={!complete || busy}>
+            {all.common.save} <ChevronRight />
+          </Button>
+        }
+        onSkip={onNext}
+      >
+        <Segmented
+          label={t.sex}
+          value={you.sex}
+          options={[
+            { value: 'female', label: t.female },
+            { value: 'male', label: t.male },
+          ]}
+          onChange={(sex) => setYou({ ...you, sex })}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={t.birthDate} className="col-span-2">
+            <Input type="date" className="h-11" value={you.birthDate} max={today} onChange={(e) => setYou({ ...you, birthDate: e.target.value })} required />
+          </Field>
+          {imperial ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label={t.heightFt}>
+                <Input inputMode="numeric" className="h-11" value={you.heightFt} onChange={(e) => setYou({ ...you, heightFt: e.target.value })} required />
+              </Field>
+              <Field label={t.inches}>
+                <Input
+                  inputMode="decimal"
+                  aria-label={t.heightIn}
+                  className="h-11"
+                  value={you.heightIn}
+                  onChange={(e) => setYou({ ...you, heightIn: e.target.value })}
+                />
+              </Field>
+            </div>
+          ) : (
+            <Field label={t.heightCm}>
+              <Input inputMode="decimal" className="h-11" value={you.heightCm} onChange={(e) => setYou({ ...you, heightCm: e.target.value })} required />
+            </Field>
+          )}
+          <Field label={t.weightToday(weightUnit(units))}>
+            <Input inputMode="decimal" className="h-11" value={you.kg} onChange={(e) => setYou({ ...you, kg: e.target.value })} required />
+          </Field>
+        </div>
+        <div role="radiogroup" aria-label={t.activity} className="flex flex-col gap-2">
+          <span className="text-sm font-medium">{t.activityQuestion}</span>
+          {activityLevels.map((level) => (
+            <ChoiceRow
+              key={level.pal}
+              role="radio"
+              label={t.levels[level.level].label}
+              hint={t.levels[level.level].hint}
+              checked={you.pal === level.pal}
+              onChange={() => setYou({ ...you, pal: level.pal })}
+            />
+          ))}
+        </div>
+        <Segmented
+          label={t.goal}
+          value={you.goal}
+          options={[
+            { value: 'cut', label: t.cut },
+            { value: 'maintain', label: t.maintain },
+            { value: 'gain', label: t.gain },
+          ]}
+          onChange={pickGoal}
+        />
+        {(you.goal === 'cut' || you.goal === 'gain') && (
+          <Segmented
+            label={t.pace}
+            value={String(you.ratePct)}
+            options={paces[you.goal].map((pace) => ({
+              value: String(pace.pct),
+              label: t.paces[pace.pace],
+              detail: `${formatNumber(pace.pct, { digits: 2 })} %`,
+            }))}
+            hint={t.paceHint}
+            onChange={(pct) => setYou({ ...you, ratePct: Number(pct) })}
+          />
+        )}
+        {error && (
+          <Alert variant="destructive">
+            <CircleAlert />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+      </StepCard>
+    </form>
+  )
+}
+
+function Field(props: { label: string; className?: string; children: React.ReactNode }) {
+  return (
+    <label className={cn('flex flex-col gap-1 text-sm', props.className)}>
+      <span className="font-medium">{props.label}</span>
+      {props.children}
+    </label>
+  )
+}
+
+/** A choice of a few, side by side; nothing picked until tapped. */
+function Segmented(props: {
+  label: string
+  value: string
+  options: { value: string; label: string; detail?: string }[]
+  hint?: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <div role="radiogroup" aria-label={props.label} className="flex flex-col gap-1 text-sm">
+      <span className="font-medium">{props.label}</span>
+      <div className="flex gap-1 rounded-lg bg-muted p-1">
+        {props.options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={props.value === option.value}
+            aria-label={option.detail ? `${option.label}, ${option.detail}` : undefined}
+            className={cn(
+              'flex min-h-10 flex-1 flex-col items-center justify-center rounded-md px-2 py-1 text-sm font-medium text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+              props.value === option.value && 'bg-background text-foreground shadow-sm',
+            )}
+            onClick={() => props.onChange(option.value)}
+          >
+            {option.label}
+            {option.detail && <span className="text-xs font-normal text-muted-foreground">{option.detail}</span>}
+          </button>
+        ))}
+      </div>
+      {props.hint && <span className="text-xs text-muted-foreground">{props.hint}</span>}
+    </div>
+  )
+}
