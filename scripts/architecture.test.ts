@@ -1,7 +1,8 @@
 // The import structure of the code (docs/reference.md, "Code"): read from the source files themselves, the way
-// server/platform/raw-sql.test.ts reads them for SQL. Each check has a list of known exceptions, each with its
-// reason; an exception that no longer happens fails too, so the lists only shrink. The check of shared/ has none: it
-// starts pure and stays so. Test files and test helpers are exempt from every check but the cycles: they may reach
+// server/platform/raw-sql.test.ts reads them for SQL. Each check has a list of known exceptions, each with its reason;
+// an exception that no longer happens fails too, so the lists only shrink. The check of shared/ has none: it starts
+// pure and stays so; nor has the check that a feature reaches another only through its index.ts, which holds since the
+// restructure's phase 5. Test files and test helpers are exempt from every check but the cycles: they may reach
 // anywhere to set up what they test.
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -194,6 +195,36 @@ test('a feature imports only itself, the features to its left, platform/, shared
     new: [],
     gone: [],
   })
+})
+
+test("a feature reaches another only through its index.ts, which hands out the feature's own functions and types", () => {
+  // Type imports count too, as in the order check. An index.ts holds nothing but re-exports of its own folder's files
+  // (comments aside), and of its tables only the lists the export takes (…Tables): what another feature reads or
+  // writes of them, it asks the owner's functions for.
+  const featureOf = (file: string) => featureOrder.find((feature) => file.startsWith(`server/${feature}/`))
+  const bypassing = imports
+    .filter(
+      ({ from, to }) => featureOf(from) && !isTestCode(from) && featureOf(to) && featureOf(to) !== featureOf(from) && to !== `server/${featureOf(to)}/index.ts`,
+    )
+    .map(({ from, to }) => `${from} → ${to}`)
+  expect([...new Set(bypassing)]).toEqual([])
+
+  const reExport = /^export\s+(type\s+)?\{([^}]*)\}\s+from\s+'\.\/([\w-]+\/)*[\w.-]+\.ts'$/
+  const found: string[] = []
+  for (const index of files.filter((file) => file === `server/${featureOf(file)}/index.ts`)) {
+    const source = readFileSync(path.join(root, index), 'utf8').replace(/^\s*\/\/.*$/gm, '')
+    const statements = source.match(/^export\b[^']*'[^']*'/gm) ?? []
+    const rest = statements.reduce((left, statement) => left.replace(statement, ''), source).trim()
+    if (rest) found.push(`${index}: ${rest}`)
+    for (const statement of statements) {
+      const names = reExport.exec(statement)?.[2]
+      if (names === undefined) found.push(`${index}: ${statement}`)
+      else if (statement.endsWith("'./entities.ts'"))
+        for (const name of names.split(',').map((name) => name.trim().replace(/^type\s+/, '')))
+          if (name && !name.endsWith('Tables')) found.push(`${index}: ${name}`)
+    }
+  }
+  expect(found).toEqual([])
 })
 
 test('only routes files, platform/ and the composition files import express', () => {

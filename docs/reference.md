@@ -1605,9 +1605,11 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   SQLite or PostgreSQL, migrations, then the start-up fix-ups), `entities.ts` lists every feature's tables for the ORM.
   The features build on each other in this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`,
   `training`, `activities`, `energy`, `reminders`, `import-ont`, `setup`, `export`. A feature's code imports only its
-  own folder, the features before it, `platform/` and `shared/` (`scripts/architecture.test.ts` checks it); the
-  composition files (`main.ts`, `app.ts`, `cli.ts`, `db.ts`, `entities.ts`) may import every feature. Within a
-  feature, the tables are in `entities.ts`, the HTTP in `<topic>.routes.ts`: only the routes files, `platform/` and
+  own folder, the features before it, `platform/` and `shared/` (`scripts/architecture.test.ts` checks it), and
+  another feature only through its `index.ts`, which only re-exports what the feature hands out: functions and types,
+  and of its tables only the lists the export takes (the same test checks it); the composition files (`main.ts`,
+  `app.ts`, `cli.ts`, `db.ts`, `entities.ts`) may import every feature. Within a feature, the tables are in
+  `entities.ts`, the HTTP in `<topic>.routes.ts`: only the routes files, `platform/` and
   the composition files import `express` (and `auth/`, whose sign-in flows are HTTP through and through, and
   `settings/request-locale.ts`, an Express middleware), and only `entities.ts` files and `platform/` define tables
   (`defineEntity`); the same test checks both.
@@ -1630,9 +1632,11 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `platform/client.ts` the built app (after the API, behind its general rate limit), `platform/shutdown.ts`
   the stop on SIGTERM (`docker stop`) or SIGINT (Ctrl-C): no new connections, requests under way get 5 s to finish,
   the database is closed, exit 0 (a second signal, or still running after 8 s: exit 1 at once). Writes that
-  belong together run in one `em.transactional` (nested ones are savepoints). The ONT import, recipes and combos
-  write the diary, your foods, weigh-ins and activities through those modules' write functions, not with SQL of their
-  own (recipes keep their columns and nutrients on `foods`). Node runs the `.ts` files directly.
+  belong together run in one `em.transactional` (nested ones are savepoints). A feature's tables are its own: another
+  feature reads and writes them only through the functions its `index.ts` exports, never with queries of its own (the
+  ONT import reads and writes the diary, your foods, weigh-ins and activities so). Recipes and combos write the diary
+  and your foods through those modules' write functions, not with SQL of their own (recipes keep their columns and
+  nutrients on `foods`). Node runs the `.ts` files directly.
   - `training/`: `plan.ts` (muscle groups, exercises, the weekly plan), `log.ts` (the training log: sets done, set
     details, skips, day notes; the Training day, the week, the history, the CSV of the sets, and the minutes done sets
     count as for From training), `records.ts` (personal records), `setting.ts` (an exercise's setting over time and

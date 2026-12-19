@@ -1,17 +1,17 @@
 // What other features use of the diary: the days' totals, the complete and the logged days and the first of them (the
 // energy), the meals and when each was logged (the supplements' reminders), whether a day has entries or is complete
 // (the reminders), whether any entry is stored (the setup), reading and writing entries, foods and day marks (the ONT
-// import), and for now the tables other features still read themselves (phase 5 of the restructure plan replaces those
-// reads) and the lists of tables the export takes.
-export { comboTables, DayStatus, DiaryEntry, diaryTables, Food, recipeTables } from './entities.ts'
+// import), and the lists of tables the export takes. Not the tables: other features read and write them through these
+// functions.
+export { comboTables, diaryTables, recipeTables } from './entities.ts'
 export {
   completeDates,
   deleteEntry,
   diaryTotals,
-  firstLoggedDate,
-  hasEntries,
   entryIdsAndDates,
   entryIdsOn,
+  firstLoggedDate,
+  hasEntries,
   insertEntry,
   isMarked,
   loggedDates,
