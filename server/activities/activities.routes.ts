@@ -5,7 +5,7 @@ import type { Express } from 'express'
 import { isDate } from '../../shared/dates.ts'
 import { activityKcal } from '../../shared/energy.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { Exercise } from '../training/index.ts'
+import { exerciseActivities, setExerciseActivity } from '../training/index.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { rowId } from '../platform/orm-types.ts'
@@ -69,7 +69,7 @@ export function registerActivityRoutes(app: Express) {
 
   // Per exercise: the activity its sets count as and the minutes per set incl. rest (activityCode null = not counted).
   app.get('/api/training-activities', async (_req, res) => {
-    const exercises = await requestEm().find(Exercise, {}, { orderBy: { id: 'asc' } })
+    const exercises = await exerciseActivities(requestEm())
     res.json(exercises.map(({ id, activityCode, minutesPerSet }) => ({ exerciseId: id, activityCode: activityCode ?? null, minutesPerSet })))
   })
 
@@ -80,7 +80,7 @@ export function registerActivityRoutes(app: Express) {
     if (!isDayMinutes(minutesPerSet)) return res.status(400).json({ error: t().activities.minutesPerSet })
     // An :exerciseId no row can have changes nothing, as SQLite found nothing; the answer is as before (abc: null).
     const id = rowId(req.params.exerciseId)
-    if (id !== undefined) await requestEm().nativeUpdate(Exercise, { id }, { activityCode, minutesPerSet })
+    if (id !== undefined) await setExerciseActivity(requestEm(), id, activityCode, minutesPerSet)
     res.json({ exerciseId, activityCode, minutesPerSet })
   })
 }

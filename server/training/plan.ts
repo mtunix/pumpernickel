@@ -61,6 +61,17 @@ export async function setExerciseGroups(em: EntityManager, exerciseId: number, g
 export const groupIdsOf = async (em: EntityManager, exerciseId: number) =>
   (await em.find(ExerciseGroup, { exerciseId }, { orderBy: { groupId: 'asc' } })).map((link) => link.groupId)
 
+/** Each exercise's activity, by id: the code its sets count as (null: not counted) and the minutes per set. */
+export async function exerciseActivities(em: EntityManager) {
+  const exercises = await em.find(Exercise, {}, { orderBy: { id: 'asc' } })
+  return exercises.map(({ id, activityCode, minutesPerSet }) => ({ id, activityCode, minutesPerSet }))
+}
+
+/** Sets the activity an exercise's sets count as and its minutes per set; an id no exercise has changes nothing. */
+export async function setExerciseActivity(em: EntityManager, id: number, activityCode: string | null, minutesPerSet: number) {
+  await em.nativeUpdate(Exercise, { id }, { activityCode, minutesPerSet })
+}
+
 /** Whether an exercise or a logged set is stored. */
 export async function hasExercisesOrSets(em: EntityManager) {
   return (await em.find(Exercise, {}, { limit: 1 })).length > 0 || (await em.find(SetLog, {}, { limit: 1 })).length > 0
