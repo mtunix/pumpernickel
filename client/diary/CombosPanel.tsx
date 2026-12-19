@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Archive, ArchiveRestore, ChevronLeft, CircleAlert, Plus, Star, Trash2, X } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { useBusy } from '../common/use-busy.ts'
 import { NutrientPreview } from './AmountStep.tsx'
 import type { Combo } from './diary-types.ts'
@@ -18,21 +19,17 @@ import { formatKcal } from '../common/units.ts'
 export function CombosPanel() {
   const t = useT()
   const [archived, setArchived] = useState(false)
-  const [combos, setCombos] = useState<Combo[]>()
   const [editing, setEditing] = useState<Combo | 'new'>()
 
-  function load() {
-    api.get<Combo[]>(`/api/combos${archived ? '?archived=1' : ''}`).then(setCombos)
-  }
-
-  useEffect(load, [archived])
+  const list = usePageData<Combo[]>(`/api/combos${archived ? '?archived=1' : ''}`, { keep: true })
+  const combos = list.data
 
   if (editing)
     return (
       <ComboEditor
         key={editing === 'new' ? 'new' : editing.id}
         combo={editing === 'new' ? undefined : editing}
-        onDone={() => (setEditing(undefined), load())}
+        onDone={() => (setEditing(undefined), list.reload())}
       />
     )
 
