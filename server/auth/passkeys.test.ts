@@ -315,7 +315,7 @@ test('adding: each refusal of re-authentication answered (401 sign in, 403 reaut
   // (Signed out meanwhile, or the same person in another session: ways-in.test.ts.)
 })
 
-test('a page of someone else (X-Pumpernickel-Person: another person than the one using the app, or nobody) adds no passkey: 401 person at the start and at the finish', async () => {
+test('a page of someone else (X-Pumpernickel-Person: another person than the one using the app, "redirect", or nobody) adds no passkey: 401 person at the start and at the finish', async () => {
   const { orm, app, ann, bea } = await setUp()
   const authenticator = fakeAuthenticator(origin)
   const beas = await signedInCookie(orm, bea)
@@ -330,6 +330,15 @@ test('a page of someone else (X-Pumpernickel-Person: another person than the one
     .set('Cookie', join(flow, beas))
     .set('X-Pumpernickel-Person', ann)
     .send({ response: authenticator.create(begun.body.options) })
+    .expect(401, otherPerson)
+  expect(await count(orm)).toBe(0)
+  // A page that says "redirect" (the word that once stood for a provider's callback, which carries no page): the same.
+  const another = await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(200)
+  await request(app)
+    .post('/api/auth/passkeys/finish')
+    .set('Cookie', join(cookie(another, 'pn_passkey').pair, beas))
+    .set('X-Pumpernickel-Person', 'redirect')
+    .send({ response: authenticator.create(another.body.options) })
     .expect(401, otherPerson)
   expect(await count(orm)).toBe(0)
   // (A page that names nobody: the same, ways-in.test.ts.)

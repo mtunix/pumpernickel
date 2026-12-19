@@ -46,11 +46,16 @@ async function recentSignIn(em: EntityManager, settings: AuthSettings, session: 
 }
 
 /**
- * Who asks, as the request says. session: the device's active one; page: the person its X-Pumpernickel-Person names
- * (undefined: none), or 'redirect' at a provider's callback, which can't carry it (only mayFinishAdding takes that);
- * password: what the body sent, if anything.
+ * The page of a provider's callback, which can't carry one (a redirect): no header names it, so no request can claim
+ * it (only mayFinishAdding takes it).
  */
-export type Asker = { session: SignedIn | undefined; page: string | undefined; password?: unknown }
+export const atRedirect: unique symbol = Symbol('a redirect: no page')
+
+/**
+ * Who asks, as the request says. session: the device's active one; page: the person its X-Pumpernickel-Person names
+ * (undefined: none), or atRedirect at a provider's callback; password: what the body sent, if anything.
+ */
+export type Asker = { session: SignedIn | undefined; page: string | typeof atRedirect | undefined; password?: unknown }
 
 /**
  * Why adding a way in is refused: signIn (no session), person (a page not theirs), reauth (not recently: sign in
@@ -87,7 +92,7 @@ export function mayFinishAdding(asker: Asker, flow: { userId: string; sessionId?
   const { session } = asker
   if (!session || session.userId !== flow.userId || (flow.sessionId !== undefined && session.sessionId !== flow.sessionId))
     return { ok: false, refusal: 'signedOut' }
-  if (asker.page !== 'redirect' && asker.page !== flow.userId) return { ok: false, refusal: 'person' }
+  if (asker.page !== atRedirect && asker.page !== flow.userId) return { ok: false, refusal: 'person' }
   if (switchedInSince(session, flow.begun)) return { ok: false, refusal: 'reauth' }
   return { ok: true }
 }

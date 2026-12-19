@@ -37,7 +37,7 @@ import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { OidcSettings } from './settings.ts'
 import { Identity } from './entities.ts'
-import { addWayIn, mayBeginAdding, mayFinishAdding, removable, removeWayIn } from './ways-in.ts'
+import { addWayIn, atRedirect, mayBeginAdding, mayFinishAdding, removable, removeWayIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the flow's routes only. */
 export const flowCookie = 'pn_oidc'
@@ -285,7 +285,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
     if (flow.intent === 'link') {
       // The person who started it, still signed in on this device, and not switched into since it began: whoever
       // switched in may not be the person (ways-in.ts). (A redirect carries no page's person.)
-      const may = mayFinishAdding({ session: authOf(req).session, page: 'redirect' }, { userId: flow.userId ?? '', begun: flow.begun ?? 0 })
+      const may = mayFinishAdding({ session: authOf(req).session, page: atRedirect }, { userId: flow.userId ?? '', begun: flow.begun ?? 0 })
       if (!may.ok) return back(may.refusal === 'reauth' ? 'reauth' : 'signed-out')
       const userId = flow.userId!
       const added = await addWayIn(em, settings, userId, { kind: 'identity', issuer, subject: claims.sub, email }, new Date(now))

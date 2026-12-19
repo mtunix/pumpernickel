@@ -9,7 +9,7 @@ import { hashPassword } from './passwords.ts'
 import type { SignedIn } from './sessions.ts'
 import { authSettings } from './settings.ts'
 import { Device, Identity, Passkey, Session } from './entities.ts'
-import { addWayIn, maxPasskeys, mayBeginAdding, mayFinishAdding, removable, removeWayIn, type NewWayIn } from './ways-in.ts'
+import { addWayIn, atRedirect, maxPasskeys, mayBeginAdding, mayFinishAdding, removable, removeWayIn, type NewWayIn } from './ways-in.ts'
 
 const issuer = 'https://id.example'
 /** Password sign-in, passkeys at pn.example, and a provider at issuer. */
@@ -120,7 +120,7 @@ describe('mayFinishAdding', () => {
     expect(mayFinishAdding({ session: session(crypto.randomUUID()), page: ann }, flow)).toEqual({ ok: false, refusal: 'signedOut' })
     // Another session of hers: refused where the flow kept its session (a passkey's), not where it didn't (a login's).
     expect(mayFinishAdding({ session: session(ann), page: ann }, flow)).toEqual({ ok: false, refusal: 'signedOut' })
-    expect(mayFinishAdding({ session: session(ann), page: 'redirect' }, { userId: ann, begun })).toEqual({ ok: true })
+    expect(mayFinishAdding({ session: session(ann), page: atRedirect }, { userId: ann, begun })).toEqual({ ok: true })
     for (const page of [undefined, crypto.randomUUID()]) expect(mayFinishAdding({ session: mine, page }, flow)).toEqual({ ok: false, refusal: 'person' })
   })
 
@@ -131,7 +131,7 @@ describe('mayFinishAdding', () => {
       [begun + minute, { ok: false, refusal: 'reauth' }],
     ] as const) {
       const switched = session(ann, at)
-      expect(mayFinishAdding({ session: switched, page: 'redirect' }, { userId: ann, begun }), String(at - begun)).toEqual(answer)
+      expect(mayFinishAdding({ session: switched, page: atRedirect }, { userId: ann, begun }), String(at - begun)).toEqual(answer)
     }
   })
 })
