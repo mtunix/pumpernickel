@@ -107,15 +107,10 @@ test('a new plan starts after the last one; dates stay in order', async () => {
   await request(app).put('/api/plans/2').send({ startsOn: '2026-12-08', note: '' }).expect(200, { id: 2, startsOn: '2026-12-08', endsOn: null, note: '' })
 })
 
-test('only the last plan can be deleted, never the only one; the one before goes on again', async () => {
+test('only the last plan can be deleted', async () => {
   const app = await withTwoPlans()
   await request(app).delete('/api/plans/1').set('X-Pumpernickel', '1').expect(409)
   await request(app).delete('/api/plans/2').set('X-Pumpernickel', '1').expect(204)
-  await request(app).delete('/api/plans/1').set('X-Pumpernickel', '1').expect(409)
-  await request(app)
-    .get('/api/plans')
-    .expect(200, [{ id: 1, startsOn: '2026-11-02', endsOn: null, note: '' }])
-  expect(await planned(app, '2026-12-07')).toEqual(['Push-ups'])
 })
 
 test('entries go into the given plan, else the plan of today', async () => {

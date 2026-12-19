@@ -40,8 +40,16 @@ export async function planIdOn(em: EntityManager, date: string): Promise<number>
 /** A plan as plansOf lists it. */
 export type PlanSummary = { id: number; startsOn: string; endsOn: string | null; note: string }
 
-/** Why a change to the plans was refused; nothing was written. plan.routes.ts turns each into a status. */
-export type Refused = { refused: 'no such plan' } | { refused: 'not after the last'; lastStartsOn: string } | { refused: 'out of order' } // a start date not after the plan before it and before the plan after it
+/**
+ * Why a change to the plans was refused; nothing was written. plan.routes.ts turns each into a status. 'out of order':
+ * a start date not after the plan before it and before the plan after it.
+ */
+export type Refused =
+  | { refused: 'no such plan' }
+  | { refused: 'not after the last'; lastStartsOn: string }
+  | { refused: 'out of order' }
+  | { refused: 'not the last' }
+  | { refused: 'the only one' }
 type Refusal<Why extends Refused['refused']> = Extract<Refused, { refused: Why }>
 
 /** The plans oldest first, each with the day it ends (the day before the next one starts; null: still going). */
@@ -55,7 +63,7 @@ export async function plansOf(em: EntityManager): Promise<PlanSummary[]> {
   }))
 }
 
-/** Whether a plan has this id (Number() of what was sent; one no row can have, as NaN or 1.5: none, as SQLite found none). */
+/** Whether a plan has this id (Number() of what was sent; one no row can have, NaN or 1.5: none, as SQLite found none). */
 export async function hasPlan(em: EntityManager, id: number) {
   const plan = rowId(id)
   return plan !== undefined && !!(await em.findOne(Plan, { id: plan }))
@@ -109,6 +117,20 @@ export async function changePlan(
     if ((before && startsOn <= before.startsOn) || (after && startsOn >= after.startsOn)) return { refused: 'out of order' } as const
     await em.nativeUpdate(Plan, { id: plan.id }, { startsOn, note: change.note ?? plan.note })
     return (await plansOf(em))[index]
+  })
+}
+
+/** Deletes the last plan and its entries, never the only one: the plan before it then goes on again. */
+export async function deletePlan(em: EntityManager, id: number): Promise<'deleted' | Refusal<'no such plan' | 'not the last' | 'the only one'>> {
+  return em.transactional(async (em) => {
+    const plans = await plansByStart(em)
+    const last = plans[plans.length - 1]
+    if (!plans.some((plan) => plan.id === id)) return { refused: 'no such plan' } as const
+    if (plans.length === 1) return { refused: 'the only one' } as const
+    if (last.id !== id) return { refused: 'not the last' } as const
+    await em.nativeDelete(PlanEntry, { planId: last.id })
+    await em.nativeDelete(Plan, { id: last.id })
+    return 'deleted' as const
   })
 }
 

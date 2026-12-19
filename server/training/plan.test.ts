@@ -3,7 +3,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
 import { Exercise, Plan, PlanEntry } from './entities.ts'
-import { addPlan, changePlan, hasPlan, plansOf } from './plan.ts'
+import { addPlan, changePlan, deletePlan, hasPlan, planIdOn, plansOf } from './plan.ts'
 
 beforeEach(() => {
   // Only for startDatabase, which starts plan 1 today; the functions get their dates as arguments.
@@ -115,5 +115,33 @@ describe("a plan's start date and note", () => {
     expect(await changePlan(em, 9, { note: 'x' })).toEqual({ refused: 'no such plan' })
     expect(await hasPlan(em, 2)).toBe(true)
     for (const id of [9, 1.5, NaN]) expect(await hasPlan(em, id), String(id)).toBe(false)
+  })
+})
+
+describe('deleting a plan', () => {
+  test('only the last plan can be deleted', async () => {
+    const em = await twoPlans()
+    expect(await deletePlan(em, 1)).toEqual({ refused: 'not the last' })
+    expect(await plansOf(em)).toEqual(bothPlans)
+  })
+
+  test('never the only one', async () => {
+    const em = await firstUserEm((await testDatabase()).orm)
+    expect(await deletePlan(em, 1)).toEqual({ refused: 'the only one' })
+    expect(await plansOf(em)).toEqual([{ id: 1, startsOn: '2026-12-07', endsOn: null, note: '' }])
+  })
+
+  test('no such plan', async () => {
+    const em = await twoPlans()
+    for (const id of [9, 1.5, NaN]) expect(await deletePlan(em, id), String(id)).toEqual({ refused: 'no such plan' })
+    expect(await plansOf(em)).toEqual(bothPlans)
+  })
+
+  test('the plan before goes on again', async () => {
+    const em = await twoPlans()
+    expect(await deletePlan(em, 2)).toBe('deleted')
+    expect(await plansOf(em)).toEqual([{ id: 1, startsOn: '2026-11-02', endsOn: null, note: '' }])
+    expect(await planIdOn(em, '2026-12-07')).toBe(1)
+    expect(await storedEntries(em, 2)).toEqual([])
   })
 })

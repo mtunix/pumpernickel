@@ -6,13 +6,14 @@ import type { InferEntity } from '@mikro-orm/core'
 import { isDate, localDate } from '../../shared/dates.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { isSetting, isTimer, type Setting, type Timer } from '../../shared/training/rules.ts'
-import { DayEffort, Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './entities.ts'
+import { DayEffort, Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './entities.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { assertBindable, assertForeignIds, compareText, rowId, storedAlike } from '../platform/orm-types.ts'
 import {
   addPlan,
   changePlan,
+  deletePlan,
   endOfDay,
   entriesOfDay,
   groupIdsOf,
@@ -89,6 +90,9 @@ function refuse(res: Response, refusal: Refused) {
       return res.status(409).json({ error: t().training.planAfterLast(refusal.lastStartsOn) })
     case 'out of order':
       return res.status(409).json({ error: t().training.planBetween })
+    case 'not the last':
+    case 'the only one':
+      return res.status(409).json({ error: t().training.onlyLastPlan })
   }
 }
 
@@ -260,17 +264,8 @@ export function registerPlanRoutes(app: Express) {
 
   // Only the last plan, and never the only one: the one before it then goes on again.
   app.delete('/api/plans/:id', async (req, res) => {
-    const plans = await plansOf(requestEm())
-    const last = plans[plans.length - 1]
-    if (!plans.some((plan) => plan.id === Number(req.params.id))) return res.status(404).json({ error: t().training.noSuchPlan })
-    if (plans.length === 1 || last.id !== Number(req.params.id))
-      return res.status(409).json({
-        error: t().training.onlyLastPlan,
-      })
-    await requestEm().transactional(async (em) => {
-      await em.nativeDelete(PlanEntry, { planId: last.id })
-      await em.nativeDelete(Plan, { id: last.id })
-    })
+    const deleted = await deletePlan(requestEm(), Number(req.params.id))
+    if (deleted !== 'deleted') return refuse(res, deleted)
     res.status(204).end()
   })
 
