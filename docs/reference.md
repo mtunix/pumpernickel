@@ -811,7 +811,9 @@ The app keeps working without a connection to the server (no network, VPN down, 
   without the app's JSON, i.e. a reverse proxy while the container restarts, counts as that too; a 429 of the rate
   limit is queued too and sent after its `Retry-After`), they are queued and the app
   shows them right away: the pages lay the waiting changes over what they load. Each queueable change is defined once
-  in `client/offline/writes.ts`: its url, its label in the status bar and what it changes in each answer (entries,
+  in `client/offline/writes.ts`: its url (one pattern, which its builder fills in and by which a queued one is
+  recognised: a page names the change, `writes.sets(…)`, and sends it with `api.send`; `api.put`, `post` and `delete`
+  refuse a queueable url), its label in the status bar and what it changes in each answer (entries,
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
   the rule it is imported, not copied: activity kcal and the rounding (`shared/energy.ts`), which set details are kept
   (`shared/training/rules.ts`), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
@@ -1830,7 +1832,8 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
     `Passkey.tsx` (a passkey's outcome, the note where they work), `webauthn.ts` (the browser's passkeys, a seam the
     tests replace), `SignInAgain.tsx`, `oidc-result.ts`.
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
-  (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
+  (the queueable changes: a builder each, `writes.sets(…)`, with its url's pattern, its label and what it shows over
+  loaded data until sent; the answers they show in, one table), `optimistic.ts` (an
   entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with
   the server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB, a database per person), `person-data.ts`
   (switching between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,

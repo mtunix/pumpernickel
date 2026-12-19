@@ -68,7 +68,7 @@ test('loads again after a change sent with save; a refused one becomes the error
   const { result } = renderHook(() => useDayData<Day>(monday))
   await waitFor(() => expect(result.current.data?.note).toBe(''))
 
-  await act(() => result.current.save(api.put(`${monday}/note`, { note: 'Tired' })))
+  await act(() => result.current.save(api.send(writes.dayNote({ date: '2026-11-02' }, 'Tired'))))
   await waitFor(() => expect(result.current.data?.note).toBe('Tired'))
   expect(result.current.error).toBe('')
 

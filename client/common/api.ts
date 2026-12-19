@@ -55,12 +55,16 @@ export function withWrite<T>(url: string, data: T, change: PendingWrite): T {
   return applyPending(url, structuredClone(data), [change], overlay) as T
 }
 
-/** What a write shows until it is sent, when it has to wait for a connection (see offline/queue.ts). */
-export type WriteOptions<T> = { optimistic?: T }
+/**
+ * The changes that need a connection. A queueable one (offline/writes.ts) is refused: it is sent as itself, with
+ * api.send, so it is defined once (a programming error, found by any test that walks the page).
+ */
+function change<T>(method: Method, url: string, body?: unknown): Promise<T> {
+  if (isQueueable(method, url)) throw new Error(`${method} ${url} is a queueable change: send it with api.send(writes.…)`)
+  return sendNow<T>(method, url, body)
+}
 
-/** The common writes go through the offline queue; the others need a connection. */
-async function change<T>(method: Method, url: string, body?: unknown, options?: WriteOptions<T>): Promise<T> {
-  if (isQueueable(method, url)) return write<T>(method, url, body, options)
+async function sendNow<T>(method: Method, url: string, body?: unknown): Promise<T> {
   try {
     return await json<T>(await send(method, url, body))
   } catch (error) {
@@ -76,7 +80,7 @@ export const api = {
   get,
   /** Sends a queueable change (made by offline/writes.ts's builders) through the offline queue. */
   send: <A>(change: PendingWrite<A>) => write<A>(change.method, change.url, change.body, { optimistic: change.optimistic as A }),
-  post: <T>(url: string, body: unknown, options?: WriteOptions<T>) => change<T>('POST', url, body, options),
-  put: <T>(url: string, body: unknown, options?: WriteOptions<T>) => change<T>('PUT', url, body, options),
+  post: <T>(url: string, body: unknown) => change<T>('POST', url, body),
+  put: <T>(url: string, body: unknown) => change<T>('PUT', url, body),
   delete: (url: string) => change<void>('DELETE', url),
 }

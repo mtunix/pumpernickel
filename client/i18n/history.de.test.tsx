@@ -8,7 +8,7 @@ import { HistoryPage } from '../history/HistoryPage.tsx'
 import { resetLocalData } from '../offline/local-data.ts'
 import { flush, resetQueue } from '../offline/queue.ts'
 import { setStatus } from '../offline/status.ts'
-import { labelOf } from '../offline/writes.ts'
+import { labelOf, writes } from '../offline/writes.ts'
 import { SyncStatus } from '../app/SyncStatus.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { setLanguage } from './index.ts'
@@ -98,9 +98,9 @@ test('the sync status and offline messages in German', async () => {
   vi.stubGlobal('fetch', async () => {
     throw new TypeError('Failed to fetch')
   })
-  await act(() => api.put('/api/weights/2026-11-10', { kg: 80.5 }, { optimistic: undefined }))
+  await act(() => api.send(writes.weighIn({ date: '2026-11-10' }, 80.5)))
   expect(await screen.findByText('1 Änderung wartet aufs Senden')).toBeInTheDocument()
-  await act(() => api.put('/api/days/2026-11-10/status', { complete: true }))
+  await act(() => api.send(writes.dayComplete({ date: '2026-11-10' }, true)))
   expect(await screen.findByText('2 Änderungen warten aufs Senden')).toBeInTheDocument()
   await expect(api.post('/api/groups', { name: 'Brust' })).rejects.toThrow('Du bist offline. Dafür braucht es eine Verbindung.')
   act(() => setStatus({ stale: true }))
@@ -124,7 +124,7 @@ test('a refused queued change in German, named in the language shown', async () 
   vi.stubGlobal('fetch', async () => {
     throw new TypeError('Failed to fetch')
   })
-  await act(() => api.post('/api/days/2026-11-10/activities', { code: '02010', minutes: 30 }, { optimistic: { name: 'Radfahren' } }))
+  await act(() => api.send({ method: 'POST', url: '/api/days/2026-11-10/activities', body: { code: '02010', minutes: 30 }, optimistic: { name: 'Radfahren' } }))
   vi.stubGlobal('fetch', online)
   await act(() => flush()) // no weight yet: the server refuses it
   expect(await screen.findByText(/^Not saved: Add activity · “Radfahren” · 2026-11-10$/)).toBeInTheDocument() // queued in English

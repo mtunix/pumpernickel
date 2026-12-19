@@ -1,4 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react'
+import { writes } from './writes.ts'
 import { api } from '../common/api.ts'
 import type { DiaryDay } from '../diary/diary-types.ts'
 import type { Energy } from '../energy/nutrition-types.ts'
@@ -176,7 +177,7 @@ test('kcal left include waiting entries even when the energy answers before the 
   const online = globalThis.fetch
   vi.stubGlobal('fetch', ((url: string, init?: RequestInit) => ((init?.method ?? 'GET') === 'GET' ? online(url, init) : noNetwork(url, init))) as typeof fetch)
   const body = { meal: 'snacks' as const, quick: { name: 'Riegel', nutrients: { kcal: 250 } } }
-  await api.post('/api/days/2026-11-12/diary', body, { optimistic: optimisticQuick('2026-11-12', body) })
+  await api.send(writes.logFood({ date: '2026-11-12' }, body, optimisticQuick('2026-11-12', body)))
   const target = (await server.get('/api/energy/2026-11-12')).body.target
   const energy = await api.get<Extract<Energy, { ready: true }>>('/api/energy/2026-11-12') // the diary of that date was never loaded
   expect(energy.eaten.kcal).toBe(250)
@@ -192,11 +193,11 @@ test('offline sets, training minutes and a quick add show the same Today numbers
   const before = await api.get<Extract<Energy, { ready: true }>>('/api/energy/2026-11-10')
 
   goOffline()
-  await api.put('/api/days/2026-11-10/exercises/1', { setsDone: 4 })
-  await api.put('/api/days/2026-11-10/exercises/2', { setsDone: 1 })
-  await api.put('/api/days/2026-11-10/training-minutes/15537', { minutes: 75 })
+  await api.send(writes.sets({ date: '2026-11-10', exerciseId: 1 }, 4))
+  await api.send(writes.sets({ date: '2026-11-10', exerciseId: 2 }, 1))
+  await api.send(writes.trainingMinutes({ date: '2026-11-10', code: '15537' }, 75))
   const body = { meal: 'snacks' as const, quick: { name: 'Riegel', nutrients: { kcal: 250, protein: 10.4, salt: 0.33 } } }
-  await api.post('/api/days/2026-11-10/diary', body, { optimistic: optimisticQuick('2026-11-10', body) })
+  await api.send(writes.logFood({ date: '2026-11-10' }, body, optimisticQuick('2026-11-10', body)))
   const offline = await api.get<Extract<Energy, { ready: true }>>('/api/energy/2026-11-10')
   expect(offline.target).toBeGreaterThan(before.target)
 
@@ -228,11 +229,11 @@ test('entries changed offline (amount, portions, the portion logged with, a quic
   await api.get('/api/days/2026-11-10/diary')
 
   goOffline()
-  await api.put(`/api/diary/${asAmount}`, { amount: 112.6 })
-  await api.put(`/api/diary/${asSlices}`, { portionName: 'Scheibe', portionCount: 3 }) // the portion it was logged with
-  await api.put(`/api/diary/${asPieces}`, { portionName: 'Stück', portionCount: 0.75, meal: 'dinner' })
-  await api.put(`/api/diary/${quickId}`, { name: '  Proteinriegel ', nutrients: { kcal: 199.9 } })
-  await api.put(`/api/diary/${asAmount}`, { portionName: 'Scheibe' }) // refused: the food has no "Scheibe" any more
+  await api.send(writes.changeEntry({ id: asAmount }, { amount: 112.6 }))
+  await api.send(writes.changeEntry({ id: asSlices }, { portionName: 'Scheibe', portionCount: 3 })) // the portion it was logged with
+  await api.send(writes.changeEntry({ id: asPieces }, { portionName: 'Stück', portionCount: 0.75, meal: 'dinner' }))
+  await api.send(writes.changeEntry({ id: quickId }, { name: '  Proteinriegel ', nutrients: { kcal: 199.9 } }))
+  await api.send(writes.changeEntry({ id: asAmount }, { portionName: 'Scheibe' })) // refused: the food has no "Scheibe" any more
   const offline = await api.get<DiaryDay>('/api/days/2026-11-10/diary')
   expect(offline.meals[2].entries.map((e) => e.name)).toEqual(['Bergkäse'])
 

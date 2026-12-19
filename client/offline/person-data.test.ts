@@ -1,4 +1,5 @@
 // Each person's data on the device apart (offline/person-data.ts, common/person.ts): the offline database, the settings
+import { writes } from './writes.ts'
 // kept in localStorage, the saved API answers; the move of what a device kept before there were people to its first
 // admin; signing out deleting a person's.
 import { api } from '../common/api.ts'
@@ -47,7 +48,7 @@ const databases = async () =>
     .filter((name) => name !== databaseName('tests'))
     .sort()
 
-const weighIn = (kg: number) => api.put('/api/weights/2026-11-10', { kg })
+const weighIn = (kg: number) => api.send(writes.weighIn({ date: '2026-11-10' }, kg))
 
 /** The app's one database from before there were people, with a change waiting (write: more of it) and the saved foods in it. */
 async function legacyDatabase(write: { error?: string } = {}) {

@@ -1,4 +1,5 @@
 // More with sign-in (AUTH=accounts): who is signed in, More → Account (a new password, the signed-in devices), and
+import { writes } from '../offline/writes.ts'
 // signing out, which deletes the person's data on the device (account.ts, offline/person-data.ts).
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
@@ -83,7 +84,7 @@ test('the signed-in devices: this one marked, another signed out from here', asy
 test("signing out: the server's session ends, and the person's data on the device goes with it; the sign-in page", async () => {
   const { ids } = await annAtMore()
   setUnits('imperial')
-  await api.put('/api/weights/2026-11-10', { kg: 80 }) // sent: nothing waiting
+  await api.send(writes.weighIn({ date: '2026-11-10' }, 80)) // sent: nothing waiting
   expect(await databases()).toContain(databaseName(ids.ann))
 
   await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
@@ -107,8 +108,8 @@ test('signing out with changes not sent: the warning counts them; staying keeps 
     if (url.startsWith('/api/weights')) throw new TypeError('Failed to fetch') // these can't get through
     return online(url, init)
   }) as typeof fetch)
-  await api.put('/api/weights/2026-11-10', { kg: 80 })
-  await api.put('/api/weights/2026-11-11', { kg: 81 })
+  await api.send(writes.weighIn({ date: '2026-11-10' }, 80))
+  await api.send(writes.weighIn({ date: '2026-11-11' }, 81))
 
   await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
   let dialog = within(await screen.findByRole('alertdialog'))

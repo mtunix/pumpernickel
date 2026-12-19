@@ -1,4 +1,5 @@
 // The account switcher (Switcher.tsx, account.ts; server/auth/switch.ts) against the real API, several people on one
+import { writes } from '../offline/writes.ts'
 // device (the test API's one cookie jar): switching with and without a PIN, the lockout, the changes waiting per
 // person (sent only as theirs, once they use the app again), Lock and the chooser, Add person, signing someone else
 // out, no connection, the other tabs (BroadcastChannel), nothing of the person before left in the page or the
@@ -100,7 +101,7 @@ test('Ann and Bea on one device: the switcher lists both; a tap switches to Ann 
     .send({ kg: 80.2 })
     .expect(200)
   // Bea's things: a weigh-in today (on her Today page), her foods saved for offline use, a change waiting, settings.
-  await api.put(`/api/weights/${today}`, { kg: 61.7 })
+  await api.send(writes.weighIn({ date: today }, 61.7))
   await api.post('/api/your-foods', { name: 'Beas Skyr', unit: 'g', nutrients: { kcal: 76 } })
   await api.get('/api/your-foods')
   expect(await offlineAnswer('/api/your-foods')).toMatchObject([{ name: 'Beas Skyr' }])
@@ -109,7 +110,7 @@ test('Ann and Bea on one device: the switcher lists both; a tap switches to Ann 
   expect(await screen.findByDisplayValue('61.7')).toBeInTheDocument()
   expect(await api.get(`/api/weight/${today}`)).toMatchObject({ weighIn: 61.7 })
   goOffline()
-  await api.put('/api/weights/2026-11-10', { kg: 62 })
+  await api.send(writes.weighIn({ date: '2026-11-10' }, 62))
   goOnline()
   expect(getStatus().pending).toBe(1)
   applySettings(await api.put<AppSettings>('/api/settings', { units: 'imperial', language: 'de-DE', theme: 'rye-field' }))
@@ -164,7 +165,7 @@ test('a PIN: asked before switching, a wrong one says how many tries are left, t
   await vi.waitFor(() => expect(getAccount()).toMatchObject({ me: { id: ids.ann } }))
   // Ann makes a change offline, then Bea uses the app again.
   goOffline()
-  await api.put('/api/weights/2026-11-10', { kg: 80 })
+  await api.send(writes.weighIn({ date: '2026-11-10' }, 80))
   goOnline()
   await act(() => switchTo(ids.bea))
 
@@ -204,11 +205,11 @@ test('a PIN: asked before switching, a wrong one says how many tries are left, t
 test("Ann's waiting changes: shown next to her while Bea uses the app, never sent as Bea's or while Bea uses it; sent as hers, once, after switching back", async () => {
   const { ids, sent, weighIn, goOffline, goOnline } = await device(['bea', 'ann'])
   goOffline()
-  await api.put('/api/weights/2026-11-10', { kg: 80 })
+  await api.send(writes.weighIn({ date: '2026-11-10' }, 80))
   goOnline()
   await act(() => switchTo(ids.bea))
   await act(() => flush())
-  await api.put('/api/weights/2026-11-11', { kg: 60 })
+  await api.send(writes.weighIn({ date: '2026-11-11' }, 60))
   expect(await weighIn('ann')).toBeNull()
   expect(await weighIn('bea')).toBeNull()
   expect(await weighIn('bea', '2026-11-11')).toBe(60)
@@ -345,8 +346,8 @@ test('signing out someone else on the device: the warning names their waiting ch
   const { ids, goOffline, goOnline } = await device(['ann', 'bea'])
   await act(() => switchTo(ids.ann))
   goOffline()
-  await api.put('/api/weights/2026-11-10', { kg: 80 })
-  await api.put('/api/weights/2026-11-11', { kg: 81 })
+  await api.send(writes.weighIn({ date: '2026-11-10' }, 80))
+  await api.send(writes.weighIn({ date: '2026-11-11' }, 81))
   goOnline()
   await act(() => switchTo(ids.bea))
   expect(await databases()).toContain(databaseName(ids.ann))
@@ -457,7 +458,7 @@ test("an answer of the person before that arrives after a switch: kept for nobod
     return response
   })
   const late = api.get('/api/your-foods')
-  const changes = [api.put('/api/weights/2026-11-09', { kg: 79 }), api.put('/api/weights/2026-11-10', { kg: 80 })]
+  const changes = [api.send(writes.weighIn({ date: '2026-11-09' }, 79)), api.send(writes.weighIn({ date: '2026-11-10' }, 80))]
   await act(() => switchTo(ids.bea))
   release()
   await expect(late).rejects.toThrow('Someone else is using the app now.')
@@ -479,7 +480,7 @@ test('a change made in the moment between the queue of the person before put awa
   const { ids } = await device(['bea', 'ann'])
   const bea = { ...activePerson()!, id: ids.bea, username: 'bea', displayName: 'Bea' }
   await unloadQueue() // (as person-data.ts does first at a switch)
-  const change = api.put('/api/weights/2026-11-10', { kg: 80 }) // Ann's page, still Ann's
+  const change = api.send(writes.weighIn({ date: '2026-11-10' }, 80)) // Ann's page, still Ann's
   setActivePerson(bea) // (then, at once, as person-data.ts goes on)
   setDatabasePerson(ids.bea)
   resumeSync()
