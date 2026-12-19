@@ -11,10 +11,7 @@ import { reminderTables } from './reminders.ts'
 import { requestEm } from './platform/request-em.ts'
 import { settingsTables } from './settings/index.ts'
 import { supplementTables } from './supplements/index.ts'
-import { logTables } from './training/log.ts'
-import { planTables } from './training/plan.ts'
-import { recordTables } from './training/records.ts'
-import { settingTables } from './training/setting.ts'
+import { logTables, planTables, recordTables, settingTables } from './training/entities.ts'
 import { waistTables } from './body/index.ts'
 
 /**

@@ -14,8 +14,7 @@ import { databaseConfig, migrate, sqliteConnection, sqliteOptions, sqliteOrm, ty
 import { requestEm } from './request-em.ts'
 import { appWithoutLogin, captureQueries, firstUserEm, sqliteFile, testDatabases, type TestDatabase } from '../testing/test-databases.ts'
 import { userOf } from './owner.ts'
-import { SetDetail, SetLog } from '../training/log.ts'
-import { Exercise } from '../training/plan.ts'
+import { Exercise, SetDetail, SetLog } from '../training/entities.ts'
 import { Weight } from '../body/entities.ts'
 
 test('DATABASE_URL picks the database; without it DB_PATH, as before', () => {

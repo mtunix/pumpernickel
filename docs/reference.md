@@ -1629,7 +1629,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     `log.ts` (the training log: sets done, set details, skips, day notes; the Training day `/api/days/:date`, the week
     `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`, and the minutes done sets
     count as for From training); their rules are `shared/training/rules.ts` (what a set means: done at the lower end
-    of "5–6", which details are kept, what a set may hold; also imported by the client).
+    of "5–6", which details are kept, what a set may hold; also imported by the client). `entities.ts` holds the
+    training's tables (and the lists of them the export takes).
   - `shared/energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,

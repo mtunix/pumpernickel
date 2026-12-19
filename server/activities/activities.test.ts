@@ -1,7 +1,7 @@
 import request from 'supertest'
 import { compendium, searchCompendium } from './activities.ts'
 import { curatedCodes } from './curated.ts'
-import { Exercise } from '../training/plan.ts'
+import { Exercise } from '../training/entities.ts'
 import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 
 async function newApp() {

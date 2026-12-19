@@ -11,10 +11,20 @@ import { ReminderSent, ReminderSettings } from './reminders.ts'
 import { InstanceSetting, UserSetting } from './settings/entities.ts'
 import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from './supplements/entities.ts'
 import { User } from './platform/users.ts'
-import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from './training/log.ts'
-import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './training/plan.ts'
-import { Milestone } from './training/records.ts'
-import { SettingChange } from './training/setting.ts'
+import {
+  DayEffort,
+  DayNote,
+  Exercise,
+  ExerciseGroup,
+  Milestone,
+  MuscleGroup,
+  Plan,
+  PlanEntry,
+  SetDetail,
+  SetLog,
+  SettingChange,
+  SkippedExercise,
+} from './training/entities.ts'
 
 /** The tables of training.db: one entity each, defined next to the code that uses them. */
 export const entities = [

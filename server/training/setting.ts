@@ -9,26 +9,8 @@ import { isDate } from '../../shared/dates.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { isHarder, isSetting, isSettingValue, settingValueText, type Setting } from '../../shared/training/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { defineEntity, p } from '@mikro-orm/core'
-import { compareText, DayType, RealType, rowId } from '../platform/orm-types.ts'
-import { SetLog } from './log.ts'
-import { Exercise } from './plan.ts'
-import { Milestone } from './records.ts'
-import { owner } from '../platform/owner.ts'
-
-/** A change of an exercise's setting value (what makes it harder without kg): it applies from date until the next one. */
-export const SettingChange = defineEntity({
-  name: 'SettingChange',
-  tableName: 'setting_changes',
-  properties: {
-    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
-    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
-    date: p.type(DayType).primary(), // YYYY-MM-DD: the value applies from here until the next change
-    value: p.type(RealType),
-  },
-})
-
-export const settingTables = ['setting_changes']
+import { compareText, rowId } from '../platform/orm-types.ts'
+import { Exercise, Milestone, SetLog, SettingChange } from './entities.ts'
 
 /** The setting value of an exercise on a date and the day it was set; null before any. */
 export async function settingOn(em: EntityManager, exerciseId: number, date: string) {

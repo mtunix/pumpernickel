@@ -19,83 +19,14 @@ import { weightUnit } from '../../shared/units.ts'
 import { addDays, isDate, weekdayOf, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../body/index.ts'
 import type { TrainingSource } from '../../shared/activities/from-training.ts'
-import { ExerciseGroup, MuscleGroup, PlanEntry, planIdIn, planIdOn, plansOf } from './plan.ts'
+import { planIdIn, planIdOn, plansOf } from './plan.ts'
+import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, SetDetail, SetLog, SkippedExercise } from './entities.ts'
 import { recordBefore } from './records.ts'
 import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { defineEntity, p } from '@mikro-orm/core'
-import { asParameter, assertBindable, assertForeignIds, compareText, DayType, groupBy, plainRows, RealType, rowId, storedAlike } from '../platform/orm-types.ts'
-import { Exercise } from './plan.ts'
-import { owner, userOf } from '../platform/owner.ts'
-
-/** The sets done of an exercise on a date. */
-export const SetLog = defineEntity({
-  name: 'SetLog',
-  tableName: 'set_logs',
-  properties: {
-    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
-    date: p.type(DayType).primary(), // YYYY-MM-DD
-    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
-    setsDone: p.integer(),
-  },
-})
-
-/** Optional reps/weight of single done sets. Removed with their day's log entry (SetLog). */
-export const SetDetail = defineEntity({
-  name: 'SetDetail',
-  tableName: 'set_details',
-  properties: {
-    // [user id, date, exercise id]: the SetLog it belongs to (its columns user_id, date and exercise_id), the person's own.
-    setLog: () => p.manyToOne(SetLog).mapToPk().fieldNames('user_id', 'date', 'exercise_id').primary().deleteRule('cascade').updateRule('no action'),
-    setNumber: p.integer().primary(), // 1 = first set of that exercise on that date
-    reps: p.integer().nullable(), // or seconds, see exercises.measure
-    weightKg: p.type(RealType).nullable(),
-    easierReps: p.integer().nullable(), // reps (or seconds) of the exercise's easier variation in that set
-    timedReps: p.integer().nullable(), // reps done within the set's seconds (exercises that count them)
-    userId: owner, // the person's (owner.ts); the same column as setLog's first
-  },
-})
-
-/** Planned exercises left out on purpose on one date. */
-export const SkippedExercise = defineEntity({
-  name: 'SkippedExercise',
-  tableName: 'skipped_exercises',
-  properties: {
-    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
-    date: p.type(DayType).primary(),
-    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
-  },
-})
-
-export const DayNote = defineEntity({
-  name: 'DayNote',
-  tableName: 'day_notes',
-  properties: {
-    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
-    date: p.type(DayType).primary(), // YYYY-MM-DD
-    note: p.text(),
-  },
-})
-
-/**
- * How hard a day's training felt (session RPE, 1–10): per exercise with its own effort (exercises.own_effort, e.g.
- * bouldering), and exercise id 0 for all the others together. No foreign key (0 is no exercise): plan.ts removes
- * them with their exercise.
- */
-export const DayEffort = defineEntity({
-  name: 'DayEffort',
-  tableName: 'day_efforts',
-  properties: {
-    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
-    date: p.type(DayType).primary(), // YYYY-MM-DD
-    exerciseId: p.integer().primary(), // 0 = the exercises without an effort of their own
-    rpe: p.integer(),
-  },
-  checks: [{ name: 'day_efforts_rpe_check', expression: 'rpe BETWEEN 1 AND 10' }],
-})
-
-export const logTables = ['set_logs', 'set_details', 'skipped_exercises', 'day_notes', 'day_efforts']
+import { asParameter, assertBindable, assertForeignIds, compareText, groupBy, plainRows, rowId, storedAlike } from '../platform/orm-types.ts'
+import { userOf } from '../platform/owner.ts'
 
 export type Effort = { exerciseId: number; rpe: number }
 

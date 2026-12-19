@@ -1,0 +1,212 @@
+// The training's tables: muscle groups, exercises, the plans and their entries (plan.ts reads and writes them); the
+// sets done, their details, skips, day notes and efforts (log.ts); milestones (records.ts); and the setting changes
+// (setting.ts). The …Tables lists say which of them the export holds (export.ts).
+import { defineEntity, p } from '@mikro-orm/core'
+import { DayType, FlagType, RealType } from '../platform/orm-types.ts'
+import { owner } from '../platform/owner.ts'
+
+/** A muscle group (Chest, Back & lats, …). */
+export const MuscleGroup = defineEntity({
+  name: 'MuscleGroup',
+  tableName: 'muscle_groups',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    name: p.text(),
+    userId: owner, // the person's (owner.ts)
+  },
+  uniques: [{ name: 'muscle_groups_name_unique', properties: ['userId', 'name'] }],
+  checks: [{ name: 'muscle_groups_name_check', expression: "name <> ''" }],
+})
+
+/** An exercise: the groups it trains (ExerciseGroup), what Today asks per set, and how its sets count as activity. */
+export const Exercise = defineEntity({
+  name: 'Exercise',
+  tableName: 'exercises',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    name: p.text(),
+    measure: p.text().default('reps'), // what set_details.reps counts: 'reps' or 'seconds'
+    archived: p.type(FlagType).default(0), // hidden from plan and pickers, history kept
+    activityCode: p.text().nullable().default('02054'), // Compendium code its sets count as; NULL = not counted
+    minutesPerSet: p.type(RealType).default(3), // incl. rest
+    // What Today asks for per done set: just the count, its reps (or seconds, see measure), or those and the kg.
+    track: p.text().default('sets'),
+    // An easier variation each set ends with (pistols, then box pistols): its reps are noted per set too. NULL = none.
+    easier: p.text().nullable(),
+    // A held exercise that also counts reps in that time (side plank with hip dips): its sets note seconds and reps.
+    countsReps: p.type(FlagType).default(0),
+    // Its kg are added to body weight (weighted pull-ups, hangs, dips): sets also show as % of body weight.
+    bodyweight: p.type(FlagType).default(0),
+    ownEffort: p.type(FlagType).default(0), // its own effort (RPE) per day, apart from the rest of the day's training
+    timer: p.text().nullable(), // the hang timer's settings as JSON (shared/training/rules.ts Timer); NULL = from the plan's reps
+    setting: p.text().nullable(), // what makes it harder without kg, as JSON (shared/training/rules.ts Setting); NULL = none
+    userId: owner, // the person's (owner.ts)
+  },
+  uniques: [{ name: 'exercises_name_unique', properties: ['userId', 'name'] }],
+  checks: [
+    { name: 'exercises_name_check', expression: "name <> ''" },
+    { name: 'exercises_measure_check', expression: "measure IN ('reps', 'seconds')" },
+    { name: 'exercises_minutes_per_set_check', expression: 'minutes_per_set >= 0' },
+    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted')" },
+    { name: 'exercises_easier_check', expression: "easier <> ''" },
+  ],
+})
+
+/** Which muscle groups an exercise trains. */
+export const ExerciseGroup = defineEntity({
+  name: 'ExerciseGroup',
+  tableName: 'exercise_groups',
+  properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    groupId: () => p.manyToOne(MuscleGroup).mapToPk().fieldName('group_id').primary().deleteRule('cascade').updateRule('no action'),
+  },
+})
+
+/** A plan applies from startsOn until the day before the next plan starts; the first one also to the days before it. */
+export const Plan = defineEntity({
+  name: 'Plan',
+  tableName: 'plans',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    startsOn: p.type(DayType), // YYYY-MM-DD
+    note: p.text().default(''), // why it changed, optional
+    userId: owner, // the person's (owner.ts)
+  },
+  uniques: [{ name: 'plans_starts_on_unique', properties: ['userId', 'startsOn'] }],
+})
+
+/** A plan repeats every week. sets and reps are free text such as "5–6" or "~10 min". */
+export const PlanEntry = defineEntity({
+  name: 'PlanEntry',
+  tableName: 'plan_entries',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    // Set for every entry (see ensurePlan); NULL only in databases from before plans, until their first start.
+    planId: () => p.manyToOne(Plan).mapToPk().fieldName('plan_id').nullable().deleteRule('cascade').updateRule('no action'),
+    weekday: p.integer(), // 1 = Monday
+    position: p.integer().nullable(), // its place within the day (lowest first); entries from before it keep the order they were added in
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').deleteRule('cascade').updateRule('no action'),
+    sets: p.text(),
+    reps: p.text(),
+    notes: p.text(),
+    optional: p.type(FlagType),
+    // Minutes the entry takes in all, as activity (a session's real length: bouldering 165 min on Thursday, 45 on
+    // Tuesday). They count instead of the exercise's minutes per set: for the planned estimate of today, and for done
+    // sets that day (minutes / the lower end of the sets, per set). NULL = sets × the exercise's minutes per set.
+    minutes: p.type(RealType).nullable(),
+    userId: owner, // the person's (owner.ts)
+  },
+  indexes: [
+    { name: 'plan_entries_plan', properties: ['planId', 'weekday'] },
+    { name: 'plan_entries_user', properties: ['userId'] },
+  ],
+  checks: [
+    { name: 'plan_entries_weekday_check', expression: 'weekday BETWEEN 1 AND 7' },
+    { name: 'plan_entries_minutes_check', expression: 'minutes > 0' },
+  ],
+})
+
+export const planTables = ['muscle_groups', 'exercises', 'exercise_groups', 'plans', 'plan_entries']
+
+/** The sets done of an exercise on a date. */
+export const SetLog = defineEntity({
+  name: 'SetLog',
+  tableName: 'set_logs',
+  properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    setsDone: p.integer(),
+  },
+})
+
+/** Optional reps/weight of single done sets. Removed with their day's log entry (SetLog). */
+export const SetDetail = defineEntity({
+  name: 'SetDetail',
+  tableName: 'set_details',
+  properties: {
+    // [user id, date, exercise id]: the SetLog it belongs to (its columns user_id, date and exercise_id), the person's own.
+    setLog: () => p.manyToOne(SetLog).mapToPk().fieldNames('user_id', 'date', 'exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    setNumber: p.integer().primary(), // 1 = first set of that exercise on that date
+    reps: p.integer().nullable(), // or seconds, see exercises.measure
+    weightKg: p.type(RealType).nullable(),
+    easierReps: p.integer().nullable(), // reps (or seconds) of the exercise's easier variation in that set
+    timedReps: p.integer().nullable(), // reps done within the set's seconds (exercises that count them)
+    userId: owner, // the person's (owner.ts); the same column as setLog's first
+  },
+})
+
+/** Planned exercises left out on purpose on one date. */
+export const SkippedExercise = defineEntity({
+  name: 'SkippedExercise',
+  tableName: 'skipped_exercises',
+  properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
+    date: p.type(DayType).primary(),
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+  },
+})
+
+export const DayNote = defineEntity({
+  name: 'DayNote',
+  tableName: 'day_notes',
+  properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    note: p.text(),
+  },
+})
+
+/**
+ * How hard a day's training felt (session RPE, 1–10): per exercise with its own effort (exercises.own_effort, e.g.
+ * bouldering), and exercise id 0 for all the others together. No foreign key (0 is no exercise): plan.ts removes
+ * them with their exercise.
+ */
+export const DayEffort = defineEntity({
+  name: 'DayEffort',
+  tableName: 'day_efforts',
+  properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
+    date: p.type(DayType).primary(), // YYYY-MM-DD
+    exerciseId: p.integer().primary(), // 0 = the exercises without an effort of their own
+    rpe: p.integer(),
+  },
+  checks: [{ name: 'day_efforts_rpe_check', expression: 'rpe BETWEEN 1 AND 10' }],
+})
+
+export const logTables = ['set_logs', 'set_details', 'skipped_exercises', 'day_notes', 'day_efforts']
+
+/** A milestone: a record set by hand or by a harder setting (levelUp), or a note not about one exercise. */
+export const Milestone = defineEntity({
+  name: 'Milestone',
+  tableName: 'milestones',
+  properties: {
+    id: p.integer().primary().autoincrement(),
+    date: p.type(DayType), // YYYY-MM-DD
+    // NULL: not about one exercise, the note says what.
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').nullable().deleteRule('cascade').updateRule('no action'),
+    reps: p.integer().nullable(), // or seconds, see exercises.measure
+    weightKg: p.type(RealType).nullable(),
+    note: p.text().default(''),
+    levelUp: p.type(FlagType).default(0), // 1: made from a harder setting (training/setting.ts)
+    userId: owner, // the person's (owner.ts)
+  },
+  indexes: [{ name: 'milestones_user', properties: ['userId'] }],
+})
+
+export const recordTables = ['milestones']
+
+/** A change of an exercise's setting value (what makes it harder without kg): it applies from date until the next one. */
+export const SettingChange = defineEntity({
+  name: 'SettingChange',
+  tableName: 'setting_changes',
+  properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    date: p.type(DayType).primary(), // YYYY-MM-DD: the value applies from here until the next change
+    value: p.type(RealType),
+  },
+})
+
+export const settingTables = ['setting_changes']

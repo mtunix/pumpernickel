@@ -12,8 +12,8 @@ const sourceFolders = ['server', 'shared', 'client', 'scripts']
 /** Import cycles allowed for now: each the exact set of files that import each other, with why it is still there. */
 const knownCycles: { files: string[]; reason: string }[] = [
   {
-    files: ['server/training/log.ts', 'server/training/plan.ts', 'server/training/records.ts', 'server/training/setting.ts'],
-    reason: "training's entities live in the files that use them",
+    files: ['server/training/log.ts', 'server/training/records.ts'],
+    reason: 'the Training day asks records.ts for the record to beat, and records.ts asks log.ts for the set details (phase 4)',
   },
 ]
 

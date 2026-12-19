@@ -2,7 +2,7 @@
 // SQLite in memory, ids after inserts, the order of entries without a position, and which of equal sets is a record.
 import request from 'supertest'
 import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
-import { PlanEntry } from './plan.ts'
+import { PlanEntry } from './entities.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // a Monday

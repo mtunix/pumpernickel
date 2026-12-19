@@ -7,7 +7,7 @@ import { startDatabase, startUser } from './db.ts'
 import { userEm } from './platform/owner.ts'
 import { getInstanceSetting, setSetting } from './settings/settings.ts'
 import { signedInCookie, testDatabase } from './testing/test-databases.ts'
-import { Exercise } from './training/plan.ts'
+import { Exercise } from './training/entities.ts'
 import { createUser, firstUserId } from './platform/users.ts'
 
 describe('as several people', () => {

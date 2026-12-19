@@ -11,34 +11,12 @@ import { requestEm } from '../platform/request-em.ts'
 import { unitsOf } from '../settings/index.ts'
 import { weightUnit, type UnitSystem } from '../../shared/units.ts'
 import { loadWeightLog } from '../body/index.ts'
-import { SetDetail, setDetailsOf } from './log.ts'
+import { setDetailsOf } from './log.ts'
+import { Exercise, Milestone, SetDetail } from './entities.ts'
 import { beats, bestOf, isKg, isReps, type Setting, type SetValues } from '../../shared/training/rules.ts'
 import { settingChanges, settingIn, settingOf } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { defineEntity, p } from '@mikro-orm/core'
-import { compareText, DayType, FlagType, RealType, rowId } from '../platform/orm-types.ts'
-import { Exercise } from './plan.ts'
-import { owner } from '../platform/owner.ts'
-
-/** A milestone: a record set by hand or by a harder setting (levelUp), or a note not about one exercise. */
-export const Milestone = defineEntity({
-  name: 'Milestone',
-  tableName: 'milestones',
-  properties: {
-    id: p.integer().primary().autoincrement(),
-    date: p.type(DayType), // YYYY-MM-DD
-    // NULL: not about one exercise, the note says what.
-    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').nullable().deleteRule('cascade').updateRule('no action'),
-    reps: p.integer().nullable(), // or seconds, see exercises.measure
-    weightKg: p.type(RealType).nullable(),
-    note: p.text().default(''),
-    levelUp: p.type(FlagType).default(0), // 1: made from a harder setting (training/setting.ts)
-    userId: owner, // the person's (owner.ts)
-  },
-  indexes: [{ name: 'milestones_user', properties: ['userId'] }],
-})
-
-export const recordTables = ['milestones']
+import { compareText, rowId } from '../platform/orm-types.ts'
 
 type Milestone = { id: number; date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }
 
