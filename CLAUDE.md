@@ -36,3 +36,32 @@ Test each behaviour once, at the closest seam that can see it, from the cheapest
 5. **A client page** (Testing Library): only for what lives in the UI.
 
 A behaviour already pinned at a closer seam gets no second test at a wider one; the wider test covers how the pieces join. Expected values come from the spec or a worked example, never recomputed the way the code does.
+
+## Where code goes
+
+The server's features, in order: `settings` → `auth` → `food-data` → `diary` → `supplements` → `body` → `training`
+→ `activities` → `energy` → `reminders` → `import-ont` → `setup` → `export`. A feature imports only those to its left,
+`server/platform/` and `shared/`; the composition files (`main.ts`, `app.ts`, `cli.ts`, `db.ts`, `entities.ts`) put
+them together.
+
+In `server/<feature>/`:
+
+- `entities.ts`: its tables (`defineEntity`).
+- `<topic>.ts`: reads, writes and server-only logic.
+- `<topic>.routes.ts`: `register<Topic>Routes(app, …)`: parsing, checks, status codes; the only feature files that
+  import `express` (but `auth/` and `settings/request-locale.ts`).
+- `index.ts`: what other features may use, re-exported from its own files: functions and types, and of its tables
+  only the `…Tables` lists the export takes.
+
+Reach another feature through its `index.ts` only, and ask its functions for its data: its tables are its own. When
+a feature needs one to its right, its callers pass the function in, as `trainingDates` reaches the supplements
+(from `app.ts`, the energy and the reminders).
+
+A rule the client needs too (a calculation, a check of input, starter data) goes in `shared/`, which imports only
+`shared/`.
+
+The client's folders are by feature (`client/training/`, `client/diary/`, …; `app/` the frame, `common/` what several
+share). Import the file itself: the client has no `index.ts` barrels, and takes server code only from `shared/`.
+
+`scripts/architecture.test.ts` says when you got it wrong. A lasting exception is written into the check with its
+reason.
