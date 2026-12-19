@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CircleAlert, CircleCheck } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { estimateReason, formatKcal, type AdaptiveSummary } from './history-types.ts'
 import { useT } from '../i18n/index.ts'
 import { formatNumber, formatWeight, useUnits, weightUnit } from '../common/units.ts'
@@ -13,12 +14,11 @@ import { formatNumber, formatWeight, useUnits, weightUnit } from '../common/unit
  * "Back to formula" (each a new profile version from today). Worked out each time it is shown.
  */
 export function AdaptiveTdeeCard({ today, onChange }: { today: string; onChange?: () => void }) {
-  const [summary, setSummary] = useState<AdaptiveSummary>()
+  const read = usePageData<AdaptiveSummary>(`/api/adaptive-tdee/${today}`)
+  // As the server answered a tap on it, until it is read again.
+  const [answered, setAnswered] = useState<{ base: AdaptiveSummary; summary: AdaptiveSummary }>()
+  const summary = read.data && answered?.base === read.data ? answered.summary : read.data
   const t = useT().profile.adaptive
-
-  useEffect(() => {
-    api.get<AdaptiveSummary>(`/api/adaptive-tdee/${today}`).then(setSummary)
-  }, [today])
 
   return (
     <Card>
@@ -26,7 +26,9 @@ export function AdaptiveTdeeCard({ today, onChange }: { today: string; onChange?
         <h2 className="font-heading text-base font-semibold">{t.title}</h2>
         <CardDescription>{t.description}</CardDescription>
       </CardHeader>
-      <CardContent>{summary && <AdaptiveSuggestion summary={summary} onChange={(next) => (setSummary(next), onChange?.())} />}</CardContent>
+      <CardContent>
+        {summary && <AdaptiveSuggestion summary={summary} onChange={(next) => (setAnswered({ base: read.data!, summary: next }), onChange?.())} />}
+      </CardContent>
     </Card>
   )
 }

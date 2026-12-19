@@ -118,6 +118,21 @@ test('meal names can be changed', async () => {
   expect((await api.get('/api/meals')).body[0]).toEqual({ key: 'breakfast', name: 'Frühstück' })
 })
 
+test('meal names that could not be saved say why and keep what was typed', async () => {
+  startTestApi()
+  render(<MealNamesCard />)
+  const first = await screen.findByRole('textbox', { name: 'Name of meal 1' })
+  await userEvent.clear(first)
+  await userEvent.type(first, 'Frühstück')
+  vi.stubGlobal('fetch', async () => {
+    throw new TypeError('Failed to fetch')
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Save meal names' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent("You're offline. This needs a connection.")
+  expect(screen.queryByText('Saved.')).not.toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Name of meal 1' })).toHaveValue('Frühstück')
+})
+
 test('Data offers all exports as downloads', () => {
   startTestApi()
   render(<DataPage />)
