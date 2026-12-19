@@ -36,6 +36,11 @@ export async function getInstanceSetting<T>(em: EntityManager, key: InstanceKey)
   return row ? (JSON.parse(row.value) as T) : undefined
 }
 
+/** Adds the instance's setting; throws when it is set already (setInstanceSetting replaces it). */
+export async function insertInstanceSetting(em: EntityManager, key: InstanceKey, value: unknown) {
+  await em.insert(InstanceSetting, { key, value: JSON.stringify(value) })
+}
+
 export async function setInstanceSetting(em: EntityManager, key: InstanceKey, value: unknown) {
   await em.upsert(InstanceSetting, { key, value: JSON.stringify(value) })
 }

@@ -5,7 +5,7 @@
 // kind of flow never opens as another (each kind has its own key as well), and its end, so an old one opens as none.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
-import { getInstanceSetting, InstanceSetting, type InstanceKey } from '../settings/index.ts'
+import { getInstanceSetting, insertInstanceSetting, type InstanceKey } from '../settings/index.ts'
 
 /** What a sealed value is for: the kind of flow, inside the signed payload. */
 export type Purpose = 'oidc' | 'passkey'
@@ -18,7 +18,7 @@ export async function instanceKey(em: EntityManager, name: KeyName): Promise<Buf
   const stored = await getInstanceSetting<string>(em, name)
   if (stored) return Buffer.from(stored, 'base64url')
   try {
-    await em.fork().insert(InstanceSetting, { key: name, value: JSON.stringify(randomBytes(32).toString('base64url')) })
+    await insertInstanceSetting(em.fork(), name, randomBytes(32).toString('base64url'))
   } catch {
     // made meanwhile by another request: that one counts
   }
