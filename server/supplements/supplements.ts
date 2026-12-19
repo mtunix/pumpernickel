@@ -7,9 +7,9 @@
 // meal is logged).
 import type { EntityManager } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
-import { addDays, localDate } from '../../shared/dates.ts'
+import { addDays } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { DiaryEntry, meals } from '../diary/index.ts'
+import { meals, mealsLoggedOn } from '../diary/index.ts'
 import { isDue, weekdaysOf, type Schedule } from './schedule.ts'
 import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from './entities.ts'
 
@@ -33,17 +33,6 @@ export async function slotsOf(em: EntityManager) {
     name: mealNames.get(key) ?? names[key as keyof typeof names],
     remindBy: remindBy.get(key) ?? null,
   }))
-}
-
-/**
- * When each meal was first logged on date: the created_at of its first entry made on that local date (one logged
- * ahead the day before doesn't count).
- */
-export async function mealsLoggedOn(em: EntityManager, date: string) {
-  const logged = new Map<string, string>()
-  for (const entry of await em.find(DiaryEntry, { date }, { orderBy: { createdAt: 'asc' } }))
-    if (!logged.has(entry.meal) && localDate(new Date(entry.createdAt)) === date) logged.set(entry.meal, entry.createdAt)
-  return logged
 }
 
 /** Supplements in the order of the day: by time, then by their own order. */

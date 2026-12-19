@@ -5,6 +5,7 @@
 import type { Express } from 'express'
 import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import { requestEm } from '../platform/request-em.ts'
+import { mealsLoggedOn } from '../diary/index.ts'
 import { unitsOf } from '../settings/index.ts'
 import { weightLimits, type UnitSystem } from '../../shared/units.ts'
 import { waterLog } from './creatine.ts'
@@ -17,7 +18,6 @@ import {
   byTimeOfDay,
   datesIn,
   dueIn,
-  mealsLoggedOn,
   slotsOf,
   Supplement,
   supplementsIn,
