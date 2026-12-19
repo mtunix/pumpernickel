@@ -13,6 +13,7 @@ import type { Orm } from './platform/orm.ts'
 import { requestEm } from './platform/request-em.ts'
 import { storedLocale, withLocale } from './settings/index.ts'
 import { dueSlotReminders, markSlotReminderSent, type DueSlot } from './supplements/supplements.ts'
+import { trainingDates } from './training/log.ts'
 import { formatNumber } from '../shared/units.ts'
 import { Weight } from './weight.ts'
 import { userEm } from './platform/owner.ts'
@@ -196,7 +197,7 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
         log(`reminders: could not send the ${kind} reminder to ${url}: ${(error as Error).message}`)
       }
     }
-    for (const due of await dueSlotReminders(em, date, time, now)) {
+    for (const due of await dueSlotReminders(em, date, time, now, trainingDates)) {
       try {
         await sendNtfy(fetcher, env, url, settings.topic, supplementMessage(due))
         await markSlotReminderSent(em, date, due.slot, now.toISOString())

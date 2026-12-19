@@ -1663,7 +1663,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     dates, the adherence of a range for the check-in, the times whose reminder has come: `dueSlotReminders`,
     `markSlotReminderSent`), `schedule.ts` (when a supplement is due by its schedule; pure), `creatine.ts` (the stores
     and the water they hold: `waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`, the tables
-    (and the list of them the export takes) in `entities.ts`.
+    (and the list of them the export takes) in `entities.ts`. The training days (for supplements taken on them) come
+    in as a function, `trainingDates` of `training/log.ts`, from `app.ts`, `nutrition-history.ts` and `reminders.ts`:
+    supplements sit below training and don't import it.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,
   the header and its switcher, English): `pages.ts` makes every other page (Training, History, the pages behind More,
   the setup, the pages outside the app) a chunk of its own with `React.lazy`, loaded when first opened inside a

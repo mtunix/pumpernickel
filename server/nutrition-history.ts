@@ -11,6 +11,7 @@ import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from '../shared/diary/rules.ts'
 import { requestEm } from './platform/request-em.ts'
 import { supplementAdherence } from './supplements/supplements.ts'
+import { trainingDates } from './training/log.ts'
 import { t } from '../shared/i18n/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
@@ -177,7 +178,7 @@ export async function checkIn(em: EntityManager, date: string) {
     goal: day.ready ? { goal: day.profile.goal, ...day.pace } : null,
     goalWeight: day.ready ? day.goalWeight : null,
     adaptive: await adaptiveSummary(em, date),
-    supplements: await supplementAdherence(em, start, end), // days complete and partial last week
+    supplements: await supplementAdherence(em, start, end, trainingDates), // days complete and partial last week
   }
 }
 

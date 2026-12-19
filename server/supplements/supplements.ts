@@ -10,7 +10,6 @@ import { addDays, localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { DiaryEntry, meals } from '../diary/index.ts'
 import { isDue, weekdaysOf, type Schedule } from './schedule.ts'
-import { trainingDates } from '../training/log.ts'
 import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from './entities.ts'
 
 // The table goes out with the type of the same name below (a supplement as the API sends it): the routes use both.
@@ -53,10 +52,22 @@ export const byTimeOfDay = <S extends { slot: string; position: number; id: numb
   )
 
 /**
+ * The training days from..to (training/log.ts's trainingDates). Passed in by the callers, as supplements sit below
+ * training in the feature order.
+ */
+export type TrainingDates = (em: EntityManager, from: string, to: string) => Promise<Set<string>>
+
+/**
  * Whether each supplement is due on a date from..to (schedule.ts); the training days are read only when one
  * is taken on them.
  */
-export async function dueIn(em: EntityManager, supplements: Pick<Supplement, 'schedule' | 'weekdays'>[], from: string, to: string) {
+export async function dueIn(
+  em: EntityManager,
+  supplements: Pick<Supplement, 'schedule' | 'weekdays'>[],
+  from: string,
+  to: string,
+  trainingDates: TrainingDates,
+) {
   const training = supplements.some((s) => s.schedule === 'training') ? await trainingDates(em, from, to) : new Set<string>()
   return (s: Pick<Supplement, 'schedule' | 'weekdays'>, date: string) => isDue(s, date, training.has(date))
 }
@@ -120,10 +131,10 @@ export type Adherence = { id: number; name: string; dose: number; unit: string; 
  * Per supplement taken in from..to (active ones, and archived ones taken then): the days due (null as needed), and
  * among them (as needed: among all) the days complete and the days partial.
  */
-export async function supplementAdherence(em: EntityManager, from: string, to: string): Promise<Adherence[]> {
+export async function supplementAdherence(em: EntityManager, from: string, to: string, trainingDates: TrainingDates): Promise<Adherence[]> {
   const supplements = (await supplementsIn(em)).map(toSupplement)
   const intakes = await em.find(SupplementIntake, { date: { $gte: from, $lte: to } })
-  const isDueOn = await dueIn(em, supplements, from, to)
+  const isDueOn = await dueIn(em, supplements, from, to, trainingDates)
   const dates = datesIn(from, to)
   return supplements.flatMap((s) => {
     const all = intakes.filter((i) => i.supplementId === s.id)
@@ -146,7 +157,7 @@ const afterMealMinutes = 30
  * supplements due that day and not complete (none: left out). A time's reminder comes at its remindBy, a meal's also
  * 30 minutes after the meal was first logged that day.
  */
-export async function dueSlotReminders(em: EntityManager, date: string, time: string, now: Date): Promise<DueSlot[]> {
+export async function dueSlotReminders(em: EntityManager, date: string, time: string, now: Date, trainingDates: TrainingDates): Promise<DueSlot[]> {
   const reminders = await em.find(SupplementSlotReminder, {})
   if (!reminders.length) return []
   const sent = new Set((await em.find(SupplementSlotReminderSent, { date })).map((row) => row.slot))
@@ -163,7 +174,7 @@ export async function dueSlotReminders(em: EntityManager, date: string, time: st
   if (!come.size) return []
   const supplements = byTimeOfDay((await supplementsIn(em, { archived: 0 })).map(toSupplement)).filter((s) => come.has(s.slot))
   const amounts = new Map((await em.find(SupplementIntake, { date })).map((i) => [i.supplementId, i.amount]))
-  const due = await dueIn(em, supplements, date, date)
+  const due = await dueIn(em, supplements, date, date, trainingDates)
   const open = supplements
     .filter((s) => due(s, date))
     .map((s) => ({ id: s.id, name: s.name, dose: s.dose, unit: s.unit, amount: amounts.get(s.id) ?? 0, slot: s.slot }))

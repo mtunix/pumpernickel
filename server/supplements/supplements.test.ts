@@ -4,6 +4,7 @@ import { addDays } from '../../shared/dates.ts'
 import type { Orm } from '../platform/orm.ts'
 import { dueSlotReminders, supplementAdherence } from './supplements.ts'
 import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
+import { trainingDates } from '../training/log.ts'
 
 const newApp = async () => (await testApp()).app
 const person = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
@@ -382,8 +383,8 @@ async function supplementAnswers(opened: { orm: Orm }) {
     texts.push(`${method} ${path} ${answer.status} ${answer.text}`)
   }
   const em = await firstUserEm(opened.orm)
-  texts.push(JSON.stringify(await supplementAdherence(em, '2026-11-09', '2026-11-15')))
-  texts.push(JSON.stringify(await dueSlotReminders(em, '2026-11-17', '21:00', new Date('2026-11-17T20:00:00Z'))))
+  texts.push(JSON.stringify(await supplementAdherence(em, '2026-11-09', '2026-11-15', trainingDates)))
+  texts.push(JSON.stringify(await dueSlotReminders(em, '2026-11-17', '21:00', new Date('2026-11-17T20:00:00Z'), trainingDates)))
   texts.push(JSON.stringify((await waterLog(em)).states('2026-11-17')))
   return texts
 }

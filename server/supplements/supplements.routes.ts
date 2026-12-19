@@ -24,6 +24,7 @@ import {
   supplementSlots,
   toSupplement,
   type SupplementSlot,
+  type TrainingDates,
 } from './supplements.ts'
 
 export const supplementUnits = ['g', 'mg', 'µg', 'IU', 'ml', 'capsule', 'tablet', 'drop', 'scoop']
@@ -80,7 +81,7 @@ function checkAmount(amount: unknown) {
   return amount
 }
 
-export function registerSupplementRoutes(app: Express) {
+export function registerSupplementRoutes(app: Express, { trainingDates }: { trainingDates: TrainingDates }) {
   /** The supplement with the id of a request's :id, read again (also after a change in this request), or undefined. */
   async function byId(em: EntityManager, id: unknown) {
     const key = rowId(id)
@@ -103,7 +104,7 @@ export function registerSupplementRoutes(app: Express) {
     const em = requestEm()
     const supplements = (await supplementsIn(em, { archived: req.query.archived === '1' ? 1 : 0 })).map(toSupplement)
     const intakes = await em.find(SupplementIntake, { supplementId: { $in: supplements.map((s) => s.id) } })
-    const due = await dueIn(em, supplements, from, date)
+    const due = await dueIn(em, supplements, from, date, trainingDates)
     const dates = datesIn(from, date)
     res.json(
       supplements.map((s) => {
@@ -225,7 +226,7 @@ export function registerSupplementRoutes(app: Express) {
     const supplements = await supplementsIn(em)
     const amounts = new Map((await em.find(SupplementIntake, { date })).map((i) => [i.supplementId, i.amount]))
     const shown = byTimeOfDay(supplements.filter((s) => s.archived === 0 || amounts.has(s.id))).map(toSupplement)
-    const due = await dueIn(em, shown, date, date)
+    const due = await dueIn(em, shown, date, date, trainingDates)
     const items = shown.map((s) => ({ ...s, amount: amounts.get(s.id) ?? null, due: due(s, date) }))
     const logged = await mealsLoggedOn(em, date)
     const slots = (await slotsOf(em)).map((slot) => ({ ...slot, loggedAt: logged.get(slot.key) ?? null }))
@@ -295,7 +296,7 @@ export function registerSupplementRoutes(app: Express) {
     const days = (await em.find(SupplementIntake, { supplementId: supplement.id, date: { $gte: from, $lte: to } }, { orderBy: { date: 'asc' } })).map(
       ({ date, amount }) => ({ date, amount }),
     )
-    const due = await dueIn(em, [supplement], from, to)
+    const due = await dueIn(em, [supplement], from, to, trainingDates)
     const notDue = datesIn(from, to).filter((date) => !due(supplement, date))
     const water =
       supplement.waterKg === null
