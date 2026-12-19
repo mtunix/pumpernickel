@@ -11,6 +11,11 @@ import { Profile } from './entities.ts'
 // The table goes out with the type of the same name below (a version as the API sends it): setup.ts reads the table.
 export { Profile }
 
+/** Whether a profile version is stored. */
+export async function hasProfile(em: EntityManager) {
+  return (await em.find(Profile, {}, { limit: 1 })).length > 0
+}
+
 export const profileDefaults = {
   pal: 1.4,
   goal: 'cut',

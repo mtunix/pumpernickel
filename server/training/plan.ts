@@ -4,7 +4,7 @@
 // Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate, nativeDelete) and read with find.
 import type { EntityManager } from '@mikro-orm/core'
 import { addDays, localDate } from '../../shared/dates.ts'
-import { ExerciseGroup, Plan, PlanEntry, SetLog } from './entities.ts'
+import { Exercise, ExerciseGroup, Plan, PlanEntry, SetLog } from './entities.ts'
 import { assertBindable, assertForeignIds, compareText, rowId } from '../platform/orm-types.ts'
 
 type PlanRow = { id: number; startsOn: string; note: string }
@@ -60,6 +60,11 @@ export async function setExerciseGroups(em: EntityManager, exerciseId: number, g
 
 export const groupIdsOf = async (em: EntityManager, exerciseId: number) =>
   (await em.find(ExerciseGroup, { exerciseId }, { orderBy: { groupId: 'asc' } })).map((link) => link.groupId)
+
+/** Whether an exercise or a logged set is stored. */
+export async function hasExercisesOrSets(em: EntityManager) {
+  return (await em.find(Exercise, {}, { limit: 1 })).length > 0 || (await em.find(SetLog, {}, { limit: 1 })).length > 0
+}
 
 /** The entries of a plan's weekday (as Number() of what was sent; one no row can have: none, as SQLite found none). */
 export function entriesOfDay(em: EntityManager, planId: unknown, weekday: unknown) {

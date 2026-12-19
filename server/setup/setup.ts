@@ -5,11 +5,11 @@
 // food data: its import is one for everyone). The instance's are an admin's, once for the instance: instanceSteps is
 // true only for an admin, until an admin has finished the wizard (instance_setup_done, an instance setting).
 import type { EntityManager } from '@mikro-orm/core'
-import { Profile, Weight } from '../body/index.ts'
-import { DiaryEntry } from '../diary/index.ts'
+import { hasProfile, hasWeighIns } from '../body/index.ts'
+import { hasEntries } from '../diary/index.ts'
 import { userOf } from '../platform/owner.ts'
 import { getInstanceSetting, getSetting, setInstanceSetting, setSetting } from '../settings/index.ts'
-import { Exercise, SetLog } from '../training/index.ts'
+import { hasExercisesOrSets } from '../training/index.ts'
 import { User } from '../platform/users.ts'
 
 /** What the app is used for, as picked in the wizard; it decides which steps follow and which tab opens first. */
@@ -20,12 +20,7 @@ export type Uses = { training: boolean; nutrition: boolean }
  * weigh-in or a diary entry) needs no setup, so its owner never sees the wizard.
  */
 export async function markSetupDoneIfUsed(em: EntityManager) {
-  const used =
-    (await em.find(Profile, {}, { limit: 1 })).length ||
-    (await em.find(Exercise, {}, { limit: 1 })).length ||
-    (await em.find(SetLog, {}, { limit: 1 })).length ||
-    (await em.find(Weight, {}, { limit: 1 })).length ||
-    (await em.find(DiaryEntry, {}, { limit: 1 })).length
+  const used = (await hasProfile(em)) || (await hasExercisesOrSets(em)) || (await hasWeighIns(em)) || (await hasEntries(em))
   if (used) await setSetting(em, 'setup_done', true)
 }
 

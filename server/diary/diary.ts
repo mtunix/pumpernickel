@@ -57,6 +57,11 @@ export async function completeDates(em: EntityManager, from: string, to: string)
   return rows.map((row) => row.date)
 }
 
+/** Whether any diary entry is stored. */
+export async function hasEntries(em: EntityManager) {
+  return (await em.find(DiaryEntry, {}, { limit: 1 })).length > 0
+}
+
 /** Dates from..to with diary entries, each once. */
 export async function loggedDates(em: EntityManager, from: string, to: string) {
   return (await plainRows(em, DiaryEntry, { date: { $gte: from, $lte: to } }, { fields: ['date'], distinct: true })).map((row) => row.date)
