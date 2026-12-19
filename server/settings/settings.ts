@@ -1,13 +1,13 @@
 // Settings as key/value pairs (values are JSON), of two kinds:
-// - A person's (user_settings): whether their first-run setup is done and what they use the app for (setup.ts), their
-//   unit system, language & format and colour theme (GET/PUT /api/settings, More → Settings). Every key not listed in
-//   instanceKeys is a person's.
-// - The instance's (instance_settings), the same for everyone: the food country (food-data/country.ts, one food
-//   import for all), setup_checked (db.ts: the one-time check of the data from before the setup wizard) and
-//   instance_setup_done (setup.ts: an admin finished the wizard, its instance's steps included), device_data_owner
-//   (db.ts: the account whose is what a device kept from before there were accounts), oidc_state_key (auth/oidc.ts: the
-//   key that signs the cookie of a sign-in with the OIDC provider; made once, never shown, exported or logged) and
-//   passkey_flow_key (auth/passkeys.ts: the same for a passkey's flow).
+// - A person's (user_settings): whether their first-run setup is done and what they use the app for (setup/setup.ts),
+//   their unit system, language & format and colour theme (GET/PUT /api/settings, More → Settings). Every key not
+//   listed in instanceKeys is a person's.
+// - The instance's (instance_settings), the same for everyone: the food country (food-data/country.ts, one food import
+//   for all), setup_checked (db.ts: the one-time check of the data from before the setup wizard) and
+//   instance_setup_done (setup/setup.ts: an admin finished the wizard, its instance's steps included),
+//   device_data_owner (db.ts: the account whose is what a device kept from before there were accounts), oidc_state_key
+//   (auth/oidc.ts: the key that signs the cookie of a sign-in with the OIDC provider; made once, never shown, exported
+//   or logged) and passkey_flow_key (auth/passkeys.ts: the same for a passkey's flow).
 // The tables are in entities.ts, GET/PUT /api/settings in settings.routes.ts.
 import { isLanguageSetting, type LanguageSetting } from '../../shared/locale.ts'
 import { defaultThemeId, isThemeId } from '../../shared/theme.ts'

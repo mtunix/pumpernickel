@@ -2,13 +2,13 @@
 // only for an admin and once for the instance; each person's starter content their own. On one
 // database.
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { startDatabase, startUser } from './db.ts'
-import { userEm } from './platform/owner.ts'
-import { getInstanceSetting, setSetting } from './settings/settings.ts'
-import { signedInCookie, testDatabase } from './testing/test-databases.ts'
-import { Exercise } from './training/entities.ts'
-import { createUser, firstUserId } from './platform/users.ts'
+import { createApp } from '../app.ts'
+import { startDatabase, startUser } from '../db.ts'
+import { userEm } from '../platform/owner.ts'
+import { getInstanceSetting, setSetting } from '../settings/settings.ts'
+import { signedInCookie, testDatabase } from '../testing/test-databases.ts'
+import { Exercise } from '../training/entities.ts'
+import { createUser, firstUserId } from '../platform/users.ts'
 
 describe('as several people', () => {
   test('the instance’s steps: an admin’s until an admin has finished; a member never; each person’s own setup once', async () => {

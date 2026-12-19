@@ -5,15 +5,15 @@
 // true only for an admin, until an admin has finished the wizard (instance_setup_done, an instance setting).
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
-import { Profile, Weight } from './body/index.ts'
-import { DiaryEntry } from './diary/index.ts'
-import { requestEm } from './platform/request-em.ts'
-import { userOf } from './platform/owner.ts'
-import { getInstanceSetting, getSetting, setInstanceSetting, setSetting } from './settings/index.ts'
-import { addStarter, Exercise, isLibraryExercise, PlanNotEmpty, SetLog, type StarterRequest } from './training/index.ts'
-import { isTemplateId } from '../shared/training/starter/templates.ts'
-import { User } from './platform/users.ts'
-import { t } from '../shared/i18n/index.ts'
+import { Profile, Weight } from '../body/index.ts'
+import { DiaryEntry } from '../diary/index.ts'
+import { requestEm } from '../platform/request-em.ts'
+import { userOf } from '../platform/owner.ts'
+import { getInstanceSetting, getSetting, setInstanceSetting, setSetting } from '../settings/index.ts'
+import { addStarter, Exercise, isLibraryExercise, PlanNotEmpty, SetLog, type StarterRequest } from '../training/index.ts'
+import { isTemplateId } from '../../shared/training/starter/templates.ts'
+import { User } from '../platform/users.ts'
+import { t } from '../../shared/i18n/index.ts'
 
 /** What the app is used for, as picked in the wizard; it decides which steps follow and which tab opens first. */
 export type Uses = { training: boolean; nutrition: boolean }

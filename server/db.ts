@@ -4,7 +4,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import { openPostgres, openSqlite, type DatabaseConfig, type Orm } from './platform/orm.ts'
 import { userEmIn } from './platform/owner.ts'
 import { getInstanceSetting, setInstanceSetting } from './settings/settings.ts'
-import { markInstanceSetupDone, markSetupDoneIfUsed } from './setup.ts'
+import { markInstanceSetupDone, markSetupDoneIfUsed } from './setup/setup.ts'
 import { ensurePlan } from './training/plan.ts'
 import { User } from './platform/users.ts'
 
@@ -42,7 +42,7 @@ export async function startDatabase(orm: Orm) {
       for (const user of users) await markSetupDoneIfUsed(userEmIn(em, user.id))
       await setInstanceSetting(em, 'setup_checked', true)
     }
-    // Until known: whether an admin finished the wizard before its instance's steps were told apart (setup.ts).
+    // Until known: whether an admin finished the wizard before its instance's steps were told apart (setup/setup.ts).
     await markInstanceSetupDone(
       em,
       users.filter((user) => user.role === 'admin').map((user) => userEmIn(em, user.id)),

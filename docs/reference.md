@@ -1298,7 +1298,7 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   six wrong at once, the fifth ending the session, never logged, never a way in; signing out another; the routes off
   with `AUTH=header` and `none`), `limits.test.ts` (also: a username in the body of a
   signed-in person's route counts nothing of its own). `server/admin-data.test.ts`: an admin's answers and export hold only their own rows;
-  `server/setup-people.test.ts`: the first run's steps per person and per instance, starter content per person. The other
+  `server/setup/people.test.ts`: the first run's steps per person and per instance, starter content per person. The other
   tests run with `AUTH=none` (`appWithoutLogin`, `server/testing/test-databases.ts`) or a signed-in person
   (`signedInCookie`); `server/isolation.test.ts` signs A and B in through `POST /api/auth/login` (and once, on SQLite,
 as two names of a proxy with `AUTH=header`).
@@ -1782,7 +1782,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   the language and the theme; the instance's in `instance_settings`, the food country,
   `setup_checked`, `instance_setup_done` and `device_data_owner`; the two tables in `settings/entities.ts`,
   `GET/PUT /api/settings` in `settings/settings.routes.ts`, what other features use in `settings/index.ts`),
-  `shared/theme.ts` (the default theme id and what an id may be), `setup.ts`
+  `shared/theme.ts` (the default theme id and what an id may be), `setup/setup.ts`
   (`setup_done` and `uses`, `GET/PUT /api/setup`, the instance's step of the setup, `POST /api/setup/starter`, and the
   one-time `setup_done` for a database that was in use before), `shared/training/starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `training/starter.ts` adds them
@@ -1805,7 +1805,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/Offline.test.tsx`
   (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
   `server/platform/idempotency.test.ts`, `server/reminders/reminders.test.ts` (fake time and fetch), `server/body/waist.test.ts`.
-  First run: `server/setup.test.ts` (setup_done for new and existing databases, starter content),
+  First run: `server/setup/setup.test.ts` (setup_done for new and existing databases, starter content),
   `server/training/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
   exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/settings/units.test.ts`
   (conversions, round trips, the step, the setting and the server's messages) and `client/units.test.tsx` (Settings,

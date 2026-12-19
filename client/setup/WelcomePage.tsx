@@ -38,7 +38,7 @@ type Step = 'welcome' | 'uses' | 'you' | 'training' | 'food' | 'done'
 /**
  * The steps for what the app is used for: "You" and food data only for nutrition, the plan only for training. The food
  * data is the instance's step (its import is one for everyone): only with instanceSteps, an admin's while no admin has
- * finished the setup (server/setup.ts).
+ * finished the setup (server/setup/setup.ts).
  */
 export function stepsFor(uses: Uses, instanceSteps = true): Step[] {
   return [

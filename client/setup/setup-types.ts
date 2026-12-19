@@ -1,4 +1,4 @@
-// API shapes of the first run (server/setup.ts).
+// API shapes of the first run (server/setup/setup.ts).
 
 /** /api/foods/status: when and from what foods.db was built; databaseMissing before the first food import. */
 export type FoodsStatus =
