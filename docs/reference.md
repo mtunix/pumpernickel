@@ -1603,6 +1603,14 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   folding for search) and `activities/from-training.ts`. Each is described below with what uses it.
 - `server/` — Express API; `training.db` through the ORM (see Database). `db.ts` opens the database (`openDatabase`:
   SQLite or PostgreSQL, migrations, then the start-up fix-ups), `entities.ts` lists every feature's tables for the ORM.
+  The features build on each other in this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`,
+  `training`, `activities`, `energy`, `reminders`, `import-ont`, `setup`, `export`. A feature's code imports only its
+  own folder, the features before it, `platform/` and `shared/` (`scripts/architecture.test.ts` checks it); the
+  composition files (`main.ts`, `app.ts`, `cli.ts`, `db.ts`, `entities.ts`) may import every feature. Within a
+  feature, the tables are in `entities.ts`, the HTTP in `<topic>.routes.ts`: only the routes files, `platform/` and
+  the composition files import `express` (and `auth/`, whose sign-in flows are HTTP through and through, and
+  `settings/request-locale.ts`, an Express middleware), and only `entities.ts` files and `platform/` define tables
+  (`defineEntity`); the same test checks both.
   `platform/` holds what every feature builds on, and imports none of them but the list of tables
   (`scripts/architecture.test.ts` checks it): `orm.ts` the ORM (options, migrations, conventions), `orm-types.ts`
   column types and helpers shared by the entities (`plainRows`, `rowId`, …), `orm-sqlite.ts` its SQLite driver,

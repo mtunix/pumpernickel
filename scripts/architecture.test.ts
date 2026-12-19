@@ -18,6 +18,38 @@ const knownClientImports: { target: string; reason: string }[] = []
 /** Imports from platform/ of the features above it, each with why it is still there. */
 const knownPlatformImports: { from: string; to: string; reason: string }[] = []
 
+/**
+ * The server's features, in their order (docs/reference.md, "Code", names it): each builds on those to its left and
+ * never imports one to its right.
+ */
+const featureOrder = [
+  'settings',
+  'auth',
+  'food-data',
+  'diary',
+  'supplements',
+  'body',
+  'training',
+  'activities',
+  'energy',
+  'reminders',
+  'import-ont',
+  'setup',
+  'export',
+]
+
+/** Imports of a feature against the order (or of a server file outside the features), each with why it is still there. */
+const knownFeatureImports: { from: string; to: string; reason: string }[] = []
+
+/** Server files that import express but are no routes file, platform/ or composition, each with why it is still there. */
+const knownExpressImports: { file: string; reason: string }[] = []
+
+/** Server files that define a table (defineEntity) but are no entities.ts or platform/, each with why it is still there. */
+const knownEntityDefinitions: { file: string; reason: string }[] = []
+
+/** The composition files: they put the features together, so they may import every feature, and express. */
+const compositionFiles = ['server/main.ts', 'server/app.ts', 'server/cli.ts', 'server/db.ts', 'server/entities.ts']
+
 /** An import of a file (`to` its path from the repository's root) or of a package or builtin (`to` as written). */
 type Import = { from: string; to: string; runtime: boolean }
 
@@ -144,4 +176,56 @@ test('platform/ imports only platform/, shared/ and packages', () => {
     new: [],
     gone: [],
   })
+})
+
+test('a feature imports only itself, the features to its left, platform/, shared/ and packages', () => {
+  // Type imports count too, as for platform/: a type of a feature to the right is still a dependency on it. Not
+  // allowed besides: a server file outside the features (the composition files and testing/).
+  const featureOf = (file: string) => /^server\/([\w-]+)\//.exec(file)?.[1]
+  const rank = (file: string) => featureOrder.indexOf(featureOf(file) ?? '')
+  const isAllowed = (from: string, to: string) =>
+    !/^(server|client|shared)\//.test(to) || // a package, a builtin, or a file outside the code (package.json)
+    to.startsWith('server/platform/') ||
+    to.startsWith('shared/') ||
+    (rank(to) !== -1 && rank(to) <= rank(from))
+  const outside = imports.filter(({ from, to }) => rank(from) !== -1 && !isTestCode(from) && !isAllowed(from, to)).map(({ from, to }) => `${from} → ${to}`)
+  const known = knownFeatureImports.map(({ from, to }) => `${from} → ${to}`)
+  expect({ new: [...new Set(outside)].filter((edge) => !known.includes(edge)), gone: known.filter((edge) => !outside.includes(edge)) }).toEqual({
+    new: [],
+    gone: [],
+  })
+})
+
+test('only routes files, platform/ and the composition files import express', () => {
+  // Type imports count too: a module that takes a Request is HTTP code. Two lasting exceptions: auth/, whose sign-in
+  // flows (sessions, CSRF, OIDC, passkeys, the guards) are HTTP through and through, so the feature is not split into
+  // topics and routes; and settings/request-locale.ts, an Express middleware that reads the person's settings.
+  const isAllowed = (file: string) =>
+    file.endsWith('.routes.ts') ||
+    file.startsWith('server/platform/') ||
+    compositionFiles.includes(file) ||
+    file.startsWith('server/auth/') ||
+    file === 'server/settings/request-locale.ts'
+  const found = [
+    ...new Set(
+      imports
+        .filter(({ from, to }) => from.startsWith('server/') && !isTestCode(from) && /^express(-rate-limit)?$/.test(to) && !isAllowed(from))
+        .map(({ from }) => from),
+    ),
+  ]
+  const known = knownExpressImports.map(({ file }) => file)
+  expect({ new: found.filter((file) => !known.includes(file)), gone: known.filter((file) => !found.includes(file)) }).toEqual({ new: [], gone: [] })
+})
+
+test('only entities.ts files and platform/ define tables', () => {
+  const found = files.filter(
+    (file) =>
+      file.startsWith('server/') &&
+      !isTestCode(file) &&
+      !file.endsWith('/entities.ts') &&
+      !file.startsWith('server/platform/') &&
+      readFileSync(path.join(root, file), 'utf8').includes('defineEntity('),
+  )
+  const known = knownEntityDefinitions.map(({ file }) => file)
+  expect({ new: found.filter((file) => !known.includes(file)), gone: known.filter((file) => !found.includes(file)) }).toEqual({ new: [], gone: [] })
 })
