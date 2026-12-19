@@ -1,16 +1,15 @@
 // Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00", and per time of day
 // with a reminder time its supplements not complete, "Lunch: Omega-3: 1 of 2 capsules so far"
 // (supplements/supplements.ts).
-// GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process: for every person
-// (not disabled), on an EntityManager of their own (owner.ts userEm), with their settings and in their language
-// (request-locale.ts storedLocale: 'auto' is English, as there is no request).
-import type { Express } from 'express'
+// The settings, and a once-a-minute check in the server process: for every person (not disabled), on an EntityManager
+// of their own (owner.ts userEm), with their settings and in their language (request-locale.ts storedLocale: 'auto' is
+// English, as there is no request). The routes (GET/PUT /api/reminders, POST /api/reminders/test) are in
+// reminders.routes.ts, the tables in entities.ts.
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { localDate } from '../../shared/dates.ts'
 import { DayStatus, DiaryEntry } from '../diary/index.ts'
 import { t } from '../../shared/i18n/index.ts'
 import type { Orm } from '../platform/orm.ts'
-import { requestEm } from '../platform/request-em.ts'
 import { storedLocale, withLocale } from '../settings/index.ts'
 import { dueSlotReminders, markSlotReminderSent, type DueSlot } from '../supplements/index.ts'
 import { trainingDates } from '../training/index.ts'
@@ -18,44 +17,8 @@ import { formatNumber } from '../../shared/units.ts'
 import { Weight } from '../body/index.ts'
 import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
-import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
-import { DayType, FlagType } from '../platform/orm-types.ts'
-import { owner } from '../platform/owner.ts'
-
-/**
- * One row per person (user_id unique): their ntfy settings. Times are local "HH:MM" (TZ of the server); NULL switches
- * that reminder off. id is the row's number, nothing refers to it (the first user's row, from before there were
- * people, is id 1).
- */
-export const ReminderSettings = defineEntity({
-  name: 'ReminderSettings',
-  tableName: 'reminder_settings',
-  properties: {
-    id: p.integer().primary().autoincrement(),
-    enabled: p.type(FlagType).default(0),
-    serverUrl: p.text().nullable(), // NULL = NTFY_URL from the environment
-    topic: p.text().default('training'),
-    weighInBy: p.text().nullable().default('10:00'),
-    loggedBy: p.text().nullable().default('20:00'),
-    userId: owner, // the person's (owner.ts)
-  },
-  uniques: [{ name: 'reminder_settings_user_unique', properties: ['userId'] }],
-})
-
-/** Reminders sent, so each goes out at most once a day. */
-export const ReminderSent = defineEntity({
-  name: 'ReminderSent',
-  tableName: 'reminders_sent',
-  properties: {
-    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
-    date: p.type(DayType).primary(), // YYYY-MM-DD, local
-    kind: p.text().primary(), // 'weighIn' or 'logged'
-    sentAt: p.text(), // ISO timestamp
-  },
-  checks: [{ name: 'reminders_sent_kind_check', expression: "kind IN ('weighIn', 'logged')" }],
-})
-
-export const reminderTables = ['reminder_settings', 'reminders_sent']
+import type { EntityManager } from '@mikro-orm/core'
+import { ReminderSent, ReminderSettings } from './entities.ts'
 
 export type ReminderSettings = {
   enabled: boolean
@@ -66,7 +29,6 @@ export type ReminderSettings = {
 }
 
 const defaults: ReminderSettings = { enabled: false, serverUrl: null, topic: 'training', weighInBy: '10:00', loggedBy: '20:00' }
-const isTime = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 const pad = (n: number) => String(n).padStart(2, '0')
 
 /** Local date "YYYY-MM-DD" and time "HH:MM" of a moment (the server's TZ, Europe/Berlin in docker-compose). */
@@ -98,7 +60,7 @@ type Env = { NTFY_URL?: string; NTFY_TOKEN?: string; APP_URL?: string }
 const headerText = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text).toString('base64')}?=`)
 
 /** Posts one message to ntfy. Throws when ntfy can't be reached or refuses it. */
-async function sendNtfy(fetcher: typeof fetch, env: Env, url: string, topic: string, message: { title: string; text: string; tags: string }) {
+export async function sendNtfy(fetcher: typeof fetch, env: Env, url: string, topic: string, message: { title: string; text: string; tags: string }) {
   const headers: Record<string, string> = { Title: headerText(message.title), Tags: message.tags }
   if (env.APP_URL) headers.Click = env.APP_URL // tapping the notification opens the app
   if (env.NTFY_TOKEN) headers.Authorization = `Bearer ${env.NTFY_TOKEN}`
@@ -251,55 +213,4 @@ export function startReminders(orm: Orm, options: ReminderOptions = {}) {
   const timer = setInterval(() => void check(), 60_000)
   timer.unref() // never keeps the process alive on its own
   return () => clearInterval(timer)
-}
-
-export function registerReminderRoutes(app: Express, options: ReminderOptions = {}) {
-  const env = () => options.env ?? process.env
-
-  // The settings plus the server URL from the environment (used while serverUrl is empty).
-  app.get('/api/reminders', async (_req, res) => {
-    res.json({ ...(await reminderSettings(requestEm())), defaultServerUrl: env().NTFY_URL ?? null })
-  })
-
-  // Takes all settings or just the ones to change.
-  app.put('/api/reminders', async (req, res) => {
-    const em = requestEm()
-    const settings = { ...(await reminderSettings(em)), ...req.body }
-    if (typeof settings.enabled !== 'boolean') return res.status(400).json({ error: 'enabled must be true or false.' })
-    if (settings.serverUrl === '') settings.serverUrl = null
-    if (settings.serverUrl !== null && !/^https?:\/\/\S+$/.test(String(settings.serverUrl))) return res.status(400).json({ error: t().reminders.serverUrl })
-    if (typeof settings.topic !== 'string' || !/^[-_A-Za-z0-9]{1,64}$/.test(settings.topic)) return res.status(400).json({ error: t().reminders.topic })
-    for (const field of ['weighInBy', 'loggedBy'] as const) {
-      if (settings[field] === '') settings[field] = null
-      if (settings[field] !== null && !isTime(settings[field])) return res.status(400).json({ error: 'Times are HH:MM, e.g. 10:00.' })
-    }
-    await em.upsert(
-      ReminderSettings,
-      {
-        enabled: settings.enabled ? 1 : 0,
-        serverUrl: settings.serverUrl,
-        topic: settings.topic,
-        weighInBy: settings.weighInBy,
-        loggedBy: settings.loggedBy,
-      },
-      { onConflictFields: ['userId'] }, // the person's row, by user_id
-    )
-    res.json({ ...(await reminderSettings(em)), defaultServerUrl: env().NTFY_URL ?? null })
-  })
-
-  // Sends a test message with the saved settings (also while switched off).
-  app.post('/api/reminders/test', async (_req, res) => {
-    const em = requestEm()
-    const settings = await reminderSettings(em)
-    const url = settings.serverUrl ?? env().NTFY_URL
-    if (!url) return res.status(400).json({ error: t().reminders.serverFirst })
-    try {
-      // in the language the reminders will come in (the stored one), not the request's
-      const text = withLocale(await storedLocale(em), () => t().reminders.test)
-      await sendNtfy(options.fetch ?? fetch, env(), url, settings.topic, { title: 'Pumpernickel', text, tags: 'white_check_mark' })
-      res.json({ ok: true })
-    } catch (error) {
-      res.status(502).json({ error: t().reminders.unreachable(url, (error as Error).message) })
-    }
-  })
 }

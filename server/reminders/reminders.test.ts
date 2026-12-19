@@ -1,5 +1,6 @@
 import request from 'supertest'
-import { notify, reminderChecker, ReminderSent, startReminders } from './reminders.ts'
+import { notify, reminderChecker, startReminders } from './reminders.ts'
+import { ReminderSent } from './entities.ts'
 import { appWithoutLogin, firstUserEm, testApp, testDatabase } from '../testing/test-databases.ts'
 
 // Tests run with TZ=Europe/Berlin (vite.config.ts): 2026-11-10T09:00:00Z is 10:00 local.

@@ -1754,7 +1754,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
-- Server: `platform/idempotency.ts` (Idempotency-Key middleware), `body/waist.ts`, `reminders/reminders.ts` (settings, minute check, ntfy),
+- Server: `platform/idempotency.ts` (Idempotency-Key middleware), `body/waist.ts`, `reminders/reminders.ts` (settings, minute check, ntfy;
+  its routes in `reminders.routes.ts`, its tables in `entities.ts`, what other features use in `index.ts`),
   `platform/rate-limit.ts` (the rate limits' numbers, their 429, `RATE_LIMIT`, `TRUST_PROXY`; the limiters are installed first
   thing in `app.ts`, see Rate limits).
 - Units: `shared/units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
