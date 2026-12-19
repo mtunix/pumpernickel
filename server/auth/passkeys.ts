@@ -37,20 +37,20 @@ import { isoBase64URL } from '@simplewebauthn/server/helpers'
 import type { Express, Request, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userEmIn, userOf } from '../platform/owner.ts'
-import { notTheirPage, requestEm } from '../platform/request-em.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { createUser, User } from '../platform/users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
 import { changeAccounts, endEverySession, LastAdmin } from './people.ts'
-import { accountFields, linkRefused, me, offIn, resetPerson, usernameTaken, type SignInOptions } from './auth.routes.ts'
+import { accountFields, forIntent, linkRefused, me, offIn, resetPerson, usernameTaken, type SignInOptions } from './auth.routes.ts'
+import { askerOf, refuseAdding } from './guards.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { AuthSettings, PasskeySettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Invite, Passkey, Session, type PasskeyRow } from './entities.ts'
 import { hashToken } from './tokens.ts'
-import { forIntent, recentSignIn, switchedInSince } from './reauth.ts'
-import { LastWayIn, waysIn } from './ways-in.ts'
+import { LastWayIn, mayBeginAdding, mayFinishAdding, waysIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the passkey routes only. */
 export const passkeyCookie = 'pn_passkey'
@@ -79,7 +79,7 @@ type Flow = {
   userId?: string
   /** add: the session it began in (still the device's active one at the finish, or refused). */
   sessionId?: string
-  /** add: when it began (ms): a switch into the session since then refuses the finish (reauth.ts). */
+  /** add: when it began (ms): a switch into the session since then refuses the finish (ways-in.ts). */
   begun?: number
   /** invite, setup, reset: the link's token. */
   token?: string
@@ -182,22 +182,17 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
     } else {
       let user: { id: string; username: string; displayName: string }
       if (intent === 'add') {
-        const { session } = authOf(req)
-        if (!session) return res.status(401).json({ error: t().auth.signIn })
-        // (A page of someone else, who used the app here before a switch: not into this person's account.)
-        if (notTheirPage(req, session.userId)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
+        // The person's own page (not someone else's, who used the app here before a switch), signed in recently or
+        // with the password (where it is a way in); else sign in again first (ways-in.ts).
+        const asker = askerOf(req, body.password)
+        const may = await mayBeginAdding(em, settings, asker)
+        if (!may.ok) return refuseAdding(res, may.refusal)
+        const session = asker.session!
         const person = await em.findOneOrFail(User, { id: session.userId })
-        // Signed in recently, or the password (where it is a way in); else sign in again first (reauth.ts).
-        const recent = await recentSignIn(em, settings, session, body.password)
-        if (recent === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
-        if (recent === 'wrong') {
-          res.locals.wrongPassword = true // (counts as a failed sign-in: app.ts)
-          return res.status(403).json({ error: t().auth.wrongCurrent })
-        }
         if ((await em.count(Passkey, { personId: person.id, rpId: passkeys.rpId })) >= maxPasskeys)
           return res.status(409).json({ error: t().auth.passkeysTooMany(maxPasskeys), reason: 'too-many' })
         user = person
-        Object.assign(flow, { userId: person.id, sessionId: session.sessionId, begun: Date.now() })
+        Object.assign(flow, { userId: person.id, sessionId: session.sessionId, begun: may.begun })
       } else if (intent === 'reset') {
         const checked = await resetPerson(em, body.token)
         if (!checked.ok) return linkRefused(res, checked.problem)
@@ -258,12 +253,12 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
     const at = new Date(now).toISOString()
     if (flow.intent === 'signin') return finishSignIn(req, res, em, passkeys, flow, response as AuthenticationResponseJSON, at)
 
-    // Adding a passkey: the person and the session that began it, still the device's active ones.
-    const { session } = authOf(req)
-    if (flow.intent === 'add' && (!session || session.userId !== flow.userId || session.sessionId !== flow.sessionId))
-      return res.status(401).json({ error: t().auth.passkeySignedOut, reason: 'signed-out' })
-    if (flow.intent === 'add' && notTheirPage(req, flow.userId!)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
-    if (flow.intent === 'add' && switchedInSince(session!, flow.begun ?? 0)) return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
+    // Adding a passkey: the person and the session that began it, still the device's active ones, on their page, not
+    // switched into since.
+    if (flow.intent === 'add') {
+      const may = mayFinishAdding(askerOf(req), { userId: flow.userId!, sessionId: flow.sessionId!, begun: flow.begun ?? 0 })
+      if (!may.ok) return refuseAdding(res, may.refusal)
+    }
     let info: NonNullable<VerifiedRegistrationResponse['registrationInfo']>
     try {
       const verified = await verifyRegistrationResponse({

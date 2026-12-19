@@ -1,4 +1,4 @@
-// After a 403 reauth (server/auth/reauth.ts: signed in more than 15 minutes ago, and no password that is a way in):
+// After a 403 reauth (server/auth/ways-in.ts: signed in more than 15 minutes ago, and no password that is a way in):
 // signing in again, with a passkey or the OIDC provider (which is asked to ask them anew: server/auth/oidc.ts; back to
 // this page), as the person's ways in offer; then what was refused works for 15 minutes (adding a passkey, linking a
 // login, a first password, an admin's link).

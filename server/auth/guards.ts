@@ -1,13 +1,15 @@
 // The guards of the routes (sign-in's middleware): requirePerson before every /api route that needs someone signed
 // in, requireAdmin and adminOnly before what changes the instance rather than someone's data. Who the request is for
 // is the request's EntityManager's (platform/request-em.ts); these only answer 401 or 403 when it is nobody, someone
-// else, or not an admin.
+// else, or not an admin. And the answer of re-authentication (ways-in.ts) for every route that adds a way in or makes
+// a link that lets someone in (refuseAdding; oidc.ts's callback answers with a redirect instead).
 import type { NextFunction, Request, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { personOf, userOf } from '../platform/owner.ts'
-import { namesSomeoneElse, requestEm } from '../platform/request-em.ts'
+import { namesSomeoneElse, personHeader, requestEm } from '../platform/request-em.ts'
 import { User } from '../platform/users.ts'
 import { authOf } from './sessions.ts'
+import type { AddRefusal, Asker } from './ways-in.ts'
 
 /**
  * After the routes that need nobody signed in (health, signing in: server/auth/auth.routes.ts), before every other /api
@@ -43,4 +45,17 @@ export function adminOnly(message: () => string) {
     if (user?.role !== 'admin') return void res.status(403).json({ error: message() })
     next()
   }
+}
+
+/** Who asks to add a way in (ways-in.ts), as req says: its session, its page's person, and the password sent, if any. */
+export const askerOf = (req: Request, password?: unknown): Asker => ({ session: authOf(req).session, page: req.get(personHeader), password })
+
+/** The answer to a refusal of ways-in.ts's mayBeginAdding or mayFinishAdding. */
+export function refuseAdding(res: Response, refusal: AddRefusal) {
+  if (refusal === 'signIn') return res.status(401).json({ error: t().auth.signIn })
+  if (refusal === 'person') return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
+  if (refusal === 'signedOut') return res.status(401).json({ error: t().auth.passkeySignedOut, reason: 'signed-out' })
+  if (refusal === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
+  res.locals.wrongPassword = true // (counts as a failed sign-in: app.ts)
+  return res.status(403).json({ error: t().auth.wrongCurrent })
 }

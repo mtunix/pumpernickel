@@ -7,7 +7,7 @@
 // page, it makes the invited account with it (as the password invite does: auth.routes.ts); else it is refused, and
 // nothing is made. A signed-in person links their provider's login in More → Account, and may unlink it unless it is
 // their last way in. The admin's setup link (setup.ts) can be completed with it too. "Sign in again" (intent reauth:
-// before something that needs a recent sign-in, reauth.ts) asks the provider to ask the person anew (prompt=login,
+// before something that needs a recent sign-in, ways-in.ts) asks the provider to ask the person anew (prompt=login,
 // max_age=0) and takes only an ID token whose auth_time is after the flow began (60 s of clock skew): a provider that
 // answers from its session of before is refused ("stale"), else the sign-in would prove nothing.
 //
@@ -29,11 +29,12 @@ import type { Express, Request, Response } from 'express'
 import * as client from 'openid-client'
 import { t } from '../../shared/i18n/index.ts'
 import { userEmIn, userOf } from '../platform/owner.ts'
-import { namesSomeoneElse, notTheirPage, requestEm } from '../platform/request-em.ts'
+import { namesSomeoneElse, requestEm } from '../platform/request-em.ts'
 import { createUser, freeUsername, normalUsername, User } from '../platform/users.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
 import { changeAccounts, isUuid, LastAdmin } from './people.ts'
-import type { SignInOptions } from './auth.routes.ts'
+import { forIntent, type SignInOptions } from './auth.routes.ts'
+import { askerOf, refuseAdding } from './guards.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
@@ -41,8 +42,7 @@ import type { OidcSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Identity, Invite, Session } from './entities.ts'
 import { hashToken } from './tokens.ts'
-import { forIntent, recentSignIn, switchedInSince } from './reauth.ts'
-import { LastWayIn, waysIn } from './ways-in.ts'
+import { LastWayIn, mayBeginAdding, mayFinishAdding, waysIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the flow's routes only. */
 export const flowCookie = 'pn_oidc'
@@ -53,7 +53,7 @@ export const flowMs = 10 * 60_000
 /**
  * What a flow is for: signing in, making an invited account, linking the signed-in person's login, the admin's setup;
  * reauth: the signed-in person signing in again (the provider asked to ask them anew), before something that needs a
- * recent sign-in (reauth.ts).
+ * recent sign-in (ways-in.ts).
  */
 export type Intent = 'signin' | 'invite' | 'link' | 'setup' | 'reauth'
 
@@ -84,7 +84,7 @@ type Flow = {
   /** signin, reauth: the app's page to open afterwards (a path of this app). */
   returnTo?: string
   /** reauth: when it began (ms): the provider's sign-in (auth_time) must be no older. link: a switch into the session
-   * since then refuses the callback (reauth.ts). */
+   * since then refuses the callback (ways-in.ts). */
   begun?: number
   /** When the flow ends (ms). */
   expires: number
@@ -191,19 +191,13 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
     const em = requestEm()
     const flow: Partial<Flow> = { intent }
     if (intent === 'link') {
-      // Only for the person signed in on this device, who must still be the one at the callback; signed in recently,
-      // or with their password (reauth.ts): a lasting way into the account.
-      const { session } = authOf(req)
-      if (!session) return res.status(401).json({ error: t().auth.signIn })
-      if (notTheirPage(req, session.userId)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
-      const recent = await recentSignIn(em, settings, session, body.password)
-      if (recent === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
-      if (recent === 'wrong') {
-        res.locals.wrongPassword = true // (counts as a failed sign-in: app.ts)
-        return res.status(403).json({ error: t().auth.wrongCurrent })
-      }
-      flow.userId = session.userId
-      flow.begun = Date.now()
+      // Only for the person signed in on this device, from their page, who must still be the one at the callback;
+      // signed in recently, or with their password (ways-in.ts): a lasting way into the account.
+      const asker = askerOf(req, body.password)
+      const may = await mayBeginAdding(em, settings, asker)
+      if (!may.ok) return refuseAdding(res, may.refusal)
+      flow.userId = asker.session!.userId
+      flow.begun = may.begun
     } else if (intent === 'reauth') {
       // The person signed in on this device, signing in again: the provider is asked to ask them anew.
       const { session } = authOf(req)
@@ -287,12 +281,11 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
     const identity = await em.findOne(Identity, { provider: issuer, subject: claims.sub })
 
     if (flow.intent === 'link') {
-      // The person who started it, still signed in on this device.
-      const { session } = authOf(req)
-      const userId = session?.userId
-      if (!session || !userId || userId !== flow.userId) return back('signed-out')
-      // Switched into since it began: whoever switched in may not be the person (reauth.ts).
-      if (switchedInSince(session, flow.begun ?? 0)) return back('reauth')
+      // The person who started it, still signed in on this device, and not switched into since it began: whoever
+      // switched in may not be the person (ways-in.ts). (A redirect carries no page's person.)
+      const may = mayFinishAdding({ session: authOf(req).session, page: 'redirect' }, { userId: flow.userId ?? '', begun: flow.begun ?? 0 })
+      if (!may.ok) return back(may.refusal === 'reauth' ? 'reauth' : 'signed-out')
+      const userId = flow.userId!
       if (identity) return back(identity.personId === userId ? 'linked' : 'taken')
       if (await em.count(Identity, { provider: issuer, personId: userId })) return back('already')
       try {

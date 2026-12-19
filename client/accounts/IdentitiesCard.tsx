@@ -47,7 +47,7 @@ export function IdentitiesCard() {
   }, [])
 
   const name = config?.oidc?.name ?? ''
-  // Linking needs a sign-in within 15 minutes, or the password where it is a way in (server/auth/reauth.ts); without
+  // Linking needs a sign-in within 15 minutes, or the password where it is a way in (server/auth/ways-in.ts); without
   // one, a 403 reauth offers signing in again (here: with the provider, which links nothing; then Link works).
   const link = () =>
     void run(async () => {

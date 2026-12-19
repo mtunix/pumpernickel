@@ -1064,14 +1064,16 @@ and `jose`).
   tried again when asked, after 30 seconds, then twice as long each time, up to 15 minutes. Logins linked at another
   issuer (after `OIDC_ISSUER` changed) are kept but don't sign in.
 
-**Re-authentication** (`server/auth/reauth.ts`): what makes a lasting way into an account, or lets someone in,
-needs a session that signed in less than 15 minutes ago and that the switcher hasn't switched into since
+**Re-authentication** (`server/auth/ways-in.ts`, `mayBeginAdding` and at a flow's finish `mayFinishAdding`; the
+routes answer with `refuseAdding`, `server/auth/guards.ts`): what makes a lasting way into an account, or lets someone
+in, needs the person's own page (`X-Pumpernickel-Person`, 401 `reason: "person"`), and a session that signed in less
+than 15 minutes ago and that the switcher hasn't switched into since
 (`sessions.switched_in_at`: whoever tapped the name, or knew the PIN, need not be the person), or the person's password
-where it is a way in (`recentSignIn`, `signedInRecently`): adding a passkey, linking a provider's login, setting a first password (none before: a passkey or a
+where it is a way in: adding a passkey, linking a provider's login, setting a first password (none before: a passkey or a
 provider's login only), and an admin's reset link (for anyone, oneself too) and invite. Otherwise 403 `{ error,
 reason: "reauth" }` (no password asked of them: sign in again) or 403 "The current password is wrong."; a passkey
 or a login being added is refused at its finish too (403 `reauth`, `?oidc=reauth`) when the switcher switched into the
-session after the flow began (`switchedInSince`): the one who answers the authenticator or the provider then need not
+session after the flow began: the one who answers the authenticator or the provider then need not
 be the one who began it. The app then
 asks the password, or offers "Sign in again" with a passkey or the provider (`client/accounts/signin/SignInAgain.tsx`), after
 which it works. Someone using a session left open (a shared device) so can't add their own way in, nor make a link that
@@ -1696,9 +1698,9 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys),
   `sessions.ts`, `links.ts` (the one-time links), `setup.ts` (the first admin), `auth.routes.ts`, `guards.ts`
-  (`requirePerson`, `requireAdmin`), `csrf.ts`, `people.ts` (the admin's management of people), `purge.ts` (removing
+  (`requirePerson`, `requireAdmin`, `refuseAdding`), `csrf.ts`, `people.ts` (the admin's management of people), `purge.ts` (removing
   deleted accounts), `header.ts` (`AUTH=header`), `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and
-  the PIN), `reauth.ts` (a recent sign-in or the password), `ways-in.ts` (a person's ways in), `sealed.ts` (the
+  the PIN), `ways-in.ts` (a person's ways in, and re-authentication before one is added), `sealed.ts` (the
   signed flow cookies); for tests only `fake-oidc.ts` and `fake-authenticator.ts`. Its `index.ts` hands out only
   `requireAdmin`. Not split into topics and routes, as its flows are HTTP through and through.
 - `server/food-data/` — the food data (see Food data): `import.ts` (the import job), `import-runner.ts` (the import

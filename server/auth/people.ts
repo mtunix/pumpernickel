@@ -9,7 +9,7 @@
 //   passkey); the admin never sets or sees a password.
 // - GET, POST /api/admin/invites, DELETE /api/admin/invites/:id: the open invites (a week, once), a new one, withdrawn.
 // A reset link and an invite let someone in: they need the admin's own page (401 reason person), and a sign-in less
-// than 15 minutes ago or the admin's password where it is a way in (reauth.ts; 403 reason reauth: sign in again). The
+// than 15 minutes ago or the admin's password where it is a way in (ways-in.ts; 403 reason reauth: sign in again). The
 // command line's links (cli.ts) don't.
 // The rule over all of it: never leave the instance without an admin who can sign in (setup.ts adminCanSignIn); a
 // change that would is refused (409) and changes nothing. Disabling or deleting someone ends their sessions on every
@@ -19,11 +19,11 @@ import type { EntityManager } from '@mikro-orm/core'
 import type { Express, NextFunction, Request, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../platform/owner.ts'
-import { notTheirPage, requestEm } from '../platform/request-em.ts'
-import { adminOnly } from './guards.ts'
+import { requestEm } from '../platform/request-em.ts'
+import { adminOnly, askerOf, refuseAdding } from './guards.ts'
 import { User, type Role, type UserRow } from '../platform/users.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
-import { recentSignIn } from './reauth.ts'
+import { mayBeginAdding } from './ways-in.ts'
 import type { SignInOptions } from './auth.routes.ts'
 import { authOf } from './sessions.ts'
 import { adminCanSignIn } from './setup.ts'
@@ -118,23 +118,15 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   /**
    * A link that lets someone in (a reset link: into that account; an invite: a new one) only from the admin's own page
    * (else 401 reason person, as adding a passkey), and from an admin who signed in less than 15 minutes ago, or gives
-   * their password where it is a way in (reauth.ts): not from someone using an admin's session left open. Else
-   * answered 403 (reason reauth: sign in again) and false.
+   * their password where it is a way in (ways-in.ts): not from someone using an admin's session left open. Else
+   * answered 403 (reason reauth: sign in again; a wrong password, the one answer of these routes that counts as a
+   * failed sign-in: app.ts) and false.
    */
   async function recentEnough(req: Request, res: Response, em: EntityManager) {
-    const { session } = authOf(req)
-    if (!session) return true // (AUTH=none has no admin routes; AUTH=header no links)
-    if (notTheirPage(req, session.userId)) {
-      res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
-      return false
-    }
-    const recent = await recentSignIn(em, settings, session, (req.body as { password?: unknown } | undefined)?.password)
-    if (recent === 'reauth') res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
-    if (recent === 'wrong') {
-      res.locals.wrongPassword = true // (the one answer of these routes that counts as a failed sign-in: app.ts)
-      res.status(403).json({ error: t().auth.wrongCurrent })
-    }
-    return recent === 'ok'
+    if (!authOf(req).session) return true // (AUTH=none has no admin routes; AUTH=header no links)
+    const may = await mayBeginAdding(em, settings, askerOf(req, (req.body as { password?: unknown } | undefined)?.password))
+    if (!may.ok) refuseAdding(res, may.refusal)
+    return may.ok
   }
 
   /** The admin asking: their username, for the log. */

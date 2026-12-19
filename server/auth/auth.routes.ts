@@ -11,14 +11,15 @@
 // AUTH=header the proxy in front signs people in and out (header.ts): /api/me is the person it names, deleting one's
 // account works, and the routes of passwords, links and sessions answer 404 (reason "proxy").
 import type { EntityManager } from '@mikro-orm/core'
-import type { Express, RequestHandler, Response } from 'express'
+import type { Express, NextFunction, Request, RequestHandler, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userEmIn, userOf } from '../platform/owner.ts'
-import { notTheirPage, requestEm } from '../platform/request-em.ts'
+import { requestEm } from '../platform/request-em.ts'
 import { createUser, normalUsername, User, usernameLength, usernameProblem } from '../platform/users.ts'
 import { getInstanceSetting } from '../settings/index.ts'
 import { checkInvite, checkLink, useInvite, useLink, type LinkProblem } from './links.ts'
-import { signedInRecently } from './reauth.ts'
+import { mayBeginAdding, signedInRecently } from './ways-in.ts'
+import { askerOf, refuseAdding } from './guards.ts'
 import { hashPassword, passwordLength, passwordProblem, verifyPassword } from './passwords.ts'
 import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut, signOutOther } from './sessions.ts'
 import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './people.ts'
@@ -88,6 +89,24 @@ export async function me(em: EntityManager, userId: string, settings: AuthSettin
  */
 export const offIn = (settings: AuthSettings) => (res: Response) =>
   settings.mode === 'header' ? res.status(404).json({ error: t().auth.proxy, reason: 'proxy' }) : res.status(404).json({ error: t().auth.off })
+
+/**
+ * handlers (the rate limits of failed password tries) for a request whose body's intent is intent only; the others
+ * go on untouched.
+ */
+export function forIntent(intent: string, handlers: RequestHandler[] = []) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if ((req.body as { intent?: unknown } | undefined)?.intent !== intent) return next()
+    const chain = [...handlers]
+    const step = (error?: unknown): void => {
+      if (error) return next(error)
+      const handler = chain.shift()
+      if (!handler) return next()
+      void handler(req, res, step)
+    }
+    step()
+  }
+}
 
 /** The answer to a link that doesn't work: 404 with why. */
 export const linkRefused = (res: Response, problem: LinkProblem) => {
@@ -388,7 +407,7 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
     const { session } = authOf(req) as { session: NonNullable<ReturnType<typeof authOf>['session']> }
     const user = await em.findOneOrFail(User, { id: userOf(em) })
     const { current, next } = (req.body ?? {}) as { current?: unknown; next?: unknown }
-    const fromLink = session.method === 'link' && signedInRecently(session) // (not after a switch into it: reauth.ts)
+    const fromLink = session.method === 'link' && signedInRecently(session) // (not after a switch into it: ways-in.ts)
     if (user.passwordHash && !fromLink) {
       const { ok } = await verifyPassword(user.passwordHash, typeof current === 'string' ? current : '')
       if (!ok) {
@@ -396,11 +415,13 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
         return res.status(403).json({ error: t().auth.wrongCurrent })
       }
     }
-    // A first password is a new way in, as a passkey (reauth.ts): only from the person's own page (one that names
-    // nobody: an old page, a script; or someone else) and within 15 minutes of signing in; else sign in again first
-    // (someone using a session left open on a shared device mustn't add one).
-    if (!user.passwordHash && notTheirPage(req, user.id)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
-    if (!user.passwordHash && !fromLink && !signedInRecently(session)) return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
+    // A first password is a new way in, as a passkey (ways-in.ts): only from the person's own page and within 15
+    // minutes of signing in (by a link too); else sign in again first (someone using a session left open on a shared
+    // device mustn't add one).
+    if (!user.passwordHash) {
+      const may = await mayBeginAdding(em, settings, askerOf(req))
+      if (!may.ok) return refuseAdding(res, may.refusal)
+    }
     const problem = passwordMessage(next)
     if (problem) return res.status(400).json({ error: problem })
     const passwordHash = await hashPassword(next as string)
