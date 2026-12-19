@@ -4,6 +4,8 @@ data
 .cache
 docker-compose.override.yml
 .claude/worktrees/
+# Plans and notes that are not committed.
+.scratch/
 # Playwright's results and report (npm run e2e).
 test-results/
 playwright-report/
