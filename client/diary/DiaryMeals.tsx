@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@
 import { Switch } from '@/components/ui/switch'
 import { AddFoodSheet, QuickAddForm } from './AddFoodSheet.tsx'
 import { api } from '../common/api.ts'
+import { writes } from '../offline/writes.ts'
 import { AmountStep, amountText } from './AmountStep.tsx'
 import { formatNumber } from '../common/units.ts'
 import { ScanFoodButton } from './barcode/BarcodeScanner.tsx'
@@ -125,7 +126,7 @@ export function DiaryMeals(props: { date: string; onChange: () => void }) {
               <Switch
                 className="data-checked:bg-success" // a complete day is green, like every done state
                 checked={shown.complete}
-                onCheckedChange={(complete) => save(api.put(`/api/days/${props.date}/status`, { complete }))}
+                onCheckedChange={(complete) => save(api.send(writes.dayComplete({ date: props.date }, complete)))}
                 aria-label={m.dayComplete}
               />
               <span>
@@ -206,9 +207,8 @@ function entryPortions(entry: DiaryEntry): Portion[] {
 function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () => void; onSave: (request: Promise<unknown>) => Promise<void> }) {
   const { entry } = props
   const t = useT()
-  const url = `/api/diary/${entry?.id}`
-  const deleteButton = (
-    <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => props.onSave(api.delete(url))}>
+  const deleteButton = entry && (
+    <Button type="button" variant="destructive" size="lg" className="h-11" onClick={() => props.onSave(api.send(writes.deleteEntry({ id: entry.id })))}>
       <Trash2 /> {t.common.delete}
     </Button>
   )
@@ -231,7 +231,9 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
                 meal={entry.meal}
                 initial={{ name: entry.name, ...entry.nutrients }}
                 submitLabel={t.common.save}
-                onSubmit={(body) => props.onSave(api.put(url, { meal: body.meal, name: body.quick.name, nutrients: body.quick.nutrients }))}
+                onSubmit={(body) =>
+                  props.onSave(api.send(writes.changeEntry({ id: entry.id }, { meal: body.meal, name: body.quick.name, nutrients: body.quick.nutrients })))
+                }
               >
                 {deleteButton}
               </QuickAddForm>
@@ -243,10 +245,15 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
                 submitLabel={t.common.save}
                 onSubmit={(choice) =>
                   props.onSave(
-                    api.put(url, {
-                      meal: choice.meal,
-                      ...(choice.portionName ? { portionName: choice.portionName, portionCount: choice.portionCount } : { amount: choice.amount }),
-                    }),
+                    api.send(
+                      writes.changeEntry(
+                        { id: entry.id },
+                        {
+                          meal: choice.meal,
+                          ...(choice.portionName ? { portionName: choice.portionName, portionCount: choice.portionCount } : { amount: choice.amount }),
+                        },
+                      ),
+                    ),
                   )
                 }
               >

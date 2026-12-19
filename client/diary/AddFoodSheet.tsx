@@ -28,6 +28,7 @@ import { useT } from '../i18n/index.ts'
 import { refreshOfflineData } from '../offline/local-data.ts'
 import { useBusy } from '../common/use-busy.ts'
 import { optimisticCombo, optimisticEntry, optimisticQuick } from '../offline/optimistic.ts'
+import { writes } from '../offline/writes.ts'
 import { kcalFromMacros } from '../../shared/diary/rules.ts'
 
 /** What a toolbar (e.g. the barcode scanner) can do in the sheet. */
@@ -118,7 +119,7 @@ export function AddFoodSheet(props: {
   // refusal for input the server would refuse, shown like the server's answer
   async function add(body: object, optimistic: () => DiaryEntry) {
     try {
-      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, body, { optimistic: optimistic() })
+      const entry = await api.send(writes.logFood({ date: props.date }, body, optimistic()))
       props.onAdded([entry])
       props.onOpenChange(false)
     } catch (e) {
@@ -131,9 +132,7 @@ export function AddFoodSheet(props: {
     const choice = { ...food.last!, meal: props.meal }
     try {
       setError('')
-      const entry = await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, logBody(food, choice), {
-        optimistic: optimisticEntry(props.date, food, choice),
-      })
+      const entry = await api.send(writes.logFood({ date: props.date }, logBody(food, choice), optimisticEntry(props.date, food, choice)))
       props.onAdded([entry])
       setAdded((was) => ({ foodIds: new Set([...was.foodIds, food.foodId]), text: t.diary.sheet.added(food.name, amountText({ ...choice, unit: food.unit })) }))
       loadSuggestions() // what goes with it moves up
@@ -148,9 +147,7 @@ export function AddFoodSheet(props: {
     try {
       for (const { food, amount } of items) {
         const choice = { ...amount, meal: props.meal }
-        entries.push(
-          await api.post<DiaryEntry>(`/api/days/${props.date}/diary`, logBody(food, choice), { optimistic: optimisticEntry(props.date, food, choice) }),
-        )
+        entries.push(await api.send(writes.logFood({ date: props.date }, logBody(food, choice), optimisticEntry(props.date, food, choice))))
       }
       props.onAdded(entries)
       props.onOpenChange(false)
@@ -162,9 +159,7 @@ export function AddFoodSheet(props: {
 
   async function addCombo(combo: Combo, body: ComboLog) {
     try {
-      const { entries } = await api.post<{ entries: DiaryEntry[] }>(`/api/days/${props.date}/diary/combo`, body, {
-        optimistic: optimisticCombo(props.date, combo, body),
-      })
+      const { entries } = await api.send(writes.logCombo({ date: props.date }, body, optimisticCombo(props.date, combo, body)))
       props.onAdded(entries)
       props.onOpenChange(false)
     } catch (e) {
