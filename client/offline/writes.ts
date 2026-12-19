@@ -1,5 +1,6 @@
-// The changes that can wait for a connection, each defined once: how it is recognised, what the status bar calls it,
-// and what it changes in the answers the pages read until the server has it. queue.ts keeps and sends them
+// The changes that can wait for a connection, each defined once: its url (one pattern, which its builder fills in and
+// by which a queued one is recognised), what the status bar calls it, and what it changes in the answers the pages
+// read until the server has it. queue.ts keeps and sends them
 // (isQueueable, labelOf); common/api.ts lays the waiting ones over every answer it reads (applyPending). Where the
 // server has the rule (activity kcal, rounding, which set details are kept, From training, the diary's changes and
 // totals), its own function is used here.
@@ -7,7 +8,7 @@ import { fromTraining, manualCodes, plannedTraining } from '../../shared/activit
 import { changedEntry as changeOf, InputError, snapshot, totals } from '../../shared/diary/rules.ts'
 import { activityKcal, roundEaten } from '../../shared/energy.ts'
 import { round } from '../../shared/food-data/item.ts'
-import { detailsWithin, withSetDetail } from '../../shared/training/rules.ts'
+import { detailsWithin, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
 import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import { getT, type Messages } from '../i18n/index.ts'
 import type { DayActivity, Energy, Weights } from '../energy/nutrition-types.ts'
@@ -16,8 +17,13 @@ import type { Day, DayEntry } from '../training/types.ts'
 
 export type Method = 'POST' | 'PUT' | 'DELETE'
 
-/** A write still waiting in the queue (queue.ts keeps more about it). */
-export type PendingWrite = { method: string; url: string; body?: unknown; optimistic?: unknown }
+/**
+ * A queueable change, ready to send, made by one of the builders below (`writes.sets(…)`): what the queue keeps
+ * (queue.ts keeps more about it). `optimistic` is what it shows meanwhile: the server's answer with temporary ids
+ * (log food, log combo, add activity) or `{ name }` (an extra exercise, a supplement: for the label). `A` is what the
+ * server answers, never set: it only types what sending it resolves to.
+ */
+export type PendingWrite<A = unknown> = { method: Method; url: string; body?: unknown; optimistic?: unknown; readonly answer?: A }
 
 export type OverlayContext = {
   realId: (id: number) => number // temporary → real id once known
@@ -45,8 +51,11 @@ type Effects = {
   supplements?: (day: SupplementDay, write: Write, date: string) => void // GET /api/supplements/day/:date
 }
 
-/** label: its name in the status bar (i18n offline.writes), looked up when shown. */
-type Definition = { label: Exclude<keyof Messages['offline']['writes'], 'quoted' | 'extra'>; methods: Method[]; path: RegExp; effects: Effects }
+/**
+ * label: its name in the status bar (i18n offline.writes), looked up when shown. path: its url after /api/, with its
+ * parts by name ('days/:date/exercises/:exerciseId'): the builders fill it in, parse matches it.
+ */
+type Definition = { label: Exclude<keyof Messages['offline']['writes'], 'quoted' | 'extra'>; methods: Method[]; path: string; effects: Effects }
 
 const at = (pattern: string) =>
   new RegExp(
@@ -58,17 +67,17 @@ const at = (pattern: string) =>
       .replace(':code', '(?<code>[^/]+)'),
   )
 
-const definitions: Definition[] = [
-  {
+const kinds = {
+  logFood: {
     label: 'logFood',
     methods: ['POST'],
-    path: at('days/:date/diary'),
+    path: 'days/:date/diary',
     effects: { diary: (day, write, date, context) => write.params.date === date && addEntry(day, write.optimistic as DiaryEntry, context) },
   },
-  {
+  logCombo: {
     label: 'logCombo',
     methods: ['POST'],
-    path: at('days/:date/diary/combo'),
+    path: 'days/:date/diary/combo',
     effects: {
       diary(day, write, date, context) {
         if (write.params.date !== date) return
@@ -76,28 +85,28 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  changeEntry: {
     label: 'changeEntry',
     methods: ['PUT'],
-    path: at('diary/:id'),
+    path: 'diary/:id',
     effects: { diary: (day, write, _date, context) => replaceEntry(day, Number(write.params.id), context, (entry) => changedEntry(entry, write.body)) },
   },
-  {
+  deleteEntry: {
     label: 'deleteEntry',
     methods: ['DELETE'],
-    path: at('diary/:id'),
+    path: 'diary/:id',
     effects: { diary: (day, write, _date, context) => replaceEntry(day, Number(write.params.id), context, () => undefined) },
   },
-  {
+  dayComplete: {
     label: 'dayComplete',
     methods: ['PUT'],
-    path: at('days/:date/status'),
+    path: 'days/:date/status',
     effects: { diary: (day, write, date) => write.params.date === date && (day.complete = write.body.complete === true) },
   },
-  {
+  weighIn: {
     label: 'weighIn',
     methods: ['PUT', 'DELETE'],
-    path: at('weights/:date'),
+    path: 'weights/:date',
     effects: {
       weights(weights, write, { from, to }) {
         const { date } = write.params
@@ -115,11 +124,11 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  supplement: {
     // The tick (or the amount) on the day; creatine's stores and water need the server.
     label: 'supplement',
     methods: ['PUT', 'DELETE'],
-    path: at('supplements/:id/intake/:date'),
+    path: 'supplements/:id/intake/:date',
     effects: {
       supplements(day, write, date) {
         if (write.params.date !== date) return
@@ -129,10 +138,10 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  waist: {
     label: 'waist',
     methods: ['PUT', 'DELETE'],
-    path: at('waist/:date'),
+    path: 'waist/:date',
     effects: {
       waist(waist, write, date) {
         const on = write.params.date
@@ -159,10 +168,10 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  addActivity: {
     label: 'addActivity',
     methods: ['POST'],
-    path: at('days/:date/activities'),
+    path: 'days/:date/activities',
     effects: {
       energy(energy, write, date, { realId }) {
         const activity = write.optimistic as DayActivity | undefined
@@ -174,10 +183,10 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  deleteActivity: {
     label: 'deleteActivity',
     methods: ['DELETE'],
-    path: at('activities/:id'),
+    path: 'activities/:id',
     effects: {
       energy(energy, write, _date, { realId }) {
         const id = realId(Number(write.params.id))
@@ -185,10 +194,10 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  trainingMinutes: {
     label: 'trainingMinutes',
     methods: ['PUT', 'DELETE'],
-    path: at('days/:date/training-minutes/:code'),
+    path: 'days/:date/training-minutes/:code',
     effects: {
       energy(energy, write, date) {
         if (write.params.date !== date || !energy.training) return
@@ -199,10 +208,10 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  sets: {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
-    path: at('days/:date/exercises/:exerciseId'),
+    path: 'days/:date/exercises/:exerciseId',
     effects: {
       training(day, write, date) {
         if (write.params.date !== date) return
@@ -237,10 +246,10 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  skip: {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
-    path: at('days/:date/exercises/:exerciseId/skip'),
+    path: 'days/:date/exercises/:exerciseId/skip',
     effects: {
       training(day, write, date) {
         const entry = write.params.date === date && day.entries.find((e) => e.exerciseId === Number(write.params.exerciseId))
@@ -252,10 +261,10 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  setDetail: {
     label: 'sets',
     methods: ['PUT', 'DELETE'],
-    path: at('days/:date/exercises/:exerciseId/sets/:setNumber'),
+    path: 'days/:date/exercises/:exerciseId/sets/:setNumber',
     effects: {
       training(day, write, date) {
         const entry = write.params.date === date && day.entries.find((e) => e.exerciseId === Number(write.params.exerciseId))
@@ -269,10 +278,10 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  setting: {
     label: 'setting',
     methods: ['PUT'],
-    path: at('days/:date/exercises/:exerciseId/setting'),
+    path: 'days/:date/exercises/:exerciseId/setting',
     effects: {
       // A new value applies from date on; taking a change back shows the one before once the server has it.
       training(day, write, date) {
@@ -288,16 +297,16 @@ const definitions: Definition[] = [
       },
     },
   },
-  {
+  dayNote: {
     label: 'dayNote',
     methods: ['PUT'],
-    path: at('days/:date/note'),
+    path: 'days/:date/note',
     effects: { training: (day, write, date) => write.params.date === date && (day.note = String(write.body.note ?? '')) },
   },
-  {
+  effort: {
     label: 'effort',
     methods: ['PUT', 'DELETE'],
-    path: at('days/:date/efforts/:exerciseId'),
+    path: 'days/:date/efforts/:exerciseId',
     effects: {
       training(day, write, date) {
         if (write.params.date !== date) return
@@ -307,15 +316,65 @@ const definitions: Definition[] = [
       },
     },
   },
-]
+} satisfies Record<string, Definition>
 
-function parse(write: PendingWrite): (Write & { definition: Definition }) | undefined {
+const definitions = Object.values(kinds as Record<string, Definition>).map((kind) => ({ ...kind, matcher: at(kind.path) }))
+
+function parse(write: { method: string; url: string; body?: unknown; optimistic?: unknown }): (Write & { definition: Definition }) | undefined {
   for (const definition of definitions) {
     if (!definition.methods.includes(write.method as Method)) continue
-    const match = write.url.match(definition.path)
+    const match = write.url.match(definition.matcher)
     if (match) return { definition, method: write.method, params: { ...match.groups }, body: (write.body ?? {}) as Body, optimistic: write.optimistic }
   }
   return undefined
+}
+
+type Params = Record<string, string | number>
+
+/** The url of a kind's path with its parts filled in: days/:date/note with { date } is /api/days/2026-11-10/note. */
+const fill = (path: string, params: Params) => `/api/${path}`.replace(/:(\w+)/g, (_, name: string) => String(params[name]))
+
+function make<A = unknown>(kind: Definition, method: Method, params: Params, body?: unknown, optimistic?: unknown): PendingWrite<A> {
+  const write: PendingWrite<A> = { method, url: fill(kind.path, params) }
+  if (body !== undefined) write.body = body
+  if (optimistic !== undefined) write.optimistic = optimistic
+  return write
+}
+
+type At = { date: string }
+type AtExercise = { date: string; exerciseId: number }
+
+/**
+ * The queueable changes, one builder each: a page says which change it makes and the builder makes its url, body and
+ * what it shows meanwhile. Send one with api.send (common/api.ts). A null value takes the change back (DELETE).
+ */
+export const writes = {
+  /** answer: the entry as the server will answer it, with a temporary id (optimistic.ts). */
+  logFood: (at: At, body: object, answer: DiaryEntry) => make<DiaryEntry>(kinds.logFood, 'POST', at, body, answer),
+  logCombo: (at: At, body: object, answer: { entries: DiaryEntry[] }) => make<{ entries: DiaryEntry[] }>(kinds.logCombo, 'POST', at, body, answer),
+  changeEntry: (at: { id: number }, body: object) => make<DiaryEntry>(kinds.changeEntry, 'PUT', at, body),
+  deleteEntry: (at: { id: number }) => make<void>(kinds.deleteEntry, 'DELETE', at),
+  dayComplete: (at: At, complete: boolean) => make(kinds.dayComplete, 'PUT', at, { complete }),
+  weighIn: (at: At, kg: number | null) => (kg === null ? make(kinds.weighIn, 'DELETE', at) : make(kinds.weighIn, 'PUT', at, { kg })),
+  /** amount: the day's total of it (a resent tap can't count twice); name: for the status bar. */
+  supplementIntake: (at: { id: number; date: string }, amount: number | null, name: string) =>
+    amount === null ? make(kinds.supplement, 'DELETE', at) : make(kinds.supplement, 'PUT', at, { amount }, { name }),
+  waist: (at: At, body: { cm: number; neckCm: number | null } | null) => (body === null ? make(kinds.waist, 'DELETE', at) : make(kinds.waist, 'PUT', at, body)),
+  /** answer: the activity with a temporary id (optimistic.ts). */
+  addActivity: (at: At, body: object, answer: DayActivity) => make<DayActivity>(kinds.addActivity, 'POST', at, body, answer),
+  deleteActivity: (at: { id: number }) => make<void>(kinds.deleteActivity, 'DELETE', at),
+  trainingMinutes: (at: { date: string; code: string }, minutes: number | null) =>
+    minutes === null ? make(kinds.trainingMinutes, 'DELETE', at) : make(kinds.trainingMinutes, 'PUT', at, { minutes }),
+  /** name: an extra exercise's, shown while it waits. */
+  sets: (at: AtExercise, setsDone: number | null, name?: string) =>
+    setsDone === null ? make(kinds.sets, 'DELETE', at) : make(kinds.sets, 'PUT', at, { setsDone }, name === undefined ? undefined : { name }),
+  setDetail: (at: AtExercise & { setNumber: number }, values: SetValues) => make(kinds.setDetail, 'PUT', at, values),
+  skip: (at: AtExercise, skipped: boolean) => (skipped ? make(kinds.skip, 'PUT', at, {}) : make(kinds.skip, 'DELETE', at)),
+  /** value null takes this date's change back; before: what it was until now, for the sessions logged before. */
+  setting: (at: AtExercise, value: number | null, before?: number) => make(kinds.setting, 'PUT', at, before === undefined ? { value } : { value, before }),
+  dayNote: (at: At, note: string) => make(kinds.dayNote, 'PUT', at, { note }),
+  /** The day's effort for an exercise with its own (exerciseId 0: the rest). */
+  effort: (at: AtExercise, rpe: number | null) => (rpe === null ? make(kinds.effort, 'DELETE', at) : make(kinds.effort, 'PUT', at, { rpe })),
 }
 
 /** True for the writes that can wait for a connection; everything else needs the network. */

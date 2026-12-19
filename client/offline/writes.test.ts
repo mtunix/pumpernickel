@@ -1,7 +1,7 @@
 import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import type { Energy } from '../energy/nutrition-types.ts'
 import type { Day } from '../training/types.ts'
-import { applyPending, type OverlayContext, type PendingWrite } from './writes.ts'
+import { applyPending, labelOf, type OverlayContext, type PendingWrite, writes as build } from './writes.ts'
 
 const none = { kcal: 0, protein: 0, carbs: 0, sugar: 0, fat: 0, saturatedFat: 0, fibre: 0, salt: 0 }
 
@@ -438,4 +438,102 @@ test('other answers and an empty queue pass through unchanged', () => {
   const data = { a: 1 }
   expect(applyPending('/api/plan', data, [{ method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 80 } }], context())).toBe(data)
   expect(applyPending(diaryUrl, data, [], context())).toBe(data)
+})
+
+test("each builder's write is recognised as its kind: its url, its body and its label", () => {
+  const date = '2026-11-10'
+  const logged = entry(-5, 'breakfast', 200)
+  const activity = {
+    source: 'manual',
+    id: -3,
+    code: '01015',
+    description: 'Cycling',
+    met: 7,
+    minutes: 30,
+    kcal: null,
+    note: '',
+    setMinutes: null,
+    overridden: false,
+  } as const
+  const exercise = { date, exerciseId: 4 }
+  const values = { reps: 12, weightKg: 5, easierReps: null, timedReps: null }
+  const cases: [PendingWrite, PendingWrite, string][] = [
+    [
+      build.logFood({ date }, { meal: 'breakfast', foodId: 1, amount: 100 }, logged),
+      { method: 'POST', url: diaryUrl, body: { meal: 'breakfast', foodId: 1, amount: 100 }, optimistic: logged },
+      'Log food · “Food -5” · 2026-11-10',
+    ],
+    [
+      build.logCombo({ date }, { comboId: 2, meal: 'lunch', items: [] }, { entries: [logged] }),
+      { method: 'POST', url: `${diaryUrl}/combo`, body: { comboId: 2, meal: 'lunch', items: [] }, optimistic: { entries: [logged] } },
+      'Log combo · 2026-11-10',
+    ],
+    [build.changeEntry({ id: -6 }, { amount: 50 }), { method: 'PUT', url: '/api/diary/-6', body: { amount: 50 } }, 'Change entry'],
+    [build.deleteEntry({ id: 2 }), { method: 'DELETE', url: '/api/diary/2' }, 'Delete entry'],
+    [build.dayComplete({ date }, true), { method: 'PUT', url: '/api/days/2026-11-10/status', body: { complete: true } }, 'Day complete · 2026-11-10'],
+    [build.weighIn({ date }, 80), { method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 80 } }, 'Weigh-in · 2026-11-10'],
+    [build.weighIn({ date }, null), { method: 'DELETE', url: '/api/weights/2026-11-10' }, 'Weigh-in · 2026-11-10'],
+    [
+      build.supplementIntake({ id: 3, date }, 20, 'Creatine'),
+      { method: 'PUT', url: '/api/supplements/3/intake/2026-11-10', body: { amount: 20 }, optimistic: { name: 'Creatine' } },
+      'Supplement · “Creatine” · 2026-11-10',
+    ],
+    [build.supplementIntake({ id: 3, date }, null, 'Creatine'), { method: 'DELETE', url: '/api/supplements/3/intake/2026-11-10' }, 'Supplement · 2026-11-10'],
+    [build.waist({ date }, { cm: 88, neckCm: 39 }), { method: 'PUT', url: '/api/waist/2026-11-10', body: { cm: 88, neckCm: 39 } }, 'Waist · 2026-11-10'],
+    [build.waist({ date }, null), { method: 'DELETE', url: '/api/waist/2026-11-10' }, 'Waist · 2026-11-10'],
+    [
+      build.addActivity({ date }, { code: '01015', minutes: 30, note: '' }, activity),
+      { method: 'POST', url: '/api/days/2026-11-10/activities', body: { code: '01015', minutes: 30, note: '' }, optimistic: activity },
+      'Add activity · 2026-11-10',
+    ],
+    [build.deleteActivity({ id: -3 }), { method: 'DELETE', url: '/api/activities/-3' }, 'Delete activity'],
+    [
+      build.trainingMinutes({ date, code: '02050' }, 45),
+      { method: 'PUT', url: '/api/days/2026-11-10/training-minutes/02050', body: { minutes: 45 } },
+      'Training minutes · 2026-11-10',
+    ],
+    [
+      build.trainingMinutes({ date, code: '02050' }, null),
+      { method: 'DELETE', url: '/api/days/2026-11-10/training-minutes/02050' },
+      'Training minutes · 2026-11-10',
+    ],
+    [build.sets(exercise, 2), { method: 'PUT', url: '/api/days/2026-11-10/exercises/4', body: { setsDone: 2 } }, 'Sets · 2026-11-10'],
+    [
+      build.sets(exercise, 0, 'Plank'),
+      { method: 'PUT', url: '/api/days/2026-11-10/exercises/4', body: { setsDone: 0 }, optimistic: { name: 'Plank' } },
+      'Sets · “Plank” · 2026-11-10',
+    ],
+    [build.sets(exercise, null), { method: 'DELETE', url: '/api/days/2026-11-10/exercises/4' }, 'Sets · 2026-11-10'],
+    [
+      build.setDetail({ ...exercise, setNumber: 1 }, values),
+      { method: 'PUT', url: '/api/days/2026-11-10/exercises/4/sets/1', body: values },
+      'Sets · 2026-11-10',
+    ],
+    [build.skip(exercise, true), { method: 'PUT', url: '/api/days/2026-11-10/exercises/4/skip', body: {} }, 'Sets · 2026-11-10'],
+    [build.skip(exercise, false), { method: 'DELETE', url: '/api/days/2026-11-10/exercises/4/skip' }, 'Sets · 2026-11-10'],
+    [build.setting(exercise, 55), { method: 'PUT', url: '/api/days/2026-11-10/exercises/4/setting', body: { value: 55 } }, 'Setting · 2026-11-10'],
+    [
+      build.setting(exercise, 55, 60),
+      { method: 'PUT', url: '/api/days/2026-11-10/exercises/4/setting', body: { value: 55, before: 60 } },
+      'Setting · 2026-11-10',
+    ],
+    [build.dayNote({ date }, 'Tired'), { method: 'PUT', url: '/api/days/2026-11-10/note', body: { note: 'Tired' } }, 'Day note · 2026-11-10'],
+    [build.effort({ date, exerciseId: 0 }, 7), { method: 'PUT', url: '/api/days/2026-11-10/efforts/0', body: { rpe: 7 } }, 'Effort · 2026-11-10'],
+    [build.effort({ date, exerciseId: 0 }, null), { method: 'DELETE', url: '/api/days/2026-11-10/efforts/0' }, 'Effort · 2026-11-10'],
+  ]
+  for (const [built, expected, label] of cases) {
+    expect(built).toEqual(expected)
+    expect(labelOf(built.method, built.url, built.optimistic)).toBe(label)
+  }
+  // and the overlay reads what they carry
+  const changed = applyPending(
+    diaryUrl,
+    day([entry(1, 'breakfast', 100)]),
+    [build.changeEntry({ id: 1 }, { amount: 50 }), build.logFood({ date }, {}, logged)],
+    context(),
+  ) as DiaryDay
+  expect(changed.meals[0].entries.map((e) => [e.id, e.nutrients.kcal])).toEqual([
+    [1, 50],
+    [-5, 200],
+  ])
 })
