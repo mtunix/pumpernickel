@@ -1783,8 +1783,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `setup_checked`, `instance_setup_done` and `device_data_owner`; the two tables in `settings/entities.ts`,
   `GET/PUT /api/settings` in `settings/settings.routes.ts`, what other features use in `settings/index.ts`),
   `shared/theme.ts` (the default theme id and what an id may be), `setup/setup.ts`
-  (`setup_done` and `uses`, `GET/PUT /api/setup`, the instance's step of the setup, `POST /api/setup/starter`, and the
-  one-time `setup_done` for a database that was in use before), `shared/training/starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
+  (`setup_done` and `uses`, the instance's step of the setup, and the one-time `setup_done` for a database that was in
+  use before; `GET/PUT /api/setup` and `POST /api/setup/starter` in `setup/setup.routes.ts`), `shared/training/starter/` (plain data, also imported by the client: `groups.ts` the 12 standard
   muscle groups, `exercises.ts` the exercise library, `templates.ts` the starter plans; `training/starter.ts` adds them
   as ordinary rows).
 - `server/food-data/` — food data: `import.ts` (import job), `import-runner.ts` (the import run by the server, in a child
