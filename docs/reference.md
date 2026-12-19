@@ -1654,7 +1654,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     `nutrition-history.routes.ts` (`/api/nutrition-history`, `/api/check-in/:date`). `energy/goal.ts`: the goal weight forecast (pure, used by the day energy).
   - `import-ont/`: `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity matching,
     conflicts, `imported_items`; the entries, foods, weigh-ins, activities and day complete go in through the diary,
-    your foods, `body/weight.ts` and `activities.ts`, as the app's own routes write them), `import.routes.ts`, `fixture-zip.ts` and
+    your foods, `body/weight.ts` and `activities.ts`, as the app's own routes write them), `import.routes.ts` (its route), `entities.ts` (the `imported_items` table), `index.ts` (what other features use), `fixture-zip.ts` and
     `fixtures/` (a made-up export in ONT's format).
   - `diary/`: `your-foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions;
     `suggest.ts` scores foods per meal, steady amounts and the usual foods;
