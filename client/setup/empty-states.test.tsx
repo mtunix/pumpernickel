@@ -5,7 +5,7 @@ import { nextPlannedDay } from '../training/EmptyDay.tsx'
 import { ExercisesPage } from '../training/exercises/ExercisesPage.tsx'
 import { PlanPage } from '../training/plan/PlanPage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
-import { TodayPage } from '../training/TodayPage.tsx'
+import { TrainingPage } from '../training/TrainingPage.tsx'
 import type { PlanEntry } from '../training/types.ts'
 
 const names = async (api: ReturnType<typeof startTestApi>, url: string) => (await api.get(url)).body.map((row: { name: string }) => row.name)
@@ -107,7 +107,7 @@ describe('Exercises', () => {
 describe('Training', () => {
   test('no plan at all: "No plan yet" with the way to a starter plan or your own', async () => {
     startTestApi()
-    render(<TodayPage today="2026-12-16" />)
+    render(<TrainingPage today="2026-12-16" />)
 
     const card = await screen.findByRole('region', { name: 'No plan yet' })
     expect(screen.queryByText('Nothing planned.')).not.toBeInTheDocument()
@@ -121,7 +121,7 @@ describe('Training', () => {
   test('a day without entries in a plan that has some is a rest day, with the next planned day', async () => {
     const api = startTestApi()
     await api.post('/api/setup/starter').send({ template: 'full-body' })
-    render(<TodayPage today="2026-12-15" />) // a Tuesday
+    render(<TrainingPage today="2026-12-15" />) // a Tuesday
 
     expect(await screen.findByText('Rest day')).toBeInTheDocument()
     expect(screen.getByText('Next: Wednesday, Romanian deadlift, Overhead press +3')).toBeInTheDocument()
@@ -129,7 +129,7 @@ describe('Training', () => {
 
   test('with no exercises at all, the extras picker offers the library', async () => {
     const api = startTestApi()
-    render(<TodayPage today="2026-12-16" />)
+    render(<TrainingPage today="2026-12-16" />)
     await screen.findByRole('region', { name: 'No plan yet' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Add an extra' }))

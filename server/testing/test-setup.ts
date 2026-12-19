@@ -8,8 +8,8 @@ import { setCostForTests } from '../auth/passwords.ts'
 setCostForTests({ N: 2 ** 10, r: 8, p: 1 })
 
 // vi.waitFor keeps trying for 5 s, not its own 1 s (which no setting changes): a page saves 800 ms after typing
-// (TodayPage), and that and the request checking it don't fit in 1 s on a busy machine. 5 s, as Testing Library's waits
-// (client/testing/test-setup.ts). A vi.waitFor given a time of its own keeps it.
+// (TrainingPage), and that and the request checking it don't fit in 1 s on a busy machine. 5 s, as Testing Library's
+// waits (client/testing/test-setup.ts). A vi.waitFor given a time of its own keeps it.
 const waitFor = vi.waitFor
 vi.waitFor = ((callback, options) =>
   waitFor(callback, { timeout: 5_000, ...(typeof options === 'number' ? { timeout: options } : options) })) as typeof vi.waitFor

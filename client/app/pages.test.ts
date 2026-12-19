@@ -2,7 +2,7 @@
 // loaded when first opened (pages.ts; the service worker caches them all on install, so they open offline too). Here:
 // starting the app (Root) evaluates none of their modules. Each page opening is in the page and App tests.
 const later = [
-  '../training/TodayPage.tsx', // Training
+  '../training/TrainingPage.tsx',
   '../history/HistoryPage.tsx',
   '../training/plan/PlanPage.tsx',
   '../training/exercises/ExercisesPage.tsx',

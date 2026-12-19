@@ -5,7 +5,7 @@
 //   app        bottom bar, header, More                                (app/App.tsx, app/MorePage.tsx)
 //   settings   More → Settings                                         (settings/SettingsPage.tsx)
 //   setup      the first-run setup                                     (setup/)
-//   training   the Training screen                                     (training/TodayPage.tsx, training/EmptyDay.tsx, training/HangTimer.tsx, training/timer.ts)
+//   training   the Training screen                                     (training/TrainingPage.tsx, training/EmptyDay.tsx, training/HangTimer.tsx, training/timer.ts)
 //   sets       sets shown and parsed, the next-step hint               (training/sets.ts, training/progression.ts)
 //   records    records and milestones                                  (training/RecordsCard.tsx)
 //   plan       More → Plan                                             (training/plan/PlanPage.tsx, training/plan/plan-volume.ts)

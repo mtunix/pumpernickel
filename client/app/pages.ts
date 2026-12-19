@@ -4,7 +4,7 @@
 // <Suspense fallback={null}>: nothing while the chunk loads, as a page shows nothing while its data loads.
 import { lazy } from 'react'
 
-export const TodayPage = lazy(() => import('../training/TodayPage.tsx').then((module) => ({ default: module.TodayPage }))) // Training
+export const TrainingPage = lazy(() => import('../training/TrainingPage.tsx').then((module) => ({ default: module.TrainingPage })))
 export const HistoryPage = lazy(() => import('../history/HistoryPage.tsx').then((module) => ({ default: module.HistoryPage })))
 export const PlanPage = lazy(() => import('../training/plan/PlanPage.tsx').then((module) => ({ default: module.PlanPage })))
 export const ExercisesPage = lazy(() => import('../training/exercises/ExercisesPage.tsx').then((module) => ({ default: module.ExercisesPage })))

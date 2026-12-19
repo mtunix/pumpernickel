@@ -1,4 +1,4 @@
-// The Training screen (training/TodayPage.tsx), a day without anything planned (training/EmptyDay.tsx) and the hang
+// The Training screen (training/TrainingPage.tsx), a day without anything planned (training/EmptyDay.tsx) and the hang
 // timer (training/HangTimer.tsx). Exercise, group, variation and setting names are the user's: put in as they are.
 
 export const training = {

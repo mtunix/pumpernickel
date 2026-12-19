@@ -20,7 +20,7 @@ import {
   RemindersCard,
   SettingsPage,
   SupplementsPage,
-  TodayPage,
+  TrainingPage,
   UsersPage,
   WelcomePage,
 } from './pages.ts'
@@ -105,7 +105,7 @@ export function App() {
               onOpenTraining={() => open('training')}
             />
           )}
-          {tab === 'training' && <TodayPage today={today} date={route.date ?? today} onDateChange={changeDate} />}
+          {tab === 'training' && <TrainingPage today={today} date={route.date ?? today} onDateChange={changeDate} />}
           {tab === 'history' && <HistoryPage today={today} />}
           {tab === 'more' && !morePage && <MorePage onOpen={(page) => open('more', page)} />}
           {tab === 'more' && morePage === 'plan' && <PlanPage />}

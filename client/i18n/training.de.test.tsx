@@ -2,7 +2,7 @@
 // hint, Later today, the week, a rest day and the hang timer.
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { TodayPage } from '../training/TodayPage.tsx'
+import { TrainingPage } from '../training/TrainingPage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { setLanguage } from './index.ts'
 
@@ -25,7 +25,7 @@ async function seedWednesday() {
 test('the Training screen in German: Als Nächstes, sets with a decimal comma, the hint and the week', async () => {
   const api = await seedWednesday()
   setLanguage('de-DE')
-  render(<TodayPage today="2026-12-16" />)
+  render(<TrainingPage today="2026-12-16" />)
 
   const card = within(await screen.findByRole('listitem', { name: 'Klimmzüge' }))
   expect(screen.getByRole('heading', { name: 'Mi., 16. Dez.' })).toBeInTheDocument()
@@ -58,7 +58,7 @@ test('the Training screen in German: Als Nächstes, sets with a decimal comma, t
 test('the hang timer in German', async () => {
   await seedWednesday()
   setLanguage('de-DE')
-  render(<TodayPage today="2026-12-16" />)
+  render(<TrainingPage today="2026-12-16" />)
   const row = await screen.findByRole('listitem', { name: 'Hängen' })
   await userEvent.click(within(row).getByRole('button', { name: /^Hängen/ }))
   const card = within(screen.getByRole('listitem', { name: 'Hängen' }))
@@ -77,7 +77,7 @@ test('the hang timer in German', async () => {
 test('a rest day in German names the next planned weekday', async () => {
   await seedWednesday()
   setLanguage('de-DE')
-  render(<TodayPage today="2026-12-17" />)
+  render(<TrainingPage today="2026-12-17" />)
   expect(await screen.findByText('Ruhetag')).toBeInTheDocument()
   expect(await screen.findByText('Als Nächstes: Mittwoch, Klimmzüge, Hängen')).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Do., 17. Dez.' })).toBeInTheDocument()
@@ -86,7 +86,7 @@ test('a rest day in German names the next planned weekday', async () => {
 test('the Training heading in en-US', async () => {
   await seedWednesday()
   setLanguage('en-US')
-  render(<TodayPage today="2026-12-16" />)
+  render(<TrainingPage today="2026-12-16" />)
   expect(await screen.findByRole('heading', { name: 'Wed, Dec 16' })).toBeInTheDocument()
   expect(await screen.findByRole('heading', { name: 'Up next' })).toBeInTheDocument()
 })

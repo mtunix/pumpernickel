@@ -11,7 +11,7 @@ import { buildTestFoodsDb } from '../testing/test-foods.ts'
 import { personalKey } from './person.ts'
 import { showTestPerson, startTestApi } from '../testing/test-api.ts'
 import { TodayOverview } from '../today/TodayOverview.tsx'
-import { TodayPage } from '../training/TodayPage.tsx'
+import { TrainingPage } from '../training/TrainingPage.tsx'
 import { detailsLabel, loadText, parseKg, recordGain, setLabel } from '../training/sets.ts'
 import { getUnits, kgPerLb, setUnits } from './units.ts'
 
@@ -92,7 +92,7 @@ test('a set in lb: last time, the next step and + in lb steps; stored as kg', as
   // Last Monday: 8 × 45 lb twice
   await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: 2 })
   for (const set of [1, 2]) await api.put(`/api/days/2026-10-26/exercises/1/sets/${set}`).send({ reps: 8, weightKg: 45 * kgPerLb })
-  render(<TodayPage today="2026-11-02" />)
+  render(<TrainingPage today="2026-11-02" />)
 
   const rows = within(await screen.findByRole('listitem', { name: 'Rows' }))
   expect(await rows.findByText('8, 8 × 45 lb')).toBeInTheDocument()

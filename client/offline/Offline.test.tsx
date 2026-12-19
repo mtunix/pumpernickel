@@ -10,7 +10,7 @@ import { getStatus, setStatus } from './status.ts'
 import { SyncStatus } from '../app/SyncStatus.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { TodayOverview } from '../today/TodayOverview.tsx'
-import { TodayPage } from '../training/TodayPage.tsx'
+import { TrainingPage } from '../training/TrainingPage.tsx'
 
 const noNetwork = (async () => {
   throw new TypeError('Failed to fetch')
@@ -153,7 +153,7 @@ test('training offline: set taps keep their order and are sent later', async () 
   render(
     <>
       <SyncStatus />
-      <TodayPage today="2026-11-10" />
+      <TrainingPage today="2026-11-10" />
     </>,
   )
   const card = within(await screen.findByRole('listitem', { name: 'Push-ups' }))

@@ -67,7 +67,7 @@ const isDone = (entry: DayEntry) => setsAreDone(entry.setsDone, entry.sets)
 const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone(entry))
 
 /** The Training tab. The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at today. */
-export function TodayPage({ today, ...props }: { today: string; date?: string; onDateChange?: (date: string) => void }) {
+export function TrainingPage({ today, ...props }: { today: string; date?: string; onDateChange?: (date: string) => void }) {
   const [ownDate, setOwnDate] = useState(today)
   const date = props.date ?? ownDate
   const setDate = props.onDateChange ?? setOwnDate
