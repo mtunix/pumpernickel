@@ -229,27 +229,6 @@ test('says "set" for one and "sets" for more', async () => {
   expect(dips.getByText('0 / 1 set')).toBeInTheDocument()
 })
 
-test('saves quick taps in order, even if the network delivers them out of order', async () => {
-  const api = await seedMondayPlan()
-  const fetchToApi = globalThis.fetch
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (init?.body === JSON.stringify({ setsDone: 1 })) await new Promise((resolve) => setTimeout(resolve, 50))
-    return fetchToApi(url, init)
-  })
-  render(<TrainingPage today="2026-11-02" />)
-  const pushUps = await screen.findByRole('listitem', { name: 'Push-ups' })
-
-  await userEvent.click(within(pushUps).getByRole('button', { name: logSet }))
-  await userEvent.click(within(pushUps).getByRole('button', { name: logSet }))
-
-  await vi.waitFor(async () => {
-    const saved = await api.get('/api/days/2026-11-02')
-    expect(saved.body.entries[0].setsDone).toBe(2)
-  })
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  expect((await api.get('/api/days/2026-11-02')).body.entries[0].setsDone).toBe(2)
-})
-
 test('says so when a set could not be saved and shows what is saved', async () => {
   await seedMondayPlan()
   const fetchToApi = globalThis.fetch

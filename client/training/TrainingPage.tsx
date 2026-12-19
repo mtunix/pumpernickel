@@ -1,4 +1,4 @@
-// The Training screen: the day's state (the queue of changes sent, the exercise on top, the rows opened) and its
+// The Training screen: the day's state (the exercise on top, the rows opened, the reps being typed) and its
 // layout. Its parts are in day/: the exercise card (EntryCard.tsx) with its fields (set-inputs.tsx), the lines
 // (rows.tsx), the add-an-exercise sheet (AddExtraForm.tsx), the end of the day (FinishCard.tsx, DayNote.tsx) and the
 // week's sets per muscle group (WeekTotals.tsx).
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { useDayData } from '../common/day-data.ts'
+import { writes, type PendingWrite } from '../offline/writes.ts'
 import { EmptyDay } from './EmptyDay.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { useT } from '../i18n/index.ts'
@@ -20,14 +21,8 @@ import { DaySegments, DoneRow, LaterRow, SkippedRow, isDone } from './day/rows.t
 import { WeekTotals } from './day/WeekTotals.tsx'
 import { LibrarySheet } from '../setup/LibrarySheet.tsx'
 import { weekOf } from '../../shared/dates.ts'
-import { detailsWithin, isDone as setsAreDone, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
+import { isDone as setsAreDone, type SetValues } from '../../shared/training/rules.ts'
 import type { Day, DayEntry, Exercise, SetDetail, Setting, Timer, Week } from './types.ts'
-
-/** The entry with this set's reps/kg, kept as the server keeps them (shared/training/rules.ts). */
-const withDetail = (entry: DayEntry, detail: SetDetail): DayEntry => ({
-  ...entry,
-  details: withSetDetail(entry.details, entry.setsDone, detail),
-})
 
 /** Entries that count for the day's progress: not skipped, and optional ones only once done. */
 const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone(entry))
@@ -43,17 +38,10 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   const [expanded, setExpanded] = useState<number[]>([]) // done exercises opened in their row
   const t = useT()
 
-  // Changes are sent one after another, so a quick second tap can never be overtaken by the first.
-  // Without a connection api.put/delete queue them on the phone (offline/queue.ts) and answer at once, in the same order.
-  const queue = useRef(Promise.resolve())
-
+  // The day's changes are shown at once and sent through the queue (offline/queue.ts), one after another, so a quick
+  // second tap can never be overtaken by the first; without a connection they wait on the phone, in the same order.
   // The day is read after the changes still being sent (typed reps first), so it never shows a day without them.
-  const day = useDayData<Day>(`/api/days/${date}`, {
-    after: () => {
-      flushDetails()
-      return queue.current
-    },
-  })
+  const day = useDayData<Day>(`/api/days/${date}`, { beforeRead: () => flushDetails() })
   // Asked for by its Monday: another day of the same week keeps the week shown instead of loading it again.
   const week = useDayData<Week>(`/api/weeks/${weekOf(date).start}?from=${today}`)
   const shownDay = day.data
@@ -65,34 +53,24 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     loadExercises()
   }, [])
 
-  function send(request: () => Promise<unknown>, afterwards = () => {}) {
-    queue.current = queue.current.then(request).then(
-      () => {
-        setError('')
-        afterwards()
-      },
-      () => {
-        setError(t.training.saveFailed)
-        day.reload()
-        week.reload()
-      },
-    )
-  }
-
-  function changeEntry(exerciseId: number, change: (entry: DayEntry) => DayEntry) {
-    day.update((shown) => ({ ...shown, entries: shown.entries.map((entry) => (entry.exerciseId === exerciseId ? change(entry) : entry)) }))
+  /**
+   * Sends a change of the day: shown at once (a change, PendingWrite) or once the server has it (a promise, through
+   * the day's reload). A refused one says so and loads the day and the week again.
+   */
+  function send(change: PendingWrite | Promise<unknown>, { reload = false, afterwards = () => {} } = {}) {
+    void day.save(change, { reload }).then((saved) => {
+      setError(saved ? '' : t.training.saveFailed)
+      if (saved) afterwards()
+      else week.reload()
+    })
   }
 
   /** Sets done; with values, the new last set's reps/kg too (logging a set of an exercise that tracks them). */
   function changeSetsDone(exerciseId: number, setsDone: number, values?: SetValues) {
     flushDetails() // typed reps of a set that is now taken back reach the server first, so they go with it
-    changeEntry(exerciseId, (entry) => {
-      const changed = { ...entry, setsDone, details: detailsWithin(entry.details, setsDone) }
-      return values ? withDetail(changed, { setNumber: setsDone, ...values }) : changed
-    })
-    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone }), week.reload)
+    send(writes.sets({ date, exerciseId }, setsDone), { afterwards: week.reload })
     if (values && (values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps !== null))
-      send(() => api.put(`/api/days/${date}/exercises/${exerciseId}/sets/${setsDone}`, values))
+      send(writes.setDetail({ date, exerciseId, setNumber: setsDone }, values))
   }
 
   // Reps and kg are saved while typing: a moment after the last key, at once when the field is left, the day changes
@@ -109,55 +87,43 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   useEffect(() => flushDetails, [date])
 
   function changeDetail(exerciseId: number, detail: SetDetail) {
-    changeEntry(exerciseId, (entry) => withDetail(entry, detail))
     const key = `${exerciseId}/${detail.setNumber}`
-    const url = `/api/days/${date}/exercises/${exerciseId}/sets/${detail.setNumber}`
     const values = { reps: detail.reps, weightKg: detail.weightKg, easierReps: detail.easierReps, timedReps: detail.timedReps }
+    const write = writes.setDetail({ date, exerciseId, setNumber: detail.setNumber }, values)
+    day.show(write)
     clearTimeout(pendingDetails.current.get(key)?.timer)
     const run = () => {
       pendingDetails.current.delete(key)
-      send(() => api.put(url, values))
+      send(write)
     }
     pendingDetails.current.set(key, { timer: setTimeout(run, 800), run })
   }
 
   // An extra is a log entry for this date only: it never touches the plan. It comes up on top: added to be done now.
+  // Online the extra shows once the server has it (it comes with the plan's targets); offline at once, with its name.
   function addExtra(exerciseId: number) {
-    const optimistic = { name: exercises.find((exercise) => exercise.id === exerciseId)?.name } // its name while offline
-    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}`, { setsDone: 0 }, { optimistic }), day.reload)
+    const name = exercises.find((exercise) => exercise.id === exerciseId)?.name
+    send(api.send(writes.sets({ date, exerciseId }, 0, name)), { reload: true })
     open(exerciseId)
   }
 
   function removeExtra(exerciseId: number) {
-    send(
-      () => api.delete(`/api/days/${date}/exercises/${exerciseId}`),
-      () => {
-        day.reload()
-        week.reload()
-      },
-    )
+    send(api.send(writes.sets({ date, exerciseId }, null)), { reload: true, afterwards: week.reload })
   }
 
   function setSkipped(exerciseId: number, skipped: boolean) {
-    changeEntry(exerciseId, (entry) => ({ ...entry, skipped }))
-    const url = `/api/days/${date}/exercises/${exerciseId}/skip`
-    send(() => (skipped ? api.put(url, {}) : api.delete(url)), week.reload)
+    send(writes.skip({ date, exerciseId }, skipped), { afterwards: week.reload })
   }
 
   const exerciseOf = (exerciseId: number) => exercises.find((exercise) => exercise.id === exerciseId)
 
   function saveNote(note: string) {
-    send(() => api.put(`/api/days/${date}/note`, { note }))
+    send(writes.dayNote({ date }, note))
   }
 
   /** The day's effort for an exercise with its own (or 0: the rest); null clears it. */
   function saveEffort(exerciseId: number, rpe: number | null) {
-    day.update((shown) => ({
-      ...shown,
-      efforts: [...(shown.efforts ?? []).filter((e) => e.exerciseId !== exerciseId), ...(rpe === null ? [] : [{ exerciseId, rpe }])],
-    }))
-    const url = `/api/days/${date}/efforts/${exerciseId}`
-    send(() => (rpe === null ? api.delete(url) : api.put(url, { rpe })))
+    send(writes.effort({ date, exerciseId }, rpe))
   }
 
   /**
@@ -165,9 +131,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
    * it was until now, for the days logged before the first value.
    */
   function saveSetting(exerciseId: number, value: number | null, before?: number) {
-    if (value !== null) changeEntry(exerciseId, (entry) => ({ ...entry, setting: { value, since: date } }))
-    const body = before === undefined ? { value } : { value, before }
-    send(() => api.put(`/api/days/${date}/exercises/${exerciseId}/setting`, body), day.reload)
+    send(writes.setting({ date, exerciseId }, value, before), { reload: true })
   }
 
   /** What makes an exercise harder without kg, added from its card (needs a connection, like on More → Exercises). */

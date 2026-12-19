@@ -89,18 +89,6 @@ test('loads again once changes made offline have reached the server', async () =
   await waitFor(() => expect(result.current.data?.note).toBe('Synced'))
 })
 
-test('with after, each read waits for it first (changes still being sent)', async () => {
-  const server = startTestApi()
-  let sent = () => {}
-  const sending = new Promise<void>((resolve) => (sent = resolve))
-  const { result } = renderHook(() => useDayData<Day>(monday, { after: () => sending }))
-  await server.put(`${monday}/note`).send({ note: 'Sent first' })
-  await settle()
-  expect(result.current.data).toBeUndefined()
-  sent()
-  await waitFor(() => expect(result.current.data?.note).toBe('Sent first'))
-})
-
 test('a queueable change shows at once, as the overlay shows it, and reads wait until it is sent', async () => {
   startTestApi()
   const { result } = renderHook(() => useDayData<Day>(monday))

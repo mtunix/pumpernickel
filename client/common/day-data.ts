@@ -32,24 +32,22 @@ export type DayData<T> = {
  * keeps what is shown (without a connection the status bar says so). Each read waits for the changes this hook's
  * save sent that are still on their way, so it never shows the day without them.
  *
- * `beforeRead`: what to do before each read, e.g. send the reps still being typed (the Training day). `after`: what to
- * wait for before each read, e.g. changes still being sent some other way.
+ * `beforeRead`: what to do before each read, e.g. send the reps still being typed (the Training day).
  */
-export function useDayData<T>(url: string, options: { after?: () => Promise<unknown>; beforeRead?: () => void } = {}): DayData<T> {
+export function useDayData<T>(url: string, options: { beforeRead?: () => void } = {}): DayData<T> {
   const [loaded, setLoaded] = useState<{ url: string; data: T }>()
   const [error, setError] = useState('')
   const [failedUrl, setFailedUrl] = useState<string>()
-  const current = useRef({ url, after: options.after, beforeRead: options.beforeRead, request: 0 })
+  const current = useRef({ url, beforeRead: options.beforeRead, request: 0 })
   current.current.url = url
-  current.current.after = options.after
   current.current.beforeRead = options.beforeRead
   const sending = useRef(new Set<Promise<unknown>>()) // this hook's saves on their way
 
   function reload() {
-    const { url, after, beforeRead } = current.current
+    const { url, beforeRead } = current.current
     const request = ++current.current.request
     beforeRead?.()
-    Promise.all([after?.(), ...sending.current])
+    Promise.all(sending.current)
       .then(() => api.get<T>(url))
       .then(
         (data) => {
