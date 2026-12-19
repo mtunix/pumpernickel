@@ -16,10 +16,10 @@ test('switch to German and imperial units, then back', async ({ page }) => {
   // The German texts are a chunk of their own, loaded now.
   await expect(page.getByRole('heading', { name: 'Einstellungen', level: 1 })).toBeVisible()
   await expect(page.getByRole('navigation', { name: 'Hauptmenü' }).getByRole('button', { name: 'Verlauf' })).toBeVisible()
-  await page
-    .getByRole('radiogroup', { name: 'Einheiten' })
-    .getByRole('radio', { name: /^Imperial/ })
-    .click()
+  // A setting shows as chosen once the server has it: only then may a new start read it back.
+  const imperial = page.getByRole('radiogroup', { name: 'Einheiten' }).getByRole('radio', { name: /^Imperial/ })
+  await imperial.click()
+  await expect(imperial).toBeChecked()
 
   // A weigh-in typed in lb, with a decimal comma, on a day of its own (ten days ago, out of this week's average).
   await page.getByRole('navigation', { name: 'Hauptmenü' }).getByRole('button', { name: 'Heute' }).click()
@@ -37,10 +37,9 @@ test('switch to German and imperial units, then back', async ({ page }) => {
   await page.goto('/more/settings')
   await page.getByRole('radiogroup', { name: 'Sprache & Format' }).getByRole('radio', { name: 'English (UK)' }).click()
   await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible()
-  await page
-    .getByRole('radiogroup', { name: 'Units' })
-    .getByRole('radio', { name: /^Metric/ })
-    .click()
+  const metric = page.getByRole('radiogroup', { name: 'Units' }).getByRole('radio', { name: /^Metric/ })
+  await metric.click()
+  await expect(metric).toBeChecked()
   // The weigh-in in kg, the field's 2 decimals: 150.5 lb × 0.45359237 = 68.27 kg.
   await page.goto(`/?date=${day(-10)}`)
   await expect(page.getByRole('textbox', { name: 'Weigh-in (kg)' })).toHaveValue('68.27')
