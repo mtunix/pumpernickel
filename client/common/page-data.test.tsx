@@ -55,12 +55,21 @@ test("never another url's answer: nothing while the new url loads", async () => 
   await waitFor(() => expect(result.current.data?.date).toBe('2026-11-08'))
 })
 
-test('a url never loaded on this phone, offline: failed, and nothing to show', async () => {
+test('a url never loaded on this phone, offline: failed, nothing to show, and nothing rejected', async () => {
   startTestApi()
   vi.stubGlobal('fetch', noNetwork)
-  const { result } = renderHook(() => usePageData<Day>('/api/days/2026-11-03')) // read by no other test (api.ts keeps the session's answers)
-  await waitFor(() => expect(result.current.failed).toBe(true))
-  expect(result.current.data).toBeUndefined()
+  const rejected: unknown[] = []
+  const note = (reason: unknown) => rejected.push(reason)
+  process.on('unhandledRejection', note)
+  try {
+    const { result } = renderHook(() => usePageData<Day>('/api/days/2026-11-03')) // read by no other test (api.ts keeps the session's answers)
+    await waitFor(() => expect(result.current.failed).toBe(true))
+    expect(result.current).toMatchObject({ data: undefined, loading: false })
+    await settle()
+  } finally {
+    process.off('unhandledRejection', note)
+  }
+  expect(rejected).toEqual([])
 })
 
 test('loads again after a change sent with save; a refused one becomes the error, and it loads again too', async () => {
@@ -142,4 +151,33 @@ test('beforeRead comes before each read, and the read waits for what it sends', 
   await settle()
   release()
   await waitFor(() => expect(result.current.data?.note).toBe('Typed'))
+})
+
+test('url null loads nothing until there is one', async () => {
+  startTestApi()
+  const toApi = globalThis.fetch
+  const asked: string[] = []
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (asked.push(url), toApi(url, init)))
+  const { result, rerender } = renderHook(({ url }) => usePageData<Day>(url), { initialProps: { url: null as string | null } })
+  await settle()
+  expect(asked).toEqual([])
+  expect(result.current).toMatchObject({ data: undefined, loading: false, failed: false })
+  rerender({ url: monday })
+  expect(result.current.loading).toBe(true)
+  await waitFor(() => expect(result.current.data?.date).toBe('2026-11-02'))
+  expect(result.current.loading).toBe(false)
+})
+
+test('with keep, the last answer stays while the next url loads, then only the latest shows', async () => {
+  startTestApi()
+  const { result, rerender } = renderHook(({ url }) => usePageData<Day>(url, { keep: true }), { initialProps: { url: monday } })
+  await waitFor(() => expect(result.current.data?.date).toBe('2026-11-02'))
+  const release = holdBack(sunday)
+  rerender({ url: sunday })
+  expect(result.current).toMatchObject({ data: { date: '2026-11-02' }, loading: true })
+  rerender({ url: '/api/days/2026-11-09' }) // and on, before Sunday answers
+  await waitFor(() => expect(result.current).toMatchObject({ data: { date: '2026-11-09' }, loading: false }))
+  release()
+  await settle()
+  expect(result.current.data?.date).toBe('2026-11-09')
 })

@@ -5,8 +5,10 @@ import type { PendingWrite } from '../offline/writes.ts'
 
 /** What a page shows from one url, and how it changes it. */
 export type PageData<T> = {
-  /** The answer for the url asked for now. Undefined while it loads: never another url's answer. */
+  /** The answer for the url asked for now. Undefined while it loads (with keep: the last answer, of another url). */
   data: T | undefined
+  /** A read for the url asked for now is on its way, nothing of it shown yet (with keep: dim the last answer). */
+  loading: boolean
   /** The read failed and there is nothing to show (offline, never loaded on this phone): show NotLoaded. */
   failed: boolean
   /** Why the last change sent with save was refused; empty once one goes through. */
@@ -30,9 +32,11 @@ export type PageData<T> = {
  * read keeps what is shown (without a connection the status bar says so). Each read waits for the changes this hook's
  * save sent that are still on their way, so it never shows the page without them.
  *
- * `beforeRead`: what to do before each read, e.g. send the reps still being typed (the Training day).
+ * url null: nothing to load yet (no exercise chosen). keep: show the last answer while the next one loads (searches,
+ * Active/Archived), with `loading` to dim it. `beforeRead`: what to do before each read, e.g. send the reps still being
+ * typed (the Training day). A failed read never rejects: it sets `failed` when there is nothing to show.
  */
-export function usePageData<T>(url: string, options: { beforeRead?: () => void } = {}): PageData<T> {
+export function usePageData<T>(url: string | null, options: { keep?: boolean; beforeRead?: () => void } = {}): PageData<T> {
   const [loaded, setLoaded] = useState<{ url: string; data: T }>()
   const [error, setError] = useState('')
   const [failedUrl, setFailedUrl] = useState<string>()
@@ -44,6 +48,7 @@ export function usePageData<T>(url: string, options: { beforeRead?: () => void }
   function reload() {
     const { url, beforeRead } = current.current
     const request = ++current.current.request
+    if (url === null) return // nothing to load yet; an answer still on its way is dropped
     beforeRead?.()
     Promise.all(sending.current)
       .then(() => api.get<T>(url))
@@ -87,6 +92,7 @@ export function usePageData<T>(url: string, options: { beforeRead?: () => void }
     }
   }
 
-  const data = loaded?.url === url ? loaded.data : undefined
-  return { data, failed: data === undefined && failedUrl === url, error, save, show, reload }
+  const data = loaded?.url === url ? loaded.data : options.keep && url !== null ? loaded?.data : undefined
+  const loading = url !== null && loaded?.url !== url && failedUrl !== url
+  return { data, loading, failed: data === undefined && failedUrl === url, error, save, show, reload }
 }
