@@ -127,16 +127,16 @@ export const supplementsIn = (em: EntityManager, where: { archived?: number } = 
 export type Adherence = { id: number; name: string; dose: number; unit: string; full: number; partial: number; due: number | null }
 
 /**
- * Per supplement taken in from..to (active ones, and archived ones taken then): the days due (null as needed), and
- * among them (as needed: among all) the days complete and the days partial.
+ * Per supplement (the active ones, and archived ones taken from..to on a day counted): the days due (null as needed),
+ * and among them (as needed: among all) the days complete and the days partial.
  */
 export async function supplementAdherence(em: EntityManager, from: string, to: string, trainingDates: TrainingDates): Promise<Adherence[]> {
   const supplements = (await supplementsIn(em)).map(toSupplement)
   const intakes = await em.find(SupplementIntake, { date: { $gte: from, $lte: to } })
   const training = await trainingDaysIn(em, supplements, from, to, trainingDates)
   return supplements.flatMap((s) => {
-    if (s.archived && !intakes.some((i) => i.supplementId === s.id)) return []
     const { taken, complete, due } = adherence(s, intakes, from, to, training)
+    if (s.archived && !taken) return []
     return [{ id: s.id, name: s.name, dose: s.dose, unit: s.unit, full: complete, partial: taken - complete, due }]
   })
 }

@@ -338,6 +338,24 @@ describe('doses in steps', () => {
       { id: 2, name: 'Zinc', dose: 10, unit: 'mg', full: 0, partial: 0, due: 7 },
     ])
   })
+
+  test('the check-in leaves out an archived supplement unless it was taken on a day it was due', async () => {
+    const { app, orm } = await testApp()
+    const weekend = { dose: 10, unit: 'mg', schedule: 'weekdays', weekdays: [6, 7], archived: true }
+    await request(app)
+      .post('/api/supplements')
+      .send({ name: 'Zinc', ...weekend })
+      .expect(201)
+    await request(app)
+      .post('/api/supplements')
+      .send({ name: 'Iron', ...weekend })
+      .expect(201)
+    await request(app).put('/api/supplements/1/intake/2026-11-10').send({}).expect(200) // Tuesday: not due
+    await request(app).put('/api/supplements/2/intake/2026-11-14').send({}).expect(200) // Saturday
+    expect(await supplementAdherence(await firstUserEm(orm), '2026-11-09', '2026-11-15', trainingDates)).toEqual([
+      { id: 2, name: 'Iron', dose: 10, unit: 'mg', full: 1, partial: 0, due: 2 },
+    ])
+  })
 })
 
 /** Supplements with intakes of every kind, through the routes; then what the routes and the reminders read back. */
