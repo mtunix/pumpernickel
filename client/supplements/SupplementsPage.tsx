@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
 import { localToday } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
@@ -21,29 +22,16 @@ export function SupplementsPage() {
   const t = useT()
   const today = localToday()
   const [archived, setArchived] = useState(false)
-  const [list, setList] = useState<SupplementListItem[]>()
   const [open, setOpen] = useState<number>()
-  const [error, setError] = useState('')
   const [slots, setSlots] = useSlots()
-
-  function load() {
-    api.get<SupplementListItem[]>(`/api/supplements?date=${today}${archived ? '&archived=1' : ''}`).then(setList, () => {})
-  }
-  useEffect(load, [archived, today])
-
-  /** Sends a change; a refused one says why at the top. Resolves to whether it went through. */
-  async function run(request: Promise<unknown>) {
-    try {
-      await request
-      setError('')
-      return true
-    } catch (e) {
-      setError((e as Error).message)
-      return false
-    } finally {
-      load()
-    }
-  }
+  // run sends a change and loads the list again; a refused one says why at the top (error).
+  const {
+    data: list,
+    error,
+    save: run,
+  } = usePageData<SupplementListItem[]>(`/api/supplements?date=${today}${archived ? '&archived=1' : ''}`, {
+    keep: true,
+  })
 
   return (
     <div className="flex flex-col gap-4">

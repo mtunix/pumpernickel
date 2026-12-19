@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
-import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { CheckInCard, reopenCheckIn } from './CheckInCard.tsx'
 import { addDays, formatShortDay, formatWeekdayShort } from '../common/dates.ts'
 import {
@@ -28,15 +28,9 @@ const mondayOf = (date: string) => addDays(date, 1 - (new Date(`${date}T00:00:00
 export function NutritionHistory({ today }: { today: string }) {
   const t = useT().history.nutrition
   const [weeks, setWeeks] = useState('4')
-  const [history, setHistory] = useState<History>()
-  const [failed, setFailed] = useState(false)
   const from = addDays(mondayOf(today), -(Number(weeks) - 1) * 7)
-  const loading = history?.from !== from
-
-  useEffect(() => {
-    setFailed(false)
-    api.get<History>(`/api/nutrition-history?from=${from}&to=${today}`).then(setHistory, () => setFailed(true))
-  }, [from, today])
+  // The weeks shown stay (dimmed) while the other range loads.
+  const { data: history, loading, failed } = usePageData<History>(`/api/nutrition-history?from=${from}&to=${today}`, { keep: true })
 
   return (
     <section aria-label={t.title} className="flex flex-col gap-4">
@@ -49,7 +43,7 @@ export function NutritionHistory({ today }: { today: string }) {
           </TabsList>
         </Tabs>
       </div>
-      {failed && !history && <NotLoaded what={t.notLoaded} />}
+      {failed && <NotLoaded what={t.notLoaded} />}
       {history && (
         <div className={cn('flex flex-col gap-4 transition-opacity', loading && 'opacity-60')}>
           <Card>
