@@ -10,6 +10,7 @@ import type { SqlEntityManager } from '@mikro-orm/sql'
 import { addDays } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { meals, mealsLoggedOn } from '../diary/index.ts'
+import { adherence } from './adherence.ts'
 import { isDue, weekdaysOf, type Schedule } from './schedule.ts'
 import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from './entities.ts'
 
@@ -47,10 +48,18 @@ export const byTimeOfDay = <S extends { slot: string; position: number; id: numb
  */
 export type TrainingDates = (em: EntityManager, from: string, to: string) => Promise<Set<string>>
 
-/**
- * Whether each supplement is due on a date from..to (schedule.ts); the training days are read only when one
- * is taken on them.
- */
+/** The training days from..to, read only when one of the supplements is taken on them (else none). */
+export async function trainingDaysIn(
+  em: EntityManager,
+  supplements: Pick<Supplement, 'schedule'>[],
+  from: string,
+  to: string,
+  trainingDates: TrainingDates,
+): Promise<ReadonlySet<string>> {
+  return supplements.some((s) => s.schedule === 'training') ? await trainingDates(em, from, to) : new Set<string>()
+}
+
+/** Whether each supplement is due on a date from..to (schedule.ts). */
 export async function dueIn(
   em: EntityManager,
   supplements: Pick<Supplement, 'schedule' | 'weekdays'>[],
@@ -58,7 +67,7 @@ export async function dueIn(
   to: string,
   trainingDates: TrainingDates,
 ) {
-  const training = supplements.some((s) => s.schedule === 'training') ? await trainingDates(em, from, to) : new Set<string>()
+  const training = await trainingDaysIn(em, supplements, from, to, trainingDates)
   return (s: Pick<Supplement, 'schedule' | 'weekdays'>, date: string) => isDue(s, date, training.has(date))
 }
 
@@ -124,15 +133,11 @@ export type Adherence = { id: number; name: string; dose: number; unit: string; 
 export async function supplementAdherence(em: EntityManager, from: string, to: string, trainingDates: TrainingDates): Promise<Adherence[]> {
   const supplements = (await supplementsIn(em)).map(toSupplement)
   const intakes = await em.find(SupplementIntake, { date: { $gte: from, $lte: to } })
-  const isDueOn = await dueIn(em, supplements, from, to, trainingDates)
-  const dates = datesIn(from, to)
+  const training = await trainingDaysIn(em, supplements, from, to, trainingDates)
   return supplements.flatMap((s) => {
-    const all = intakes.filter((i) => i.supplementId === s.id)
-    if (s.archived && !all.length) return []
-    const due = s.schedule === 'optional' ? null : dates.filter((date) => isDueOn(s, date))
-    const taken = due ? all.filter((i) => due.includes(i.date)) : all
-    const full = taken.filter((i) => i.amount >= s.dose).length
-    return [{ id: s.id, name: s.name, dose: s.dose, unit: s.unit, full, partial: taken.length - full, due: due && due.length }]
+    if (s.archived && !intakes.some((i) => i.supplementId === s.id)) return []
+    const { taken, complete, due } = adherence(s, intakes, from, to, training)
+    return [{ id: s.id, name: s.name, dose: s.dose, unit: s.unit, full: complete, partial: taken - complete, due }]
   })
 }
 

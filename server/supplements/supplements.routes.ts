@@ -8,6 +8,7 @@ import { requestEm } from '../platform/request-em.ts'
 import { mealsLoggedOn } from '../diary/index.ts'
 import { unitsOf } from '../settings/index.ts'
 import { weightLimits, type UnitSystem } from '../../shared/units.ts'
+import { adherence } from './adherence.ts'
 import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
@@ -23,6 +24,7 @@ import {
   supplementsIn,
   supplementSlots,
   toSupplement,
+  trainingDaysIn,
   type SupplementSlot,
   type TrainingDates,
 } from './supplements.ts'
@@ -104,20 +106,17 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
     const em = requestEm()
     const supplements = (await supplementsIn(em, { archived: req.query.archived === '1' ? 1 : 0 })).map(toSupplement)
     const intakes = await em.find(SupplementIntake, { supplementId: { $in: supplements.map((s) => s.id) } })
-    const due = await dueIn(em, supplements, from, date, trainingDates)
-    const dates = datesIn(from, date)
+    const training = await trainingDaysIn(em, supplements, from, date, trainingDates)
     res.json(
       supplements.map((s) => {
         const taken = intakes.filter((i) => i.supplementId === s.id)
-        // Counted on the days due; as needed, on every day.
-        const counted = s.schedule === 'optional' ? null : new Set(dates.filter((day) => due(s, day)))
-        const in28 = taken.filter((i) => i.date >= from && i.date <= date && (!counted || counted.has(i.date)))
+        const { taken: days28, complete: full28, due: due28 } = adherence(s, taken, from, date, training)
         const before = taken.filter((i) => i.date <= date).map((i) => i.date)
         return {
           ...s,
-          days28: in28.length,
-          full28: in28.filter((i) => i.amount >= s.dose).length,
-          due28: counted && counted.size,
+          days28,
+          full28,
+          due28,
           lastTaken: before.length ? before.reduce((last, day) => (day > last ? day : last)) : null,
           logged: taken.length,
         }

@@ -1719,8 +1719,9 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   combo). Its rules are `shared/diary/rules.ts`.
 - `server/supplements/` — `supplements.ts`: the times of day and their reminder times, which supplements are due on
   which dates, the adherence of a range for the check-in, the times whose reminder has come (`dueSlotReminders`,
-  `markSlotReminderSent`). `schedule.ts`: when a supplement is due by its schedule (pure). `creatine.ts`: the stores
-  and the water they hold (`waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`. The training
+  `markSlotReminderSent`). `schedule.ts`: when a supplement is due by its schedule (pure). `adherence.ts`: the days
+  taken among the days due, complete at the dose (pure). `creatine.ts`: the stores and the water they hold
+  (`waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`. The training
   days (for supplements taken on them) come in as a function, `trainingDates` of `training/log.ts`, from `app.ts`,
   `energy/nutrition-history.ts` and `reminders/reminders.ts`: supplements sit below training and don't import it.
 - `server/body/` — `weight.ts`: the weigh-ins (`putWeighIn`, `deleteWeighIn`) and the weight log (the weigh-ins of a
