@@ -1642,11 +1642,12 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     weigh-ins of a range, current weight, 7-day averages, trend), `profile.ts` the profile versions, `waist.ts` the
     waist and neck measurements and the Navy body fat; their routes in `body.routes.ts` (`/api/profile`,
     `/api/weights`, `/api/weight/:date`) and `waist.routes.ts` (`/api/waist`), their tables (and the list of them the
-    export takes) in `entities.ts`, what other features use in `index.ts`. `activities/`: Compendium data, search, manual activities
+    export takes) in `entities.ts`, what other features use in `index.ts`. `activities/`: `activities.ts` Compendium data, search, manual activities
     (`insertActivity`, `deleteActivity`), From training (`shared/activities/from-training.ts`, pure, also used
-    offline by the client) and minutes overrides
+    offline by the client) and minutes overrides; their routes in `activities.routes.ts`
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
-    `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF.
+    `/api/training-activities`), their tables in `entities.ts`, what other features use in `index.ts`;
+    `convert-compendium.ts` rebuilds the JSON from the PDF.
     `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `adaptive.ts`: the adaptive estimate
     over the last 28 days and accepting it (`saveProfile` in `body/profile.ts` stores a version). `nutrition-history.ts`: the
     history range, diet phases and the weekly check-in. `goal.ts`: the goal weight forecast (pure, used by the day energy).

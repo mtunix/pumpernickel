@@ -4,7 +4,7 @@
 // Through the ORM (orm.ts).
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
-import { activitiesFrom } from './activities/activities.ts'
+import { activitiesFrom } from './activities/index.ts'
 import { loadWeightLog, profileOn, saveProfile } from './body/index.ts'
 import { addDays, isDate } from '../shared/dates.ts'
 import { energyDay } from './day-energy.ts'

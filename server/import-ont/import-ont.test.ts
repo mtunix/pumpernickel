@@ -1,7 +1,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { SqlitePlatform } from '@mikro-orm/sql'
 import request from 'supertest'
-import { Activity } from '../activities/activities.ts'
+import { Activity } from '../activities/entities.ts'
 import type { createApp } from '../app.ts'
 import { completePastDays } from '../diary/diary.ts'
 import { DayStatus, DiaryEntry, Food, FoodBarcode, FoodPortion } from '../diary/entities.ts'

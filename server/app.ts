@@ -6,7 +6,7 @@ import {
 } from '@mikro-orm/core'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { rateLimit } from 'express-rate-limit'
-import { registerActivityRoutes } from './activities/activities.ts'
+import { registerActivityRoutes } from './activities/activities.routes.ts'
 import { registerAdaptiveRoutes } from './adaptive.ts'
 import { registerBodyRoutes } from './body/body.routes.ts'
 import { registerComboRoutes } from './diary/combos.routes.ts'

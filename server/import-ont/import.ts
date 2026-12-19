@@ -3,7 +3,7 @@
 // with its ONT key, so importing the same file again adds nothing. The rows themselves are written by the modules
 // that own them (the diary, your foods, the weigh-ins, the activities), as the app's own routes write them.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
-import { Activity, compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/activities.ts'
+import { Activity, compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/index.ts'
 import { createFood, DayStatus, deleteEntry, DiaryEntry, Food, insertEntry, setDayComplete, type FoodInput, type NewEntry } from '../diary/index.ts'
 import type { Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'

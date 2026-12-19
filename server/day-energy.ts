@@ -5,7 +5,7 @@
 // A range reads the profile versions, the weigh-ins, the diary and the activities once.
 // Through the ORM (orm.ts).
 import type { EntityManager } from '@mikro-orm/core'
-import { activitiesFrom, type DayActivity } from './activities/activities.ts'
+import { activitiesFrom, type DayActivity } from './activities/index.ts'
 import { manualCodes, plannedTraining, type PlannedActivity, type TrainingInputs } from '../shared/activities/from-training.ts'
 import { loadWeightLog, profileVersions, versionOn, type Profile, type WeightInfo } from './body/index.ts'
 import { diaryTotals } from './diary/index.ts'
