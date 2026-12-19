@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { AmountStep, amountText, defaultAmount, MealPicker } from './AmountStep.tsx'
 import { formatNumber, inputNumber, parseNumber } from '../common/units.ts'
 import { ComboStep, type ComboLog } from './ComboStep.tsx'
@@ -73,8 +74,10 @@ export function AddFoodSheet(props: {
   const t = useT()
   const [step, setStep] = useState<Step>({ name: 'search' })
   const [query, setQuery] = useState('')
-  const [suggestions, setSuggestions] = useState<Suggestions>()
-  const [combos, setCombos] = useState<Combo[]>()
+  // Asked afresh each time it opens (url null while closed), and again after each "+".
+  const suggestionsRead = usePageData<Suggestions>(props.open ? `/api/diary/suggestions?meal=${props.meal}&date=${props.date}` : null)
+  const suggestions = suggestionsRead.data
+  const combos = usePageData<Combo[]>(props.open ? `/api/combos/suggestions?meal=${props.meal}&date=${props.date}` : null).data
   const [error, setError] = useState('')
   const [added, setAdded] = useState<{ foodIds: Set<number>; text: string }>({ foodIds: new Set(), text: '' }) // by "+", while open
   const mealName = props.meals.find((m) => m.key === props.meal)?.name ?? props.meal
@@ -85,17 +88,9 @@ export function AddFoodSheet(props: {
     setStep({ name: 'search' })
     setQuery('')
     setError('')
-    setSuggestions(undefined)
-    setCombos(undefined)
     setAdded({ foodIds: new Set(), text: '' })
-    loadSuggestions()
-    api.get<Combo[]>(`/api/combos/suggestions?meal=${props.meal}&date=${props.date}`).then(setCombos, () => {})
     void refreshOfflineData(api.get, { force: false }) // your foods and combos for searching offline
   }, [props.open, props.meal, props.date])
-
-  function loadSuggestions() {
-    api.get<Suggestions>(`/api/diary/suggestions?meal=${props.meal}&date=${props.date}`).then(setSuggestions, () => {})
-  }
 
   // Offline the suggestions are the last ones saved, so the foods just added by "+" are left out here as well.
   const shownSuggestions = suggestions && {
@@ -135,7 +130,7 @@ export function AddFoodSheet(props: {
       const entry = await api.send(writes.logFood({ date: props.date }, logBody(food, choice), optimisticEntry(props.date, food, choice)))
       props.onAdded([entry])
       setAdded((was) => ({ foodIds: new Set([...was.foodIds, food.foodId]), text: t.diary.sheet.added(food.name, amountText({ ...choice, unit: food.unit })) }))
-      loadSuggestions() // what goes with it moves up
+      suggestionsRead.reload() // what goes with it moves up
     } catch (e) {
       setError((e as Error).message)
     }

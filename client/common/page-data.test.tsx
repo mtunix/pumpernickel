@@ -168,6 +168,19 @@ test('url null loads nothing until there is one', async () => {
   expect(result.current.loading).toBe(false)
 })
 
+test('url null forgets the answer: back to the same url, it is read afresh before anything shows (a sheet opened again)', async () => {
+  startTestApi()
+  const { result, rerender } = renderHook(({ url }) => usePageData<Day>(url), { initialProps: { url: monday as string | null } })
+  await waitFor(() => expect(result.current.data?.date).toBe('2026-11-02'))
+  rerender({ url: null })
+  await settle()
+  const release = holdBack(monday)
+  rerender({ url: monday })
+  expect(result.current).toMatchObject({ data: undefined, loading: true })
+  release()
+  await waitFor(() => expect(result.current).toMatchObject({ data: { date: '2026-11-02' }, loading: false }))
+})
+
 test('with keep, the last answer stays while the next url loads, then only the latest shows', async () => {
   startTestApi()
   const { result, rerender } = renderHook(({ url }) => usePageData<Day>(url, { keep: true }), { initialProps: { url: monday } })

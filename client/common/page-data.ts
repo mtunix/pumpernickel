@@ -32,7 +32,8 @@ export type PageData<T> = {
  * read keeps what is shown (without a connection the status bar says so). Each read waits for the changes this hook's
  * save sent that are still on their way, so it never shows the page without them.
  *
- * url null: nothing to load yet (no exercise chosen). keep: show the last answer while the next one loads (searches,
+ * url null: nothing to load yet (no exercise chosen), and the last answer is forgotten: back to the url, it shows only
+ * once read afresh (the add sheet's suggestions, each time it opens). keep: show the last answer while the next one loads (searches,
  * Active/Archived), with `loading` to dim it. `beforeRead`: what to do before each read, e.g. send the reps still being
  * typed (the Training day). A failed read never rejects: it sets `failed` when there is nothing to show.
  */
@@ -48,7 +49,7 @@ export function usePageData<T>(url: string | null, options: { keep?: boolean; be
   function reload() {
     const { url, beforeRead } = current.current
     const request = ++current.current.request
-    if (url === null) return // nothing to load yet; an answer still on its way is dropped
+    if (url === null) return setLoaded(undefined) // nothing to load (yet); an answer on its way is dropped, the last forgotten
     beforeRead?.()
     Promise.all(sending.current)
       .then(() => api.get<T>(url))

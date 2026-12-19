@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
 import { CalendarDays, ChevronRight, ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
-import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { weekdayName } from '../common/dates.ts'
 import { weekdayOf } from '../../shared/dates.ts'
 import { useT } from '../i18n/index.ts'
@@ -32,20 +31,9 @@ function namesText(entries: PlanEntry[], exercises: Exercise[]) {
  * (or offline and never read): just "Nothing planned."
  */
 export function EmptyDay(props: { date: string; exercises: Exercise[] }) {
-  const [plan, setPlan] = useState<PlanEntry[]>()
+  const plans = usePageData<Plan[]>('/api/plans').data
+  const plan = usePageData<PlanEntry[]>(plans ? `/api/plan?plan=${planOn(plans, props.date).id}` : null).data
   const t = useT().training.empty
-
-  useEffect(() => {
-    let current = true
-    api
-      .get<Plan[]>('/api/plans')
-      .then((plans) => api.get<PlanEntry[]>(`/api/plan?plan=${planOn(plans, props.date).id}`))
-      .then((entries) => current && setPlan(entries))
-      .catch(() => current && setPlan(undefined))
-    return () => {
-      current = false
-    }
-  }, [props.date])
 
   if (plan?.length === 0) {
     const hasExercises = props.exercises.some((exercise) => !exercise.archived)

@@ -47,11 +47,10 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   const shownDay = day.data
 
   const [libraryOpen, setLibraryOpen] = useState(false)
-  const loadExercises = () => api.get<Exercise[]>('/api/exercises').then(setExercises, () => {}) // offline: none to pick
-
+  const exercisesRead = usePageData<Exercise[]>('/api/exercises') // offline and never loaded: none to pick
   useEffect(() => {
-    loadExercises()
-  }, [])
+    if (exercisesRead.data) setExercises(exercisesRead.data) // changed here too (a setting, a timer)
+  }, [exercisesRead.data])
 
   /**
    * Sends a change of the day: shown at once (a change, PendingWrite) or once the server has it (a promise, through
@@ -297,7 +296,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
           />
         </div>
       )}
-      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises.map((exercise) => exercise.name)} onAdded={loadExercises} />
+      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises.map((exercise) => exercise.name)} onAdded={exercisesRead.reload} />
 
       {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={saveEffort} onSaveNote={saveNote} />}
 
