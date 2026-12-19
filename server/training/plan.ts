@@ -2,7 +2,7 @@
 // (each from a start date until the next one starts, with an optional note) and their weekly entries (sets and reps as
 // free text like "5–6"). What was done is in log.ts. The tables are in entities.ts, the routes in plan.routes.ts.
 // Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate, nativeDelete) and read with find.
-import type { EntityManager } from '@mikro-orm/core'
+import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { addDays, localDate } from '../../shared/dates.ts'
 import { Exercise, ExerciseGroup, Plan, PlanEntry, SetLog } from './entities.ts'
 import { assertBindable, assertForeignIds, compareText, rowId } from '../platform/orm-types.ts'
@@ -50,6 +50,7 @@ export type Refused =
   | { refused: 'out of order' }
   | { refused: 'not the last' }
   | { refused: 'the only one' }
+  | { refused: "not the day's entries" }
 type Refusal<Why extends Refused['refused']> = Extract<Refused, { refused: Why }>
 
 /** The plans oldest first, each with the day it ends (the day before the next one starts; null: still going). */
@@ -62,6 +63,15 @@ export async function plansOf(em: EntityManager): Promise<PlanSummary[]> {
     note: row.note,
   }))
 }
+
+/** A plan entry as stored. */
+export type PlanEntryRow = InferEntity<typeof PlanEntry>
+
+/** The plan given by id, or the plan that applies on a date (the last one started by then, else the first). */
+export type PlanChoice = { planId: number } | { on: string }
+
+/** A plan entry's fields, as the routes checked and converted what was sent. */
+export type EntryFields = { weekday: number; exerciseId: number; sets: string; reps: string; notes: string; optional: boolean }
 
 /** Whether a plan has this id (Number() of what was sent; one no row can have, NaN or 1.5: none, as SQLite found none). */
 export async function hasPlan(em: EntityManager, id: number) {
@@ -120,6 +130,12 @@ export async function changePlan(
   })
 }
 
+/** The id of the plan chosen, if there is such a plan. */
+async function planIdOf(em: EntityManager, plan: PlanChoice) {
+  if ('on' in plan) return planIdOn(em, plan.on)
+  return (await hasPlan(em, plan.planId)) ? plan.planId : undefined
+}
+
 /** Deletes the last plan and its entries, never the only one: the plan before it then goes on again. */
 export async function deletePlan(em: EntityManager, id: number): Promise<'deleted' | Refusal<'no such plan' | 'not the last' | 'the only one'>> {
   return em.transactional(async (em) => {
@@ -164,12 +180,76 @@ export async function hasExercisesOrSets(em: EntityManager) {
 }
 
 /** The entries of a plan's weekday (as Number() of what was sent; one no row can have: none, as SQLite found none). */
-export function entriesOfDay(em: EntityManager, planId: unknown, weekday: unknown) {
+function entriesOfDay(em: EntityManager, planId: unknown, weekday: unknown) {
   const plan = rowId(planId)
   const day = rowId(weekday)
   return plan === undefined || day === undefined ? Promise.resolve([]) : em.find(PlanEntry, { planId: plan, weekday: day })
 }
 
 /** The place after the last entry of a day. */
-export const endOfDay = async (em: EntityManager, planId: unknown, weekday: unknown) =>
+const endOfDay = async (em: EntityManager, planId: unknown, weekday: unknown) =>
   Math.max(0, ...(await entriesOfDay(em, planId, weekday)).map((entry) => entry.position ?? 0)) + 1
+
+/**
+ * A plan's entries: by weekday, then their order (entries from before positions, NULL, first, as SQLite sorted them),
+ * then id.
+ */
+export async function entriesOf(em: EntityManager, plan: PlanChoice): Promise<PlanEntryRow[] | Refusal<'no such plan'>> {
+  const planId = await planIdOf(em, plan)
+  if (planId === undefined) return { refused: 'no such plan' }
+  return em.find(PlanEntry, { planId }, { orderBy: { weekday: 'asc', position: 'asc nulls first', id: 'asc' } })
+}
+
+/** A new entry of a plan, at the end of its day. */
+export async function addEntry(
+  em: EntityManager,
+  plan: PlanChoice,
+  entry: EntryFields & { minutes: number | null },
+): Promise<{ id: number } | Refusal<'no such plan'>> {
+  const planId = await planIdOf(em, plan)
+  if (planId === undefined) return { refused: 'no such plan' }
+  const position = await endOfDay(em, planId, entry.weekday)
+  return { id: Number(await em.insert(PlanEntry, { planId, position, ...entry, optional: entry.optional ? 1 : 0 })) }
+}
+
+/**
+ * Changes a plan entry, as it is then (undefined: no such entry; an id no row can have changes nothing, as SQLite
+ * found nothing). Moved to another weekday, it goes to the end of that day. minutes left out stay as they are.
+ */
+export async function changeEntry(em: EntityManager, id: number, entry: EntryFields & { minutes?: number | null }): Promise<PlanEntryRow | undefined> {
+  const row = rowId(id)
+  if (row === undefined) return undefined
+  const before = await em.findOne(PlanEntry, { id: row })
+  const moved = before && Number(before.weekday) !== entry.weekday
+  const position = moved ? await endOfDay(em, before.planId, entry.weekday) : null
+  const { minutes, optional, ...fields } = entry
+  await em.nativeUpdate(
+    PlanEntry,
+    { id: row },
+    { ...fields, optional: optional ? 1 : 0, ...(minutes !== undefined ? { minutes } : {}), ...(moved ? { position } : {}) },
+  )
+  return (await em.findOne(PlanEntry, { id: row }, { refresh: true })) ?? undefined
+}
+
+/** Deletes a plan entry (an id no row can have deletes nothing, as SQLite found nothing). */
+export async function deleteEntry(em: EntityManager, id: number) {
+  const row = rowId(id)
+  if (row !== undefined) await em.nativeDelete(PlanEntry, { id: row })
+}
+
+/** The order of a day's entries: entryIds are each of them once, first to last. One transaction. */
+export async function orderDay(
+  em: EntityManager,
+  planId: number,
+  weekday: number,
+  entryIds: readonly unknown[],
+): Promise<'ordered' | Refusal<'no such plan' | "not the day's entries">> {
+  return em.transactional(async (em) => {
+    if (!(await hasPlan(em, planId))) return { refused: 'no such plan' } as const
+    const day: unknown[] = (await entriesOfDay(em, planId, weekday)).map((entry) => entry.id)
+    if (entryIds.length !== day.length || new Set(entryIds).size !== entryIds.length || !entryIds.every((id) => day.includes(id)))
+      return { refused: "not the day's entries" } as const
+    for (const [index, id] of entryIds.entries()) await em.nativeUpdate(PlanEntry, { id: Number(id) }, { position: index + 1 })
+    return 'ordered' as const
+  })
+}

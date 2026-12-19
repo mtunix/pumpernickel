@@ -3,7 +3,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
 import { Exercise, Plan, PlanEntry } from './entities.ts'
-import { addPlan, changePlan, deletePlan, hasPlan, planIdOn, plansOf } from './plan.ts'
+import { addEntry, addPlan, changeEntry, changePlan, deleteEntry, deletePlan, entriesOf, hasPlan, orderDay, planIdOn, plansOf } from './plan.ts'
 
 beforeEach(() => {
   // Only for startDatabase, which starts plan 1 today; the functions get their dates as arguments.
@@ -143,5 +143,118 @@ describe('deleting a plan', () => {
     expect(await plansOf(em)).toEqual([{ id: 1, startsOn: '2026-11-02', endsOn: null, note: '' }])
     expect(await planIdOn(em, '2026-12-07')).toBe(1)
     expect(await storedEntries(em, 2)).toEqual([])
+  })
+})
+
+describe("a plan's entries", () => {
+  const fields = { sets: '4', reps: '4–8', notes: '', optional: false }
+
+  /** Where each entry of a plan is: [id, weekday, position], by id. */
+  const places = async (em: EntityManager, planId: number) =>
+    (await em.fork().find(PlanEntry, { planId }, { orderBy: { id: 'asc' } })).map(({ id, weekday, position }) => [id, weekday, position])
+
+  test('of a plan, or of the plan that applies on a date', async () => {
+    const em = await twoPlans()
+    // Plan 1's Monday: an entry from before positions (NULL) first, then by position, then by id.
+    await em.insert(PlanEntry, { ...entry, planId: 1, weekday: 1, position: null, exerciseId: 2 }) // 5
+    await em.insert(PlanEntry, { ...entry, planId: 1, weekday: 1, position: 1, exerciseId: 3 }) // 6
+    await em.insert(PlanEntry, { ...entry, planId: 1, weekday: 1, position: 1, exerciseId: 2 }) // 7, the same place as 6
+    await em.nativeUpdate(PlanEntry, { id: 1 }, { position: 2 })
+    const ids = async (plan: Parameters<typeof entriesOf>[1]) => {
+      const entries = await entriesOf(em, plan)
+      return 'refused' in entries ? entries : entries.map((entry) => entry.id)
+    }
+    expect(await ids({ planId: 1 })).toEqual([5, 6, 7, 1, 2])
+    expect(await ids({ planId: 2 })).toEqual([3, 4])
+    expect(await ids({ on: '2026-12-08' })).toEqual([3, 4])
+    expect(await ids({ on: '2026-12-06' })).toEqual([5, 6, 7, 1, 2])
+    expect(await ids({ on: '2026-10-26' })).toEqual([5, 6, 7, 1, 2]) // before the first plan: the first
+    expect(await ids({ planId: 9 })).toEqual({ refused: 'no such plan' })
+  })
+
+  test('a new entry goes to the end of its day', async () => {
+    const em = await twoPlans()
+    expect(await addEntry(em, { planId: 2 }, { ...fields, weekday: 1, exerciseId: 1, minutes: 30 })).toEqual({ id: 5 })
+    expect(await addEntry(em, { on: '2026-11-30' }, { ...fields, weekday: 1, exerciseId: 3, minutes: null })).toEqual({ id: 6 })
+    expect(await addEntry(em, { planId: 2 }, { ...fields, weekday: 5, exerciseId: 3, minutes: null })).toEqual({ id: 7 })
+    expect(await places(em, 1)).toEqual([
+      [1, 1, 1],
+      [2, 3, 1],
+      [6, 1, 2],
+    ])
+    expect(await places(em, 2)).toEqual([
+      [3, 1, 1],
+      [4, 3, 1],
+      [5, 1, 2],
+      [7, 5, 1],
+    ])
+    expect((await em.fork().findOneOrFail(PlanEntry, { id: 5 })).minutes).toBe(30)
+    expect(await addEntry(em, { planId: 9 }, { ...fields, weekday: 1, exerciseId: 1, minutes: null })).toEqual({ refused: 'no such plan' })
+    expect((await places(em, 2)).length).toBe(4)
+  })
+
+  test('moved to another weekday it goes to the end of that day; on the same day it keeps its place', async () => {
+    const em = await twoPlans()
+    await changeEntry(em, 3, { ...fields, weekday: 3, exerciseId: 2 }) // narrow push-ups to Wednesday, after the dips
+    expect(await places(em, 2)).toEqual([
+      [3, 3, 2],
+      [4, 3, 1],
+    ])
+    const changed = await changeEntry(em, 3, { ...fields, weekday: 3, exerciseId: 2, sets: '5' })
+    expect([changed?.sets, changed?.position]).toEqual(['5', 2])
+    expect(await places(em, 1)).toEqual([
+      [1, 1, 1],
+      [2, 3, 1],
+    ])
+  })
+
+  test('minutes left out stay', async () => {
+    const em = await twoPlans()
+    expect((await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, minutes: 45 }))?.minutes).toBe(45)
+    expect((await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, notes: 'slow' }))?.minutes).toBe(45)
+    expect((await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, minutes: null }))?.minutes ?? null).toBe(null)
+  })
+
+  test('an id no entry has changes and deletes nothing', async () => {
+    const em = await twoPlans()
+    for (const id of [9, 1.5, NaN]) {
+      expect(await changeEntry(em, id, { ...fields, weekday: 1, exerciseId: 2 }), String(id)).toBeUndefined()
+      await deleteEntry(em, id)
+    }
+    expect((await places(em, 1)).length + (await places(em, 2)).length).toBe(4)
+    await deleteEntry(em, 3)
+    expect(await places(em, 2)).toEqual([[4, 3, 1]])
+  })
+
+  test("a day's order: each of its entries once, first to last", async () => {
+    const em = await twoPlans()
+    await em.insert(PlanEntry, { ...entry, planId: 1, weekday: 1, position: 2, exerciseId: 2 }) // 5
+    await em.insert(PlanEntry, { ...entry, planId: 1, weekday: 1, position: 3, exerciseId: 3 }) // 6
+    const before = [
+      [1, 1, 1],
+      [2, 3, 1],
+      [5, 1, 2],
+      [6, 1, 3],
+    ]
+    const refused = { refused: "not the day's entries" }
+    expect(await orderDay(em, 1, 1, [])).toEqual(refused)
+    expect(await orderDay(em, 1, 1, [6, 6, 1])).toEqual(refused) // one twice, one left out
+    expect(await orderDay(em, 1, 1, [6, 5])).toEqual(refused) // one missing
+    expect(await orderDay(em, 1, 1, [6, 5, 2])).toEqual(refused) // with Wednesday's
+    expect(await orderDay(em, 1, 1, [6, 5, 3])).toEqual(refused) // with plan 2's
+    expect(await orderDay(em, 1, 1, ['6', '5', '1'])).toEqual(refused) // ids, not their digits
+    expect(await places(em, 1)).toEqual(before)
+    expect(await orderDay(em, 1, 1, [6, 1, 5])).toBe('ordered')
+    expect(await places(em, 1)).toEqual([
+      [1, 1, 2],
+      [2, 3, 1],
+      [5, 1, 3],
+      [6, 1, 1],
+    ])
+    expect(await places(em, 2)).toEqual([
+      [3, 1, 1],
+      [4, 3, 1],
+    ])
+    expect(await orderDay(em, 9, 1, [])).toEqual({ refused: 'no such plan' })
   })
 })

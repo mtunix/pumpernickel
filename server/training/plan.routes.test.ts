@@ -121,10 +121,20 @@ test('entries go into the given plan, else the plan of today', async () => {
     .expect(201)
   await request(app)
     .post('/api/plan')
+    .send({ ...entry, weekday: 5, exerciseId: 1 })
+    .expect(201)
+  await request(app)
+    .post('/api/plan')
     .send({ ...entry, weekday: 5, exerciseId: 3, planId: 9 })
     .expect(404)
-  expect(await planned(app, '2026-11-27')).toEqual(['Dips'])
-  expect(await planned(app, '2026-12-11')).toEqual([])
+  // An unknown plan answers before an exercise id the databases would store unalike (400).
+  await request(app)
+    .post('/api/plan')
+    .send({ ...entry, weekday: 5, exerciseId: 1.5, planId: 9 })
+    .expect(404)
+  const fridays = async (plan: number) =>
+    (await request(app).get(`/api/plan?plan=${plan}`)).body.filter((e: { weekday: number }) => e.weekday === 5).map((e: { exerciseId: number }) => e.exerciseId)
+  expect([await fridays(1), await fridays(2)]).toEqual([[3], [1]])
 })
 
 test('archiving an exercise takes it out of the plan of today and later ones only', async () => {
@@ -162,70 +172,16 @@ test('an existing plan becomes the first plan, starting on the first logged day'
 })
 
 describe('the order within a day', () => {
-  const namesOn = async (app: ReturnType<typeof createApp>, date: string) =>
-    (await request(app).get(`/api/days/${date}`)).body.entries.map((e: { name: string }) => e.name)
-
-  test('is set per day, shown on the day, and copied into a new plan', async () => {
-    const app = await withTwoPlans()
-    await request(app)
-      .post('/api/plan')
-      .send({ ...entry, weekday: 1, exerciseId: 3, planId: 1 })
-    const ids = (await request(app).get('/api/plan?plan=1')).body.filter((e: { weekday: number }) => e.weekday === 1).map((e: { id: number }) => e.id)
-    expect(await namesOn(app, '2026-11-30')).toEqual(['Push-ups', 'Dips'])
-
-    await request(app)
-      .put('/api/plans/1/days/1/order')
-      .send({ entryIds: [...ids].reverse() })
-      .expect(204)
-
-    expect(await namesOn(app, '2026-11-30')).toEqual(['Dips', 'Push-ups'])
-    const plan1 = (await request(app).get('/api/plan?plan=1')).body.map((e: { exerciseId: number }) => e.exerciseId)
-    expect(plan1).toEqual([3, 1, 3]) // Monday dips, push-ups; Wednesday dips
-    expect(await namesOn(app, '2026-12-07')).toEqual(['Narrow push-ups']) // plan 2 keeps its own order
-    await request(app).delete('/api/plans/2').set('X-Pumpernickel', '1').expect(204)
-    await request(app).post('/api/plans').send({ startsOn: '2026-12-07' }).expect(201)
-    expect(await namesOn(app, '2026-12-07')).toEqual(['Dips', 'Push-ups'])
-  })
-
-  test('new entries and entries moved to another day go to its end', async () => {
-    const app = await withTwoPlans()
-    await request(app)
-      .post('/api/plan')
-      .send({ ...entry, weekday: 3, exerciseId: 1 }) // plan 2, after dips
-    expect(await namesOn(app, '2026-12-09')).toEqual(['Dips', 'Push-ups'])
-    const plan2 = (await request(app).get('/api/plan?plan=2')).body
-    const narrow = plan2.find((e: { exerciseId: number }) => e.exerciseId === 2)
-    await request(app)
-      .put('/api/plans/2/days/3/order')
-      .send({
-        entryIds: plan2
-          .filter((e: { weekday: number }) => e.weekday === 3)
-          .map((e: { id: number }) => e.id)
-          .reverse(),
-      })
-    await request(app)
-      .put(`/api/plan/${narrow.id}`)
-      .send({ ...narrow, weekday: 3 })
-      .expect(200)
-    expect(await namesOn(app, '2026-12-09')).toEqual(['Push-ups', 'Dips', 'Narrow push-ups'])
-  })
-
   test("needs each of the day's entries once", async () => {
     const app = await withTwoPlans()
     const [monday] = (await request(app).get('/api/plan?plan=1')).body
     await request(app).put('/api/plans/1/days/1/order').send({ entryIds: [] }).expect(400)
-    await request(app)
-      .put('/api/plans/1/days/1/order')
-      .send({ entryIds: [monday.id, monday.id] })
-      .expect(400)
-    await request(app)
-      .put('/api/plans/1/days/3/order')
-      .send({ entryIds: [monday.id] })
-      .expect(400)
+    await request(app).put('/api/plans/1/days/1/order').send({ entryIds: 'x' }).expect(400)
     await request(app)
       .put('/api/plans/9/days/1/order')
       .send({ entryIds: [monday.id] })
       .expect(404)
+    await request(app).put('/api/plans/9/days/1/order').send({}).expect(404) // an unknown plan answers before the list
     await request(app)
       .put('/api/plans/1/days/1/order')
       .send({ entryIds: [monday.id] })
