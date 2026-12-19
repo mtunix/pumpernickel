@@ -901,7 +901,7 @@ else's: the owner filter is the same for both (no role in it), and an admin's ex
 starts the food import (the instance's, `requireAdmin`). The instance always keeps **an admin who can sign in** (not
 disabled, with a way in: a password while password sign-in is on, or a login of the OIDC provider set up now, or a
 passkey for the current `PUBLIC_URL` while passkeys are on, or with `AUTH=header` having come through the proxy:
-`adminCanSignIn`, `server/auth/setup.ts`; the ways in of a person: `waysIn`, `server/auth/ways-in.ts`): a change of roles or states that would leave none
+`adminCanSignIn` and `changeAccounts`, `server/auth/setup.ts`; a person's ways in, added and removed: `addWayIn`, `removeWayIn`, `removable`, `server/auth/ways-in.ts`): a change of roles or states that would leave none
 is refused (409, nothing changed), also one's own, so the setup link (which comes back at start while no admin can sign
 in) can't be reached from the app.
 
@@ -1154,7 +1154,7 @@ server, never by the page.
   the session on that device, the person's sessions elsewhere stay. A right one, or a new sign-in, sets the count
   back to 0. Switching counts in no
   sign-in limit (a household's shared address), only the general one. A PIN is never a way in: not accepted where a
-  password is, not counted by `waysIn` or `adminCanSignIn`.
+  password is, not counted as a way in (`removable`, `removeWayIn`) or by `adminCanSignIn`.
 - **What it protects**: someone else at this browser can't switch to a person with a PIN, and so can't see their data
   in the app or change it on the server through this device. It doesn't encrypt what the device keeps for them
   offline (IndexedDB, Cache, localStorage: readable with the browser's developer tools), and is no way in from

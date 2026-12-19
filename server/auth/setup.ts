@@ -4,6 +4,8 @@
 // - else a setup link is printed to the log, a new one at every start (older ones stop working), valid 24 hours,
 //   once: opening it claims the admin with a name, a display name and a password (auth.routes.ts). Then the setup is
 //   closed: its route answers 404 while an admin can sign in.
+// And the rule over every change of accounts (changeAccounts: people.ts, header.ts, ways-in.ts, deleting one's own):
+// never leave the instance without an admin who can sign in.
 import type { EntityManager } from '@mikro-orm/core'
 import type { Orm } from '../platform/orm.ts'
 import { User } from '../platform/users.ts'
@@ -30,6 +32,36 @@ export async function adminCanSignIn(em: EntityManager, settings: AuthSettings) 
   if (settings.passwordLogin && admins.some((admin) => admin.passwordHash)) return true
   if (settings.oidc && (await em.count(Identity, { provider: settings.oidc.issuer, personId: { $in: ids } })) > 0) return true
   return !!settings.passkeys && (await em.count(Passkey, { rpId: settings.passkeys.rpId, personId: { $in: ids } })) > 0
+}
+
+/** Refused: afterwards no admin could sign in. */
+export class LastAdmin extends Error {}
+
+let changing: Promise<unknown> = Promise.resolve()
+
+/**
+ * Runs work when the account changes before it are done, one at a time in this process (changeAccounts, and the
+ * accounts AUTH=header makes: auth/header.ts): the server is one process (as its rate limits assume).
+ */
+export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+  const run = changing.then(work)
+  changing = run.catch(() => {})
+  return run
+}
+
+/**
+ * Changes accounts with change, in a transaction, all or nothing; refused (LastAdmin, nothing changed) when afterwards
+ * no admin could sign in (with settings' ways in). One change at a time (oneAtATime), so that two at once (two admins
+ * demoting each other) can't both see the other still there.
+ */
+export function changeAccounts<T>(em: EntityManager, settings: AuthSettings, change: (tx: EntityManager) => Promise<T>): Promise<T> {
+  return oneAtATime(() =>
+    em.transactional(async (tx) => {
+      const result = await change(tx)
+      if (!(await adminCanSignIn(tx, settings))) throw new LastAdmin()
+      return result
+    }),
+  )
 }
 
 /** The admin the setup claims: the oldest who isn't disabled (the one the migrations made, with the data). */

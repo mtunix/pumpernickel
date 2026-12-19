@@ -13,12 +13,11 @@ import { createUser, firstUserId, User } from '../platform/users.ts'
 import { fakeAuthenticator, type FakeAuthenticator, type Knobs } from './fake-authenticator.ts'
 import { createInvite, createLink } from './links.ts'
 import { hashPassword } from './passwords.ts'
-import { maxPasskeys } from './passkeys.ts'
+import { maxPasskeys, removable } from './ways-in.ts'
 import { instanceKey, sealed } from './sealed.ts'
 import { authSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { Invite, Passkey, Session } from './entities.ts'
-import { waysIn } from './ways-in.ts'
 
 vi.setConfig({ testTimeout: longTest(30_000) }) // (passwords hashed, several ceremonies a test: slow on PGlite)
 
@@ -672,10 +671,10 @@ test('passkeys made for another address count for nothing; with PASSKEYS=false (
   // The admin's only passkey was made for another host (PUBLIC_URL changed): no admin can sign in, the setup is open.
   await storedPasskey(orm, ann, 'Old address', 'old.example')
   expect(await adminCanSignIn(orm.em.fork(), settings)).toBe(false)
-  expect(await waysIn(orm.em.fork(), settings, ann)).toBe(0)
+  expect(await removable(orm.em.fork(), settings, ann)).toBe(false)
   await storedPasskey(orm, ann, 'Here')
   expect(await adminCanSignIn(orm.em.fork(), settings)).toBe(true)
-  expect(await waysIn(orm.em.fork(), settings, ann)).toBe(1)
+  expect(await removable(orm.em.fork(), settings, ann)).toBe(false) // (one way in: the old one counts for nothing)
   const anns = await signedInCookie(orm, ann)
   expect((await request(app).get('/api/auth/passkeys').set('Cookie', anns).expect(200)).body.map((row: { name: string }) => row.name)).toEqual(['Here'])
   // Signing in with one made for another host (its row says so): not known here.
@@ -705,7 +704,7 @@ test('passkeys made for another address count for nothing; with PASSKEYS=false (
   await request(offApp).get('/api/auth/passkeys').set('Cookie', anns).expect(404, offAnswer)
   await request(offApp).delete('/api/auth/passkeys/00000000-0000-4000-8000-000000000000').set('Cookie', anns).set('X-Pumpernickel', '1').expect(404, offAnswer)
   expect((await request(offApp).get('/api/auth/config').expect(200)).body).toEqual({ auth: 'accounts', methods: ['password'], setupPending: false })
-  expect(await waysIn(orm.em.fork(), { ...off, passwordLogin: false }, ann)).toBe(0)
+  expect(await removable(orm.em.fork(), { ...off, passwordLogin: false }, ann)).toBe(false)
   expect(await adminCanSignIn(orm.em.fork(), { ...off, passwordLogin: false })).toBe(false)
   // AUTH=none and header: as their other sign-in routes.
   const none = createApp(orm, {}, { auth: authSettings({ AUTH: 'none' }), rateLimit: { scale: 0 } })

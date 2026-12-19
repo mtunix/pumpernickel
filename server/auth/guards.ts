@@ -59,3 +59,7 @@ export function refuseAdding(res: Response, refusal: AddRefusal) {
   res.locals.wrongPassword = true // (counts as a failed sign-in: app.ts)
   return res.status(403).json({ error: t().auth.wrongCurrent })
 }
+
+/** The answer to a refused removal of a way in (ways-in.ts removeWayIn): 409 with why. */
+export const removalRefused = (res: Response, problem: 'lastWayIn' | 'lastAdmin') =>
+  res.status(409).json({ error: problem === 'lastWayIn' ? t().auth.lastWayIn : t().people.lastAdmin, reason: problem })

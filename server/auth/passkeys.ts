@@ -41,24 +41,22 @@ import { requestEm } from '../platform/request-em.ts'
 import { createUser, User } from '../platform/users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
-import { changeAccounts, endEverySession, LastAdmin } from './people.ts'
+import { endEverySession } from './people.ts'
 import { accountFields, forIntent, linkRefused, me, offIn, resetPerson, usernameTaken, type SignInOptions } from './auth.routes.ts'
-import { askerOf, refuseAdding } from './guards.ts'
+import { askerOf, refuseAdding, removalRefused } from './guards.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { AuthSettings, PasskeySettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
-import { Invite, Passkey, Session, type PasskeyRow } from './entities.ts'
+import { Invite, Passkey, type PasskeyRow } from './entities.ts'
 import { hashToken } from './tokens.ts'
-import { LastWayIn, mayBeginAdding, mayFinishAdding, waysIn } from './ways-in.ts'
+import { addWayIn, maxPasskeys, mayBeginAdding, mayFinishAdding, removable, removeWayIn, roomForPasskey } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the passkey routes only. */
 export const passkeyCookie = 'pn_passkey'
 const flowPath = '/api/auth/passkeys'
 /** How long a flow may take, from the start to the finish (the browser's own timeout is the same). */
 export const passkeyFlowMs = 5 * 60_000
-/** The most passkeys a person can have (for this RP ID). */
-export const maxPasskeys = 20
 /** A passkey's name: trimmed, 1 to this many characters. */
 export const passkeyNameLength = 60
 /** The signature algorithms taken: ES256, EdDSA, RS256 (what authenticators make). */
@@ -106,13 +104,12 @@ const listed = (row: PasskeyRow, removable: boolean) => ({
 /** A passkey's name from what was sent: trimmed and at most passkeyNameLength; otherwise "Passkey". */
 const nameOf = (value: unknown) => (typeof value === 'string' && value.trim() ? value.trim().slice(0, passkeyNameLength) : 'Passkey')
 
-/** The row of a new passkey of personId from a verified registration, for rpId. */
-function newRow(info: NonNullable<VerifiedRegistrationResponse['registrationInfo']>, personId: string, rpId: string, name: string, now: string) {
+/** A new passkey from a verified registration, for rpId (its person: whoever stores it, ways-in.ts). */
+function newPasskey(info: NonNullable<VerifiedRegistrationResponse['registrationInfo']>, rpId: string, name: string, now: string) {
   const { credential } = info
   return {
     id: randomUUID(),
     credentialId: credential.id,
-    personId,
     rpId,
     publicKey: isoBase64URL.fromBuffer(credential.publicKey),
     counter: credential.counter,
@@ -189,8 +186,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
         if (!may.ok) return refuseAdding(res, may.refusal)
         const session = asker.session!
         const person = await em.findOneOrFail(User, { id: session.userId })
-        if ((await em.count(Passkey, { personId: person.id, rpId: passkeys.rpId })) >= maxPasskeys)
-          return res.status(409).json({ error: t().auth.passkeysTooMany(maxPasskeys), reason: 'too-many' })
+        if (!(await roomForPasskey(em, settings, person.id))) return res.status(409).json({ error: t().auth.passkeysTooMany(maxPasskeys), reason: 'too-many' })
         user = person
         Object.assign(flow, { userId: person.id, sessionId: session.sessionId, begun: may.begun })
       } else if (intent === 'reset') {
@@ -280,27 +276,18 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
 
     if (flow.intent === 'add') {
       const userId = flow.userId!
-      let row
-      try {
-        row = await em.transactional(async (tx) => {
-          if ((await tx.count(Passkey, { personId: userId, rpId: passkeys.rpId })) >= maxPasskeys) return undefined
-          const made = newRow(info, userId, passkeys.rpId, name, at)
-          await tx.insert(Passkey, made)
-          return made
-        })
-      } catch (error) {
-        if (error instanceof UniqueConstraintViolationException) return taken()
-        throw error
-      }
-      if (!row) return res.status(409).json({ error: t().auth.passkeysTooMany(maxPasskeys), reason: 'too-many' })
+      const passkey = newPasskey(info, passkeys.rpId, name, at)
+      const added = await addWayIn(em, settings, userId, { kind: 'passkey', passkey })
+      if (!added.ok && added.problem === 'tooMany') return res.status(409).json({ error: t().auth.passkeysTooMany(maxPasskeys), reason: 'too-many' })
+      if (!added.ok) return taken()
       const { username } = await em.findOneOrFail(User, { id: userId })
       log(`Passkey: "${username}" added a passkey.`)
       // (Removable as the list says: another way in besides it, e.g. while passkeys at an old address count for nothing.)
-      return res.status(201).json(listed(row as PasskeyRow, (await waysIn(em, settings, userId)) > 1))
+      return res.status(201).json(listed({ ...passkey, personId: userId }, added.removable))
     }
 
     // invite, setup, reset: the link used and the passkey stored together, or neither.
-    const row = newRow(info, flow.userId!, passkeys.rpId, name, at)
+    const row = { ...newPasskey(info, passkeys.rpId, name, at), personId: flow.userId! }
     type Done =
       { ok: true; personId: string; username: string; role?: string } | { ok: false; problem: 'unknown' | 'used' | 'expired' | 'closed' | 'taken' | 'username' }
     let done: Done
@@ -444,8 +431,8 @@ export function registerPasskeyRoutes(app: Express, options: SignInOptions) {
     if (settings.mode !== 'accounts' || !passkeys) return passkeysOff(settings, res)
     const em = requestEm()
     const rows = await em.find(Passkey, { personId: userOf(em), rpId: passkeys.rpId }, { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] })
-    const removable = (await waysIn(em, settings, userOf(em))) > 1
-    res.json(rows.map((row) => listed(row, removable)))
+    const canRemove = await removable(em, settings, userOf(em))
+    res.json(rows.map((row) => listed(row, canRemove)))
   })
 
   // { name }: the passkey's name (1 to 60 characters, trimmed).
@@ -457,27 +444,17 @@ export function registerPasskeyRoutes(app: Express, options: SignInOptions) {
     const name = typeof value === 'string' ? value.trim() : ''
     if (name.length < 1 || name.length > passkeyNameLength) return res.status(400).json({ error: t().auth.passkeyName(passkeyNameLength) })
     await em.nativeUpdate(Passkey, { id: row.id }, { name })
-    res.json(listed({ ...row, name }, (await waysIn(em, settings, row.personId)) > 1))
+    res.json(listed({ ...row, name }, await removable(em, settings, row.personId)))
   })
 
+  // (The sessions signed in with it end, but the one removing it: ways-in.ts.)
   app.delete(`${flowPath}/:id`, async (req, res) => {
+    if (settings.mode !== 'accounts' || !settings.passkeys) return passkeysOff(settings, res)
     const em = requestEm()
-    const row = await theirs(req, res, em)
-    if (!row) return
-    try {
-      await changeAccounts(em, settings, async (tx) => {
-        await tx.nativeDelete(Passkey, { id: row.id })
-        if ((await waysIn(tx, settings, row.personId)) < 1) throw new LastWayIn()
-        // The sessions signed in with it end (a lost phone's), but the one removing it.
-        const current = authOf(req).session?.sessionId
-        await tx.nativeDelete(Session, { personId: row.personId, passkeyId: row.id, ...(current && { id: { $ne: current } }) })
-      })
-    } catch (error) {
-      if (error instanceof LastWayIn) return res.status(409).json({ error: t().auth.lastWayIn, reason: 'lastWayIn' })
-      if (error instanceof LastAdmin) return res.status(409).json({ error: t().people.lastAdmin, reason: 'lastAdmin' })
-      throw error
-    }
-    const { username } = await em.findOneOrFail(User, { id: row.personId })
+    const removed = await removeWayIn(em, settings, userOf(em), { kind: 'passkey', id: String(req.params.id) }, authOf(req).session?.sessionId)
+    if (removed === 'notFound') return res.status(404).json({ error: t().auth.noSuchPasskey })
+    if (removed !== 'removed') return removalRefused(res, removed)
+    const { username } = await em.findOneOrFail(User, { id: userOf(em) })
     log(`Passkey: "${username}" removed a passkey.`)
     res.status(204).end()
   })

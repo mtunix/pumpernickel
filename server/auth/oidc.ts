@@ -32,17 +32,16 @@ import { userEmIn, userOf } from '../platform/owner.ts'
 import { namesSomeoneElse, requestEm } from '../platform/request-em.ts'
 import { createUser, freeUsername, normalUsername, User } from '../platform/users.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
-import { changeAccounts, isUuid, LastAdmin } from './people.ts'
 import { forIntent, type SignInOptions } from './auth.routes.ts'
-import { askerOf, refuseAdding } from './guards.ts'
+import { askerOf, refuseAdding, removalRefused } from './guards.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { OidcSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
-import { Identity, Invite, Session } from './entities.ts'
+import { Identity, Invite } from './entities.ts'
 import { hashToken } from './tokens.ts'
-import { LastWayIn, mayBeginAdding, mayFinishAdding, waysIn } from './ways-in.ts'
+import { addWayIn, mayBeginAdding, mayFinishAdding, removable, removeWayIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the flow's routes only. */
 export const flowCookie = 'pn_oidc'
@@ -286,14 +285,9 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       const may = mayFinishAdding({ session: authOf(req).session, page: 'redirect' }, { userId: flow.userId ?? '', begun: flow.begun ?? 0 })
       if (!may.ok) return back(may.refusal === 'reauth' ? 'reauth' : 'signed-out')
       const userId = flow.userId!
-      if (identity) return back(identity.personId === userId ? 'linked' : 'taken')
-      if (await em.count(Identity, { provider: issuer, personId: userId })) return back('already')
-      try {
-        await em.insert(Identity, { id: randomUUID(), provider: issuer, subject: claims.sub, personId: userId, email, createdAt: new Date(now).toISOString() })
-      } catch (error) {
-        if (error instanceof UniqueConstraintViolationException) return back('taken') // (linked meanwhile)
-        throw error
-      }
+      const added = await addWayIn(em, settings, userId, { kind: 'identity', issuer, subject: claims.sub, email }, new Date(now))
+      // (Theirs already: linked, as it was. taken: someone else's, also one linked meanwhile.)
+      if (!added.ok) return back(added.problem === 'mine' ? 'linked' : added.problem === 'already' ? 'already' : 'taken')
       const { username } = await em.findOneOrFail(User, { id: userId })
       log(`OIDC: "${username}" linked their ${provider.settings.name} login.`)
       return back('linked')
@@ -403,30 +397,18 @@ export function registerIdentityRoutes(app: Express, options: SignInOptions, pro
     if (!provider) return off(res)
     const em = requestEm()
     const rows = await em.find(Identity, { personId: userOf(em), provider: provider.settings.issuer }, { orderBy: { createdAt: 'asc' } })
-    const removable = (await waysIn(em, settings, userOf(em))) > 1
-    res.json(rows.map((row) => ({ id: row.id, provider: provider.settings.name, email: row.email ?? null, createdAt: row.createdAt, removable })))
+    const canRemove = await removable(em, settings, userOf(em))
+    res.json(rows.map((row) => ({ id: row.id, provider: provider.settings.name, email: row.email ?? null, createdAt: row.createdAt, removable: canRemove })))
   })
 
+  // (The sessions signed in with it end, but the one unlinking it: ways-in.ts.)
   app.delete('/api/auth/identities/:id', async (req, res) => {
     if (!provider) return off(res)
     const em = requestEm()
     const me = userOf(em)
-    const id = String(req.params.id).toLowerCase()
-    const identity = isUuid(id) ? await em.findOne(Identity, { id, personId: me, provider: provider.settings.issuer }) : null
-    if (!identity) return res.status(404).json({ error: t().auth.noSuchIdentity })
-    try {
-      await changeAccounts(em, settings, async (tx) => {
-        await tx.nativeDelete(Identity, { id: identity.id })
-        if ((await waysIn(tx, settings, me)) < 1) throw new LastWayIn()
-        // The sessions signed in with it end (a lost phone's), but the one unlinking it.
-        const current = authOf(req).session?.sessionId
-        await tx.nativeDelete(Session, { personId: me, identityId: identity.id, ...(current && { id: { $ne: current } }) })
-      })
-    } catch (error) {
-      if (error instanceof LastWayIn) return res.status(409).json({ error: t().auth.lastWayIn, reason: 'lastWayIn' })
-      if (error instanceof LastAdmin) return res.status(409).json({ error: t().people.lastAdmin, reason: 'lastAdmin' })
-      throw error
-    }
+    const removed = await removeWayIn(em, settings, me, { kind: 'identity', id: String(req.params.id) }, authOf(req).session?.sessionId)
+    if (removed === 'notFound') return res.status(404).json({ error: t().auth.noSuchIdentity })
+    if (removed !== 'removed') return removalRefused(res, removed)
     const { username } = await em.findOneOrFail(User, { id: me })
     log(`OIDC: "${username}" unlinked their ${provider.settings.name} login.`)
     res.status(204).end()

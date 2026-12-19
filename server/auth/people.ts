@@ -26,8 +26,7 @@ import { createInvite, createLink, linkLifetimeMs } from './links.ts'
 import { mayBeginAdding } from './ways-in.ts'
 import type { SignInOptions } from './auth.routes.ts'
 import { authOf } from './sessions.ts'
-import { adminCanSignIn } from './setup.ts'
-import type { AuthSettings } from './settings.ts'
+import { changeAccounts, LastAdmin } from './setup.ts'
 import { Invite, Session } from './entities.ts'
 
 const day = 86_400_000
@@ -53,36 +52,6 @@ export function personInfo(user: UserRow, you: string) {
     deleteAfter: user.deleteAfter ?? null,
     you: user.id === you,
   }
-}
-
-/** Refused: afterwards no admin could sign in. */
-export class LastAdmin extends Error {}
-
-let changing: Promise<unknown> = Promise.resolve()
-
-/**
- * Runs work when the account changes before it are done, one at a time in this process (changeAccounts, and the
- * accounts AUTH=header makes: auth/header.ts): the server is one process (as its rate limits assume).
- */
-export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
-  const run = changing.then(work)
-  changing = run.catch(() => {})
-  return run
-}
-
-/**
- * Changes accounts with change, in a transaction, all or nothing; refused (LastAdmin, nothing changed) when afterwards
- * no admin could sign in (with settings' ways in). One change at a time (oneAtATime), so that two at once (two admins
- * demoting each other) can't both see the other still there.
- */
-export function changeAccounts<T>(em: EntityManager, settings: AuthSettings, change: (tx: EntityManager) => Promise<T>): Promise<T> {
-  return oneAtATime(() =>
-    em.transactional(async (tx) => {
-      const result = await change(tx)
-      if (!(await adminCanSignIn(tx, settings))) throw new LastAdmin()
-      return result
-    }),
-  )
 }
 
 /**

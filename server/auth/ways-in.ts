@@ -1,6 +1,7 @@
 // A person's ways in (docs/reference.md, "Accounts and sign-in"): what lets them sign in with the settings there are
-// now. The last one can't be removed (unlinking a provider's login, removing a passkey: 409), so nobody locks
-// themselves out; the CLI's sign-in link is no way in (break-glass), nor is the account switcher's PIN.
+// now: a password, a passkey, a provider's login. Adding one (addWayIn: a passkey, a login linked) and removing one
+// (removeWayIn) are here; the last one can't be removed, so nobody locks themselves out. The CLI's sign-in link is no
+// way in (break-glass), nor is the account switcher's PIN.
 //
 // Re-authentication: before a lasting way into an account is added (a passkey: passkeys.ts; a provider's login linked:
 // oidc.ts; a first password: auth.routes.ts), or a link is made that lets someone in (an admin's reset link and
@@ -10,12 +11,14 @@
 // none of this: neither lets anyone in elsewhere. A session the account switcher switched into (switch.ts) is never
 // recent: whoever tapped the name (or knew the PIN) need not be the person, so only the password or a new sign-in
 // proves it then.
-import type { EntityManager } from '@mikro-orm/core'
+import { randomUUID } from 'node:crypto'
+import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import { User } from '../platform/users.ts'
 import { verifyPassword } from './passwords.ts'
-import type { SignedIn } from './sessions.ts'
+import type { SignedIn, WayIn } from './sessions.ts'
 import type { AuthSettings } from './settings.ts'
-import { Identity, Passkey } from './entities.ts'
+import { changeAccounts, LastAdmin } from './setup.ts'
+import { Identity, Passkey, Session, type PasskeyRow } from './entities.ts'
 
 /** How recent a sign-in must be to add a way in without the password. */
 const recentSignInMs = 15 * 60_000
@@ -89,17 +92,125 @@ export function mayFinishAdding(asker: Asker, flow: { userId: string; sessionId?
   return { ok: true }
 }
 
+/** The most passkeys a person can have (for this RP ID). */
+export const maxPasskeys = 20
+
+/**
+ * A way in to store, as its adapter checked it: a password (hashed outside any transaction: auth.routes.ts), a passkey
+ * (a verified registration: passkeys.ts), a provider's login (a checked ID token: oidc.ts).
+ */
+export type NewWayIn =
+  | { kind: 'password'; hash: string }
+  | { kind: 'passkey'; passkey: Omit<PasskeyRow, 'personId'> }
+  | { kind: 'identity'; issuer: string; subject: string; email: string | null }
+
 /**
  * How many ways in the person userId has with settings: a password while password sign-in is on, their identities at
  * the current OIDC issuer, their passkeys for the current RP ID while passkeys are on. (An identity at an issuer, or a
  * passkey for a host, that settings no longer name counts for nothing: it can't sign in.)
  */
-export async function waysIn(em: EntityManager, settings: AuthSettings, userId: string) {
+async function waysIn(em: EntityManager, settings: AuthSettings, userId: string) {
   const user = await em.findOneOrFail(User, { id: userId }, { fields: ['passwordHash'] })
   const identities = settings.oidc ? await em.count(Identity, { personId: userId, provider: settings.oidc.issuer }) : 0
   const passkeys = settings.passkeys ? await em.count(Passkey, { personId: userId, rpId: settings.passkeys.rpId }) : 0
   return (settings.passwordLogin && user.passwordHash ? 1 : 0) + identities + passkeys
 }
 
+/** Whether one of the person's ways in may be removed: they have another. */
+export const removable = async (em: EntityManager, settings: AuthSettings, personId: string) => (await waysIn(em, settings, personId)) > 1
+
+/** Whether the person may add a passkey (for the current RP ID): fewer than maxPasskeys. */
+export const roomForPasskey = async (em: EntityManager, settings: AuthSettings, personId: string) =>
+  !!settings.passkeys && (await em.count(Passkey, { personId, rpId: settings.passkeys.rpId })) < maxPasskeys
+
+/**
+ * Stores wayIn for personId inside tx: what the session signed in with it records. Throws
+ * UniqueConstraintViolationException when the passkey or the login is someone's already.
+ */
+async function attachWayIn(tx: EntityManager, personId: string, wayIn: NewWayIn, now: Date): Promise<WayIn> {
+  if (wayIn.kind === 'password') {
+    await tx.nativeUpdate(User, { id: personId }, { passwordHash: wayIn.hash })
+    return {}
+  }
+  if (wayIn.kind === 'passkey') {
+    await tx.insert(Passkey, { ...wayIn.passkey, personId })
+    return { passkeyId: wayIn.passkey.id }
+  }
+  const id = randomUUID()
+  await tx.insert(Identity, { id, provider: wayIn.issuer, subject: wayIn.subject, personId, email: wayIn.email, createdAt: now.toISOString() })
+  return { identityId: id }
+}
+
+/**
+ * Stores a passkey or a provider's login for personId, signed in and past mayBeginAdding (and mayFinishAdding).
+ * Refused: tooMany (a passkey, at maxPasskeys already), taken (a credential or a login someone has; also one stored
+ * meanwhile), mine (a login: theirs already), already (a login: they have one at the issuer). removable: whether it
+ * may be removed again (another way in besides it).
+ */
+export async function addWayIn(
+  em: EntityManager,
+  settings: AuthSettings,
+  personId: string,
+  wayIn: Exclude<NewWayIn, { kind: 'password' }>,
+  now = new Date(),
+): Promise<{ ok: true; wayIn: WayIn; removable: boolean } | { ok: false; problem: 'tooMany' | 'taken' | 'mine' | 'already' }> {
+  if (wayIn.kind === 'identity') {
+    const linked = await em.findOne(Identity, { provider: wayIn.issuer, subject: wayIn.subject })
+    if (linked) return { ok: false, problem: linked.personId === personId ? 'mine' : 'taken' }
+    if (await em.count(Identity, { provider: wayIn.issuer, personId })) return { ok: false, problem: 'already' }
+  }
+  let added
+  try {
+    added = await em.transactional(async (tx) => {
+      if (wayIn.kind === 'passkey' && (await tx.count(Passkey, { personId, rpId: wayIn.passkey.rpId })) >= maxPasskeys) return undefined
+      return attachWayIn(tx, personId, wayIn, now)
+    })
+  } catch (error) {
+    if (error instanceof UniqueConstraintViolationException) return { ok: false, problem: 'taken' }
+    throw error
+  }
+  if (!added) return { ok: false, problem: 'tooMany' }
+  return { ok: true, wayIn: added, removable: await removable(em, settings, personId) }
+}
+
 /** Refused: the person would have no way in left. */
-export class LastWayIn extends Error {}
+class LastWayIn extends Error {}
+
+/** Whether text is a UUID (passkeys' and identities' ids; anything else would be an error in Postgres's uuid column). */
+const isUuid = (text: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(text)
+
+/**
+ * Removes the person's passkey or provider's login id names (theirs, for the current RP ID or issuer; else notFound),
+ * and ends the sessions signed in with it but keep (a lost phone's session doesn't outlive its way in). All or nothing,
+ * one change of accounts at a time (changeAccounts): refused when it is their last way in (lastWayIn), or when no
+ * admin could sign in afterwards (lastAdmin).
+ */
+export async function removeWayIn(
+  em: EntityManager,
+  settings: AuthSettings,
+  personId: string,
+  which: { kind: 'passkey' | 'identity'; id: string },
+  keep?: string,
+): Promise<'removed' | 'notFound' | 'lastWayIn' | 'lastAdmin'> {
+  const id = which.id.toLowerCase()
+  if (!isUuid(id)) return 'notFound'
+  const found =
+    which.kind === 'passkey'
+      ? !!settings.passkeys && !!(await em.count(Passkey, { id, personId, rpId: settings.passkeys.rpId }))
+      : !!settings.oidc && !!(await em.count(Identity, { id, personId, provider: settings.oidc.issuer }))
+  if (!found) return 'notFound'
+  const others = keep ? { id: { $ne: keep } } : {}
+  try {
+    await changeAccounts(em, settings, async (tx) => {
+      if (which.kind === 'passkey') await tx.nativeDelete(Passkey, { id })
+      else await tx.nativeDelete(Identity, { id })
+      if ((await waysIn(tx, settings, personId)) < 1) throw new LastWayIn()
+      await tx.nativeDelete(Session, { personId, ...(which.kind === 'passkey' ? { passkeyId: id } : { identityId: id }), ...others })
+    })
+  } catch (error) {
+    if (error instanceof LastWayIn) return 'lastWayIn'
+    if (error instanceof LastAdmin) return 'lastAdmin'
+    throw error
+  }
+  return 'removed'
+}
