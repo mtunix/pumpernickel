@@ -398,39 +398,84 @@ function each<K extends keyof Effects>(writes: readonly PendingWrite[], kind: K,
   }
 }
 
+type Answer = {
+  /** The url after /api/ that reads it ('energy/:date'); the query (from, to) is read by apply. */
+  path: string
+  /** What it reads first, filled in with its parts (the energy works out "eaten" from the day's diary as seen). */
+  needs?: string[]
+  apply: (data: unknown, params: Record<string, string>, query: URLSearchParams, writes: readonly PendingWrite[], context: OverlayContext) => unknown
+}
+
+/** The answers the waiting writes show in, one per url, each with what its effects need. */
+const answerList: Answer[] = [
+  { path: 'days/:date/diary', apply: (data, { date }, _query, writes, context) => diaryWithPending(data as DiaryDay, date, writes, context) },
+  {
+    path: 'energy/:date',
+    needs: ['days/:date/diary'],
+    apply: (data, { date }, _query, writes, context) => energyWithPending(data as Energy, date, writes, context),
+  },
+  {
+    path: 'days/:date',
+    apply(data, { date }, _query, writes) {
+      each(writes, 'training', (effect, write) => effect(data as Day, write, date))
+      return data
+    },
+  },
+  {
+    path: 'weights',
+    apply(data, _params, query, writes) {
+      const range = { from: query.get('from') ?? '', to: query.get('to') ?? '' }
+      each(writes, 'weights', (effect, write) => effect(data as Weights, write, range))
+      return data
+    },
+  },
+  {
+    path: 'supplements/day/:date',
+    apply(data, { date }, _query, writes) {
+      each(writes, 'supplements', (effect, write) => effect(data as SupplementDay, write, date))
+      return data
+    },
+  },
+  {
+    path: 'waist/:date',
+    apply(data, { date }, _query, writes) {
+      each(writes, 'waist', (effect, write) => effect(data as Waist, write, date))
+      return data
+    },
+  },
+  {
+    path: 'waist',
+    apply(data, _params, query, writes) {
+      const range = { from: query.get('from') ?? '0000', to: query.get('to') ?? '9999' }
+      let rows = data as WaistRow[]
+      each(writes, 'waistList', (effect, write) => (rows = effect(rows, write, range)))
+      return rows
+    },
+  },
+]
+const answers = answerList.map((answer) => ({ ...answer, matcher: at(answer.path) }))
+
+/** The answer that reads a url, with the url's parts by name and its query. */
+function answerOf(url: string) {
+  const [path, search = ''] = url.split('?')
+  for (const answer of answers) {
+    const match = path.match(answer.matcher)
+    if (match) return { answer, params: { ...match.groups }, query: new URLSearchParams(search) }
+  }
+  return undefined
+}
+
+/** The urls to read before a url, so the waiting writes can be laid over it (the energy needs the day's diary). */
+export function needsBefore(url: string): string[] {
+  const found = answerOf(url)
+  return found?.answer.needs?.map((path) => fill(path, found.params)) ?? []
+}
+
 /** The answer of a GET with the waiting writes laid over it. `data` is a copy and may be changed. */
 export function applyPending(url: string, data: unknown, writes: readonly PendingWrite[], context: OverlayContext): unknown {
   if (!writes.length || data === null || typeof data !== 'object') return data
-  const [path, search = ''] = url.split('?')
-  const params = new URLSearchParams(search)
-  let match: RegExpMatchArray | null
-  if ((match = path.match(/^\/api\/days\/([\d-]+)\/diary$/))) return diaryWithPending(data as DiaryDay, match[1], writes, context)
-  if ((match = path.match(/^\/api\/energy\/([\d-]+)$/))) return energyWithPending(data as Energy, match[1], writes, context)
-  if ((match = path.match(/^\/api\/days\/([\d-]+)$/))) {
-    const day = data as Day
-    each(writes, 'training', (effect, write) => effect(day, write, match![1]))
-    return day
-  }
-  if (path === '/api/weights') {
-    const range = { from: params.get('from') ?? '', to: params.get('to') ?? '' }
-    each(writes, 'weights', (effect, write) => effect(data as Weights, write, range))
-    return data
-  }
-  if ((match = path.match(/^\/api\/supplements\/day\/([\d-]+)$/))) {
-    each(writes, 'supplements', (effect, write) => effect(data as SupplementDay, write, match![1]))
-    return data
-  }
-  if ((match = path.match(/^\/api\/waist\/([\d-]+)$/))) {
-    each(writes, 'waist', (effect, write) => effect(data as Waist, write, match![1]))
-    return data
-  }
-  if (path === '/api/waist') {
-    const range = { from: params.get('from') ?? '0000', to: params.get('to') ?? '9999' }
-    let rows = data as WaistRow[]
-    each(writes, 'waistList', (effect, write) => (rows = effect(rows, write, range)))
-    return rows
-  }
-  return data
+  const found = answerOf(url)
+  return found ? found.answer.apply(data, found.params, found.query, writes, context) : data
 }
 
 // Diary
@@ -501,7 +546,7 @@ function energyWithPending(energy: Energy, date: string, writes: readonly Pendin
   if (!energy.ready) return energy
 
   const eatenBefore = energy.eaten.kcal
-  const raw = context.seen(`/api/days/${date}/diary`) as DiaryDay | undefined
+  const raw = context.seen(fill('days/:date/diary', { date })) as DiaryDay | undefined
   if (raw) {
     // With waiting diary writes, eaten is the day's entries summed and rounded once, as the server does (adding the
     // change of the rounded totals to the rounded eaten rounded twice and could be 1 kcal off).
