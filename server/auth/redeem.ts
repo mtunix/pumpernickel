@@ -121,7 +121,7 @@ async function namesIn(em: EntityManager, names: Names, except?: string) {
 }
 
 /**
- * Uses the link once and does what it does, all or nothing: claims the admin (setup), makes the person with the
+ * Uses the link once and does what it does, all or nothing: claims the admin (setup, while still open), makes the person with the
  * invite's role and their own start (invite), ends every session of theirs (reset); stores the way in. A unique key
  * refusing it (the transaction undone, so the link unused): usernameTaken when the typed username is someone else's
  * now, else wayInTaken (a passkey or a login someone has, also a provider's username taken meanwhile).
@@ -147,6 +147,8 @@ export async function redeemLink(
         return { ok: true, personId, username, role: used.role, wayIn }
       }
       if (link.kind === 'setup') {
+        // Still open now (an admin may have got a way in since it was checked): else closed, the link unused.
+        if (await adminCanSignIn(tx, deps.settings)) return { ok: false, problem: 'closed' }
         const used = await useLink(tx, 'setup', link.token, now)
         if (!used.ok) return used
         if (link.personId && used.personId !== link.personId) return { ok: false, problem: 'unknown' } // (a new setup link: a restart)

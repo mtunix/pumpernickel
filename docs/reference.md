@@ -963,7 +963,8 @@ server's log says who used a link, never the token. Exit codes: 0, 1 (no such pe
 when used (and for an invite its role, the admin's note, and once used, the person it made). The token is only ever in
 the link: the server's log and the admin's lists never show it. A link is marked used in the same transaction as what
 it does, only where it wasn't yet, so of two requests with one link only one gets through; what is typed is checked
-before it is spent (a typo or a taken username leaves it working). The kinds and how long they work:
+before it is spent (a typo or a taken username leaves it working), and what can change meanwhile (the setup open, the
+person not disabled, the username free) is checked again as it is spent. The kinds and how long they work:
 
 | Kind | Made by | Works | Does |
 |---|---|---|---|
