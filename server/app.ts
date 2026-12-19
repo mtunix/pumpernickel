@@ -24,6 +24,7 @@ import { registerOntImportRoutes } from './import-ont/import.routes.ts'
 import { registerNutritionHistoryRoutes } from './energy/nutrition-history.routes.ts'
 import type { Orm } from './platform/orm.ts'
 import { idempotency } from './platform/idempotency.ts'
+import { withSecurityHeaders } from './platform/headers.ts'
 import { registerReminderRoutes } from './reminders/reminders.routes.ts'
 import { firstUserOfRequest, ormContext, requestEm, type UserOfRequest } from './platform/request-em.ts'
 import { requirePerson } from './auth/guards.ts'
@@ -71,6 +72,8 @@ export type AppOptions = {
 /** The app on training.db (orm: main.ts opens it, db.ts) and foods.db (foods). */
 export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions = {}) {
   const app = express()
+  app.disable('x-powered-by')
+  app.use(withSecurityHeaders) // on every answer, the built app's files and refusals too (platform/headers.ts)
   app.set('trust proxy', options.trustProxy ?? false)
   const auth = options.auth ?? authSettings({})
   const log = options.log ?? console.log

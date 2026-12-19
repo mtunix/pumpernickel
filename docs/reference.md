@@ -1206,6 +1206,13 @@ does HTTPS without `TRUST_PROXY`), or `PUBLIC_URL`'s. `Origin: null` is refused.
 by its content type alone. The first refusal from each `Origin` is logged, with what to set if it is the app itself
 behind a proxy that changes the host name. `SameSite=Lax` keeps the cookie off other sites' requests as well.
 
+**Security headers** (`server/platform/headers.ts`, first in `createApp`): every answer (the API's, the built app's
+files, refusals, downloads) has `X-Content-Type-Options: nosniff` (a file is what its `Content-Type` says: the service
+worker JavaScript, the manifest a manifest), `Referrer-Policy: same-origin` (a link's address with its token goes to
+no other site) and `Content-Security-Policy: frame-ancestors 'none'` (no other page shows the app in a frame); no
+`X-Powered-By`. Not a whole Content-Security-Policy. (Express's own 404 page of a path nothing answers keeps its
+stricter `default-src 'none'`.) Tests: `server/platform/headers.test.ts`.
+
 **Rate limits** (see Rate limits): failed sign-ins count per address and per username, failed passkey sign-ins per
 address; a signed-in person's wrong passwords (Re-authentication) per address and per person.
 
@@ -1644,7 +1651,8 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   installed first thing in `app.ts`, see Rate limits), `csv.ts` CSV quoting for both exports, `backup.ts` the copy of
   a SQLite file, `legacy-schema.ts` the adoption of old files, `version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
-  `client.ts` the built app (after the API, behind its general rate limit), and `shutdown.ts` the stop on SIGTERM
+  `client.ts` the built app (after the API, behind its general rate limit), `headers.ts` the security headers of
+  every answer, and `shutdown.ts` the stop on SIGTERM
   (`docker stop`) or SIGINT (Ctrl-C): no new connections, requests under way get 5 s to finish, the database is
   closed, exit 0 (a second signal, or still running after 8 s: exit 1 at once).
 - `server/testing/` — the tests' helpers: `test-databases.ts`, `test-pglite.ts`, `test-setup.ts` (see Database).
