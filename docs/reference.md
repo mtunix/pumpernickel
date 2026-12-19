@@ -311,7 +311,7 @@ both (an existing profile keeps its values).
   - All of this is put together in one place, the **day energy** (`energyDays`/`energyDay` in `server/day-energy.ts`):
     a date or a range in, per date the target, eaten, left, macros, nutrient limits, base, pace and goal forecast out,
     rounded for display. Today, the weekly line, the nutrition history, the check-in and the adaptive card read it.
-    The current weight, its 7-day averages and its trend come from the weight log (`server/weight.ts`).
+    The current weight, its 7-day averages and its trend come from the weight log (`server/body/weight.ts`).
   - **Adaptive TDEE** (`adaptiveTdee` in `shared/energy.ts`, used by `server/adaptive.ts`): the window is the 28 days
     up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
     and ≥ 14 days with a 7-day weight average (mean of the weigh-ins of that day and the 6 before, no fallback);
@@ -427,7 +427,7 @@ both (an existing profile keeps its values).
   (under 5 % ~5 weeks after the last dose). Water on a date = `water_kg` × s at the end of the day before (a morning
   weigh-in carries yesterday's dose). Today shows "Stores ≈ 78 % full · ≈ 0.8 kg water · full in ~6 days at 5 g a day"
   (as the day began until today's dose is ticked), or how they run down after stopping; Supplements charts the stores.
-- **Where the water counts** (`server/weight.ts`): the 7-day average stays the scale's, and so do the kcal targets, BMR,
+- **Where the water counts** (`server/body/weight.ts`): the 7-day average stays the scale's, and so do the kcal targets, BMR,
   macros and activity kcal (1 kg is ~10 kcal of BMR; the body does carry it). Each window also gets the mean water of its
   weigh-in dates (`weight.water`: `kg`, `withoutKg`, `changeKg` = the week's change without water; null until a water-holding
   supplement was logged). Without the water: the **trend** (so the goal forecast's trend date), the **adaptive TDEE**'s
@@ -1485,7 +1485,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 (README.md, "Database"). `foods.db` is separate, always SQLite, and not described here (Food data).
 
 - **ORM**: the server reads and writes `training.db` only through MikroORM 7. Each table is an entity, defined next to
-  the code that uses it (`Weight` in `weight.ts`, …); `server/entities.ts` lists them all. On SQLite the ORM opens the file
+  the code that uses it (`Weight` in `body/weight.ts`, …); `server/entities.ts` lists them all. On SQLite the ORM opens the file
   itself, on one connection, with foreign keys switched on (`server/platform/orm-sqlite.ts`, on `node:sqlite`); on PostgreSQL
   it uses `pg`.
 - **Write-ahead log (SQLite)**: once a file is opened and its tables are up to date (a file that is refused is left
@@ -1633,19 +1633,19 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   - `shared/energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
-    `energyDay`). `weight.ts`: the weigh-ins (table, `saveWeighIn`, `deleteWeighIn`) and the weight log (the
-    weigh-ins of a range, current weight, 7-day averages, trend). `body.ts`: profile versions and the weigh-in routes
+    `energyDay`). `body/weight.ts`: the weigh-ins (table, `saveWeighIn`, `deleteWeighIn`) and the weight log (the
+    weigh-ins of a range, current weight, 7-day averages, trend). `body/profile.ts`: profile versions and the weigh-in routes
     (`/api/profile`, `/api/weights`, `/api/weight/:date`). `activities/`: Compendium data, search, manual activities
     (`insertActivity`, `deleteActivity`), From training (`shared/activities/from-training.ts`, pure, also used
     offline by the client) and minutes overrides
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
     `/api/training-activities`); `convert-compendium.ts` rebuilds the JSON from the PDF.
     `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `adaptive.ts`: the adaptive estimate
-    over the last 28 days and accepting it (`saveProfile` in `body.ts` stores a version). `nutrition-history.ts`: the
+    over the last 28 days and accepting it (`saveProfile` in `body/profile.ts` stores a version). `nutrition-history.ts`: the
     history range, diet phases and the weekly check-in. `goal.ts`: the goal weight forecast (pure, used by the day energy).
   - `import-ont/`: `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity matching,
     conflicts, `imported_items`; the entries, foods, weigh-ins, activities and day complete go in through the diary,
-    your foods, `weight.ts` and `activities.ts`, as the app's own routes write them), `routes.ts`, `fixture-zip.ts` and
+    your foods, `body/weight.ts` and `activities.ts`, as the app's own routes write them), `routes.ts`, `fixture-zip.ts` and
     `fixtures/` (a made-up export in ONT's format).
   - `diary/`: `your-foods.ts` (your foods, portions, barcodes, the "yours" search hook, suggestions;
     `suggest.ts` scores foods per meal, steady amounts and the usual foods;
@@ -1745,7 +1745,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
-- Server: `platform/idempotency.ts` (Idempotency-Key middleware), `waist.ts`, `reminders.ts` (settings, minute check, ntfy),
+- Server: `platform/idempotency.ts` (Idempotency-Key middleware), `body/waist.ts`, `reminders.ts` (settings, minute check, ntfy),
   `platform/rate-limit.ts` (the rate limits' numbers, their 429, `RATE_LIMIT`, `TRUST_PROXY`; the limiters are installed first
   thing in `app.ts`, see Rate limits).
 - Units: `shared/units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
@@ -1794,7 +1794,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
   Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/Offline.test.tsx`
   (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
-  `server/platform/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/waist.test.ts`.
+  `server/platform/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/body/waist.test.ts`.
   First run: `server/setup.test.ts` (setup_done for new and existing databases, starter content),
   `server/training/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
   exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/settings/units.test.ts`

@@ -3,14 +3,14 @@
 // The table is the ORM's (orm.ts), as are the units and the profile.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
-import { profileVersions, versionOn, type Profile } from './body.ts'
-import { isDate } from './diary/index.ts'
-import { DayType, RealType } from './platform/orm-types.ts'
-import { requestEm } from './platform/request-em.ts'
-import { unitsOf } from './settings/index.ts'
-import { lengthLimits, lengthUnit } from '../shared/units.ts'
-import { t } from '../shared/i18n/index.ts'
-import { owner } from './platform/owner.ts'
+import { profileVersions, versionOn, type Profile } from './profile.ts'
+import { isDate } from '../diary/index.ts'
+import { DayType, RealType } from '../platform/orm-types.ts'
+import { requestEm } from '../platform/request-em.ts'
+import { unitsOf } from '../settings/index.ts'
+import { lengthLimits, lengthUnit } from '../../shared/units.ts'
+import { t } from '../../shared/i18n/index.ts'
+import { owner } from '../platform/owner.ts'
 
 export const waistTables = ['waist']
 

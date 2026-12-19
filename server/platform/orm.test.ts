@@ -7,7 +7,7 @@ import { defineEntity, MikroORM, p, RequestContext, type EntityManager, type Opt
 import { PgliteDriver } from '@mikro-orm/pglite'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import request from 'supertest'
-import { Profile } from '../body.ts'
+import { Profile } from '../body/profile.ts'
 import { openDatabase } from '../db.ts'
 import { Combo, ComboItem, DiaryEntry, Food, RecipeIngredient } from '../diary/entities.ts'
 import { databaseConfig, migrate, sqliteConnection, sqliteOptions, sqliteOrm, type Orm } from './orm.ts'
@@ -16,7 +16,7 @@ import { appWithoutLogin, captureQueries, firstUserEm, sqliteFile, testDatabases
 import { userOf } from './owner.ts'
 import { SetDetail, SetLog } from '../training/log.ts'
 import { Exercise } from '../training/plan.ts'
-import { Weight } from '../weight.ts'
+import { Weight } from '../body/weight.ts'
 
 test('DATABASE_URL picks the database; without it DB_PATH, as before', () => {
   expect(databaseConfig({})).toEqual({ kind: 'sqlite', path: 'data/training.db' })
@@ -239,7 +239,7 @@ describe.each(testDatabases.slice(1))('$name', (database) => {
     async function answers(opened: { orm: Orm }) {
       const app = appWithoutLogin(opened.orm)
       await request(app).put('/api/profile').send({ validFrom: '2026-10-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
-      // Numbers whose sums need the compensated mean (weight.ts) to come out as SQLite's avg() did.
+      // Numbers whose sums need the compensated mean (body/weight.ts) to come out as SQLite's avg() did.
       const kgs = [80.3, 80.2, 80.35, 80.1, 79.95, 80.05, 79.9, 80.15, 79.85, 79.8, 80.25, 79.7, 79.75, 79.65]
       for (const [i, kg] of kgs.entries())
         await request(app)

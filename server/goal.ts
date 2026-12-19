@@ -1,6 +1,6 @@
 // Goal weight: how far it is from the 7-day weight, and when you get there at your real weight trend and at the
 // pace set in the profile. Part of the day energy (day-energy.ts), so shown on Today and in the weekly check-in.
-import type { Profile } from './body.ts'
+import type { Profile } from './body/profile.ts'
 import { addDays } from '../shared/dates.ts'
 import { paceKgPerWeek } from '../shared/energy.ts'
 
@@ -40,8 +40,8 @@ function planned(profile: Profile, kg: number, goalKg: number, date: string) {
 
 /**
  * The forecast on date from the profile in force, the current weight and its trend; null without a goal weight.
- * The trend is the one without creatine water (weight.ts). waterToComeKg is the creatine water the scale will still
- * gain (stores filling up) or lose (stopped): the arrival dates start from the weight once that has settled, so a
+ * The trend is the one without creatine water (body/weight.ts). waterToComeKg is the creatine water the scale will
+ * still gain (stores filling up) or lose (stopped): the arrival dates start from the weight once that has settled, so a
  * loading phase doesn't push the goal out of reach and stopping doesn't bring it closer than it is.
  */
 export function goalForecast(profile: Profile, kg: number, trendKgPerWeek: number | null, date: string, waterToComeKg = 0): GoalForecast | null {

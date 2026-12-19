@@ -1,6 +1,6 @@
 import request from 'supertest'
 import { createApp } from './app.ts'
-import { profileDefaults, type Profile } from './body.ts'
+import { profileDefaults, type Profile } from './body/profile.ts'
 import { addDays } from '../shared/dates.ts'
 import { goalForecast } from './goal.ts'
 import { testApp } from './testing/test-databases.ts'
@@ -66,7 +66,7 @@ describe('the forecast (goalForecast)', () => {
     expect(goalForecast(profile({ goalMode: 'kcal', fixedKcal: 550 }), kg, -0.42, today)!.plan).toEqual({ kgPerWeek: -0.5, date: '2027-01-01' })
   })
 
-  test('without a trend (too few weigh-ins: weight.test.ts) the planned pace still gives a date', () => {
+  test('without a trend (too few weigh-ins: body/weight.test.ts) the planned pace still gives a date', () => {
     const goal = goalForecast(profile(), kg, null, today)!
     expect(goal.trend).toBeNull()
     expect(goal.plan.date).toBe('2027-01-11')

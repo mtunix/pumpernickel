@@ -5,14 +5,14 @@
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { activitiesFrom } from './activities/activities.ts'
-import { profileOn, saveProfile } from './body.ts'
+import { profileOn, saveProfile } from './body/profile.ts'
 import { addDays, isDate } from '../shared/dates.ts'
 import { energyDay } from './day-energy.ts'
 import { requestEm } from './platform/request-em.ts'
 import { completeDates, DayStatus, DiaryEntry, diaryTotals } from './diary/index.ts'
 import { adaptiveBase, adaptiveRules, adaptiveTdee } from '../shared/energy.ts'
 import { compareText, plainRows } from './platform/orm-types.ts'
-import { loadWeightLog } from './weight.ts'
+import { loadWeightLog } from './body/weight.ts'
 import { t } from '../shared/i18n/index.ts'
 
 export const windowDays = 28
@@ -23,7 +23,7 @@ export type AdaptiveInput = {
   intakeKcal: number
   logged: boolean // has diary entries
   complete: boolean
-  weightAvg: number | null // mean of the weigh-ins date−6..date without creatine water (weight.ts), null without any
+  weightAvg: number | null // mean of the weigh-ins date−6..date without creatine water (body/weight.ts), null without any
   activityKcal: number // training and manual activities, as the day energy counts them
 }
 

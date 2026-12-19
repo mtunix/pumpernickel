@@ -8,7 +8,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { rateLimit } from 'express-rate-limit'
 import { registerActivityRoutes } from './activities/activities.ts'
 import { registerAdaptiveRoutes } from './adaptive.ts'
-import { registerBodyRoutes } from './body.ts'
+import { registerBodyRoutes } from './body/profile.ts'
 import { registerComboRoutes } from './diary/combos.routes.ts'
 import { registerDiaryRoutes } from './diary/diary.routes.ts'
 import { yourFoodsHook } from './diary/your-foods.ts'
@@ -48,7 +48,7 @@ import { registerPlanRoutes } from './training/plan.ts'
 import { registerRecordRoutes } from './training/records.ts'
 import { registerSettingRoutes } from './training/setting.ts'
 import { appVersion } from './platform/version.ts'
-import { registerWaistRoutes } from './waist.ts'
+import { registerWaistRoutes } from './body/waist.ts'
 import { t } from '../shared/i18n/index.ts'
 
 export type AppOptions = {

@@ -5,7 +5,7 @@
 // true only for an admin, until an admin has finished the wizard (instance_setup_done, an instance setting).
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
-import { Profile } from './body.ts'
+import { Profile } from './body/profile.ts'
 import { DiaryEntry } from './diary/index.ts'
 import { requestEm } from './platform/request-em.ts'
 import { userOf } from './platform/owner.ts'
@@ -15,7 +15,7 @@ import { isTemplateId } from '../shared/training/starter/templates.ts'
 import { SetLog } from './training/log.ts'
 import { Exercise } from './training/plan.ts'
 import { User } from './platform/users.ts'
-import { Weight } from './weight.ts'
+import { Weight } from './body/weight.ts'
 import { t } from '../shared/i18n/index.ts'
 
 /** What the app is used for, as picked in the wizard; it decides which steps follow and which tab opens first. */

@@ -1,4 +1,4 @@
-// The weigh-ins: their table, writing them (the /api/weights routes in body.ts, the ONT import) and the weight log.
+// The weigh-ins: their table, writing them (the /api/weights routes in profile.ts, the ONT import) and the weight log.
 // Current weight: the mean of the weigh-ins of the 7 days up to a date, its change over a week and its trend.
 // Every question "what does the user weigh on this date" (Today, the targets, the adaptive TDEE, the goal forecast,
 // activity kcal, the weight chart) is answered here, so the window rule lives in one place.
@@ -6,11 +6,11 @@
 // what the targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that
 // water.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
-import { waterLog, type WaterLog } from './supplements/index.ts'
-import { addDays } from '../shared/dates.ts'
-import { slope } from '../shared/energy.ts'
-import { DayType, plainRows, RealType } from './platform/orm-types.ts'
-import { owner } from './platform/owner.ts'
+import { waterLog, type WaterLog } from '../supplements/index.ts'
+import { addDays } from '../../shared/dates.ts'
+import { slope } from '../../shared/energy.ts'
+import { DayType, plainRows, RealType } from '../platform/orm-types.ts'
+import { owner } from '../platform/owner.ts'
 
 /** One weigh-in per date; entering again replaces it. */
 export const Weight = defineEntity({

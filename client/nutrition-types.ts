@@ -1,4 +1,4 @@
-// Shapes of the body & energy API's JSON (server/body.ts, server/activities/activities.ts, server/energy-api.ts).
+// Shapes of the body & energy API's JSON (server/body/profile.ts, server/activities/activities.ts, server/energy-api.ts).
 import type { PlannedActivity, TrainingInputs } from '../shared/activities/from-training.ts'
 
 export type { PlannedActivity }
@@ -42,7 +42,7 @@ export type WeightInfo = {
   water?: WaterInfo | null // null until creatine (a supplement holding water) has been logged; missing in answers saved before it existed
 }
 
-/** server/weight.ts: the creatine water in the 7-day average. */
+/** server/body/weight.ts: the creatine water in the 7-day average. */
 export type WaterInfo = {
   kg: number // estimated water in the window
   withoutKg: number // the 7-day average without it

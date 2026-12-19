@@ -7,7 +7,7 @@ import { Activity, compendium, compendiumActivity, deleteActivity, insertActivit
 import { createFood, DayStatus, deleteEntry, DiaryEntry, Food, insertEntry, setDayComplete, type FoodInput, type NewEntry } from '../diary/index.ts'
 import type { Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
-import { putWeighIn, Weight } from '../weight.ts'
+import { putWeighIn, Weight } from '../body/weight.ts'
 import type { OntActivity, OntExport, OntIntake, OntRecipe } from './ont.ts'
 import { owner } from '../platform/owner.ts'
 

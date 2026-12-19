@@ -46,7 +46,7 @@
 //   else SQLite's rowid, the order it always listed rows in, and Postgres's key.)
 // - Numbers: SQLite's round() rounds halves away from zero, Postgres's round(double precision) to even; count() and
 //   sum() of integers are bigint in Postgres, which pg hands back as strings ("3"). So round and add up in
-//   TypeScript (as weight.ts's mean does), or Number() what an aggregate returns (em.count() already does). Sums of REAL in SQL may differ in the last digits
+//   TypeScript (as body/weight.ts's mean does), or Number() what an aggregate returns (em.count() already does). Sums of REAL in SQL may differ in the last digits
 //   between the two (the order of adding); where that can show, add up in TypeScript.
 // - Text matching: no $ilike: it is a syntax error on SQLite (MikroORM sends ILIKE as it is). LIKE ($like) is
 //   case-insensitive in SQLite (ASCII only) and case-sensitive in Postgres, and Postgres's treats \ as its escape

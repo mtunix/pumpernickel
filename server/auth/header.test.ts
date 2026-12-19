@@ -9,7 +9,7 @@ import type { Orm } from '../platform/orm.ts'
 import { userEm } from '../platform/owner.ts'
 import { testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
-import { putWeighIn } from '../weight.ts'
+import { putWeighIn } from '../body/weight.ts'
 import { authSettings } from './settings.ts'
 import { Device, Identity, Session } from './entities.ts'
 
