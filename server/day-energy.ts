@@ -7,12 +7,11 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { activitiesFrom, type DayActivity } from './activities/activities.ts'
 import { manualCodes, plannedTraining, type PlannedActivity, type TrainingInputs } from '../shared/activities/from-training.ts'
-import { profileVersions, versionOn, type Profile } from './body/profile.ts'
+import { loadWeightLog, profileVersions, versionOn, type Profile, type WeightInfo } from './body/index.ts'
 import { diaryTotals } from './diary/index.ts'
 import type { Eaten } from '../shared/diary/rules.ts'
 import { adaptiveBase, ageOn, bmr, dailyDeficit, dayTarget, macroTargets, nutrientTargets, paceKgPerWeek, roundEaten } from '../shared/energy.ts'
 import { goalForecast, type GoalForecast } from './goal.ts'
-import { loadWeightLog, type WeightInfo } from './body/weight.ts'
 
 type DayBasics = {
   date: string

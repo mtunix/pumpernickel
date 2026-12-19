@@ -1484,8 +1484,8 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
 Everything you enter is in one database, `training.db`: a SQLite file by default, or PostgreSQL with `DATABASE_URL`
 (README.md, "Database"). `foods.db` is separate, always SQLite, and not described here (Food data).
 
-- **ORM**: the server reads and writes `training.db` only through MikroORM 7. Each table is an entity, defined next to
-  the code that uses it (`Weight` in `body/weight.ts`, …); `server/entities.ts` lists them all. On SQLite the ORM opens the file
+- **ORM**: the server reads and writes `training.db` only through MikroORM 7. Each table is an entity, defined with
+  its feature (`Weight` in `body/entities.ts`, …); `server/entities.ts` lists them all. On SQLite the ORM opens the file
   itself, on one connection, with foreign keys switched on (`server/platform/orm-sqlite.ts`, on `node:sqlite`); on PostgreSQL
   it uses `pg`.
 - **Write-ahead log (SQLite)**: once a file is opened and its tables are up to date (a file that is refused is left
@@ -1633,9 +1633,11 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   - `shared/energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
-    `energyDay`). `body/weight.ts`: the weigh-ins (table, `saveWeighIn`, `deleteWeighIn`) and the weight log (the
-    weigh-ins of a range, current weight, 7-day averages, trend). `body/profile.ts`: profile versions and the weigh-in routes
-    (`/api/profile`, `/api/weights`, `/api/weight/:date`). `activities/`: Compendium data, search, manual activities
+    `energyDay`). `body/`: `weight.ts` the weigh-ins (`putWeighIn`, `deleteWeighIn`) and the weight log (the
+    weigh-ins of a range, current weight, 7-day averages, trend), `profile.ts` the profile versions, `waist.ts` the
+    waist and neck measurements and the Navy body fat; their routes in `body.routes.ts` (`/api/profile`,
+    `/api/weights`, `/api/weight/:date`) and `waist.routes.ts` (`/api/waist`), their tables (and the list of them the
+    export takes) in `entities.ts`, what other features use in `index.ts`. `activities/`: Compendium data, search, manual activities
     (`insertActivity`, `deleteActivity`), From training (`shared/activities/from-training.ts`, pure, also used
     offline by the client) and minutes overrides
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,

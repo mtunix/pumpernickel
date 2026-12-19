@@ -15,7 +15,7 @@ import { logTables } from './training/log.ts'
 import { planTables } from './training/plan.ts'
 import { recordTables } from './training/records.ts'
 import { settingTables } from './training/setting.ts'
-import { waistTables } from './body/waist.ts'
+import { waistTables } from './body/index.ts'
 
 /**
  * Tables listed in the export under another name: the person's settings as app_settings, the table they were in

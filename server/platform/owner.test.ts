@@ -14,7 +14,7 @@ import { testDatabases } from '../testing/test-databases.ts'
 import { SetDetail, SetLog, SkippedExercise } from '../training/log.ts'
 import { Exercise, MuscleGroup } from '../training/plan.ts'
 import { createUser, firstUserId, User } from './users.ts'
-import { Weight } from '../body/weight.ts'
+import { Weight } from '../body/entities.ts'
 
 /** A row with an id of its own and a name unique per person. */
 const Note = defineEntity({

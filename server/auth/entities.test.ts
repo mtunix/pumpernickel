@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { isOwned, NoUser } from '../platform/owner.ts'
 import { ownedEntities } from '../entities.ts'
 import { testDatabases } from '../testing/test-databases.ts'
-import { Weight } from '../body/weight.ts'
+import { Weight } from '../body/entities.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { Device, Identity, Invite, Passkey, Session, signInEntities } from './entities.ts'
 

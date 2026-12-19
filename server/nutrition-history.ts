@@ -5,7 +5,7 @@
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { adaptiveInputs, adaptiveSummary, estimateEnding, firstLoggedDate, windowDays, type AdaptiveInput } from './adaptive.ts'
-import { profileVersions, type Profile } from './body/profile.ts'
+import { profileVersions, type Profile } from './body/index.ts'
 import { addDays, isDate, weekOf } from '../shared/dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from '../shared/diary/rules.ts'

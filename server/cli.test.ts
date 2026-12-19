@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { runCli } from './cli.ts'
 import { openDatabase } from './db.ts'
 import { firstUserEm, longTest } from './testing/test-databases.ts'
-import { Weight } from './body/weight.ts'
+import { Weight } from './body/entities.ts'
 
 vi.setConfig({ testTimeout: longTest(30_000) })
 

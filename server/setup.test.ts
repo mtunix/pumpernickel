@@ -11,7 +11,7 @@ import { userEm, userOf } from './platform/owner.ts'
 import { addStarter, PlanNotEmpty } from './training/starter.ts'
 import { appWithoutLogin, firstUserEm, legacyDatabase, testApp, testDatabases } from './testing/test-databases.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './training/plan.ts'
-import { Weight } from './body/weight.ts'
+import { Weight } from './body/entities.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-16T12:00:00') }) // Wednesday 16 December

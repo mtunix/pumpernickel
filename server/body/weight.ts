@@ -1,28 +1,17 @@
-// The weigh-ins: their table, writing them (the /api/weights routes in profile.ts, the ONT import) and the weight log.
+// The weigh-ins: writing them (the /api/weights routes in body.routes.ts, the ONT import) and the weight log; their
+// table is in entities.ts.
 // Current weight: the mean of the weigh-ins of the 7 days up to a date, its change over a week and its trend.
 // Every question "what does the user weigh on this date" (Today, the targets, the adaptive TDEE, the goal forecast,
 // activity kcal, the weight chart) is answered here, so the window rule lives in one place.
 // With creatine logged (supplements/creatine.ts) it also knows the water that holds: the scale's 7-day average stays
 // what the targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that
 // water.
-import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
+import type { EntityManager } from '@mikro-orm/core'
 import { waterLog, type WaterLog } from '../supplements/index.ts'
 import { addDays } from '../../shared/dates.ts'
 import { slope } from '../../shared/energy.ts'
-import { DayType, plainRows, RealType } from '../platform/orm-types.ts'
-import { owner } from '../platform/owner.ts'
-
-/** One weigh-in per date; entering again replaces it. */
-export const Weight = defineEntity({
-  name: 'Weight',
-  tableName: 'weights',
-  properties: {
-    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
-    date: p.type(DayType).primary(), // YYYY-MM-DD
-    kg: p.type(RealType),
-  },
-  checks: [{ name: 'weights_kg_check', expression: 'kg BETWEEN 20 AND 400' }],
-})
+import { plainRows } from '../platform/orm-types.ts'
+import { Weight } from './entities.ts'
 
 /** Stores the weigh-in of date, replacing one there. */
 export async function putWeighIn(em: EntityManager, date: string, kg: number) {

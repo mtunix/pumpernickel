@@ -3,7 +3,7 @@
 // holds no table of its own (each is defined next to the code that uses it).
 import { Activity, TrainingMinutes } from './activities/activities.ts'
 import { Device, Identity, Invite, Passkey, Session } from './auth/entities.ts'
-import { Profile } from './body/profile.ts'
+import { Profile, Waist, Weight } from './body/entities.ts'
 import { Combo, ComboItem, DayStatus, DiaryEntry, Food, FoodBarcode, FoodPortion, MealName, RecipeIngredient } from './diary/entities.ts'
 import { IdempotencyKey } from './platform/idempotency.ts'
 import { ImportedItem } from './import-ont/import.ts'
@@ -15,8 +15,6 @@ import { DayEffort, DayNote, SetDetail, SetLog, SkippedExercise } from './traini
 import { Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from './training/plan.ts'
 import { Milestone } from './training/records.ts'
 import { SettingChange } from './training/setting.ts'
-import { Waist } from './body/waist.ts'
-import { Weight } from './body/weight.ts'
 
 /** The tables of training.db: one entity each, defined next to the code that uses them. */
 export const entities = [

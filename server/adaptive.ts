@@ -5,14 +5,13 @@
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { activitiesFrom } from './activities/activities.ts'
-import { profileOn, saveProfile } from './body/profile.ts'
+import { loadWeightLog, profileOn, saveProfile } from './body/index.ts'
 import { addDays, isDate } from '../shared/dates.ts'
 import { energyDay } from './day-energy.ts'
 import { requestEm } from './platform/request-em.ts'
 import { completeDates, DayStatus, DiaryEntry, diaryTotals } from './diary/index.ts'
 import { adaptiveBase, adaptiveRules, adaptiveTdee } from '../shared/energy.ts'
 import { compareText, plainRows } from './platform/orm-types.ts'
-import { loadWeightLog } from './body/weight.ts'
 import { t } from '../shared/i18n/index.ts'
 
 export const windowDays = 28
