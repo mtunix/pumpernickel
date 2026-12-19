@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { writes } from '../offline/writes.ts'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
@@ -16,26 +16,14 @@ const days = 90
 export function WeightHistory({ today }: { today: string }) {
   const { common, history } = useT()
   const t = history.weight
-  const [weights, setWeights] = useState<Weights>()
-  const [goalKg, setGoalKg] = useState<number | null>(null)
+  const loaded = usePageData<Weights>(`/api/weights?from=${addDays(today, -(days - 1))}&to=${today}`)
+  const weights = loaded.data
+  const goalKg = usePageData<Profile | null>('/api/profile').data?.goalWeightKg ?? null
   const units = useUnits()
   const unit = weightUnit(units)
 
-  function load() {
-    api.get<Weights>(`/api/weights?from=${addDays(today, -(days - 1))}&to=${today}`).then(setWeights)
-  }
-
-  useEffect(load, [today])
-  useEffect(() => {
-    api.get<Profile | null>('/api/profile').then(
-      (profile) => setGoalKg(profile?.goalWeightKg ?? null),
-      () => setGoalKg(null),
-    )
-  }, [])
-
-  async function remove(date: string) {
-    await api.send(writes.weighIn({ date }, null))
-    load()
+  function remove(date: string) {
+    void loaded.save(api.send(writes.weighIn({ date }, null)))
   }
 
   if (!weights) return null

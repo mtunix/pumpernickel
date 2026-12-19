@@ -12,6 +12,7 @@ import { SyncStatus } from '../app/SyncStatus.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { TodayOverview } from '../today/TodayOverview.tsx'
 import { TrainingPage } from '../training/TrainingPage.tsx'
+import { WaistHistory } from '../body/WaistHistory.tsx'
 
 const noNetwork = (async () => {
   throw new TypeError('Failed to fetch')
@@ -264,4 +265,18 @@ test('saved data because the server asked to wait (429) says so, not "Offline"',
   expect(screen.getByText('Offline — showing saved data')).toBeInTheDocument()
   act(() => setStatus({ online: true, stale: false }))
   expect(screen.queryByText(/showing saved data/)).not.toBeInTheDocument()
+})
+
+test('a waist measured offline shows its body fat (worked out by the server) on History once it is sent', async () => {
+  const { server, goOffline, goOnline } = await seed() // a man of 180 cm
+  await server.put('/api/waist/2026-11-02').send({ cm: 90, neckCm: null })
+  render(<WaistHistory today="2026-11-10" />)
+  expect(await screen.findByRole('img', { name: 'Waist (cm)' })).toBeInTheDocument()
+  expect(screen.queryByRole('img', { name: 'Body fat, Navy method (%)' })).not.toBeInTheDocument() // no neck yet
+
+  goOffline()
+  await act(() => api.send(writes.waist({ date: '2026-11-10' }, { cm: 88, neckCm: 39 })))
+  goOnline()
+  await act(() => flush())
+  expect(await screen.findByRole('img', { name: 'Body fat, Navy method (%)' })).toBeInTheDocument()
 })

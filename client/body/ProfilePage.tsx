@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { AdaptiveTdeeCard } from '../energy/AdaptiveTdeeCard.tsx'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { formatShortDay } from '../common/dates.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { dailyDeficit, paceKgPerWeek, type Goal } from '../../shared/energy.ts'
@@ -121,27 +122,28 @@ export function ProfilePage({ today }: { today: string }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [version, setVersion] = useState(0) // reloads the form after the adaptive card saved a version
-  const [weight, setWeight] = useState<WeightInfo | null>(null) // for the pace hint
+  const weight = usePageData<WeightInfo | null>(`/api/weight/${today}`).data ?? null // for the pace hint
   const [initial, setInitial] = useState<{ form: Form; profile: Partial<ProfileSettings> }>() // as loaded
   const units = useUnits()
   const t = useT()
   const p = t.profile
 
+  // The form as loaded (two urls, read by hand: read again after a sync, it would undo what is being typed). Offline
+  // and never loaded: nothing to show.
   useEffect(() => {
-    Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(([profile, defaults]) => {
-      setSaved(profile)
-      // A new profile: sex and goal are chosen, not preselected (Save waits for both).
-      const empty = { sex: '', goal: '', birthDate: '', heightCm: undefined } as unknown as Partial<ProfileSettings>
-      const loaded = profile ?? { ...defaults, ...empty }
-      const shown = toForm(loaded, today, units)
-      setForm(shown)
-      setInitial({ form: shown, profile: loaded })
-    })
+    Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(
+      ([profile, defaults]) => {
+        setSaved(profile)
+        // A new profile: sex and goal are chosen, not preselected (Save waits for both).
+        const empty = { sex: '', goal: '', birthDate: '', heightCm: undefined } as unknown as Partial<ProfileSettings>
+        const loaded = profile ?? { ...defaults, ...empty }
+        const shown = toForm(loaded, today, units)
+        setForm(shown)
+        setInitial({ form: shown, profile: loaded })
+      },
+      () => {},
+    )
   }, [today, version, units])
-
-  useEffect(() => {
-    api.get<WeightInfo | null>(`/api/weight/${today}`).then(setWeight, () => setWeight(null))
-  }, [today])
 
   if (!form) return null
 

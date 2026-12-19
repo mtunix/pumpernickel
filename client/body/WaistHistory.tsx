@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
-import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { addDays } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { LineChart } from '../common/LineChart.tsx'
@@ -17,13 +16,9 @@ const navyErrorPct = 3.5
  */
 export function WaistHistory({ today }: { today: string }) {
   const t = useT().history.waist
-  const [rows, setRows] = useState<WaistRow[]>([])
+  const rows = usePageData<WaistRow[]>(`/api/waist?from=${addDays(today, -(days - 1))}&to=${today}`).data ?? []
   const units = useUnits()
   const unit = lengthUnit(units)
-
-  useEffect(() => {
-    api.get<WaistRow[]>(`/api/waist?from=${addDays(today, -(days - 1))}&to=${today}`).then(setRows, () => {})
-  }, [today])
 
   if (!rows.length) return null
   const bodyFat = rows.flatMap((row) => (row.bodyFatPct === null ? [] : [{ date: row.date, value: row.bodyFatPct }]))
