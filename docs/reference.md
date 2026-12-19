@@ -1617,7 +1617,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   sign-in), `cli.ts` the command line (`login-link`, `backup`), `platform/backup.ts` the copy of a SQLite file,
   `platform/legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
-  `export/export.ts` `/api/export.json`, `platform/version.ts` the version this server runs
+  `export/export.ts` what `/api/export.json` holds (its route in `export/export.routes.ts`), `platform/version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
   `platform/client.ts` the built app (after the API, behind its general rate limit), `platform/shutdown.ts`
   the stop on SIGTERM (`docker stop`) or SIGINT (Ctrl-C): no new connections, requests under way get 5 s to finish,

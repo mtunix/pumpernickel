@@ -1,14 +1,13 @@
-// GET /api/export.json: the person's data, every table of it (but the idempotency keys), its rows as they are stored,
-// for keeping a copy and for looking into. The shape is what it has always been: per table its rows, with the columns
-// in the table's order and named as the columns are (food_id, not foodId), the values as stored (flags 0/1, JSON as
-// text). Not in it: user_id (all rows are the person's), the users and the instance's settings (not the person's).
-import type { Express } from 'express'
+// The data of GET /api/export.json (the route is in export.routes.ts): the person's data, every table of it (but the
+// idempotency keys), its rows as they are stored, for keeping a copy and for looking into. The shape is what it has
+// always been: per table its rows, with the columns in the table's order and named as the columns are (food_id, not
+// foodId), the values as stored (flags 0/1, JSON as text). Not in it: user_id (all rows are the person's), the users
+// and the instance's settings (not the person's).
 import { raw, type EntityMetadata } from '@mikro-orm/core'
 import { SqlitePlatform, type SqlEntityManager } from '@mikro-orm/sql'
 import { comboTables, diaryTables, recipeTables } from '../diary/index.ts'
 import { importTables } from '../import-ont/index.ts'
 import { reminderTables } from '../reminders/index.ts'
-import { requestEm } from '../platform/request-em.ts'
 import { settingsTables } from '../settings/index.ts'
 import { supplementTables } from '../supplements/index.ts'
 import { logTables, planTables, recordTables, settingTables } from '../training/index.ts'
@@ -87,11 +86,4 @@ export async function exportData(em: SqlEntityManager) {
     data[table] = await qb.execute('all', false)
   }
   return data
-}
-
-export function registerExportRoutes(app: Express) {
-  app.get('/api/export.json', async (_req, res) => {
-    const data = await exportData(requestEm() as SqlEntityManager)
-    res.attachment(`training-${new Date().toISOString().slice(0, 10)}.json`).send(JSON.stringify(data, null, 2))
-  })
 }
