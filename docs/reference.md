@@ -1518,7 +1518,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   upserts, flags, dates, ordering, rounding, raw SQL) are at the top of `server/platform/orm.ts`. Two known differences:
   ids are not reused on PostgreSQL (a deleted or failed insert's id stays gone), and `/api/export.json` lists rows of
   tables without an `id` in key order on PostgreSQL (a food's barcodes by food and position), in the order they
-  were written on SQLite (`server/export.ts`).
+  were written on SQLite (`server/export/export.ts`).
 - **Requests**: each request has an EntityManager of its own (`requestEm()`, `server/platform/request-em.ts`), the person's it
   is for; data functions take it as a parameter. Ids and dates from a request are checked before they reach a query.
 - **Tests**: `server/testing/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
@@ -1617,7 +1617,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   sign-in), `cli.ts` the command line (`login-link`, `backup`), `platform/backup.ts` the copy of a SQLite file,
   `platform/legacy-schema.ts` the adoption of old files, `app.ts` puts the routes
   together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker healthcheck and More → About),
-  `export.ts` `/api/export.json`, `platform/version.ts` the version this server runs
+  `export/export.ts` `/api/export.json`, `platform/version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
   `platform/client.ts` the built app (after the API, behind its general rate limit), `platform/shutdown.ts`
   the stop on SIGTERM (`docker stop`) or SIGINT (Ctrl-C): no new connections, requests under way get 5 s to finish,

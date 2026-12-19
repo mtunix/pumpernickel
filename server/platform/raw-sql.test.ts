@@ -38,7 +38,7 @@ const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
     reason: 'the SQLite driver itself (node:sqlite) and the schema it reads (pragma foreign_key_list): no rows',
   },
   'server/platform/orm-types.ts': { kinds: ['sql'], reason: 'raw() only writes ±Infinity as a value (RealType); plainRows is a filtered query builder' },
-  'server/export.ts': { kinds: ['sql'], reason: "raw() only quotes column names in a filtered query builder (applyFilters, the person's rows)" },
+  'server/export/export.ts': { kinds: ['sql'], reason: "raw() only quotes column names in a filtered query builder (applyFilters, the person's rows)" },
   'server/platform/legacy-schema.ts': {
     kinds: ['sql'],
     reason: 'adopts a file from before the ORM, before any migration: there are no people yet (the users migration gives every row to the first)',
