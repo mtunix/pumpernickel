@@ -124,7 +124,8 @@ async function namesIn(em: EntityManager, names: Names, except?: string) {
  * Uses the link once and does what it does, all or nothing: claims the admin (setup, while still open), makes the person with the
  * invite's role and their own start (invite), ends every session of theirs (reset); stores the way in. A unique key
  * refusing it (the transaction undone, so the link unused): usernameTaken when the typed username is someone else's
- * now, else wayInTaken (a passkey or a login someone has, also a provider's username taken meanwhile).
+ * now, else wayInTaken where the way in is a passkey or a login (someone has it; also a provider's username taken
+ * meanwhile), else thrown.
  */
 export async function redeemLink(
   em: EntityManager,
@@ -173,6 +174,9 @@ export async function redeemLink(
     if (!(error instanceof UniqueConstraintViolationException)) throw error
     // (Told apart outside the transaction, on a fork: PostgreSQL aborted it.)
     const typed = 'names' in link && link.names.ifTaken === 'refuse' && (await usernameTaken(em.fork(), link.names.username, except))
-    return { ok: false, problem: typed ? 'usernameTaken' : 'wayInTaken' }
+    if (typed) return { ok: false, problem: 'usernameTaken' }
+    // Only a passkey or a login can be someone's already; any other unique key refusing it is no answer: thrown.
+    if (link.kind !== 'login' && link.wayIn.kind !== 'password') return { ok: false, problem: 'wayInTaken' }
+    throw error
   }
 }

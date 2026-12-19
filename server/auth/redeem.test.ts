@@ -1,7 +1,7 @@
 // Redeeming a one-time link (redeem.ts), at the module: whether it would work (checkRedemption) and using it once with
 // what it does and the way in it is completed with (redeemLink). SQLite in memory, ways in as plain values, a fake
 // startUser at the edge; times passed as now.
-import type { EntityManager } from '@mikro-orm/core'
+import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import { testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
@@ -199,6 +199,17 @@ describe('invite', () => {
     expect(await em().count(User, { username: 'dan' })).toBe(0)
     expect(await usedAt(em(), token)).toBeNull()
     expect((await redeemLink(em(), deps, { kind: 'invite', token, names: typed('dan'), wayIn: password }, made)).ok).toBe(true)
+  })
+
+  test('another unique key refusing it (here: a start that makes someone who exists), with a password: thrown, not a way in taken; nothing made', async () => {
+    const { em, cid, deps } = await setUp()
+    const { token } = await createInvite(em(), { role: 'member', note: null, createdBy: cid }, made)
+    const clashing = { ...deps, startUser: async (em: EntityManager) => void (await createUser(em, { username: 'bea', displayName: 'Bea', role: 'member' })) }
+    await expect(redeemLink(em(), clashing, { kind: 'invite', token, names: typed('dan'), wayIn: password }, made)).rejects.toBeInstanceOf(
+      UniqueConstraintViolationException,
+    )
+    expect(await em().count(User, { username: 'dan' })).toBe(0)
+    expect(await usedAt(em(), token)).toBeNull()
   })
 
   test('a username someone has: refused before and when it is used (taken meanwhile); the invite still usable', async () => {
