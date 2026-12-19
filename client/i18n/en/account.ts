@@ -1,6 +1,6 @@
 // Signing in and the account (accounts/signin/, accounts/account.ts): the pages outside the app (signing in, the
 // admin's setup link, a sign-in link from the command line); More → Account and signing out (app/MorePage.tsx,
-// accounts/AccountPage.tsx).
+// accounts/AccountPage.tsx and its cards).
 
 export const account = {
   /** No connection while signing in (or loading what the sign-in page offers). */

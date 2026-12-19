@@ -1759,7 +1759,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   keys), `accounts/signin/` (`SignInPage`, `SetupPage`, `LinkPage`, `InvitePage`, `ResetPage`, `Frame` with their shared
   pieces, `Passkey.tsx` (a passkey's outcome, the note where they work), `webauthn.ts` (the browser's passkeys, a seam
   the tests replace), `SignInAgain.tsx`, `oidc-result.ts`), `accounts/Switcher.tsx` (the header's switcher, the PIN prompt, the
-  chooser), `accounts/AccountPage.tsx` (More → Account), `accounts/SignOutButton.tsx` (More's and the switcher's), `accounts/UsersPage.tsx` (More → Users), `common/user-agent.ts`.
+  chooser), `accounts/AccountPage.tsx` (More → Account; its cards next to it), `accounts/SignOutButton.tsx` (More's and the switcher's), `accounts/UsersPage.tsx` (More → Users), `common/user-agent.ts`.
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
   entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with the
