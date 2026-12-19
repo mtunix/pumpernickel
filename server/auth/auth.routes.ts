@@ -14,7 +14,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import type { Express, RequestHandler, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userEmIn, userOf } from '../platform/owner.ts'
-import { requestEm } from '../platform/request-em.ts'
+import { notTheirPage, requestEm } from '../platform/request-em.ts'
 import { createUser, normalUsername, User, usernameLength, usernameProblem } from '../platform/users.ts'
 import { getInstanceSetting } from '../settings/index.ts'
 import { checkInvite, checkLink, useInvite, useLink, type LinkProblem } from './links.ts'
@@ -396,8 +396,10 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
         return res.status(403).json({ error: t().auth.wrongCurrent })
       }
     }
-    // A first password is a new way in, as a passkey (reauth.ts): only within 15 minutes of signing in; else sign in
-    // again first (someone using a session left open on a shared device mustn't add one).
+    // A first password is a new way in, as a passkey (reauth.ts): only from the person's own page (one that names
+    // nobody: an old page, a script; or someone else) and within 15 minutes of signing in; else sign in again first
+    // (someone using a session left open on a shared device mustn't add one).
+    if (!user.passwordHash && notTheirPage(req, user.id)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
     if (!user.passwordHash && !fromLink && !signedInRecently(session)) return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
     const problem = passwordMessage(next)
     if (problem) return res.status(400).json({ error: problem })

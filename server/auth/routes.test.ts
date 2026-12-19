@@ -256,11 +256,17 @@ test('changing the password: the current one is needed, the new one 10–256 cha
   expect(await orm.em.fork().count(Session, {})).toBe(3)
 })
 
-test('a first password (none before: a passkey or a linked login only) is a new way in: within 15 minutes of signing in, else sign in again first', async () => {
+test('a first password (none before: a passkey or a linked login only) is a new way in: from her own page, within 15 minutes of signing in, else sign in again first', async () => {
   const { orm, app, bea } = await setUp()
   await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: null })
   const old = await signedInCookie(orm, bea, new Date(Date.now() - 16 * 60_000))
-  const change = (cookie: string) => request(app).post('/api/auth/password').set('Cookie', cookie).send({ next: 'a first password' })
+  const change = (cookie: string, page: Record<string, string> = { 'X-Pumpernickel-Person': bea }) =>
+    request(app).post('/api/auth/password').set('Cookie', cookie).set(page).send({ next: 'a first password' })
+  // From a page that isn't hers (none named, or someone else's): refused before anything else, as adding a passkey.
+  const fresh = await signedInCookie(orm, bea)
+  for (const page of [{}, { 'X-Pumpernickel-Person': '00000000-0000-4000-8000-000000000000' }] as Record<string, string>[])
+    expect((await change(fresh, page).expect(401)).body).toEqual({ error: expect.any(String), reason: 'person' })
+  expect((await orm.em.fork().findOneOrFail(User, { id: bea })).passwordHash).toBeNull()
   expect((await change(old).expect(403)).body).toEqual({
     error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.',
     reason: 'reauth',

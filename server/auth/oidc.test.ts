@@ -296,7 +296,7 @@ test('linking: only signed in, only for the one who began it, never a login link
   expect(annsLogin.removable).toBe(true) // (Ann has a password)
   await request(app).delete(`/api/auth/identities/${annsLogin.id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(404)
   // With a password, she may.
-  await request(app).post('/api/auth/password').set('Cookie', beas).send({ next: 'a long new password' }).expect(200)
+  await request(app).post('/api/auth/password').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ next: 'a long new password' }).expect(200)
   await request(app).delete(`/api/auth/identities/${list[0].id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(204)
   expect(await orm.em.fork().count(Identity, { personId: bea })).toBe(0)
   expect((await flow(app, cid)).headers.location).toBe('/?oidc=not-invited')
