@@ -399,6 +399,7 @@ Requires Node.js 24.2 or newer; the image uses Node 26 (it runs the TypeScript s
 ```sh
 npm install
 npm test               # all tests (Vitest)
+npm run e2e            # the end-to-end happy paths in Chromium (Playwright; once: npx playwright install chromium)
 npm run typecheck
 npm run lint           # ESLint
 npm run format         # Prettier formats everything; npm run format:check only checks (as CI does)
@@ -410,6 +411,11 @@ npm run dev:client     # UI on :5173, proxies /api to :3000
 
 The server's tests run on SQLite. To run them on PostgreSQL too: `TEST_DATABASE_URL=pglite npx vitest run --project
 server` (PostgreSQL in the test process, nothing to install), or a `postgres://` URL of a throwaway database.
+
+`npm run e2e` builds the app and walks what a person does with it (the first run, training, the diary, offline,
+accounts, …) in a phone-sized Chromium against the built app and a server of its own, on a temporary data folder and
+port 3917 (`E2E_PORT` for another); it never touches `data/`. Happy paths only: the rest is tested closer to the code.
+See *End-to-end tests* in [docs/reference.md](docs/reference.md#develop).
 
 Two TypeScripts are installed. `tsc` (the type check) is TypeScript 7, the native compiler, as `@typescript/native` in
 `package.json`. The `typescript` package is TypeScript 6 (`@typescript/typescript6`, which has only a `tsc6`): it is

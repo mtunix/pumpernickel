@@ -1834,6 +1834,9 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `check-licenses.ts` (`npm run licenses:check`, see Develop), `migrations.ts` (`npm run migrations`), `icons.ts`
   (above), `test-lock.ts` (test runs take turns), `orm-spike-measure.ts` (start-up time, memory and request times
   of checkouts side by side); and `architecture.test.ts`, the import structure above.
+- `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
+  and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
+  against.
 - Units: `shared/units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
   `formatNumber`, `inputNumber`, `parseNumber`, `formatKcal`, `formatCount`), the setting app-wide in
   `client/common/units.ts`.
@@ -1868,6 +1871,7 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
     a fake Cache API), `server/platform/idempotency.test.ts`.
   - `scripts/*.test.ts`: the tools and the structure (`scripts/check-licenses.test.ts`: SPDX expressions, the
     lockfile check, the current `package-lock.json`).
+  - `e2e/*.spec.ts`: the happy paths end to end, in a browser against the built app (Playwright; see Develop).
   - By topic: `server/platform/version.test.ts` (the version from `APP_VERSION` or `package.json`),
     `client/settings/AboutPage.test.tsx` (the version online and offline). Food data: `server/food-data/foods.test.ts`
     (food import and endpoints, live OFF faked), `usda.test.ts` (USDA), `server/food-data/import-runner.test.ts` and
@@ -1889,6 +1893,7 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
 ```sh
 npm install
 npm test               # all tests
+npm run e2e            # the end-to-end happy paths (Playwright; once: npx playwright install chromium)
 npm run typecheck
 npm run lint           # ESLint (eslint.config.js)
 npm run format:check   # Prettier (prettier.config.js); npm run format rewrites
@@ -1897,6 +1902,25 @@ npm run migrations -- check  # the migrations match the entities (SQLite and Pos
 npm run dev:server     # API on :3000 (DB in data/training.db)
 npm run dev:client     # UI on :5173, proxies /api to :3000
 ```
+
+**End-to-end tests** (`e2e/`, `playwright.config.ts`, Playwright; `npm run e2e`): what a person does with the app, happy
+paths only, in Chromium with a phone's screen (Pixel 7), against the built app (`npm run e2e` builds it first) served by
+`server/main.ts` as in production. They check how the pieces join: the bundle and its lazy chunks, the service worker,
+IndexedDB, the cookies and CSRF rules, the router; every rule and error is tested closer to the code (CLAUDE.md,
+"Tests"). `e2e/server.ts` starts the server on a temporary data folder of its own (deleted when the run ends; none of
+the shell's settings get in), on port 3917 (`E2E_PORT`), with `PUBLIC_URL=http://localhost:<port>` (passkeys work
+there), `FOOD_IMPORT=off` (no food data: own foods and quick add need none), `RATE_LIMIT=5` (every journey is the same
+person's) and a `TZ` where the run starts about noon (`Etc/GMT-N` is UTC+N; `E2E_TZ` for another), the browser's
+too, so "today" stays one day for the whole run. One instance for the whole run, the journeys one after another
+(`workers: 1`): first `first-run.spec.ts` (the setup link from the server's log, the admin's account, the setup with
+profile and starter plan), which saves the signed-in browser; then the others with it, in file order, each apart from
+the others (on days or in places they leave alone): `accounts` (signing out and in, an invite, the switcher, a passkey
+with Chromium's virtual authenticator; on devices of their own), `body`, `diary`, `export`, `offline`
+(`context.setOffline`, the queue and the sync), `plan`, `settings` (German and imperial, then back), `supplements` and
+`training`. Locators are what a person sees (roles, labels, the English texts); waits are on what the page shows or on
+the server's answer, never a fixed time. Not covered: the camera (barcode scanning) and the food import (1.5 GB). CI
+runs them too, as the job `e2e` (`.github/workflows/ci.yml`; on a failure the report with each failed test's trace is
+kept as the artifact `playwright-report`).
 
 **Licence check** (`scripts/check-licenses.ts`): reads only `package-lock.json` (no `node_modules` needed) and checks
 every package not marked `dev`, which is what ships (the server's dependencies and the client's, bundled by Vite; all

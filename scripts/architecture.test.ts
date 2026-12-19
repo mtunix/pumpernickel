@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const root = path.join(import.meta.dirname, '..')
-const sourceFolders = ['server', 'shared', 'client', 'scripts']
+const sourceFolders = ['server', 'shared', 'client', 'scripts', 'e2e']
 
 /**
  * The server's features, in their order (docs/reference.md, "Code", names it): each builds on those to its left and
@@ -52,9 +52,9 @@ function sourceFiles(dir: string): string[] {
 
 const files = [...sourceFolders.flatMap(sourceFiles), ...readdirSync(root).filter((name) => /\.tsx?$/.test(name))]
 
-/** A test file or a helper only tests use: exempt from everything but the cycles. */
+/** A test file or a helper only tests use (all of e2e/): exempt from everything but the cycles. */
 const isTestCode = (file: string) =>
-  /\.test\.tsx?$/.test(file) || /(^|\/)(test-[\w-]+|fake-[\w-]+|fixture-zip)\.tsx?$/.test(file) || /(^|\/)testing\//.test(file)
+  /\.test\.tsx?$/.test(file) || /(^|\/)(test-[\w-]+|fake-[\w-]+|fixture-zip)\.tsx?$/.test(file) || /(^|\/)testing\//.test(file) || file.startsWith('e2e/')
 
 // `import … from '…'`, `export … from '…'` (both possibly over several lines), `import '…'` and `import('…')`. An
 // `import type` or `export type` runs nothing, so it is no runtime edge; neither is a lazy import('…'), which loads
@@ -116,6 +116,7 @@ test('the files it reads are the code, with their imports', () => {
   // Guards the reading itself: if these went missing, every check below would pass on nothing.
   expect(files).toContain('server/app.ts')
   expect(files).toContain('client/main.tsx')
+  expect(files).toContain('e2e/app.ts')
   expect(imports).toContainEqual({ from: 'server/main.ts', to: 'server/app.ts', runtime: true })
   expect(imports).toContainEqual({ from: 'server/app.ts', to: 'express', runtime: true })
   expect(imports.some(({ runtime }) => !runtime)).toBe(true)

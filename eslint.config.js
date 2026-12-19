@@ -37,7 +37,7 @@ export default defineConfig(
     // __PRECACHE__ and __LAZY__ are replaced at build time (sw-plugin.ts).
     languageOptions: { globals: { ...globals.serviceworker, __PRECACHE__: 'readonly', __LAZY__: 'readonly' } },
   },
-  { files: ['server/**', 'scripts/**', '*.{ts,js}'], languageOptions: { globals: globals.node } },
+  { files: ['server/**', 'scripts/**', 'e2e/**', '*.{ts,js}'], languageOptions: { globals: globals.node } },
   // Vitest runs with globals: true (vite.config.ts).
   { files: ['**/*.test.{ts,tsx}', '**/test-setup.ts'], languageOptions: { globals: globals.vitest } },
   // Last: turns off the rules Prettier's formatting would fight.

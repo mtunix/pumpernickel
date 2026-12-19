@@ -18,7 +18,8 @@
     "build": "vite build",
     "start": "node server/main.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p scripts",
+    "e2e": "npm run build && playwright test",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p scripts && tsc --noEmit -p e2e",
     "licenses:check": "node scripts/check-licenses.ts",
     "migrations": "node scripts/migrations.ts",
     "lint": "eslint .",
@@ -49,6 +50,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@mikro-orm/pglite": "7.2.14",
+    "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",

@@ -1,0 +1,10 @@
+{
+  // The end-to-end tests and playwright.config.ts, run by Playwright (and server.ts by Node): the server's settings,
+  // with the browser's types for what runs in the page.
+  "extends": "../server/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2023", "DOM"]
+  },
+  "include": [".", "../playwright.config.ts"]
+}

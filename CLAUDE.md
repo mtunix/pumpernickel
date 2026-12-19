@@ -18,6 +18,10 @@ Every bug fix and every new behaviour starts with a test that goes **red**:
 4. Run the whole suite (`npm test`), `npm run typecheck`, `npm run lint` and `npm run format:check` before committing
    (`npm run format` fixes the formatting).
 
+`npm run e2e` is not one of them: run it before committing only when the change could break a journey it walks (a
+screen's flow, routing, sign-in, the service worker or offline, the build or the server's start). CI runs it on every
+push.
+
 A test that was never red proves nothing. Commit the test with the fix.
 
 Test runs on this machine take turns (`scripts/test-lock.ts`), across checkouts, worktrees and agents: a run that
@@ -34,6 +38,7 @@ Test each behaviour once, at the closest seam that can see it, from the cheapest
 3. **A route** through `supertest` on one app (`testApp` in `server/testing/test-databases.ts`, SQLite in memory by default): for what only the route decides (status codes, owner scoping, rate limits, auth checks).
 4. **Both databases** (`testDatabases`, or `TEST_DATABASE_URL=pglite`): only where SQLite and PostgreSQL can differ (types, constraints, SQL).
 5. **A client page** (Testing Library): only for what lives in the UI.
+6. **End to end** (`e2e/`, Playwright, `npm run e2e`): a person's happy path through the built app in a real browser, for how the pieces join (the bundle, the service worker, IndexedDB, cookies, the router); never an error, an edge case or a rule a closer seam pins already.
 
 A behaviour already pinned at a closer seam gets no second test at a wider one; the wider test covers how the pieces join. Expected values come from the spec or a worked example, never recomputed the way the code does.
 
