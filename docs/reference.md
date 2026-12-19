@@ -958,7 +958,8 @@ the switcher switched into that session: Re-authentication). The
 server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`), 2
 (usage). The command line's other command, `backup`, is under Database.
 
-**Links** (`server/auth/links.ts`) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry,
+**Links** (`server/auth/links.ts` makes and checks them; `server/auth/redeem.ts`, `checkRedemption` and
+`redeemLink`, uses one, whatever it is completed with) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry,
 when used (and for an invite its role, the admin's note, and once used, the person it made). The token is only ever in
 the link: the server's log and the admin's lists never show it. A link is marked used in the same transaction as what
 it does, only where it wasn't yet, so of two requests with one link only one gets through; what is typed is checked
@@ -1700,7 +1701,8 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys),
-  `sessions.ts`, `links.ts` (the one-time links), `setup.ts` (the first admin), `auth.routes.ts`, `guards.ts`
+  `sessions.ts`, `links.ts` (the one-time links), `redeem.ts` (using one), `setup.ts` (the first admin, and
+  `changeAccounts`), `auth.routes.ts`, `guards.ts`
   (`requirePerson`, `requireAdmin`, `refuseAdding`), `csrf.ts`, `people.ts` (the admin's management of people), `purge.ts` (removing
   deleted accounts), `header.ts` (`AUTH=header`), `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and
   the PIN), `ways-in.ts` (a person's ways in, and re-authentication before one is added), `sealed.ts` (the

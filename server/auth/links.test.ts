@@ -2,7 +2,8 @@
 // setup and sign-in links; each once, until it expires.
 import { testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
-import { checkInvite, checkLink, createInvite, createLink, linkLifetimeMs, useInvite, useLink } from './links.ts'
+import { checkInvite, checkLink, createInvite, createLink, linkLifetimeMs } from './links.ts'
+import { useInvite, useLink } from './redeem.ts'
 import { Invite } from './entities.ts'
 import { hashToken } from './tokens.ts'
 

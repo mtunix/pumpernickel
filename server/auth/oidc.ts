@@ -31,8 +31,8 @@ import { t } from '../../shared/i18n/index.ts'
 import { userEmIn, userOf } from '../platform/owner.ts'
 import { namesSomeoneElse, requestEm } from '../platform/request-em.ts'
 import { createUser, freeUsername, normalUsername, User } from '../platform/users.ts'
-import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
-import { forIntent, type SignInOptions } from './auth.routes.ts'
+import { checkRedemption, useInvite, useLink } from './redeem.ts'
+import { forIntent, redeemRefused, type SignInOptions } from './auth.routes.ts'
 import { askerOf, refuseAdding, removalRefused } from './guards.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
@@ -203,14 +203,9 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       if (!session) return res.status(401).json({ error: t().auth.signIn })
       if (namesSomeoneElse(req, session.userId)) return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
       Object.assign(flow, { userId: session.userId, returnTo: appPath(body.returnTo), begun: Date.now() })
-    } else if (intent === 'invite') {
-      const checked = await checkInvite(em, body.token)
-      if (!checked.ok) return res.status(404).json({ error: t().auth[`link${problemName(checked.problem)}`], reason: checked.problem })
-      flow.token = body.token as string
-    } else if (intent === 'setup') {
-      if (await adminCanSignIn(em, settings)) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
-      const checked = await checkLink(em, 'setup', body.token)
-      if (!checked.ok) return res.status(404).json({ error: t().auth[`link${problemName(checked.problem)}`], reason: checked.problem })
+    } else if (intent === 'invite' || intent === 'setup') {
+      const checked = await checkRedemption(em, settings, { kind: intent, token: body.token })
+      if (!checked.ok) return redeemRefused(res, checked.problem)
       flow.token = body.token as string
     } else flow.returnTo = appPath(body.returnTo)
     const configuration = await provider.configuration()
@@ -381,9 +376,6 @@ async function taken<T>(work: () => Promise<T>): Promise<T | { ok: false; proble
     throw error
   }
 }
-
-/** 'unknown' → 'Unknown': the key of the link's message (t().auth.linkUnknown, …). */
-const problemName = (problem: 'unknown' | 'used' | 'expired') => (problem[0].toUpperCase() + problem.slice(1)) as 'Unknown' | 'Used' | 'Expired'
 
 /**
  * The signed-in person's logins of the provider (after requirePerson): GET /api/auth/identities (with whether each can

@@ -124,10 +124,10 @@ export const roomForPasskey = async (em: EntityManager, settings: AuthSettings, 
   !!settings.passkeys && (await em.count(Passkey, { personId, rpId: settings.passkeys.rpId })) < maxPasskeys
 
 /**
- * Stores wayIn for personId inside tx: what the session signed in with it records. Throws
- * UniqueConstraintViolationException when the passkey or the login is someone's already.
+ * Stores wayIn for personId inside tx (addWayIn's, or redeem.ts's with the link): what the session signed in with it
+ * records. Throws UniqueConstraintViolationException when the passkey or the login is someone's already.
  */
-async function attachWayIn(tx: EntityManager, personId: string, wayIn: NewWayIn, now: Date): Promise<WayIn> {
+export async function attachWayIn(tx: EntityManager, personId: string, wayIn: NewWayIn, now: Date): Promise<WayIn> {
   if (wayIn.kind === 'password') {
     await tx.nativeUpdate(User, { id: personId }, { passwordHash: wayIn.hash })
     return {}

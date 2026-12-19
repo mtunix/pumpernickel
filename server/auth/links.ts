@@ -2,7 +2,7 @@
 // (cli.ts), an admin's invite to a new person and an admin's reset link for a person (people.ts). A link is a random
 // token (tokens.ts) in its address; the table keeps its SHA-256, what it is for, for whom (an invite: the role the new
 // person gets; once used, who it made), until when, and when it was used. Each works once, until it expires; a new
-// one of a kind for a person replaces the ones before it that weren't used.
+// one of a kind for a person replaces the ones before it that weren't used. Using one: redeem.ts.
 import type { EntityManager } from '@mikro-orm/core'
 import { User, type Role } from '../platform/users.ts'
 import { Invite, type InviteKind } from './entities.ts'
@@ -87,7 +87,7 @@ async function findLink(em: EntityManager, kind: InviteKind, token: unknown, now
   return { ok: true, link } as const
 }
 
-/** The link of kind token names, if it still works: its person; else why not. Doesn't use it. */
+/** The link of kind token names, if it still works: its person; else why not. Doesn't use it (redeem.ts does). */
 export async function checkLink(em: EntityManager, kind: PersonLinkKind, token: unknown, now = new Date()): Promise<LinkCheck> {
   const found = await findLink(em, kind, token, now)
   if (!found.ok) return found
@@ -102,26 +102,4 @@ export async function checkInvite(em: EntityManager, token: unknown, now = new D
   const { role } = found.link
   if (role !== 'admin' && role !== 'member') return { ok: false, problem: 'unknown' }
   return { ok: true, role }
-}
-
-/** Marks the link token names used, only where it wasn't yet: whether this call did (of two at once, one does). */
-const markUsed = async (em: EntityManager, token: string, now: Date) =>
-  (await em.nativeUpdate(Invite, { tokenHash: hashToken(token), usedAt: null }, { usedAt: now.toISOString() })) === 1
-
-/**
- * Uses the link of kind token names, once: its person, or why it doesn't work. Of two requests with the same link at
- * the same time only one gets the person (the row is marked used only where it wasn't yet). Call it inside the
- * transaction of what the link does, so a failure there leaves the link unused.
- */
-export async function useLink(em: EntityManager, kind: PersonLinkKind, token: unknown, now = new Date()): Promise<LinkCheck> {
-  const checked = await checkLink(em, kind, token, now)
-  if (!checked.ok) return checked
-  return (await markUsed(em, token as string, now)) ? checked : { ok: false, problem: 'used' }
-}
-
-/** Uses the invite token names, once (as useLink): the role it gives, or why it doesn't work. */
-export async function useInvite(em: EntityManager, token: unknown, now = new Date()): Promise<InviteCheck> {
-  const checked = await checkInvite(em, token, now)
-  if (!checked.ok) return checked
-  return (await markUsed(em, token as string, now)) ? checked : { ok: false, problem: 'used' }
 }

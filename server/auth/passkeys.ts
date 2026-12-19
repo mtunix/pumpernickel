@@ -40,9 +40,9 @@ import { userEmIn, userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { createUser, User } from '../platform/users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
-import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
+import { checkRedemption, useInvite, useLink, usernameTaken } from './redeem.ts'
 import { endEverySession } from './people.ts'
-import { accountFields, forIntent, linkRefused, me, offIn, resetPerson, usernameTaken, type SignInOptions } from './auth.routes.ts'
+import { accountFields, forIntent, linkRefused, me, offIn, redeemRefused, type SignInOptions } from './auth.routes.ts'
 import { askerOf, refuseAdding, removalRefused } from './guards.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
@@ -190,19 +190,18 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
         user = person
         Object.assign(flow, { userId: person.id, sessionId: session.sessionId, begun: may.begun })
       } else if (intent === 'reset') {
-        const checked = await resetPerson(em, body.token)
-        if (!checked.ok) return linkRefused(res, checked.problem)
-        user = checked.person
+        const checked = await checkRedemption(em, settings, { kind: 'reset', token: body.token })
+        if (!checked.ok) return redeemRefused(res, checked.problem)
+        user = checked.person!
         Object.assign(flow, { userId: user.id, token: body.token })
       } else {
         // invite, setup: the new account's names (a password is not asked), checked before anything else.
         if (intent === 'setup' && (await adminCanSignIn(em, settings))) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
         const { username, displayName, problem } = accountFields(body, { password: false })
         if (problem) return res.status(400).json({ error: problem })
-        const checked = intent === 'invite' ? await checkInvite(em, body.token) : await checkLink(em, 'setup', body.token)
-        if (!checked.ok) return linkRefused(res, checked.problem)
-        const id = 'personId' in checked ? checked.personId : randomUUID() // (an invite's person: a new id, theirs from now on)
-        if (await usernameTaken(em, username, intent === 'setup' ? id : undefined)) return res.status(400).json({ error: t().auth.usernameTaken })
+        const checked = await checkRedemption(em, settings, { kind: intent, token: body.token, names: { username, displayName, ifTaken: 'refuse' } })
+        if (!checked.ok) return redeemRefused(res, checked.problem)
+        const id = checked.person?.id ?? randomUUID() // (an invite's person: a new id, theirs from now on)
         user = { id, username, displayName }
         Object.assign(flow, { userId: id, token: body.token, username, displayName })
       }
