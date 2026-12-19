@@ -1,5 +1,5 @@
-// More → Supplements (supplements/SupplementsPage.tsx), the card on Today (supplements/SupplementsCard.tsx), amounts
-// and creatine's stores (supplements/supplement-types.ts).
+// More → Supplements (supplements/SupplementsPage.tsx and its parts next to it), the card on Today
+// (supplements/SupplementsCard.tsx), amounts and creatine's stores (supplements/supplement-types.ts).
 
 /** Units counted in pieces: stored as these English keys, shown with a plural. */
 const counted = ['capsule', 'tablet', 'drop', 'scoop']

@@ -14,7 +14,7 @@
 //   diary      meals, adding food, amounts                             (diary/DiaryMeals.tsx, diary/AddFoodSheet.tsx, diary/FoodSearch.tsx, diary/AmountStep.tsx, diary/ComboStep.tsx, diary/UsualCard.tsx)
 //   barcode    scanning                                                (diary/barcode/BarcodeScanner.tsx, diary/barcode/barcode.ts)
 //   foods      More → Foods: your foods, recipes, combos               (diary/FoodsPage.tsx, diary/FoodForm.tsx, diary/RecipesPanel.tsx, diary/CombosPanel.tsx, diary/ItemRows.tsx)
-//   supplements  More → Supplements and Today's card                   (supplements/SupplementsPage.tsx, supplements/SupplementsCard.tsx, supplements/supplement-types.ts)
+//   supplements  More → Supplements and Today's card                   (supplements/SupplementsPage.tsx and its parts, supplements/SupplementsCard.tsx, supplements/supplement-types.ts)
 //   profile    More → Profile & targets                                (body/ProfilePage.tsx, energy/AdaptiveTdeeCard.tsx, diary/MealNamesCard.tsx, reminders/RemindersCard.tsx)
 //   data       More → Data                                             (data/DataPage.tsx, data/OntImportCard.tsx, food-data/FoodDatabaseCard.tsx, food-data/FoodImport.tsx)
 //   about      More → About                                            (settings/AboutPage.tsx)
