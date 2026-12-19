@@ -37,8 +37,15 @@ export async function planIdOn(em: EntityManager, date: string): Promise<number>
   return Number(planIdIn(await plansByStart(em), date))
 }
 
+/** A plan as plansOf lists it. */
+export type PlanSummary = { id: number; startsOn: string; endsOn: string | null; note: string }
+
+/** Why a change to the plans was refused; nothing was written. plan.routes.ts turns each into a status. */
+export type Refused = { refused: 'not after the last'; lastStartsOn: string }
+type Refusal<Why extends Refused['refused']> = Extract<Refused, { refused: Why }>
+
 /** The plans oldest first, each with the day it ends (the day before the next one starts; null: still going). */
-export async function plansOf(em: EntityManager) {
+export async function plansOf(em: EntityManager): Promise<PlanSummary[]> {
   const rows = await plansByStart(em)
   return rows.map((row, index) => ({
     id: row.id,
@@ -46,6 +53,37 @@ export async function plansOf(em: EntityManager) {
     endsOn: index + 1 < rows.length ? addDays(rows[index + 1].startsOn, -1) : null,
     note: row.note,
   }))
+}
+
+/**
+ * A new plan, starting after the last one, as a copy of its entries (in id order, each with its day, place, minutes
+ * and optional), so only what changes needs editing. The plan before it then ends the day before. One transaction.
+ */
+export async function addPlan(em: EntityManager, plan: { startsOn: string; note: string }): Promise<PlanSummary | Refusal<'not after the last'>> {
+  const id = await em.transactional(async (em) => {
+    const plans = await plansByStart(em)
+    const last = plans[plans.length - 1]
+    if (plan.startsOn <= last.startsOn) return { refused: 'not after the last', lastStartsOn: last.startsOn } as const
+    const id = Number(await em.insert(Plan, { startsOn: plan.startsOn, note: plan.note }))
+    const entries = await em.find(PlanEntry, { planId: last.id }, { orderBy: { id: 'asc' } }) // copied in this order
+    await em.insertMany(
+      PlanEntry,
+      entries.map(({ weekday, position, exerciseId, sets, reps, notes, optional, minutes }) => ({
+        planId: id,
+        weekday,
+        position: position ?? null,
+        exerciseId,
+        sets,
+        reps,
+        notes,
+        optional,
+        minutes: minutes ?? null,
+      })),
+    )
+    return id
+  })
+  if (typeof id !== 'number') return id
+  return (await plansOf(em)).find((plan) => plan.id === id)!
 }
 
 /** The links of an exercise to its groups, as given (the old ones go first). */

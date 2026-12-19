@@ -1,7 +1,7 @@
 // The plan's routes (plan.ts reads and writes it): the muscle groups (/api/groups), the exercises (/api/exercises, and
 // copying one), the plans (/api/plans) and their entries (/api/plan, and a day's order); with the checks of what they
 // are sent and the shapes they answer with.
-import type { Express } from 'express'
+import type { Express, Response } from 'express'
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { isDate, localDate } from '../../shared/dates.ts'
 import { requestEm } from '../platform/request-em.ts'
@@ -10,7 +10,7 @@ import { DayEffort, Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from
 import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { assertBindable, assertForeignIds, compareText, rowId, storedAlike } from '../platform/orm-types.ts'
-import { endOfDay, entriesOfDay, groupIdsOf, planIdIn, planIdOn, plansByStart, plansOf, setExerciseGroups } from './plan.ts'
+import { addPlan, endOfDay, entriesOfDay, groupIdsOf, planIdIn, planIdOn, plansByStart, plansOf, type Refused, setExerciseGroups } from './plan.ts'
 
 /** A plan entry's minutes: none (null), or more than 0 and at most a day. */
 export const isPlanMinutes = (value: unknown): value is number | null =>
@@ -66,6 +66,14 @@ const entryOf = (row: InferEntity<typeof PlanEntry>) => ({
   optional: row.optional === 1,
   minutes: row.minutes ?? null,
 })
+
+/** The answer to a change of the plans that plan.ts refused. */
+function refuse(res: Response, refusal: Refused) {
+  switch (refusal.refused) {
+    case 'not after the last':
+      return res.status(409).json({ error: t().training.planAfterLast(refusal.lastStartsOn) })
+  }
+}
 
 export function registerPlanRoutes(app: Express) {
   app.get('/api/groups', async (_req, res) => {
@@ -219,33 +227,9 @@ export function registerPlanRoutes(app: Express) {
     const { startsOn } = req.body ?? {}
     const note = typeof req.body?.note === 'string' ? req.body.note.trim() : ''
     if (!isDate(startsOn)) return res.status(400).json({ error: t().training.planStart })
-    const em = requestEm()
-    const plans = await plansOf(em)
-    const last = plans[plans.length - 1]
-    if (startsOn <= last.startsOn)
-      return res.status(409).json({
-        error: t().training.planAfterLast(last.startsOn),
-      })
-    const id = await em.transactional(async (em) => {
-      const id = Number(await em.insert(Plan, { startsOn, note }))
-      const entries = await em.find(PlanEntry, { planId: last.id }, { orderBy: { id: 'asc' } }) // copied in this order
-      await em.insertMany(
-        PlanEntry,
-        entries.map(({ weekday, position, exerciseId, sets, reps, notes, optional, minutes }) => ({
-          planId: id,
-          weekday,
-          position: position ?? null,
-          exerciseId,
-          sets,
-          reps,
-          notes,
-          optional,
-          minutes: minutes ?? null,
-        })),
-      )
-      return id
-    })
-    res.status(201).json((await plansOf(em)).find((plan) => plan.id === id))
+    const plan = await addPlan(requestEm(), { startsOn, note })
+    if ('refused' in plan) return refuse(res, plan)
+    res.status(201).json(plan)
   })
 
   // Its start date (between the plans before and after it) and note.

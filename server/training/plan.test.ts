@@ -1,0 +1,84 @@
+// The plans over time at plan.ts's interface, with an em and no HTTP: each plan applies from its start date until the
+// next one starts. What the routes decide (parsing, status codes, owner scoping) is in plan.routes.test.ts.
+import type { EntityManager } from '@mikro-orm/core'
+import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
+import { Exercise, Plan, PlanEntry } from './entities.ts'
+import { addPlan, plansOf } from './plan.ts'
+
+beforeEach(() => {
+  // Only for startDatabase, which starts plan 1 today; the functions get their dates as arguments.
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // Monday 7 December
+})
+afterEach(() => vi.useRealTimers())
+
+const entry = { sets: '4', reps: '4–8', notes: '', optional: 0, minutes: null }
+
+/**
+ * Push-ups (1) on Mondays and dips (3) on Wednesdays in plan 1 from 2 Nov; from 7 Dec plan 2 has narrow push-ups (2)
+ * instead of the push-ups. Each day's entries in their order (position 1).
+ */
+async function twoPlans() {
+  const em = await firstUserEm((await testDatabase()).orm)
+  for (const name of ['Push-ups', 'Narrow push-ups', 'Dips']) await em.insert(Exercise, { name })
+  await em.nativeUpdate(Plan, { id: 1 }, { startsOn: '2026-11-02' })
+  await em.insert(Plan, { startsOn: '2026-12-07', note: 'Narrow for progression' })
+  await em.insertMany(PlanEntry, [
+    { ...entry, planId: 1, weekday: 1, position: 1, exerciseId: 1 },
+    { ...entry, planId: 1, weekday: 3, position: 1, exerciseId: 3 },
+    { ...entry, planId: 2, weekday: 1, position: 1, exerciseId: 2 },
+    { ...entry, planId: 2, weekday: 3, position: 1, exerciseId: 3 },
+  ])
+  return em
+}
+
+/** A plan's entries as stored, by id. */
+const storedEntries = async (em: EntityManager, planId: number) =>
+  (await em.fork().find(PlanEntry, { planId }, { orderBy: { id: 'asc' } })).map(({ weekday, position, exerciseId, sets, reps, notes, optional, minutes }) => ({
+    weekday,
+    position,
+    exerciseId,
+    sets,
+    reps,
+    notes,
+    optional,
+    minutes: minutes ?? null,
+  }))
+
+const bothPlans = [
+  { id: 1, startsOn: '2026-11-02', endsOn: '2026-12-06', note: '' },
+  { id: 2, startsOn: '2026-12-07', endsOn: null, note: 'Narrow for progression' },
+]
+
+describe('adding a plan', () => {
+  test('a new plan starts after the last one', async () => {
+    const em = await twoPlans()
+    expect(await addPlan(em, { startsOn: '2026-12-07', note: '' })).toEqual({ refused: 'not after the last', lastStartsOn: '2026-12-07' })
+    expect(await addPlan(em, { startsOn: '2026-12-01', note: '' })).toEqual({ refused: 'not after the last', lastStartsOn: '2026-12-07' })
+    expect(await plansOf(em)).toEqual(bothPlans)
+    expect(await storedEntries(em, 3)).toEqual([])
+  })
+
+  test("it copies the last plan's entries with their order, minutes and optional", async () => {
+    const em = await twoPlans()
+    // Plan 2's Monday: dips (position 1) before the narrow push-ups (now position 2), a session of 45 minutes, optional.
+    await em.nativeUpdate(PlanEntry, { id: 3 }, { position: 2, minutes: 45 })
+    await em.insert(PlanEntry, { ...entry, planId: 2, weekday: 1, position: 1, exerciseId: 3, sets: '3', reps: '8', notes: 'slow', optional: 1 })
+    await addPlan(em, { startsOn: '2026-12-14', note: '' })
+    expect(await storedEntries(em, 3)).toEqual([
+      { weekday: 1, position: 2, exerciseId: 2, sets: '4', reps: '4–8', notes: '', optional: 0, minutes: 45 },
+      { weekday: 3, position: 1, exerciseId: 3, sets: '4', reps: '4–8', notes: '', optional: 0, minutes: null },
+      { weekday: 1, position: 1, exerciseId: 3, sets: '3', reps: '8', notes: 'slow', optional: 1, minutes: null },
+    ])
+    expect((await storedEntries(em, 2)).length).toBe(3) // the last one keeps its own
+  })
+
+  test('the plan before then ends the day before', async () => {
+    const em = await twoPlans()
+    expect(await addPlan(em, { startsOn: '2026-12-14', note: 'Deload' })).toEqual({ id: 3, startsOn: '2026-12-14', endsOn: null, note: 'Deload' })
+    expect(await plansOf(em)).toEqual([
+      bothPlans[0],
+      { ...bothPlans[1], endsOn: '2026-12-13' },
+      { id: 3, startsOn: '2026-12-14', endsOn: null, note: 'Deload' },
+    ])
+  })
+})
