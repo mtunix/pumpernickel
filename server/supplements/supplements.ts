@@ -2,8 +2,9 @@
 // managed under More → Supplements. A supplement can be marked as holding water (creatine): see creatine.ts for what
 // that does to the weight numbers. The tables are in entities.ts, the routes in supplements.routes.ts.
 // A dose can be taken in steps (2 capsules, one at a time: step 1): a day is complete once the amount reaches the
-// dose, partial below it. Each time of day can have a reminder time (GET/PUT /api/supplements/slots; reminders.ts sends
-// it for the supplements due and not complete, for a meal's time also 30 minutes after the meal is logged).
+// dose, partial below it. Each time of day can have a reminder time (GET/PUT /api/supplements/slots;
+// reminders/reminders.ts sends it for the supplements due and not complete, for a meal's time also 30 minutes after the
+// meal is logged).
 import type { EntityManager } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { addDays, localDate } from '../../shared/dates.ts'

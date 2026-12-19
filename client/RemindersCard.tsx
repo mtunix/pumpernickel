@@ -16,7 +16,7 @@ export type Reminders = {
   defaultServerUrl: string | null
 }
 
-/** Reminders via ntfy (server/reminders.ts): off by default; the server checks once a minute. */
+/** Reminders via ntfy (server/reminders/reminders.ts): off by default; the server checks once a minute. */
 export function RemindersCard() {
   const [form, setForm] = useState<Reminders>()
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()

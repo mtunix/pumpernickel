@@ -611,7 +611,7 @@ enough:
   (never from the app: for those who run the CLI themselves; the card then says to run it on the server). Anything
   else stops the server at the start.
 - A failure: the card shows "Last import failed: …" with Retry; it is logged; one that started by itself (first start,
-  schedule) is sent to ntfy when the reminders are on (`notify` in `server/reminders.ts`).
+  schedule) is sent to ntfy when the reminders are on (`notify` in `server/reminders/reminders.ts`).
 - `GET /api/foods/import` → `{ state: idle|running|failed, mode, country, stage (bls|off|index|done), bytes,
   totalBytes, products, kept, startedAt, finishedAt, error, lastSuccessAt, trigger: first-start|schedule|country|manual }`;
   `POST /api/foods/import` (`{ trigger?: manual|country }`) starts one: 202, or 409 while one runs or with
@@ -858,7 +858,7 @@ to the topic (default `training`) in the ntfy app.
   message" posts one right away.
 - The messages are in the stored language (More → Settings; `auto` → English). A title that isn't plain ASCII
   ("Ernährungstagebuch", a time of day named "Frühstück") is sent RFC 2047 encoded, which ntfy decodes.
-- The server process checks once a minute (`server/reminders.ts`): from that time on, if today (local time, `TZ`) has no
+- The server process checks once a minute (`server/reminders/reminders.ts`): from that time on, if today (local time, `TZ`) has no
   weigh-in, or no diary entry and isn't marked complete, it posts to `<server>/<topic>` (title, text, tag; `Click` =
   `APP_URL` if set, `Authorization: Bearer NTFY_TOKEN` if set). Each reminder goes out at most once a day
   (`reminders_sent`). ntfy not reachable: logged once per reminder and day, tried again the next minute, never a crash.
@@ -1674,7 +1674,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     and the water they hold: `waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`, the tables
     (and the list of them the export takes) in `entities.ts`, what other features use in `index.ts`. The training
     days (for supplements taken on them) come in as a function, `trainingDates` of `training/log.ts`, from `app.ts`,
-    `energy/nutrition-history.ts` and `reminders.ts`: supplements sit below training and don't import it.
+    `energy/nutrition-history.ts` and `reminders/reminders.ts`: supplements sit below training and don't import it.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,
   the header and its switcher, English): `pages.ts` makes every other page (Training, History, the pages behind More,
   the setup, the pages outside the app) a chunk of its own with `React.lazy`, loaded when first opened inside a
@@ -1754,7 +1754,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
   failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
-- Server: `platform/idempotency.ts` (Idempotency-Key middleware), `body/waist.ts`, `reminders.ts` (settings, minute check, ntfy),
+- Server: `platform/idempotency.ts` (Idempotency-Key middleware), `body/waist.ts`, `reminders/reminders.ts` (settings, minute check, ntfy),
   `platform/rate-limit.ts` (the rate limits' numbers, their 429, `RATE_LIMIT`, `TRUST_PROXY`; the limiters are installed first
   thing in `app.ts`, see Rate limits).
 - Units: `shared/units.ts` (conversions, unit labels, the load step, number + unit formatting in the locale now:
@@ -1803,7 +1803,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
   Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/Offline.test.tsx`
   (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
-  `server/platform/idempotency.test.ts`, `server/reminders.test.ts` (fake time and fetch), `server/body/waist.test.ts`.
+  `server/platform/idempotency.test.ts`, `server/reminders/reminders.test.ts` (fake time and fetch), `server/body/waist.test.ts`.
   First run: `server/setup.test.ts` (setup_done for new and existing databases, starter content),
   `server/training/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
   exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/settings/units.test.ts`

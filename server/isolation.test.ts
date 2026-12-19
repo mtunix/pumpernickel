@@ -20,7 +20,7 @@ import { ownedEntities } from './entities.ts'
 import { sqliteOrm, type Orm } from './platform/orm.ts'
 import { userEm } from './platform/owner.ts'
 import { testDatabases, type TestDatabase } from './testing/test-databases.ts'
-import { ReminderSent } from './reminders.ts'
+import { ReminderSent } from './reminders/reminders.ts'
 import { SupplementSlotReminderSent } from './supplements/entities.ts'
 import { createUser, User } from './platform/users.ts'
 
