@@ -1775,7 +1775,7 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `SyncStatus` (the bar under the header), `keyboard.ts` (the phone's on-screen keyboard), `app-settings.ts` (loads
   the units, the language and the theme once per start).
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
-  `day-data.ts` (`useDayData`) loads what a day screen shows for its date (Today's numbers, meals and waist, the
+  `page-data.ts` (`usePageData`) loads what a page shows from one url (Today's numbers, meals and waist, the
   Training day and week): again after a change sent with its `save` (a refused one becomes the error line) and once
   offline changes have synced, each read only after the changes its `save` sent are on the server or queued. A
   queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it. Only the

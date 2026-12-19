@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { api } from './api.ts'
-import { useDayData } from './day-data.ts'
+import { usePageData } from './page-data.ts'
 import { resetQueue } from '../offline/queue.ts'
 import { notifySynced, setStatus } from '../offline/status.ts'
 import { writes } from '../offline/writes.ts'
@@ -36,7 +36,7 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)
 test('only the answer to the latest request shows: a slower one for a url already left never replaces it', async () => {
   startTestApi()
   const release = holdBack(monday)
-  const { result, rerender } = renderHook(({ url }) => useDayData<Day>(url), { initialProps: { url: monday } })
+  const { result, rerender } = renderHook(({ url }) => usePageData<Day>(url), { initialProps: { url: monday } })
   rerender({ url: sunday })
   await waitFor(() => expect(result.current.data?.date).toBe('2026-11-08'))
   release()
@@ -46,7 +46,7 @@ test('only the answer to the latest request shows: a slower one for a url alread
 
 test("never another url's answer: nothing while the new url loads", async () => {
   startTestApi()
-  const { result, rerender } = renderHook(({ url }) => useDayData<Day>(url), { initialProps: { url: monday } })
+  const { result, rerender } = renderHook(({ url }) => usePageData<Day>(url), { initialProps: { url: monday } })
   await waitFor(() => expect(result.current.data?.date).toBe('2026-11-02'))
   const release = holdBack(sunday)
   rerender({ url: sunday })
@@ -58,14 +58,14 @@ test("never another url's answer: nothing while the new url loads", async () => 
 test('a url never loaded on this phone, offline: failed, and nothing to show', async () => {
   startTestApi()
   vi.stubGlobal('fetch', noNetwork)
-  const { result } = renderHook(() => useDayData<Day>('/api/days/2026-11-03')) // read by no other test (api.ts keeps the session's answers)
+  const { result } = renderHook(() => usePageData<Day>('/api/days/2026-11-03')) // read by no other test (api.ts keeps the session's answers)
   await waitFor(() => expect(result.current.failed).toBe(true))
   expect(result.current.data).toBeUndefined()
 })
 
 test('loads again after a change sent with save; a refused one becomes the error, and it loads again too', async () => {
   const server = startTestApi()
-  const { result } = renderHook(() => useDayData<Day>(monday))
+  const { result } = renderHook(() => usePageData<Day>(monday))
   await waitFor(() => expect(result.current.data?.note).toBe(''))
 
   await act(() => result.current.save(api.send(writes.dayNote({ date: '2026-11-02' }, 'Tired'))))
@@ -82,7 +82,7 @@ test('loads again after a change sent with save; a refused one becomes the error
 
 test('loads again once changes made offline have reached the server', async () => {
   const server = startTestApi()
-  const { result } = renderHook(() => useDayData<Day>(monday))
+  const { result } = renderHook(() => usePageData<Day>(monday))
   await waitFor(() => expect(result.current.data?.note).toBe(''))
   await server.put(`${monday}/note`).send({ note: 'Synced' })
   act(() => notifySynced())
@@ -91,7 +91,7 @@ test('loads again once changes made offline have reached the server', async () =
 
 test('a queueable change shows at once, as the overlay shows it, and reads wait until it is sent', async () => {
   startTestApi()
-  const { result } = renderHook(() => useDayData<Day>(monday))
+  const { result } = renderHook(() => usePageData<Day>(monday))
   await waitFor(() => expect(result.current.data?.note).toBe(''))
   const release = holdBack(`${monday}/note`, 'PUT')
   let saved: Promise<boolean> = Promise.resolve(false)
@@ -109,7 +109,7 @@ test('a queueable change shows at once, as the overlay shows it, and reads wait 
 
 test('offline: a change to an extra added offline shows on it once, also over the waiting changes read again', async () => {
   startTestApi()
-  const { result } = renderHook(() => useDayData<Day>(monday))
+  const { result } = renderHook(() => usePageData<Day>(monday))
   await waitFor(() => expect(result.current.data?.entries).toEqual([]))
   vi.stubGlobal('fetch', noNetwork)
   const at = { date: '2026-11-02', exerciseId: 1 }
@@ -126,7 +126,7 @@ test('beforeRead comes before each read, and the read waits for what it sends', 
   startTestApi()
   let typed: string | undefined
   const { result } = renderHook(() => {
-    const day = useDayData<Day>(monday, {
+    const day = usePageData<Day>(monday, {
       beforeRead() {
         if (typed === undefined) return
         void day.save(api.send(writes.dayNote({ date: '2026-11-02' }, typed)), { reload: false })

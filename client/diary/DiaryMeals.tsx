@@ -13,7 +13,7 @@ import { AmountStep, amountText } from './AmountStep.tsx'
 import { formatNumber } from '../common/units.ts'
 import { ScanFoodButton } from './barcode/BarcodeScanner.tsx'
 import { addDays, localToday } from '../common/dates.ts'
-import { useDayData } from '../common/day-data.ts'
+import { usePageData } from '../common/page-data.ts'
 import { getT, useT } from '../i18n/index.ts'
 import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
 
@@ -25,7 +25,7 @@ import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from
 export function DiaryMeals(props: { date: string; onChange: () => void }) {
   const t = useT()
   const m = t.diary.meals
-  const diary = useDayData<DiaryDay>(`/api/days/${props.date}/diary`)
+  const diary = usePageData<DiaryDay>(`/api/days/${props.date}/diary`)
   const shown = diary.data
   const [adding, setAdding] = useState<MealKey>()
   const [editing, setEditing] = useState<DiaryEntry>()

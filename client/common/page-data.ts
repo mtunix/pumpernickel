@@ -3,9 +3,9 @@ import { api, withWrite } from './api.ts'
 import { useOnSynced } from '../offline/status.ts'
 import type { PendingWrite } from '../offline/writes.ts'
 
-/** What a day screen shows from one url, and how it changes it. */
-export type DayData<T> = {
-  /** The answer for the url asked for now. Undefined while it loads: never another date's answer. */
+/** What a page shows from one url, and how it changes it. */
+export type PageData<T> = {
+  /** The answer for the url asked for now. Undefined while it loads: never another url's answer. */
   data: T | undefined
   /** The read failed and there is nothing to show (offline, never loaded on this phone): show NotLoaded. */
   failed: boolean
@@ -24,15 +24,15 @@ export type DayData<T> = {
 }
 
 /**
- * Loads a url that names a date (`/api/energy/2026-11-10`) for a day screen: when the url changes, when changes made
- * offline have reached the server (useOnSynced) and after each save. Only the answer to the latest request is shown,
- * so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown. A failed read
- * keeps what is shown (without a connection the status bar says so). Each read waits for the changes this hook's
- * save sent that are still on their way, so it never shows the day without them.
+ * Loads a url for a page (`/api/energy/2026-11-10`, `/api/exercises/3/sessions`): when the url changes, when changes
+ * made offline have reached the server (useOnSynced) and after each save. Only the answer to the latest request is
+ * shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown. A failed
+ * read keeps what is shown (without a connection the status bar says so). Each read waits for the changes this hook's
+ * save sent that are still on their way, so it never shows the page without them.
  *
  * `beforeRead`: what to do before each read, e.g. send the reps still being typed (the Training day).
  */
-export function useDayData<T>(url: string, options: { beforeRead?: () => void } = {}): DayData<T> {
+export function usePageData<T>(url: string, options: { beforeRead?: () => void } = {}): PageData<T> {
   const [loaded, setLoaded] = useState<{ url: string; data: T }>()
   const [error, setError] = useState('')
   const [failedUrl, setFailedUrl] = useState<string>()

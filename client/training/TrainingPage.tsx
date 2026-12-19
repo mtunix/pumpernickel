@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
-import { useDayData } from '../common/day-data.ts'
+import { usePageData } from '../common/page-data.ts'
 import { writes, type PendingWrite } from '../offline/writes.ts'
 import { EmptyDay } from './EmptyDay.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
@@ -41,9 +41,9 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   // The day's changes are shown at once and sent through the queue (offline/queue.ts), one after another, so a quick
   // second tap can never be overtaken by the first; without a connection they wait on the phone, in the same order.
   // The day is read after the changes still being sent (typed reps first), so it never shows a day without them.
-  const day = useDayData<Day>(`/api/days/${date}`, { beforeRead: () => flushDetails() })
+  const day = usePageData<Day>(`/api/days/${date}`, { beforeRead: () => flushDetails() })
   // Asked for by its Monday: another day of the same week keeps the week shown instead of loading it again.
-  const week = useDayData<Week>(`/api/weeks/${weekOf(date).start}?from=${today}`)
+  const week = usePageData<Week>(`/api/weeks/${weekOf(date).start}?from=${today}`)
   const shownDay = day.data
 
   const [libraryOpen, setLibraryOpen] = useState(false)

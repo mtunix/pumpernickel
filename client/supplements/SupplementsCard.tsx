@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
 import { formatTime } from '../common/dates.ts'
-import { useDayData } from '../common/day-data.ts'
+import { usePageData } from '../common/page-data.ts'
 import { writes } from '../offline/writes.ts'
 import { getT, useT } from '../i18n/index.ts'
 import {
@@ -43,7 +43,7 @@ const isDue = (item: Item) => item.due !== false
  */
 export function SupplementsCard(props: { date: string; save: (request: Promise<unknown>) => Promise<boolean>; onManage: () => void }) {
   const t = useT()
-  const day = useDayData<SupplementDay>(`/api/supplements/day/${props.date}`)
+  const day = usePageData<SupplementDay>(`/api/supplements/day/${props.date}`)
   const [editing, setEditing] = useState<number>()
   const [open, setOpen] = useState(false)
   const [opened, setOpened] = useState<number>() // the taken one shown as a full row

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
 import { writes } from '../offline/writes.ts'
 import { formatShortDay } from '../common/dates.ts'
-import { useDayData } from '../common/day-data.ts'
+import { usePageData } from '../common/page-data.ts'
 import type { Measured, Waist } from './body-types.ts'
 import { useT } from '../i18n/index.ts'
 import { cmToShown, formatLength, formatNumber, inputNumber, lengthUnit, parseNumber, shownToCm, type UnitSystem, useUnits } from '../common/units.ts'
@@ -22,7 +22,7 @@ export function WaistEntry(props: {
   save: (request: Promise<unknown>) => Promise<boolean>
   onLoaded?: (waist: Waist) => void // each answer, e.g. for the weight card to fold once the waist is measured
 }) {
-  const waist = useDayData<Waist>(`/api/waist/${props.date}`)
+  const waist = usePageData<Waist>(`/api/waist/${props.date}`)
   const shown = waist.data
   const [open, setOpen] = useState(false)
   const { onLoaded } = props

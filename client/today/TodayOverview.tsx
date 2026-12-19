@@ -11,7 +11,7 @@ import { writes } from '../offline/writes.ts'
 import { MondayCheckIn } from '../energy/CheckInCard.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { addDays, formatDay, formatShortDay } from '../common/dates.ts'
-import { useDayData } from '../common/day-data.ts'
+import { usePageData } from '../common/page-data.ts'
 import { DiaryMeals } from '../diary/DiaryMeals.tsx'
 import { useT } from '../i18n/index.ts'
 import { SupplementsCard } from '../supplements/SupplementsCard.tsx'
@@ -41,7 +41,7 @@ export function TodayOverview(props: {
   const date = props.date ?? ownDate
   const setDate = props.onDateChange ?? setOwnDate
   // save: a refused change says why at the top; after any change the numbers load again.
-  const { data: shown, failed, error, save, reload } = useDayData<Energy>(`/api/energy/${date}`)
+  const { data: shown, failed, error, save, reload } = usePageData<Energy>(`/api/energy/${date}`)
   // The waist of the shown date, as the waist entry loaded it: the weight card folds once weighed in and measured lately.
   const [waist, setWaist] = useState<Waist>()
   const onWaist = useCallback((loaded: Waist) => setWaist(loaded), [])
