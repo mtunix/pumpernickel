@@ -25,17 +25,31 @@ async function setUp(env: Record<string, string> = {}) {
   await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: 'scrypt$stand-in' })
   const logged: string[] = []
   const app = createApp(orm, {}, { auth: authSettings(env), rateLimit: { scale: 0 }, log: (line) => logged.push(line) })
-  const cookies = { ann: await signedInCookie(orm, ann), bea: await signedInCookie(orm, bea) }
+  const cookies = { ann: await signedIn(orm, ann), bea: await signedIn(orm, bea) }
   return { orm, app, ann, bea, cookies, logged }
 }
 
-/** A request as the person whose cookie it carries (writes say X-Pumpernickel: 1, bodiless ones too). */
+/** Whose each cookie of signedIn is: the person its page names. */
+const whose = new Map<string, string>()
+
+/** A session of userId (signedInCookie), remembered as theirs for as(). */
+async function signedIn(orm: Orm, userId: string, now?: Date) {
+  const cookie = await signedInCookie(orm, userId, now)
+  whose.set(cookie, userId)
+  return cookie
+}
+
+/**
+ * A request as the person whose cookie it carries, from their page (X-Pumpernickel-Person, as the app sends it; writes
+ * say X-Pumpernickel: 1, bodiless ones too).
+ */
 function as(app: Express, cookie: string) {
+  const page = whose.has(cookie) ? { 'X-Pumpernickel-Person': whose.get(cookie)! } : {}
   return {
-    get: (path: string) => request(app).get(path).set('Cookie', cookie),
-    post: (path: string, body?: object) => request(app).post(path).set('Cookie', cookie).set('X-Pumpernickel', '1').send(body),
-    put: (path: string, body?: object) => request(app).put(path).set('Cookie', cookie).set('X-Pumpernickel', '1').send(body),
-    delete: (path: string) => request(app).delete(path).set('Cookie', cookie).set('X-Pumpernickel', '1'),
+    get: (path: string) => request(app).get(path).set('Cookie', cookie).set(page),
+    post: (path: string, body?: object) => request(app).post(path).set('Cookie', cookie).set(page).set('X-Pumpernickel', '1').send(body),
+    put: (path: string, body?: object) => request(app).put(path).set('Cookie', cookie).set(page).set('X-Pumpernickel', '1').send(body),
+    delete: (path: string) => request(app).delete(path).set('Cookie', cookie).set(page).set('X-Pumpernickel', '1'),
   }
 }
 
@@ -182,7 +196,7 @@ test('a reset link: for a person, a day, once; not for a disabled one, nor witho
   // PASSWORD_LOGIN=false with passkeys: invites and reset links (completed with a passkey: passkeys.test.ts).
   const passkeys = createApp(orm, {}, { auth: authSettings({ PASSWORD_LOGIN: 'false', PUBLIC_URL: 'https://pn.example' }), rateLimit: { scale: 0 } })
   await admin.post(`/api/admin/users/${bea}/enable`).expect(200)
-  const anns = await signedInCookie(orm, (await orm.em.fork().findOneOrFail(User, { username: 'ann' })).id)
+  const anns = await signedIn(orm, (await orm.em.fork().findOneOrFail(User, { username: 'ann' })).id)
   expect((await as(passkeys, anns).post(`/api/admin/users/${bea}/reset-link`).expect(200)).body.link).toMatch(/^https:\/\/pn\.example\/reset\?token=[\w-]{43}$/)
   expect((await as(passkeys, anns).post('/api/admin/invites', { role: 'member' }).expect(201)).body.link).toMatch(
     /^https:\/\/pn\.example\/invite\?token=[\w-]{43}$/,
@@ -192,7 +206,7 @@ test('a reset link: for a person, a day, once; not for a disabled one, nor witho
 test("a reset link (for anyone, oneself too) and an invite need a sign-in within 15 minutes, or the admin's password where it is a way in; else 403 reauth", async () => {
   const { orm, app, ann, bea, logged } = await setUp()
   await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: await hashPassword('ann has a long password') })
-  const old = as(app, await signedInCookie(orm, ann, new Date(Date.now() - 16 * 60_000)))
+  const old = as(app, await signedIn(orm, ann, new Date(Date.now() - 16 * 60_000)))
   const wrong = { error: 'The current password is wrong.' }
   for (const password of [undefined, 'not her password']) {
     await old.post('/api/admin/invites', { role: 'member', password }).expect(403, wrong)
@@ -209,9 +223,25 @@ test("a reset link (for anyone, oneself too) and an invite need a sign-in within
   await old.post('/api/admin/invites', { role: 'member' }).expect(403, reauth)
   await old.post(`/api/admin/users/${bea}/reset-link`).expect(403, reauth)
   // Signed in just now: nothing asked.
-  const fresh = as(app, await signedInCookie(orm, ann))
+  const fresh = as(app, await signedIn(orm, ann))
   await fresh.post('/api/admin/invites', { role: 'member' }).expect(201)
   await fresh.post(`/api/admin/users/${bea}/reset-link`).expect(200)
+})
+
+test("a reset link and an invite only from the admin's own page (as adding a passkey): a request naming nobody is 401 person", async () => {
+  const { orm, app, ann, bea, logged } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: await hashPassword('ann has a long password') })
+  const fresh = await signedInCookie(orm, ann)
+  const post = (path: string, body: object) => request(app).post(path).set('Cookie', fresh).set('X-Pumpernickel', '1').send(body)
+  for (const [path, body] of [
+    ['/api/admin/invites', { role: 'member' }],
+    [`/api/admin/users/${bea}/reset-link`, {}],
+    [`/api/admin/users/${bea}/reset-link`, { password: 'not her password' }], // (no password checked: nothing counted)
+  ] as const)
+    expect((await post(path, body).expect(401)).body).toEqual({ error: expect.any(String), reason: 'person' })
+  expect(await orm.em.fork().count(Invite, {})).toBe(0)
+  expect(logged).toEqual([])
+  await post('/api/admin/invites', { role: 'member' }).set('X-Pumpernickel-Person', ann).expect(201)
 })
 
 test('roles: make admin, make member; never no admin who can sign in (also not oneself, the last)', async () => {
@@ -254,7 +284,7 @@ test('two admins demoting each other at the same time: one of them is left', asy
 test('disabling: signed out everywhere at once, can’t sign in; enabling again; never oneself, never the last admin', async () => {
   const { orm, app, ann, bea, cookies, logged } = await setUp()
   const admin = as(app, cookies.ann)
-  const phone = await signedInCookie(orm, bea)
+  const phone = await signedIn(orm, bea)
   await as(app, phone).get('/api/me').expect(200)
   const disabled = (await admin.post(`/api/admin/users/${bea}/disable`).expect(200)).body
   expect(disabled.disabledAt).toEqual(expect.any(String))
@@ -269,7 +299,7 @@ test('disabling: signed out everywhere at once, can’t sign in; enabling again;
   await admin.post(`/api/admin/users/${ann}/disable`).expect(409, { error: 'Not your own account here: you delete it under More → Account.' })
   // Another admin can't disable the last one either.
   const cid = await createUser(orm.em.fork(), { username: 'cid', displayName: 'Cid', role: 'admin' })
-  await as(app, await signedInCookie(orm, cid))
+  await as(app, await signedIn(orm, cid))
     .post(`/api/admin/users/${ann}/disable`)
     .expect(409, { error: 'Then nobody could sign in as an admin. Make someone else an admin first.' })
   expect((await user(orm, ann)).disabledAt).toBeNull()

@@ -154,7 +154,8 @@ test('on the routes of a signed-in person a username in the body picks no count 
 test("an admin's reset link and invite: only a wrong password counts, per person; a 404, a 409 or a 400 counts nothing, and failed sign-ins at the address don't block them", async () => {
   const { orm, app, ann, bea, signIn } = await setUp()
   const old = await signedInCookie(orm, ann, new Date(Date.now() - 16 * 60_000))
-  const post = (path: string, body: object, from = '10.0.0.1') => request(app).post(path).set('Cookie', old).set('X-Forwarded-For', from).send(body)
+  const post = (path: string, body: object, from = '10.0.0.1') =>
+    request(app).post(path).set('Cookie', old).set('X-Pumpernickel-Person', ann).set('X-Forwarded-For', from).send(body)
   // Mistakes that are no guess: many, with the right password.
   for (let i = 0; i < 12; i++) {
     await post('/api/admin/users/00000000-0000-4000-8000-000000000000/reset-link', { password }).expect(404)

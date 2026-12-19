@@ -8,8 +8,9 @@
 // - POST /api/admin/users/:id/reset-link: a link (a day, once) with which the person sets a new password (or adds a
 //   passkey); the admin never sets or sees a password.
 // - GET, POST /api/admin/invites, DELETE /api/admin/invites/:id: the open invites (a week, once), a new one, withdrawn.
-// A reset link and an invite let someone in: they need a sign-in less than 15 minutes ago, or the admin's password
-// where it is a way in (reauth.ts; 403 reason reauth: sign in again). The command line's links (cli.ts) don't.
+// A reset link and an invite let someone in: they need the admin's own page (401 reason person), and a sign-in less
+// than 15 minutes ago or the admin's password where it is a way in (reauth.ts; 403 reason reauth: sign in again). The
+// command line's links (cli.ts) don't.
 // The rule over all of it: never leave the instance without an admin who can sign in (setup.ts adminCanSignIn); a
 // change that would is refused (409) and changes nothing. Disabling or deleting someone ends their sessions on every
 // device at once. A deleted person is disabled, and removed with all their data 30 days later (purge.ts) unless an
@@ -18,7 +19,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import type { Express, NextFunction, Request, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../platform/owner.ts'
-import { requestEm } from '../platform/request-em.ts'
+import { notTheirPage, requestEm } from '../platform/request-em.ts'
 import { adminOnly } from './guards.ts'
 import { User, type Role, type UserRow } from '../platform/users.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
@@ -115,13 +116,18 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   })
 
   /**
-   * A link that lets someone in (a reset link: into that account; an invite: a new one) only from an admin who signed in
-   * less than 15 minutes ago, or gives their password where it is a way in (reauth.ts): not from someone using an
-   * admin's session left open. Else answered 403 (reason reauth: sign in again) and false.
+   * A link that lets someone in (a reset link: into that account; an invite: a new one) only from the admin's own page
+   * (else 401 reason person, as adding a passkey), and from an admin who signed in less than 15 minutes ago, or gives
+   * their password where it is a way in (reauth.ts): not from someone using an admin's session left open. Else
+   * answered 403 (reason reauth: sign in again) and false.
    */
   async function recentEnough(req: Request, res: Response, em: EntityManager) {
     const { session } = authOf(req)
     if (!session) return true // (AUTH=none has no admin routes; AUTH=header no links)
+    if (notTheirPage(req, session.userId)) {
+      res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
+      return false
+    }
     const recent = await recentSignIn(em, settings, session, (req.body as { password?: unknown } | undefined)?.password)
     if (recent === 'reauth') res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
     if (recent === 'wrong') {

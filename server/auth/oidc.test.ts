@@ -443,7 +443,7 @@ test('PASSWORD_LOGIN=false with OIDC: only the provider’s button; a password i
   await request(app).delete(`/api/auth/identities/${login.id}`).set('Cookie', anns).set('X-Pumpernickel', '1').expect(409)
   await request(app).post('/api/auth/password').set('Cookie', anns).send({ next: 'a long new password' }).expect(403)
   // Invites (accepted with the provider); reset links not (nothing to set).
-  const made = await request(app).post('/api/admin/invites').set('Cookie', anns).send({ role: 'member' }).expect(201)
+  const made = await request(app).post('/api/admin/invites').set('Cookie', anns).set('X-Pumpernickel-Person', annId).send({ role: 'member' }).expect(201)
   const token = new URL(made.body.link).searchParams.get('token')!
   await request(app).post('/api/auth/invite').send({ token, username: 'cid', displayName: 'Cid', password: 'long enough password' }).expect(403)
   const cids = cookie(await flow(app, cid, { intent: 'invite', token }), 'pn_device').pair
