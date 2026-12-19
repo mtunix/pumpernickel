@@ -11,18 +11,23 @@ import { weightLimits, type UnitSystem } from '../../shared/units.ts'
 import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { schedules, weekdayBits, type Schedule } from './schedule.ts'
+import { schedules, type Schedule } from './schedule.ts'
 import { rowId } from '../platform/orm-types.ts'
 import { SupplementIntake, SupplementSlotReminder } from './entities.ts'
 import {
+  addSupplement,
   byTimeOfDay,
+  changeSupplement,
   datesIn,
   dueIn,
+  removeSupplement,
   slotsOf,
   Supplement,
   supplementsIn,
   supplementSlots,
+  supplementList,
   toSupplement,
+  type SupplementFields,
   type SupplementSlot,
   type TrainingDates,
 } from './supplements.ts'
@@ -39,7 +44,7 @@ const isTime = (value: unknown) => typeof value === 'string' && /^([01]\d|2[0-3]
 class InputError extends Error {}
 
 /** The fields of a new or changed supplement, checked; `old` fills what a change leaves out. */
-function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?: Supplement) {
+function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?: Supplement): SupplementFields {
   const name = body.name === undefined ? old?.name : typeof body.name === 'string' ? body.name.trim() : ''
   const dose = body.dose === undefined ? old?.dose : body.dose
   const unit = body.unit === undefined ? old?.unit : body.unit
@@ -67,12 +72,12 @@ function checkSupplement(body: Record<string, unknown>, units: UnitSystem, old?:
     name,
     dose,
     unit,
-    waterKg,
+    waterKg: waterKg as number | null,
     archived,
     step: step === dose ? null : (step as number | null),
     slot,
     schedule: schedule as Schedule,
-    weekdays: schedule === 'weekdays' ? weekdayBits(weekdays as number[]) : null, // as stored
+    weekdays: schedule === 'weekdays' ? (weekdays as number[]) : null,
   }
 }
 
@@ -100,52 +105,13 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
   // Active supplements (?archived=1: the archived ones), with how often each was taken in the 28 days up to ?date.
   app.get('/api/supplements', async (req, res) => {
     const date = isDate(req.query.date) ? req.query.date : localDate()
-    const from = addDays(date, -27)
-    const em = requestEm()
-    const supplements = (await supplementsIn(em, { archived: req.query.archived === '1' ? 1 : 0 })).map(toSupplement)
-    const intakes = await em.find(SupplementIntake, { supplementId: { $in: supplements.map((s) => s.id) } })
-    const due = await dueIn(em, supplements, from, date, trainingDates)
-    const dates = datesIn(from, date)
-    res.json(
-      supplements.map((s) => {
-        const taken = intakes.filter((i) => i.supplementId === s.id)
-        // Counted on the days due; as needed, on every day.
-        const counted = s.schedule === 'optional' ? null : new Set(dates.filter((day) => due(s, day)))
-        const in28 = taken.filter((i) => i.date >= from && i.date <= date && (!counted || counted.has(i.date)))
-        const before = taken.filter((i) => i.date <= date).map((i) => i.date)
-        return {
-          ...s,
-          days28: in28.length,
-          full28: in28.filter((i) => i.amount >= s.dose).length,
-          due28: counted && counted.size,
-          lastTaken: before.length ? before.reduce((last, day) => (day > last ? day : last)) : null,
-          logged: taken.length,
-        }
-      }),
-    )
+    res.json(await supplementList(requestEm(), { archived: req.query.archived === '1', date }, trainingDates))
   })
 
   app.post('/api/supplements', async (req, res) => {
     try {
       const em = requestEm()
-      const s = checkSupplement(req.body ?? {}, await unitsOf(em))
-      // The next position and the new row together, as one statement after the other did before.
-      const id = await em.transactional(async (em) => {
-        const [last] = await em.find(Supplement, {}, { orderBy: { position: 'desc' }, limit: 1 })
-        const position = (last?.position ?? 0) + 1
-        return em.insert(Supplement, {
-          name: s.name,
-          dose: s.dose,
-          unit: s.unit,
-          waterKg: s.waterKg,
-          step: s.step,
-          slot: s.slot,
-          schedule: s.schedule,
-          weekdays: s.weekdays,
-          archived: s.archived ? 1 : 0,
-          position,
-        })
-      })
+      const id = await addSupplement(em, checkSupplement(req.body ?? {}, await unitsOf(em)))
       res.status(201).json(await byId(em, id))
     } catch (error) {
       fail(res, error)
@@ -158,22 +124,7 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
     const old = await byId(em, req.params.id)
     if (!old) return res.status(404).json({ error: t().supplements.notFound })
     try {
-      const s = checkSupplement(req.body ?? {}, await unitsOf(em), old)
-      await em.nativeUpdate(
-        Supplement,
-        { id: old.id },
-        {
-          name: s.name,
-          dose: s.dose,
-          unit: s.unit,
-          waterKg: s.waterKg,
-          step: s.step,
-          slot: s.slot,
-          schedule: s.schedule,
-          weekdays: s.weekdays,
-          archived: s.archived ? 1 : 0,
-        },
-      )
+      await changeSupplement(em, old.id, checkSupplement(req.body ?? {}, await unitsOf(em), old))
       res.json(await byId(em, old.id))
     } catch (error) {
       fail(res, error)
@@ -186,17 +137,7 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
     const em = requestEm()
     const old = await byId(em, req.params.id)
     if (!old) return res.status(404).json({ error: t().supplements.notFound })
-    // Whether it was taken and what follows from it together, as before.
-    const archived = await em.transactional(async (em) => {
-      const logged = await em.count(SupplementIntake, { supplementId: old.id })
-      if (logged && !old.archived) {
-        await em.nativeUpdate(Supplement, { id: old.id }, { archived: 1 })
-        return true
-      }
-      await em.nativeDelete(Supplement, { id: old.id })
-      return false
-    })
-    if (archived) return res.json({ archived: true })
+    if ((await removeSupplement(em, old)) === 'archived') return res.json({ archived: true })
     res.status(204).end()
   })
 

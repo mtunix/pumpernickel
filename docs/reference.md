@@ -418,8 +418,9 @@ both (an existing profile keeps its values).
   before doesn't count). Before, each supplement had its own
   time (`remind_at`): the migration `supplement_slot_reminders` made each person's earliest one among the active
   supplements of a time that time's Remind by, and carried the reminders sent that day over.
-- **Weekly check-in**: per supplement last week's complete days and partial ones among its due days ("Omega-3 5/7 + 2
-  partial", `due`: 7 every day, the due days by its schedule, null as needed).
+- **Weekly check-in**: per supplement (the active ones, and archived ones taken on a day counted) last week's complete
+  days and partial ones among its due days ("Omega-3 5/7 + 2 partial", `due`: 7 every day, the due days by its
+  schedule, null as needed).
 - **Creatine** = a supplement with "Holds water" on (`water_kg`, default 1 kg, 0–3; counted in g). Full creatine stores
   hold extra water, which the scale shows but which is neither fat nor muscle. `server/supplements/creatine.ts` estimates the stores s
   (0–1) per day from the days ticked: a day with g grams fills 1 − e^(−g/28) of what is missing (20 g/day: 95 % in 5 days;
@@ -1717,10 +1718,12 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `/api/your-foods`, the diary's (entries, copying, the day's status, suggestions, the diary CSV; `diary.routes.ts`
   registers the meals' and your foods' routes first), `/api/meals`, `/api/recipes` and `/api/combos` (with logging a
   combo). Its rules are `shared/diary/rules.ts`.
-- `server/supplements/` — `supplements.ts`: the times of day and their reminder times, which supplements are due on
-  which dates, the adherence of a range for the check-in, the times whose reminder has come (`dueSlotReminders`,
-  `markSlotReminderSent`). `schedule.ts`: when a supplement is due by its schedule (pure). `creatine.ts`: the stores
-  and the water they hold (`waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`. The training
+- `server/supplements/` — `supplements.ts`: adding, changing and removing supplements (archived instead once taken),
+  the times of day and their reminder times, which supplements are due on which dates, the Supplements list with its
+  28 days, the adherence of a range for the check-in, the times whose reminder has come (`dueSlotReminders`,
+  `markSlotReminderSent`). `schedule.ts`: when a supplement is due by its schedule (pure). `adherence.ts`: the days
+  taken among the days due, complete at the dose (pure). `creatine.ts`: the stores and the water they hold
+  (`waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`. The training
   days (for supplements taken on them) come in as a function, `trainingDates` of `training/log.ts`, from `app.ts`,
   `energy/nutrition-history.ts` and `reminders/reminders.ts`: supplements sit below training and don't import it.
 - `server/body/` — `weight.ts`: the weigh-ins (`putWeighIn`, `deleteWeighIn`) and the weight log (the weigh-ins of a

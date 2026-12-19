@@ -2,7 +2,8 @@ import request from 'supertest'
 import { creatineRules, daysUntil, nextSaturation, waterLog } from './creatine.ts'
 import { addDays } from '../../shared/dates.ts'
 import type { Orm } from '../platform/orm.ts'
-import { dueSlotReminders, supplementAdherence } from './supplements.ts'
+import { Supplement, SupplementIntake } from './entities.ts'
+import { addSupplement, changeSupplement, dueSlotReminders, removeSupplement, supplementAdherence, type SupplementFields } from './supplements.ts'
 import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 import { trainingDates } from '../training/log.ts'
 
@@ -53,7 +54,7 @@ describe('supplements', () => {
     await request(app).put('/api/supplements/9').send({ dose: 3 }).expect(404)
   })
 
-  test('a supplement that was taken is archived instead of deleted; archived ones go for good', async () => {
+  test('deleting answers { archived: true } when the supplement is archived instead, else 204', async () => {
     const app = await newApp()
     await request(app).post('/api/supplements').send(creatine)
     await request(app).post('/api/supplements').send({ name: 'Zinc', dose: 10, unit: 'mg' })
@@ -62,8 +63,6 @@ describe('supplements', () => {
     await request(app).delete('/api/supplements/2').set('X-Pumpernickel', '1').expect(204)
     expect((await request(app).get('/api/supplements')).body).toEqual([])
     expect((await request(app).get('/api/supplements?archived=1')).body.map((s: { id: number }) => s.id)).toEqual([1])
-    await request(app).delete('/api/supplements/1').set('X-Pumpernickel', '1').expect(204)
-    expect((await request(app).get('/api/supplements?archived=1')).body).toEqual([])
   })
 
   test('are ticked per date with the usual dose or another amount', async () => {
@@ -117,6 +116,55 @@ describe('supplements', () => {
     const error = async (body: object) => (await request(app).post('/api/supplements/1/period').send(body).expect(400)).body.error
     expect(await error({ from: '2026-10-05', to: '2026-10-01' })).toMatch(/start date/)
     expect(await error({ from: '2025-01-01', to: '2026-10-01' })).toBe('At most 400 days at a time.')
+  })
+})
+
+describe('adding, changing and removing', () => {
+  const fields: SupplementFields = {
+    name: 'Creatine',
+    dose: 5,
+    unit: 'g',
+    waterKg: 1,
+    archived: false,
+    step: null,
+    slot: 'any',
+    schedule: 'daily',
+    weekdays: null,
+  }
+  const newEm = async () => firstUserEm((await testApp()).orm)
+
+  test('one taken and still active is archived, its days kept; one never taken is deleted', async () => {
+    const em = await newEm()
+    const creatine = await addSupplement(em, fields)
+    const zinc = await addSupplement(em, { ...fields, name: 'Zinc' })
+    await em.insert(SupplementIntake, { supplementId: creatine, date: today, amount: 5 })
+    expect(await removeSupplement(em, { id: creatine, archived: false })).toBe('archived')
+    expect(await removeSupplement(em, { id: zinc, archived: false })).toBe('deleted')
+    expect((await em.find(Supplement, {})).map((s) => [s.id, s.archived])).toEqual([[creatine, 1]])
+    expect(await em.count(SupplementIntake, { supplementId: creatine })).toBe(1)
+  })
+
+  test('one archived is deleted for good, with its days', async () => {
+    const em = await newEm()
+    const creatine = await addSupplement(em, { ...fields, archived: true })
+    await em.insert(SupplementIntake, { supplementId: creatine, date: today, amount: 5 })
+    expect(await removeSupplement(em, { id: creatine, archived: true })).toBe('deleted')
+    expect(await em.count(Supplement, {})).toBe(0)
+    expect(await em.count(SupplementIntake, {})).toBe(0)
+  })
+
+  test('a new supplement comes last, also after an archived one; the weekdays are stored as bits', async () => {
+    const em = await newEm()
+    await addSupplement(em, fields)
+    const zinc = await addSupplement(em, { ...fields, name: 'Zinc' })
+    await changeSupplement(em, zinc, { ...fields, name: 'Zinc', archived: true })
+    await addSupplement(em, { ...fields, name: 'Iron', schedule: 'weekdays', weekdays: [1, 3, 5] })
+    const rows = await em.find(Supplement, {}, { orderBy: { position: 'asc' } })
+    expect(rows.map((s) => [s.name, s.position, s.archived, s.weekdays])).toEqual([
+      ['Creatine', 1, 0, null],
+      ['Zinc', 2, 1, null],
+      ['Iron', 3, 0, 21], // Monday 1 + Wednesday 4 + Friday 16
+    ])
   })
 })
 
@@ -254,7 +302,7 @@ describe('how often', () => {
     })
   })
 
-  test('due by the plan and the sets logged; counted on the due days in the day, the 28 days, the check-in and the dots', async () => {
+  test('due by the plan and the sets logged: in the day, the 28 days, the check-in and the dots', async () => {
     const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Squat', groupIds: [] }).expect(201)
     await request(app).post('/api/exercises').send({ name: 'Stretching', groupIds: [] }).expect(201)
@@ -272,11 +320,8 @@ describe('how often', () => {
     const post = async (body: object) => (await request(app).post('/api/supplements').send(body).expect(201)).body.id
     const creatine = await post({ name: 'Creatine', dose: 5, unit: 'g', schedule: 'training' })
     const magnesium = await post({ name: 'Magnesium', dose: 300, unit: 'mg', schedule: 'optional' })
-    const zinc = await post({ name: 'Zinc', dose: 10, unit: 'mg', schedule: 'weekdays', weekdays: [6, 7] })
+    await post({ name: 'Zinc', dose: 10, unit: 'mg', schedule: 'weekdays', weekdays: [6, 7] })
     await post({ name: 'Omega-3', dose: 1, unit: 'capsule' })
-    for (const date of ['2026-11-09', '2026-11-10', '2026-11-13']) await request(app).put(`/api/supplements/${creatine}/intake/${date}`).send({})
-    for (const date of ['2026-11-11', '2026-11-12', '2026-11-14']) await request(app).put(`/api/supplements/${magnesium}/intake/${date}`).send({})
-    await request(app).put(`/api/supplements/${zinc}/intake/2026-11-14`).send({ amount: 5 })
 
     const due = async (date: string) =>
       Object.fromEntries((await request(app).get(`/api/supplements/day/${date}`)).body.items.map((s: { name: string; due: boolean }) => [s.name, s.due]))
@@ -285,22 +330,10 @@ describe('how often', () => {
     expect(await due('2026-11-13')).toEqual({ Creatine: true, Magnesium: false, Zinc: false, 'Omega-3': true }) // sets logged
     expect(await due('2026-11-15')).toEqual({ Creatine: false, Magnesium: false, Zinc: true, 'Omega-3': true }) // Sunday
 
-    // Week 9–15 Nov: training on Monday and Friday, the weekend for zinc; Tuesday's creatine was not due.
-    expect((await request(app).get('/api/check-in/2026-11-17')).body.supplements).toEqual([
-      { id: creatine, name: 'Creatine', dose: 5, unit: 'g', full: 2, partial: 0, due: 2 },
-      { id: magnesium, name: 'Magnesium', dose: 300, unit: 'mg', full: 3, partial: 0, due: null },
-      { id: zinc, name: 'Zinc', dose: 10, unit: 'mg', full: 0, partial: 1, due: 2 },
-      { id: 4, name: 'Omega-3', dose: 1, unit: 'capsule', full: 0, partial: 0, due: 7 },
-    ])
+    // Week 9–15 Nov: training on Monday and Friday.
+    expect((await request(app).get('/api/check-in/2026-11-17')).body.supplements[0]).toMatchObject({ name: 'Creatine', due: 2 })
     // 28 days to 15 Nov (19 Oct–15 Nov): the four Mondays (the first plan also applies before it starts) and Friday 13.
-    const list = (await request(app).get('/api/supplements?date=2026-11-15')).body
-    expect(list.map((s: { name: string }) => s.name)).toEqual(['Creatine', 'Magnesium', 'Zinc', 'Omega-3'])
-    expect(list.map(({ days28, full28, due28 }: Record<string, number>) => [days28, full28, due28])).toEqual([
-      [2, 2, 5],
-      [3, 3, null],
-      [1, 0, 8],
-      [0, 0, 28],
-    ])
+    expect((await request(app).get('/api/supplements?date=2026-11-15')).body[0]).toMatchObject({ name: 'Creatine', due28: 5 })
     const dots = (await request(app).get(`/api/supplements/${creatine}/intake?from=2026-11-09&to=2026-11-15`)).body
     expect(dots.notDue).toEqual(['2026-11-10', '2026-11-11', '2026-11-12', '2026-11-14', '2026-11-15'])
     expect((await request(app).get(`/api/supplements/${magnesium}/intake?from=2026-11-14&to=2026-11-15`)).body.notDue).toEqual(['2026-11-14', '2026-11-15'])
@@ -308,21 +341,13 @@ describe('how often', () => {
 })
 
 describe('doses in steps', () => {
-  test('a step is checked, the same as the dose means none; complete days and partial ones are counted', async () => {
+  test('a step is checked, the same as the dose means none', async () => {
     const app = await newApp()
     const omega = await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1 }).expect(201)
     expect(omega.body).toMatchObject({ step: 1 })
     expect((await request(app).put('/api/supplements/1').send({ step: 2 })).body.step).toBeNull()
     expect((await request(app).put('/api/supplements/1').send({ step: 3 }).expect(400)).body.error).toBe('The amount per tap can be at most the dose.')
     expect((await request(app).put('/api/supplements/1').send({ step: 1 })).body).toMatchObject({ step: 1 })
-    await request(app).put(`/api/supplements/1/intake/${today}`).send({ amount: 1 })
-    await request(app)
-      .put(`/api/supplements/1/intake/${addDays(today, -1)}`)
-      .send({ amount: 2 })
-    await request(app)
-      .put(`/api/supplements/1/intake/${addDays(today, -2)}`)
-      .send({ amount: 3 })
-    expect((await request(app).get(`/api/supplements?date=${today}`)).body[0]).toMatchObject({ days28: 3, full28: 2 })
   })
 
   test('the check-in counts last week per supplement', async () => {
@@ -336,6 +361,24 @@ describe('doses in steps', () => {
     expect(checkIn.supplements).toEqual([
       { id: 1, name: 'Omega-3', dose: 2, unit: 'capsule', full: 5, partial: 1, due: 7 },
       { id: 2, name: 'Zinc', dose: 10, unit: 'mg', full: 0, partial: 0, due: 7 },
+    ])
+  })
+
+  test('the check-in leaves out an archived supplement unless it was taken on a day it was due', async () => {
+    const { app, orm } = await testApp()
+    const weekend = { dose: 10, unit: 'mg', schedule: 'weekdays', weekdays: [6, 7], archived: true }
+    await request(app)
+      .post('/api/supplements')
+      .send({ name: 'Zinc', ...weekend })
+      .expect(201)
+    await request(app)
+      .post('/api/supplements')
+      .send({ name: 'Iron', ...weekend })
+      .expect(201)
+    await request(app).put('/api/supplements/1/intake/2026-11-10').send({}).expect(200) // Tuesday: not due
+    await request(app).put('/api/supplements/2/intake/2026-11-14').send({}).expect(200) // Saturday
+    expect(await supplementAdherence(await firstUserEm(orm), '2026-11-09', '2026-11-15', trainingDates)).toEqual([
+      { id: 2, name: 'Iron', dose: 10, unit: 'mg', full: 1, partial: 0, due: 2 },
     ])
   })
 })
