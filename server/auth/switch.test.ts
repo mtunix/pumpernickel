@@ -15,7 +15,7 @@ import { createLink } from './links.ts'
 import { adminCanSignIn } from './setup.ts'
 import { countSeam } from './switch.ts'
 import { Device, Session } from './entities.ts'
-import { removable } from './ways-in.ts'
+import { waysIn } from './ways-in.ts'
 
 vi.setConfig({ testTimeout: longTest(30_000) }) // (passwords and PINs hashed: ~80 ms each, more on PGlite)
 
@@ -374,7 +374,7 @@ test('the PIN is no way in: not a password at sign-in, re-authentication or dele
   await request(app).post('/api/me/delete').set('Cookie', d).send({ password: pin }).expect(403, { error: 'The current password is wrong.' })
   // Without a password (a passkey-only person, say), the PIN is no way in, and no admin could sign in with one.
   await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: null })
-  expect(await removable(orm.em.fork(), settings, bea)).toBe(false)
+  expect(await waysIn(orm.em.fork(), settings, bea)).toBe(0)
   await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: null, switchPinHash: await hashPassword('1234') })
   expect(await adminCanSignIn(orm.em.fork(), settings)).toBe(false)
   expect((await request(app).get('/api/auth/config').expect(200)).body.setupPending).toBe(true)

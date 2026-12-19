@@ -114,7 +114,7 @@ export type NewWayIn =
  * the current OIDC issuer, their passkeys for the current RP ID while passkeys are on. (An identity at an issuer, or a
  * passkey for a host, that settings no longer name counts for nothing: it can't sign in.)
  */
-async function waysIn(em: EntityManager, settings: AuthSettings, userId: string) {
+export async function waysIn(em: EntityManager, settings: AuthSettings, userId: string) {
   const user = await em.findOneOrFail(User, { id: userId }, { fields: ['passwordHash'] })
   const identities = settings.oidc ? await em.count(Identity, { personId: userId, provider: settings.oidc.issuer }) : 0
   const passkeys = settings.passkeys ? await em.count(Passkey, { personId: userId, rpId: settings.passkeys.rpId }) : 0
