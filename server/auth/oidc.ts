@@ -430,8 +430,8 @@ export function registerIdentityRoutes(app: Express, options: SignInOptions, pro
         await tx.nativeDelete(Session, { personId: me, identityId: identity.id, ...(current && { id: { $ne: current } }) })
       })
     } catch (error) {
-      if (error instanceof LastWayIn) return res.status(409).json({ error: t().auth.lastWayIn })
-      if (error instanceof LastAdmin) return res.status(409).json({ error: t().people.lastAdmin })
+      if (error instanceof LastWayIn) return res.status(409).json({ error: t().auth.lastWayIn, reason: 'lastWayIn' })
+      if (error instanceof LastAdmin) return res.status(409).json({ error: t().people.lastAdmin, reason: 'lastAdmin' })
       throw error
     }
     const { username } = await em.findOneOrFail(User, { id: me })

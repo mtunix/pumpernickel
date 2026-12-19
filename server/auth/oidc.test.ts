@@ -290,6 +290,7 @@ test('linking: only signed in, only for the one who began it, never a login link
   // Her last way in (no password): not unlinked. Another's login: no such one.
   await request(app).delete(`/api/auth/identities/${list[0].id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(409, {
     error: "This is your last way to sign in: add another one first (a password, a passkey or a linked login). A person can't remove their last way in.",
+    reason: 'lastWayIn',
   })
   const annsLogin = (await request(app).get('/api/auth/identities').set('Cookie', anns).expect(200)).body[0]
   expect(annsLogin.removable).toBe(true) // (Ann has a password)
@@ -310,6 +311,21 @@ test('unlinking a login ends the sessions signed in with it, but the one unlinki
   await request(app).delete(`/api/auth/identities/${login.id}`).set('Cookie', here).set('X-Pumpernickel', '1').expect(204)
   await request(app).get('/api/me').set('Cookie', lostPhone).expect(401)
   for (const device of [here, withPassword]) expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body.id).toBe(annId)
+})
+
+test('unlinking while no admin can sign in (the setup pending) is refused as every change of accounts is: 409 lastAdmin', async () => {
+  const { orm, app, ann: annId, bea } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: annId }, { passwordHash: null })
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: await hashPassword('a long password') })
+  const beas = await signedInCookie(orm, bea)
+  expect((await flow(app, cid, { intent: 'link' }, beas)).headers.location).toBe('/more/account?oidc=linked')
+  const login = (await request(app).get('/api/auth/identities').set('Cookie', beas).expect(200)).body[0]
+  await request(app)
+    .delete(`/api/auth/identities/${login.id}`)
+    .set('Cookie', beas)
+    .set('X-Pumpernickel', '1')
+    .expect(409, { error: 'Then nobody could sign in as an admin. Make someone else an admin first.', reason: 'lastAdmin' })
+  expect(await orm.em.fork().count(Identity, { personId: bea })).toBe(1)
 })
 
 test('linking needs a sign-in within 15 minutes, or the password where it is a way in (as adding a passkey)', async () => {

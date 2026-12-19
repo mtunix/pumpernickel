@@ -1050,7 +1050,8 @@ and `jose`).
   `email`, `created_at`; unique per provider and subject; deleted with the person): a person links their login in More
   → Account (`intent: link`; the callback checks the same person is still signed in on the device) and may unlink one
   unless it is their **last way in** (no password, or password sign-in off, and no other login at the current
-  issuer): 409. Unlinking an admin's last login while it is the last admin who can sign in is refused too. Unlinking
+  issuer): 409 `reason: "lastWayIn"`. Unlinking an admin's last login while it is the last admin who can sign in is
+  refused too (409 `reason: "lastAdmin"`, as every change of accounts while no admin can sign in). Unlinking
   a login ends the person's sessions signed in with it (`sessions.identity_id`), but the one unlinking it: a lost
   phone's session doesn't outlive its login. Not in the data export (they are not data of the app).
 - **Signing in again** (`intent: reauth`, the "Sign in again" of Re-authentication below): the provider is asked to
@@ -1272,7 +1273,7 @@ switching; both false outside `AUTH=accounts`).
 | `DELETE /api/me/pin` | | 204 |
 | `GET /api/auth/oidc/callback` | `?code&state` or `?error` from the provider | 302 to the app (above); 404 no OIDC |
 | `GET /api/auth/identities` | | 200 `[{ id, provider, email, createdAt, removable }]` (`provider`: `OIDC_NAME`; `removable`: not the last way in) |
-| `DELETE /api/auth/identities/:id` | | 204; 404 none of the person's; 409 the last way in, or the last admin's |
+| `DELETE /api/auth/identities/:id` | | 204; 404 none of the person's; 409 `lastWayIn`, `lastAdmin` |
 | `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup" \| "invite" \| "reset" \| "oidc", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
 | `DELETE /api/auth/sessions/:id` | | 204 (the asking device's own: as signing out); 404 none of the person's |
 
