@@ -66,7 +66,8 @@ export function PlanPage() {
   const entries = usePageData<PlanEntry[]>(shown ? `/api/plan?plan=${shown.id}` : null)
   // A change shown before the server has it (an entry's fields, a move): until the entries are read again.
   const [changed, setChanged] = useState<{ base: PlanEntry[]; entries: PlanEntry[] }>()
-  const [refused, setRefused] = useState(0) // the entries' fields start again from what is saved after a refusal
+  // Per entry: its fields start again from what is saved after a refusal (the others keep what is typed in them).
+  const [refused, setRefused] = useState<Record<number, number>>({})
   const exercisesRead = usePageData<Exercise[]>('/api/exercises')
   const exercises = exercisesRead.data ?? noExercises
   const groupsRead = usePageData<Group[]>('/api/groups')
@@ -97,12 +98,16 @@ export function PlanPage() {
     return ok
   }
 
-  /** Shows the entries changed at once and saves; a refusal says why and shows what is saved. */
-  async function save(shownNow: PlanEntry[], request: () => Promise<unknown>) {
+  /**
+   * Shows the entries changed at once and saves, without reading them again (what is shown is what was sent). A refusal
+   * says why and is read again; the entry refused (if one) shows what it had before.
+   */
+  async function save(shownNow: PlanEntry[], request: () => Promise<unknown>, entry?: PlanEntry) {
+    const before = entry && plan?.find((e) => e.id === entry.id)
     if (entries.data) setChanged({ base: entries.data, entries: shownNow })
-    if (await entries.save(request())) return
-    setChanged(undefined)
-    setRefused((n) => n + 1)
+    if ((await entries.save(request(), { reload: false })) || !before) return
+    setChanged((last) => last && { ...last, entries: last.entries.map((e) => (e.id === before.id ? before : e)) })
+    setRefused((last) => ({ ...last, [before.id]: (last[before.id] ?? 0) + 1 }))
   }
 
   function saveEntry(entry: PlanEntry) {
@@ -110,6 +115,7 @@ export function PlanPage() {
     void save(
       plan.map((e) => (e.id === entry.id ? entry : e)),
       () => api.put(`/api/plan/${entry.id}`, entry),
+      entry,
     )
   }
 
@@ -194,7 +200,7 @@ export function PlanPage() {
                 <CardContent className="flex flex-col gap-3">
                   {entries.map((entry, place) => (
                     <PlanEntryFields
-                      key={`${entry.id}/${refused}`}
+                      key={`${entry.id}/${refused[entry.id] ?? 0}`}
                       entry={entry}
                       name={exerciseName(entry.exerciseId)}
                       activity={activities.find((a) => a.exerciseId === entry.exerciseId && a.activityCode !== null)}
