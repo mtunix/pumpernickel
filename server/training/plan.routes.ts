@@ -307,7 +307,6 @@ export function registerPlanRoutes(app: Express) {
     const position = await endOfDay(em, Number(planId), Number(weekday))
     assertBindable(planId, weekday, position, exerciseId, sets, reps, notes)
     assertForeignIds(exerciseId)
-    if (!storedAlike(weekday)) return res.status(400).json({ error: weekdayError })
     const id = Number(await em.insert(PlanEntry, { planId, weekday, position, exerciseId, sets, reps, notes, optional: optional ? 1 : 0, minutes }))
     res.status(201).json({
       id,
@@ -336,7 +335,6 @@ export function registerPlanRoutes(app: Express) {
     assertBindable(weekday, exerciseId, sets, reps, notes)
     if (row !== undefined) {
       assertForeignIds(exerciseId)
-      if (!storedAlike(weekday)) return res.status(400).json({ error: weekdayError })
       await em.nativeUpdate(
         PlanEntry,
         { id: row },
