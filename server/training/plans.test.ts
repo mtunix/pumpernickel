@@ -4,10 +4,10 @@ import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { openDatabase } from './db.ts'
-import { sqliteConnection } from './platform/orm.ts'
-import { testApp } from './testing/test-databases.ts'
+import { createApp } from '../app.ts'
+import { openDatabase } from '../db.ts'
+import { sqliteConnection } from '../platform/orm.ts'
+import { testApp } from '../testing/test-databases.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // Monday 7 December

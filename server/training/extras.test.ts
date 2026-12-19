@@ -1,7 +1,7 @@
 // Copying exercises, % of body weight, the hang timer's settings and the day's effort (RPE).
 import request from 'supertest'
-import { openDatabase } from './db.ts'
-import { appWithoutLogin, testApp } from './testing/test-databases.ts'
+import { openDatabase } from '../db.ts'
+import { appWithoutLogin, testApp } from '../testing/test-databases.ts'
 
 async function withExercises() {
   const app = (await testApp()).app

@@ -1,6 +1,6 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { testApp } from './testing/test-databases.ts'
+import { createApp } from '../app.ts'
+import { testApp } from '../testing/test-databases.ts'
 
 async function withPullUps() {
   const app = (await testApp()).app

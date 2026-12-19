@@ -150,7 +150,7 @@ describe('from training', () => {
 })
 
 // The ORM's tables of this module on every database (test-databases.ts): manual activities and the minutes set by
-// hand ("From training"'s done sets: training-databases.test.ts).
+// hand ("From training"'s done sets: training/databases.test.ts).
 describe.each(testDatabases)('on $name', (database) => {
   beforeAll(() => database.prepare(), 120_000)
 

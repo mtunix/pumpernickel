@@ -1,6 +1,6 @@
 import request from 'supertest'
-import { createApp } from './app.ts'
-import { testApp } from './testing/test-databases.ts'
+import { createApp } from '../app.ts'
+import { testApp } from '../testing/test-databases.ts'
 
 const pike = { name: 'Pike push-ups', groupIds: [], measure: 'reps', track: 'amount', archived: false }
 const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' }
