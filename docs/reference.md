@@ -1659,6 +1659,11 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     them the export takes), `index.ts` what other features use of the diary. `shared/diary/rules.ts` (pure, also imported by the client): scaling an entry's nutrients and how the API rounds
     them, a changed amount or portion (also the portion an entry was logged with), a quick add's name and nutrients,
     meal and day totals, and how your foods and combos are matched and ordered in a search.
+  - `supplements/`: `supplements.ts` (the times of day and their reminder times, which supplements are due on which
+    dates, the adherence of a range for the check-in, the times whose reminder has come: `dueSlotReminders`,
+    `markSlotReminderSent`), `schedule.ts` (when a supplement is due by its schedule; pure), `creatine.ts` (the stores
+    and the water they hold: `waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`, the tables
+    (and the list of them the export takes) in `entities.ts`.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,
   the header and its switcher, English): `pages.ts` makes every other page (Training, History, the pages behind More,
   the setup, the pages outside the app) a chunk of its own with `React.lazy`, loaded when first opened inside a

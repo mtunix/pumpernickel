@@ -14,7 +14,7 @@
 // It is an estimate (people differ: some hold hardly any water, some 2 kg), so water_kg can be set per supplement.
 import type { EntityManager } from '@mikro-orm/core'
 import { addDays } from '../../shared/dates.ts'
-import { Supplement, SupplementIntake } from './supplements.ts'
+import { Supplement, SupplementIntake } from './entities.ts'
 import { plainRows } from '../platform/orm-types.ts'
 
 export const creatineRules = {
