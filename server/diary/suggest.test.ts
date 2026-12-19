@@ -47,6 +47,40 @@ describe('mealScores and ranked', () => {
     expect(loggedIn(entries, 'lunch', day(8))).toEqual(new Set([10]))
   })
 
+  test('60 days back still counts, 61 not; another meal today counts 0.15 in full; quick adds are no food', () => {
+    const entries = [e('2026-10-01', 'dinner', 1), e('2026-09-30', 'dinner', 2), e(day(30), 'lunch', 3), e(day(29), 'dinner', null, null)]
+    const scores = mealScores(entries, 'dinner', day(30))
+    expect([...scores.keys()].sort()).toEqual([1, 3])
+    expect(scores.get(1)).toBeCloseTo(0.5 ** (60 / 14), 6)
+    expect(scores.get(3)).toBeCloseTo(0.15, 6)
+  })
+
+  test("a food eaten with one already in the meal today gets 0.5 of that day's weight; only from this meal", () => {
+    const entries = [
+      e(day(1), 'lunch', 10),
+      e(day(1), 'lunch', 11), // with rice a week ago
+      e(day(1), 'dinner', 13), // the same day, another meal: no lift
+      e(day(8), 'lunch', 10), // today: rice
+    ]
+    const scores = mealScores(entries, 'lunch', day(8))
+    expect(scores.get(11)).toBeCloseTo(1.5 * 0.5 ** (7 / 14), 6)
+    expect(scores.get(13)).toBeCloseTo(0.15 * 0.5 ** (7 / 14), 6)
+  })
+
+  test('in whatever order the entries come: the latest entry in another meal counts; ties go to the latest seen', () => {
+    const entries = [e(day(20), 'breakfast', 1), e(day(2), 'breakfast', 1), e(day(20), 'snacks', 2), e(day(3), 'snacks', 3)]
+    expect(mealScores(entries, 'lunch', day(21)).get(1)).toBeCloseTo(0.15 * 0.5 ** (1 / 14), 6)
+    expect(
+      ranked(
+        new Map([
+          [1, 1],
+          [3, 1],
+        ]),
+        entries,
+      ),
+    ).toEqual([1, 3])
+  })
+
   test('equal scores: the one logged more recently first; entries after the date do not count', () => {
     const entries = [e(day(3), 'snacks', 1), e(day(3), 'snacks', 2), e(day(10), 'snacks', 3)]
     const scores = mealScores(entries, 'snacks', day(5))
@@ -83,6 +117,16 @@ describe('mealAmounts', () => {
     expect(amounts.get(3)).toEqual({ last: { amount: 30, portionName: 'Scheibe', portionCount: 1 }, steady: false }) // only twice
     expect(mealAmounts(entries, 'dinner', day(4)).get(1)?.last.amount).toBe(50)
   })
+
+  test('steady goes by the last 3 only; the last is the latest by date, then by entry', () => {
+    const entries = [e(day(1), 'breakfast', 1, 150), e(day(2), 'breakfast', 1, 200), e(day(3), 'breakfast', 1, 200), e(day(4), 'breakfast', 1, 200)]
+    expect(mealAmounts(entries, 'breakfast', day(5)).get(1)?.steady).toBe(true)
+    const later = e(day(3), 'breakfast', 2, 80) // entered first, for a later day
+    const first = e(day(2), 'breakfast', 2, 60)
+    const second = e(day(2), 'breakfast', 2, 40)
+    expect(mealAmounts([e(day(5), 'breakfast', 2, 90), first, second], 'breakfast', day(4)).get(2)?.last.amount).toBe(40)
+    expect(mealAmounts([first, later], 'breakfast', day(4)).get(2)?.last.amount).toBe(80)
+  })
 })
 
 describe('usualFoods', () => {
@@ -99,6 +143,26 @@ describe('usualFoods', () => {
       { foodId: 1, amount: { amount: 200, portionName: null, portionCount: null } },
       { foodId: 2, amount: { amount: 300, portionName: null, portionCount: null } },
     ])
+  })
+
+  test('exactly half of the days and 4 of them is enough; 28 days back still counts; most days first, then by id', () => {
+    const entries = [
+      ...[1, 3, 5, 7].map((n) => e(day(n), 'dinner', 5)), // 4 of 8 days, the first seen
+      ...[2, 3, 4, 5, 6, 7, 8].map((n) => e(day(n), 'dinner', 9)), // 7 days
+      ...[2, 4, 6, 8].map((n) => e(day(n), 'dinner', 4)), // 4 of 8: before 5 by id
+    ]
+    expect(usualFoods(entries, 'dinner', day(9)).map((usual) => usual.foodId)).toEqual([9, 4, 5])
+    // 28 days before 29 Nov is 1 Nov: still in, with its 4 days of food 5.
+    expect(usualFoods(entries, 'dinner', day(29)).map((usual) => usual.foodId)).toEqual([9, 4, 5])
+    expect(usualFoods(entries, 'dinner', day(30)).map((usual) => usual.foodId)).toEqual([9, 4])
+    // The date itself is not one of the days before it.
+    expect(usualFoods([...entries, e(day(9), 'dinner', 7)], 'dinner', day(9)).map((usual) => usual.foodId)).toEqual([9, 4, 5])
+  })
+
+  test('of amounts taken equally often, the latest', () => {
+    const amounts = [250, 300, 250, 300, 200].map((amount, i) => e(day(i + 1), 'breakfast', 2, amount))
+    const entries = [...amounts, ...[1, 2, 3, 4, 5].map((n) => e(day(n), 'breakfast', 1))]
+    expect(usualFoods(entries, 'breakfast', day(6)).find((usual) => usual.foodId === 2)?.amount.amount).toBe(300)
   })
 
   test('none with fewer than two left: one already logged that day, or too few days', () => {

@@ -1,4 +1,18 @@
-import { beats, bestOf, detailsWithin, isDone, isKg, isReps, newRecord, withSetDetail } from './rules.ts'
+import {
+  beats,
+  bestOf,
+  detailsWithin,
+  isDone,
+  isKg,
+  isReps,
+  isSetting,
+  isSettingValue,
+  isTimer,
+  newRecord,
+  nextHarder,
+  settingValueText,
+  withSetDetail,
+} from './rules.ts'
 
 const set = (setNumber: number, reps: number | null, weightKg: number | null = null, easierReps: number | null = null, timedReps: number | null = null) => ({
   setNumber,
@@ -19,6 +33,7 @@ test('noting a set replaces it, nothing noted removes it, sorted by set', () => 
 test('a set that is not done keeps no details (a late write after taking it back)', () => {
   expect(withSetDetail([set(1, 12)], 1, set(2, 10))).toEqual([set(1, 12)])
   expect(withSetDetail([], 0, set(0, 10))).toEqual([])
+  expect(withSetDetail([], 3, set(3, 8))).toEqual([set(3, 8)]) // the last set done
 })
 
 test('taking sets back drops their details', () => {
@@ -29,8 +44,9 @@ test('done at the lower end of the planned sets; what a set may hold', () => {
   expect(isDone(5, '5–6')).toBe(true)
   expect(isDone(4, '5–6')).toBe(false)
   expect(isDone(1, '')).toBe(true)
-  expect([isReps(null), isReps(12), isReps(12.5), isReps(-1), isReps(10000)]).toEqual([true, true, false, false, false])
-  expect([isKg(null), isKg(-500), isKg(22.5), isKg(1000.5), isKg('5')]).toEqual([true, true, true, false, false])
+  expect(isDone(0, '')).toBe(false) // without a number one set counts
+  expect([isReps(null), isReps(0), isReps(12), isReps(9999), isReps(12.5), isReps(-1), isReps(10000)]).toEqual([true, true, true, true, false, false, false])
+  expect([isKg(null), isKg(-500), isKg(22.5), isKg(1000), isKg(-500.5), isKg(1000.5), isKg('5')]).toEqual([true, true, true, true, false, false, false])
 })
 
 test('records: heavier beats more reps, no kg is bodyweight, the first of equals stays best', () => {
@@ -47,6 +63,14 @@ test('records: heavier beats more reps, no kg is bodyweight, the first of equals
   expect(beats({ reps: 30, weightKg: null, easierReps: null, timedReps: 12 }, { reps: 45, weightKg: null, easierReps: null, timedReps: 10 })).toBe(true)
   expect(beats({ reps: 50, weightKg: null, easierReps: null, timedReps: 10 }, { reps: 45, weightKg: null, easierReps: null, timedReps: 10 })).toBe(true)
   expect(beats({ reps: 60, weightKg: null, easierReps: null, timedReps: null }, { reps: 45, weightKg: null, easierReps: null, timedReps: 1 })).toBe(false)
+  // Fewer at the same kg lose; one rep (or one in the time, or one easier rep) beats none noted.
+  expect(beats(set(1, 3, 45), set(1, 5, 45))).toBe(false)
+  expect(beats(set(1, 45, null, null, 10), set(1, 30, null, null, 12))).toBe(false)
+  expect(beats(set(1, 4, null, 3), set(1, 4, null, 4))).toBe(false)
+  expect(beats(set(1, 1, null, 4), set(1, null, null, 4))).toBe(true)
+  expect(beats(set(1, null, null, 5), set(1, 1, null, 4))).toBe(false)
+  expect(beats(set(1, 4, null, 1), set(1, 4))).toBe(true)
+  expect(beats(set(1, 30, null, null, 1), set(1, 45))).toBe(true)
   const a = { setNumber: 1, reps: 3, weightKg: 27, easierReps: null, timedReps: null }
   const b = { setNumber: 2, reps: 3, weightKg: 27, easierReps: null, timedReps: null }
   expect(bestOf([{ setNumber: 3, reps: null, weightKg: null, easierReps: null, timedReps: null }, a, b])).toBe(a)
@@ -61,4 +85,50 @@ test('a new record is the best set of the day when it beats the best before; not
   expect(newRecord(day, { reps: 1, weightKg: 36, easierReps: null, timedReps: null })).toBe(day[1])
   expect(newRecord(day, { reps: 1, weightKg: 45, easierReps: null, timedReps: null })).toBeNull()
   expect(newRecord(day, null)).toBeNull()
+})
+
+test('a setting: a name of 1–40 and a unit of up to 12 characters (trimmed), which way is harder, a step above 0 up to 10,000', () => {
+  const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' }
+  const valid = [{}, { harder: 'more', unit: '' }, { step: null }, { step: 0.5 }, { step: 10_000 }, { name: 'A' }, { name: 'a'.repeat(40) }]
+  for (const change of [...valid, { name: ` ${'a'.repeat(40)} ` }, { unit: ` ${'u'.repeat(12)} ` }])
+    expect(isSetting({ ...feet, ...change }), JSON.stringify(change)).toBe(true)
+  const invalid = [{ name: '  ' }, { name: 'a'.repeat(41) }, { unit: 'u'.repeat(13) }, { name: 5 }, { unit: null }, { harder: 'easier' }]
+  for (const change of [...invalid, { step: 0 }, { step: 10_001 }, { step: '5' }]) expect(isSetting({ ...feet, ...change }), JSON.stringify(change)).toBe(false)
+  expect(isSetting(null)).toBe(false)
+  expect(isSetting('Feet to hands')).toBe(false)
+})
+
+test("a setting's next harder value is one step less or more (to 0.01, without float noise); none without a step", () => {
+  const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' as const, step: 5 }
+  const band = { name: 'Band', unit: 'kg', harder: 'more' as const, step: 0.1 }
+  expect([nextHarder(60, feet), nextHarder(4.1, band), nextHarder(60, { ...feet, step: null })]).toEqual([55, 4.2, null]) // 4.1 + 0.1 = 4.199999999999999
+})
+
+test('a setting value in short: with its unit, else after its name', () => {
+  expect(settingValueText(52.25, { name: 'Feet to hands', unit: 'cm', harder: 'less' })).toBe('52.25 cm')
+  expect(settingValueText(3, { name: 'Level', unit: '', harder: 'more' })).toBe('Level 3')
+})
+
+test("a setting's value: a number up to ±100,000", () => {
+  expect([55, -100_000, 100_000, 100_001, NaN, Infinity, '55'].map(isSettingValue)).toEqual([true, true, true, false, false, false, false])
+})
+
+test('a timer: whole seconds, a hang 1–3,600 (or none: counting up), 1–100 hangs a set, rests 0–3,600', () => {
+  const repeaters = { work: 7, reps: 6, restRep: 3, restSet: 180 }
+  for (const change of [{}, { work: null }, { work: 3600 }, { reps: 1, restRep: 0, restSet: 0 }, { reps: 100, restSet: 3600 }])
+    expect(isTimer({ ...repeaters, ...change }), JSON.stringify(change)).toBe(true)
+  const invalid = [
+    { work: 0 },
+    { work: 3601 },
+    { work: 7.5 },
+    { reps: 0 },
+    { reps: 101 },
+    { reps: 1.5 },
+    { restRep: -1 },
+    { restSet: 3601 },
+    { restSet: '180' },
+  ]
+  for (const change of invalid) expect(isTimer({ ...repeaters, ...change }), JSON.stringify(change)).toBe(false)
+  expect(isTimer(null)).toBe(false)
+  expect(isTimer('fast')).toBe(false)
 })

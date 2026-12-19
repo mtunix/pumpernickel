@@ -2,7 +2,7 @@
 // (GET/PUT /api/settings) and the server's messages in the request's language.
 import request from 'supertest'
 import { serverMessages } from '../../shared/i18n/index.ts'
-import { acceptedLanguages, currentLocale, type Locale, localeFromLanguages } from '../../shared/locale.ts'
+import { acceptedLanguages, currentLocale, isLanguageSetting, type Locale, localeFromLanguages } from '../../shared/locale.ts'
 import { withLocale } from './request-locale.ts'
 import { formatKcal, formatNumber, formatWeightPerWeek, inputNumber, parseNumber, weightLimits } from '../../shared/units.ts'
 import { testApp } from '../testing/test-databases.ts'
@@ -15,12 +15,23 @@ test('the first language the app has decides; any German is de-DE, other English
   expect(localeFromLanguages(['fr-FR', 'de-CH'])).toBe('de-DE')
   expect(localeFromLanguages(['fr-FR', 'es'])).toBe('en-GB')
   expect(localeFromLanguages([])).toBe('en-GB')
+  expect(localeFromLanguages(['fr', 'en', 'de'])).toBe('en-GB')
+  expect(localeFromLanguages(['en-NZ', 'de'])).toBe('en-GB')
+  expect(localeFromLanguages([' EN-us '])).toBe('en-US')
 })
 
 test('Accept-Language in order of q', () => {
   expect(acceptedLanguages('fr;q=0.5, de-DE,en;q=0.8,*;q=0.1')).toEqual(['de-DE', 'en', 'fr'])
   expect(acceptedLanguages(undefined)).toEqual([])
   expect(localeFromLanguages(acceptedLanguages('en-US,en;q=0.9'))).toBe('en-US')
+  expect(acceptedLanguages('fr, de, en')).toEqual(['fr', 'de', 'en']) // the same q: as listed
+  expect(acceptedLanguages('fr;q=1, de-DE ; q=0.5, en;q=0.7')).toEqual(['fr', 'en', 'de-DE'])
+  expect(acceptedLanguages('de;q=0, en')).toEqual(['en']) // q=0: not acceptable
+})
+
+test('the language settings: auto or a locale the app has', () => {
+  for (const value of ['auto', 'en-GB', 'en-US', 'de-DE']) expect(isLanguageSetting(value)).toBe(true)
+  for (const value of ['', 'fr-FR', 'de', null]) expect(isLanguageSetting(value)).toBe(false)
 })
 
 const inLocale = <T>(locale: Locale, fn: () => T) => withLocale(locale, fn)

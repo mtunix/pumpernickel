@@ -73,6 +73,19 @@ test("/api/health is never limited and uses up nothing (the container's healthch
   await request(app).get('/api/health').expect(200)
 })
 
+test("the groups' numbers are the spec's (Rate limits)", () => {
+  const minute = 60_000
+  expect(rateLimitRules).toEqual({
+    general: { limit: 1000, windowMs: minute },
+    ontImport: { limit: 10, windowMs: 15 * minute },
+    foodImport: { limit: 5, windowMs: 60 * minute },
+    export: { limit: 20, windowMs: 15 * minute },
+    live: { limit: 30, windowMs: minute },
+    signIn: { limit: 10, windowMs: 15 * minute },
+    signInName: { limit: 10, windowMs: 15 * minute },
+  })
+})
+
 test('by default the real limits apply', async () => {
   const response = await request(await newApp())
     .get('/api/settings')

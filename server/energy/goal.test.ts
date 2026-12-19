@@ -81,6 +81,43 @@ describe('the forecast (goalForecast)', () => {
     // Reached: at or below the goal of a cut.
     expect(goalForecast(profile({ goalWeightKg: 83 }), kg, -0.42, today)).toMatchObject({ reached: true, trend: { date: null }, plan: { date: null } })
     expect(goalForecast(profile({ goalWeightKg: 82.18 }), kg, -0.42, today)).toMatchObject({ reached: true, toGoKg: 0 })
+    expect(goalForecast(profile({ goalWeightKg: 83 }), kg, 0.35, today)!.trend!.date).toBeNull() // reached, gaining again
+    // Maintaining never reaches a goal weight and plans no date, above or below.
+    for (const goalWeightKg of [79, 85]) {
+      expect(goalForecast(profile({ goal: 'maintain', goalWeightKg }), kg, -0.42, today)).toMatchObject({ reached: false, plan: { kgPerWeek: 0, date: null } })
+    }
+  })
+
+  test('a gain: reached at or above the goal; the rate compounds upwards', () => {
+    const gain = (goalWeightKg: number) => goalForecast(profile({ goal: 'gain', ratePct: 0.25, goalWeightKg }), kg, 0.3, today)!
+    // 2.82 kg at 0.3 kg a week: 9.4 weeks, 66 days; ln(85 / 82.18) / ln(1.0025) = 13.51 weeks, 94.6 days.
+    expect(gain(85)).toMatchObject({ reached: false, trend: { date: '2027-01-22' }, plan: { date: '2027-02-20' } })
+    expect(gain(83).reached).toBe(false)
+    expect(gain(82.18).reached).toBe(true)
+    expect(gain(80).reached).toBe(true)
+  })
+
+  test('under a week away; over 5 years away is no date', () => {
+    // 0.18 kg at 0.42 kg a week: 3 days; ln(82 / 82.18) / ln(0.995) = 0.44 weeks, 3.1 days.
+    expect(goalForecast(profile({ goalWeightKg: 82 }), kg, -0.42, today)).toMatchObject({ trend: { date: '2026-11-20' }, plan: { date: '2026-11-20' } })
+    // 3.18 kg in 259.9 weeks (1819 days) and in 260.1 weeks.
+    expect(goalForecast(profile(), kg, -3.18 / 259.9, today)!.trend!.date).toBe('2031-11-10')
+    expect(goalForecast(profile(), kg, -3.18 / 260.1, today)!.trend!.date).toBeNull()
+    // ln(60 / 82.18) / ln(0.999) = 314 weeks; 50 kcal a day is 0.045 kg a week: 488 weeks.
+    expect(goalForecast(profile({ goalWeightKg: 60, ratePct: 0.1 }), kg, null, today)!.plan.date).toBeNull()
+    expect(goalForecast(profile({ goalWeightKg: 60, goalMode: 'kcal', fixedKcal: 50 }), kg, null, today)!.plan.date).toBeNull()
+  })
+
+  test('with creatine water still to come the dates start from the weight once it has settled', () => {
+    // 1 kg still to come: from 83.18 kg, 4.18 kg at 0.42 kg a week (70 days), ln(79 / 83.18) / ln(0.995) (72 days).
+    expect(goalForecast(profile(), kg, -0.42, today, 1)).toMatchObject({
+      toGoKg: -3.18,
+      trend: { date: '2027-01-26' },
+      plan: { date: '2027-01-28' },
+      waterToComeKg: 1,
+    })
+    // Reached on the scale: no dates, though the settled weight is above the goal.
+    expect(goalForecast(profile({ goalWeightKg: 82.5 }), kg, -0.42, today, 1)).toMatchObject({ reached: true, trend: { date: null }, plan: { date: null } })
   })
 })
 

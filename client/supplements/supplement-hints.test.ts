@@ -45,6 +45,7 @@ test('minerals that compete at the same time are named in pairs; any time is no 
     ]),
   ).toEqual([])
   expect(timingHints([{ name: 'Calcium', slot: 'lunch' }, { name: 'Zinc' }])).toEqual([]) // no time: any time
+  expect(timingHints([{ name: 'Calcium' }, { name: 'Zinc' }])).toEqual([])
   expect(timingHints([{ name: 'Calcium Magnesium Zinc', slot: 'bed' }])).toEqual([]) // one product: taken together anyway
 })
 

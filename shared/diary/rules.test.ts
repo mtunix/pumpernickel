@@ -29,6 +29,7 @@ test('an amount, or a number of portions of the food (one by default)', () => {
   expect(amountFrom({ amount: 80 }, [])).toEqual({ amount: 80, portionName: null, portionCount: null })
   expect(amountFrom({ portionName: 'Becher', portionCount: 2 }, food().portions)).toEqual({ amount: 300, portionName: 'Becher', portionCount: 2 })
   expect(amountFrom({ portionName: 'Becher' }, food().portions)).toMatchObject({ amount: 150, portionCount: 1 })
+  expect(amountFrom({ amount: 80, portionName: '' }, food().portions)).toEqual({ amount: 80, portionName: null, portionCount: null }) // no portion
   expect(() => amountFrom({ amount: 0 }, [])).toThrow('Enter the amount.')
   expect(() => amountFrom({ portionName: 'Becher', portionCount: -1 }, food().portions)).toThrow('Enter how many portions.')
   expect(() => amountFrom({ portionName: 'Glas' }, food().portions)).toThrow(InputError)
@@ -49,6 +50,7 @@ test('a quick add: the name trimmed or "Quick add", kcal needed, no negative val
   expect(quickFrom({ name: '  ', nutrients: { kcal: 1 } }).name).toBe('Quick add')
   expect(() => quickFrom({ nutrients: { sugar: 3 } })).toThrow('Enter the kcal or the macros.')
   expect(() => quickFrom({ nutrients: { kcal: 1, fat: -1 } })).toThrow('fat must be a number of 0 or more.')
+  for (const kcal of ['250', NaN, Infinity]) expect(() => quickFrom({ nutrients: { kcal } })).toThrow('kcal must be a number of 0 or more.')
 })
 
 describe('changing an entry', () => {
@@ -72,6 +74,7 @@ describe('changing an entry', () => {
     const asSlices = food({ amount: 120, portionName: 'Scheibe', portionCount: 3, portions: [], nutrients: nutrients({ kcal: 120 }) })
     expect(changedEntry(asSlices, { portionName: 'Scheibe', portionCount: 1 })).toMatchObject({ amount: 40, portionName: 'Scheibe', nutrients: { kcal: 40 } })
     expect(changedEntry(asSlices, { amount: 60 })).toMatchObject({ amount: 60, portionName: null, portionCount: null, nutrients: { kcal: 60 } })
+    expect(() => changedEntry(asSlices, { portionName: 'Glas' })).toThrow('The food has no portion "Glas".') // not the one it was logged with
   })
 
   test('a quick add takes a name and nutrients, merged into its own; nothing else changes it', () => {
@@ -114,6 +117,17 @@ describe('search', () => {
     expect(findFoods(foods, '')).toHaveLength(5)
   })
 
+  test('your foods: uses decide before recency, recency before the first word, the first word before length', () => {
+    const foods = [
+      yours('Apfelstrudel mit Vanille', 0),
+      yours('Apfel', 0),
+      yours('Bio Apfel', 0),
+      yours('Saft Apfel', 1, '2026-11-05'),
+      yours('Apfelsaft trüb', 2, '2026-11-01'),
+    ]
+    expect(findFoods(foods, 'apfel').map((f) => f.name)).toEqual(['Apfelsaft trüb', 'Saft Apfel', 'Apfel', 'Apfelstrudel mit Vanille', 'Bio Apfel'])
+  })
+
   test('combos: by their name or a food in them; favourites, most used, most recent, then by name', () => {
     const combo = (name: string, foods: string[], favourite = false, uses = 0, lastUsed: string | null = null) => ({
       name,
@@ -133,5 +147,7 @@ describe('search', () => {
     expect(findCombos(combos, 'skyr').map((c) => c.name)).toEqual(['Frühstück', 'Zz'])
     expect(findCombos(combos, 'kase brot').map((c) => c.name)).toEqual(['Abend'])
     expect(findCombos(combos, 'fruehstueck').map((c) => c.name)).toEqual(['Frühstück'])
+    // By name as SQLite compares text: upper case before lower case.
+    expect(findCombos([combo('b', []), combo('B', []), combo('a', []), combo('A', [])], '').map((c) => c.name)).toEqual(['A', 'B', 'a', 'b'])
   })
 })

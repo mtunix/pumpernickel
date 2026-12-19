@@ -8,6 +8,8 @@ import {
   dayTarget,
   macroTargets,
   nutrientTargets,
+  paceKgPerWeek,
+  roundEaten,
   slope,
   type AdaptiveDay,
 } from './energy.ts'
@@ -43,6 +45,23 @@ describe('daily deficit', () => {
   test('a fixed kcal deficit does not depend on weight', () => {
     expect(dailyDeficit({ goal: 'cut', goalMode: 'kcal', ratePct: 0.5, fixedKcal: 300 }, 80)).toBe(300)
     expect(dailyDeficit({ goal: 'gain', goalMode: 'kcal', ratePct: 0.5, fixedKcal: 250 }, 80)).toBe(-250)
+  })
+})
+
+describe('pace', () => {
+  test('a rate is that % of body weight a week, losing negative', () => {
+    expect(paceKgPerWeek({ goal: 'cut', goalMode: 'rate', ratePct: 0.5, fixedKcal: 0 }, 80)).toBeCloseTo(-0.4, 6)
+    expect(paceKgPerWeek({ goal: 'gain', goalMode: 'rate', ratePct: 0.25, fixedKcal: 0 }, 80)).toBeCloseTo(0.2, 6)
+  })
+
+  test('a fixed kcal amount is kcal × 7 / 7,700 a week at any weight', () => {
+    expect(paceKgPerWeek({ goal: 'cut', goalMode: 'kcal', ratePct: 0.5, fixedKcal: 550 }, 80)).toBeCloseTo(-0.5, 6)
+    expect(paceKgPerWeek({ goal: 'gain', goalMode: 'kcal', ratePct: 0.5, fixedKcal: 385 }, 60)).toBeCloseTo(0.35, 6)
+  })
+
+  test('maintaining has none', () => {
+    expect(paceKgPerWeek({ goal: 'maintain', goalMode: 'rate', ratePct: 0.5, fixedKcal: 300 }, 80)).toBe(0)
+    expect(paceKgPerWeek({ goal: 'maintain', goalMode: 'kcal', ratePct: 0.5, fixedKcal: 300 }, 80)).toBe(0)
   })
 })
 
@@ -88,6 +107,10 @@ describe('macro targets', () => {
     expect(macros.carbsG).toBe(200)
     expect(macros.fatG).toBeCloseTo(66.67)
     expect(macros.ratio).toEqual({ protein: expect.closeTo(30), carbs: expect.closeTo(40), fat: expect.closeTo(30) })
+  })
+
+  test('a target of 0 kcal has a ratio of 0 %, not NaN', () => {
+    expect(macroTargets({ macroMode: 'ratio', proteinPct: 30, carbsPct: 40, fatPct: 30 }, 0, 80).ratio).toEqual({ protein: 0, carbs: 0, fat: 0 })
   })
 })
 
@@ -159,6 +182,10 @@ describe('adaptive TDEE', () => {
     expect(adaptiveTdee(window((_, i) => ({ complete: i >= 6 })))).toMatchObject({ tdee: null, reason: 'tooFewCompleteDays' })
   })
 
+  test('takes exactly 80 % complete days', () => {
+    expect(adaptiveTdee(window((_, i) => ({ complete: i >= 5 })).slice(0, 25)).tdee).not.toBeNull() // 20 of 25
+  })
+
   test('needs enough weight averages, and skips the days without one', () => {
     expect(adaptiveTdee(window((_, i) => ({ weightAvg: i < 15 ? null : 80 })))).toMatchObject({ reason: 'tooFewWeights' })
     expect(adaptiveTdee(window((day, i) => (i % 2 ? { weightAvg: null } : {}))).tdee).toBeCloseTo(2585)
@@ -178,5 +205,12 @@ describe('adaptive base', () => {
     const targets = activity.map((activityKcal) => dayTarget({ base, deficit: 440, activityKcal, activityShare: 0.5 }))
     expect(targets.reduce((sum, kcal) => sum + kcal, 0) / targets.length).toBeCloseTo(2700 - 440)
     expect(targets[4]).toBeGreaterThan(targets[0]) // a day with more activity still gets more
+  })
+})
+
+describe('eaten, as shown', () => {
+  test('kcal and grams whole, salt to 0.1 g', () => {
+    const eaten = { kcal: 2450.6, protein: 120.4, carbs: 250.5, fat: 80.49, fibre: 29.7, sugar: 40.2, saturatedFat: 20.8, salt: 5.46 }
+    expect(roundEaten(eaten)).toEqual({ kcal: 2451, protein: 120, carbs: 251, fat: 80, fibre: 30, sugar: 40, saturatedFat: 21, salt: 5.5 })
   })
 })

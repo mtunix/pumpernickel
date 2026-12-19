@@ -24,9 +24,11 @@ test('reads a typed value with a point or comma', () => {
 test('records: the harder setting wins before reps; none noted is the easiest; without a direction it is ignored', () => {
   expect(beats(set(11, 55), set(13, 60), 'less')).toBe(true)
   expect(beats(set(13, 60), set(11, 55), 'less')).toBe(false)
+  expect(beats(set(13, 55), set(11, 55), 'less')).toBe(true) // the same setting: more reps
   expect(beats(set(11, 60), set(13, null), 'less')).toBe(true)
   expect(beats(set(11, 60), set(13, 55), 'more')).toBe(true)
   expect(beats(set(11, 55), set(13, 60))).toBe(false)
+  expect(beats(set(11, 60), set(13, 55))).toBe(false)
   expect(bestOf([set(13, 60), set(11, 55), set(10, 55)], 'less')).toEqual(set(11, 55))
   // today's sets at a harder setting beat the old record with fewer reps
   expect(newRecord([set(15, 55), set(11, 55, 2)], set(13, 60), 'less')).toEqual(set(15, 55))

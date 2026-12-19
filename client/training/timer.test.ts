@@ -6,6 +6,11 @@ test("starts from the plan's reps", () => {
   expect(timerFor(undefined, '7 s on / 3 s off')).toEqual({ work: 7, reps: 6, restRep: 3, restSet: 180 })
   expect(timerFor(undefined, 'hold')).toEqual({ work: null, reps: 1, restRep: 0, restSet: 120 })
   expect(timerFor(undefined, '10 s, 2,5 min rest').restSet).toBe(150)
+  expect(timerFor(undefined, '10 s, 1.33 min rest').restSet).toBe(80) // 79.8 s
+  // Hangs in the minutes given, rounded, at least one
+  expect(timerFor(undefined, '5 min, 7 s on / 3 s off').reps).toBe(30)
+  expect(timerFor(undefined, '~10 min, 7 s on / 4 s off').reps).toBe(55) // 54.5
+  expect(timerFor(undefined, '1 min, 90 s on / 90 s off').reps).toBe(1)
 })
 
 test('a saved timer wins over the plan', () => {
@@ -32,6 +37,8 @@ test('phases: ready, hangs with off between them, then the set rest, then a new 
 test('clock: seconds under a minute, else m:ss', () => {
   expect(clock(7.2)).toBe('8')
   expect(clock(180)).toBe('3:00')
+  expect(clock(59)).toBe('59')
+  expect(clock(60)).toBe('1:00')
   expect(clock(65)).toBe('1:05')
   expect(clock(-1)).toBe('0')
 })
