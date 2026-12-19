@@ -168,6 +168,16 @@ test('url null loads nothing until there is one', async () => {
   expect(result.current.loading).toBe(false)
 })
 
+test("with keep, a url that cannot be read shows failed, not the last url's answer as if it were its own", async () => {
+  startTestApi()
+  const { result, rerender } = renderHook(({ url }) => usePageData<Day>(url, { keep: true }), { initialProps: { url: monday } })
+  await waitFor(() => expect(result.current.data?.date).toBe('2026-11-02'))
+  vi.stubGlobal('fetch', noNetwork)
+  rerender({ url: '/api/days/2026-11-04' }) // never read: offline, nothing to show for it
+  await waitFor(() => expect(result.current.failed).toBe(true))
+  expect(result.current).toMatchObject({ data: undefined, loading: false })
+})
+
 test('url null forgets the answer: back to the same url, it is read afresh before anything shows (a sheet opened again)', async () => {
   startTestApi()
   const { result, rerender } = renderHook(({ url }) => usePageData<Day>(url), { initialProps: { url: monday as string | null } })

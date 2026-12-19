@@ -5,7 +5,10 @@ import type { PendingWrite } from '../offline/writes.ts'
 
 /** What a page shows from one url, and how it changes it. */
 export type PageData<T> = {
-  /** The answer for the url asked for now. Undefined while it loads (with keep: the last answer, of another url). */
+  /**
+   * The answer for the url asked for now. Undefined while it loads (with keep: the last answer, of another url, until
+   * this url's read fails).
+   */
   data: T | undefined
   /** A read for the url asked for now is on its way, nothing of it shown yet (with keep: dim the last answer). */
   loading: boolean
@@ -93,7 +96,8 @@ export function usePageData<T>(url: string | null, options: { keep?: boolean; be
     }
   }
 
-  const data = loaded?.url === url ? loaded.data : options.keep && url !== null ? loaded?.data : undefined
+  // keep: another url's answer only while this one loads; once its read failed, nothing (failed: NotLoaded)
+  const data = loaded?.url === url ? loaded.data : options.keep && url !== null && failedUrl !== url ? loaded?.data : undefined
   const loading = url !== null && loaded?.url !== url && failedUrl !== url
   return { data, loading, failed: data === undefined && failedUrl === url, error, save, show, reload }
 }
