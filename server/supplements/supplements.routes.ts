@@ -8,7 +8,6 @@ import { requestEm } from '../platform/request-em.ts'
 import { mealsLoggedOn } from '../diary/index.ts'
 import { unitsOf } from '../settings/index.ts'
 import { weightLimits, type UnitSystem } from '../../shared/units.ts'
-import { adherence } from './adherence.ts'
 import { waterLog } from './creatine.ts'
 import { addDays, isDate, localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
@@ -23,8 +22,8 @@ import {
   Supplement,
   supplementsIn,
   supplementSlots,
+  supplementList,
   toSupplement,
-  trainingDaysIn,
   type SupplementSlot,
   type TrainingDates,
 } from './supplements.ts'
@@ -102,26 +101,7 @@ export function registerSupplementRoutes(app: Express, { trainingDates }: { trai
   // Active supplements (?archived=1: the archived ones), with how often each was taken in the 28 days up to ?date.
   app.get('/api/supplements', async (req, res) => {
     const date = isDate(req.query.date) ? req.query.date : localDate()
-    const from = addDays(date, -27)
-    const em = requestEm()
-    const supplements = (await supplementsIn(em, { archived: req.query.archived === '1' ? 1 : 0 })).map(toSupplement)
-    const intakes = await em.find(SupplementIntake, { supplementId: { $in: supplements.map((s) => s.id) } })
-    const training = await trainingDaysIn(em, supplements, from, date, trainingDates)
-    res.json(
-      supplements.map((s) => {
-        const taken = intakes.filter((i) => i.supplementId === s.id)
-        const { taken: days28, complete: full28, due: due28 } = adherence(s, taken, from, date, training)
-        const before = taken.filter((i) => i.date <= date).map((i) => i.date)
-        return {
-          ...s,
-          days28,
-          full28,
-          due28,
-          lastTaken: before.length ? before.reduce((last, day) => (day > last ? day : last)) : null,
-          logged: taken.length,
-        }
-      }),
-    )
+    res.json(await supplementList(requestEm(), { archived: req.query.archived === '1', date }, trainingDates))
   })
 
   app.post('/api/supplements', async (req, res) => {

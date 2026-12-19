@@ -49,7 +49,7 @@ export const byTimeOfDay = <S extends { slot: string; position: number; id: numb
 export type TrainingDates = (em: EntityManager, from: string, to: string) => Promise<Set<string>>
 
 /** The training days from..to, read only when one of the supplements is taken on them (else none). */
-export async function trainingDaysIn(
+async function trainingDaysIn(
   em: EntityManager,
   supplements: Pick<Supplement, 'schedule'>[],
   from: string,
@@ -123,6 +123,37 @@ export const toSupplement = (row: SupplementRow): Supplement => ({
 
 /** The supplements (all, or those matching where) in their order on Today: position, then id. */
 export const supplementsIn = (em: EntityManager, where: { archived?: number } = {}) => em.find(Supplement, where, { orderBy: { position: 'asc', id: 'asc' } })
+
+/** A supplement on the Supplements list: how often it was taken in the 28 days up to a date, when last, how often ever. */
+export type ListedSupplement = Supplement & {
+  days28: number // days taken among the days due (as needed: among all), complete or partial
+  full28: number // of those, the days complete
+  due28: number | null // days due; null as needed
+  lastTaken: string | null // the last date taken up to the date
+  logged: number // days taken, all dates
+}
+
+/** The Supplements list: the active supplements (archived: the archived ones) in their order, counted over the 28 days up to date. */
+export async function supplementList(em: EntityManager, query: { archived: boolean; date: string }, trainingDates: TrainingDates): Promise<ListedSupplement[]> {
+  const { date } = query
+  const from = addDays(date, -27)
+  const supplements = (await supplementsIn(em, { archived: query.archived ? 1 : 0 })).map(toSupplement)
+  const intakes = await em.find(SupplementIntake, { supplementId: { $in: supplements.map((s) => s.id) } })
+  const training = await trainingDaysIn(em, supplements, from, date, trainingDates)
+  return supplements.map((s) => {
+    const taken = intakes.filter((i) => i.supplementId === s.id)
+    const { taken: days28, complete: full28, due: due28 } = adherence(s, taken, from, date, training)
+    const before = taken.filter((i) => i.date <= date).map((i) => i.date)
+    return {
+      ...s,
+      days28,
+      full28,
+      due28,
+      lastTaken: before.length ? before.reduce((last, day) => (day > last ? day : last)) : null,
+      logged: taken.length,
+    }
+  })
+}
 
 export type Adherence = { id: number; name: string; dose: number; unit: string; full: number; partial: number; due: number | null }
 
