@@ -1,0 +1,159 @@
+// The Training screen's lines (TrainingPage.tsx): the day's progress, an exercise still to do, done or skipped. Also
+// what the exercise card (EntryCard.tsx) shows the same way: whether an exercise is done, its target, its badges and
+// today's new best.
+import { ChevronRight, CircleCheck, Plus, Trophy, Undo2, X } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
+import { useT } from '../../i18n/index.ts'
+import { isDone as setsAreDone, newRecord, setRange } from '../../../shared/training/rules.ts'
+import { detailsLabel, setsLabel, settingText } from '../sets.ts'
+import type { DayEntry, Exercise } from '../types.ts'
+
+export const isDone = (entry: DayEntry) => setsAreDone(entry.setsDone, entry.sets)
+
+/** The day's progress: a segment per exercise that counts, filled once it is done. */
+export function DaySegments({ entries }: { entries: DayEntry[] }) {
+  const done = entries.filter(isDone).length
+  const t = useT()
+  return (
+    <div
+      role="progressbar"
+      aria-label={t.training.progress(done, entries.length)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round((done / entries.length) * 100)}
+      className="flex gap-0.5 px-3"
+    >
+      {entries.map((entry, i) => (
+        <span key={entry.exerciseId} className={cn('h-1 flex-1 rounded-full', i < done ? 'bg-success' : 'bg-success/20')} />
+      ))}
+    </div>
+  )
+}
+
+/** "4 × 4–8", "1 × session", "" (an extra). */
+export const targetOf = (entry: DayEntry) => [entry.sets, entry.reps].filter(Boolean).join(' × ')
+
+/** Today's set that beat the record before today, at today's setting (null: none). */
+export function recordOf(entry: DayEntry, exercise: Exercise | undefined) {
+  if ((exercise?.track ?? 'sets') === 'sets') return null
+  const todaysSets = entry.details.map((detail) => ({ ...detail, setting: entry.setting?.value ?? null }))
+  return newRecord(todaysSets, entry.best ?? null, exercise?.setting?.harder ?? null)
+}
+
+/** How far an exercise is: a check when done, an arc for the sets done so far, a dashed ring before the first. */
+function StatusRing({ entry }: { entry: DayEntry }) {
+  const t = useT()
+  if (isDone(entry)) return <CircleCheck role="img" aria-label={t.training.done} className="size-5 shrink-0 fill-success text-success-foreground" />
+  const { min } = setRange(entry.sets)
+  const share = Math.min(entry.setsDone / Math.max(min, 1), 1)
+  const length = 2 * Math.PI * 8
+  return (
+    <svg viewBox="0 0 20 20" className="size-5 shrink-0" aria-hidden="true">
+      <circle
+        cx="10"
+        cy="10"
+        r="8"
+        fill="none"
+        strokeWidth="2.5"
+        className={cn(share ? 'stroke-success/20' : 'stroke-border')}
+        strokeDasharray={share ? undefined : '3 2.5'}
+      />
+      {share > 0 && (
+        <circle
+          cx="10"
+          cy="10"
+          r="8"
+          fill="none"
+          strokeWidth="2.5"
+          className="stroke-success"
+          strokeDasharray={`${share * length} ${length}`}
+          transform="rotate(-90 10 10)"
+          strokeLinecap="round"
+        />
+      )}
+    </svg>
+  )
+}
+
+export function NameBadges({ entry, record = false }: { entry: DayEntry; record?: boolean }) {
+  const t = useT()
+  return (
+    <>
+      {entry.optional && <Badge variant="outline">{t.common.optional}</Badge>}
+      {entry.extra && <Badge variant="secondary">{t.training.badges.extra}</Badge>}
+      {record && (
+        <Badge>
+          <Trophy /> {t.training.badges.newBest}
+        </Badge>
+      )}
+    </>
+  )
+}
+
+const rowButton = 'flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:underline'
+
+/** An exercise still to do in one line: tapping it brings it up; one without reps to note logs a set from here. */
+export function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntry; exercise?: Exercise; onOpen: () => void; onLogSet: () => void }) {
+  const quick = (exercise?.track ?? 'sets') === 'sets'
+  const t = useT()
+  const setting = settingText(entry.setting?.value, exercise?.setting)
+  const summary = [entry.setsDone ? setsLabel(entry.setsDone, entry.sets) : targetOf(entry), setting].filter(Boolean).join(' · ')
+  return (
+    <li aria-label={entry.name} className="flex items-center gap-2.5 pr-2 pl-3.5">
+      <StatusRing entry={entry} />
+      <button type="button" className={rowButton} onClick={onOpen}>
+        <span className="truncate font-semibold">{entry.name}</span>
+        <NameBadges entry={entry} />
+        {summary && <span className="truncate text-muted-foreground before:mr-1 before:content-['·']">{summary}</span>}
+      </button>
+      {quick ? (
+        <Button
+          variant="outline"
+          size="icon-lg"
+          className="rounded-full text-primary"
+          aria-label={t.training.logSetOf(entry.setsDone + 1, entry.name)}
+          onClick={onLogSet}
+        >
+          <Plus />
+        </Button>
+      ) : (
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      )}
+    </li>
+  )
+}
+
+/** A done exercise in one line, what was done on the right; tapping it opens it here, to correct or add a set. */
+export function DoneRow({ entry, exercise, onOpen }: { entry: DayEntry; exercise?: Exercise; onOpen: () => void }) {
+  const measure = exercise?.measure ?? 'reps'
+  const t = useT()
+  const sets = detailsLabel(entry.details, measure) || setsLabel(entry.setsDone, entry.sets)
+  const summary = [sets, settingText(entry.setting?.value, exercise?.setting)].filter(Boolean).join(' · ')
+  return (
+    <li aria-label={entry.name} className="flex items-center gap-2.5 pr-3 pl-3.5">
+      <StatusRing entry={entry} />
+      <button type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
+        <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
+        <NameBadges entry={entry} />
+        {recordOf(entry, exercise) && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}
+        <span className="min-w-0 flex-1 truncate text-right text-muted-foreground tabular-nums">{summary}</span>
+      </button>
+    </li>
+  )
+}
+
+export function SkippedRow({ entry, onUndo }: { entry: DayEntry; onUndo: () => void }) {
+  const t = useT()
+  return (
+    <li aria-label={entry.name} className="flex min-h-11 items-center gap-2.5 pr-2 pl-3.5 text-muted-foreground">
+      <X className="size-5 shrink-0 rounded-full border-2 border-dashed p-0.5" aria-hidden="true" />
+      <span className="flex-1 truncate font-semibold">{entry.name}</span>
+      <Badge variant="outline">{t.training.badges.skipped}</Badge>
+      <Button variant="ghost" size="sm" onClick={onUndo}>
+        <Undo2 /> {t.training.undoSkip}
+      </Button>
+    </li>
+  )
+}

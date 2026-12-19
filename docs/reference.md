@@ -1695,7 +1695,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   the app loads none of them. `training/progression.ts` (next-step hint, % of body weight),
   `training/timer.ts` + `training/HangTimer.tsx` (hang timer), `training/plan/plan-volume.ts` (Plan's weekly volume); `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
   `ActivitiesCard`), `app/router.ts` (the open page in the URL, see Screens), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`, `TrainingPage`
-  (the Training screen: Up next card, Later today and Done lines, finish the day, week totals),
+  (the Training screen: Up next card, Later today and Done lines, finish the day, week totals; the parts in `training/day/`),
   `PlanPage`, `ExercisesPage` (exercises, muscle groups and which belongs to which), `HistoryPage` (+ `LineChart`).
   `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet; its `toolbar` holds
   the Scan button), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),

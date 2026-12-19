@@ -1,0 +1,439 @@
+// The exercise card of the Training screen (TrainingPage.tsx): on top, the exercise to log now; under Done, one
+// opened in its row. Its fields are in set-inputs.tsx, the hang timer in HangTimer.tsx.
+import { useState } from 'react'
+import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { cn } from '@/lib/utils'
+import { formatShortDay, formatWeekdayShort } from '../../common/dates.ts'
+import { HangTimer } from '../HangTimer.tsx'
+import { getT, useT } from '../../i18n/index.ts'
+import { SettingInputs } from '../SettingInputs.tsx'
+import { percentOfBody, progressionHint } from '../progression.ts'
+import { offersTimer, timerFor } from '../timer.ts'
+import { setRange, type SetValues } from '../../../shared/training/rules.ts'
+import { detailsLabel, fieldText, loadText, parseAmount, parseKg, parseLoad, setLabel, setsLabel, settingText, suggestedSet } from '../sets.ts'
+import { formatNumber, loadStep, type UnitSystem, useUnits, weightUnit } from '../../common/units.ts'
+import { NameBadges, isDone, recordOf, targetOf } from './rows.tsx'
+import { DoneSetRow, SettingField, Stepper, type SetText } from './set-inputs.tsx'
+import type { DayEntry, Exercise, SetDetail, Setting, Timer, Track } from '../types.ts'
+
+/** A set in a tile: "12 × 20", "4+4", "45 s", "12 in 45 s"; "" for nothing noted. */
+function tileText(detail: SetDetail | undefined, measure: Exercise['measure'], units: UnitSystem) {
+  if (!detail) return ''
+  const t = getT().sets
+  const reps = detail.reps === null ? '' : detail.easierReps === null ? String(detail.reps) : `${detail.reps}+${detail.easierReps}`
+  const amount =
+    detail.timedReps != null
+      ? reps
+        ? t.inTime(String(detail.timedReps), `${reps} ${t.secondsUnit}`)
+        : String(detail.timedReps)
+      : reps && measure === 'seconds'
+        ? `${reps} ${t.secondsUnit}`
+        : reps
+  if (detail.weightKg === null) return amount
+  return amount ? `${amount} × ${loadText(detail.weightKg, units)}` : `${loadText(detail.weightKg, units)} ${weightUnit(units)}`
+}
+
+/**
+ * One exercise opened: its sets as tiles (today's over last time's), the next set with − and + and one Log button that
+ * logs it as it stands. 'focus' is the card on top (Up next); 'inline' a done exercise opened in its row. Done sets
+ * are corrected and noted under Details.
+ */
+export function EntryCard({
+  variant,
+  entry,
+  exercise,
+  bodyKg,
+  date,
+  onChange,
+  onSaveTimer,
+  onSaveSetting,
+  onAddSetting,
+  onRemove,
+  onSkip,
+  onChangeDetail,
+  onLeaveField,
+  onFold,
+  next,
+}: {
+  variant: 'focus' | 'inline'
+  entry: DayEntry
+  exercise?: Exercise
+  bodyKg: number | null // on this date, for % of body weight
+  date: string
+  onChange: (setsDone: number, values?: SetValues) => void
+  onSaveTimer: (timer: Timer) => void
+  onSaveSetting: (value: number | null, before?: number) => void
+  onAddSetting: (setting: Setting | null) => Promise<boolean>
+  onRemove: () => void
+  onSkip: (skipped: boolean) => void
+  onChangeDetail: (detail: SetDetail) => void
+  onLeaveField: () => void
+  onFold?: () => void // an inline card folds back into its row
+  next?: { name: string; onGo: () => void } // once done on top: the exercise to go on to
+}) {
+  const [showDetails, setShowDetails] = useState(false)
+  const [typedNext, setTypedNext] = useState<SetText>() // unset: the suggestion
+  const [timerOpen, setTimerOpen] = useState(false)
+  const [addingSetting, setAddingSetting] = useState(false)
+  const [hintOpen, setHintOpen] = useState(false) // the hint in full, not cut to one line
+  const units = useUnits()
+  const unit = weightUnit(units)
+  const t = useT()
+  const tt = t.training
+  const fields = tt.fields
+
+  const measure = exercise?.measure ?? 'reps'
+  const track: Track = exercise?.track ?? 'sets'
+  const easier = exercise?.easier ?? null
+  const target = targetOf(entry)
+  const { min, max } = setRange(entry.sets)
+  const done = isDone(entry)
+  const focus = variant === 'focus'
+  const tracked = track !== 'sets'
+  const weighted = track !== 'amount' // Details of untracked exercises offer both
+  const countsReps = measure === 'seconds' && !!exercise?.countsReps // reps within each held set too (hip dips)
+  const seconds = measure === 'seconds'
+  const suggestion = suggestedSet(entry)
+  const nextText = typedNext ?? {
+    reps: fieldText(suggestion.reps),
+    kg: loadText(suggestion.weightKg, units),
+    easier: fieldText(suggestion.easierReps),
+    timed: fieldText(suggestion.timedReps ?? null),
+  }
+  const nextValues: SetValues = {
+    reps: parseAmount(nextText.reps) ?? null,
+    weightKg: weighted ? (parseKg(nextText.kg, units) ?? null) : null,
+    easierReps: easier ? (parseAmount(nextText.easier) ?? null) : null,
+    timedReps: countsReps ? (parseAmount(nextText.timed) ?? null) : null,
+  }
+  const canSkip = entry.setsDone === 0 && !entry.extra
+  const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
+  // done sets to correct, or a setting to add (kept open while it is filled in: its name alone already saves it)
+  const hasDetails = entry.setsDone > 0 || (tracked && !!exercise && (!setting || addingSetting))
+  const withSetting = (text: string, value: number | null | undefined) => [text, settingText(value, setting)].filter(Boolean).join(' · ')
+  const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure, units), entry.previous.setting) : ''
+  // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
+  const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
+  const record = recordOf(entry, exercise)
+  const hint = done ? null : progressionHint(entry, measure, track, setting, units)
+  // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
+  const ofBody = (kg: number | null, body: number | null | undefined) => {
+    const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
+    return percent === null ? '' : ` · ${tt.percentOfBody(formatNumber(percent, { digits: 0 }))}`
+  }
+  const lastKg =
+    entry.previous?.details.reduce<number | null>((max, d) => (d.weightKg !== null && (max === null || d.weightKg > max) ? d.weightKg : max), null) ?? null
+  const timer = timerFor(exercise, entry.reps)
+  const hasTimer = offersTimer(exercise, entry.reps)
+  const nextSet = entry.setsDone + 1
+  const nextLabel = tracked ? setLabel(nextValues, measure, units) : ''
+  // A tile per planned set (the ones over the lower end dashed), more once more are done; an extra shows the next too.
+  const tiles = Array.from({ length: entry.sets ? Math.max(max, entry.setsDone) : nextSet }, (_, i) => i + 1)
+
+  function addSet() {
+    if (!tracked) return onChange(nextSet)
+    onChange(nextSet, nextValues)
+    setTypedNext(undefined)
+  }
+
+  const steppers = tracked
+    ? [
+        <Stepper
+          key="reps"
+          label={seconds ? fields.seconds : fields.repsShort}
+          field={fields.of(seconds ? fields.seconds : fields.reps, fields.nextSet)}
+          text={nextText.reps}
+          step={seconds ? 5 : 1}
+          min={0}
+          parse={parseAmount}
+          onChange={(reps) => setTypedNext({ ...nextText, reps })}
+        />,
+        easier && (
+          <Stepper
+            key="easier"
+            label={easier}
+            field={fields.of(fields.easier(easier, seconds), fields.nextSet)}
+            text={nextText.easier}
+            step={seconds ? 5 : 1}
+            min={0}
+            parse={parseAmount}
+            onChange={(text) => setTypedNext({ ...nextText, easier: text })}
+          />
+        ),
+        countsReps && (
+          <Stepper
+            key="timed"
+            label={fields.timedShort}
+            field={fields.of(fields.timed, fields.nextSet)}
+            text={nextText.timed}
+            step={1}
+            min={0}
+            parse={parseAmount}
+            onChange={(timed) => setTypedNext({ ...nextText, timed })}
+          />
+        ),
+        weighted && (
+          <Stepper
+            key="kg"
+            label={unit}
+            field={fields.of(unit, fields.nextSet)}
+            text={nextText.kg}
+            step={loadStep(parseLoad(nextText.kg, units) ?? 0, units)}
+            parse={(text) => parseLoad(text, units)}
+            decimal
+            onChange={(kg) => setTypedNext({ ...nextText, kg })}
+          />
+        ),
+      ].filter(Boolean)
+    : []
+  // One amount (reps) sits beside Log without its label (Log names it); more get their own row, labelled.
+  const beside = steppers.length === 1
+  const meta = [target, entry.notes].filter(Boolean).join(' · ')
+
+  return (
+    <li aria-label={entry.name} className={cn(!focus && 'px-3.5 py-2.5')}>
+      <Card
+        size="sm"
+        className={cn(
+          'transition-colors',
+          !focus && 'overflow-visible bg-transparent py-0 ring-0 [--card-spacing:0]',
+          focus && (done ? 'bg-success/10 ring-success/40' : 'shadow-sm ring-primary/45'),
+        )}
+      >
+        <CardContent className="flex flex-col gap-2.5">
+          <div className="flex items-start gap-1">
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
+              {focus && (
+                <h3 className={cn('text-[11px] font-bold tracking-wider uppercase', done ? 'text-success' : 'text-primary')}>
+                  {done ? tt.justDone : tt.upNext}
+                </h3>
+              )}
+              <span className="text-base leading-snug font-semibold">{entry.name}</span>
+              <NameBadges entry={entry} record={!!record} />
+            </div>
+            {hasTimer && (
+              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setTimerOpen(true)}>
+                <TimerIcon /> {tt.timer}
+              </Button>
+            )}
+            {canSkip && (
+              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onSkip(true)}>
+                {tt.skip}
+              </Button>
+            )}
+            {done && <CircleCheck role="img" aria-label={tt.done} className="mt-1 size-5 shrink-0 text-success" />}
+            {entry.extra && (
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.removeExtra} onClick={onRemove}>
+                <X />
+              </Button>
+            )}
+            {onFold && (
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.fold} onClick={onFold}>
+                <ChevronUp />
+              </Button>
+            )}
+          </div>
+
+          {(meta || setting) && (
+            <div className="-mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+              {meta && <span>{meta}</span>}
+              {setting && (
+                <SettingField
+                  key={`${date} ${entry.setting?.value} ${entry.setting?.since}`}
+                  setting={setting}
+                  name={entry.name}
+                  date={date}
+                  current={entry.setting ?? null}
+                  // the days logged before get no value of their own until asked once, on the day of the first one
+                  askBefore={!!entry.previous && entry.previous.setting == null}
+                  onSave={onSaveSetting}
+                />
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <div className="text-xs text-muted-foreground">
+              <span className="font-medium text-foreground tabular-nums">{setsLabel(entry.setsDone, entry.sets)}</span>
+              {lastTime && (
+                <span>
+                  {' · '}
+                  {tt.lastTime(formatWeekdayShort(entry.previous!.date))}
+                  <span className="font-medium text-foreground tabular-nums">{lastTime}</span>
+                  {ofBody(lastKg, entry.previous!.bodyKg)}
+                  {entry.previous!.rpe != null && ` · RPE ${entry.previous!.rpe}`}
+                </span>
+              )}
+              {best && (
+                <span>
+                  {' · '}
+                  {tt.best(formatShortDay(best.date))}
+                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure, units), best.setting)}</span>
+                  {ofBody(best.weightKg, best.bodyKg)}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {tiles.map((n) => {
+                const doneSet = n <= entry.setsDone
+                const today = doneSet
+                  ? tileText(
+                      entry.details.find((d) => d.setNumber === n),
+                      measure,
+                      units,
+                    ) || '✓'
+                  : n === nextSet
+                    ? tt.tileNext
+                    : '–'
+                const was = tracked
+                  ? tileText(
+                      entry.previous?.details.find((d) => d.setNumber === n),
+                      measure,
+                      units,
+                    )
+                  : ''
+                return (
+                  <div
+                    key={n}
+                    className={cn(
+                      'flex h-10 min-w-0 flex-col items-center justify-center rounded-lg border px-1 text-center leading-tight',
+                      doneSet ? 'border-success/30 bg-success/10' : n === nextSet ? 'border-primary bg-background' : 'bg-background',
+                      !doneSet && n > min && 'border-dashed',
+                    )}
+                  >
+                    <span className={cn('flex items-center gap-1 text-[13px] font-semibold tabular-nums', !doneSet && 'font-medium text-muted-foreground')}>
+                      {today}
+                      {doneSet && record?.setNumber === n && <Trophy role="img" aria-label={tt.badges.newBest} className="size-3 text-success" />}
+                    </span>
+                    {was && <span className="max-w-full truncate text-[11px] text-muted-foreground tabular-nums">{tt.tileWas(was)}</span>}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {hint && (
+            <div className="flex items-center gap-2 rounded-lg bg-primary/10 py-1.5 pr-2.5 pl-2 text-[13px]" aria-label={tt.nextStep}>
+              <TrendingUp className="size-3.5 shrink-0 text-primary" />
+              <button
+                type="button"
+                className={cn('min-w-0 flex-1 text-left outline-none', !hintOpen && 'truncate')}
+                aria-expanded={hintOpen}
+                onClick={() => setHintOpen(!hintOpen)}
+              >
+                {hint.text}
+                {hint.kind === 'heavier' && exercise?.bodyweight && bodyKg
+                  ? ` (${tt.percentOfBody(formatNumber(percentOfBody(hint.kg, bodyKg) ?? 0, { digits: 0 }))})`
+                  : ''}
+              </button>
+              {hint.kind === 'setting' && (
+                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => onSaveSetting(hint.value)}>
+                  {tt.use(settingText(hint.value, setting))}
+                </Button>
+              )}
+              {hint.kind === 'heavier' && (
+                <Button
+                  variant="link"
+                  size="sm"
+                  className="h-auto shrink-0 p-0 font-semibold"
+                  onClick={() => setTypedNext({ ...nextText, kg: loadText(hint.kg, units) })}
+                >
+                  {tt.use(`${loadText(hint.kg, units)} ${unit}`)}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {easier && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetEasier(entry.name, easier)}</div>}
+          {countsReps && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetTimed}</div>}
+          {!beside && steppers.length > 0 && <div className="grid grid-cols-2 gap-2">{steppers}</div>}
+          <div className="flex items-center gap-2">
+            {beside && <div className="[&_.stepper-label]:sr-only">{steppers}</div>}
+            <Button size="lg" variant={done ? 'outline' : 'default'} className="h-11 min-w-0 flex-1 text-[15px]" onClick={addSet}>
+              <Check />
+              <span className="truncate">{tt.logSet(nextSet, nextLabel)}</span>
+            </Button>
+          </div>
+
+          {(entry.setsDone > 0 || hasDetails) && (
+            <div className="-my-1 flex justify-center gap-1">
+              {entry.setsDone > 0 && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onChange(entry.setsDone - 1)}>
+                  <Undo2 /> {tt.undoSet(entry.setsDone)}
+                </Button>
+              )}
+              {hasDetails && (
+                <Button variant="ghost" size="sm" className="text-muted-foreground" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
+                  {tt.details} {showDetails ? <ChevronUp /> : <ChevronDown />}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {showDetails && hasDetails && (
+            <div className="flex flex-col gap-2 border-t pt-2.5">
+              {Array.from({ length: entry.setsDone }, (_, i) => i + 1).map((setNumber) => (
+                <DoneSetRow
+                  key={setNumber}
+                  setNumber={setNumber}
+                  measure={measure}
+                  weighted={weighted}
+                  easier={easier}
+                  countsReps={countsReps}
+                  detail={entry.details.find((detail) => detail.setNumber === setNumber)}
+                  onChange={(values) => onChangeDetail({ setNumber, ...values })}
+                  onLeave={onLeaveField}
+                />
+              ))}
+              {tracked &&
+                exercise &&
+                (addingSetting || !setting) &&
+                // stays open while it is filled in: the name alone already saves it
+                (addingSetting ? (
+                  <div className="flex flex-col gap-1.5">
+                    <SettingInputs setting={setting} onSave={onAddSetting} autoFocus />
+                    <Button variant="ghost" size="sm" className="self-end text-muted-foreground" onClick={() => setAddingSetting(false)}>
+                      {t.common.done}
+                    </Button>
+                  </div>
+                ) : (
+                  <Button variant="link" size="sm" className="h-auto self-start p-0 text-xs text-muted-foreground" onClick={() => setAddingSetting(true)}>
+                    {tt.addSetting(unit)}
+                  </Button>
+                ))}
+            </div>
+          )}
+
+          {done && next && (
+            <Button variant="default" size="lg" className="h-11" onClick={next.onGo}>
+              {tt.goNext(next.name)} <ChevronRight />
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+      {hasTimer && (
+        <HangTimer
+          open={timerOpen}
+          onOpenChange={setTimerOpen}
+          name={entry.name}
+          timer={timer}
+          onSaveTimer={onSaveTimer}
+          setsDone={entry.setsDone}
+          setsPlanned={entry.sets ? max : null}
+          load={weighted && tracked && parseKg(nextText.kg, units) ? tt.withLoad(`${nextText.kg.trim()} ${unit}`) : ''}
+          onSetDone={(seconds) => {
+            if (!tracked) return onChange(entry.setsDone + 1)
+            onChange(entry.setsDone + 1, {
+              reps: seconds ?? parseAmount(nextText.reps) ?? null,
+              weightKg: weighted ? (parseKg(nextText.kg, units) ?? null) : null,
+              easierReps: null,
+              timedReps: countsReps ? (parseAmount(nextText.timed) ?? null) : null,
+            })
+          }}
+        />
+      )}
+    </li>
+  )
+}
