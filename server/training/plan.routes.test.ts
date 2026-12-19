@@ -137,16 +137,13 @@ test('entries go into the given plan, else the plan of today', async () => {
   expect([await fridays(1), await fridays(2)]).toEqual([[3], [1]])
 })
 
-test('archiving an exercise takes it out of the plan of today and later ones only', async () => {
+test('archiving an exercise takes it out of the plan of today', async () => {
   const app = await withTwoPlans()
-  await request(app).post('/api/plans').send({ startsOn: '2026-12-14' })
   await request(app)
     .put('/api/exercises/3')
     .send({ name: 'Dips', groupIds: [1], measure: 'reps', archived: true })
     .expect(200)
-  expect(await planned(app, '2026-12-02')).toEqual(['Dips'])
-  expect(await planned(app, '2026-12-09')).toEqual([])
-  expect(await planned(app, '2026-12-16')).toEqual([])
+  expect((await request(app).get('/api/plan')).body.map((e: { exerciseId: number }) => e.exerciseId)).toEqual([2])
 })
 
 test('an existing plan becomes the first plan, starting on the first logged day', async () => {

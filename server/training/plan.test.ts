@@ -3,7 +3,20 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
 import { Exercise, Plan, PlanEntry } from './entities.ts'
-import { addEntry, addPlan, changeEntry, changePlan, deleteEntry, deletePlan, entriesOf, hasPlan, orderDay, planIdOn, plansOf } from './plan.ts'
+import {
+  addEntry,
+  addPlan,
+  changeEntry,
+  changePlan,
+  deleteEntry,
+  deletePlan,
+  entriesOf,
+  hasPlan,
+  orderDay,
+  planIdOn,
+  plansOf,
+  takeOutOfPlansFrom,
+} from './plan.ts'
 
 beforeEach(() => {
   // Only for startDatabase, which starts plan 1 today; the functions get their dates as arguments.
@@ -256,5 +269,34 @@ describe("a plan's entries", () => {
       [4, 3, 1],
     ])
     expect(await orderDay(em, 9, 1, [])).toEqual({ refused: 'no such plan' })
+  })
+})
+
+describe('archiving an exercise', () => {
+  /** The exercises of each plan, by id. */
+  const exercisesOfPlans = async (em: EntityManager) =>
+    Promise.all([1, 2, 3].map(async (planId) => (await em.fork().find(PlanEntry, { planId }, { orderBy: { id: 'asc' } })).map((e) => e.exerciseId)))
+
+  /** Plan 3 from 14 Dec after twoPlans, with dips on Wednesdays and narrow push-ups on Mondays. */
+  const threePlans = async () => {
+    const em = await twoPlans()
+    await em.insert(Plan, { startsOn: '2026-12-14', note: '' })
+    await em.insertMany(PlanEntry, [
+      { ...entry, planId: 3, weekday: 1, position: 1, exerciseId: 2 },
+      { ...entry, planId: 3, weekday: 3, position: 1, exerciseId: 3 },
+    ])
+    return em
+  }
+
+  test('it leaves the plan of the date and the later ones; earlier plans keep it', async () => {
+    const em = await threePlans()
+    await takeOutOfPlansFrom(em, 3, '2026-12-09') // the dips, on a Wednesday of plan 2
+    expect(await exercisesOfPlans(em)).toEqual([[1, 3], [2], [2]])
+  })
+
+  test('a date before the first plan takes it out of all of them', async () => {
+    const em = await threePlans()
+    await takeOutOfPlansFrom(em, 3, '2026-10-26')
+    expect(await exercisesOfPlans(em)).toEqual([[1], [2], [2]])
   })
 })

@@ -6,10 +6,10 @@ import type { InferEntity } from '@mikro-orm/core'
 import { isDate, localDate } from '../../shared/dates.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { isSetting, isTimer, type Setting, type Timer } from '../../shared/training/rules.ts'
-import { DayEffort, Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './entities.ts'
+import { DayEffort, Exercise, ExerciseGroup, MuscleGroup } from './entities.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { assertBindable, assertForeignIds, compareText, rowId, storedAlike } from '../platform/orm-types.ts'
+import { assertBindable, assertForeignIds, rowId, storedAlike } from '../platform/orm-types.ts'
 import {
   addEntry,
   addPlan,
@@ -22,11 +22,10 @@ import {
   hasPlan,
   orderDay,
   type PlanEntryRow,
-  planIdIn,
-  plansByStart,
   plansOf,
   type Refused,
   setExerciseGroups,
+  takeOutOfPlansFrom,
 } from './plan.ts'
 
 /** A plan entry's minutes: none (null), or more than 0 and at most a day. */
@@ -216,12 +215,7 @@ export function registerPlanRoutes(app: Express) {
       await setExerciseGroups(em, row, groupIds)
       if (req.body.setting !== undefined) await syncLevelUps(em, row) // renamed, turned around or removed: its level-ups follow
       // An archived exercise leaves the plan of today and later ones; earlier plans and its logged sets keep it.
-      if (archived) {
-        const today = localDate()
-        const plans = await plansByStart(em)
-        const from = [planIdIn(plans, today), ...plans.filter((plan) => compareText(plan.startsOn, today) > 0).map((plan) => plan.id)]
-        await em.nativeDelete(PlanEntry, { exerciseId: row, planId: { $in: from } })
-      }
+      if (archived) await takeOutOfPlansFrom(em, row, localDate())
       return exercise
     })
     if (!exercise) return res.status(404).json({ error: t().training.noSuchExercise })

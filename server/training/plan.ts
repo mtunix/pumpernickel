@@ -10,7 +10,7 @@ import { assertBindable, assertForeignIds, compareText, rowId } from '../platfor
 type PlanRow = { id: number; startsOn: string; note: string }
 
 /** All plans, by start date. Read again each time (refresh): a plan changed in this request is shown as it is now. */
-export const plansByStart = async (em: EntityManager): Promise<PlanRow[]> =>
+const plansByStart = async (em: EntityManager): Promise<PlanRow[]> =>
   (await em.find(Plan, {}, { orderBy: { startsOn: 'asc' }, refresh: true })).map(({ id, startsOn, note }) => ({ id, startsOn, note }))
 
 /**
@@ -128,6 +128,16 @@ export async function changePlan(
     await em.nativeUpdate(Plan, { id: plan.id }, { startsOn, note: change.note ?? plan.note })
     return (await plansOf(em))[index]
   })
+}
+
+/**
+ * An archived exercise leaves the plan that applies on date and the later ones; earlier plans keep it. With the em it
+ * is given: the exercise's update calls it in its transaction.
+ */
+export async function takeOutOfPlansFrom(em: EntityManager, exerciseId: number, date: string) {
+  const plans = await plansByStart(em)
+  const from = [planIdIn(plans, date), ...plans.filter((plan) => compareText(plan.startsOn, date) > 0).map((plan) => plan.id)]
+  await em.nativeDelete(PlanEntry, { exerciseId, planId: { $in: from } })
 }
 
 /** The id of the plan chosen, if there is such a plan. */
