@@ -133,7 +133,7 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
       [1, 1, 1],
       [2, 2, 1],
     ])
-    // A weekday out of range: the route's check (training/plans.test.ts), before the database's.
+    // A weekday out of range: the route's check (training/plan.routes.test.ts), before the database's.
     expect(await answer('post', '/api/plan', { weekday: 8, exerciseId: 1, sets: '1', reps: '1', notes: '', optional: false })).toEqual(weekdayError)
 
     for (const setsDone of [1.5, '2.5', 2147483648])
