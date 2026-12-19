@@ -343,6 +343,47 @@ test('training: a setting applies from its date on, on that day and later ones',
   expect(settingOf('2026-12-08', null, [write('2026-12-08', null)])).toBeNull() // taken back: the server says what applies
 })
 
+test("training: a setting's before fills in the session before that had none", () => {
+  const pike = (previous: Day['entries'][number]['previous']): Day => ({
+    date: '2026-12-08',
+    note: '',
+    efforts: [],
+    bodyKg: null,
+    entries: [
+      {
+        exerciseId: 4,
+        name: 'Pike push-ups',
+        sets: '4',
+        reps: '4–8',
+        notes: '',
+        optional: false,
+        setsDone: 0,
+        extra: false,
+        skipped: false,
+        details: [],
+        previous,
+        setting: null,
+      },
+    ],
+  })
+  const write: PendingWrite = { method: 'PUT', url: '/api/days/2026-12-08/exercises/4/setting', body: { value: 55, before: 60 } }
+  const previousOf = (previous: Day['entries'][number]['previous']) =>
+    (applyPending('/api/days/2026-12-08', pike(previous), [write], context()) as Day).entries[0].previous
+
+  const session = { date: '2026-12-01', details: [] }
+  expect(previousOf(session)).toEqual({ ...session, setting: 60 })
+  expect(previousOf({ ...session, setting: 65 })).toEqual({ ...session, setting: 65 }) // it had one: it stays
+})
+
+test('training: efforts stay in the order of their exercises', () => {
+  const day: Day = { date: '2026-11-10', note: '', efforts: [{ exerciseId: 7, rpe: 8 }], bodyKg: null, entries: [] }
+  const writes: PendingWrite[] = [{ method: 'PUT', url: '/api/days/2026-11-10/efforts/2', body: { rpe: 6 } }]
+  expect((applyPending('/api/days/2026-11-10', day, writes, context()) as Day).efforts).toEqual([
+    { exerciseId: 2, rpe: 6 },
+    { exerciseId: 7, rpe: 8 },
+  ])
+})
+
 test('weigh-ins and waist in their date range', () => {
   const writes: PendingWrite[] = [
     { method: 'PUT', url: '/api/weights/2026-11-10', body: { kg: 80 } },
