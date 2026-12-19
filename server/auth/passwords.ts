@@ -14,8 +14,8 @@ const productionCost: ScryptCost = { N: 2 ** 15, r: 8, p: 1 }
 let currentCost = productionCost
 
 /**
- * For the tests only (server/testing/test-setup.ts): new hashes and the dummy at a cheaper cost, and only hashes below it
- * asked to be hashed again. Nothing in the server calls it.
+ * For the tests only (server/testing/test-setup.ts): new hashes and the dummy at a cheaper cost, and only hashes below
+ * it asked to be hashed again. Nothing in the server calls it.
  */
 export function setCostForTests(cost: ScryptCost) {
   currentCost = cost

@@ -71,7 +71,7 @@ export const exercises = {
     minutes: 'Minutes per set',
     perSet: 'min/set',
   },
-  /** What makes an exercise harder without kg (training/SettingInputs.tsx, also on Today). */
+  /** What makes an exercise harder without kg (training/SettingInputs.tsx, also on the Training screen). */
   setting: {
     harderBy: 'Harder by',
     name: 'Setting',

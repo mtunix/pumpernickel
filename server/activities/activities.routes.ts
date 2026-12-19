@@ -1,6 +1,7 @@
 // The activities' routes (activities.ts reads and writes them): the Compendium search (/api/activities/search), a
 // date's activities and the manual ones (/api/days/:date/activities, /api/activities/:id), the minutes of a training
-// activity set by hand (/api/days/:date/training-minutes/:code) and each exercise's activity (/api/training-activities).
+// activity set by hand (/api/days/:date/training-minutes/:code) and each exercise's activity
+// (/api/training-activities).
 import type { Express } from 'express'
 import { isDate } from '../../shared/dates.ts'
 import { activityKcal } from '../../shared/energy.ts'

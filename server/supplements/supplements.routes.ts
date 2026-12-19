@@ -1,7 +1,7 @@
 // The supplements' routes (supplements.ts reads and writes them): GET/POST /api/supplements, PUT/DELETE
 // /api/supplements/:id, GET/PUT /api/supplements/slots, GET /api/supplements/day/:date, PUT/DELETE
-// /api/supplements/:id/intake/:date, POST /api/supplements/:id/period, GET /api/supplements/:id/intake; and the checks of
-// what they are sent.
+// /api/supplements/:id/intake/:date, POST /api/supplements/:id/period, GET /api/supplements/:id/intake; and the checks
+// of what they are sent.
 import type { Express } from 'express'
 import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import { requestEm } from '../platform/request-em.ts'

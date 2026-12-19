@@ -4,7 +4,8 @@ import { activePerson } from '../common/person.ts'
 
 /**
  * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
- * 'auto' (server/settings/request-locale.ts). Also for the few fetch() calls of their own (uploads, the barcode lookup).
+ * 'auto' (server/settings/request-locale.ts). Also for the few fetch() calls of their own (uploads, the barcode
+ * lookup).
  */
 export const languageHeaders = () => ({ 'Accept-Language': getLocale() })
 
@@ -40,10 +41,10 @@ export class HttpError extends Error {
 }
 
 /**
- * The server's rate limit answered 429: too many requests from this phone for now (server/platform/rate-limit.ts). Temporary,
- * like no connection: a queued change stays queued and is sent again after `retryAfter` seconds (offline/queue.ts),
- * a read shows the saved data if there is any (common/api.ts). Other writes show the server's message, as for a
- * refusal.
+ * The server's rate limit answered 429: too many requests from this phone for now (server/platform/rate-limit.ts).
+ * Temporary, like no connection: a queued change stays queued and is sent again after `retryAfter` seconds
+ * (offline/queue.ts), a read shows the saved data if there is any (common/api.ts). Other writes show the server's
+ * message, as for a refusal.
  */
 export class RateLimited extends HttpError {
   retryAfter: number

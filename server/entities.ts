@@ -1,6 +1,6 @@
 // The tables of training.db: every feature's entities, put together for the ORM (platform/orm.ts), which needs them
 // all to open a database, make the migrations and filter someone's data. Like app.ts, it may import every feature; it
-// holds no table of its own (each is defined next to the code that uses it).
+// holds no table of its own (each is in its feature's entities.ts, or in platform/).
 import { Activity, TrainingMinutes } from './activities/entities.ts'
 import { Device, Identity, Invite, Passkey, Session } from './auth/entities.ts'
 import { Profile, Waist, Weight } from './body/entities.ts'
@@ -26,7 +26,7 @@ import {
   SkippedExercise,
 } from './training/entities.ts'
 
-/** The tables of training.db: one entity each, defined next to the code that uses them. */
+/** The tables of training.db: one entity each, defined in its feature's entities.ts or in platform/. */
 export const entities = [
   User,
   MuscleGroup,

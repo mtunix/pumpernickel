@@ -317,7 +317,7 @@ export function meChanged(me: Me) {
   set({ status: 'signedIn', me })
 }
 
-// ---- the account switcher (Switcher.tsx, ChooserPage.tsx; server/auth/switch.ts) -----------------------------------
+// ---- the account switcher (Switcher.tsx, with the chooser SignedOutPage; server/auth/switch.ts) ---------------------
 
 /** A person signed in on this device, as GET /api/auth/device answers: names only. */
 export type DevicePerson = { id: string; username: string; displayName: string; hasPin: boolean; active: boolean }

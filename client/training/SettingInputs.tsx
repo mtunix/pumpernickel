@@ -6,9 +6,9 @@ import { fieldText, parseSetting } from './sets.ts'
 import type { Setting } from './types.ts'
 
 /**
- * What makes an exercise harder without kg (feet to hands, cm, less is harder, 5 per level-up): Today asks for its
- * value per day. Saved when a field is left or the direction changes; an empty name is none, an empty step none.
- * Used on More → Exercises and, to add one, on Today.
+ * What makes an exercise harder without kg (feet to hands, cm, less is harder, 5 per level-up): the Training screen
+ * asks for its value per day. Saved when a field is left or the direction changes; an empty name is none, an empty step
+ * none. Used on More → Exercises and, to add one, on the Training screen.
  */
 export function SettingInputs(props: { setting: Setting | null; onSave: (setting: Setting | null) => Promise<boolean>; autoFocus?: boolean }) {
   const t = useT().exercises.setting

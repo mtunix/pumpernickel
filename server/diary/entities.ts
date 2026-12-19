@@ -49,8 +49,9 @@ export const Food = defineEntity({
 
 /**
  * Barcodes as typed; the same code with or without leading zeros (UPC-A / EAN-13) is one barcode: barcodeKey is the
- * code without them (barcodeKey() in food-data/database.ts), unique, and every write sets it. A food's barcodes are listed
- * in the order they were entered in (position; before that column, the order of their rowids, which Postgres lacks).
+ * code without them (barcodeKey() in food-data/database.ts), unique, and every write sets it. A food's barcodes are
+ * listed in the order they were entered in (position; before that column, the order of their rowids, which Postgres
+ * lacks).
  */
 export const FoodBarcode = defineEntity({
   name: 'FoodBarcode',

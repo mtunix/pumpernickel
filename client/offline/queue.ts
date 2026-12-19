@@ -1,7 +1,8 @@
 // The offline write queue: the common changes (logging food, weigh-ins, sets, activities, …; which ones and what
-// they show meanwhile is writes.ts) are kept on the phone when there is no connection and sent later, in order. Each carries an Idempotency-Key, so a resend after a lost
-// answer is not stored twice (server/platform/idempotency.ts). Entries created offline get temporary (negative) ids; the
-// server's answer maps them to the real ones, and later changes to them are sent with the real id.
+// they show meanwhile is writes.ts) are kept on the phone when there is no connection and sent later, in order. Each
+// carries an Idempotency-Key, so a resend after a lost answer is not stored twice (server/platform/idempotency.ts).
+// Entries created offline get temporary (negative) ids; the server's answer maps them to the real ones, and later
+// changes to them are sent with the real id.
 // The queue is a person's (their database, idb.ts): it is sent as theirs (X-Pumpernickel-Person), so the server refuses
 // it (401) rather than take it as someone else's; after a 401 it waits (pauseSync) until that person signs in again.
 import { activePerson } from '../common/person.ts'

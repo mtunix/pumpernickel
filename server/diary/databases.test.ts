@@ -1,5 +1,5 @@
-// The diary, your foods, recipes, combos, day status and the energy routes (diary/*.ts, energy/day-energy.ts,
-// energy/adaptive.ts, energy/energy.routes.ts, energy/nutrition-history.ts) on every database (test-databases.ts): the
+// The diary, your foods, recipes, combos, day status and the energy routes (diary/*.ts, energy/energy.routes.ts,
+// energy/adaptive.routes.ts, energy/nutrition-history.routes.ts) on every database (test-databases.ts): the
 // same answers byte for byte as on SQLite in memory. Five weeks of a diary with copies of reference foods (foods.db and
 // a live Open Food Facts product), foods with several barcodes, recipes, combos, refused requests and absurd numbers.
 //

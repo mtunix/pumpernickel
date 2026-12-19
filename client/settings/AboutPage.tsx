@@ -8,10 +8,10 @@ import { json, send } from '../offline/http.ts'
 // it, and the food and activity data ask to be credited (see NOTICE.md).
 export const sourceUrl = __SOURCE_URL__
 
-// The version comes from the server (GET /api/health, server/platform/version.ts). The service worker never keeps that answer
-// (a health check has to be live), so offline there is none: then the page shows the last version seen, kept here,
-// or no version at all if it never saw one. Not an error either way. It is fetched with send() rather than api.get, as
-// whether this one answer arrives says nothing about the data shown (api.get sets the sync status from it).
+// The version comes from the server (GET /api/health, server/platform/version.ts). The service worker never keeps that
+// answer (a health check has to be live), so offline there is none: then the page shows the last version seen, kept
+// here, or no version at all if it never saw one. Not an error either way. It is fetched with send() rather than
+// api.get, as whether this one answer arrives says nothing about the data shown (api.get sets the sync status from it).
 const versionKey = 'appVersion'
 
 function rememberedVersion() {

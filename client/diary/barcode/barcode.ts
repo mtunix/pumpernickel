@@ -81,7 +81,9 @@ export function scanOutcome(status: number, body: { error?: string; liveError?: 
   return { action: 'retry', message: answer.error ?? t.failed(status) }
 }
 
-/** Your foods → foods.db → live Open Food Facts (see server/food-data/foods.routes.ts). Offline: your saved foods only. */
+/**
+ * Your foods → foods.db → live Open Food Facts (see server/food-data/foods.routes.ts). Offline: your saved foods only.
+ */
 export async function lookupBarcode(code: string): Promise<ScanOutcome> {
   try {
     const response = await fetch(`/api/foods/barcode/${encodeURIComponent(code)}`, { headers: { ...languageHeaders(), ...personHeaders() } })

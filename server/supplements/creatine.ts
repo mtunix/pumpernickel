@@ -1,7 +1,7 @@
 // Creatine and the water it binds. Creatine fills the muscles' creatine stores, and they hold extra water while full:
 // about 1 kg for most people (more with a loading phase's high doses at first, then it settles). That water is no fat
-// and no tissue, so it is taken out of the weight trend, the adaptive TDEE and the goal forecast (body/weight.ts), while
-// the 7-day average on the scale stays what the targets use.
+// and no tissue, so it is taken out of the weight trend, the adaptive TDEE and the goal forecast (body/weight.ts),
+// while the 7-day average on the scale stays what the targets use.
 //
 // The model, per supplement marked as holding water (supplements.water_kg = the kg held with full stores):
 // - stores are a fraction s (0 = never taken, 1 = full) at the end of each day;

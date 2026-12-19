@@ -172,7 +172,10 @@ export async function searchYourFoods(em: EntityManager, query: string, options:
   ).map((food) => inMeal(food, amounts))
 }
 
-/** The hook for the food search (server/food-data/foods.routes.ts): your foods first, by use; barcodes of your foods first. */
+/**
+ * The hook for the food search (server/food-data/foods.routes.ts): your foods first, by use; barcodes of your foods
+ * first.
+ */
 export function yourFoodsHook(): YourFoods {
   return {
     search: (query, limit, context) => searchYourFoods(requestEm(), query, { limit, forMeal: context && isDate(context.date) ? context : undefined }),
