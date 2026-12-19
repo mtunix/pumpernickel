@@ -1,5 +1,51 @@
-# Commits git blame skips: formatting only, no change of what the code does. GitHub's blame reads this file itself;
-# locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Commits git blame skips: formatting, moves and splits only, no change of what the code does. GitHub's blame reads
+# this file itself; locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Code a commit moved into a new file is followed back only with copy detection: git blame -C <file>.
 
 # Format the code with Prettier (npm run format)
 3a0951e97f89c4ad9c71b706771231445f59cb82
+
+# Restructure by feature: moves and splits of code, no change of what it does (docs/restructure-plan.md)
+83cd43153909bd37fd9d5b187c168db2cd6119cb
+31a6cfad26c1a3bea72404511204fdf104a85a0f
+13dddcf434e27f72aeab4c7cf288541630ec945a
+a33a39d9cfc66a0ebf8cc808e551a1ae2258899d
+bde30dd1808009ba11ab8d35d9c5b75cae6877ad
+ece93f3994ece6890eed985f4f360d05040e45f3
+7dd7a0e72e3b93aed134a1347d80159c93d33804
+253406a233ca5ab184c6fb78b797ed364c52782b
+6cbccd8b12beab78e2684faeea1ce1dfdeb8edb8
+97dc20e4636a3caf9d44f9367612724d2fb5d485
+f4d216205a5ad4cf575cfda0d8143231bbab1419
+6425ba8ddbc86e82557d9ee7d0292a21822a9060
+8b82bb6bbcaf066d8e74a10d92bff3e63090836a
+c7a4d06ebfbfec56b9915ca643399cb2991b7ad6
+2e8e2561cc6ba32591fc4f3b5f8f2df671a37213
+68b09e1487bc9a25dbe086e2a71060a9d02930c7
+53efbb74f7e841ea3cdbcaeaca5ab2884f152f7e
+5d018b7ae63ddc09abd4f87b99d005ec928a5414
+5a3de68107ce58cc54c82f83a8b8c92b8eaf9399
+ee667afee6b2566bb877c2d23643cbd3adbcc09f
+fb3d6ad5dbf58c73ac20195eed3be562facfb272
+eb4c0eac4388c934b23333e23c61a05d00226910
+31a3ad700e456435a8511ebe55e45348bcb63a02
+bd3c8f79dd302f8f575ceb603096baa996cf4aaf
+9fa2cf2c79c3a084b9d23f0f71914b10dc59b155
+716d67e83c72506345b3b9d41460f9cf3ef05a74
+16ec0a7be0f2ee8d2703a78b8f986c0903d2f92a
+e9f9825eb7057b1cdf328060d8c800187185e902
+b9833ca068ab9dda79b7c5ea247328c572f4eaed
+995a751eb790b654ff7d27ff66a2d4a798eea0e8
+1a3596735f870d56dfbaba62fd0c4b512cef9f1a
+e097122b98dec05425640128924e808570bc9068
+6c4dba075c6efa79f2a632061e8b5761314aae6f
+baf198ded0488807c6f204960dc3b44dbf737661
+443b41d78a67574bf156fea491e7929a69548b50
+204e9a7c5a8b292d54e671fd045140c679c5c1f4
+cd5808892b1d604c5c8eb8cac84ecec0044fed98
+86d9aac208c6b3efcd6359d29a9c39ae494d1f1e
+c3b6d2e1ce2d5dde2d81a8765a6433558ae25bc0
+c69fd021ef3b67ae08679dd6512bede46a02d170
+6423cc05b960be22ab5b27722f9137b20b4cd95e
+aad5db635318aabbbac564b1cf460839da6d20c1
+647bd737a3f099c7c9f1c725edf46eebf1dbb463
