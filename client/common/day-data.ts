@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { api } from './api.ts'
+import { api, withWrite } from './api.ts'
 import { useOnSynced } from '../offline/status.ts'
+import type { PendingWrite } from '../offline/writes.ts'
 
 /** What a day screen shows from one url, and how it changes it. */
 export type DayData<T> = {
@@ -10,8 +11,14 @@ export type DayData<T> = {
   failed: boolean
   /** Why the last change sent with save was refused; empty once one goes through. */
   error: string
-  /** Sends a change, then loads again. Resolves to whether it went through; a refused one sets error. */
-  save: (request: Promise<unknown>) => Promise<boolean>
+  /**
+   * Sends a change, then loads again (on a refusal always; else unless reload is false). A queueable change (a
+   * PendingWrite, offline/writes.ts) is shown at once as the overlay shows it and sent through the queue; a promise is
+   * a change sent some other way. Resolves to whether it went through; a refused one sets error.
+   */
+  save: (change: PendingWrite | Promise<unknown>, options?: { reload?: boolean }) => Promise<boolean>
+  /** Shows a queueable change on the loaded data before the server has it, sent some other way (Today's save). */
+  show: (write: PendingWrite) => void
   /** Loads again, e.g. after a change sent some other way. */
   reload: () => void
   /** Shows a change on the loaded data before the server has it. */
@@ -22,22 +29,27 @@ export type DayData<T> = {
  * Loads a url that names a date (`/api/energy/2026-11-10`) for a day screen: when the url changes, when changes made
  * offline have reached the server (useOnSynced) and after each save. Only the answer to the latest request is shown,
  * so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown. A failed read
- * keeps what is shown (without a connection the status bar says so).
+ * keeps what is shown (without a connection the status bar says so). Each read waits for the changes this hook's
+ * save sent that are still on their way, so it never shows the day without them.
  *
- * `after`: what to wait for before each read, e.g. changes still being sent (the Training day).
+ * `beforeRead`: what to do before each read, e.g. send the reps still being typed (the Training day). `after`: what to
+ * wait for before each read, e.g. changes still being sent some other way.
  */
-export function useDayData<T>(url: string, options: { after?: () => Promise<unknown> } = {}): DayData<T> {
+export function useDayData<T>(url: string, options: { after?: () => Promise<unknown>; beforeRead?: () => void } = {}): DayData<T> {
   const [loaded, setLoaded] = useState<{ url: string; data: T }>()
   const [error, setError] = useState('')
   const [failedUrl, setFailedUrl] = useState<string>()
-  const current = useRef({ url, after: options.after, request: 0 })
+  const current = useRef({ url, after: options.after, beforeRead: options.beforeRead, request: 0 })
   current.current.url = url
   current.current.after = options.after
+  current.current.beforeRead = options.beforeRead
+  const sending = useRef(new Set<Promise<unknown>>()) // this hook's saves on their way
 
   function reload() {
-    const { url, after } = current.current
+    const { url, after, beforeRead } = current.current
     const request = ++current.current.request
-    Promise.resolve(after?.())
+    beforeRead?.()
+    Promise.all([after?.(), ...sending.current])
       .then(() => api.get<T>(url))
       .then(
         (data) => {
@@ -52,16 +64,30 @@ export function useDayData<T>(url: string, options: { after?: () => Promise<unkn
   useEffect(reload, [url])
   useOnSynced(reload)
 
-  async function save(request: Promise<unknown>) {
+  function show(write: PendingWrite) {
+    setLoaded((loaded) => (loaded?.url === current.current.url ? { url: loaded.url, data: withWrite(loaded.url, loaded.data, write) } : loaded))
+  }
+
+  async function save(change: PendingWrite | Promise<unknown>, { reload: reloadAfter = true } = {}) {
+    let request: Promise<unknown>
+    if (change instanceof Promise) request = change
+    else {
+      show(change)
+      request = api.send(change)
+    }
+    const sent = request.catch(() => {})
+    sending.current.add(sent)
     try {
       await request
       setError('')
       return true
     } catch (e) {
       setError((e as Error).message)
+      reloadAfter = true
       return false
     } finally {
-      reload()
+      sending.current.delete(sent)
+      if (reloadAfter) reload()
     }
   }
 
@@ -70,5 +96,5 @@ export function useDayData<T>(url: string, options: { after?: () => Promise<unkn
   }
 
   const data = loaded?.url === url ? loaded.data : undefined
-  return { data, failed: data === undefined && failedUrl === url, error, save, reload, update }
+  return { data, failed: data === undefined && failedUrl === url, error, save, show, reload, update }
 }

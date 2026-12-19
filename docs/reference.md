@@ -1775,8 +1775,10 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
   `day-data.ts` (`useDayData`) loads what a day screen shows for its date (Today's numbers, meals and waist, the
   Training day and week): again after a change sent with its `save` (a refused one becomes the error line) and once
-  offline changes have synced, the Training day only after the changes still being sent. Only the latest answer is
-  shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown.
+  offline changes have synced, each read only after the changes its `save` sent are on the server or queued. A
+  queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it. Only the
+  latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
+  shown.
   `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
   `person.ts` (the active person, each person's localStorage keys), `theme.ts` (see `client/themes/`),
   `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time), `NotLoaded` (a page or

@@ -3,7 +3,7 @@ import { isNetworkError, json, RateLimited, send } from '../offline/http.ts'
 import { keepForOffline, offlineAnswer } from '../offline/local-data.ts'
 import { pendingWrites, queueLoaded, realId, write } from '../offline/queue.ts'
 import { setStatus } from '../offline/status.ts'
-import { applyPending, isQueueable, needsBefore, type Method } from '../offline/writes.ts'
+import { applyPending, isQueueable, needsBefore, type Method, type OverlayContext, type PendingWrite } from '../offline/writes.ts'
 import { activePerson } from './person.ts'
 
 // The raw answers of this session: the energy overlay reads the day's diary from here, and they are the last
@@ -12,6 +12,8 @@ const seen = new Map<string, unknown>()
 
 /** Forgets the answers of this session (another person's data is shown: offline/person-data.ts). */
 export const forgetSeen = () => seen.clear()
+
+const overlay: OverlayContext = { realId, seen: (url) => seen.get(url) }
 
 /**
  * GET: from the server; without a network from the service worker's saved copy (it marks those with
@@ -45,7 +47,12 @@ async function get<T>(url: string): Promise<T> {
   // The energy overlay works out "eaten" from the day's diary as loaded: load it first if this session hasn't yet
   // (e.g. the app opened with changes waiting; Today loads both at once and the energy may answer first).
   for (const needed of needsBefore(url)) if (!seen.has(needed)) await get(needed).catch(() => {})
-  return applyPending(url, structuredClone(data), writes, { realId, seen: (seenUrl) => seen.get(seenUrl) }) as T
+  return applyPending(url, structuredClone(data), writes, overlay) as T
+}
+
+/** The answer of a url with one queueable change laid over it, as it shows until the server has it (a copy). */
+export function withWrite<T>(url: string, data: T, change: PendingWrite): T {
+  return applyPending(url, structuredClone(data), [change], overlay) as T
 }
 
 /** What a write shows until it is sent, when it has to wait for a connection (see offline/queue.ts). */
@@ -67,6 +74,8 @@ async function change<T>(method: Method, url: string, body?: unknown, options?: 
 
 export const api = {
   get,
+  /** Sends a queueable change (made by offline/writes.ts's builders) through the offline queue. */
+  send: <A>(change: PendingWrite<A>) => write<A>(change.method, change.url, change.body, { optimistic: change.optimistic as A }),
   post: <T>(url: string, body: unknown, options?: WriteOptions<T>) => change<T>('POST', url, body, options),
   put: <T>(url: string, body: unknown, options?: WriteOptions<T>) => change<T>('PUT', url, body, options),
   delete: (url: string) => change<void>('DELETE', url),

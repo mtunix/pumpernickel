@@ -1,20 +1,27 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { api } from './api.ts'
 import { useDayData } from './day-data.ts'
-import { notifySynced } from '../offline/status.ts'
+import { resetQueue } from '../offline/queue.ts'
+import { notifySynced, setStatus } from '../offline/status.ts'
+import { writes } from '../offline/writes.ts'
 import { startTestApi } from '../testing/test-api.ts'
 import type { Day } from '../training/types.ts'
 
 const monday = '/api/days/2026-11-02'
 const sunday = '/api/days/2026-11-08'
 
-/** The answers to url wait until the returned function is called. */
-function holdBack(url: string) {
+beforeEach(async () => {
+  await resetQueue()
+  setStatus({ online: true, stale: false })
+})
+
+/** The answers to url (to a GET, or to method) wait until the returned function is called. */
+function holdBack(url: string, method = 'GET') {
   const toApi = globalThis.fetch
   let release = () => {}
   const released = new Promise<void>((resolve) => (release = resolve))
   vi.stubGlobal('fetch', async (asked: string, init?: RequestInit) => {
-    if (asked === url && (init?.method ?? 'GET') === 'GET') await released
+    if (asked === url && (init?.method ?? 'GET') === method) await released
     return toApi(asked, init)
   })
   return release
@@ -92,4 +99,59 @@ test('with after, each read waits for it first (changes still being sent)', asyn
   expect(result.current.data).toBeUndefined()
   sent()
   await waitFor(() => expect(result.current.data?.note).toBe('Sent first'))
+})
+
+test('a queueable change shows at once, as the overlay shows it, and reads wait until it is sent', async () => {
+  startTestApi()
+  const { result } = renderHook(() => useDayData<Day>(monday))
+  await waitFor(() => expect(result.current.data?.note).toBe(''))
+  const release = holdBack(`${monday}/note`, 'PUT')
+  let saved: Promise<boolean> = Promise.resolve(false)
+  act(() => void (saved = result.current.save(writes.dayNote({ date: '2026-11-02' }, 'Tired'), { reload: false })))
+  expect(result.current.data?.note).toBe('Tired') // before the server has it
+
+  act(() => result.current.reload()) // e.g. the queue was sent: the read waits for the change on its way
+  await settle()
+  expect(result.current.data?.note).toBe('Tired')
+  release()
+  expect(await act(() => saved)).toBe(true)
+  await settle()
+  expect(result.current.data?.note).toBe('Tired')
+})
+
+test('offline: a change to an extra added offline shows on it once, also over the waiting changes read again', async () => {
+  startTestApi()
+  const { result } = renderHook(() => useDayData<Day>(monday))
+  await waitFor(() => expect(result.current.data?.entries).toEqual([]))
+  vi.stubGlobal('fetch', noNetwork)
+  const at = { date: '2026-11-02', exerciseId: 1 }
+  await act(() => result.current.save(writes.sets(at, 0, 'Push-ups'), { reload: false }))
+  await act(() => result.current.save(writes.sets(at, 2), { reload: false }))
+  const shown = () => result.current.data?.entries.map((entry) => [entry.name, entry.setsDone])
+  expect(shown()).toEqual([['Push-ups', 2]])
+  act(() => result.current.reload())
+  await settle()
+  expect(shown()).toEqual([['Push-ups', 2]])
+})
+
+test('beforeRead comes before each read, and the read waits for what it sends', async () => {
+  startTestApi()
+  let typed: string | undefined
+  const { result } = renderHook(() => {
+    const day = useDayData<Day>(monday, {
+      beforeRead() {
+        if (typed === undefined) return
+        void day.save(api.send(writes.dayNote({ date: '2026-11-02' }, typed)), { reload: false })
+        typed = undefined
+      },
+    })
+    return day
+  })
+  await waitFor(() => expect(result.current.data?.note).toBe(''))
+  const release = holdBack(`${monday}/note`, 'PUT')
+  typed = 'Typed'
+  act(() => result.current.reload())
+  await settle()
+  release()
+  await waitFor(() => expect(result.current.data?.note).toBe('Typed'))
 })
