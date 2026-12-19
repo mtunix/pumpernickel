@@ -1,6 +1,6 @@
 // Imperial units on the pages: the setting in More → Settings and the setup, and values typed in lb, ft + in and oz
 // stored as their exact metric values and shown as typed again.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { portionLabel } from '../diary/AmountStep.tsx'
 import { App } from '../app/App.tsx'
@@ -81,6 +81,17 @@ test('a weigh-in in lb is stored as its exact kg and shows as typed', async () =
   expect(screen.getByRole('textbox', { name: 'Weigh-in (lb)' })).toHaveValue('185')
   const [weighIn] = (await api.get('/api/weights?from=2026-11-10&to=2026-11-10')).body.weighIns
   expect(weighIn.kg).toBe(185 * kgPerLb) // 83.91458845, not 83.9
+})
+
+test('the weigh-in field follows a change of units while it shows: never a number in lb under kg', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  await api.put('/api/weights/2026-11-10').send({ kg: 80 })
+  render(<TodayOverview today="2026-11-10" onOpenProfile={() => {}} onOpenTraining={() => {}} />)
+  expect(await screen.findByRole('textbox', { name: 'Weigh-in (kg)' })).toHaveValue('80')
+
+  act(() => setUnits('imperial')) // as a start does when the server has imperial from another phone
+  expect(screen.getByRole('textbox', { name: 'Weigh-in (lb)' })).toHaveValue('176.37') // 80 / 0.45359237
 })
 
 test('a set in lb: last time, the next step and + in lb steps; stored as kg', async () => {

@@ -135,8 +135,8 @@ export function WeightCard(props: {
         ) : (
           <p className="text-muted-foreground">{t.noWeighIns}</p>
         )}
-        {/* key: a new date or a saved weigh-in starts the field afresh */}
-        <WeighInForm key={`${props.date}-${weighIn}`} weighIn={weighIn} onSave={props.onSave} onDelete={props.onDelete} />
+        {/* key: a new date, a saved weigh-in or other units start the field afresh (never lb under "kg") */}
+        <WeighInForm key={`${props.date}-${weighIn}-${units}`} weighIn={weighIn} onSave={props.onSave} onDelete={props.onDelete} />
         {props.children}
       </CardContent>
     </Card>
