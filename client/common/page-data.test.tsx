@@ -116,6 +116,31 @@ test('a queueable change shows at once, as the overlay shows it, and reads wait 
   expect(result.current.data?.note).toBe('Tired')
 })
 
+test('a save drops a read already on its way (answered before the change, maybe) and reads again once it is sent', async () => {
+  startTestApi()
+  const { result } = renderHook(() => usePageData<Day>(monday))
+  await waitFor(() => expect(result.current.data?.note).toBe(''))
+  const toApi = globalThis.fetch
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let held = false
+  vi.stubGlobal('fetch', async (asked: string, init?: RequestInit) => {
+    const answer = await toApi(asked, init)
+    if (asked === monday && !held) {
+      held = true // the server has answered (no note yet); the answer arrives late
+      await released
+    }
+    return answer
+  })
+  act(() => result.current.reload()) // e.g. after a sync
+  await settle()
+
+  await act(() => result.current.save(writes.dayNote({ date: '2026-11-02' }, 'Tired'), { reload: false }))
+  release()
+  await settle()
+  expect(result.current.data?.note).toBe('Tired')
+})
+
 test('offline: a change to an extra added offline shows on it once, also over the waiting changes read again', async () => {
   startTestApi()
   const { result } = renderHook(() => usePageData<Day>(monday))

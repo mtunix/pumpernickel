@@ -1777,8 +1777,8 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
   `page-data.ts` (`usePageData`) loads what a page or card shows from one url (Today's numbers, meals and waist, the
   Training day and week, History, most of More; a form takes only its first answer, not to undo what is typed): again
-  after a change sent with its `save` (a refused one becomes the error line) and once offline changes have synced,
-  each read only after the changes its `save` sent are on the server or queued. A
+  after a change sent with its `save` (a refused one becomes the error line) and once offline changes have synced;
+  an answer shown is always read after the changes its `save` sent are on the server or queued. A
   queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it. Only the
   latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
   shown.

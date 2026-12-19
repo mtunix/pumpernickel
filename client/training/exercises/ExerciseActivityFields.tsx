@@ -21,12 +21,13 @@ export function useTrainingActivities(onError: (message: string) => void) {
 
   async function save(changed: TrainingActivity) {
     setSettings((list) => list.map((s) => (s.exerciseId === changed.exerciseId ? changed : s)))
-    try {
-      await api.put(`/api/training-activities/${changed.exerciseId}`, changed)
-    } catch (e) {
-      onError((e as Error).message)
-      reload()
-    }
+    // Through the hook's save: no read answered before it then replaces it (a refusal is read again).
+    let refusal = ''
+    const request = api.put(`/api/training-activities/${changed.exerciseId}`, changed).catch((e: Error) => {
+      refusal = e.message
+      throw e
+    })
+    if (!(await read.save(request, { reload: false }))) onError(refusal)
   }
 
   return {

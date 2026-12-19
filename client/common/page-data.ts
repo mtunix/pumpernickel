@@ -33,7 +33,8 @@ export type PageData<T> = {
  * made offline have reached the server (useOnSynced) and after each save. Only the answer to the latest request is
  * shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown. A failed
  * read keeps what is shown (without a connection the status bar says so). Each read waits for the changes this hook's
- * save sent that are still on their way, so it never shows the page without them.
+ * save sent that are still on their way, and a save drops a read already on its way (read again after it), so it
+ * never shows the page without them: a page may keep its own changes in its state, filled from each answer.
  *
  * url null: nothing to load yet (no exercise chosen), and the last answer is forgotten: back to the url, it shows only
  * once read afresh (the add sheet's suggestions, each time it opens). keep: show the last answer while the next one loads (searches,
@@ -48,21 +49,28 @@ export function usePageData<T>(url: string | null, options: { keep?: boolean; be
   current.current.url = url
   current.current.beforeRead = options.beforeRead
   const sending = useRef(new Set<Promise<unknown>>()) // this hook's saves on their way
+  const reading = useRef(false) // the latest read is on its way
 
   function reload() {
     const { url, beforeRead } = current.current
     const request = ++current.current.request
     if (url === null) return setLoaded(undefined) // nothing to load (yet); an answer on its way is dropped, the last forgotten
     beforeRead?.()
+    reading.current = true
     Promise.all(sending.current)
       .then(() => api.get<T>(url))
       .then(
         (data) => {
           if (request !== current.current.request) return
+          reading.current = false
           setLoaded({ url, data })
           setFailedUrl(undefined)
         },
-        () => request === current.current.request && setFailedUrl(url),
+        () => {
+          if (request !== current.current.request) return
+          reading.current = false
+          setFailedUrl(url)
+        },
       )
   }
 
@@ -74,6 +82,11 @@ export function usePageData<T>(url: string | null, options: { keep?: boolean; be
   }
 
   async function save(change: PendingWrite | Promise<unknown>, { reload: reloadAfter = true } = {}) {
+    // A read on its way may have been answered before this change: dropped, and read again once the change is sent.
+    if (reading.current) {
+      current.current.request++
+      reloadAfter = true
+    }
     let request: Promise<unknown>
     if (change instanceof Promise) request = change
     else {

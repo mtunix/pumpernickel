@@ -137,22 +137,32 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   async function saveExerciseSetting(exerciseId: number, setting: Setting | null) {
     const exercise = exerciseOf(exerciseId)
     if (!exercise) return false
-    try {
-      const saved = await api.put<Exercise>(`/api/exercises/${exerciseId}`, { ...exercise, setting })
-      setExercises((list) => list.map((e) => (e.id === exerciseId ? saved : e)))
-      setError('')
-      return true
-    } catch (e) {
-      setError((e as Error).message)
-      return false
-    }
+    // Through the exercises' save: no read answered before it then replaces it.
+    let saved: Exercise | undefined
+    let refusal = ''
+    const request = api.put<Exercise>(`/api/exercises/${exerciseId}`, { ...exercise, setting })
+    await exercisesRead.save(
+      request.then(
+        (answer) => void (saved = answer),
+        (e: Error) => void (refusal = e.message),
+      ),
+      { reload: false },
+    )
+    setError(refusal)
+    if (!saved) return false
+    setExercises((list) => list.map((e) => (e.id === exerciseId ? saved! : e)))
+    return true
   }
 
   /** The hang timer's settings of an exercise (needs a connection; kept on this screen either way). */
   function saveTimer(exerciseId: number, timer: Timer) {
     setExercises((list) => list.map((exercise) => (exercise.id === exerciseId ? { ...exercise, timer } : exercise)))
     const exercise = exerciseOf(exerciseId)
-    if (exercise) api.put(`/api/exercises/${exerciseId}`, { ...exercise, timer }).catch((e: Error) => setError(e.message))
+    if (exercise)
+      void exercisesRead.save(
+        api.put(`/api/exercises/${exerciseId}`, { ...exercise, timer }).catch((e: Error) => setError(e.message)),
+        { reload: false },
+      )
   }
 
   const entries = shownDay?.entries ?? []
