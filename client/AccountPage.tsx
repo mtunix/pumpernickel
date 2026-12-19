@@ -28,7 +28,7 @@ import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from './use-busy.ts'
 import { deviceOf } from './user-agent.ts'
 
-/** A session of the person, as GET /api/auth/sessions answers (server/auth/routes.ts). */
+/** A session of the person, as GET /api/auth/sessions answers (server/auth/auth.routes.ts). */
 type Session = { id: string; current: boolean; userAgent: string | null; method: string; signedInAt: string; lastUsedAt: string; endsAt: string }
 
 /** A linked login of the OIDC provider, as GET /api/auth/identities answers (server/auth/oidc.ts). */

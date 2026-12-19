@@ -4,12 +4,12 @@
 // entities.ts); the e-mail address is kept for display only.
 //
 // Invited only: a provider's login signs in the account it was linked to; else, in a flow that began on an invite's
-// page, it makes the invited account with it (as the password invite does: routes.ts); else it is refused, and nothing
-// is made. A signed-in person links their provider's login in More → Account, and may unlink it unless it is their
-// last way in. The admin's setup link (setup.ts) can be completed with it too. "Sign in again" (intent reauth: before
-// something that needs a recent sign-in, reauth.ts) asks the provider to ask the person anew (prompt=login, max_age=0)
-// and takes only an ID token whose auth_time is after the flow began (60 s of clock skew): a provider that answers from
-// its session of before is refused ("stale"), else the sign-in would prove nothing.
+// page, it makes the invited account with it (as the password invite does: auth.routes.ts); else it is refused, and
+// nothing is made. A signed-in person links their provider's login in More → Account, and may unlink it unless it is
+// their last way in. The admin's setup link (setup.ts) can be completed with it too. "Sign in again" (intent reauth:
+// before something that needs a recent sign-in, reauth.ts) asks the provider to ask the person anew (prompt=login,
+// max_age=0) and takes only an ID token whose auth_time is after the flow began (60 s of clock skew): a provider that
+// answers from its session of before is refused ("stale"), else the sign-in would prove nothing.
 //
 // A flow: POST /api/auth/oidc/start (a JSON request of this app's page: CSRF-checked) makes a PKCE verifier, a state
 // and a nonce, keeps them (with what the flow is for) in a cookie of 10 minutes, pn_oidc, signed with a key of this
@@ -33,7 +33,7 @@ import { namesSomeoneElse, notTheirPage, requestEm } from '../platform/request-e
 import { createUser, freeUsername, normalUsername, User } from '../platform/users.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
 import { changeAccounts, isUuid, LastAdmin } from './people.ts'
-import type { SignInOptions } from './routes.ts'
+import type { SignInOptions } from './auth.routes.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'

@@ -1,4 +1,4 @@
-// The first admin: the setup link printed at start, or ADMIN_USERNAME + ADMIN_PASSWORD (setup.ts, routes.ts).
+// The first admin: the setup link printed at start, or ADMIN_USERNAME + ADMIN_PASSWORD (setup.ts, auth.routes.ts).
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { longTest, testDatabase } from '../testing/test-databases.ts'

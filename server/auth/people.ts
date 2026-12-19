@@ -23,7 +23,7 @@ import { adminOnly } from './guards.ts'
 import { User, type Role, type UserRow } from '../platform/users.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
 import { recentSignIn } from './reauth.ts'
-import type { SignInOptions } from './routes.ts'
+import type { SignInOptions } from './auth.routes.ts'
 import { authOf } from './sessions.ts'
 import { adminCanSignIn } from './setup.ts'
 import type { AuthSettings } from './settings.ts'
@@ -242,8 +242,8 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   )
 
   // A reset link for the person (a day, once; a new one replaces an unused one): they set a new password with it, or
-  // add a passkey, and are signed out everywhere else (routes.ts, passkeys.ts). Not for a disabled person; not without
-  // password sign-in or passkeys.
+  // add a passkey, and are signed out everywhere else (auth.routes.ts, passkeys.ts). Not for a disabled person; not
+  // without password sign-in or passkeys.
   app.post('/api/admin/users/:id/reset-link', ...(options.linkLimits ?? []), async (req, res) => {
     const em = requestEm()
     if (settings.mode === 'header') return res.status(409).json({ error: t().people.proxyLinks })

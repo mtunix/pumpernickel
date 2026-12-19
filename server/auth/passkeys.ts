@@ -17,8 +17,8 @@
 // - add: for the person signed in on the device, who must still be the one (with the same session) at the finish,
 //   and signed in within 15 minutes or giving their password (where a password is a way in): someone using a session
 //   left open must not add a lasting way into the account. At most 20 per person.
-// - invite, setup, reset: as their password forms (routes.ts), each field checked at the start, before the link is used,
-//   and the link used at the finish, in the transaction that stores the passkey.
+// - invite, setup, reset: as their password forms (auth.routes.ts), each field checked at the start, before the link is
+//   used, and the link used at the finish, in the transaction that stores the passkey.
 // The person's routes (registerPasskeyRoutes, after requirePerson): their passkeys for this RP ID, renamed, removed
 // (not their last way in: ways-in.ts).
 import { randomUUID } from 'node:crypto'
@@ -42,7 +42,7 @@ import { createUser, User } from '../platform/users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { checkInvite, checkLink, useInvite, useLink } from './links.ts'
 import { changeAccounts, endEverySession, LastAdmin } from './people.ts'
-import { accountFields, linkRefused, me, offIn, resetPerson, usernameTaken, type SignInOptions } from './routes.ts'
+import { accountFields, linkRefused, me, offIn, resetPerson, usernameTaken, type SignInOptions } from './auth.routes.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { AuthSettings, PasskeySettings } from './settings.ts'

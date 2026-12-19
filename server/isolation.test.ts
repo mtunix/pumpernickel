@@ -441,7 +441,7 @@ function sameKeys(a: Ids, b: Ids): Call[] {
 const exempt: Record<string, string> = {
   'PUT /api/foods/country': "the instance's food country: admins only (admin.test.ts), nobody's data",
   'POST /api/foods/import': "starts the instance's food import (foods.db, nobody's): admins only (admin.test.ts)",
-  // Signing in (auth/routes.ts): the sign-in tables are nobody's data. Whose sessions each shows and ends:
+  // Signing in (auth/auth.routes.ts): the sign-in tables are nobody's data. Whose sessions each shows and ends:
   // auth/routes.test.ts ("two people", "sessions"); this suite signs A and B in through POST /api/auth/login.
   'GET /api/auth/config': 'what the sign-in page offers: nothing of anyone’s',
   'POST /api/auth/login': 'signs a person in (used by this suite for A and B; auth/routes.test.ts)',

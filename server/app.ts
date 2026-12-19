@@ -30,7 +30,7 @@ import { requirePerson } from './auth/guards.ts'
 import { asUser } from './platform/owner.ts'
 import { normalUsername } from './platform/users.ts'
 import { registerPeopleRoutes } from './auth/people.ts'
-import { registerAccountRoutes, registerSignInRoutes, type SignInOptions } from './auth/routes.ts'
+import { registerAccountRoutes, registerSignInRoutes, type SignInOptions } from './auth/auth.routes.ts'
 import { csrfGuard } from './auth/csrf.ts'
 import { headerSignIn } from './auth/header.ts'
 import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth/oidc.ts'
@@ -116,7 +116,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   const live = rateLimit(limits.live)
   app.get(['/api/foods/barcode/:code', '/api/foods/search-other', '/api/foods/ref/:id'], live)
   app.post('/api/reminders/test', live)
-  // (Sign-in's own: on its routes, after the body is read, auth/routes.ts.)
+  // (Sign-in's own: on its routes, after the body is read, auth/auth.routes.ts.)
   // (A passkey's sign-in has no username: it counts per address only, with the same count as passwords.)
   // On the routes of a signed-in person (res.locals.onlyWrongPassword) only a wrong password counts
   // (res.locals.wrongPassword, set where one is refused): a 403 reauth, a 400, a 401 person or a passkey being added
@@ -154,7 +154,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, version: appVersion() })
   })
-  // Signing in (auth/routes.ts), for anyone; every other /api route only for a signed-in person (401 otherwise).
+  // Signing in (auth/auth.routes.ts), for anyone; every other /api route only for a signed-in person (401 otherwise).
   registerSignInRoutes(app, signIn)
   registerOidcRoutes(app, signIn, signIn.oidc)
   registerPasskeyFlowRoutes(app, signIn)

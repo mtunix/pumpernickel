@@ -1,5 +1,5 @@
-// A person's own account (routes.ts): the name shown, and deleting the account (30 days, as an admin's delete), with
-// the password; never the last admin who can sign in.
+// A person's own account (auth.routes.ts): the name shown, and deleting the account (30 days, as an admin's delete),
+// with the password; never the last admin who can sign in.
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'

@@ -1,4 +1,4 @@
-// A sign-in link from the command line (cli.ts) and POST /api/auth/link (routes.ts): once, within 15 minutes, also
+// A sign-in link from the command line (cli.ts) and POST /api/auth/link (auth.routes.ts): once, within 15 minutes, also
 // with PASSWORD_LOGIN=false; a session it starts may set a password without the old one; the log never has the token.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

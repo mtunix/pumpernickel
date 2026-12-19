@@ -1,4 +1,4 @@
-// An admin's invite and reset link, used (routes.ts): a new person with the invite's role, their own start, signed
+// An admin's invite and reset link, used (auth.routes.ts): a new person with the invite's role, their own start, signed
 // in; a new password that ends every other session. Each link once, until it expires; fields checked before it is
 // spent. And what a disabled or deleted person hears when signing in (only after the right password).
 import request from 'supertest'

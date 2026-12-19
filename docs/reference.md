@@ -1611,7 +1611,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   for both exports, and `backup.ts`, `legacy-schema.ts`, `version.ts`, `client.ts` and `shutdown.ts` (below);
   `testing/` the tests' helpers (`test-databases.ts`, `test-pglite.ts`, `test-setup.ts`; see Database). `auth/`
   signing in (`settings.ts`, `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts`, `sessions.ts`, `links.ts`,
-  `setup.ts`, `routes.ts`, `guards.ts` (`requirePerson`, `requireAdmin`), `csrf.ts`, `people.ts`, `purge.ts`,
+  `setup.ts`, `auth.routes.ts`, `guards.ts` (`requirePerson`, `requireAdmin`), `csrf.ts`, `people.ts`, `purge.ts`,
   `header.ts`, `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and the PIN), `reauth.ts` (a recent
   sign-in or the password), `ways-in.ts` (a person's ways in), `sealed.ts` (the signed flow cookies), `index.ts` (what other features use: `requireAdmin`); for tests only `fake-oidc.ts` and `fake-authenticator.ts`; see Accounts and
   sign-in), `cli.ts` the command line (`login-link`, `backup`), `platform/backup.ts` the copy of a SQLite file,

@@ -10,7 +10,7 @@ import { User } from '../platform/users.ts'
 import { authOf } from './sessions.ts'
 
 /**
- * After the routes that need nobody signed in (health, signing in: server/auth/routes.ts), before every other /api
+ * After the routes that need nobody signed in (health, signing in: server/auth/auth.routes.ts), before every other /api
  * route: a request without a person is answered 401, in the request's language; so is one whose X-Pumpernickel-Person
  * names someone else (reason "person"). With AUTH=header, a person the proxy names whose account is disabled or
  * deleted gets 403 with the reason (as a password sign-in does). Installed with app.use('/api', …), so it matches every path the routes after it

@@ -19,7 +19,7 @@ import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { User } from '../platform/users.ts'
 import { hashPassword, verifyPassword } from './passwords.ts'
-import { me, offIn, type SignInOptions } from './routes.ts'
+import { me, offIn, type SignInOptions } from './auth.routes.ts'
 import { authOf, deviceCookieHeader, endSession, sessionEnded } from './sessions.ts'
 import { Device, Session } from './entities.ts'
 
