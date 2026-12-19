@@ -246,3 +246,21 @@ test('an entry of an exercise that counts as activity can take minutes in all; e
   await userEvent.tab()
   await vi.waitFor(async () => expect((await api.get('/api/plan')).body[0]).toMatchObject({ minutes: null }))
 })
+
+test('a change to an entry the server refuses says why and shows what is saved', async () => {
+  await seed()
+  const fetchToApi = globalThis.fetch
+  const refused = 'Minutes are a number above 0 and up to 1,440, or none.' // as a server with a stricter rule says
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    init?.method === 'PUT' && url === '/api/plan/1' ? Response.json({ error: refused }, { status: 400 }) : fetchToApi(url, init),
+  )
+  render(<PlanPage />)
+  const pushUps = await screen.findByRole('group', { name: 'Push-ups' })
+  const minutes = await within(pushUps).findByRole('textbox', { name: 'Minutes in all' })
+
+  await userEvent.type(minutes, '25')
+  await userEvent.tab()
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(refused)
+  await vi.waitFor(() => expect(within(screen.getByRole('group', { name: 'Push-ups' })).getByRole('textbox', { name: 'Minutes in all' })).toHaveValue(''))
+})
