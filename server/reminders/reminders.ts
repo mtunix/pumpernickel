@@ -51,7 +51,38 @@ export async function reminderSettings(em: EntityManager): Promise<ReminderSetti
   }
 }
 
-type Env = { NTFY_URL?: string; NTFY_TOKEN?: string; APP_URL?: string }
+type Env = { NTFY_URL?: string; NTFY_TOKEN?: string; NTFY_SERVERS?: string; APP_URL?: string }
+
+/**
+ * NTFY_SERVERS: the ntfy servers (their origins) people may choose for their reminders, comma- or space-separated,
+ * besides NTFY_URL's, which is always one. Any other is refused when saved and never posted to: a server that sends
+ * to any address someone types in would POST into its own network for them (a router's page, …) and tell them what
+ * came back. Throws for an entry (or NTFY_URL) that isn't an http(s) address (main.ts: the start stops, as for a
+ * typo elsewhere).
+ */
+export function ntfyServers(env: Env) {
+  const servers = (env.NTFY_SERVERS ?? '').split(/[\s,]+/).filter(Boolean)
+  return [...servers, ...(env.NTFY_URL ? [env.NTFY_URL] : [])].map((text) => {
+    let url: URL | undefined
+    try {
+      url = new URL(text)
+    } catch {
+      url = undefined
+    }
+    if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:'))
+      throw new Error(`NTFY_URL and NTFY_SERVERS are ntfy servers (http:// or https:// addresses; NTFY_SERVERS comma-separated), not "${text}".`)
+    return url.origin
+  })
+}
+
+/** Whether url is on a server people may send reminders to (ntfyServers). */
+export function ntfyAllowed(env: Env, url: string) {
+  try {
+    return ntfyServers(env).includes(new URL(url).origin)
+  } catch {
+    return false
+  }
+}
 
 /**
  * A header value as ntfy takes it: plain ASCII as it is, else RFC 2047 encoded ("Ernährungstagebuch", a
@@ -59,11 +90,23 @@ type Env = { NTFY_URL?: string; NTFY_TOKEN?: string; APP_URL?: string }
  */
 const headerText = (text: string) => (/^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${Buffer.from(text).toString('base64')}?=`)
 
-/** Posts one message to ntfy. Throws when ntfy can't be reached or refuses it. */
+/** Whether url is on the server of NTFY_URL (the same origin): the one NTFY_TOKEN is for. */
+function ntfyUrlServer(env: Env, url: string) {
+  try {
+    return !!env.NTFY_URL && new URL(url).origin === new URL(env.NTFY_URL).origin
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Posts one message to ntfy. Throws when ntfy can't be reached or refuses it. NTFY_TOKEN only goes to NTFY_URL's
+ * server: a server someone typed in (theirs, or anyone's) never gets the instance's token.
+ */
 export async function sendNtfy(fetcher: typeof fetch, env: Env, url: string, topic: string, message: { title: string; text: string; tags: string }) {
   const headers: Record<string, string> = { Title: headerText(message.title), Tags: message.tags }
   if (env.APP_URL) headers.Click = env.APP_URL // tapping the notification opens the app
-  if (env.NTFY_TOKEN) headers.Authorization = `Bearer ${env.NTFY_TOKEN}`
+  if (env.NTFY_TOKEN && ntfyUrlServer(env, url)) headers.Authorization = `Bearer ${env.NTFY_TOKEN}`
   const response = await fetcher(`${url.replace(/\/+$/, '')}/${encodeURIComponent(topic)}`, {
     method: 'POST',
     headers,
@@ -133,7 +176,7 @@ export function reminderChecker(orm: Orm, options: ReminderOptions = {}) {
   async function send(em: EntityManager, userId: string, now: Date) {
     const settings = await reminderSettings(em)
     const url = settings.serverUrl ?? env.NTFY_URL
-    if (!settings.enabled || !url) return
+    if (!settings.enabled || !url || !ntfyAllowed(env, url)) return // (a server listed no more: nothing goes there)
     const { date, time } = localDateTime(now)
     const times: Record<Kind, string | null> = { weighIn: settings.weighInBy, logged: settings.loggedBy }
     for (const kind of kinds) {
@@ -178,7 +221,7 @@ export async function notify(em: EntityManager, message: { title: string; text: 
   const settings = await reminderSettings(em)
   const env = options.env ?? process.env
   const url = settings.serverUrl ?? env.NTFY_URL
-  if (!settings.enabled || !url) return false
+  if (!settings.enabled || !url || !ntfyAllowed(env, url)) return false
   await sendNtfy(options.fetch ?? fetch, env, url, settings.topic, { tags: 'warning', ...message })
   return true
 }

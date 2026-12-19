@@ -572,6 +572,10 @@ async function answers(as: Client, calls: Call[], show = shown) {
   return texts
 }
 
+// The ntfy servers saved here are ones the admin lists (NTFY_SERVERS, reminders.ts; the routes read process.env).
+beforeEach(() => void vi.stubEnv('NTFY_SERVERS', 'http://ntfy.test'))
+afterEach(() => void vi.unstubAllEnvs())
+
 /** The date of every test here: a Monday. */
 function onAMonday() {
   beforeEach(() => {

@@ -12,6 +12,10 @@ async function newApp() {
   return { app }
 }
 
+// The ntfy servers saved here are ones the admin lists (NTFY_SERVERS, reminders.ts; the routes read process.env).
+beforeEach(() => void vi.stubEnv('NTFY_SERVERS', 'http://ntfy.test, http://ntfy.local'))
+afterEach(() => void vi.unstubAllEnvs())
+
 const quick = { meal: 'breakfast', quick: { name: 'Riegel', nutrients: { kcal: 200 } } }
 
 test('a POST replayed with the same key returns the first answer and creates nothing new', async () => {

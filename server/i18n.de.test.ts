@@ -122,6 +122,8 @@ describe('reminders (ntfy) in the stored language', () => {
   })
 
   test('the test message too; its errors in the language of the request', async () => {
+    vi.stubEnv('NTFY_SERVERS', 'http://ntfy:80')
+    onTestFinished(() => void vi.unstubAllEnvs())
     const { app, sent } = await withNtfy()
     expect((await request(app).post('/api/reminders/test').set('X-Pumpernickel', '1').set(german).expect(400)).body.error).toBe(
       'Gib zuerst den ntfy-Server ein.',

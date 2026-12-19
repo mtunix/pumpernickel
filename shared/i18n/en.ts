@@ -194,7 +194,8 @@ export const en = {
     serverUrl: 'The ntfy server is a URL like http://localhost:8080.',
     topic: 'The topic has 1–64 letters, digits, - or _.',
     serverFirst: 'Enter the ntfy server first.',
-    unreachable: (url: string, reason: string) => `Could not reach ntfy at ${url}: ${reason}`,
+    unreachable: (url: string) => `Could not reach ntfy at ${url}.`,
+    notAllowed: 'This server may not send to that ntfy server: ask the admin to add it to NTFY_SERVERS.',
   },
 
   setup: {

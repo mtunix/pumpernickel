@@ -148,7 +148,8 @@ Environment variables of the `pumpernickel` service:
 | `FOOD_IMPORT` | `auto` | `auto`: build the food database at first start, after a country change and monthly. `manual`: only when started in the app. `off`: never (command line only). |
 | `TZ` | UTC | The household's time zone: when the reminders go out, and which day is today on the server (a day is completed once it is over, today's plan counts as Planned, archiving changes today's plan). Set it to yours. |
 | `NTFY_URL` | none | Default ntfy server for reminders (they are off until switched on in the app). |
-| `NTFY_TOKEN` | none | Token, if the ntfy topic needs one. |
+| `NTFY_SERVERS` | none | Other ntfy servers people may choose for their reminders (e.g. your own on the LAN, `http://192.168.1.5:8080`), comma-separated. `NTFY_URL`'s is always allowed; any other is refused. |
+| `NTFY_TOKEN` | none | Token, if the ntfy topic needs one. Sent to `NTFY_URL`'s server only, never to a server someone enters in the app. |
 | `APP_URL` | none | Address opened when a reminder is tapped. |
 | `PORT` | `3000` | Port inside the container. |
 | `TRUST_PROXY` | not trusted | The reverse proxy in front, so the rate limits count each client on its own: `1` for one proxy (the number of proxies), or their addresses or subnets. Without it, everyone behind the proxy counts as one client. Set it behind a proxy, also for the sign-in cookie's `Secure` (see Security). |

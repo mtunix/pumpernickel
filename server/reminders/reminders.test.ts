@@ -1,10 +1,12 @@
 import request from 'supertest'
-import { notify, reminderChecker, startReminders } from './reminders.ts'
+import { notify, ntfyServers, reminderChecker, startReminders } from './reminders.ts'
 import { ReminderSent } from './entities.ts'
 import { appWithoutLogin, firstUserEm, testApp, testDatabase } from '../testing/test-databases.ts'
 
 // Tests run with TZ=Europe/Berlin (vite.config.ts): 2026-11-10T09:00:00Z is 10:00 local.
 const at = (localTime: string, date = '2026-11-10') => new Date(`${date}T${localTime}:00+01:00`)
+
+afterEach(() => vi.unstubAllEnvs()) // (NTFY_SERVERS: the routes read process.env)
 
 async function setup(env: Record<string, string> = { NTFY_URL: 'http://ntfy.local' }) {
   const { app, orm } = await testApp()
@@ -27,6 +29,7 @@ describe('settings', () => {
   })
 
   test('saves changes and refuses bad values', async () => {
+    vi.stubEnv('NTFY_SERVERS', 'http://ntfy:80')
     const { app } = await setup()
     const saved = await request(app).put('/api/reminders').send({ enabled: true, serverUrl: 'http://ntfy:80/', weighInBy: '09:30', loggedBy: '' }).expect(200)
     expect(saved.body).toMatchObject({ enabled: true, serverUrl: 'http://ntfy:80/', topic: 'training', weighInBy: '09:30', loggedBy: null })
@@ -73,7 +76,8 @@ describe('the minute check', () => {
   })
 
   test('nothing logged by 20:00, unless the day is marked complete', async () => {
-    const { app, check, sent } = await setup()
+    vi.stubEnv('NTFY_SERVERS', 'http://other:8080')
+    const { app, check, sent } = await setup({ NTFY_URL: 'http://ntfy.local', NTFY_SERVERS: 'http://other:8080' })
     await request(app).put('/api/reminders').send({ enabled: true, weighInBy: null, serverUrl: 'http://other:8080', topic: 'food' })
     await check(at('19:59'))
     expect(sent).toEqual([])
@@ -83,6 +87,25 @@ describe('the minute check', () => {
     await request(app).put('/api/days/2026-11-11/status').send({ complete: true })
     await check(at('20:30', '2026-11-11'))
     expect(sent).toHaveLength(1)
+  })
+
+  test("NTFY_TOKEN goes only to NTFY_URL's server, never to a server a person typed in", async () => {
+    vi.stubEnv('NTFY_SERVERS', 'https://attacker.example') // (listed, else it is refused: below)
+    const { app, check, sent } = await setup({ NTFY_URL: 'https://ntfy.example', NTFY_TOKEN: 'operator-secret', NTFY_SERVERS: 'https://attacker.example' })
+    const authorization = (i: number) => (sent[i].init.headers as Record<string, string>).Authorization
+    await request(app).put('/api/reminders').send({ enabled: true, loggedBy: null })
+    await check(at('10:00'))
+    expect(sent[0].url).toBe('https://ntfy.example/training')
+    expect(authorization(0)).toBe('Bearer operator-secret')
+
+    await request(app).put('/api/reminders').send({ serverUrl: 'https://ntfy.example/' }) // the same server, written another way
+    await check(at('10:00', '2026-11-11'))
+    expect(authorization(1)).toBe('Bearer operator-secret')
+
+    await request(app).put('/api/reminders').send({ serverUrl: 'https://attacker.example' })
+    await check(at('10:00', '2026-11-12'))
+    expect(sent[2].url).toBe('https://attacker.example/training')
+    expect(authorization(2)).toBeUndefined()
   })
 
   test('the sent reminders are kept in the database', async () => {
@@ -144,7 +167,52 @@ describe('the minute check', () => {
   })
 })
 
+describe("the ntfy servers people may choose: NTFY_URL's and NTFY_SERVERS'", () => {
+  const env = { NTFY_URL: 'https://ntfy.example', NTFY_SERVERS: 'http://192.168.1.5:8080, https://ntfy.sh' }
+  const notAllowed = 'This server may not send to that ntfy server: ask the admin to add it to NTFY_SERVERS.'
+
+  test("the list: origins, comma- or space-separated, NTFY_URL's too; a typo stops the start", () => {
+    expect(ntfyServers({ NTFY_URL: 'https://ntfy.example/base', NTFY_SERVERS: ' http://192.168.1.5:8080/, https://ntfy.sh  http://NTFY.lan ' })).toEqual([
+      'http://192.168.1.5:8080',
+      'https://ntfy.sh',
+      'http://ntfy.lan',
+      'https://ntfy.example',
+    ])
+    expect(ntfyServers({})).toEqual([])
+    for (const typo of ['ntfy.lan', 'ftp://ntfy.lan', 'http://']) expect(() => ntfyServers({ NTFY_SERVERS: typo }), typo).toThrow(`not "${typo}"`)
+    expect(() => ntfyServers({ NTFY_URL: 'ntfy.example' })).toThrow('not "ntfy.example"')
+  })
+
+  test("a listed server (the household's own too) is taken; another is refused when saved, and nothing goes to it", async () => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
+    const { app, check, sent } = await setup(env)
+    const save = (serverUrl: string | null) => request(app).put('/api/reminders').send({ enabled: true, loggedBy: null, serverUrl })
+    await save('https://ntfy.example/').expect(200) // NTFY_URL's, always
+    await save('https://ntfy.sh').expect(200)
+    for (const elsewhere of ['http://192.168.1.1/admin', 'https://attacker.example', 'http://192.168.1.5:8081'])
+      expect((await save(elsewhere).expect(400)).body.error, elsewhere).toBe(notAllowed)
+    expect((await request(app).get('/api/reminders')).body.serverUrl).toBe('https://ntfy.sh') // unchanged by the refusals
+    await save('http://192.168.1.5:8080/').expect(200)
+    await check(at('10:00'))
+    expect(sent.map((s) => s.url)).toEqual(['http://192.168.1.5:8080/training'])
+  })
+
+  test('a server saved while listed and listed no more gets nothing: neither the reminders nor the test message', async () => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value)
+    const { app, orm } = await testApp()
+    await request(app).put('/api/reminders').send({ enabled: true, loggedBy: null, serverUrl: 'https://ntfy.sh' }).expect(200)
+    const sent: string[] = []
+    const fakeFetch = (async (url: string) => (sent.push(url), new Response('{}'))) as unknown as typeof fetch
+    vi.stubEnv('NTFY_SERVERS', '')
+    await reminderChecker(orm, { fetch: fakeFetch, env: { NTFY_URL: env.NTFY_URL } })(at('10:00'))
+    const later = appWithoutLogin(orm, { fetch: fakeFetch })
+    expect((await request(later).post('/api/reminders/test').set('X-Pumpernickel', '1').expect(400)).body.error).toBe(notAllowed)
+    expect(sent).toEqual([])
+  })
+})
+
 test('POST /api/reminders/test sends a test message or says why not', async () => {
+  vi.stubEnv('NTFY_SERVERS', 'http://ntfy.local')
   const { orm } = await testDatabase()
   const fakeFetch = vi.fn(async () => new Response('{}')) as unknown as typeof fetch
   const app = appWithoutLogin(orm, { fetch: fakeFetch })
@@ -155,7 +223,7 @@ test('POST /api/reminders/test sends a test message or says why not', async () =
 
   const down = appWithoutLogin(orm, { fetch: (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch })
   const answer = await request(down).post('/api/reminders/test').set('X-Pumpernickel', '1').expect(502)
-  expect(answer.body.error).toBe('Could not reach ntfy at http://ntfy.local: ntfy answered 500')
+  expect(answer.body.error).toBe('Could not reach ntfy at http://ntfy.local.') // (not what it answered: the log has that)
 })
 
 describe('supplement reminders', () => {

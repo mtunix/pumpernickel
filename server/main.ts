@@ -13,7 +13,7 @@ import { startPruningIdempotencyKeys } from './platform/idempotency.ts'
 import { defaultFoodsDbPath } from './food-data/store.ts'
 import { databaseConfig, type Orm } from './platform/orm.ts'
 import { rateLimitScale, trustProxySetting } from './platform/rate-limit.ts'
-import { notifyAdmins, startReminders } from './reminders/reminders.ts'
+import { notifyAdmins, ntfyServers, startReminders } from './reminders/reminders.ts'
 import { storedLocale } from './settings/request-locale.ts'
 import { stopOnSignals } from './platform/shutdown.ts'
 import { userEm } from './platform/owner.ts'
@@ -35,6 +35,7 @@ try {
   importMode = foodImportMode(process.env.FOOD_IMPORT)
   limitScale = rateLimitScale(process.env.RATE_LIMIT)
   trustProxy = trustProxySetting(process.env.TRUST_PROXY)
+  ntfyServers(process.env) // (a typo in NTFY_SERVERS stops the start)
   auth = authSettings(process.env)
 } catch (error) {
   console.error((error as Error).message)

@@ -27,6 +27,10 @@ const inLocale = <T>(locale: Locale, message: () => T) => withLocale(locale, mes
 /** Messages by where they went (the people are gone through in the order they were made, which ties may change). */
 const byUrl = <T extends { url: string }>(messages: T[]) => [...messages].sort((a, b) => a.url.localeCompare(b.url))
 
+// The ntfy servers saved here are ones the admin lists (NTFY_SERVERS, reminders.ts; the routes read process.env).
+beforeEach(() => void vi.stubEnv('NTFY_SERVERS', 'http://ntfy.bea'))
+afterEach(() => void vi.unstubAllEnvs())
+
 describe('as several people', () => {
   /**
    * Ann (the first user, an admin, German), Bea (a member, English), Cid (an admin, disabled) and Dan (an admin,
@@ -87,7 +91,7 @@ describe('as several people', () => {
       sent.push({ url, title: title.startsWith('=?UTF-8?B?') ? Buffer.from(title.slice(10, -2), 'base64').toString() : title, text: String(init.body) })
       return new Response('', { status: 200 })
     }) as unknown as typeof globalThis.fetch
-    const env = { NTFY_URL: 'http://ntfy.local' }
+    const env = { NTFY_URL: 'http://ntfy.local', NTFY_SERVERS: 'http://ntfy.bea' }
     return { orm, app, ids, as, sent, fetch, env }
   }
 

@@ -97,6 +97,8 @@ test('History shows no waist card before the first measurement', async () => {
 })
 
 test('reminders: off by default; switched on with another topic and time; the test message says why it failed', async () => {
+  vi.stubEnv('NTFY_SERVERS', 'http://ntfy.local') // (a server the admin lists: reminders.ts)
+  onTestFinished(() => void vi.unstubAllEnvs())
   const api = startTestApi()
   render(<RemindersCard />)
   const form = within(await screen.findByRole('form', { name: 'Reminders' }))

@@ -151,7 +151,8 @@ export const de: ServerMessages = {
     serverUrl: 'Der ntfy-Server ist eine URL wie http://localhost:8080.',
     topic: 'Das Thema hat 1–64 Buchstaben, Ziffern, - oder _.',
     serverFirst: 'Gib zuerst den ntfy-Server ein.',
-    unreachable: (url, reason) => `ntfy unter ${url} ist nicht erreichbar: ${reason}`,
+    unreachable: (url) => `ntfy unter ${url} ist nicht erreichbar.`,
+    notAllowed: 'An diesen ntfy-Server darf dieser Server nicht senden: Bitte den Admin, ihn in NTFY_SERVERS aufzunehmen.',
   },
 
   setup: {
