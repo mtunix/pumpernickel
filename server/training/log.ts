@@ -10,14 +10,14 @@
 // values it had where the column became NULL (MikroORM merges only what isn't NULL), so a request never reads a row
 // again after changing it. Joins and sums are worked out in TypeScript from the rows (no bigint sums as strings, no
 // NULL ordering); text is ordered by the database or by compareText, as SQL did.
-import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
+import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { csvField } from '../platform/csv.ts'
 import { addDays, weekdayOf, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../body/index.ts'
 import type { TrainingSource } from '../../shared/activities/from-training.ts'
 import { planIdIn, planIdOn, plansOf } from './plan.ts'
 import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, SetDetail, SetLog, SkippedExercise } from './entities.ts'
-import { recordBefore } from './records.ts'
+import { recordBefore, setDetailsOf } from './records.ts'
 import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
 import { asParameter, assertBindable, assertForeignIds, compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
@@ -50,21 +50,6 @@ const detailOf = (row: InferEntity<typeof SetDetail>): Detail => ({
   easierReps: row.easierReps ?? null,
   timedReps: row.timedReps ?? null,
 })
-
-/**
- * The set details of one exercise (on dates before `before`, if given). Each condition on a column of the key of
- * several columns in a $and of its own: MikroORM reads { setLog: { date: { $lt }, exerciseId } } as the key
- * (user_id, date, exercise_id) = (…), without the $lt. (The person's: the owner filter.)
- */
-export function setDetailsOf(em: EntityManager, exerciseId: number, before?: string) {
-  // (Its type says a tuple, but MikroORM takes a condition on the columns of the key.)
-  const on = (columns: object) => ({ setLog: columns }) as FilterQuery<InferEntity<typeof SetDetail>>
-  // Plain rows, not entities (setLog still the tuple): read for every exercise of a day, a few hundred rows each.
-  // (SetDetail's own type is too deep for plainRows' to infer.)
-  return plainRows<InferEntity<typeof SetDetail>>(em, SetDetail as never, {
-    $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])],
-  })
-}
 
 /** Reps/weight of the done sets of one exercise on one date. */
 export async function setDetails(em: EntityManager, date: string, exerciseId: number) {

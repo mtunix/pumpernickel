@@ -10,12 +10,7 @@ const root = path.join(import.meta.dirname, '..')
 const sourceFolders = ['server', 'shared', 'client', 'scripts']
 
 /** Import cycles allowed for now: each the exact set of files that import each other, with why it is still there. */
-const knownCycles: { files: string[]; reason: string }[] = [
-  {
-    files: ['server/training/log.ts', 'server/training/records.ts'],
-    reason: 'the Training day asks records.ts for the record to beat, and records.ts asks log.ts for the set details (phase 4)',
-  },
-]
+const knownCycles: { files: string[]; reason: string }[] = []
 
 /** Server modules the client still imports directly (each should be in shared/), with why. */
 const knownClientImports: { target: string; reason: string }[] = []

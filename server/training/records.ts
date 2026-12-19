@@ -4,18 +4,32 @@
 // reps), from logged sets and milestones together. A set or milestone counts at the setting in effect on its date.
 // Through the ORM, as log.ts says: rows are written natively and read with find; the sets that count are put in order
 // in TypeScript, as SQL ordered them. The table is in entities.ts, the routes in records.routes.ts.
-import type { EntityManager } from '@mikro-orm/core'
-import { setDetailsOf } from './log.ts'
-import { Milestone } from './entities.ts'
+import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
+import { Milestone, SetDetail } from './entities.ts'
 import { beats, bestOf, type Setting, type SetValues } from '../../shared/training/rules.ts'
 import { settingChanges, settingIn, settingOf } from './setting.ts'
-import { compareText } from '../platform/orm-types.ts'
+import { compareText, plainRows } from '../platform/orm-types.ts'
 
 /** A set that counts for records: a logged set or a milestone (milestoneId). */
 export type RecordSet = SetValues & { date: string; milestoneId: number | null; setting: number | null }
 
 export const noted = (row: { reps?: number | null; weightKg?: number | null; easierReps?: number | null; timedReps?: number | null }) =>
   (row.reps ?? null) !== null || (row.weightKg ?? null) !== null || (row.easierReps ?? null) !== null || (row.timedReps ?? null) !== null
+
+/**
+ * The set details of one exercise (on dates before `before`, if given). Each condition on a column of the key of
+ * several columns in a $and of its own: MikroORM reads { setLog: { date: { $lt }, exerciseId } } as the key
+ * (user_id, date, exercise_id) = (…), without the $lt. (The person's: the owner filter.)
+ */
+export function setDetailsOf(em: EntityManager, exerciseId: number, before?: string) {
+  // (Its type says a tuple, but MikroORM takes a condition on the columns of the key.)
+  const on = (columns: object) => ({ setLog: columns }) as FilterQuery<InferEntity<typeof SetDetail>>
+  // Plain rows, not entities (setLog still the tuple): read for every exercise of a day, a few hundred rows each.
+  // (SetDetail's own type is too deep for plainRows' to infer.)
+  return plainRows<InferEntity<typeof SetDetail>>(em, SetDetail as never, {
+    $and: [on({ exerciseId }), ...(before === undefined ? [] : [on({ date: { $lt: before } })])],
+  })
+}
 
 /**
  * The logged sets and milestones of an exercise with something noted, before `before` if given, each at the setting
