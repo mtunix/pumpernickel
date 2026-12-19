@@ -1,10 +1,9 @@
 // The first admin: the setup link printed at start, or ADMIN_USERNAME + ADMIN_PASSWORD (setup.ts, auth.routes.ts).
+// The link's rules (once, 24 hours, closed when used): redeem.test.ts.
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { longTest, testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
-import { createLink } from './links.ts'
-import { useLink } from './redeem.ts'
 import { verifyPassword } from './passwords.ts'
 import { prepareAdmin } from './setup.ts'
 import { authSettings } from './settings.ts'
@@ -96,29 +95,11 @@ test('a second start makes a new link: the one before stops working; without PUB
     .expect(404, { error: 'This link is not valid. Check that it was copied whole.', reason: 'unknown' })
   await request(app)
     .post('/api/auth/setup')
-    .send({ token: tokenIn(first), ...claim })
-    .expect(404)
-  await request(app)
-    .post('/api/auth/setup')
     .send({ token: tokenIn(second), ...claim })
     .expect(200)
 })
 
-test('the link works 24 hours', async () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-17T10:00:00Z') })
-  const { app, start } = await fresh()
-  const token = tokenIn((await start())[0])
-  vi.setSystemTime(new Date('2026-12-18T09:59:00Z'))
-  await request(app).get(`/api/auth/setup?token=${token}`).expect(200)
-  vi.setSystemTime(new Date('2026-12-18T10:00:00Z'))
-  await request(app).get(`/api/auth/setup?token=${token}`).expect(404, { error: 'This link has expired. Ask for a new one.', reason: 'expired' })
-  await request(app)
-    .post('/api/auth/setup')
-    .send({ token, ...claim })
-    .expect(404, { error: 'This link has expired. Ask for a new one.', reason: 'expired' })
-})
-
-test('what is typed is checked before the link is used: a mistake does not spend it; a taken username neither', async () => {
+test('what is typed is checked before the link is used (400): a mistake does not spend it; a taken username neither', async () => {
   const { orm, app, start } = await fresh()
   const token = tokenIn((await start())[0])
   const post = (body: object) =>
@@ -134,21 +115,6 @@ test('what is typed is checked before the link is used: a mistake does not spend
   await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' })
   expect((await post({ username: 'bea' }).expect(400)).body).toEqual({ error: 'This username is taken already. Pick another one.' })
   expect(await orm.em.fork().count(Invite, { usedAt: null })).toBe(1)
-  await post({}).expect(200)
-  await request(app)
-    .post('/api/auth/setup')
-    .send({ token: 'x', ...claim })
-    .expect(404)
-})
-
-test('a link works once, also for two requests at the same time', async () => {
-  const { orm } = await testDatabase()
-  const admin = await firstUserId(orm.em.fork())
-  const token = await createLink(orm.em.fork(), 'login', admin)
-  const [one, two] = await Promise.all([useLink(orm.em.fork(), 'login', token), useLink(orm.em.fork(), 'login', token)])
-  expect([one.ok, two.ok].sort()).toEqual([false, true])
-  expect(await useLink(orm.em.fork(), 'login', token)).toEqual({ ok: false, problem: 'used' })
-  expect(await useLink(orm.em.fork(), 'setup', token)).toEqual({ ok: false, problem: 'unknown' }) // a link of another kind
 })
 
 test('ADMIN_USERNAME + ADMIN_PASSWORD: the admin’s name and password at start, while it has none; never over one', async () => {

@@ -172,7 +172,7 @@ test('invited only: a login no account has is refused, and nothing is made', asy
   expect((await flow(app, undefined)).headers.location).toBe('/?oidc=cancelled')
 })
 
-test('an invite completed with the provider: the account with its role, its own start, the login linked; the invite works once, also this way', async () => {
+test('an invite completed with the provider: the account with its role, its own start, the login linked; used meanwhile: ?oidc=invite-used', async () => {
   const { orm, app, ann: annId, logged } = await setUp()
   const invite = await createInvite(orm.em.fork(), { role: 'member', note: null, createdBy: annId })
   const done = await flow(app, cid, { intent: 'invite', token: invite.token })
@@ -184,15 +184,9 @@ test('an invite completed with the provider: the account with its role, its own 
   expect(await orm.em.fork().find(Identity, {}, { fields: ['provider', 'subject', 'personId', 'email'] })).toMatchObject([
     { provider: provider.issuer, subject: 'sub-cid', personId: me.id, email: 'cid@example.com' },
   ])
-  const used = await orm.em.fork().findOneOrFail(Invite, { tokenHash: invite.id })
-  expect([used.personId, typeof used.usedAt]).toEqual([me.id, 'string'])
   expect(logged.at(-1)).toBe('Invite used: "cid" joined as a member, with Example ID.')
-  // Used: neither the provider (someone else) nor a password can use it again; the page is told before the flow.
-  const dan = { sub: 'sub-dan', preferred_username: 'dan' }
-  provider.behave.user = dan
-  expect((await begin(app, { intent: 'invite', token: invite.token })).start.status).toBe(404)
-  await request(app).post('/api/auth/invite').send({ token: invite.token, username: 'dan', displayName: 'Dan', password: 'long enough password' }).expect(404)
   // Used between the start and the callback (two tabs): refused at the callback, nothing made.
+  provider.behave.user = { sub: 'sub-dan', preferred_username: 'dan' }
   const second = await createInvite(orm.em.fork(), { role: 'admin', note: null, createdBy: annId })
   const begun = await begin(app, { intent: 'invite', token: second.token })
   await request(app).post('/api/auth/invite').send({ token: second.token, username: 'eve', displayName: 'Eve', password: 'long enough password' }).expect(200)
@@ -459,7 +453,6 @@ test('the admin’s setup link completed with the provider (PASSWORD_LOGIN=false
   expect(me).toMatchObject({ id: annId, username: 'cid', displayName: 'Cid C.', role: 'admin', first: true })
   expect(logged.at(-1)).toBe('Setup: the admin "cid" was set up with Example ID; the setup is closed.')
   expect((await request(app).get('/api/auth/config').expect(200)).body.setupPending).toBe(false)
-  expect((await begin(app, { intent: 'setup', token })).start.status).toBe(404)
 })
 
 test('the setup closed between the start and the callback (an admin can sign in meanwhile): ?oidc=setup-closed, the claimed admin unchanged', async () => {

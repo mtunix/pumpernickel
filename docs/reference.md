@@ -1311,14 +1311,19 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
 
 - Tests: `server/auth/` — `passwords.test.ts`, `cookies.test.ts`, `settings.test.ts`, `entities.test.ts` (on every
   database), `routes.test.ts` (sign-in and out, the cookie's flags, expiry, last use, two people on a device, the
-  password, sessions, the 401 for every route), `setup.test.ts`, `link.test.ts` (the command line), `csrf.test.ts`,
+  password, sessions, the 401 for every route), `setup.test.ts` (the start, the setup routes), `link.test.ts` (the
+  command line), `csrf.test.ts`,
   `limits.test.ts` (failed sign-ins with the real numbers), `sessions.test.ts` (pruning, on every database),
-  `links.test.ts` (invites and reset links: lifetimes, once), `ways-in.test.ts` (at the module: re-authentication
+  `links.test.ts` (making and checking links: lifetimes, a reset link replacing the one before, the maker an admin),
+  `redeem.test.ts` (at the module: using a link of each kind once, unknown, used, expired, two at once; the setup
+  closed, before and as it is used; the invited person, their role and start; a reset ending every session; each way
+  in stored, a username or a way in taken), `ways-in.test.ts` (at the module: re-authentication
   before adding a way in and at a flow's finish, adding a passkey or a login, removing one, never the last, what counts
   as one; a non-UUID id and two removals at once on every database; the routes keep one case per answer),
   `people.test.ts` (every `/api/admin` route refused to a
   member, the list, invites, reset links, roles and the last admin, disabling, deleting, one change at a time),
-  `invite.test.ts` (using an invite and a reset link; signing in disabled or deleted), `account.test.ts` (the name,
+  `invite.test.ts` (an invite and a reset link used with a password, the fields first, the answers to a link that
+  doesn't work; signing in disabled or deleted), `account.test.ts` (the name,
   deleting one's own account), `oidc.test.ts` (against a small provider of the tests, `fake-oidc.ts`: the flow's
   parameters and cookie, invited only, invites and the setup link with the provider, state, nonce, issuer, audience,
   expiry, a foreign key, replays, linking and the last way in, `PASSWORD_LOGIN=false`, a provider down),
