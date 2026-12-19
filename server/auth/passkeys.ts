@@ -18,11 +18,11 @@
 //   and signed in within 15 minutes or giving their password (where a password is a way in): someone using a session
 //   left open must not add a lasting way into the account. At most 20 per person.
 // - invite, setup, reset: as their password forms (auth.routes.ts), each field checked at the start, before the link is
-//   used, and the link used at the finish, in the transaction that stores the passkey.
+//   used, and the link used at the finish, in the transaction that stores the passkey (redeem.ts).
 // The person's routes (registerPasskeyRoutes, after requirePerson): their passkeys for this RP ID, renamed, removed
 // (not their last way in: ways-in.ts).
 import { randomUUID } from 'node:crypto'
-import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
+import type { EntityManager } from '@mikro-orm/core'
 import {
   generateAuthenticationOptions,
   generateRegistrationOptions,
@@ -36,20 +36,18 @@ import {
 import { isoBase64URL } from '@simplewebauthn/server/helpers'
 import type { Express, Request, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
-import { userEmIn, userOf } from '../platform/owner.ts'
+import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { createUser, User } from '../platform/users.ts'
+import { User } from '../platform/users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
-import { checkRedemption, useInvite, useLink, usernameTaken } from './redeem.ts'
-import { endEverySession } from './people.ts'
-import { accountFields, forIntent, linkRefused, me, offIn, redeemRefused, type SignInOptions } from './auth.routes.ts'
+import { checkRedemption, redeemLink, type Redemption } from './redeem.ts'
+import { accountFields, forIntent, me, offIn, redeemRefused, type SignInOptions } from './auth.routes.ts'
 import { askerOf, refuseAdding, removalRefused } from './guards.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { AuthSettings, PasskeySettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
-import { Invite, Passkey, type PasskeyRow } from './entities.ts'
-import { hashToken } from './tokens.ts'
+import { Passkey, type PasskeyRow } from './entities.ts'
 import { addWayIn, maxPasskeys, mayBeginAdding, mayFinishAdding, removable, removeWayIn, roomForPasskey } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the passkey routes only. */
@@ -149,7 +147,7 @@ export function refusalOf(error: unknown) {
  * /api/auth/passkeys/finish. With passkeys off they answer 404 (reason "off"); with AUTH=none/header as offIn.
  */
 export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) {
-  const { settings, log, startUser } = options
+  const { settings, log } = options
   /** Challenges a finish took, until their flow would have ended: none comes back. */
   const used = new Map<string, number>()
 
@@ -285,53 +283,17 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
       return res.status(201).json(listed({ ...passkey, personId: userId }, added.removable))
     }
 
-    // invite, setup, reset: the link used and the passkey stored together, or neither.
-    const row = { ...newPasskey(info, passkeys.rpId, name, at), personId: flow.userId! }
-    type Done =
-      { ok: true; personId: string; username: string; role?: string } | { ok: false; problem: 'unknown' | 'used' | 'expired' | 'closed' | 'taken' | 'username' }
-    let done: Done
-    try {
-      done = await em.transactional(async (tx): Promise<Done> => {
-        const userId = flow.userId!
-        if (flow.intent === 'invite') {
-          const usedInvite = await useInvite(tx, flow.token)
-          if (!usedInvite.ok) return usedInvite
-          await createUser(tx, { id: userId, username: flow.username!, displayName: flow.displayName!, role: usedInvite.role })
-          await tx.nativeUpdate(Invite, { tokenHash: hashToken(flow.token!) }, { personId: userId }) // who it made
-          await tx.insert(Passkey, row)
-          await startUser(userEmIn(tx, userId))
-          return { ok: true, personId: userId, username: flow.username!, role: usedInvite.role }
-        }
-        if (flow.intent === 'setup') {
-          if (await adminCanSignIn(tx, settings)) return { ok: false, problem: 'closed' }
-          const usedLink = await useLink(tx, 'setup', flow.token)
-          if (!usedLink.ok) return usedLink
-          if (usedLink.personId !== userId) return { ok: false, problem: 'unknown' } // (a new setup link: a restart)
-          await tx.nativeUpdate(User, { id: userId }, { username: flow.username!, displayName: flow.displayName! })
-          await tx.insert(Passkey, row)
-          return { ok: true, personId: userId, username: flow.username! }
-        }
-        const usedLink = await useLink(tx, 'reset', flow.token)
-        if (!usedLink.ok) return usedLink
-        const person = await tx.findOne(User, { id: usedLink.personId, disabledAt: null })
-        if (!person || person.id !== userId) return { ok: false, problem: 'unknown' }
-        await tx.insert(Passkey, row)
-        await endEverySession(tx, userId)
-        return { ok: true, personId: userId, username: person.username }
-      })
-    } catch (error) {
-      if (!(error instanceof UniqueConstraintViolationException)) throw error
-      // Taken meanwhile: the username (the transaction undone, the link not spent), else the passkey.
-      const username = flow.intent !== 'reset' && (await usernameTaken(em.fork(), flow.username!, flow.intent === 'setup' ? flow.userId : undefined))
-      done = { ok: false, problem: username ? 'username' : 'taken' }
-    }
-    if (!done.ok) {
-      if (done.problem === 'closed') return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
-      if (done.problem === 'username') return res.status(400).json({ error: t().auth.usernameTaken })
-      if (done.problem === 'taken') return taken()
-      return linkRefused(res, done.problem)
-    }
-    await signIn(em, req, res, done.personId, 'passkey', settings, { passkeyId: row.id })
+    // invite, setup, reset: the link used and the passkey stored together, or neither (redeem.ts). The person is the
+    // one the flow began for: an invite's new id (the passkey's user handle), the setup's or reset link's person.
+    const wayIn = { kind: 'passkey', passkey: newPasskey(info, passkeys.rpId, name, at) } as const
+    const names = { username: flow.username!, displayName: flow.displayName!, ifTaken: 'refuse' } as const
+    const link: Redemption =
+      flow.intent === 'reset'
+        ? { kind: 'reset', token: flow.token, wayIn, personId: flow.userId }
+        : { kind: flow.intent, token: flow.token, names, wayIn, personId: flow.userId }
+    const done = await redeemLink(em, options, link)
+    if (!done.ok) return redeemRefused(res, done.problem)
+    await signIn(em, req, res, done.personId, 'passkey', settings, done.wayIn)
     if (flow.intent === 'invite') log(`Invite used: "${done.username}" joined as ${done.role === 'admin' ? 'an admin' : 'a member'}, with a passkey.`)
     else if (flow.intent === 'setup') log(`Setup: the admin "${done.username}" was set up with a passkey; the setup is closed.`)
     else log(`Reset link used: "${done.username}" added a passkey.`)
