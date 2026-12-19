@@ -8,6 +8,7 @@ import { getT, useT } from '../i18n/index.ts'
 import { useBusy } from '../common/use-busy.ts'
 import type { CompendiumActivity, DayActivity, PlannedActivity } from '../energy/nutrition-types.ts'
 import { optimisticActivity } from '../offline/optimistic.ts'
+import { writes } from '../offline/writes.ts'
 import { formatNumber, inputNumber, parseNumber } from '../common/units.ts'
 
 const kcalText = (kcal: number | null) => `${kcal === null ? getT().common.unknown : formatNumber(kcal, { digits: 0 })} kcal`
@@ -88,7 +89,7 @@ export function ActivitiesCard(props: {
                   size="icon"
                   className="text-muted-foreground"
                   aria-label={t.delete(activity.description)}
-                  onClick={() => props.save(api.delete(`/api/activities/${activity.id}`))}
+                  onClick={() => props.save(api.send(writes.deleteActivity({ id: activity.id! })))}
                 >
                   <Trash2 />
                 </Button>
@@ -103,7 +104,7 @@ export function ActivitiesCard(props: {
             onCancel={() => setAdding(false)}
             onAdd={async (body, activity) => {
               const optimistic = optimisticActivity(activity, body.minutes, body.note) // shown while offline
-              if (await props.save(api.post(`/api/days/${props.date}/activities`, body, { optimistic }))) setAdding(false)
+              if (await props.save(api.send(writes.addActivity({ date: props.date }, body, optimistic)))) setAdding(false)
             }}
           />
         ) : (
@@ -120,13 +121,13 @@ function TrainingRow(props: { date: string; activity: DayActivity; save: (reques
   const { activity } = props
   const t = useT().today.activities
   const [minutes, setMinutes] = useState(inputNumber(activity.minutes))
-  const url = `/api/days/${props.date}/training-minutes/${activity.code}`
+  const at = { date: props.date, code: activity.code }
 
   function saveMinutes() {
     const value = parseNumber(minutes)
     const shown = inputNumber(activity.minutes) // rounded to 2 decimals: unchanged text is no change
     if (minutes.trim() === '' || !Number.isFinite(value) || value === activity.minutes || minutes.trim() === shown) return setMinutes(shown)
-    props.save(api.put(url, { minutes: value }))
+    props.save(api.send(writes.trainingMinutes(at, value)))
   }
 
   return (
@@ -159,7 +160,7 @@ function TrainingRow(props: { date: string; activity: DayActivity; save: (reques
           size="icon"
           className="text-muted-foreground"
           aria-label={t.resetMinutes(activity.description)}
-          onClick={() => props.save(api.delete(url))}
+          onClick={() => props.save(api.send(writes.trainingMinutes(at, null)))}
         >
           <RotateCcw />
         </Button>

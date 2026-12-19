@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { api } from '../common/api.ts'
+import { writes } from '../offline/writes.ts'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { LineChart } from '../common/LineChart.tsx'
@@ -33,7 +34,7 @@ export function WeightHistory({ today }: { today: string }) {
   }, [])
 
   async function remove(date: string) {
-    await api.delete(`/api/weights/${date}`)
+    await api.send(writes.weighIn({ date }, null))
     load()
   }
 

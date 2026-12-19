@@ -3,6 +3,7 @@ import { Ruler, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
+import { writes } from '../offline/writes.ts'
 import { formatShortDay } from '../common/dates.ts'
 import { useDayData } from '../common/day-data.ts'
 import type { Measured, Waist } from './body-types.ts'
@@ -81,8 +82,8 @@ export function WaistEntry(props: {
           cm={shown.cm}
           neckCm={shown.neckCm}
           lastNeck={shown.lastNeck?.date !== props.date ? shown.lastNeck : null}
-          onSave={(cm, neckCm) => run(api.put(`/api/waist/${props.date}`, { cm, neckCm }))}
-          onDelete={() => run(api.delete(`/api/waist/${props.date}`))}
+          onSave={(cm, neckCm) => run(api.send(writes.waist({ date: props.date }, { cm, neckCm })))}
+          onDelete={() => run(api.send(writes.waist({ date: props.date }, null)))}
           onCancel={() => setOpen(false)}
         />
       )}

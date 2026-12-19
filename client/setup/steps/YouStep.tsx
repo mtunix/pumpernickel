@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from '../../common/api.ts'
+import { writes } from '../../offline/writes.ts'
 import type { Energy, Profile } from '../../energy/nutrition-types.ts'
 import { useT } from '../../i18n/index.ts'
 import { feetAndInches, feetAndInchesToCm, formatKcal, formatNumber, inputNumber, parseNumber, shownToKg, useUnits, weightUnit } from '../../common/units.ts'
@@ -98,7 +99,7 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
         goalMode: 'rate',
         ratePct: you.ratePct ?? 0,
       })
-      await api.put(`/api/weights/${today}`, { kg: shownToKg(parseNumber(you.kg), units) }) // 154 lb: the exact kg
+      await api.send(writes.weighIn({ date: today }, shownToKg(parseNumber(you.kg), units))) // 154 lb: the exact kg
       setError('')
       const energy = await api.get<Energy>(`/api/energy/${today}`).catch(() => null)
       setTarget(energy?.ready ? energy.target : null)

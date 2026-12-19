@@ -7,6 +7,7 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { ActivitiesCard } from '../activities/ActivitiesCard.tsx'
 import { api } from '../common/api.ts'
+import { writes } from '../offline/writes.ts'
 import { MondayCheckIn } from '../energy/CheckInCard.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { addDays, formatDay, formatShortDay } from '../common/dates.ts'
@@ -119,8 +120,8 @@ export function TodayOverview(props: {
                 )
               : undefined
           }
-          onSave={(kg) => save(api.put(`/api/weights/${date}`, { kg }))}
-          onDelete={() => save(api.delete(`/api/weights/${date}`))}
+          onSave={(kg) => save(api.send(writes.weighIn({ date }, kg)))}
+          onDelete={() => save(api.send(writes.weighIn({ date }, null)))}
         >
           <WaistEntry date={date} save={save} onLoaded={onWaist} />
         </WeightCard>
