@@ -1,6 +1,6 @@
 import request from 'supertest'
-import { diaryTotals } from './diary/diary.ts'
-import { firstUserEm, testApp, testDatabase } from './testing/test-databases.ts'
+import { diaryTotals } from '../diary/diary.ts'
+import { firstUserEm, testApp, testDatabase } from '../testing/test-databases.ts'
 
 const person = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 
@@ -45,7 +45,7 @@ test("gives the day's target, macros, nutrient limits and week", async () => {
     date: '2026-11-10',
     profileValidFrom: '2026-11-01',
     weight: { kg: 80, asOf: '2026-11-10', count: 7, fewDataPoints: false, weighIn: 80, changeKg: 0, changePct: 0, water: null },
-    goalWeight: null, // none set (server/goal.test.ts)
+    goalWeight: null, // none set (server/energy/goal.test.ts)
     bmr: 1750,
     tdeeSource: 'formula',
     pal: 1.4,

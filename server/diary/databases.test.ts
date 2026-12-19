@@ -1,7 +1,7 @@
-// The diary, your foods, recipes, combos, day status and the energy routes (diary/*.ts, day-energy.ts, adaptive.ts,
-// energy-api.ts, nutrition-history.ts) on every database (test-databases.ts): the same answers byte for byte as on
-// SQLite in memory. Five weeks of a diary with copies of reference foods (foods.db and a live Open Food Facts
-// product), foods with several barcodes, recipes, combos, refused requests and absurd numbers.
+// The diary, your foods, recipes, combos, day status and the energy routes (diary/*.ts, energy/day-energy.ts,
+// energy/adaptive.ts, energy/energy.routes.ts, energy/nutrition-history.ts) on every database (test-databases.ts): the
+// same answers byte for byte as on SQLite in memory. Five weeks of a diary with copies of reference foods (foods.db and
+// a live Open Food Facts product), foods with several barcodes, recipes, combos, refused requests and absurd numbers.
 //
 // The ids are the same on every database because nothing is refused by the database after a row was added and
 // before another is (a rolled-back insert takes an id from Postgres's sequence, not from SQLite), and no row is

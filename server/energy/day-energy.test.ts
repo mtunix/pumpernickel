@@ -1,6 +1,6 @@
 import request from 'supertest'
 import { energyDay, energyDays } from './day-energy.ts'
-import { firstUserEm, testApp, testDatabase } from './testing/test-databases.ts'
+import { firstUserEm, testApp, testDatabase } from '../testing/test-databases.ts'
 
 const person = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 

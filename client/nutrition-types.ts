@@ -1,4 +1,5 @@
-// Shapes of the body & energy API's JSON (server/body/profile.ts, server/activities/activities.ts, server/energy-api.ts).
+// Shapes of the body & energy API's JSON (server/body/profile.ts, server/activities/activities.ts,
+// server/energy/energy.routes.ts).
 import type { PlannedActivity, TrainingInputs } from '../shared/activities/from-training.ts'
 
 export type { PlannedActivity }
@@ -49,7 +50,7 @@ export type WaterInfo = {
   changeKg: number | null // per week, without the water
 }
 
-/** server/goal.ts: the goal weight and when it is reached at the weight trend and at the profile's pace. */
+/** server/energy/goal.ts: the goal weight and when it is reached at the weight trend and at the profile's pace. */
 export type GoalForecast = {
   goalKg: number
   currentKg: number // 7-day average

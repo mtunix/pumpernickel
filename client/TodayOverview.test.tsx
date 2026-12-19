@@ -4,7 +4,9 @@ import { startTestApi } from './test-api.ts'
 import { TodayOverview } from './TodayOverview.tsx'
 import { goalLines } from './WeightCard.tsx'
 
-/** Profile and 80 kg all week: target 2,010 kcal on 10 Nov without activities (see server/energy-api.test.ts). */
+/**
+ * Profile and 80 kg all week: target 2,010 kcal on 10 Nov without activities (see server/energy/energy-api.test.ts).
+ */
 async function seed() {
   const api = startTestApi()
   await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })

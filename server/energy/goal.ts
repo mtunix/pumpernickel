@@ -1,8 +1,8 @@
 // Goal weight: how far it is from the 7-day weight, and when you get there at your real weight trend and at the
 // pace set in the profile. Part of the day energy (day-energy.ts), so shown on Today and in the weekly check-in.
-import type { Profile } from './body/index.ts'
-import { addDays } from '../shared/dates.ts'
-import { paceKgPerWeek } from '../shared/energy.ts'
+import type { Profile } from '../body/index.ts'
+import { addDays } from '../../shared/dates.ts'
+import { paceKgPerWeek } from '../../shared/energy.ts'
 
 export type GoalForecast = {
   goalKg: number

@@ -284,7 +284,7 @@ both (an existing profile keeps its values).
   - Plan: the pace in the profile. A rate in % shrinks with the weight like the day target does, so it compounds
     (weeks = ln(goal ÷ current) ÷ ln(1 − rate)); a fixed kcal deficit loses the same kg each week.
   - No date when the pace leads away from the goal or would take over 5 years; "reached" once a cut is at or below
-    the goal (a gain at or above it). `server/goal.ts`, part of the day energy, sent as `goalWeight` in `/api/energy/:date` and `/api/check-in/:date`.
+    the goal (a gain at or above it). `server/energy/goal.ts`, part of the day energy, sent as `goalWeight` in `/api/energy/:date` and `/api/check-in/:date`.
 - **Weight card folds** once the date has a weigh-in and the waist was measured in the 7 days up to it: one line
   "80.2 kg ✓ weighed in 80.5 kg · waist 81 cm" (tap or the chevron opens it; a new date starts folded again). While the
   waist is still loading it counts as measured (the usual day), so a due waist opens the card once known.
@@ -308,11 +308,11 @@ both (an existing profile keeps its values).
     use the last known weight) against what was eaten so far. A day without a target (before the first weigh-in) adds
     0 to the target sum (its `target` is null in `week.days`), but what was eaten on it still counts.
   - Eaten comes from `diaryTotals` in `server/diary/diary.ts`: the sums of the diary entries per date (see Diary).
-  - All of this is put together in one place, the **day energy** (`energyDays`/`energyDay` in `server/day-energy.ts`):
+  - All of this is put together in one place, the **day energy** (`energyDays`/`energyDay` in `server/energy/day-energy.ts`):
     a date or a range in, per date the target, eaten, left, macros, nutrient limits, base, pace and goal forecast out,
     rounded for display. Today, the weekly line, the nutrition history, the check-in and the adaptive card read it.
     The current weight, its 7-day averages and its trend come from the weight log (`server/body/weight.ts`).
-  - **Adaptive TDEE** (`adaptiveTdee` in `shared/energy.ts`, used by `server/adaptive.ts`): the window is the 28 days
+  - **Adaptive TDEE** (`adaptiveTdee` in `shared/energy.ts`, used by `server/energy/adaptive.ts`): the window is the 28 days
     up to yesterday, starting no earlier than the first logged day. It needs ≥ 21 days, ≥ 80 % of them marked complete
     and ≥ 14 days with a 7-day weight average (mean of the weigh-ins of that day and the 6 before, no fallback);
     TDEE = mean intake of the complete days − slope of the least-squares line through the averages (kg/day) × 7,700.
@@ -1636,7 +1636,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     setting). `entities.ts` holds the training's tables (and the lists of them the export takes), `index.ts` what
     other features use of the training.
   - `shared/energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
-    limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
+    limits, least-squares slope, adaptive TDEE). `energy/day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
     `energyDay`). `body/`: `weight.ts` the weigh-ins (`putWeighIn`, `deleteWeighIn`) and the weight log (the
     weigh-ins of a range, current weight, 7-day averages, trend), `profile.ts` the profile versions, `waist.ts` the
@@ -1648,9 +1648,9 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     (`/api/activities/search`, `/api/days/:date/activities`, `/api/days/:date/training-minutes/:code`,
     `/api/training-activities`), their tables in `entities.ts`, what other features use in `index.ts`;
     `convert-compendium.ts` rebuilds the JSON from the PDF.
-    `energy-api.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `adaptive.ts`: the adaptive estimate
-    over the last 28 days and accepting it (`saveProfile` in `body/profile.ts` stores a version). `nutrition-history.ts`: the
-    history range, diet phases and the weekly check-in. `goal.ts`: the goal weight forecast (pure, used by the day energy).
+    `energy/energy.routes.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `energy/adaptive.ts`: the adaptive estimate
+    over the last 28 days and accepting it (`saveProfile` in `body/profile.ts` stores a version). `energy/nutrition-history.ts`: the
+    history range, diet phases and the weekly check-in. `energy/goal.ts`: the goal weight forecast (pure, used by the day energy).
   - `import-ont/`: `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity matching,
     conflicts, `imported_items`; the entries, foods, weigh-ins, activities and day complete go in through the diary,
     your foods, `body/weight.ts` and `activities.ts`, as the app's own routes write them), `routes.ts`, `fixture-zip.ts` and
@@ -1673,7 +1673,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     and the water they hold: `waterLog`). The routes (`/api/supplements`) are in `supplements.routes.ts`, the tables
     (and the list of them the export takes) in `entities.ts`, what other features use in `index.ts`. The training
     days (for supplements taken on them) come in as a function, `trainingDates` of `training/log.ts`, from `app.ts`,
-    `nutrition-history.ts` and `reminders.ts`: supplements sit below training and don't import it.
+    `energy/nutrition-history.ts` and `reminders.ts`: supplements sit below training and don't import it.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,
   the header and its switcher, English): `pages.ts` makes every other page (Training, History, the pages behind More,
   the setup, the pages outside the app) a chunk of its own with `React.lazy`, loaded when first opened inside a

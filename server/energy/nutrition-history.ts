@@ -5,14 +5,14 @@
 import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { adaptiveInputs, adaptiveSummary, estimateEnding, firstLoggedDate, windowDays, type AdaptiveInput } from './adaptive.ts'
-import { profileVersions, type Profile } from './body/index.ts'
-import { addDays, isDate, weekOf } from '../shared/dates.ts'
+import { profileVersions, type Profile } from '../body/index.ts'
+import { addDays, isDate, weekOf } from '../../shared/dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
-import { noNutrients, type Eaten as Nutrients } from '../shared/diary/rules.ts'
-import { requestEm } from './platform/request-em.ts'
-import { supplementAdherence } from './supplements/index.ts'
-import { trainingDates } from './training/index.ts'
-import { t } from '../shared/i18n/index.ts'
+import { noNutrients, type Eaten as Nutrients } from '../../shared/diary/rules.ts'
+import { requestEm } from '../platform/request-em.ts'
+import { supplementAdherence } from '../supplements/index.ts'
+import { trainingDates } from '../training/index.ts'
+import { t } from '../../shared/i18n/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
 const round = (value: number) => Math.round(value)

@@ -1,5 +1,5 @@
-// Shapes of the history, adaptive TDEE, check-in and ONT import APIs (server/nutrition-history.ts, server/adaptive.ts,
-// server/import-ont/), and the texts derived from them.
+// Shapes of the history, adaptive TDEE, check-in and ONT import APIs (server/energy/nutrition-history.ts,
+// server/energy/adaptive.ts, server/import-ont/), and the texts derived from them.
 import { formatDayRange } from './dates.ts'
 import { getT } from './i18n/index.ts'
 import { formatKcal, formatNumber } from './units.ts'

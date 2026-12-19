@@ -1,9 +1,9 @@
 // GET /api/energy/:date — everything the Today overview shows: target, eaten, left, macros, week, weight, activities.
 // Through the ORM (orm.ts).
 import type { Express } from 'express'
-import { isDate, weekOf } from '../shared/dates.ts'
+import { isDate, weekOf } from '../../shared/dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
-import { requestEm } from './platform/request-em.ts'
+import { requestEm } from '../platform/request-em.ts'
 
 export function registerEnergyRoutes(app: Express) {
   app.get('/api/energy/:date', async (req, res) => {
