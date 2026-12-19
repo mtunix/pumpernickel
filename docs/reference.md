@@ -1737,7 +1737,14 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `shared/training/rules.ts`. Each topic's routes are in its `.routes.ts`: `plan.routes.ts` (`/api/groups`,
   `/api/exercises`, `/api/plans`, `/api/plan`), `log.routes.ts` (the Training day `/api/days/:date`, the week
   `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`), `records.routes.ts`
-  (`/api/milestones`, `/api/records`) and `setting.routes.ts` (a day's setting).
+  (`/api/milestones`, `/api/records`) and `setting.routes.ts` (a day's setting). The plans over time are `plan.ts`'s,
+  on the em they are given, and the routes keep the parsing: `addPlan` (after the last plan, as a copy of its
+  entries), `changePlan` (a start date between its neighbours, a note) and `deletePlan` (the last plan, never the only
+  one), each in one transaction; a plan's entries, of the plan given or of the plan of a date (`entriesOf`, `addEntry`
+  at the end of its day, `changeEntry`, to the end of another weekday, `deleteEntry`), a day's order (`orderDay`),
+  and an archived exercise taken out of the plan of a date and the later ones (`takeOutOfPlansFrom`, in the
+  exercise's update); `hasPlan`, which the routes ask first where an unknown plan answers before what was sent. What
+  a change refuses it answers as an outcome (`Refused`), nothing written, which `plan.routes.ts` turns into a status.
 - `server/activities/` — `activities.ts`: Compendium data, search, manual activities (`insertActivity`,
   `deleteActivity`), From training (`shared/activities/from-training.ts`) and minutes overrides; their routes in
   `activities.routes.ts` (`/api/activities/search`, `/api/days/:date/activities`,
