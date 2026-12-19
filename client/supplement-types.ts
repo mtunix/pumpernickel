@@ -1,4 +1,4 @@
-// What the supplement routes answer (server/supplements.ts, server/creatine.ts).
+// What the supplement routes answer (server/supplements/supplements.ts, server/supplements/creatine.ts).
 
 import { weekdayName } from './dates.ts'
 import { getT } from './i18n/index.ts'

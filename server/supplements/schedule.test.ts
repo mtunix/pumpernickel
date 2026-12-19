@@ -1,4 +1,4 @@
-import { isDue, weekdayBits, weekdaysOf } from './supplement-schedule.ts'
+import { isDue, weekdayBits, weekdaysOf } from './schedule.ts'
 
 // 16 Nov 2026 is a Monday.
 const monday = '2026-11-16'

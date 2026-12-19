@@ -2,10 +2,11 @@
 // Current weight: the mean of the weigh-ins of the 7 days up to a date, its change over a week and its trend.
 // Every question "what does the user weigh on this date" (Today, the targets, the adaptive TDEE, the goal forecast,
 // activity kcal, the weight chart) is answered here, so the window rule lives in one place.
-// With creatine logged (creatine.ts) it also knows the water that holds: the scale's 7-day average stays what the
-// targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that water.
+// With creatine logged (supplements/creatine.ts) it also knows the water that holds: the scale's 7-day average stays
+// what the targets use, while the trend (and so the goal forecast) and the adaptive TDEE use the average without that
+// water.
 import { defineEntity, p, type EntityManager } from '@mikro-orm/core'
-import { waterLog, type WaterLog } from './creatine.ts'
+import { waterLog, type WaterLog } from './supplements/creatine.ts'
 import { addDays } from '../shared/dates.ts'
 import { slope } from '../shared/energy.ts'
 import { DayType, plainRows, RealType } from './platform/orm-types.ts'

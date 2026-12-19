@@ -1,5 +1,6 @@
 // Reminders via ntfy (optional, off by default): "no weigh-in by 10:00", "nothing logged by 20:00", and per time of day
-// with a reminder time its supplements not complete, "Lunch: Omega-3: 1 of 2 capsules so far" (supplements.ts).
+// with a reminder time its supplements not complete, "Lunch: Omega-3: 1 of 2 capsules so far"
+// (supplements/supplements.ts).
 // GET/PUT /api/reminders, POST /api/reminders/test, and a once-a-minute check in the server process: for every person
 // (not disabled), on an EntityManager of their own (owner.ts userEm), with their settings and in their language
 // (request-locale.ts storedLocale: 'auto' is English, as there is no request).
@@ -11,7 +12,7 @@ import { t } from '../shared/i18n/index.ts'
 import type { Orm } from './platform/orm.ts'
 import { requestEm } from './platform/request-em.ts'
 import { storedLocale, withLocale } from './settings/index.ts'
-import { dueSlotReminders, markSlotReminderSent, type DueSlot } from './supplements.ts'
+import { dueSlotReminders, markSlotReminderSent, type DueSlot } from './supplements/supplements.ts'
 import { formatNumber } from '../shared/units.ts'
 import { Weight } from './weight.ts'
 import { userEm } from './platform/owner.ts'

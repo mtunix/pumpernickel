@@ -42,7 +42,7 @@ import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './pla
 import { localeMiddleware, localeOf, withLocale } from './settings/request-locale.ts'
 import { registerAppSettingsRoutes, type SettingsOptions } from './settings/settings.routes.ts'
 import { registerSetupRoutes } from './setup.ts'
-import { registerSupplementRoutes } from './supplements.ts'
+import { registerSupplementRoutes } from './supplements/supplements.ts'
 import { registerLogRoutes } from './training/log.ts'
 import { registerPlanRoutes } from './training/plan.ts'
 import { registerRecordRoutes } from './training/records.ts'

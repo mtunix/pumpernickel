@@ -393,7 +393,7 @@ both (an existing profile keeps its values).
   expected), **Training days** (`training`: a day the plan in force has a required exercise on its weekday, or with sets
   logged), or **On weekdays** (`weekdays`, with `supplements.weekdays`: the chosen ones, Monday 1 to Sunday 7, stored as
   bits 1 = Monday … 64 = Sunday; the API takes and sends `[1, 3, 5]`). A supplement is **due** on a date by its schedule
-  (`server/supplement-schedule.ts`). Today shows the ones not due in their time as well (so taking one is a tap), with
+  (`server/supplements/schedule.ts`). Today shows the ones not due in their time as well (so taking one is a tap), with
   the schedule after the dose ("300 mg · as needed", "5 g · training days", "1,000 IU · Mon, Wed, Fri"), dimmed while
   not taken; the header and "All 3 taken" count those due plus those taken anyway, Take all takes only those due. The
   days counted (28-day line, check-in, the 8-week dots) are the days due: "taken on 3 of 4 training days in the last
@@ -421,7 +421,7 @@ both (an existing profile keeps its values).
 - **Weekly check-in**: per supplement last week's complete days and partial ones among its due days ("Omega-3 5/7 + 2
   partial", `due`: 7 every day, the due days by its schedule, null as needed).
 - **Creatine** = a supplement with "Holds water" on (`water_kg`, default 1 kg, 0–3; counted in g). Full creatine stores
-  hold extra water, which the scale shows but which is neither fat nor muscle. `server/creatine.ts` estimates the stores s
+  hold extra water, which the scale shows but which is neither fat nor muscle. `server/supplements/creatine.ts` estimates the stores s
   (0–1) per day from the days ticked: a day with g grams fills 1 − e^(−g/28) of what is missing (20 g/day: 95 % in 5 days;
   5 g/day: in 17 days; 3 g/day: in 28 days, as Hultman et al. 1996 found 3 g/day for 28 days equal to 6 days of 20 g), a day without lets them fall back by e^(−1/12)
   (under 5 % ~5 weeks after the last dose). Water on a date = `water_kg` × s at the end of the day before (a morning

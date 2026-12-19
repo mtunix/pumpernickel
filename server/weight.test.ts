@@ -1,6 +1,6 @@
 // The weight log (weight.ts): weigh-ins, their 7-day averages, the current weight and its trend, worked out in memory
-// from the rows. Without creatine (the water's own numbers: supplements.test.ts).
-import type { WaterLog } from './creatine.ts'
+// from the rows. Without creatine (the water's own numbers: supplements/supplements.test.ts).
+import type { WaterLog } from './supplements/creatine.ts'
 import { addDays } from '../shared/dates.ts'
 import { weightLogOf } from './weight.ts'
 

@@ -21,7 +21,7 @@ import { sqliteOrm, type Orm } from './platform/orm.ts'
 import { userEm } from './platform/owner.ts'
 import { testDatabases, type TestDatabase } from './testing/test-databases.ts'
 import { ReminderSent } from './reminders.ts'
-import { SupplementSlotReminderSent } from './supplements.ts'
+import { SupplementSlotReminderSent } from './supplements/supplements.ts'
 import { createUser, User } from './platform/users.ts'
 
 type Method = 'get' | 'put' | 'post' | 'delete'

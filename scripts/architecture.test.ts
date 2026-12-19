@@ -13,8 +13,8 @@ const sourceFolders = ['server', 'shared', 'client', 'scripts']
 const knownCycles: { files: string[]; reason: string }[] = [
   {
     files: [
-      'server/creatine.ts',
-      'server/supplements.ts',
+      'server/supplements/creatine.ts',
+      'server/supplements/supplements.ts',
       'server/training/log.ts',
       'server/training/plan.ts',
       'server/training/records.ts',
