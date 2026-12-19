@@ -1,5 +1,6 @@
-// A sign-in link from the command line (cli.ts) and POST /api/auth/link (auth.routes.ts): once, within 15 minutes, also
-// with PASSWORD_LOGIN=false; a session it starts may set a password without the old one; the log never has the token.
+// A sign-in link from the command line (cli.ts) and POST /api/auth/link (auth.routes.ts): it signs in, also with
+// PASSWORD_LOGIN=false; a session it starts may set a password without the old one; the log never has the token. (The
+// link's rules, once, 15 minutes, a person disabled since: redeem.test.ts.)
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +11,6 @@ import { openDatabase } from '../db.ts'
 import type { Orm } from '../platform/orm.ts'
 import { longTest } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
-import { createLink } from './links.ts'
 import { authSettings, type AuthSettings } from './settings.ts'
 import { Invite } from './entities.ts'
 
@@ -32,7 +32,6 @@ afterEach(async () => {
   rmSync(dir, { recursive: true, force: true })
 })
 
-const unknown = { error: 'This link is not valid. Check that it was copied whole.', reason: 'unknown' }
 const tokenOf = (out: string) => /\/login\/link\?token=([\w-]+)$/.exec(out)?.[1] ?? ''
 
 function server(auth: AuthSettings = authSettings({})) {
@@ -41,7 +40,7 @@ function server(auth: AuthSettings = authSettings({})) {
   return { app, logged, use: (token: string) => request(app).post('/api/auth/link').send({ token }) }
 }
 
-test('login-link <username> prints a link (PUBLIC_URL as its start) while the server has the file open; it signs that person in, once', async () => {
+test('login-link <username> prints a link (PUBLIC_URL as its start) while the server has the file open; it signs that person in', async () => {
   const printed = await runCli(['login-link', ' Bea '], env)
   expect(printed.code).toBe(0)
   expect(printed.out).toMatch(
@@ -54,28 +53,10 @@ test('login-link <username> prints a link (PUBLIC_URL as its start) while the se
   const cookie = signedIn.headers['set-cookie'][0].split(';')[0]
   expect((await request(app).get('/api/me').set('Cookie', cookie).expect(200)).body.username).toBe('bea')
   expect((await request(app).get('/api/auth/sessions').set('Cookie', cookie).expect(200)).body[0].method).toBe('link')
-  await use(token).expect(404, { error: 'This link has been used already. Each link works once.', reason: 'used' })
   expect(logged).toEqual(['Sign-in link used: "bea" signed in.'])
   expect(logged.join('\n')).not.toContain(token)
   // Without PUBLIC_URL the link starts with the server's address to fill in.
   expect((await runCli(['login-link', 'ann'], { DB_PATH: env.DB_PATH })).out).toMatch(/\nhttp:\/\/<this server>\/login\/link\?token=/)
-})
-
-test('a link works 15 minutes; a newer one for the same person replaces it; a made-up one is unknown', async () => {
-  const { use } = server()
-  const bea = (await orm.em.fork().findOneOrFail(User, { username: 'bea' })).id
-  const made = new Date(Date.now() - 15 * 60_000 - 1000)
-  const old = await createLink(orm.em.fork(), 'login', bea, made)
-  await use(old).expect(404, { error: 'This link has expired. Ask for a new one.', reason: 'expired' })
-  const first = tokenOf((await runCli(['login-link', 'bea'], env)).out)
-  const second = tokenOf((await runCli(['login-link', 'bea'], env)).out)
-  await use(first).expect(404, unknown)
-  await use(second).expect(200)
-  await use('x'.repeat(43)).expect(404, unknown)
-  await use('').expect(404)
-  // The setup link is no sign-in link.
-  const setup = await createLink(orm.em.fork(), 'setup', bea)
-  await use(setup).expect(404, unknown)
 })
 
 test('password login off: the link signs in all the same', async () => {
@@ -95,15 +76,13 @@ test('signed in by a link, the person sets a password without the old one, for 1
   await request(app).post('/api/auth/login').send({ username: 'bea', password: 'a brand new one' }).expect(200)
 })
 
-test('the command refuses: no such person, a disabled one, AUTH=none, a wrong command; a person disabled after the link was made is not signed in', async () => {
+test('the command refuses: no such person, a disabled one, AUTH=none, a wrong command; with AUTH=none the route is not there', async () => {
   expect(await runCli(['login-link', 'zoe'], env)).toEqual({ out: 'Nobody has the username "zoe".', code: 1 })
   const link = tokenOf((await runCli(['login-link', 'bea'], env)).out)
   await orm.em.fork().nativeUpdate(User, { username: 'bea' }, { disabledAt: new Date().toISOString() })
   expect(await runCli(['login-link', 'bea'], env)).toEqual({ out: '"bea" is disabled: an admin enables them again first (More → Users).', code: 1 })
   await orm.em.fork().nativeUpdate(User, { username: 'bea' }, { deleteAfter: new Date(Date.now() + 86_400_000).toISOString() })
   expect(await runCli(['login-link', 'bea'], env)).toEqual({ out: '"bea" is deleted: an admin undoes the delete first (More → Users).', code: 1 })
-  await orm.em.fork().nativeUpdate(User, { username: 'bea' }, { deleteAfter: null })
-  await server().use(link).expect(404, unknown)
   expect(await runCli(['login-link', 'ann'], { ...env, AUTH: 'none' })).toEqual({ out: 'AUTH=none: nobody signs in, so there are no sign-in links.', code: 1 })
   expect(await runCli(['login-link'], env)).toEqual({
     out: 'Usage: node server/cli.ts login-link <username>\n       node server/cli.ts backup <file>',

@@ -31,7 +31,7 @@ export const Device = defineEntity({
  * where a passkey completed an invite, the setup or a reset link). pinFailures: the wrong PINs tried for the person at
  * this device's account switcher since the last right one (auth/switch.ts; a new sign-in starts at 0). switchedInAt:
  * when the account switcher last made the person active on the device (not a sign-in): from then on the session is no
- * proof that the person is at the device (reauth.ts), whoever switched. passkeyId, identityId: the passkey or the
+ * proof that the person is at the device (ways-in.ts), whoever switched. passkeyId, identityId: the passkey or the
  * OpenID Connect login the person signed in with (null for every other way, and for sessions from before they were
  * kept): removing that passkey or unlinking that login ends the session (passkeys.ts, oidc.ts).
  */

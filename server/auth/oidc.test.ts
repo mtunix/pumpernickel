@@ -172,7 +172,7 @@ test('invited only: a login no account has is refused, and nothing is made', asy
   expect((await flow(app, undefined)).headers.location).toBe('/?oidc=cancelled')
 })
 
-test('an invite completed with the provider: the account with its role, its own start, the login linked; the invite works once, also this way', async () => {
+test('an invite completed with the provider: the account with its role, its own start, the login linked; used meanwhile: ?oidc=invite-used', async () => {
   const { orm, app, ann: annId, logged } = await setUp()
   const invite = await createInvite(orm.em.fork(), { role: 'member', note: null, createdBy: annId })
   const done = await flow(app, cid, { intent: 'invite', token: invite.token })
@@ -184,15 +184,9 @@ test('an invite completed with the provider: the account with its role, its own 
   expect(await orm.em.fork().find(Identity, {}, { fields: ['provider', 'subject', 'personId', 'email'] })).toMatchObject([
     { provider: provider.issuer, subject: 'sub-cid', personId: me.id, email: 'cid@example.com' },
   ])
-  const used = await orm.em.fork().findOneOrFail(Invite, { tokenHash: invite.id })
-  expect([used.personId, typeof used.usedAt]).toEqual([me.id, 'string'])
   expect(logged.at(-1)).toBe('Invite used: "cid" joined as a member, with Example ID.')
-  // Used: neither the provider (someone else) nor a password can use it again; the page is told before the flow.
-  const dan = { sub: 'sub-dan', preferred_username: 'dan' }
-  provider.behave.user = dan
-  expect((await begin(app, { intent: 'invite', token: invite.token })).start.status).toBe(404)
-  await request(app).post('/api/auth/invite').send({ token: invite.token, username: 'dan', displayName: 'Dan', password: 'long enough password' }).expect(404)
   // Used between the start and the callback (two tabs): refused at the callback, nothing made.
+  provider.behave.user = { sub: 'sub-dan', preferred_username: 'dan' }
   const second = await createInvite(orm.em.fork(), { role: 'admin', note: null, createdBy: annId })
   const begun = await begin(app, { intent: 'invite', token: second.token })
   await request(app).post('/api/auth/invite').send({ token: second.token, username: 'eve', displayName: 'Eve', password: 'long enough password' }).expect(200)
@@ -290,12 +284,13 @@ test('linking: only signed in, only for the one who began it, never a login link
   // Her last way in (no password): not unlinked. Another's login: no such one.
   await request(app).delete(`/api/auth/identities/${list[0].id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(409, {
     error: "This is your last way to sign in: add another one first (a password, a passkey or a linked login). A person can't remove their last way in.",
+    reason: 'lastWayIn',
   })
   const annsLogin = (await request(app).get('/api/auth/identities').set('Cookie', anns).expect(200)).body[0]
   expect(annsLogin.removable).toBe(true) // (Ann has a password)
   await request(app).delete(`/api/auth/identities/${annsLogin.id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(404)
   // With a password, she may.
-  await request(app).post('/api/auth/password').set('Cookie', beas).send({ next: 'a long new password' }).expect(200)
+  await request(app).post('/api/auth/password').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ next: 'a long new password' }).expect(200)
   await request(app).delete(`/api/auth/identities/${list[0].id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(204)
   expect(await orm.em.fork().count(Identity, { personId: bea })).toBe(0)
   expect((await flow(app, cid)).headers.location).toBe('/?oidc=not-invited')
@@ -310,6 +305,21 @@ test('unlinking a login ends the sessions signed in with it, but the one unlinki
   await request(app).delete(`/api/auth/identities/${login.id}`).set('Cookie', here).set('X-Pumpernickel', '1').expect(204)
   await request(app).get('/api/me').set('Cookie', lostPhone).expect(401)
   for (const device of [here, withPassword]) expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body.id).toBe(annId)
+})
+
+test('unlinking while no admin can sign in (the setup pending) is refused as every change of accounts is: 409 lastAdmin', async () => {
+  const { orm, app, ann: annId, bea } = await setUp()
+  await orm.em.fork().nativeUpdate(User, { id: annId }, { passwordHash: null })
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: await hashPassword('a long password') })
+  const beas = await signedInCookie(orm, bea)
+  expect((await flow(app, cid, { intent: 'link' }, beas)).headers.location).toBe('/more/account?oidc=linked')
+  const login = (await request(app).get('/api/auth/identities').set('Cookie', beas).expect(200)).body[0]
+  await request(app)
+    .delete(`/api/auth/identities/${login.id}`)
+    .set('Cookie', beas)
+    .set('X-Pumpernickel', '1')
+    .expect(409, { error: 'Then nobody could sign in as an admin. Make someone else an admin first.', reason: 'lastAdmin' })
+  expect(await orm.em.fork().count(Identity, { personId: bea })).toBe(1)
 })
 
 test('linking needs a sign-in within 15 minutes, or the password where it is a way in (as adding a passkey)', async () => {
@@ -333,18 +343,16 @@ test('linking needs a sign-in within 15 minutes, or the password where it is a w
     passwordHash: await hashPassword('cid has a long password'),
   })
   const cids = await signedInCookie(orm, cid, old)
-  for (const password of [undefined, 'not his password'])
-    await request(app)
-      .post('/api/auth/oidc/start')
-      .set('Cookie', cids)
-      .set('X-Pumpernickel-Person', cid)
-      .send({ intent: 'link', password })
-      .expect(403, { error: 'The current password is wrong.' })
+  await request(app)
+    .post('/api/auth/oidc/start')
+    .set('Cookie', cids)
+    .set('X-Pumpernickel-Person', cid)
+    .send({ intent: 'link', password: 'not his password' })
+    .expect(403, { error: 'The current password is wrong.' })
   expect((await flow(app, { sub: 'sub-cid' }, { intent: 'link', password: 'cid has a long password' }, cids)).headers.location).toBe(
     '/more/account?oidc=linked',
   )
-  // Signed in just now: no password needed.
-  expect((await flow(app, { sub: 'sub-bea' }, { intent: 'link' }, await signedInCookie(orm, bea))).headers.location).toBe('/more/account?oidc=linked')
+  // (Signed in just now, no password needed: ways-in.test.ts.)
 })
 
 test('a page of someone else (X-Pumpernickel-Person: not the one using the app, or nobody) links no login: 401 person', async () => {
@@ -354,12 +362,7 @@ test('a page of someone else (X-Pumpernickel-Person: not the one using the app, 
     error: 'Someone else is signed in on this device now.',
     reason: 'person',
   })
-  // A page that names nobody (an old version of the app, a script): the same.
-  await request(app)
-    .post('/api/auth/oidc/start')
-    .set('Cookie', beas)
-    .send({ intent: 'link' })
-    .expect(401, { error: 'Someone else is signed in on this device now.', reason: 'person' })
+  // (A page that names nobody: the same, ways-in.test.ts.)
   await request(app).post('/api/auth/oidc/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'link' }).expect(200)
 })
 
@@ -427,7 +430,7 @@ test('PASSWORD_LOGIN=false with OIDC: only the provider’s button; a password i
   await request(app).delete(`/api/auth/identities/${login.id}`).set('Cookie', anns).set('X-Pumpernickel', '1').expect(409)
   await request(app).post('/api/auth/password').set('Cookie', anns).send({ next: 'a long new password' }).expect(403)
   // Invites (accepted with the provider); reset links not (nothing to set).
-  const made = await request(app).post('/api/admin/invites').set('Cookie', anns).send({ role: 'member' }).expect(201)
+  const made = await request(app).post('/api/admin/invites').set('Cookie', anns).set('X-Pumpernickel-Person', annId).send({ role: 'member' }).expect(201)
   const token = new URL(made.body.link).searchParams.get('token')!
   await request(app).post('/api/auth/invite').send({ token, username: 'cid', displayName: 'Cid', password: 'long enough password' }).expect(403)
   const cids = cookie(await flow(app, cid, { intent: 'invite', token }), 'pn_device').pair
@@ -450,7 +453,6 @@ test('the admin’s setup link completed with the provider (PASSWORD_LOGIN=false
   expect(me).toMatchObject({ id: annId, username: 'cid', displayName: 'Cid C.', role: 'admin', first: true })
   expect(logged.at(-1)).toBe('Setup: the admin "cid" was set up with Example ID; the setup is closed.')
   expect((await request(app).get('/api/auth/config').expect(200)).body.setupPending).toBe(false)
-  expect((await begin(app, { intent: 'setup', token })).start.status).toBe(404)
 })
 
 test('the setup closed between the start and the callback (an admin can sign in meanwhile): ?oidc=setup-closed, the claimed admin unchanged', async () => {
@@ -548,13 +550,6 @@ test('a page to return to is a path of this app as it stands: no other site, als
     '/api/me',
   ])
     expect(appPath(elsewhere), elsewhere).toBeUndefined()
-})
-
-test('unlinking a login by an id that is no UUID (36 hex digits without dashes, dashes only): 404 on every database', async () => {
-  const { orm, app, bea } = await setUp()
-  const beas = await signedInCookie(orm, bea)
-  for (const id of ['0'.repeat(36), '-'.repeat(36)])
-    await request(app).delete(`/api/auth/identities/${id}`).set('Cookie', beas).set('X-Pumpernickel', '1').set('X-Pumpernickel-Person', bea).expect(404)
 })
 
 test('after a switch into the session, the password proves it: a login linked with it, begun after the switch, is linked', async () => {

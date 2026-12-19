@@ -8,8 +8,9 @@
 // - POST /api/admin/users/:id/reset-link: a link (a day, once) with which the person sets a new password (or adds a
 //   passkey); the admin never sets or sees a password.
 // - GET, POST /api/admin/invites, DELETE /api/admin/invites/:id: the open invites (a week, once), a new one, withdrawn.
-// A reset link and an invite let someone in: they need a sign-in less than 15 minutes ago, or the admin's password
-// where it is a way in (reauth.ts; 403 reason reauth: sign in again). The command line's links (cli.ts) don't.
+// A reset link and an invite let someone in: they need the admin's own page (401 reason person), and a sign-in less
+// than 15 minutes ago or the admin's password where it is a way in (ways-in.ts; 403 reason reauth: sign in again). The
+// command line's links (cli.ts) don't.
 // The rule over all of it: never leave the instance without an admin who can sign in (setup.ts adminCanSignIn); a
 // change that would is refused (409) and changes nothing. Disabling or deleting someone ends their sessions on every
 // device at once. A deleted person is disabled, and removed with all their data 30 days later (purge.ts) unless an
@@ -19,14 +20,13 @@ import type { Express, NextFunction, Request, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
 import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { adminOnly } from './guards.ts'
+import { adminOnly, askerOf, refuseAdding } from './guards.ts'
 import { User, type Role, type UserRow } from '../platform/users.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
-import { recentSignIn } from './reauth.ts'
+import { mayBeginAdding } from './ways-in.ts'
 import type { SignInOptions } from './auth.routes.ts'
 import { authOf } from './sessions.ts'
-import { adminCanSignIn } from './setup.ts'
-import type { AuthSettings } from './settings.ts'
+import { changeAccounts, LastAdmin } from './setup.ts'
 import { Invite, Session } from './entities.ts'
 
 const day = 86_400_000
@@ -52,36 +52,6 @@ export function personInfo(user: UserRow, you: string) {
     deleteAfter: user.deleteAfter ?? null,
     you: user.id === you,
   }
-}
-
-/** Refused: afterwards no admin could sign in. */
-export class LastAdmin extends Error {}
-
-let changing: Promise<unknown> = Promise.resolve()
-
-/**
- * Runs work when the account changes before it are done, one at a time in this process (changeAccounts, and the
- * accounts AUTH=header makes: auth/header.ts): the server is one process (as its rate limits assume).
- */
-export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
-  const run = changing.then(work)
-  changing = run.catch(() => {})
-  return run
-}
-
-/**
- * Changes accounts with change, in a transaction, all or nothing; refused (LastAdmin, nothing changed) when afterwards
- * no admin could sign in (with settings' ways in). One change at a time (oneAtATime), so that two at once (two admins
- * demoting each other) can't both see the other still there.
- */
-export function changeAccounts<T>(em: EntityManager, settings: AuthSettings, change: (tx: EntityManager) => Promise<T>): Promise<T> {
-  return oneAtATime(() =>
-    em.transactional(async (tx) => {
-      const result = await change(tx)
-      if (!(await adminCanSignIn(tx, settings))) throw new LastAdmin()
-      return result
-    }),
-  )
 }
 
 /**
@@ -115,20 +85,17 @@ export function registerPeopleRoutes(app: Express, options: SignInOptions) {
   })
 
   /**
-   * A link that lets someone in (a reset link: into that account; an invite: a new one) only from an admin who signed in
-   * less than 15 minutes ago, or gives their password where it is a way in (reauth.ts): not from someone using an
-   * admin's session left open. Else answered 403 (reason reauth: sign in again) and false.
+   * A link that lets someone in (a reset link: into that account; an invite: a new one) only from the admin's own page
+   * (else 401 reason person, as adding a passkey), and from an admin who signed in less than 15 minutes ago, or gives
+   * their password where it is a way in (ways-in.ts): not from someone using an admin's session left open. Else
+   * answered 403 (reason reauth: sign in again; a wrong password, the one answer of these routes that counts as a
+   * failed sign-in: app.ts) and false.
    */
   async function recentEnough(req: Request, res: Response, em: EntityManager) {
-    const { session } = authOf(req)
-    if (!session) return true // (AUTH=none has no admin routes; AUTH=header no links)
-    const recent = await recentSignIn(em, settings, session, (req.body as { password?: unknown } | undefined)?.password)
-    if (recent === 'reauth') res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
-    if (recent === 'wrong') {
-      res.locals.wrongPassword = true // (the one answer of these routes that counts as a failed sign-in: app.ts)
-      res.status(403).json({ error: t().auth.wrongCurrent })
-    }
-    return recent === 'ok'
+    if (!authOf(req).session) return true // (AUTH=none has no admin routes; AUTH=header no links)
+    const may = await mayBeginAdding(em, settings, askerOf(req, (req.body as { password?: unknown } | undefined)?.password))
+    if (!may.ok) refuseAdding(res, may.refusal)
+    return may.ok
   }
 
   /** The admin asking: their username, for the log. */

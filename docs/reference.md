@@ -902,7 +902,7 @@ else's: the owner filter is the same for both (no role in it), and an admin's ex
 starts the food import (the instance's, `requireAdmin`). The instance always keeps **an admin who can sign in** (not
 disabled, with a way in: a password while password sign-in is on, or a login of the OIDC provider set up now, or a
 passkey for the current `PUBLIC_URL` while passkeys are on, or with `AUTH=header` having come through the proxy:
-`adminCanSignIn`, `server/auth/setup.ts`; the ways in of a person: `waysIn`, `server/auth/ways-in.ts`): a change of roles or states that would leave none
+`adminCanSignIn` and `changeAccounts`, `server/auth/setup.ts`; a person's ways in, added and removed: `addWayIn`, `removeWayIn`, `removable`, `server/auth/ways-in.ts`): a change of roles or states that would leave none
 is refused (409, nothing changed), also one's own, so the setup link (which comes back at start while no admin can sign
 in) can't be reached from the app.
 
@@ -959,11 +959,13 @@ the switcher switched into that session: Re-authentication). The
 server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`), 2
 (usage). The command line's other command, `backup`, is under Database.
 
-**Links** (`server/auth/links.ts`) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry,
+**Links** (`server/auth/links.ts` makes and checks them; `server/auth/redeem.ts`, `checkRedemption` and
+`redeemLink`, uses one, whatever it is completed with) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry,
 when used (and for an invite its role, the admin's note, and once used, the person it made). The token is only ever in
 the link: the server's log and the admin's lists never show it. A link is marked used in the same transaction as what
 it does, only where it wasn't yet, so of two requests with one link only one gets through; what is typed is checked
-before it is spent (a typo or a taken username leaves it working). The kinds and how long they work:
+before it is spent (a typo or a taken username leaves it working), and what can change meanwhile (the setup open, the
+person not disabled, the username free) is checked again as it is spent. The kinds and how long they work:
 
 | Kind | Made by | Works | Does |
 |---|---|---|---|
@@ -1051,7 +1053,8 @@ and `jose`).
   `email`, `created_at`; unique per provider and subject; deleted with the person): a person links their login in More
   → Account (`intent: link`; the callback checks the same person is still signed in on the device) and may unlink one
   unless it is their **last way in** (no password, or password sign-in off, and no other login at the current
-  issuer): 409. Unlinking an admin's last login while it is the last admin who can sign in is refused too. Unlinking
+  issuer): 409 `reason: "lastWayIn"`. Unlinking an admin's last login while it is the last admin who can sign in is
+  refused too (409 `reason: "lastAdmin"`, as every change of accounts while no admin can sign in). Unlinking
   a login ends the person's sessions signed in with it (`sessions.identity_id`), but the one unlinking it: a lost
   phone's session doesn't outlive its login. Not in the data export (they are not data of the app).
 - **Signing in again** (`intent: reauth`, the "Sign in again" of Re-authentication below): the provider is asked to
@@ -1064,14 +1067,16 @@ and `jose`).
   tried again when asked, after 30 seconds, then twice as long each time, up to 15 minutes. Logins linked at another
   issuer (after `OIDC_ISSUER` changed) are kept but don't sign in.
 
-**Re-authentication** (`server/auth/reauth.ts`): what makes a lasting way into an account, or lets someone in,
-needs a session that signed in less than 15 minutes ago and that the switcher hasn't switched into since
+**Re-authentication** (`server/auth/ways-in.ts`, `mayBeginAdding` and at a flow's finish `mayFinishAdding`; the
+routes answer with `refuseAdding`, `server/auth/guards.ts`): what makes a lasting way into an account, or lets someone
+in, needs the person's own page (`X-Pumpernickel-Person`, 401 `reason: "person"`), and a session that signed in less
+than 15 minutes ago and that the switcher hasn't switched into since
 (`sessions.switched_in_at`: whoever tapped the name, or knew the PIN, need not be the person), or the person's password
-where it is a way in (`recentSignIn`, `signedInRecently`): adding a passkey, linking a provider's login, setting a first password (none before: a passkey or a
+where it is a way in: adding a passkey, linking a provider's login, setting a first password (none before: a passkey or a
 provider's login only), and an admin's reset link (for anyone, oneself too) and invite. Otherwise 403 `{ error,
 reason: "reauth" }` (no password asked of them: sign in again) or 403 "The current password is wrong."; a passkey
 or a login being added is refused at its finish too (403 `reauth`, `?oidc=reauth`) when the switcher switched into the
-session after the flow began (`switchedInSince`): the one who answers the authenticator or the provider then need not
+session after the flow began: the one who answers the authenticator or the provider then need not
 be the one who began it. The app then
 asks the password, or offers "Sign in again" with a passkey or the provider (`client/accounts/signin/SignInAgain.tsx`), after
 which it works. Someone using a session left open (a shared device) so can't add their own way in, nor make a link that
@@ -1152,7 +1157,7 @@ server, never by the page.
   the session on that device, the person's sessions elsewhere stay. A right one, or a new sign-in, sets the count
   back to 0. Switching counts in no
   sign-in limit (a household's shared address), only the general one. A PIN is never a way in: not accepted where a
-  password is, not counted by `waysIn` or `adminCanSignIn`.
+  password is, not counted as a way in (`removable`, `removeWayIn`) or by `adminCanSignIn`.
 - **What it protects**: someone else at this browser can't switch to a person with a PIN, and so can't see their data
   in the app or change it on the server through this device. It doesn't encrypt what the device keeps for them
   offline (IndexedDB, Cache, localStorage: readable with the browser's developer tools), and is no way in from
@@ -1260,7 +1265,7 @@ switching; both false outside `AUTH=accounts`).
 | `GET /api/me` | | 200 `Me`; 401 not signed in |
 | `PUT /api/me` | `{ displayName }` | 200 `Me`; 400 not 1 to 100 characters |
 | `POST /api/me/delete` | `{ password }` | 200 `{ deleteAfter }`: deleted (30 days), every session ended, this one too (the cookie deleted when nobody is left on the device); 403 wrong password (not asked of someone without one that is a way in: `Me.hasPassword`); 409 the last admin who can sign in; 429 (per address and per person); 404 `AUTH=none` |
-| `POST /api/auth/password` | `{ current, next }` | 200 `{ signedOut }` (the number of other sessions ended); 403 wrong current; 403 `reason: "reauth"` a first password (none before) more than 15 minutes after signing in; 400 `next` too short or long; 429 (per address and per person); `current` is not needed when there is no password yet, or within 15 minutes of signing in by a link |
+| `POST /api/auth/password` | `{ current, next }` | 200 `{ signedOut }` (the number of other sessions ended); 403 wrong current; 401 `reason: "person"` a first password (none before) from a page not the person's; 403 `reason: "reauth"` a first password more than 15 minutes after signing in; 400 `next` too short or long; 429 (per address and per person); `current` is not needed when there is no password yet, or within 15 minutes of signing in by a link |
 | `POST /api/auth/oidc/start` | `{ intent: "signin" \| "invite" \| "setup" \| "link" \| "reauth", token?, returnTo?, password? }` | 200 `{ url }` (the provider's page) + the `pn_oidc` cookie; 400 intent; 401 `link` or `reauth` without a signed-in person, or for a page of someone else (`reason: "person"`); 403 `link` without a recent sign-in (`reason: "reauth"`) or with a wrong password; 404 an invite or setup link that doesn't work (`reason` as above, `closed`), or no OIDC (`reason: "off"`); 429 `link` (per address and per person); 503 the provider can't be reached (`reason: "unavailable"`) |
 | `POST /api/auth/passkeys/start` | `{ intent: "signin" \| "add" \| "invite" \| "setup" \| "reset", token?, username?, displayName?, password? }` | 200 `{ options }` (for `navigator.credentials`) + the `pn_passkey` cookie; 400 intent, a field, a username taken; 401 `add` without a signed-in person, or for a page of someone else (`reason: "person"`); 403 `add` without a recent sign-in (`reason: "reauth"`) or with a wrong password; 404 a link that doesn't work (`reason`), the setup closed, passkeys off (`reason: "off"`); 409 `too-many` (20); 429 `add` (per address and per person) |
 | `POST /api/auth/passkeys/finish` | `{ response, name? }` | 200 `Me` + cookie (`signin`, `invite`, `setup`, `reset`; method `passkey`), 201 `{ id, name, createdAt, lastUsedAt, backedUp, removable }` (`add`); 400 `reason: "flow"` (missing, changed, ended or used), `failed` (a new passkey refused), a username taken meanwhile; 401 `unknown` (no such passkey here), `failed` (refused), `signed-out` (`add`: not the same person and session any more), `person`; 403 `disabled` / `deleted` (only after the passkey checked out); 404 a link that doesn't work any more; 409 `taken`, `too-many`; 429 failed ones per address |
@@ -1273,7 +1278,7 @@ switching; both false outside `AUTH=accounts`).
 | `DELETE /api/me/pin` | | 204 |
 | `GET /api/auth/oidc/callback` | `?code&state` or `?error` from the provider | 302 to the app (above); 404 no OIDC |
 | `GET /api/auth/identities` | | 200 `[{ id, provider, email, createdAt, removable }]` (`provider`: `OIDC_NAME`; `removable`: not the last way in) |
-| `DELETE /api/auth/identities/:id` | | 204; 404 none of the person's; 409 the last way in, or the last admin's |
+| `DELETE /api/auth/identities/:id` | | 204; 404 none of the person's; 409 `lastWayIn`, `lastAdmin` |
 | `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup" \| "invite" \| "reset" \| "oidc", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
 | `DELETE /api/auth/sessions/:id` | | 204 (the asking device's own: as signing out); 404 none of the person's |
 
@@ -1288,9 +1293,9 @@ you }`, `you`: the admin asking; times ISO; a member gets 403, `AUTH=none` 404):
 | `POST /api/admin/users/:id/enable` | | 200 `Person`; 404; 409 deleted (undo the delete instead) |
 | `POST /api/admin/users/:id/delete` | | 200 `Person` with `deleteAfter` 30 days on (a second time keeps it); 404; 409 oneself, or the last admin |
 | `POST /api/admin/users/:id/restore` | | 200 `Person`, enabled; 404; 409 not deleted |
-| `POST /api/admin/users/:id/reset-link` | `{ password? }` | 200 `{ link, expiresAt }` (`link`: `PUBLIC_URL/reset?token=…`, or `/reset?token=…` without it: the page adds its own address); 403 neither password sign-in nor passkeys on; 403 `reason: "reauth"` / wrong password (Re-authentication); 404; 409 disabled, or `AUTH=header`; 429 (wrong passwords, per person) |
+| `POST /api/admin/users/:id/reset-link` | `{ password? }` | 200 `{ link, expiresAt }` (`link`: `PUBLIC_URL/reset?token=…`, or `/reset?token=…` without it: the page adds its own address); 401 `reason: "person"` from a page not the admin's; 403 neither password sign-in nor passkeys on; 403 `reason: "reauth"` / wrong password (Re-authentication); 404; 409 disabled, or `AUTH=header`; 429 (wrong passwords, per person) |
 | `GET /api/admin/invites` | | 200 `[{ id, role, note, createdAt, expiresAt, createdBy }]`, the open ones (not used, withdrawn or expired), newest first; `id` is the token's SHA-256 (never the link), `createdBy` a username |
-| `POST /api/admin/invites` | `{ role, note?, password? }` | 201 `{ link, invite }` (the link only in this answer); 400 role, or a note over 100 characters; 403 no way to accept it (password sign-in off, no OIDC, no passkeys); 403 `reason: "reauth"` / wrong password (Re-authentication); 409 `AUTH=header`; 429 (wrong passwords, per person) |
+| `POST /api/admin/invites` | `{ role, note?, password? }` | 201 `{ link, invite }` (the link only in this answer); 400 role, or a note over 100 characters; 401 `reason: "person"` from a page not the admin's; 403 no way to accept it (password sign-in off, no OIDC, no passkeys); 403 `reason: "reauth"` / wrong password (Re-authentication); 409 `AUTH=header`; 429 (wrong passwords, per person) |
 | `DELETE /api/admin/invites/:id` | | 204; 404 no such open invite |
 
 Every route behind the sign-in answers 401 `{ error: "Please sign in." }` without one; a change from another site 403
@@ -1300,17 +1305,26 @@ in in another tab, or switched), it is answered 401 `{ error, reason: "person" }
 change of one person never reads or writes another's data. Without the header, the active person's answer as before.
 The public routes that act for the signed-in person check it too (`server/platform/request-em.ts`): adding a passkey (start and
 finish) and linking a provider's login need it, and refuse a request without it the same way (`notTheirPage`: the app
-always sends it, so only an old version of a page or a script doesn't); signing in again with the provider refuses
+always sends it, so only an old version of a page or a script doesn't), as setting a first password and an admin's
+reset link and invite do (behind the sign-in, so a header naming someone else is refused already); signing in again with the provider refuses
 one that names someone else (`namesSomeoneElse`). Who sends no header
 (sign-ins, `GET /api/me`, the switcher's routes) acts on what it names itself: `switch` and `logout` take a `userId`.
 
 - Tests: `server/auth/` — `passwords.test.ts`, `cookies.test.ts`, `settings.test.ts`, `entities.test.ts` (on every
   database), `routes.test.ts` (sign-in and out, the cookie's flags, expiry, last use, two people on a device, the
-  password, sessions, the 401 for every route), `setup.test.ts`, `link.test.ts` (the command line), `csrf.test.ts`,
+  password, sessions, the 401 for every route), `setup.test.ts` (the start, the setup routes), `link.test.ts` (the
+  command line), `csrf.test.ts`,
   `limits.test.ts` (failed sign-ins with the real numbers), `sessions.test.ts` (pruning, on every database),
-  `links.test.ts` (invites and reset links: lifetimes, once), `people.test.ts` (every `/api/admin` route refused to a
+  `links.test.ts` (making and checking links: lifetimes, a reset link replacing the one before, the maker an admin),
+  `redeem.test.ts` (at the module: using a link of each kind once, unknown, used, expired, two at once; the setup
+  closed, before and as it is used; the invited person, their role and start; a reset ending every session; each way
+  in stored, a username or a way in taken), `ways-in.test.ts` (at the module: re-authentication
+  before adding a way in and at a flow's finish, adding a passkey or a login, removing one, never the last, what counts
+  as one; a non-UUID id and two removals at once on every database; the routes keep one case per answer),
+  `people.test.ts` (every `/api/admin` route refused to a
   member, the list, invites, reset links, roles and the last admin, disabling, deleting, one change at a time),
-  `invite.test.ts` (using an invite and a reset link; signing in disabled or deleted), `account.test.ts` (the name,
+  `invite.test.ts` (an invite and a reset link used with a password, the fields first, the answers to a link that
+  doesn't work; signing in disabled or deleted), `account.test.ts` (the name,
   deleting one's own account), `oidc.test.ts` (against a small provider of the tests, `fake-oidc.ts`: the flow's
   parameters and cookie, invited only, invites and the setup link with the provider, state, nonce, issuer, audience,
   expiry, a foreign key, replays, linking and the last way in, `PASSWORD_LOGIN=false`, a provider down),
@@ -1694,10 +1708,11 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys),
-  `sessions.ts`, `links.ts` (the one-time links), `setup.ts` (the first admin), `auth.routes.ts`, `guards.ts`
-  (`requirePerson`, `requireAdmin`), `csrf.ts`, `people.ts` (the admin's management of people), `purge.ts` (removing
+  `sessions.ts`, `links.ts` (the one-time links), `redeem.ts` (using one), `setup.ts` (the first admin, and
+  `changeAccounts`), `auth.routes.ts`, `guards.ts`
+  (`requirePerson`, `requireAdmin`, `refuseAdding`), `csrf.ts`, `people.ts` (the admin's management of people), `purge.ts` (removing
   deleted accounts), `header.ts` (`AUTH=header`), `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and
-  the PIN), `reauth.ts` (a recent sign-in or the password), `ways-in.ts` (a person's ways in), `sealed.ts` (the
+  the PIN), `ways-in.ts` (a person's ways in, and re-authentication before one is added), `sealed.ts` (the
   signed flow cookies); for tests only `fake-oidc.ts` and `fake-authenticator.ts`. Its `index.ts` hands out only
   `requireAdmin`. Not split into topics and routes, as its flows are HTTP through and through.
 - `server/food-data/` — the food data (see Food data): `import.ts` (the import job), `import-runner.ts` (the import

@@ -11,22 +11,23 @@
 // AUTH=header the proxy in front signs people in and out (header.ts): /api/me is the person it names, deleting one's
 // account works, and the routes of passwords, links and sessions answer 404 (reason "proxy").
 import type { EntityManager } from '@mikro-orm/core'
-import type { Express, RequestHandler, Response } from 'express'
+import type { Express, NextFunction, Request, RequestHandler, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
-import { userEmIn, userOf } from '../platform/owner.ts'
+import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { createUser, normalUsername, User, usernameLength, usernameProblem } from '../platform/users.ts'
+import { normalUsername, User, usernameLength, usernameProblem } from '../platform/users.ts'
 import { getInstanceSetting } from '../settings/index.ts'
-import { checkInvite, checkLink, useInvite, useLink, type LinkProblem } from './links.ts'
-import { signedInRecently } from './reauth.ts'
+import type { LinkProblem } from './links.ts'
+import { checkRedemption, redeemLink, type RedeemProblem } from './redeem.ts'
+import { mayBeginAdding, signedInRecently } from './ways-in.ts'
+import { askerOf, refuseAdding } from './guards.ts'
 import { hashPassword, passwordLength, passwordProblem, verifyPassword } from './passwords.ts'
 import { authOf, endSession, sessionEnd, sessionEnded, signIn, signOut, signOutOther } from './sessions.ts'
-import { changeAccounts, endEverySession, LastAdmin, markDeleted } from './people.ts'
-import { adminCanSignIn } from './setup.ts'
+import { markDeleted } from './people.ts'
+import { adminCanSignIn, changeAccounts, LastAdmin } from './setup.ts'
 import { signInMethods, type AuthSettings } from './settings.ts'
 import type { OidcProvider } from './oidc.ts'
 import { Device, Invite, Session } from './entities.ts'
-import { hashToken } from './tokens.ts'
 
 export type SignInOptions = {
   settings: AuthSettings
@@ -89,10 +90,39 @@ export async function me(em: EntityManager, userId: string, settings: AuthSettin
 export const offIn = (settings: AuthSettings) => (res: Response) =>
   settings.mode === 'header' ? res.status(404).json({ error: t().auth.proxy, reason: 'proxy' }) : res.status(404).json({ error: t().auth.off })
 
+/**
+ * handlers (the rate limits of failed password tries) for a request whose body's intent is intent only; the others
+ * go on untouched.
+ */
+export function forIntent(intent: string, handlers: RequestHandler[] = []) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    if ((req.body as { intent?: unknown } | undefined)?.intent !== intent) return next()
+    const chain = [...handlers]
+    const step = (error?: unknown): void => {
+      if (error) return next(error)
+      const handler = chain.shift()
+      if (!handler) return next()
+      void handler(req, res, step)
+    }
+    step()
+  }
+}
+
 /** The answer to a link that doesn't work: 404 with why. */
 export const linkRefused = (res: Response, problem: LinkProblem) => {
   const error = { unknown: t().auth.linkUnknown, used: t().auth.linkUsed, expired: t().auth.linkExpired }[problem]
   res.status(404).json({ error, reason: problem })
+}
+
+/**
+ * The answer to a link not redeemed (redeem.ts): the link's 404 (linkRefused), 404 reason closed (the setup), 400 the
+ * username taken, 409 reason taken (a passkey someone has).
+ */
+export function redeemRefused(res: Response, problem: RedeemProblem) {
+  if (problem === 'closed') return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
+  if (problem === 'usernameTaken') return res.status(400).json({ error: t().auth.usernameTaken })
+  if (problem === 'wayInTaken') return res.status(409).json({ error: t().auth.passkeyTaken, reason: 'taken' })
+  return linkRefused(res, problem)
 }
 
 /** What is wrong with a new password, in the request's language, or undefined. */
@@ -112,10 +142,6 @@ function usernameMessage(username: string) {
   return undefined
 }
 
-/** Whether someone (but the person except) has the username already. */
-export const usernameTaken = async (em: EntityManager, username: string, except?: string) =>
-  !!(await em.findOne(User, except ? { username, id: { $ne: except } } : { username }, { fields: ['id'] }))
-
 /**
  * A new account's (or the setup's) username, display name and password from body (without the password: with a
  * passkey instead): the username normalised and the display name trimmed, or what is wrong with one of them, in the
@@ -131,17 +157,9 @@ export function accountFields(body: { username?: unknown; displayName?: unknown;
   return { username, displayName, problem }
 }
 
-/** The person of a reset link that works, if they may still sign in (not disabled since it was made); else why not. */
-export async function resetPerson(em: EntityManager, token: unknown) {
-  const checked = await checkLink(em, 'reset', token)
-  if (!checked.ok) return checked
-  const person = await em.findOne(User, { id: checked.personId, disabledAt: null })
-  return person ? ({ ok: true, person } as const) : ({ ok: false, problem: 'unknown' } as const)
-}
-
 /** The routes anyone may ask (no session needed): see the top. */
 export function registerSignInRoutes(app: Express, options: SignInOptions) {
-  const { settings, log, startUser } = options
+  const { settings, log } = options
   const accounts = settings.mode === 'accounts'
   const off = offIn(settings)
 
@@ -199,14 +217,9 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     if (!accounts) return off(res)
     const em = requestEm()
     const token = (req.body as { token?: unknown } | undefined)?.token
-    const used = await em.transactional(async (tx) => {
-      const link = await useLink(tx, 'login', token)
-      if (!link.ok) return link
-      // Disabled since the link was made: as if it never was (and it is spent).
-      const person = await tx.findOne(User, { id: link.personId, disabledAt: null })
-      return person ? { ...link, username: person.username } : ({ ok: false, problem: 'unknown' } as const)
-    })
-    if (!used.ok) return linkRefused(res, used.problem)
+    // (A person disabled since the link was made: as if it never was, and it is spent: redeem.ts.)
+    const used = await redeemLink(em, options, { kind: 'login', token })
+    if (!used.ok) return redeemRefused(res, used.problem)
     await signIn(em, req, res, used.personId, 'link', settings)
     log(`Sign-in link used: "${used.username}" signed in.`)
     res.json(await me(em, used.personId, settings))
@@ -215,11 +228,10 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
   // The admin's setup link (setup.ts): whether it works, and the admin it claims.
   app.get('/api/auth/setup', async (req, res) => {
     const em = requestEm()
-    if (!accounts || (await adminCanSignIn(em, settings))) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
-    const checked = await checkLink(em, 'setup', req.query.token)
-    if (!checked.ok) return linkRefused(res, checked.problem)
-    const admin = await em.findOneOrFail(User, { id: checked.personId })
-    res.json({ username: admin.username, displayName: admin.displayName })
+    if (!accounts) return res.status(404).json({ error: t().auth.setupClosed, reason: 'closed' })
+    const checked = await checkRedemption(em, settings, { kind: 'setup', token: req.query.token })
+    if (!checked.ok) return redeemRefused(res, checked.problem)
+    res.json({ username: checked.person!.username, displayName: checked.person!.displayName })
   })
 
   // Claims the admin: username, display name, password; signs them in. Then the setup is closed.
@@ -230,24 +242,14 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     const body = (req.body ?? {}) as { token?: unknown; username?: unknown; displayName?: unknown; password?: unknown }
     const { username, displayName, problem } = accountFields(body)
     if (problem) return res.status(400).json({ error: problem }) // before the link is used: a typo doesn't spend it
-    const checked = await checkLink(em, 'setup', body.token)
-    if (!checked.ok) return linkRefused(res, checked.problem)
-    if (await usernameTaken(em, username, checked.personId)) return res.status(400).json({ error: t().auth.usernameTaken })
-    const passwordHash = await hashPassword(body.password as string) // (outside the transaction: it takes a while)
-    let claimed
-    try {
-      claimed = await em.transactional(async (tx) => {
-        const used = await useLink(tx, 'setup', body.token)
-        if (used.ok) await tx.nativeUpdate(User, { id: used.personId }, { username, displayName, passwordHash })
-        return used
-      })
-    } catch (error) {
-      // Taken meanwhile (the unique index): the same answer, the link not spent (the transaction is undone).
-      if (await usernameTaken(em.fork(), username, checked.personId)) return res.status(400).json({ error: t().auth.usernameTaken })
-      throw error
-    }
-    if (!claimed.ok) return linkRefused(res, claimed.problem)
-    await signIn(em, req, res, claimed.personId, 'setup', settings)
+    const names = { username, displayName, ifTaken: 'refuse' } as const
+    const checked = await checkRedemption(em, settings, { kind: 'setup', token: body.token, names })
+    if (!checked.ok) return redeemRefused(res, checked.problem)
+    const hash = await hashPassword(body.password as string) // (outside the transaction: it takes a while)
+    // (A username taken meanwhile: the same answer, the link not spent.)
+    const claimed = await redeemLink(em, options, { kind: 'setup', token: body.token, names, wayIn: { kind: 'password', hash } })
+    if (!claimed.ok) return redeemRefused(res, claimed.problem)
+    await signIn(em, req, res, claimed.personId, 'setup', settings, claimed.wayIn)
     log(`Setup: the admin "${username}" was set up; the setup is closed.`)
     res.json(await me(em, claimed.personId, settings))
   })
@@ -255,8 +257,8 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
   // An admin's invite (people.ts): whether it works, and the role it gives. Doesn't use it.
   app.get('/api/auth/invite', async (req, res) => {
     if (!accounts) return off(res)
-    const checked = await checkInvite(requestEm(), req.query.token)
-    if (!checked.ok) return linkRefused(res, checked.problem)
+    const checked = await checkRedemption(requestEm(), settings, { kind: 'invite', token: req.query.token })
+    if (!checked.ok) return redeemRefused(res, checked.problem)
     res.json({ role: checked.role })
   })
 
@@ -270,37 +272,24 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     const body = (req.body ?? {}) as { token?: unknown; username?: unknown; displayName?: unknown; password?: unknown }
     const { username, displayName, problem } = accountFields(body)
     if (problem) return res.status(400).json({ error: problem })
-    const checked = await checkInvite(em, body.token)
-    if (!checked.ok) return linkRefused(res, checked.problem)
-    if (await usernameTaken(em, username)) return res.status(400).json({ error: t().auth.usernameTaken })
-    const passwordHash = await hashPassword(body.password as string) // (outside the transaction: it takes a while)
-    let made
-    try {
-      made = await em.transactional(async (tx) => {
-        const used = await useInvite(tx, body.token)
-        if (!used.ok) return used
-        const id = await createUser(tx, { username, displayName, role: used.role, passwordHash })
-        await tx.nativeUpdate(Invite, { tokenHash: hashToken(body.token as string) }, { personId: id }) // who it made
-        await startUser(userEmIn(tx, id))
-        return { ok: true, id, role: used.role } as const
-      })
-    } catch (error) {
-      // Taken meanwhile (the unique index): the same answer, the invite not spent (the transaction is undone).
-      if (await usernameTaken(em.fork(), username)) return res.status(400).json({ error: t().auth.usernameTaken })
-      throw error
-    }
-    if (!made.ok) return linkRefused(res, made.problem)
-    await signIn(em, req, res, made.id, 'invite', settings)
+    const names = { username, displayName, ifTaken: 'refuse' } as const
+    const checked = await checkRedemption(em, settings, { kind: 'invite', token: body.token, names })
+    if (!checked.ok) return redeemRefused(res, checked.problem)
+    const hash = await hashPassword(body.password as string) // (outside the transaction: it takes a while)
+    // (A username taken meanwhile: the same answer, the invite not spent.)
+    const made = await redeemLink(em, options, { kind: 'invite', token: body.token, names, wayIn: { kind: 'password', hash } })
+    if (!made.ok) return redeemRefused(res, made.problem)
+    await signIn(em, req, res, made.personId, 'invite', settings, made.wayIn)
     log(`Invite used: "${username}" joined as ${made.role === 'admin' ? 'an admin' : 'a member'}.`)
-    res.json(await me(em, made.id, settings))
+    res.json(await me(em, made.personId, settings))
   })
 
   // An admin's reset link (people.ts): whether it works, and whose it is. Doesn't use it.
   app.get('/api/auth/reset', async (req, res) => {
     if (!accounts) return off(res)
-    const checked = await resetPerson(requestEm(), req.query.token)
-    if (!checked.ok) return linkRefused(res, checked.problem)
-    res.json({ username: checked.person.username, displayName: checked.person.displayName })
+    const checked = await checkRedemption(requestEm(), settings, { kind: 'reset', token: req.query.token })
+    if (!checked.ok) return redeemRefused(res, checked.problem)
+    res.json({ username: checked.person!.username, displayName: checked.person!.displayName })
   })
 
   // Uses a reset link: { token, password } is the person's new password; every session of theirs ends (on every
@@ -312,20 +301,13 @@ export function registerSignInRoutes(app: Express, options: SignInOptions) {
     const body = (req.body ?? {}) as { token?: unknown; password?: unknown }
     const problem = passwordMessage(body.password)
     if (problem) return res.status(400).json({ error: problem })
-    const checked = await resetPerson(em, body.token)
-    if (!checked.ok) return linkRefused(res, checked.problem)
-    const passwordHash = await hashPassword(body.password as string) // (outside the transaction: it takes a while)
-    const reset = await em.transactional(async (tx) => {
-      const used = await useLink(tx, 'reset', body.token)
-      if (!used.ok) return used
-      if (!(await tx.findOne(User, { id: used.personId, disabledAt: null }))) return { ok: false, problem: 'unknown' } as const
-      await tx.nativeUpdate(User, { id: used.personId }, { passwordHash })
-      await endEverySession(tx, used.personId)
-      return used
-    })
-    if (!reset.ok) return linkRefused(res, reset.problem)
-    await signIn(em, req, res, reset.personId, 'reset', settings)
-    log(`Reset link used: "${checked.person.username}" set a new password.`)
+    const checked = await checkRedemption(em, settings, { kind: 'reset', token: body.token })
+    if (!checked.ok) return redeemRefused(res, checked.problem)
+    const hash = await hashPassword(body.password as string) // (outside the transaction: it takes a while)
+    const reset = await redeemLink(em, options, { kind: 'reset', token: body.token, wayIn: { kind: 'password', hash } })
+    if (!reset.ok) return redeemRefused(res, reset.problem)
+    await signIn(em, req, res, reset.personId, 'reset', settings, reset.wayIn)
+    log(`Reset link used: "${reset.username}" set a new password.`)
     res.json(await me(em, reset.personId, settings))
   })
 }
@@ -388,7 +370,7 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
     const { session } = authOf(req) as { session: NonNullable<ReturnType<typeof authOf>['session']> }
     const user = await em.findOneOrFail(User, { id: userOf(em) })
     const { current, next } = (req.body ?? {}) as { current?: unknown; next?: unknown }
-    const fromLink = session.method === 'link' && signedInRecently(session) // (not after a switch into it: reauth.ts)
+    const fromLink = session.method === 'link' && signedInRecently(session) // (not after a switch into it: ways-in.ts)
     if (user.passwordHash && !fromLink) {
       const { ok } = await verifyPassword(user.passwordHash, typeof current === 'string' ? current : '')
       if (!ok) {
@@ -396,9 +378,13 @@ export function registerAccountRoutes(app: Express, options: SignInOptions) {
         return res.status(403).json({ error: t().auth.wrongCurrent })
       }
     }
-    // A first password is a new way in, as a passkey (reauth.ts): only within 15 minutes of signing in; else sign in
-    // again first (someone using a session left open on a shared device mustn't add one).
-    if (!user.passwordHash && !fromLink && !signedInRecently(session)) return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
+    // A first password is a new way in, as a passkey (ways-in.ts): only from the person's own page and within 15
+    // minutes of signing in (by a link too); else sign in again first (someone using a session left open on a shared
+    // device mustn't add one).
+    if (!user.passwordHash) {
+      const may = await mayBeginAdding(em, settings, askerOf(req))
+      if (!may.ok) return refuseAdding(res, may.refusal)
+    }
     const problem = passwordMessage(next)
     if (problem) return res.status(400).json({ error: problem })
     const passwordHash = await hashPassword(next as string)
