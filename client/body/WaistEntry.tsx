@@ -3,20 +3,12 @@ import { Ruler, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
+import { writes } from '../offline/writes.ts'
 import { formatShortDay } from '../common/dates.ts'
-import { useDayData } from '../common/day-data.ts'
+import { usePageData } from '../common/page-data.ts'
+import type { Measured, Waist } from './body-types.ts'
 import { useT } from '../i18n/index.ts'
 import { cmToShown, formatLength, formatNumber, inputNumber, lengthUnit, parseNumber, shownToCm, type UnitSystem, useUnits } from '../common/units.ts'
-
-type Measured = { date: string; cm: number }
-export type Waist = {
-  date: string
-  cm: number | null
-  neckCm: number | null
-  last: Measured | null
-  lastNeck: Measured | null // used for the body fat of later waists measured without one
-  bodyFatPct: number | null // of the last waist, by the US Navy method (men; needs the profile's height)
-}
 
 /** "81 cm", "32.5 in". */
 const length1 = (cm: number, units: UnitSystem) => formatLength(cm, units)
@@ -30,7 +22,7 @@ export function WaistEntry(props: {
   save: (request: Promise<unknown>) => Promise<boolean>
   onLoaded?: (waist: Waist) => void // each answer, e.g. for the weight card to fold once the waist is measured
 }) {
-  const waist = useDayData<Waist>(`/api/waist/${props.date}`)
+  const waist = usePageData<Waist>(`/api/waist/${props.date}`)
   const shown = waist.data
   const [open, setOpen] = useState(false)
   const { onLoaded } = props
@@ -90,8 +82,8 @@ export function WaistEntry(props: {
           cm={shown.cm}
           neckCm={shown.neckCm}
           lastNeck={shown.lastNeck?.date !== props.date ? shown.lastNeck : null}
-          onSave={(cm, neckCm) => run(api.put(`/api/waist/${props.date}`, { cm, neckCm }))}
-          onDelete={() => run(api.delete(`/api/waist/${props.date}`))}
+          onSave={(cm, neckCm) => run(api.send(writes.waist({ date: props.date }, { cm, neckCm })))}
+          onDelete={() => run(api.send(writes.waist({ date: props.date }, null)))}
           onCancel={() => setOpen(false)}
         />
       )}

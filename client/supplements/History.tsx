@@ -1,8 +1,9 @@
 // A supplement's history in its card on More → Supplements (SupplementCard.tsx): the last 8 weeks, creatine's stores
 // and filling in a period (PeriodForm.tsx).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { addDays, formatShortDay, formatWeekdayShort } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { LineChart } from '../common/LineChart.tsx'
@@ -14,21 +15,27 @@ import { PeriodForm } from './PeriodForm.tsx'
 /** The last 8 weeks as dots (Mon–Sun rows), the creatine stores over 90 days, and filling in or clearing a period. */
 export function History(props: { item: Supplement; today: string; run: Run }) {
   const { item, today } = props
-  const [intake, setIntake] = useState<SupplementIntake>()
-  const [water, setWater] = useState<SupplementIntake['water']>(null)
+  const intakes = usePageData<SupplementIntake>(`/api/supplements/${item.id}/intake?to=${today}`, { keep: true })
+  const stores = usePageData<SupplementIntake>(item.waterKg === null ? null : `/api/supplements/${item.id}/intake?from=${addDays(today, -89)}&to=${today}`, {
+    keep: true,
+  })
+  const intake = intakes.data
+  const water = stores.data?.water ?? null
   const units = useUnits()
   const t = useT()
 
   function load() {
-    api.get<SupplementIntake>(`/api/supplements/${item.id}/intake?to=${today}`).then(setIntake, () => {})
-    if (item.waterKg !== null)
-      api.get<SupplementIntake>(`/api/supplements/${item.id}/intake?from=${addDays(today, -89)}&to=${today}`).then(
-        (r) => setWater(r.water),
-        () => {},
-      )
+    intakes.reload()
+    stores.reload()
   }
-  // Again once how often changes: the days due change with it.
-  useEffect(load, [item.id, item.waterKg, item.schedule, item.weekdays?.join(), today])
+  // Again once how often changes: the days due change with it (and the water with its amount).
+  const due = `${item.schedule} ${item.weekdays?.join()} ${item.waterKg}`
+  const dueLoaded = useRef(due)
+  useEffect(() => {
+    if (dueLoaded.current === due) return
+    dueLoaded.current = due
+    load()
+  }, [due])
 
   if (!intake) return null
   const taken = new Map(intake.days.map((d) => [d.date, d.amount]))

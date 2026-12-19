@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { cn } from '@/lib/utils'
-import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { addDays, formatShortDay, formatWeekdayShort, weekdayName } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { LineChart } from '../common/LineChart.tsx'
@@ -17,17 +17,12 @@ import { NotLoaded } from '../common/NotLoaded.tsx'
 import { RecordsCard } from '../training/RecordsCard.tsx'
 
 const weekCount = 8
+const noExercises: Exercise[] = [] // offline and never loaded: none to pick
 
 export function HistoryPage({ today }: { today: string }) {
   const t = useT().history
-  const [history, setHistory] = useState<History>()
-  const [exercises, setExercises] = useState<Exercise[]>([])
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    api.get<History>(`/api/history/${today}?weeks=${weekCount}`).then(setHistory, () => setFailed(true))
-    api.get<Exercise[]>('/api/exercises').then(setExercises, () => {})
-  }, [today])
+  const { data: history, failed } = usePageData<History>(`/api/history/${today}?weeks=${weekCount}`)
+  const exercises = usePageData<Exercise[]>('/api/exercises').data ?? noExercises
 
   return (
     <div className="flex flex-col gap-4">
@@ -35,7 +30,7 @@ export function HistoryPage({ today }: { today: string }) {
       <WeightHistory today={today} />
       <WaistHistory today={today} />
       <h2 className="mt-2 font-heading text-lg font-semibold">{t.training.title}</h2>
-      {failed && !history && <NotLoaded what={t.training.notLoaded} />}
+      {failed && <NotLoaded what={t.training.notLoaded} />}
       {history && <GroupWeeks history={history} />}
       {history && <TrainingDays history={history} today={today} />}
       <RecordsCard exercises={exercises} today={today} />
@@ -200,15 +195,10 @@ function TrainingDays({ history, today }: { history: History; today: string }) {
 function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
   const t = useT().history.progress
   const [exerciseId, setExerciseId] = useState('')
-  const [sessions, setSessions] = useState<Session[]>()
+  // Only the chosen exercise's: a late answer for one chosen before never shows under it.
+  const sessions = usePageData<Session[]>(exerciseId ? `/api/exercises/${exerciseId}/sessions` : null).data
   const chosen = exercises.find((exercise) => String(exercise.id) === exerciseId)
   const measure = chosen?.measure ?? 'reps'
-
-  function choose(id: string) {
-    setExerciseId(id)
-    setSessions(undefined)
-    if (id) api.get<Session[]>(`/api/exercises/${id}/sessions`).then(setSessions)
-  }
 
   return (
     <Card>
@@ -216,7 +206,7 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
         <h2 className="font-heading text-base font-semibold">{t.title}</h2>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        <NativeSelect className="w-full" aria-label={t.exercise} value={exerciseId} onChange={(e) => choose(e.target.value)}>
+        <NativeSelect className="w-full" aria-label={t.exercise} value={exerciseId} onChange={(e) => setExerciseId(e.target.value)}>
           <NativeSelectOption value="">{t.choose}</NativeSelectOption>
           {exercises.map((exercise) => (
             <NativeSelectOption key={exercise.id} value={exercise.id}>

@@ -1,12 +1,14 @@
 // The setup's step about you, with nutrition (WelcomePage.tsx): the profile and the first weigh-in, then the target
 // they give.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { api } from '../../common/api.ts'
+import { usePageData } from '../../common/page-data.ts'
+import { writes } from '../../offline/writes.ts'
 import type { Energy, Profile } from '../../energy/nutrition-types.ts'
 import { useT } from '../../i18n/index.ts'
 import { feetAndInches, feetAndInchesToCm, formatKcal, formatNumber, inputNumber, parseNumber, shownToKg, useUnits, weightUnit } from '../../common/units.ts'
@@ -58,26 +60,26 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
   const [target, setTarget] = useState<number | null>()
   const complete = you.sex && you.birthDate && (imperial ? you.heightFt : you.heightCm) && you.kg && you.pal && you.goal
 
-  // A profile there already (from an earlier try): its values to start from.
+  // A profile there already (from an earlier try): its values to start from (the first answer only: then they are
+  // being typed here).
+  const profile = usePageData<Profile | null>('/api/profile').data
+  const started = useRef(false)
   useEffect(() => {
-    api.get<Profile | null>('/api/profile').then(
-      (profile) => {
-        if (!profile) return
-        setYou((last) => ({
-          ...last,
-          sex: profile.sex,
-          birthDate: profile.birthDate,
-          heightCm: inputNumber(profile.heightCm),
-          heightFt: String(feetAndInches(profile.heightCm).feet),
-          heightIn: inputNumber(feetAndInches(profile.heightCm).inches),
-          pal: profile.pal,
-          goal: profile.goal,
-          ratePct: profile.ratePct,
-        }))
-      },
-      () => {},
-    )
-  }, [])
+    if (profile === undefined || started.current) return
+    started.current = true
+    if (profile)
+      setYou((last) => ({
+        ...last,
+        sex: profile.sex,
+        birthDate: profile.birthDate,
+        heightCm: inputNumber(profile.heightCm),
+        heightFt: String(feetAndInches(profile.heightCm).feet),
+        heightIn: inputNumber(feetAndInches(profile.heightCm).inches),
+        pal: profile.pal,
+        goal: profile.goal,
+        ratePct: profile.ratePct,
+      }))
+  }, [profile])
 
   function pickGoal(goal: string) {
     const steady = goal === 'cut' ? 0.5 : goal === 'gain' ? 0.25 : 0
@@ -98,7 +100,7 @@ export function YouStep({ today, onNext }: { today: string; onNext: () => void }
         goalMode: 'rate',
         ratePct: you.ratePct ?? 0,
       })
-      await api.put(`/api/weights/${today}`, { kg: shownToKg(parseNumber(you.kg), units) }) // 154 lb: the exact kg
+      await api.send(writes.weighIn({ date: today }, shownToKg(parseNumber(you.kg), units))) // 154 lb: the exact kg
       setError('')
       const energy = await api.get<Energy>(`/api/energy/${today}`).catch(() => null)
       setTarget(energy?.ready ? energy.target : null)

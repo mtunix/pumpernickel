@@ -1,6 +1,6 @@
 // More → Plan: the plans (which is shown, starting a new one), an empty plan's starter plans, the volume card
 // (VolumeCard.tsx) and a card per weekday with its entries (PlanEntryFields.tsx).
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronRight, CircleAlert, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -20,6 +20,7 @@ import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader 
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../../common/api.ts'
+import { usePageData } from '../../common/page-data.ts'
 import type { Exercise, Group, Plan, PlanEntry } from '../types.ts'
 import type { TrainingActivity } from '../../energy/nutrition-types.ts'
 import { addDays, formatShortDate, localToday, weekdayName } from '../../common/dates.ts'
@@ -47,91 +48,85 @@ export function planRange(plan: Plan, today: string, inSentence = false) {
   return say(formatDate(plan.startsOn))
 }
 
+// Not loaded yet (or offline and never loaded): none.
+const noPlans: Plan[] = []
+const noExercises: Exercise[] = []
+const noGroups: Group[] = []
+const noActivities: TrainingActivity[] = []
+
 export function PlanPage() {
   const t = useT()
-  const [plans, setPlans] = useState<Plan[]>([])
   const [planId, setPlanId] = useState<number | null>(null) // the plan shown; null: the one of today
-  // The entries last loaded, with the plan they are of: shown only for that plan, so while another plan loads none
-  // of the old one's entries can be changed under the new one's name.
-  const [loaded, setLoaded] = useState<{ planId: number; entries: PlanEntry[] } | null>(null)
-  const [exercises, setExercises] = useState<Exercise[]>([])
-  const [exercisesLoaded, setExercisesLoaded] = useState(false)
-  const [groups, setGroups] = useState<Group[]>([])
-  // How each exercise counts as activity: entries of those that count get "Minutes in all".
-  const [activities, setActivities] = useState<TrainingActivity[]>([])
-  const [failed, setFailed] = useState(false)
-  const [error, setError] = useState('')
+  const plansRead = usePageData<Plan[]>('/api/plans')
+  const plans = plansRead.data ?? noPlans
   const today = localToday()
-
   const shown = plans.find((p) => p.id === planId) ?? (plans.length ? planOn(plans, today) : undefined)
+  // The entries of the plan shown, only that plan's: while another plan loads none of the old one's entries can be
+  // changed under the new one's name. Every change goes through its save: a refused one says why at the top.
+  const entries = usePageData<PlanEntry[]>(shown ? `/api/plan?plan=${shown.id}` : null)
+  // A change shown before the server has it (an entry's fields, a move): until the entries are read again.
+  const [changed, setChanged] = useState<{ base: PlanEntry[]; entries: PlanEntry[] }>()
+  // Per entry: its fields start again from what is saved after a refusal (the others keep what is typed in them).
+  const [refused, setRefused] = useState<Record<number, number>>({})
+  const exercisesRead = usePageData<Exercise[]>('/api/exercises')
+  const exercises = exercisesRead.data ?? noExercises
+  const groupsRead = usePageData<Group[]>('/api/groups')
+  const groups = groupsRead.data ?? noGroups
+  // How each exercise counts as activity: entries of those that count get "Minutes in all".
+  const activitiesRead = usePageData<TrainingActivity[]>('/api/training-activities')
+  const activities = activitiesRead.data ?? noActivities
+
   // A plan that has ended is kept as it was: it is what those days were planned with.
   const readOnly = !!shown?.endsOn && shown.endsOn < today
-  const plan = shown && loaded?.planId === shown.id ? loaded.entries : null
+  const plan = entries.data ? (changed?.base === entries.data ? changed.entries : entries.data) : null
+  const failed = plansRead.failed || entries.failed
 
-  function reload(show = planId) {
-    setFailed(false)
-    api.get<Plan[]>('/api/plans').then(
-      (list) => {
-        setPlans(list)
-        const chosen = list.find((p) => p.id === show) ?? planOn(list, today)
-        setPlanId(chosen.id)
-        api.get<PlanEntry[]>(`/api/plan?plan=${chosen.id}`).then(
-          (entries) => setLoaded({ planId: chosen.id, entries }),
-          () => setFailed(true),
-        )
-      },
-      () => setFailed(true),
-    )
-    api.get<Exercise[]>('/api/exercises').then(
-      (list) => {
-        setExercises(list)
-        setExercisesLoaded(true)
-      },
-      () => {},
-    )
-    api.get<Group[]>('/api/groups').then(setGroups, () => {})
-    api.get<TrainingActivity[]>('/api/training-activities').then(setActivities, () => {})
+  function reload() {
+    plansRead.reload()
+    entries.reload()
+    exercisesRead.reload()
+    groupsRead.reload()
+    activitiesRead.reload()
   }
-
-  useEffect(() => reload(), [])
 
   /** Runs a change of the plans, then shows the plan it gives (else the one shown); a refusal is shown. */
   async function changePlans(change: () => Promise<unknown>, show = planId) {
-    setError('')
-    let ok = true
-    try {
-      const result = await change()
-      if (typeof result === 'number') show = result
-    } catch (e) {
-      setError((e as Error).message)
-      ok = false
-    }
-    reload(show)
+    let result: unknown
+    const ok = await entries.save(change().then((answer) => (result = answer)))
+    setPlanId(ok && typeof result === 'number' ? result : show)
+    plansRead.reload()
     return ok
   }
 
-  function saveEntry(changed: PlanEntry) {
-    setLoaded((last) => last && { ...last, entries: last.entries.map((entry) => (entry.id === changed.id ? changed : entry)) })
-    api.put(`/api/plan/${changed.id}`, changed)
+  /**
+   * Shows the entries changed at once and saves, without reading them again (what is shown is what was sent). A refusal
+   * says why and is read again; the entry refused (if one) shows what it had before.
+   */
+  async function save(shownNow: PlanEntry[], request: () => Promise<unknown>, entry?: PlanEntry) {
+    const before = entry && plan?.find((e) => e.id === entry.id)
+    if (entries.data) setChanged({ base: entries.data, entries: shownNow })
+    if ((await entries.save(request(), { reload: false })) || !before) return
+    setChanged((last) => last && { ...last, entries: last.entries.map((e) => (e.id === before.id ? before : e)) })
+    setRefused((last) => ({ ...last, [before.id]: (last[before.id] ?? 0) + 1 }))
   }
 
-  async function addEntry(weekday: number, exerciseId: number, sets = '') {
+  function saveEntry(entry: PlanEntry) {
+    if (!plan) return
+    void save(
+      plan.map((e) => (e.id === entry.id ? entry : e)),
+      () => api.put(`/api/plan/${entry.id}`, entry),
+      entry,
+    )
+  }
+
+  function addEntry(weekday: number, exerciseId: number, sets = '') {
     // Reps as the exercise is planned elsewhere, if it is.
     const reps = sets ? (plan?.find((entry) => entry.exerciseId === exerciseId)?.reps ?? '') : ''
-    await api.post('/api/plan', {
-      weekday,
-      exerciseId,
-      sets,
-      reps,
-      notes: '',
-      optional: false,
-      planId: shown?.id,
-    })
-    reload()
+    void entries.save(api.post('/api/plan', { weekday, exerciseId, sets, reps, notes: '', optional: false, planId: shown?.id }))
   }
 
   /** One place up (-1) or down (+1) within its day: shown at once, then saved as the day's new order. */
-  async function moveEntry(entry: PlanEntry, step: -1 | 1) {
+  function moveEntry(entry: PlanEntry, step: -1 | 1) {
     if (!plan || !shown) return
     const day = plan.filter((e) => e.weekday === entry.weekday)
     const from = day.indexOf(entry)
@@ -139,36 +134,29 @@ export function PlanPage() {
     if (from < 0 || to < 0 || to >= day.length) return
     const order = [...day]
     ;[order[from], order[to]] = [order[to], order[from]]
-    const entries = plan
+    const moved = plan
       .filter((e) => e.weekday < entry.weekday)
       .concat(
         order,
         plan.filter((e) => e.weekday > entry.weekday),
       )
-    setLoaded({ planId: shown.id, entries })
-    try {
-      await api.put(`/api/plans/${shown.id}/days/${entry.weekday}/order`, { entryIds: order.map((e) => e.id) })
-    } catch (e) {
-      setError((e as Error).message)
-      reload()
-    }
+    void save(moved, () => api.put(`/api/plans/${shown.id}/days/${entry.weekday}/order`, { entryIds: order.map((e) => e.id) }))
   }
 
-  async function removeEntry(entry: PlanEntry) {
-    await api.delete(`/api/plan/${entry.id}`)
-    reload()
+  function removeEntry(entry: PlanEntry) {
+    void entries.save(api.delete(`/api/plan/${entry.id}`))
   }
 
   const hasExercises = exercises.some((exercise) => !exercise.archived)
   const exerciseName = (id: number) => exercises.find((exercise) => exercise.id === id)?.name ?? ''
 
-  if (failed) return <NotLoaded what={t.plan.notLoaded} onRetry={() => reload()} />
+  if (failed) return <NotLoaded what={t.plan.notLoaded} onRetry={reload} />
   return (
     <div className="flex flex-col gap-4">
-      {error && (
+      {entries.error && (
         <Alert variant="destructive" className="sticky top-16 z-10">
           <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{entries.error}</AlertDescription>
         </Alert>
       )}
       {shown && (
@@ -178,7 +166,7 @@ export function PlanPage() {
           shown={shown}
           today={today}
           readOnly={readOnly}
-          onShow={(id) => reload(id)}
+          onShow={setPlanId}
           onSave={(changed) => changePlans(() => api.put(`/api/plans/${shown.id}`, changed))}
           onStart={(startsOn, note) => changePlans(async () => (await api.post<Plan>('/api/plans', { startsOn, note })).id)}
           onDelete={() => changePlans(() => api.delete(`/api/plans/${shown.id}`), null)}
@@ -186,7 +174,7 @@ export function PlanPage() {
       )}
       {/* An empty plan of today: a starter plan instead of seven empty days (which need exercises first). */}
       {plan?.length === 0 && shown?.id === planOn(plans, today).id && (
-        <StarterCard needsExercises={exercisesLoaded && !hasExercises} onAdded={() => reload()} />
+        <StarterCard needsExercises={exercisesRead.data !== undefined && !hasExercises} onAdded={reload} />
       )}
       {plan && groups.length > 0 && exercises.length > 0 && (
         <VolumeCard plan={plan} exercises={exercises} groups={groups} onAdd={readOnly ? undefined : addEntry} />
@@ -212,7 +200,7 @@ export function PlanPage() {
                 <CardContent className="flex flex-col gap-3">
                   {entries.map((entry, place) => (
                     <PlanEntryFields
-                      key={entry.id}
+                      key={`${entry.id}/${refused[entry.id] ?? 0}`}
                       entry={entry}
                       name={exerciseName(entry.exerciseId)}
                       activity={activities.find((a) => a.exerciseId === entry.exerciseId && a.activityCode !== null)}

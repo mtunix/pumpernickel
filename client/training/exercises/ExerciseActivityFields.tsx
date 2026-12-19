@@ -2,31 +2,32 @@ import { useEffect, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../../common/api.ts'
+import { usePageData } from '../../common/page-data.ts'
 import { useT } from '../../i18n/index.ts'
 import type { CompendiumActivity, TrainingActivity } from '../../energy/nutrition-types.ts'
 import { formatNumber, inputNumber, parseNumber } from '../../common/units.ts'
 
-/** Each exercise's activity type and minutes per set, as used for "From training" on the Today page. Load them with reload(). */
+const noOptions: CompendiumActivity[] = []
+
+/** Each exercise's activity type and minutes per set, as used for "From training" on the Today page. Load them again with reload(). */
 export function useTrainingActivities(onError: (message: string) => void) {
+  const read = usePageData<TrainingActivity[]>('/api/training-activities')
   const [settings, setSettings] = useState<TrainingActivity[]>([])
-  const [options, setOptions] = useState<CompendiumActivity[]>([])
-
-  function reload() {
-    api.get<TrainingActivity[]>('/api/training-activities').then(setSettings)
-  }
-
   useEffect(() => {
-    api.get<CompendiumActivity[]>('/api/activities/search').then(setOptions)
-  }, [])
+    if (read.data) setSettings(read.data) // changed here at once, before the server has it
+  }, [read.data])
+  const options = usePageData<CompendiumActivity[]>('/api/activities/search').data ?? noOptions
+  const reload = read.reload
 
   async function save(changed: TrainingActivity) {
     setSettings((list) => list.map((s) => (s.exerciseId === changed.exerciseId ? changed : s)))
-    try {
-      await api.put(`/api/training-activities/${changed.exerciseId}`, changed)
-    } catch (e) {
-      onError((e as Error).message)
-      reload()
-    }
+    // Through the hook's save: no read answered before it then replaces it (a refusal is read again).
+    let refusal = ''
+    const request = api.put(`/api/training-activities/${changed.exerciseId}`, changed).catch((e: Error) => {
+      refusal = e.message
+      throw e
+    })
+    if (!(await read.save(request, { reload: false }))) onError(refusal)
   }
 
   return {

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { useT } from '../i18n/index.ts'
 import type { Slot } from './supplement-types.ts'
 
@@ -62,12 +63,5 @@ function SlotReminder(props: { slot: Slot; onSaved: (slots: Slot[]) => void }) {
 
 /** Whether the ntfy reminders are switched on (undefined while unknown, e.g. offline). */
 function useRemindersOn() {
-  const [on, setOn] = useState<boolean>()
-  useEffect(() => {
-    api.get<{ enabled: boolean }>('/api/reminders').then(
-      (r) => setOn(r.enabled),
-      () => {},
-    )
-  }, [])
-  return on
+  return usePageData<{ enabled: boolean }>('/api/reminders').data?.enabled
 }

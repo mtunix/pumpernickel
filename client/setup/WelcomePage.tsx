@@ -1,11 +1,12 @@
 // The first-run setup: the wizard (what is asked, in which order, and the frame around it) and the step that picks
 // what the app is used for and the units. The other steps are in steps/, one file each; WelcomeStep.tsx also holds
 // StepCard and ChoiceRow, which every step uses.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Apple, ChevronRight, Dumbbell } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { navigate, type Route } from '../app/router.ts'
 import type { AppSettings } from '../app/app-settings.ts'
 import { useT } from '../i18n/index.ts'
@@ -44,23 +45,20 @@ export function WelcomePage({ today }: { today: string }) {
   const t = useT().setup
   const [uses, setUses] = useState<Uses>({ training: true, nutrition: true })
   const [step, setStep] = useState<Step>('welcome')
-  const [setup, setSetup] = useState<Setup>()
+  // reloaded when the food import finishes (the food step then says what the food data holds)
+  const setupRead = usePageData<Setup>('/api/setup')
+  const setup = setupRead.data
   const instanceSteps = setup?.instanceSteps === true // (not known yet: none; the food step comes after the others)
   const steps = stepsFor(uses, instanceSteps)
   const index = steps.indexOf(step)
 
-  // reloaded when the food import finishes (the food step then says what the food data holds)
-  function loadSetup(first = false) {
-    api.get<Setup>('/api/setup').then(
-      (loaded) => {
-        setSetup(loaded)
-        if (first && loaded.uses) setUses(loaded.uses)
-      },
-      () => {},
-    )
-  }
-
-  useEffect(() => loadSetup(true), [])
+  // What it is used for, as chosen in an earlier try: from the first answer only (then it is being chosen here).
+  const usesTaken = useRef(false)
+  useEffect(() => {
+    if (!setup || usesTaken.current) return
+    usesTaken.current = true
+    if (setup.uses) setUses(setup.uses)
+  }, [setup])
 
   const next = () => {
     setStep(steps[index + 1])
@@ -112,7 +110,7 @@ export function WelcomePage({ today }: { today: string }) {
         )}
         {step === 'you' && <YouStep today={today} onNext={next} />}
         {step === 'training' && <TrainingStep onNext={next} />}
-        {step === 'food' && <FoodStep setup={setup} onNext={next} onImported={() => loadSetup()} />}
+        {step === 'food' && <FoodStep setup={setup} onNext={next} onImported={setupRead.reload} />}
         {step === 'done' && <DoneStep uses={uses} onDone={finish} />}
       </main>
     </div>

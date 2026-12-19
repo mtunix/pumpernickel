@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useMe } from '../accounts/account.ts'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import type { FoodCountryInfo, FoodCountrySetting, FoodStatus } from '../diary/diary-types.ts'
 import { formatMomentDate } from '../common/dates.ts'
 import { countryName, FoodImportPanel, useFoodImport } from './FoodImport.tsx'
@@ -28,9 +29,13 @@ export function mismatchText(country?: FoodCountryInfo, database?: FoodCountryIn
  * admin changes them.
  */
 export function FoodDatabaseCard() {
-  const [status, setStatus] = useState<FoodStatus>()
-  const [setting, setSetting] = useState<FoodCountrySetting>()
-  const [failed, setFailed] = useState(false)
+  const statusRead = usePageData<FoodStatus>('/api/foods/status')
+  const settingRead = usePageData<FoodCountrySetting>('/api/foods/country')
+  const [saved, setSaved] = useState<{ base: FoodCountrySetting; setting: FoodCountrySetting }>() // until read again
+  const both = statusRead.data !== undefined && settingRead.data !== undefined // shown together
+  const status = both ? statusRead.data : undefined
+  const setting = !both ? undefined : saved && saved.base === settingRead.data ? saved.setting : settingRead.data
+  const failed = statusRead.failed || settingRead.failed
   const [saveMessage, setSaveMessage] = useState('')
   const [switchTo, setSwitchTo] = useState<{ code: string; name: string }>() // a picked country, waiting for Switch
   const imports = useFoodImport(() => load()) // a finished import changes the status
@@ -41,26 +46,11 @@ export function FoodDatabaseCard() {
   const me = useMe()
   const admin = !me || me.role === 'admin'
 
-  // the status and the setting, both; current: false once the card is gone (an answer then is dropped)
-  async function load(current = () => true) {
-    try {
-      const [loadedStatus, loadedSetting] = await Promise.all([api.get<FoodStatus>('/api/foods/status'), api.get<FoodCountrySetting>('/api/foods/country')])
-      if (!current()) return
-      setStatus(loadedStatus)
-      setSetting(loadedSetting)
-      setFailed(false)
-    } catch {
-      if (current()) setFailed(true)
-    }
+  // the status and the setting, both
+  function load() {
+    statusRead.reload()
+    settingRead.reload()
   }
-
-  useEffect(() => {
-    let current = true
-    load(() => current)
-    return () => {
-      current = false
-    }
-  }, [])
 
   function pick(code: string) {
     setSaveMessage('')
@@ -73,10 +63,11 @@ export function FoodDatabaseCard() {
     setSwitchTo(undefined)
     setSaveMessage('')
     try {
-      setSetting(await api.put<FoodCountrySetting>('/api/foods/country', { code }))
+      const answer = await api.put<FoodCountrySetting>('/api/foods/country', { code })
+      if (settingRead.data) setSaved({ base: settingRead.data, setting: answer })
       setSaveMessage(t.common.saved)
       if (importsOn) await imports.start('country')
-      await load() // the status says whether foods.db fits the new country
+      load() // the status says whether foods.db fits the new country
     } catch (error) {
       setSaveMessage((error as Error).message)
     }

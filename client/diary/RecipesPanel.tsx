@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { useBusy } from '../common/use-busy.ts'
 import { NutrientPreview } from './AmountStep.tsx'
 import type { FoodNutrients, Recipe } from './diary-types.ts'
@@ -40,25 +41,23 @@ const portionWeight = (grams: number, units: UnitSystem) =>
 export function RecipesPanel(props: { openId?: number }) {
   const t = useT()
   const [archived, setArchived] = useState(false)
-  const [recipes, setRecipes] = useState<Recipe[]>()
   const [editing, setEditing] = useState<Recipe | 'new'>()
   const units = useUnits()
 
-  function load() {
-    api.get<Recipe[]>(`/api/recipes${archived ? '?archived=1' : ''}`).then(setRecipes)
-  }
-
-  useEffect(load, [archived])
+  const list = usePageData<Recipe[]>(`/api/recipes${archived ? '?archived=1' : ''}`, { keep: true })
+  const recipes = list.data
+  // The recipe asked to open, once it is loaded (not again when it is read again after a sync).
+  const opened = usePageData<Recipe>(props.openId ? `/api/recipes/${props.openId}` : null)
   useEffect(() => {
-    if (props.openId) api.get<Recipe>(`/api/recipes/${props.openId}`).then(setEditing)
-  }, [props.openId])
+    if (opened.data) setEditing(opened.data)
+  }, [props.openId, opened.data !== undefined])
 
   if (editing)
     return (
       <RecipeEditor
         key={editing === 'new' ? 'new' : editing.foodId}
         recipe={editing === 'new' ? undefined : editing}
-        onDone={() => (setEditing(undefined), load())}
+        onDone={() => (setEditing(undefined), list.reload())}
       />
     )
 

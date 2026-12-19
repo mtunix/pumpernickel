@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Archive, ArchiveRestore, ChevronLeft, CircleAlert, Plus, Search, Star, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
 import { CombosPanel } from './CombosPanel.tsx'
 import type { FoodInput, YourFood } from './diary-types.ts'
@@ -61,23 +62,20 @@ function YourFoodsPanel(props: { onOpenRecipe: (id: number) => void }) {
   const t = useT()
   const [query, setQuery] = useState('')
   const [archived, setArchived] = useState(false)
-  const [foods, setFoods] = useState<YourFood[]>()
   const [editing, setEditing] = useState<YourFood | 'new'>()
   const [error, setError] = useState('')
   const search = useDebounced(query)
 
-  function load() {
-    api.get<YourFood[]>(`/api/your-foods?q=${encodeURIComponent(search)}${archived ? '&archived=1' : ''}`).then(setFoods)
-  }
-
-  useEffect(load, [search, archived])
+  // Searched as you type: the list shown stays until the next one is there, and only the latest answer shows.
+  const list = usePageData<YourFood[]>(`/api/your-foods?q=${encodeURIComponent(search)}${archived ? '&archived=1' : ''}`, { keep: true })
+  const foods = list.data
 
   async function save(request: Promise<unknown>) {
     try {
       await request
       setError('')
       setEditing(undefined)
-      load()
+      list.reload()
     } catch (e) {
       setError((e as Error).message)
     }

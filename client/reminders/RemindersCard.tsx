@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { BellRing, CircleAlert, CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { useT } from '../i18n/index.ts'
 
 export type Reminders = {
@@ -18,14 +19,12 @@ export type Reminders = {
 
 /** Reminders via ntfy (server/reminders/reminders.ts): off by default; the server checks once a minute. */
 export function RemindersCard() {
-  const [form, setForm] = useState<Reminders>()
+  const read = usePageData<Reminders>('/api/reminders')
+  const [changed, setForm] = useState<Reminders>() // as changed here, then as saved: shown over what was read
+  const form = changed ?? read.data
   const [message, setMessage] = useState<{ text: string; error?: boolean }>()
   const t = useT()
   const r = t.profile.reminders
-
-  useEffect(() => {
-    api.get<Reminders>('/api/reminders').then(setForm, () => {})
-  }, [])
 
   if (!form) return null
 

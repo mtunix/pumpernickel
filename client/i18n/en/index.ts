@@ -19,7 +19,7 @@
 //   data       More → Data                                             (data/DataPage.tsx, data/OntImportCard.tsx, food-data/FoodDatabaseCard.tsx, food-data/FoodImport.tsx)
 //   about      More → About                                            (settings/AboutPage.tsx)
 //   history    History                                                 (history/HistoryPage.tsx, common/LineChart.tsx, energy/NutritionHistory.tsx, energy/NutritionCharts.tsx, body/WeightHistory.tsx, body/WaistHistory.tsx, energy/history-types.ts)
-//   offline    sync status, offline messages                           (app/SyncStatus.tsx, offline/, common/api.ts, common/day-data.ts)
+//   offline    sync status, offline messages                           (app/SyncStatus.tsx, offline/, common/api.ts, common/page-data.ts)
 //   account    signing in, the account                                 (accounts/signin/, accounts/account.ts, accounts/AccountPage.tsx and its cards)
 //   people     More → Users: an admin's people, invites, reset links   (accounts/UsersPage.tsx)
 import { about } from './about.ts'

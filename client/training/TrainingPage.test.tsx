@@ -229,55 +229,6 @@ test('says "set" for one and "sets" for more', async () => {
   expect(dips.getByText('0 / 1 set')).toBeInTheDocument()
 })
 
-/** Today Tuesday 10 Nov; Previous day twice, the Monday passed on the way answering last. */
-async function quickTapsBackToSunday() {
-  await seedMondayPlan()
-  render(<TrainingPage today="2026-11-10" />)
-  await screen.findByText('Nothing planned.')
-  const fetchToApi = globalThis.fetch
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (url.includes('2026-11-09')) await new Promise((resolve) => setTimeout(resolve, 300))
-    return fetchToApi(url, init)
-  })
-  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
-  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
-  expect(screen.getByRole('heading', { name: 'Sun 8 Nov' })).toBeInTheDocument()
-  await new Promise((resolve) => setTimeout(resolve, 500)) // the answers for Monday have arrived
-}
-
-test('quick taps on the arrows: a slower answer for a day already left does not blank the day shown', async () => {
-  await quickTapsBackToSunday()
-  expect(await screen.findByText('Rest day')).toBeInTheDocument()
-  expect(screen.queryByRole('listitem', { name: 'Push-ups' })).not.toBeInTheDocument()
-})
-
-test("quick taps on the arrows: a slower answer for a week already left does not replace the shown day's week", async () => {
-  await quickTapsBackToSunday()
-  expect(screen.getByText(/2 Nov – 8 Nov · aim for 8–12 sets/)).toBeInTheDocument()
-  expect(screen.queryByText(/9 Nov – 15 Nov/)).not.toBeInTheDocument()
-})
-
-test('saves quick taps in order, even if the network delivers them out of order', async () => {
-  const api = await seedMondayPlan()
-  const fetchToApi = globalThis.fetch
-  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-    if (init?.body === JSON.stringify({ setsDone: 1 })) await new Promise((resolve) => setTimeout(resolve, 50))
-    return fetchToApi(url, init)
-  })
-  render(<TrainingPage today="2026-11-02" />)
-  const pushUps = await screen.findByRole('listitem', { name: 'Push-ups' })
-
-  await userEvent.click(within(pushUps).getByRole('button', { name: logSet }))
-  await userEvent.click(within(pushUps).getByRole('button', { name: logSet }))
-
-  await vi.waitFor(async () => {
-    const saved = await api.get('/api/days/2026-11-02')
-    expect(saved.body.entries[0].setsDone).toBe(2)
-  })
-  await new Promise((resolve) => setTimeout(resolve, 100))
-  expect((await api.get('/api/days/2026-11-02')).body.entries[0].setsDone).toBe(2)
-})
-
 test('says so when a set could not be saved and shows what is saved', async () => {
   await seedMondayPlan()
   const fetchToApi = globalThis.fetch

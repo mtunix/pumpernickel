@@ -812,7 +812,9 @@ The app keeps working without a connection to the server (no network, VPN down, 
   without the app's JSON, i.e. a reverse proxy while the container restarts, counts as that too; a 429 of the rate
   limit is queued too and sent after its `Retry-After`), they are queued and the app
   shows them right away: the pages lay the waiting changes over what they load. Each queueable change is defined once
-  in `client/offline/writes.ts`: its url, its label in the status bar and what it changes in each answer (entries,
+  in `client/offline/writes.ts`: its url (one pattern, which its builder fills in and by which a queued one is
+  recognised: a page names the change, `writes.sets(…)`, and sends it with `api.send`; `api.put`, `post` and `delete`
+  refuse a queueable url), its label in the status bar and what it changes in each answer (entries,
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
   the rule it is imported, not copied: activity kcal and the rounding (`shared/energy.ts`), which set details are kept
   (`shared/training/rules.ts`), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
@@ -1798,10 +1800,13 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `SyncStatus` (the bar under the header), `keyboard.ts` (the phone's on-screen keyboard), `app-settings.ts` (loads
   the units, the language and the theme once per start).
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
-  `day-data.ts` (`useDayData`) loads what a day screen shows for its date (Today's numbers, meals and waist, the
-  Training day and week): again after a change sent with its `save` (a refused one becomes the error line) and once
-  offline changes have synced, the Training day only after the changes still being sent. Only the latest answer is
-  shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown.
+  `page-data.ts` (`usePageData`) loads what a page or card shows from one url (Today's numbers, meals and waist, the
+  Training day and week, History, most of More; a form takes only its first answer, not to undo what is typed): again
+  after a change sent with its `save` (a refused one becomes the error line) and once offline changes have synced;
+  an answer shown is always read after the changes its `save` sent are on the server or queued. A
+  queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it. Only the
+  latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
+  shown.
   `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
   `person.ts` (the active person, each person's localStorage keys), `theme.ts` (see `client/themes/`),
   `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time), `NotLoaded` (a page or
@@ -1829,7 +1834,8 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   - `barcode/`: `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector, twice-in-a-row, what to do with
     a lookup), `zxing-detector.ts` (the lazily loaded fallback).
 - `client/food-data/` — `FoodDatabaseCard` (More → Data → Food database), `FoodImport` (the import run by the server).
-- `client/body/` — `ProfilePage`, `WeightCard`, `WeightHistory`, `WaistEntry`, `WaistHistory`.
+- `client/body/` — `ProfilePage`, `WeightCard`, `WeightHistory`, `WaistEntry`, `WaistHistory`, `body-types.ts` (the
+  API's waist shapes, also read by `offline/writes.ts`).
 - `client/energy/` — `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per week),
   `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard` (`MondayCheckIn`
   on Today); API shapes and texts in `history-types.ts`, the body & energy API's shapes in
@@ -1852,7 +1858,8 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
     `Passkey.tsx` (a passkey's outcome, the note where they work), `webauthn.ts` (the browser's passkeys, a seam the
     tests replace), `SignInAgain.tsx`, `oidc-result.ts`.
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
-  (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
+  (the queueable changes: a builder each, `writes.sets(…)`, with its url's pattern, its label and what it shows over
+  loaded data until sent; the answers they show in, one table), `optimistic.ts` (an
   entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with
   the server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB, a database per person), `person-data.ts`
   (switching between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,

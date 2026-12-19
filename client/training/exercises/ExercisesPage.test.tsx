@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { ExercisesPage } from './ExercisesPage.tsx'
 import { startTestApi } from '../../testing/test-api.ts'
+import { notifySynced } from '../../offline/status.ts'
 
 async function seed() {
   const api = startTestApi()
@@ -44,6 +45,34 @@ test('ticking a muscle group adds the exercise to it, unticking removes it', asy
   expect(within(dips).getByRole('checkbox', { name: 'Triceps' })).not.toBeChecked()
   const saved = await api.get('/api/exercises')
   expect(saved.body[1]).toMatchObject({ id: 2, name: 'Dips', groupIds: [1] })
+})
+
+test('a tick while the exercises are read again (after a sync) stays, and the next one builds on it', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const toApi = globalThis.fetch
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  let held = false
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const answer = await toApi(url, init)
+    if (url === '/api/exercises' && (init?.method ?? 'GET') === 'GET' && !held) {
+      held = true // answered before the tick, arriving after it
+      await released
+    }
+    return answer
+  })
+  act(() => notifySynced())
+  await new Promise((resolve) => setTimeout(resolve, 50))
+
+  await userEvent.click(within(dips).getByRole('checkbox', { name: 'Chest' }))
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 100))
+  await userEvent.click(within(screen.getByRole('group', { name: 'Dips' })).getByRole('checkbox', { name: 'Triceps' }))
+
+  expect(within(screen.getByRole('group', { name: 'Dips' })).getByRole('checkbox', { name: 'Chest' })).toBeChecked()
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ name: 'Dips', groupIds: [1] }))
 })
 
 test('adds a new exercise', async () => {

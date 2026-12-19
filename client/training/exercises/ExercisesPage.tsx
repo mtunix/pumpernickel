@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Switch } from '@/components/ui/switch'
 import { api } from '../../common/api.ts'
+import { usePageData, type PageData } from '../../common/page-data.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import { SettingInputs } from '../SettingInputs.tsx'
 import { LibrarySheet } from '../../setup/LibrarySheet.tsx'
@@ -52,32 +53,42 @@ export function ExercisesPage() {
   const [groups, setGroups] = useState<Group[]>([])
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [error, setError] = useState('')
-  const [loaded, setLoaded] = useState(false) // groups and exercises read: their empty states may show
   const [libraryOpen, setLibraryOpen] = useState(false)
   const training = useTrainingActivities(setError)
 
+  const groupsRead = usePageData<Group[]>('/api/groups')
+  const exercisesRead = usePageData<Exercise[]>('/api/exercises')
+  const loaded = groupsRead.data !== undefined && exercisesRead.data !== undefined // their empty states may show
+  // Changed here at once, before the server has it (so a quick second tick builds on the first).
+  useEffect(() => {
+    if (groupsRead.data) setGroups(groupsRead.data)
+  }, [groupsRead.data])
+  useEffect(() => {
+    if (exercisesRead.data) setExercises(exercisesRead.data)
+  }, [exercisesRead.data])
+
   function reload() {
-    Promise.all([api.get<Group[]>('/api/groups'), api.get<Exercise[]>('/api/exercises')]).then(([groups, exercises]) => {
-      setGroups(groups)
-      setExercises(exercises)
-      setLoaded(true)
-    })
+    groupsRead.reload()
+    exercisesRead.reload()
     training.reload()
   }
 
-  useEffect(reload, [])
-
-  /** Sends a change that is already shown. If the server refuses it, says why and shows what the server has. */
-  async function save(request: Promise<unknown>) {
-    try {
-      await request
-      setError('')
-      return true
-    } catch (e) {
-      setError((e as Error).message)
-      reload()
-      return false
-    }
+  /**
+   * Sends a change that is already shown, through the list's save (no read answered before it then replaces it). If
+   * the server refuses it, says why and shows what the server has.
+   */
+  async function save(request: Promise<unknown>, list: PageData<unknown> = exercisesRead) {
+    let refusal = ''
+    const saved = await list.save(
+      request.catch((e: Error) => {
+        refusal = e.message
+        throw e
+      }),
+      { reload: false },
+    )
+    setError(refusal)
+    if (!saved) reload()
+    return saved
   }
 
   /** Sends an addition or deletion, then shows the result. */
@@ -95,7 +106,7 @@ export function ExercisesPage() {
 
   function saveGroup(changed: Group) {
     setGroups((list) => list.map((group) => (group.id === changed.id ? changed : group)))
-    return save(api.put(`/api/groups/${changed.id}`, changed))
+    return save(api.put(`/api/groups/${changed.id}`, changed), groupsRead)
   }
 
   function toggleGroup(exercise: Exercise, groupId: number) {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Flag, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
 import {
   AlertDialog,
@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { percentOfBody } from './progression.ts'
 import { fieldText, loadText, parseAmount, parseKg, recordGain, setLabel, settingText } from './sets.ts'
 import { formatShortDayOrDate } from '../common/dates.ts'
@@ -35,8 +36,10 @@ const formatDate = formatShortDayOrDate
  * added here: a set reached (e.g. a max from before the app) or just a note.
  */
 export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today: string }) {
-  const [records, setRecords] = useState<ExerciseRecord[]>()
-  const [milestones, setMilestones] = useState<Milestone[]>()
+  const recordsRead = usePageData<ExerciseRecord[]>('/api/records')
+  const milestonesRead = usePageData<Milestone[]>('/api/milestones')
+  const records = recordsRead.data
+  const milestones = milestonesRead.data
   const [editing, setEditing] = useState<Milestone | 'new'>()
   const [showAll, setShowAll] = useState(false)
   const [error, setError] = useState('')
@@ -44,11 +47,9 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
   const t = useT()
 
   function reload() {
-    api.get<ExerciseRecord[]>('/api/records').then(setRecords, () => {})
-    api.get<Milestone[]>('/api/milestones').then(setMilestones, () => {})
+    recordsRead.reload()
+    milestonesRead.reload()
   }
-
-  useEffect(reload, [])
 
   const exercise = (id: number | null) => exercises.find((e) => e.id === id)
   const measureOf = (id: number | null) => exercise(id)?.measure ?? 'reps'

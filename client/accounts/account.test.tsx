@@ -1,4 +1,5 @@
 // Who the app is for (account.ts, app/Root.tsx, accounts/signin/SignInPage.tsx): GET /api/me at start, the sign-in page
+import { writes } from '../offline/writes.ts'
 // while nobody is signed in, a 401 mid-session, and each person's data on the device kept apart
 // (offline/person-data.ts).
 import { act, render, screen, within } from '@testing-library/react'
@@ -103,7 +104,7 @@ test('a session ending mid-way keeps the waiting changes on the device, not the 
   await (await caches.open(`api-${ids.ann}`)).put(new Request('https://app.test/api/settings'), new Response('{}'))
 
   goOffline()
-  await api.put('/api/weights/2026-11-10', { kg: 80 })
+  await api.send(writes.weighIn({ date: '2026-11-10' }, 80))
   expect(pendingWrites()).toHaveLength(1)
   await endSessions() // e.g. expired, or signed out on another device
   goOnline()
@@ -132,7 +133,7 @@ test("someone else signing in on the device never sends or sees the first person
   setUnits('imperial')
   await api.put('/api/settings', { units: 'imperial' })
   goOffline()
-  await api.put('/api/weights/2026-11-10', { kg: 80 })
+  await api.send(writes.weighIn({ date: '2026-11-10' }, 80))
   await endSessions()
   goOnline()
   await act(() => flush())
@@ -162,7 +163,7 @@ test("someone else signed in on the device in another tab: the page follows them
   await startAccount()
   await act(() => signIn('ann', 'anns password'))
   goOffline()
-  await api.put('/api/weights/2026-11-10', { kg: 80 })
+  await api.send(writes.weighIn({ date: '2026-11-10' }, 80))
   goOnline()
   // Another tab signs Bea in on this device (the same cookie): Ann's requests are now refused as hers (401).
   await fetch('/api/auth/login', { method: 'POST', body: JSON.stringify({ username: 'bea', password: 'beas password' }) })

@@ -1,5 +1,6 @@
 import { api } from '../common/api.ts'
-import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
+import { writes } from './writes.ts'
+import type { DiaryDay } from '../diary/diary-types.ts'
 import { startTestApi } from '../testing/test-api.ts'
 import { optimisticQuick } from './optimistic.ts'
 import { deleteDatabase } from './idb.ts'
@@ -46,7 +47,7 @@ beforeEach(async () => {
 
 test('online, a write goes straight to the server with an Idempotency-Key', async () => {
   const { server, calls } = setup()
-  const entry = await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic: optimisticQuick(date, quick('Riegel', 200)) })
+  const entry = await api.send(writes.logFood({ date }, quick('Riegel', 200), optimisticQuick(date, quick('Riegel', 200))))
   expect(entry.id).toBeGreaterThan(0)
   expect(calls).toEqual([{ method: 'POST', url: `/api/days/${date}/diary`, key: expect.any(String) }])
   expect(await entriesOn(server)).toHaveLength(1)
@@ -57,11 +58,11 @@ test('offline, writes are queued in order, shown at once, and sent when the conn
   const { server, goOffline, goOnline, calls } = setup()
   goOffline()
   const optimistic = optimisticQuick(date, quick('Riegel', 200))
-  const entry = await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })
+  const entry = await api.send(writes.logFood({ date }, quick('Riegel', 200), optimistic))
   expect(entry).toBe(optimistic)
   expect(entry.id).toBeLessThan(0)
-  await api.put(`/api/weights/${date}`, { kg: 80 })
-  await api.put(`/api/days/${date}/status`, { complete: true })
+  await api.send(writes.weighIn({ date }, 80))
+  await api.send(writes.dayComplete({ date }, true))
   expect(getStatus()).toMatchObject({ pending: 3, online: false })
   expect(pendingWrites().map((w) => w.label)).toEqual(['Log food · “Riegel” · 2026-11-10', 'Weigh-in · 2026-11-10', 'Day complete · 2026-11-10'])
 
@@ -76,10 +77,10 @@ test('offline, writes are queued in order, shown at once, and sent when the conn
 test('an entry created offline can be changed and deleted before it is synced: the real id is used when sending', async () => {
   const { server, goOffline, goOnline, calls } = setup()
   goOffline()
-  const a = await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('A', 100), { optimistic: optimisticQuick(date, quick('A', 100)) })
-  const b = await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('B', 100), { optimistic: optimisticQuick(date, quick('B', 100)) })
-  await api.put(`/api/diary/${a.id}`, { nutrients: { kcal: 150 } })
-  await api.delete(`/api/diary/${b.id}`)
+  const a = await api.send(writes.logFood({ date }, quick('A', 100), optimisticQuick(date, quick('A', 100))))
+  const b = await api.send(writes.logFood({ date }, quick('B', 100), optimisticQuick(date, quick('B', 100))))
+  await api.send(writes.changeEntry({ id: a.id }, { nutrients: { kcal: 150 } }))
+  await api.send(writes.deleteEntry({ id: b.id }))
   goOnline()
   await flush()
   const entries = await entriesOn(server)
@@ -87,14 +88,14 @@ test('an entry created offline can be changed and deleted before it is synced: t
   expect(calls.slice(2).map((c) => `${c.method} ${c.url}`)).toEqual([`PUT /api/diary/${entries[0].id}`, `DELETE /api/diary/${entries[0].id + 1}`])
 
   // later, online: the page still shows the temporary id; it is sent with the real one
-  await api.put(`/api/diary/${a.id}`, { nutrients: { kcal: 160 } })
+  await api.send(writes.changeEntry({ id: a.id }, { nutrients: { kcal: 160 } }))
   expect((await entriesOn(server))[0].nutrients.kcal).toBe(160)
 })
 
 test('a resend after a lost answer is not stored twice (Idempotency-Key)', async () => {
   const { server, loseAnswers, goOnline, calls } = setup()
   loseAnswers()
-  await api.post(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic: optimisticQuick(date, quick('Riegel', 200)) })
+  await api.send(writes.logFood({ date }, quick('Riegel', 200), optimisticQuick(date, quick('Riegel', 200))))
   expect(await entriesOn(server)).toHaveLength(1) // it did arrive
   expect(getStatus().pending).toBe(1) // but the phone doesn't know
   await flush() // answer lost again
@@ -109,13 +110,9 @@ test('a resend after a lost answer is not stored twice (Idempotency-Key)', async
 test('a write the server refuses stops the queue until it is discarded; changes to what it created go with it', async () => {
   const { server, goOffline, goOnline } = setup()
   goOffline()
-  const bad = await api.post<DiaryEntry>(
-    `/api/days/${date}/diary`,
-    { meal: 'brunch', quick: { name: 'X', nutrients: { kcal: 1 } } },
-    { optimistic: optimisticQuick(date, quick('X', 1)) },
-  )
-  await api.put(`/api/diary/${bad.id}`, { nutrients: { kcal: 2 } })
-  await api.put(`/api/weights/${date}`, { kg: 80 })
+  const bad = await api.send(writes.logFood({ date }, { meal: 'brunch', quick: { name: 'X', nutrients: { kcal: 1 } } }, optimisticQuick(date, quick('X', 1))))
+  await api.send(writes.changeEntry({ id: bad.id }, { nutrients: { kcal: 2 } }))
+  await api.send(writes.weighIn({ date }, 80))
   goOnline()
   await flush()
   expect(getStatus()).toMatchObject({ pending: 3, failed: { label: 'Log food · “X” · 2026-11-10', error: 'Choose a meal.' } })
@@ -134,7 +131,7 @@ test('a write the server refuses stops the queue until it is discarded; changes 
 test('the queue is kept on the phone: after a reload it is still there and is sent', async () => {
   const { server, goOffline, goOnline } = setup()
   goOffline()
-  await api.put(`/api/weights/${date}`, { kg: 81 })
+  await api.send(writes.weighIn({ date }, 81))
   await resetQueue({ keepSaved: true }) // the page is reloaded
   expect(pendingWrites()).toHaveLength(0)
   goOnline()
@@ -157,11 +154,11 @@ test('writes that need the server fail offline with a clear message; reads show 
 test('while something waits, new writes queue behind it even when online, so the order holds', async () => {
   const { server, goOffline, goOnline, calls } = setup()
   goOffline()
-  await api.put(`/api/days/${date}/exercises/1`, { setsDone: 1 })
+  await api.send(writes.sets({ date, exerciseId: 1 }, 1))
   goOnline()
   vi.stubGlobal('navigator', { ...navigator, onLine: true })
   await server.post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
-  await api.put(`/api/days/${date}/exercises/1`, { setsDone: 2 })
+  await api.send(writes.sets({ date, exerciseId: 1 }, 2))
   await flush()
   expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual([`PUT /api/days/${date}/exercises/1`, `PUT /api/days/${date}/exercises/1`])
   expect((await server.get(`/api/days/${date}`)).body.entries[0]).toMatchObject({ setsDone: 2 })
@@ -171,7 +168,7 @@ test('the server restarting behind the proxy (502 without JSON) counts as no con
   const { server, goOnline } = setup()
   vi.stubGlobal('fetch', (async () => new Response('Bad Gateway', { status: 502, headers: { 'Content-Type': 'text/plain' } })) as typeof fetch)
   const optimistic = optimisticQuick(date, quick('Riegel', 200))
-  expect(await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })).toBe(optimistic)
+  expect(await api.send(writes.logFood({ date }, quick('Riegel', 200), optimistic))).toBe(optimistic)
   await flush()
   expect(getStatus()).toMatchObject({ pending: 1, failed: null, online: false })
   await expect(api.post('/api/your-foods', { name: 'X' })).rejects.toThrow("You're offline")
@@ -189,7 +186,7 @@ test('without a working IndexedDB (it never answers) writes still go straight to
   try {
     await resetQueue({ keepSaved: true })
     const { server } = setup()
-    const writing = api.post(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic: optimisticQuick(date, quick('Riegel', 200)) })
+    const writing = api.send(writes.logFood({ date }, quick('Riegel', 200), optimisticQuick(date, quick('Riegel', 200))))
     await vi.advanceTimersByTimeAsync(3000)
     expect(await writing).toMatchObject({ id: expect.any(Number), name: 'Riegel' })
     expect(await entriesOn(server)).toHaveLength(1)
@@ -204,7 +201,7 @@ test('right after a reload the first reads already show the saved waiting change
   const { goOffline, goOnline } = setup()
   goOffline()
   const optimistic = optimisticQuick(date, quick('Riegel', 200))
-  await api.post(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })
+  await api.send(writes.logFood({ date }, quick('Riegel', 200), optimistic))
   await resetQueue({ keepSaved: true }) // the page is reloaded; nothing has read the saved queue yet
   vi.stubGlobal('fetch', (async (url: string, init?: RequestInit) =>
     (init?.method ?? 'GET') === 'GET' ? (goOnline(), globalThis.fetch(url, init)) : noNetwork(url, init)) as typeof fetch)
@@ -221,9 +218,9 @@ test('a write made while an earlier one is still on its way waits for it: the or
     calls.length === 0 // the first write hangs, then fails for lack of a network
       ? (calls.push({ method: init?.method ?? 'GET', url }), new Promise((_, reject) => (fail = () => reject(new TypeError('Failed to fetch')))))
       : online(url, init)) as typeof fetch)
-  const first = api.put(`/api/days/${date}/status`, { complete: true })
+  const first = api.send(writes.dayComplete({ date }, true))
   await vi.waitFor(() => expect(calls).toHaveLength(1))
-  const second = api.put(`/api/days/${date}/status`, { complete: false })
+  const second = api.send(writes.dayComplete({ date }, false))
   await new Promise((resolve) => setTimeout(resolve, 20))
   expect(calls).toHaveLength(1) // the second waits
   fail()
@@ -288,7 +285,7 @@ describe("the server's rate limit (429)", () => {
     goOffline()
     const names = ['A', 'B', 'C', 'D', 'E']
     for (const [i, name] of names.entries())
-      await api.post(`/api/days/${date}/diary`, quick(name, 10 * (i + 1)), { optimistic: optimisticQuick(date, quick(name, 10 * (i + 1))) })
+      await api.send(writes.logFood({ date }, quick(name, 10 * (i + 1)), optimisticQuick(date, quick(name, 10 * (i + 1)))))
     expect(getStatus().pending).toBe(5)
 
     goOnline()
@@ -312,7 +309,7 @@ describe("the server's rate limit (429)", () => {
     const { server, statuses } = fakeLimit(1)
     await api.get(`/api/days/${date}/diary`) // uses up the window's one request
     const optimistic = optimisticQuick(date, quick('Riegel', 200))
-    expect(await api.post<DiaryEntry>(`/api/days/${date}/diary`, quick('Riegel', 200), { optimistic })).toBe(optimistic)
+    expect(await api.send(writes.logFood({ date }, quick('Riegel', 200), optimistic))).toBe(optimistic)
     expect(statuses).toEqual([200, 429])
     expect(getStatus()).toMatchObject({ pending: 1, failed: null })
 

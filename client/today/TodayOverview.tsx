@@ -7,16 +7,18 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { ActivitiesCard } from '../activities/ActivitiesCard.tsx'
 import { api } from '../common/api.ts'
+import { writes } from '../offline/writes.ts'
 import { MondayCheckIn } from '../energy/CheckInCard.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { addDays, formatDay, formatShortDay } from '../common/dates.ts'
-import { useDayData } from '../common/day-data.ts'
+import { usePageData } from '../common/page-data.ts'
 import { DiaryMeals } from '../diary/DiaryMeals.tsx'
 import { useT } from '../i18n/index.ts'
 import { SupplementsCard } from '../supplements/SupplementsCard.tsx'
 import type { Energy } from '../energy/nutrition-types.ts'
 import { formatKcal, formatLength, formatNumber, getUnits } from '../common/units.ts'
-import { WaistEntry, type Waist } from '../body/WaistEntry.tsx'
+import type { Waist } from '../body/body-types.ts'
+import { WaistEntry } from '../body/WaistEntry.tsx'
 import { WeightCard } from '../body/WeightCard.tsx'
 
 /** "2,450", "2.450" (common/units.ts). */
@@ -39,7 +41,7 @@ export function TodayOverview(props: {
   const date = props.date ?? ownDate
   const setDate = props.onDateChange ?? setOwnDate
   // save: a refused change says why at the top; after any change the numbers load again.
-  const { data: shown, failed, error, save, reload } = useDayData<Energy>(`/api/energy/${date}`)
+  const { data: shown, failed, error, save, reload } = usePageData<Energy>(`/api/energy/${date}`)
   // The waist of the shown date, as the waist entry loaded it: the weight card folds once weighed in and measured lately.
   const [waist, setWaist] = useState<Waist>()
   const onWaist = useCallback((loaded: Waist) => setWaist(loaded), [])
@@ -118,8 +120,8 @@ export function TodayOverview(props: {
                 )
               : undefined
           }
-          onSave={(kg) => save(api.put(`/api/weights/${date}`, { kg }))}
-          onDelete={() => save(api.delete(`/api/weights/${date}`))}
+          onSave={(kg) => save(api.send(writes.weighIn({ date }, kg)))}
+          onDelete={() => save(api.send(writes.weighIn({ date }, null)))}
         >
           <WaistEntry date={date} save={save} onLoaded={onWaist} />
         </WeightCard>

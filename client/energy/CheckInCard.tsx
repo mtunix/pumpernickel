@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { AdaptiveSuggestion } from './AdaptiveTdeeCard.tsx'
-import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { estimateReason, formatKcal, formatRange, signed, type CheckIn } from './history-types.ts'
 import { useT } from '../i18n/index.ts'
 import { getPersonal, setPersonal } from '../common/person.ts'
@@ -39,15 +39,14 @@ export function reopenCheckIn() {
 
 /** Last week (Mon–Sun before today's week): weight vs goal, intake vs target, protein, logging, adaptive suggestion. */
 export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: () => void }) {
-  const [checkIn, setCheckIn] = useState<CheckIn>()
+  const read = usePageData<CheckIn>(`/api/check-in/${today}`)
+  // The suggestion as the server answered a tap on it, until the check-in is read again.
+  const [answered, setAnswered] = useState<{ base: CheckIn; adaptive: CheckIn['adaptive'] }>()
+  const checkIn = read.data && answered?.base === read.data ? { ...read.data, adaptive: answered.adaptive } : read.data
   const t = useT()
   const c = t.today.checkIn
   const units = useUnits()
   const change = (kg: number) => formatWeight(kg, units, { digits: 2, fixed: true, signed: true })
-
-  useEffect(() => {
-    api.get<CheckIn>(`/api/check-in/${today}`).then(setCheckIn)
-  }, [today])
 
   if (!checkIn) return null
   const { week, weight, goal, goalWeight, adaptive } = checkIn
@@ -134,7 +133,7 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
         {adaptive.differs ? (
           <div className="flex flex-col gap-2 border-t pt-3">
             <p className="text-sm font-medium">{c.differs}</p>
-            <AdaptiveSuggestion summary={adaptive} onChange={(next) => setCheckIn({ ...checkIn, adaptive: next })} compact />
+            <AdaptiveSuggestion summary={adaptive} onChange={(next) => read.data && setAnswered({ base: read.data, adaptive: next })} compact />
           </div>
         ) : (
           <p className="border-t pt-3 text-sm text-muted-foreground">
