@@ -1,18 +1,15 @@
 // Nutrition history and the weekly check-in: per day eaten vs that day's target (the day energy, so each day uses
 // the profile version and weight in force then), weekly averages, the adaptive estimate per week, and diet phases.
-// GET /api/nutrition-history?from&to, GET /api/check-in/:date.
+// The routes (GET /api/nutrition-history?from&to, GET /api/check-in/:date) are in nutrition-history.routes.ts.
 // Through the ORM (orm.ts).
-import type { Express } from 'express'
 import type { EntityManager } from '@mikro-orm/core'
 import { adaptiveInputs, adaptiveSummary, estimateEnding, firstLoggedDate, windowDays, type AdaptiveInput } from './adaptive.ts'
 import { profileVersions, type Profile } from '../body/index.ts'
-import { addDays, isDate, weekOf } from '../../shared/dates.ts'
+import { addDays, weekOf } from '../../shared/dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from '../../shared/diary/rules.ts'
-import { requestEm } from '../platform/request-em.ts'
 import { supplementAdherence } from '../supplements/index.ts'
 import { trainingDates } from '../training/index.ts'
-import { t } from '../../shared/i18n/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
 const round = (value: number) => Math.round(value)
@@ -180,18 +177,4 @@ export async function checkIn(em: EntityManager, date: string) {
     adaptive: await adaptiveSummary(em, date),
     supplements: await supplementAdherence(em, start, end, trainingDates), // days complete and partial last week
   }
-}
-
-export function registerNutritionHistoryRoutes(app: Express) {
-  app.get('/api/nutrition-history', async (req, res) => {
-    const { from, to } = req.query
-    if (!isDate(from) || !isDate(to) || from > to) return res.status(400).json({ error: 'Send ?from= and ?to= (YYYY-MM-DD).' })
-    if (from < addDays(to, -370)) return res.status(400).json({ error: t().nutritionHistory.atMostAYear })
-    res.json(await nutritionHistory(requestEm(), from, to))
-  })
-
-  app.get('/api/check-in/:date', async (req, res) => {
-    if (!isDate(req.params.date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
-    res.json(await checkIn(requestEm(), req.params.date))
-  })
 }

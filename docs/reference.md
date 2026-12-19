@@ -1650,7 +1650,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     `convert-compendium.ts` rebuilds the JSON from the PDF.
     `energy/energy.routes.ts`: `GET /api/energy/:date`, everything the Today screen shows (a day energy and its week). `energy/adaptive.ts`: the adaptive estimate
     over the last 28 days and accepting it (`saveProfile` in `body/profile.ts` stores a version). `energy/nutrition-history.ts`: the
-    history range, diet phases and the weekly check-in. `energy/goal.ts`: the goal weight forecast (pure, used by the day energy).
+    history range, diet phases and the weekly check-in. Their routes are in `adaptive.routes.ts` (`/api/adaptive-tdee/:date`) and
+    `nutrition-history.routes.ts` (`/api/nutrition-history`, `/api/check-in/:date`). `energy/goal.ts`: the goal weight forecast (pure, used by the day energy).
   - `import-ont/`: `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity matching,
     conflicts, `imported_items`; the entries, foods, weigh-ins, activities and day complete go in through the diary,
     your foods, `body/weight.ts` and `activities.ts`, as the app's own routes write them), `routes.ts`, `fixture-zip.ts` and
