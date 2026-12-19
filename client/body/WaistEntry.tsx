@@ -5,18 +5,9 @@ import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
 import { formatShortDay } from '../common/dates.ts'
 import { useDayData } from '../common/day-data.ts'
+import type { Measured, Waist } from './body-types.ts'
 import { useT } from '../i18n/index.ts'
 import { cmToShown, formatLength, formatNumber, inputNumber, lengthUnit, parseNumber, shownToCm, type UnitSystem, useUnits } from '../common/units.ts'
-
-type Measured = { date: string; cm: number }
-export type Waist = {
-  date: string
-  cm: number | null
-  neckCm: number | null
-  last: Measured | null
-  lastNeck: Measured | null // used for the body fat of later waists measured without one
-  bodyFatPct: number | null // of the last waist, by the US Navy method (men; needs the profile's height)
-}
 
 /** "81 cm", "32.5 in". */
 const length1 = (cm: number, units: UnitSystem) => formatLength(cm, units)

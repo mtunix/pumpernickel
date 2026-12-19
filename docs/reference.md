@@ -1804,7 +1804,8 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   - `barcode/`: `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector, twice-in-a-row, what to do with
     a lookup), `zxing-detector.ts` (the lazily loaded fallback).
 - `client/food-data/` — `FoodDatabaseCard` (More → Data → Food database), `FoodImport` (the import run by the server).
-- `client/body/` — `ProfilePage`, `WeightCard`, `WeightHistory`, `WaistEntry`, `WaistHistory`.
+- `client/body/` — `ProfilePage`, `WeightCard`, `WeightHistory`, `WaistEntry`, `WaistHistory`, `body-types.ts` (the
+  API's waist shapes, also read by `offline/writes.ts`).
 - `client/energy/` — `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per week),
   `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard` (`MondayCheckIn`
   on Today); API shapes and texts in `history-types.ts`, the body & energy API's shapes in

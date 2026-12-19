@@ -9,6 +9,7 @@ import { changedEntry as changeOf, InputError, snapshot, totals } from '../../sh
 import { activityKcal, roundEaten } from '../../shared/energy.ts'
 import { round } from '../../shared/food-data/item.ts'
 import { detailsWithin, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
+import type { Waist, WaistRow } from '../body/body-types.ts'
 import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import { getT, type Messages } from '../i18n/index.ts'
 import type { DayActivity, Energy, Weights } from '../energy/nutrition-types.ts'
@@ -34,11 +35,6 @@ type Body = Record<string, unknown>
 /** A waiting write as its definition sees it: the parts of its url by name. */
 type Write = { method: string; params: Record<string, string>; body: Body; optimistic: unknown }
 type Range = { from: string; to: string }
-
-type WaistRow = { date: string; cm: number; neckCm: number | null; bodyFatPct: number | null }
-type Measured = { date: string; cm: number }
-// The body fat is the server's; offline it stays as it was loaded.
-type Waist = { date: string; cm: number | null; neckCm: number | null; last: Measured | null; lastNeck: Measured | null; bodyFatPct: number | null }
 
 /** What a write changes in each answer it shows in. Each gets a copy it may change, and the answer's date or range. */
 type Effects = {

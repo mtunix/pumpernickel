@@ -5,12 +5,11 @@ import { addDays } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { LineChart } from '../common/LineChart.tsx'
 import { cmToShown, lengthUnit, useUnits } from '../common/units.ts'
+import type { WaistRow } from './body-types.ts'
 
 const days = 180 // measured about weekly, so a longer window than the weight
 // Standard error of estimate of the Navy equation for men against underwater weighing (Hodgdon & Beckett 1984).
 const navyErrorPct = 3.5
-
-type Row = { date: string; cm: number; neckCm: number | null; bodyFatPct: number | null }
 
 /**
  * Waist measurements of the last 180 days as a line, next to the weight chart, and the Navy body fat once a neck is
@@ -18,12 +17,12 @@ type Row = { date: string; cm: number; neckCm: number | null; bodyFatPct: number
  */
 export function WaistHistory({ today }: { today: string }) {
   const t = useT().history.waist
-  const [rows, setRows] = useState<Row[]>([])
+  const [rows, setRows] = useState<WaistRow[]>([])
   const units = useUnits()
   const unit = lengthUnit(units)
 
   useEffect(() => {
-    api.get<Row[]>(`/api/waist?from=${addDays(today, -(days - 1))}&to=${today}`).then(setRows, () => {})
+    api.get<WaistRow[]>(`/api/waist?from=${addDays(today, -(days - 1))}&to=${today}`).then(setRows, () => {})
   }, [today])
 
   if (!rows.length) return null

@@ -16,7 +16,8 @@ import { useT } from '../i18n/index.ts'
 import { SupplementsCard } from '../supplements/SupplementsCard.tsx'
 import type { Energy } from '../energy/nutrition-types.ts'
 import { formatKcal, formatLength, formatNumber, getUnits } from '../common/units.ts'
-import { WaistEntry, type Waist } from '../body/WaistEntry.tsx'
+import type { Waist } from '../body/body-types.ts'
+import { WaistEntry } from '../body/WaistEntry.tsx'
 import { WeightCard } from '../body/WeightCard.tsx'
 
 /** "2,450", "2.450" (common/units.ts). */
