@@ -8,7 +8,7 @@
 //   training   the Training screen                                     (training/TrainingPage.tsx, training/day/, training/EmptyDay.tsx, training/HangTimer.tsx, training/timer.ts)
 //   sets       sets shown and parsed, the next-step hint               (training/sets.ts, training/progression.ts)
 //   records    records and milestones                                  (training/RecordsCard.tsx)
-//   plan       More → Plan                                             (training/plan/PlanPage.tsx, training/plan/plan-volume.ts)
+//   plan       More → Plan                                             (training/plan/)
 //   exercises  More → Exercises                                        (training/exercises/ExercisesPage.tsx, training/exercises/ExerciseActivityFields.tsx, common/ArchivedToggle.tsx)
 //   today      the Today screen's cards                                (today/TodayOverview.tsx, body/WeightCard.tsx, activities/ActivitiesCard.tsx, body/WaistEntry.tsx, energy/CheckInCard.tsx)
 //   diary      meals, adding food, amounts                             (diary/DiaryMeals.tsx, diary/AddFoodSheet.tsx, diary/FoodSearch.tsx, diary/AmountStep.tsx, diary/ComboStep.tsx, diary/UsualCard.tsx)
