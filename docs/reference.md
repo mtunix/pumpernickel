@@ -1311,7 +1311,10 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   database), `routes.test.ts` (sign-in and out, the cookie's flags, expiry, last use, two people on a device, the
   password, sessions, the 401 for every route), `setup.test.ts`, `link.test.ts` (the command line), `csrf.test.ts`,
   `limits.test.ts` (failed sign-ins with the real numbers), `sessions.test.ts` (pruning, on every database),
-  `links.test.ts` (invites and reset links: lifetimes, once), `people.test.ts` (every `/api/admin` route refused to a
+  `links.test.ts` (invites and reset links: lifetimes, once), `ways-in.test.ts` (at the module: re-authentication
+  before adding a way in and at a flow's finish, adding a passkey or a login, removing one, never the last, what counts
+  as one; a non-UUID id and two removals at once on every database; the routes keep one case per answer),
+  `people.test.ts` (every `/api/admin` route refused to a
   member, the list, invites, reset links, roles and the last admin, disabling, deleting, one change at a time),
   `invite.test.ts` (using an invite and a reset link; signing in disabled or deleted), `account.test.ts` (the name,
   deleting one's own account), `oidc.test.ts` (against a small provider of the tests, `fake-oidc.ts`: the flow's

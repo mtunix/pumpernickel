@@ -349,18 +349,16 @@ test('linking needs a sign-in within 15 minutes, or the password where it is a w
     passwordHash: await hashPassword('cid has a long password'),
   })
   const cids = await signedInCookie(orm, cid, old)
-  for (const password of [undefined, 'not his password'])
-    await request(app)
-      .post('/api/auth/oidc/start')
-      .set('Cookie', cids)
-      .set('X-Pumpernickel-Person', cid)
-      .send({ intent: 'link', password })
-      .expect(403, { error: 'The current password is wrong.' })
+  await request(app)
+    .post('/api/auth/oidc/start')
+    .set('Cookie', cids)
+    .set('X-Pumpernickel-Person', cid)
+    .send({ intent: 'link', password: 'not his password' })
+    .expect(403, { error: 'The current password is wrong.' })
   expect((await flow(app, { sub: 'sub-cid' }, { intent: 'link', password: 'cid has a long password' }, cids)).headers.location).toBe(
     '/more/account?oidc=linked',
   )
-  // Signed in just now: no password needed.
-  expect((await flow(app, { sub: 'sub-bea' }, { intent: 'link' }, await signedInCookie(orm, bea))).headers.location).toBe('/more/account?oidc=linked')
+  // (Signed in just now, no password needed: ways-in.test.ts.)
 })
 
 test('a page of someone else (X-Pumpernickel-Person: not the one using the app, or nobody) links no login: 401 person', async () => {
@@ -370,12 +368,7 @@ test('a page of someone else (X-Pumpernickel-Person: not the one using the app, 
     error: 'Someone else is signed in on this device now.',
     reason: 'person',
   })
-  // A page that names nobody (an old version of the app, a script): the same.
-  await request(app)
-    .post('/api/auth/oidc/start')
-    .set('Cookie', beas)
-    .send({ intent: 'link' })
-    .expect(401, { error: 'Someone else is signed in on this device now.', reason: 'person' })
+  // (A page that names nobody: the same, ways-in.test.ts.)
   await request(app).post('/api/auth/oidc/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'link' }).expect(200)
 })
 
@@ -564,13 +557,6 @@ test('a page to return to is a path of this app as it stands: no other site, als
     '/api/me',
   ])
     expect(appPath(elsewhere), elsewhere).toBeUndefined()
-})
-
-test('unlinking a login by an id that is no UUID (36 hex digits without dashes, dashes only): 404 on every database', async () => {
-  const { orm, app, bea } = await setUp()
-  const beas = await signedInCookie(orm, bea)
-  for (const id of ['0'.repeat(36), '-'.repeat(36)])
-    await request(app).delete(`/api/auth/identities/${id}`).set('Cookie', beas).set('X-Pumpernickel', '1').set('X-Pumpernickel-Person', bea).expect(404)
 })
 
 test('after a switch into the session, the password proves it: a login linked with it, begun after the switch, is linked', async () => {

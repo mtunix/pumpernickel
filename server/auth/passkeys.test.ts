@@ -269,7 +269,7 @@ test("the flow: a missing, changed, ended, replayed one, another flow's, one sig
   expect(logged.filter((line) => line.includes('without its flow'))).toHaveLength(6)
 })
 
-test('adding needs a session, a sign-in within 15 minutes or the password; the same person and session at the finish', async () => {
+test('adding: each refusal of re-authentication answered (401 sign in, 403 reauth, 403 wrong password, 401 signed-out at the finish)', async () => {
   const { orm, app, ann, bea } = await setUp()
   await request(app).post('/api/auth/passkeys/start').send({ intent: 'add' }).expect(401, { error: 'Please sign in.' })
   // A CSRF-checked JSON request, as every change.
@@ -312,20 +312,7 @@ test('adding needs a session, a sign-in within 15 minutes or the password; the s
   const signedOut = { error: 'Someone else is signed in on this device now (or nobody): the passkey was not added.', reason: 'signed-out' }
   await finish(app, authenticator.create(begun.options), begun.flow, cids).expect(401, signedOut)
   expect([await passkeysOf(orm, app, bea), await passkeysOf(orm, app, cid)]).toEqual([1, 0])
-  // Signed out meanwhile: refused too; and the same person signed in again (a new session): refused.
-  const again = await signedInCookie(orm, bea)
-  const second = await start(app, { intent: 'add' }, again)
-  await request(app).post('/api/auth/logout').set('Cookie', again).set('X-Pumpernickel', '1').expect(204)
-  await finish(app, authenticator.create(second.options), second.flow, again).expect(401, signedOut)
-  const third = await start(app, { intent: 'add' }, fresh)
-  const renewed = cookie(
-    await request(app).post('/api/auth/login').set('Cookie', fresh).send({ username: 'ann', password: annPassword }).expect(200),
-    'pn_device',
-  ).pair
-  await request(app).post('/api/auth/login').set('Cookie', renewed).send({ username: 'cid', password: 'cid has a long password' }).expect(200)
-  expect(await orm.em.fork().count(Session, { personId: bea })).toBeGreaterThan(0)
-  await finish(app, authenticator.create(third.options), third.flow, renewed).expect(401, signedOut)
-  expect(await passkeysOf(orm, app, bea)).toBe(1)
+  // (Signed out meanwhile, or the same person in another session: ways-in.test.ts.)
 })
 
 test('a page of someone else (X-Pumpernickel-Person: another person than the one using the app, or nobody) adds no passkey: 401 person at the start and at the finish', async () => {
@@ -345,15 +332,7 @@ test('a page of someone else (X-Pumpernickel-Person: another person than the one
     .send({ response: authenticator.create(begun.body.options) })
     .expect(401, otherPerson)
   expect(await count(orm)).toBe(0)
-  // A page that names nobody (an old version of the app, a script): the same, at the start and at the finish.
-  await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).send({ intent: 'add' }).expect(401, otherPerson)
-  const named = await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(200)
-  await request(app)
-    .post('/api/auth/passkeys/finish')
-    .set('Cookie', join(cookie(named, 'pn_passkey').pair, beas))
-    .send({ response: authenticator.create(named.body.options) })
-    .expect(401, otherPerson)
-  expect(await count(orm)).toBe(0)
+  // (A page that names nobody: the same, ways-in.test.ts.)
   // Bea's own page: added.
   const again = await request(app).post('/api/auth/passkeys/start').set('Cookie', beas).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(200)
   await request(app)
@@ -626,10 +605,8 @@ test("the list, renaming and removing: one's own only (another's is no such pass
   expect((await as(beas).put(first.id, { name: '  Old phone ' }).expect(200)).body).toMatchObject({ id: first.id, name: 'Old phone', removable: true })
   for (const name of ['', '   ', 'x'.repeat(61), 3]) await as(beas).put(first.id, { name }).expect(400)
   const none = { error: 'There is no such passkey.' }
-  for (const id of [annsKey.id, 'not-a-uuid', '00000000-0000-4000-8000-000000000000']) {
-    await as(beas).put(id, { name: 'Mine' }).expect(404, none)
-    await as(beas).delete(id).expect(404, none)
-  }
+  for (const id of [annsKey.id, 'not-a-uuid', '00000000-0000-4000-8000-000000000000']) await as(beas).put(id, { name: 'Mine' }).expect(404, none)
+  await as(beas).delete(annsKey.id).expect(404, none) // (which ids are none: ways-in.test.ts)
   expect((await orm.em.fork().findOneOrFail(Passkey, { id: annsKey.id })).name).toBe('Ann')
   await as(beas).delete(second.id).expect(204)
   // Her last way in: not removed, and listed so.
@@ -659,11 +636,7 @@ test("removing a passkey ends the sessions signed in with it (a lost phone's), b
   await request(app).delete(`/api/auth/passkeys/${phoneKey.id}`).set('Cookie', here).set('X-Pumpernickel', '1').expect(204)
   await request(app).get('/api/me').set('Cookie', lostPhone).expect(401)
   for (const device of [here, onLaptop, beas]) expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body.id).toBe(bea)
-  // A removal refused (her last way in) ends nothing.
-  const laptopKey = await orm.em.fork().findOneOrFail(Passkey, { credentialId: laptop.credentials[0].id })
-  await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: null })
-  await request(app).delete(`/api/auth/passkeys/${laptopKey.id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(409)
-  await request(app).get('/api/me').set('Cookie', onLaptop).expect(200)
+  // (A removal refused ends nothing: ways-in.test.ts.)
 })
 
 test('passkeys made for another address count for nothing; with PASSKEYS=false (or AUTH=header, none) none does, and the routes are not there', async () => {
