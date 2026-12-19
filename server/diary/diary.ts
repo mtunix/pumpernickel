@@ -13,7 +13,7 @@ import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
 import { meals, type MealKey } from './meals.ts'
 import { noNutrients, snapshot, totals, type Eaten } from '../../shared/diary/rules.ts'
-import { groupBy, plainRows, rowId, sqliteSum } from '../platform/orm-types.ts'
+import { compareText, groupBy, plainRows, rowId, sqliteSum } from '../platform/orm-types.ts'
 import { DayStatus, DiaryEntry, FoodPortion } from './entities.ts'
 
 export { isDate } from '../../shared/dates.ts'
@@ -55,6 +55,19 @@ export async function diaryTotals(em: EntityManager, from: string, to: string): 
 export async function completeDates(em: EntityManager, from: string, to: string) {
   const rows = await plainRows(em, DayStatus, { complete: 1, date: { $gte: from, $lte: to } }, { fields: ['date'], orderBy: { date: 'asc' } })
   return rows.map((row) => row.date)
+}
+
+/** Dates from..to with diary entries, each once. */
+export async function loggedDates(em: EntityManager, from: string, to: string) {
+  return (await plainRows(em, DiaryEntry, { date: { $gte: from, $lte: to } }, { fields: ['date'], distinct: true })).map((row) => row.date)
+}
+
+/** The first date with diary entries or marked complete; the estimate's window never starts before it. */
+export async function firstLoggedDate(em: EntityManager) {
+  const [entry] = await plainRows(em, DiaryEntry, {}, { fields: ['date'], orderBy: { date: 'asc' }, limit: 1 })
+  const [complete] = await plainRows(em, DayStatus, { complete: 1 }, { fields: ['date'], orderBy: { date: 'asc' }, limit: 1 })
+  const dates = [entry?.date, complete?.date].filter((date) => date !== undefined)
+  return dates.sort(compareText)[0] ?? null
 }
 
 /**

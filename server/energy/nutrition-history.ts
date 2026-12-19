@@ -3,11 +3,12 @@
 // The routes (GET /api/nutrition-history?from&to, GET /api/check-in/:date) are in nutrition-history.routes.ts.
 // Through the ORM (orm.ts).
 import type { EntityManager } from '@mikro-orm/core'
-import { adaptiveInputs, adaptiveSummary, estimateEnding, firstLoggedDate, windowDays, type AdaptiveInput } from './adaptive.ts'
+import { adaptiveInputs, adaptiveSummary, estimateEnding, windowDays, type AdaptiveInput } from './adaptive.ts'
 import { profileVersions, type Profile } from '../body/index.ts'
 import { addDays, weekOf } from '../../shared/dates.ts'
 import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from '../../shared/diary/rules.ts'
+import { firstLoggedDate } from '../diary/index.ts'
 import { supplementAdherence } from '../supplements/index.ts'
 import { trainingDates } from '../training/index.ts'
 

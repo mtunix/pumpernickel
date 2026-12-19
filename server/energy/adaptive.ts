@@ -8,9 +8,8 @@ import { activitiesFrom } from '../activities/index.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { addDays } from '../../shared/dates.ts'
 import { energyDay } from './day-energy.ts'
-import { completeDates, DayStatus, DiaryEntry, diaryTotals } from '../diary/index.ts'
+import { completeDates, diaryTotals, firstLoggedDate, loggedDates } from '../diary/index.ts'
 import { adaptiveBase, adaptiveRules, adaptiveTdee } from '../../shared/energy.ts'
-import { compareText, plainRows } from '../platform/orm-types.ts'
 
 export const windowDays = 28
 
@@ -28,7 +27,7 @@ export type AdaptiveInput = {
 export async function adaptiveInputs(em: EntityManager, from: string, to: string): Promise<AdaptiveInput[]> {
   const eaten = await diaryTotals(em, from, to)
   const complete = new Set(await completeDates(em, from, to))
-  const logged = new Set((await plainRows(em, DiaryEntry, { date: { $gte: from, $lte: to } }, { fields: ['date'], distinct: true })).map((row) => row.date))
+  const logged = new Set(await loggedDates(em, from, to))
   const weights = await loadWeightLog(em)
   const read = await activitiesFrom(em, from, to)
   return eaten.map((day) => ({
@@ -39,14 +38,6 @@ export async function adaptiveInputs(em: EntityManager, from: string, to: string
     weightAvg: weights.averageWithoutWater(day.date), // creatine filling up is no surplus, stopping it no deficit
     activityKcal: read.activities(day.date, weights.current(day.date)?.kg, read.training(day.date)).reduce((sum, a) => sum + (a.kcal ?? 0), 0),
   }))
-}
-
-/** The first date with diary entries or marked complete; the estimate's window never starts before it. */
-export async function firstLoggedDate(em: EntityManager) {
-  const [entry] = await plainRows(em, DiaryEntry, {}, { fields: ['date'], orderBy: { date: 'asc' }, limit: 1 })
-  const [complete] = await plainRows(em, DayStatus, { complete: 1 }, { fields: ['date'], orderBy: { date: 'asc' }, limit: 1 })
-  const dates = [entry?.date, complete?.date].filter((date) => date !== undefined)
-  return dates.sort(compareText)[0] ?? null
 }
 
 export type Estimate = {
