@@ -7,14 +7,14 @@
 // reminders.routes.ts, the tables in entities.ts.
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { localDate } from '../../shared/dates.ts'
-import { DayStatus, DiaryEntry } from '../diary/index.ts'
+import { loggedOrComplete } from '../diary/index.ts'
 import { t } from '../../shared/i18n/index.ts'
 import type { Orm } from '../platform/orm.ts'
 import { storedLocale, withLocale } from '../settings/index.ts'
 import { dueSlotReminders, markSlotReminderSent, type DueSlot } from '../supplements/index.ts'
 import { trainingDates } from '../training/index.ts'
 import { formatNumber } from '../../shared/units.ts'
-import { Weight } from '../body/index.ts'
+import { hasWeighIn } from '../body/index.ts'
 import { userEm } from '../platform/owner.ts'
 import { activeUsers } from '../platform/users.ts'
 import type { EntityManager } from '@mikro-orm/core'
@@ -91,10 +91,8 @@ function supplementMessage(due: DueSlot) {
 
 /** Whether the reminder of kind is due on date: nothing weighed in / nothing logged (and the day not marked complete). */
 async function due(em: EntityManager, kind: Kind, date: string) {
-  if (kind === 'weighIn') return !(await em.findOne(Weight, { date }))
-  const logged = (await em.find(DiaryEntry, { date }, { limit: 1 })).length > 0
-  const complete = (await em.findOne(DayStatus, { date }))?.complete === 1
-  return !logged && !complete
+  if (kind === 'weighIn') return !(await hasWeighIn(em, date))
+  return !(await loggedOrComplete(em, date))
 }
 
 export type ReminderOptions = { fetch?: typeof fetch; env?: Env; log?: (message: string) => void }

@@ -2,9 +2,9 @@
 // are in diary.routes.ts, the tables in entities.ts.
 //
 // Through the ORM (orm.ts), as your-foods.ts: rows are written with insert, nativeUpdate and nativeDelete and read as
-// plain rows, or with find where a read came here from another feature as it was (mealsLoggedOn). A date in a request
-// that is no date (YYYY-MM-DD) finds no entries and no mark without asking the database: SQLite found none for it
-// either (every stored date is one), and Postgres would refuse it for its date column.
+// plain rows, or with find where a read came here from another feature as it was (mealsLoggedOn, loggedOrComplete). A
+// date in a request that is no date (YYYY-MM-DD) finds no entries and no mark without asking the database: SQLite found
+// none for it either (every stored date is one), and Postgres would refuse it for its date column.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { addDays, isDate, localDate } from '../../shared/dates.ts'
 import { nutrientKeys, round, type Nutrients, type Portion } from '../../shared/food-data/item.ts'
@@ -129,6 +129,13 @@ export async function entryRow(em: EntityManager, id: number) {
 export async function entryById(em: EntityManager, id: number) {
   const row = await entryRow(em, id)
   return row ? (await toEntries(em, [row]))[0] : undefined
+}
+
+/** Whether date has diary entries or is marked complete (the reminder of nothing logged is due on neither). */
+export async function loggedOrComplete(em: EntityManager, date: string) {
+  const logged = (await em.find(DiaryEntry, { date }, { limit: 1 })).length > 0
+  const complete = (await em.findOne(DayStatus, { date }))?.complete === 1
+  return logged || complete
 }
 
 /** Whether date is marked complete. */

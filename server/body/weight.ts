@@ -18,6 +18,11 @@ export async function putWeighIn(em: EntityManager, date: string, kg: number) {
   await em.upsert(Weight, { date, kg })
 }
 
+/** Whether date has a weigh-in. */
+export async function hasWeighIn(em: EntityManager, date: string) {
+  return !!(await em.findOne(Weight, { date }))
+}
+
 export async function deleteWeighIn(em: EntityManager, date: string) {
   await em.nativeDelete(Weight, { date })
 }
