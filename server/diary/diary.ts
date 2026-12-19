@@ -143,6 +143,19 @@ export async function loggedOrComplete(em: EntityManager, date: string) {
   return logged || complete
 }
 
+/** Every entry's id and date. */
+export const entryIdsAndDates = (em: EntityManager) => plainRows(em, DiaryEntry, {}, { fields: ['id', 'date'] })
+
+/** The ids of date's entries, in their order. */
+export async function entryIdsOn(em: EntityManager, date: string) {
+  return (await plainRows(em, DiaryEntry, { date }, { fields: ['id'], orderBy: { id: 'asc' } })).map((row) => row.id)
+}
+
+/** Whether date is marked either way, complete or not. */
+export async function isMarked(em: EntityManager, date: string) {
+  return (await plainRows(em, DayStatus, { date }, { fields: ['date'] })).length > 0
+}
+
 /** Whether date is marked complete. */
 export async function isComplete(em: EntityManager, date: string) {
   if (!isDate(date)) return false

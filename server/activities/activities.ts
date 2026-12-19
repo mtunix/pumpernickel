@@ -7,7 +7,7 @@ import { trainingSources, trainingSourcesFrom } from '../training/index.ts'
 import { curatedCodes } from './curated.ts'
 import { fromTraining, type TrainingInputs } from '../../shared/activities/from-training.ts'
 import type { EntityManager } from '@mikro-orm/core'
-import { groupBy, rowId } from '../platform/orm-types.ts'
+import { groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { Activity, TrainingMinutes } from './entities.ts'
 
 export type CompendiumActivity = { code: string; met: number; heading: string; description: string }
@@ -117,6 +117,14 @@ export type NewActivity = { date: string; code: string; minutes: number; kcal: n
 /** Adds a manual activity (kcal as worked out by the caller); returns its id. */
 export async function insertActivity(em: EntityManager, activity: NewActivity) {
   return Number(await em.insert(Activity, activity))
+}
+
+/** Every manual activity's id and date. */
+export const activityIdsAndDates = (em: EntityManager) => plainRows(em, Activity, {}, { fields: ['id', 'date'] })
+
+/** The ids of date's manual activities, in their order. */
+export async function activityIdsOn(em: EntityManager, date: string) {
+  return (await plainRows(em, Activity, { date }, { fields: ['id'], orderBy: { id: 'asc' } })).map((row) => row.id)
 }
 
 /** Deletes a manual activity; an id no activity has deletes nothing. */

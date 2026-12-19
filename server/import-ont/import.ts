@@ -1,14 +1,26 @@
 // The ONT import: a dry run that says what would happen (counts, date range, conflicts, profile values), and the
 // import itself in one transaction. Every imported diary entry, activity and food is recorded in imported_items
 // with its ONT key, so importing the same file again adds nothing. The rows themselves are written by the modules
-// that own them (the diary, your foods, the weigh-ins, the activities), as the app's own routes write them.
+// that own them (the diary, your foods, the weigh-ins, the activities), as the app's own routes write them, and the
+// rows already there are read through them too.
 // The table is in entities.ts, the routes in import.routes.ts.
 import type { EntityManager } from '@mikro-orm/core'
-import { Activity, compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/index.ts'
-import { createFood, DayStatus, deleteEntry, DiaryEntry, Food, insertEntry, setDayComplete, type FoodInput, type NewEntry } from '../diary/index.ts'
+import { activityIdsAndDates, activityIdsOn, compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/index.ts'
+import {
+  createFood,
+  deleteEntry,
+  entryIdsAndDates,
+  entryIdsOn,
+  insertEntry,
+  isMarked,
+  setDayComplete,
+  yourFoodIds,
+  type FoodInput,
+  type NewEntry,
+} from '../diary/index.ts'
 import type { Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
-import { putWeighIn, Weight } from '../body/index.ts'
+import { putWeighIn, weighInOn, weighIns } from '../body/index.ts'
 import type { OntActivity, OntExport, OntIntake, OntRecipe } from './ont.ts'
 import { ImportedItem } from './entities.ts'
 
@@ -24,7 +36,7 @@ type Kind = 'intake' | 'activity' | 'food' | 'weight'
  */
 async function importedRows(em: EntityManager, kind: Kind, existing = false) {
   const rows = await plainRows(em, ImportedItem, { source: 'ont', kind }, { fields: ['key', 'rowId'] })
-  const kept = existing ? new Set((await plainRows(em, Food, {}, { fields: ['id'] })).map((food) => food.id)) : undefined
+  const kept = existing ? new Set(await yourFoodIds(em)) : undefined
   return new Map(rows.filter((row) => !kept || kept.has(row.rowId!)).map((row) => [row.key, row.rowId ?? null]))
 }
 
@@ -154,7 +166,7 @@ export async function planImport(em: EntityManager, data: OntExport) {
   const newIntakes = data.intakes.filter((intake) => !intakeRows.has(intake.key))
   const newActivities = data.activities.filter((activity) => !activityRows.has(activity.key))
   const foods = foodsOf(data)
-  const existingWeights = new Map((await plainRows(em, Weight, {}, { fields: ['date', 'kg'] })).map((row) => [row.date, row.kg]))
+  const existingWeights = new Map((await weighIns(em)).map((row) => [row.date, row.kg]))
   // A weigh-in imported before is skipped, also when you changed or deleted it since.
   const weightKeys = await importedRows(em, 'weight')
   const notImported = data.weights.filter((w) => !weightKeys.has(w.date))
@@ -179,11 +191,7 @@ export async function planImport(em: EntityManager, data: OntExport) {
       // Never imported, or deleted since and needed by a new entry (see runImport).
       newFoods: foods.filter((food) => !foodKeys.has(food.key) || (!foodRows.has(food.key) && newIntakes.some((intake) => foodKeyOf(intake) === food.key)))
         .length,
-      conflictDates: datesWithOwnRows(
-        await plainRows(em, DiaryEntry, {}, { fields: ['id', 'date'] }),
-        new Set(newIntakes.map((i) => i.date)),
-        new Set(intakeRows.values()),
-      ),
+      conflictDates: datesWithOwnRows(await entryIdsAndDates(em), new Set(newIntakes.map((i) => i.date)), new Set(intakeRows.values())),
     },
     weights: {
       total: data.weights.length,
@@ -197,11 +205,7 @@ export async function planImport(em: EntityManager, data: OntExport) {
       new: newActivities.length,
       alreadyImported: data.activities.length - newActivities.length,
       approximate: matched.filter((m) => !m.exact).map((m) => ({ name: m.activity.name, ontCode: m.activity.code, code: m.code })),
-      conflictDates: datesWithOwnRows(
-        await plainRows(em, Activity, {}, { fields: ['id', 'date'] }),
-        new Set(newActivities.map((a) => a.date)),
-        new Set(activityRows.values()),
-      ),
+      conflictDates: datesWithOwnRows(await activityIdsAndDates(em), new Set(newActivities.map((a) => a.date)), new Set(activityRows.values())),
     },
     // Shown only: ONT exports no height, birthday or PAL, but its goals and the last weight are a starting point.
     profile: {
@@ -231,10 +235,7 @@ export async function runImport(em: EntityManager, data: OntExport, options: Imp
     // Diary: the dates with entries of yours are skipped, or those entries deleted first.
     const conflicts = new Set(plan.diary.conflictDates)
     const ours = new Set(intakeRows.values())
-    if (options.diary === 'replace')
-      for (const date of conflicts)
-        for (const row of await plainRows(em, DiaryEntry, { date }, { fields: ['id'], orderBy: { id: 'asc' } }))
-          if (!ours.has(row.id)) await deleteEntry(em, row.id)
+    if (options.diary === 'replace') for (const date of conflicts) for (const id of await entryIdsOn(em, date)) if (!ours.has(id)) await deleteEntry(em, id)
     const foods = new Map(foodsOf(data).map((food) => [food.key, food]))
     const foodId = async (key: string) => {
       if (!foodRows.has(key)) {
@@ -265,7 +266,7 @@ export async function runImport(em: EntityManager, data: OntExport, options: Imp
     const weightKeys = await importedRows(em, 'weight')
     for (const weight of data.weights) {
       if (weightKeys.has(weight.date)) continue
-      const [exists] = await plainRows(em, Weight, { date: weight.date }, { fields: ['kg'] })
+      const exists = await weighInOn(em, weight.date)
       if (exists && (!changed.has(weight.date) || options.weights === 'skip')) continue
       await putWeighIn(em, weight.date, weight.kg)
       await remember(em, 'weight', weight.date, null) // the weigh-in is the one on its date
@@ -277,9 +278,7 @@ export async function runImport(em: EntityManager, data: OntExport, options: Imp
     const activityConflicts = new Set(plan.activities.conflictDates)
     const ourActivities = new Set(activityRows.values())
     if (options.activities === 'replace')
-      for (const date of activityConflicts)
-        for (const row of await plainRows(em, Activity, { date }, { fields: ['id'], orderBy: { id: 'asc' } }))
-          if (!ourActivities.has(row.id)) await deleteActivity(em, row.id)
+      for (const date of activityConflicts) for (const id of await activityIdsOn(em, date)) if (!ourActivities.has(id)) await deleteActivity(em, id)
     for (const activity of data.activities) {
       if (activityRows.has(activity.key)) continue
       if (options.activities === 'skip' && activityConflicts.has(activity.date)) continue
@@ -297,7 +296,7 @@ export async function runImport(em: EntityManager, data: OntExport, options: Imp
       if (options.markComplete) {
         await setDayComplete(em, date, true)
         result.completeDays++
-      } else if (!(await plainRows(em, DayStatus, { date }, { fields: ['date'] })).length) await setDayComplete(em, date, false)
+      } else if (!(await isMarked(em, date))) await setDayComplete(em, date, false)
     return result
   })
 }

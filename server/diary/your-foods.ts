@@ -303,6 +303,11 @@ async function setPortionsAndBarcodes(em: EntityManager, id: number, food: Pick<
 
 export const now = () => new Date().toISOString()
 
+/** The ids of all your foods. */
+export async function yourFoodIds(em: EntityManager) {
+  return (await plainRows(em, Food, {}, { fields: ['id'] })).map((food) => food.id)
+}
+
 export type NewFoodOptions = {
   kind?: FoodKind // default 'own'
   refId?: string | null // copies: the reference food
