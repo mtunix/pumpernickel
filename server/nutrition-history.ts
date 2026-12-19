@@ -11,7 +11,7 @@ import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from '../shared/diary/rules.ts'
 import { requestEm } from './platform/request-em.ts'
 import { supplementAdherence } from './supplements/index.ts'
-import { trainingDates } from './training/log.ts'
+import { trainingDates } from './training/index.ts'
 import { t } from '../shared/i18n/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]

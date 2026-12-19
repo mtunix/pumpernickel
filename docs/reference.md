@@ -1633,7 +1633,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     `.routes.ts`: `plan.routes.ts` (`/api/groups`, `/api/exercises`, `/api/plans`, `/api/plan`), `log.routes.ts`
     (the Training day `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions,
     `/api/export.csv`), `records.routes.ts` (`/api/milestones`, `/api/records`) and `setting.routes.ts` (a day's
-    setting). `entities.ts` holds the training's tables (and the lists of them the export takes).
+    setting). `entities.ts` holds the training's tables (and the lists of them the export takes), `index.ts` what
+    other features use of the training.
   - `shared/energy.ts`: the energy math as pure functions (BMR, deficit and pace, activity kcal, day target, macros, nutrient
     limits, least-squares slope, adaptive TDEE). `day-energy.ts`: the day energy, the one place that puts a date's
     numbers together from the profile version, the weight log, the activities and the diary (`energyDays`,
