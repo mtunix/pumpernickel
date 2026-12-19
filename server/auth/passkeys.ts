@@ -47,7 +47,7 @@ import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { AuthSettings, PasskeySettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
-import { Invite, Passkey, type PasskeyRow } from './entities.ts'
+import { Invite, Passkey, Session, type PasskeyRow } from './entities.ts'
 import { hashToken } from './tokens.ts'
 import { forIntent, recentSignIn, switchedInSince } from './reauth.ts'
 import { LastWayIn, waysIn } from './ways-in.ts'
@@ -305,6 +305,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
     }
 
     // invite, setup, reset: the link used and the passkey stored together, or neither.
+    const row = newRow(info, flow.userId!, passkeys.rpId, name, at)
     type Done =
       { ok: true; personId: string; username: string; role?: string } | { ok: false; problem: 'unknown' | 'used' | 'expired' | 'closed' | 'taken' | 'username' }
     let done: Done
@@ -316,7 +317,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
           if (!usedInvite.ok) return usedInvite
           await createUser(tx, { id: userId, username: flow.username!, displayName: flow.displayName!, role: usedInvite.role })
           await tx.nativeUpdate(Invite, { tokenHash: hashToken(flow.token!) }, { personId: userId }) // who it made
-          await tx.insert(Passkey, newRow(info, userId, passkeys.rpId, name, at))
+          await tx.insert(Passkey, row)
           await startUser(userEmIn(tx, userId))
           return { ok: true, personId: userId, username: flow.username!, role: usedInvite.role }
         }
@@ -326,14 +327,14 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
           if (!usedLink.ok) return usedLink
           if (usedLink.personId !== userId) return { ok: false, problem: 'unknown' } // (a new setup link: a restart)
           await tx.nativeUpdate(User, { id: userId }, { username: flow.username!, displayName: flow.displayName! })
-          await tx.insert(Passkey, newRow(info, userId, passkeys.rpId, name, at))
+          await tx.insert(Passkey, row)
           return { ok: true, personId: userId, username: flow.username! }
         }
         const usedLink = await useLink(tx, 'reset', flow.token)
         if (!usedLink.ok) return usedLink
         const person = await tx.findOne(User, { id: usedLink.personId, disabledAt: null })
         if (!person || person.id !== userId) return { ok: false, problem: 'unknown' }
-        await tx.insert(Passkey, newRow(info, userId, passkeys.rpId, name, at))
+        await tx.insert(Passkey, row)
         await endEverySession(tx, userId)
         return { ok: true, personId: userId, username: person.username }
       })
@@ -349,7 +350,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
       if (done.problem === 'taken') return taken()
       return linkRefused(res, done.problem)
     }
-    await signIn(em, req, res, done.personId, 'passkey', settings)
+    await signIn(em, req, res, done.personId, 'passkey', settings, { passkeyId: row.id })
     if (flow.intent === 'invite') log(`Invite used: "${done.username}" joined as ${done.role === 'admin' ? 'an admin' : 'a member'}, with a passkey.`)
     else if (flow.intent === 'setup') log(`Setup: the admin "${done.username}" was set up with a passkey; the setup is closed.`)
     else log(`Reset link used: "${done.username}" added a passkey.`)
@@ -419,7 +420,7 @@ export function registerPasskeyFlowRoutes(app: Express, options: SignInOptions) 
       { counter: newCounter, backedUp: credentialBackedUp, deviceType: credentialDeviceType, lastUsedAt: at },
     )
     if (!changed) return refused()
-    await signIn(em, req, res, user.id, 'passkey', settings)
+    await signIn(em, req, res, user.id, 'passkey', settings, { passkeyId: row.id })
     res.json(await me(em, user.id, settings))
   }
 }
@@ -472,6 +473,9 @@ export function registerPasskeyRoutes(app: Express, options: SignInOptions) {
       await changeAccounts(em, settings, async (tx) => {
         await tx.nativeDelete(Passkey, { id: row.id })
         if ((await waysIn(tx, settings, row.personId)) < 1) throw new LastWayIn()
+        // The sessions signed in with it end (a lost phone's), but the one removing it.
+        const current = authOf(req).session?.sessionId
+        await tx.nativeDelete(Session, { personId: row.personId, passkeyId: row.id, ...(current && { id: { $ne: current } }) })
       })
     } catch (error) {
       if (error instanceof LastWayIn) return res.status(409).json({ error: t().auth.lastWayIn, reason: 'lastWayIn' })

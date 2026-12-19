@@ -646,6 +646,27 @@ test("the list, renaming and removing: one's own only (another's is no such pass
   expect(await count(orm)).toBe(1)
 })
 
+test("removing a passkey ends the sessions signed in with it (a lost phone's), but the one removing it; others stay", async () => {
+  const { orm, app, bea } = await setUp()
+  const beas = await signedInCookie(orm, bea) // (with her password)
+  const phone = fakeAuthenticator(origin)
+  const laptop = fakeAuthenticator(origin)
+  await ceremony(app, phone, { intent: 'add' }, beas, undefined, 'Phone')
+  await ceremony(app, laptop, { intent: 'add' }, beas, undefined, 'Laptop')
+  const signedInWith = async (authenticator: FakeAuthenticator) => cookie(await ceremony(app, authenticator, { intent: 'signin' }), 'pn_device').pair
+  const [lostPhone, here, onLaptop] = [await signedInWith(phone), await signedInWith(phone), await signedInWith(laptop)]
+  const phoneKey = await orm.em.fork().findOneOrFail(Passkey, { credentialId: phone.credentials[0].id })
+
+  await request(app).delete(`/api/auth/passkeys/${phoneKey.id}`).set('Cookie', here).set('X-Pumpernickel', '1').expect(204)
+  await request(app).get('/api/me').set('Cookie', lostPhone).expect(401)
+  for (const device of [here, onLaptop, beas]) expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body.id).toBe(bea)
+  // A removal refused (her last way in) ends nothing.
+  const laptopKey = await orm.em.fork().findOneOrFail(Passkey, { credentialId: laptop.credentials[0].id })
+  await orm.em.fork().nativeUpdate(User, { id: bea }, { passwordHash: null })
+  await request(app).delete(`/api/auth/passkeys/${laptopKey.id}`).set('Cookie', beas).set('X-Pumpernickel', '1').expect(409)
+  await request(app).get('/api/me').set('Cookie', onLaptop).expect(200)
+})
+
 test('passkeys made for another address count for nothing; with PASSKEYS=false (or AUTH=header, none) none does, and the routes are not there', async () => {
   const { orm, app, ann, bea, settings } = await setUp({ PASSWORD_LOGIN: 'false' })
   // The admin's only passkey was made for another host (PUBLIC_URL changed): no admin can sign in, the setup is open.

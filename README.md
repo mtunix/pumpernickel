@@ -359,7 +359,11 @@ The app doesn't compress its answers: let the reverse proxy do it (gzip or brotl
   `X-Forwarded-For`); others are not signed in. Keep that list as narrow as you can (the proxy's own address): anything
   else in it could name anyone. The proxy must **set or remove the header on every request**, so that a client can't
   send its own. A name the app hasn't seen gets a new account; `AUTH_ADMINS` says who is an admin, at every request
-  (the last admin is kept until another has come). Admins still disable and delete accounts in More → Users; there are
+  (the last admin is kept until another has come). **The app believes the proxy's names**: a name the proxy sends is
+  that person, and a name that is an account's username here (one from before, with `AUTH=accounts`) becomes that
+  account with all its data. So the proxy's sign-in must not let anyone **register a name or change their own**
+  (Authelia's file of users, an identity provider without open sign-up); else whoever first registers `ann` there is
+  Ann here, and an admin when `ann` is in `AUTH_ADMINS`. Admins still disable and delete accounts in More → Users; there are
   no invites, reset links or role changes there. With Caddy and Authelia:
 
   ```

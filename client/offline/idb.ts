@@ -106,6 +106,20 @@ export async function waitingIn(personId: string) {
   }
 }
 
+/**
+ * Empties the store storeName of personId's database on this device, without opening it for the app or making it
+ * (nothing when it isn't there).
+ */
+export async function clearIn(personId: string, storeName: StoreName) {
+  const db = await openNamed(databaseName(personId), { create: false })
+  if (!db) return
+  try {
+    if (db.objectStoreNames.contains(storeName)) await done(db.transaction(storeName, 'readwrite').objectStore(storeName).clear())
+  } finally {
+    db.close()
+  }
+}
+
 /** Deletes a database (a person's, signing out; for tests the open one): the connection to it is closed first. */
 export async function deleteDatabase(name = person && databaseName(person)) {
   if (!name) return

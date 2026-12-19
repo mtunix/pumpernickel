@@ -112,6 +112,16 @@ export async function deleteDataOf(personId: string) {
   forgetPersonal(personId)
 }
 
+/**
+ * The person's session ended elsewhere (a 401: signed out everywhere, a new password, the account disabled): their
+ * saved API answers and saved foods go from the device, so whoever uses it next doesn't find them; their waiting
+ * changes (and the temporary ids they use) stay, sent when they sign in again. Their own settings stay too.
+ */
+export async function forgetSavedOf(personId: string) {
+  if (typeof caches !== 'undefined') await caches.delete(apiCacheName(personId)).catch(() => false)
+  await idb.clearIn(personId, 'data').catch((error: unknown) => console.warn('offline data: could not delete the saved foods', error))
+}
+
 /** For tests: nobody's data loaded, as at a start. */
 export function resetShown() {
   showing = undefined

@@ -1,9 +1,9 @@
 // Who is signed in on this device, as the server says (GET /api/me), and so what the page shows (app/Root.tsx): the app
 // with that person's data (offline/person-data.ts), or, with nobody, the sign-in page. A start shows the person of the
 // last start at once (also offline) and asks the server meanwhile. Any 401 of a request made for the person (their
-// session ended, or someone else signed in on the device in another tab) asks again: nobody → the sign-in page, with
-// everything of theirs kept on the device (their waiting changes are sent when they sign in again, and only then);
-// someone else → that person's data.
+// session ended, or someone else signed in on the device in another tab) asks again: nobody → the sign-in page, their
+// saved answers and foods deleted from the device and their waiting changes kept (sent when they sign in again, and
+// only then); someone else → that person's data.
 // Several people can be signed in on one device (the account switcher: Switcher.tsx; server/auth/switch.ts): the server
 // keeps which one is active; switching, locking (nobody active: the chooser) and signing someone else out are requests
 // to it. Each change of who is signed in here is said to the app's other tabs (BroadcastChannel pumpernickel-account,
@@ -12,7 +12,7 @@ import { useSyncExternalStore } from 'react'
 import { getT } from '../i18n/index.ts'
 import { HttpError, isNetworkError, json, onUnauthorized, send } from '../offline/http.ts'
 import { waitingIn } from '../offline/idb.ts'
-import { deleteDataOf, showDataOf } from '../offline/person-data.ts'
+import { deleteDataOf, forgetSavedOf, showDataOf } from '../offline/person-data.ts'
 import { flush, pendingWrites } from '../offline/queue.ts'
 import { activePerson, setActivePerson, type Me } from '../common/person.ts'
 import { navigate } from '../app/router.ts'
@@ -124,6 +124,7 @@ export function checkMe() {
       if (error instanceof HttpError && (error.status === 401 || refused)) {
         const previous = account.status === 'signedIn' ? account.me : account.status === 'signedOut' ? account.previous : undefined
         await showDataOf(null)
+        if (previous) await forgetSavedOf(previous.id) // (their waiting changes stay: person-data.ts)
         set({ status: 'signedOut', previous, ...(refused && { refused: error.message }) })
       } else if (account.status === 'starting') set({ status: 'signedOut' })
     }

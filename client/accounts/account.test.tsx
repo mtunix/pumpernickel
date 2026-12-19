@@ -7,7 +7,9 @@ import { signedInCookie } from '../../server/testing/test-databases.ts'
 import { checkMe, getAccount, resetAccount, signIn, startAccount } from './account.ts'
 import { api } from '../common/api.ts'
 import { setLanguage } from '../i18n/index.ts'
+import { waitingIn } from '../offline/idb.ts'
 import { flush, pendingWrites, queueLoaded, resetQueue } from '../offline/queue.ts'
+import { fakeCaches } from '../testing/test-caches.ts'
 import { activePerson, personalKey } from '../common/person.ts'
 import { Root } from '../app/Root.tsx'
 import { startAccountsTestApi, startTestApi } from '../testing/test-api.ts'
@@ -90,12 +92,15 @@ test("signing in: the page at any address, the server's refusal, then the app at
   expect(activePerson()).toMatchObject({ id: ids.ann, username: 'ann', displayName: 'Ann', role: 'admin', auth: 'accounts' })
 })
 
-test('a session ending mid-way keeps the waiting changes on the device; they are sent once the same person signs in again', async () => {
+test('a session ending mid-way keeps the waiting changes on the device, not the saved answers; the changes are sent once the same person signs in again', async () => {
   const { ids, weighIn, goOffline, goOnline, endSessions } = await twoPeople()
+  const caches = fakeCaches()
+  vi.stubGlobal('caches', caches)
   render(<Root />)
   await startAccount()
   await act(() => signIn('ann', 'anns password'))
   expect(getAccount()).toMatchObject({ status: 'signedIn', me: { id: ids.ann } })
+  await (await caches.open(`api-${ids.ann}`)).put(new Request('https://app.test/api/settings'), new Response('{}'))
 
   goOffline()
   await api.put('/api/weights/2026-11-10', { kg: 80 })
@@ -111,6 +116,8 @@ test('a session ending mid-way keeps the waiting changes on the device; they are
   expect(screen.getByRole('textbox', { name: 'Username' })).toHaveValue('ann')
   expect(await weighIn('ann')).toBeNull()
   expect(activePerson()).toBeNull() // a reload shows the sign-in page too
+  expect([...caches.stores.keys()]).toEqual([]) // her saved answers are gone from the device (offline/person-data.ts)
+  expect(await waitingIn(ids.ann)).toBe(1) // her change waits
 
   await signInOnPage('ann', 'anns password')
   await vi.waitFor(async () => expect(await weighIn('ann')).toBe(80))

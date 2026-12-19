@@ -2,7 +2,7 @@
 // all to open a database, make the migrations and filter someone's data. Like app.ts, it may import every feature; it
 // holds no table of its own (each is in its feature's entities.ts, or in platform/).
 import { Activity, TrainingMinutes } from './activities/entities.ts'
-import { Device, Identity, Invite, Passkey, Session } from './auth/entities.ts'
+import { Device, Identity, Invite, KnownDevice, Passkey, Session } from './auth/entities.ts'
 import { Profile, Waist, Weight } from './body/entities.ts'
 import { Combo, ComboItem, DayStatus, DiaryEntry, Food, FoodBarcode, FoodPortion, MealName, RecipeIngredient } from './diary/entities.ts'
 import { IdempotencyKey } from './platform/idempotency.ts'
@@ -70,6 +70,7 @@ export const entities = [
   Invite,
   Identity,
   Passkey,
+  KnownDevice,
 ]
 
 /** The tables of someone's data: the entities with a user_id (owner.ts). */

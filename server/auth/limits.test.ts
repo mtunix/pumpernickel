@@ -58,6 +58,48 @@ test('10 failed sign-ins for one name, from any addresses: the 11th is refused, 
   await signIn('10.2.0.1', 'ann', password).expect(200) // the address and other names are fine
 })
 
+test("a device the person signed in on before is not locked out by failed sign-ins for their name; others are, and the address's limit holds", async () => {
+  const { signIn } = await setUp()
+  /** The known-device cookie a right sign-in sets (from: the device's address; known: its cookie before, if any). */
+  const knownAfter = async (from: string, username: string, known?: string) => {
+    const call = signIn(from, username, password)
+    const answer = await (known ? call.set('Cookie', known) : call).expect(200)
+    const header = ([] as string[]).concat(answer.headers['set-cookie'] ?? []).find((value) => value.startsWith('pn_known='))!
+    return { pair: header.split(';')[0], header }
+  }
+  const phone = await knownAfter('10.5.0.1', 'bea')
+  expect(phone.header).toMatch(/^pn_known=[\w-]{43}; Path=\/api\/auth\/login; Max-Age=31536000; HttpOnly; SameSite=Strict$/)
+  // Someone tries Bea's and Ann's names from many addresses: 10 failures each lock both names.
+  for (const name of ['bea', 'ann']) for (let i = 0; i < 10; i++) await signIn(`10.6.${name.length}.${i}`, name).expect(401)
+  await signIn('10.6.9.1', 'bea', password).expect(429, tooMany)
+  // Bea's phone: neither blocked nor counted by her name's limit (wrong passwords from it stay 401s)...
+  for (let i = 0; i < 12; i++) await signIn(`10.7.0.${i}`, 'bea').set('Cookie', phone.pair).expect(401, wrong)
+  const again = await knownAfter('10.7.1.1', ' BEA', phone.pair)
+  expect(again.pair).not.toBe(phone.pair) // (a new token at every sign-in: one the client chose is never kept)
+  await signIn('10.7.1.2', 'bea').set('Cookie', phone.pair).expect(429, tooMany) // the old one is known no more
+  // ...but it is not Ann's device: her name's limit holds there. Nor is a made-up cookie anyone's.
+  await signIn('10.7.2.1', 'ann', password).set('Cookie', again.pair).expect(429, tooMany)
+  await signIn('10.7.2.2', 'bea', password)
+    .set('Cookie', `pn_known=${'a'.repeat(43)}`)
+    .expect(429, tooMany)
+  // The address's limit counts the known device too.
+  for (let i = 0; i < 10; i++) await signIn('10.8.0.1', 'bea').set('Cookie', again.pair).expect(401)
+  await signIn('10.8.0.1', 'bea', password).set('Cookie', again.pair).expect(429, tooMany)
+})
+
+test("a device known for one person stays known for them when another signs in on it (the new token is both's)", async () => {
+  const { signIn } = await setUp()
+  const cookieOf = (answer: request.Response) =>
+    ([] as string[])
+      .concat(answer.headers['set-cookie'] ?? [])
+      .find((value) => value.startsWith('pn_known='))!
+      .split(';')[0]
+  const first = cookieOf(await signIn('10.9.0.1', 'ann', password).expect(200))
+  const shared = cookieOf(await signIn('10.9.0.1', 'bea', password).set('Cookie', first).expect(200))
+  for (let i = 0; i < 10; i++) await signIn(`10.9.1.${i}`, 'ann').expect(401)
+  await signIn('10.9.2.1', 'ann', password).set('Cookie', shared).expect(200)
+})
+
 test('a long name tried (nobody has one longer than 64 characters) counts by its first 65 characters', async () => {
   const { signIn } = await setUp()
   for (let i = 0; i < 10; i++) await signIn(`10.4.0.${i}`, 'x'.repeat(65) + i).expect(401)

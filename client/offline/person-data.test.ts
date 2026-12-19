@@ -7,9 +7,9 @@ import { personalKey, putLegacyAside, type Me } from '../common/person.ts'
 import { fakeCaches } from '../testing/test-caches.ts'
 import { getThemeId } from '../common/theme.ts'
 import { getUnits, setUnits } from '../common/units.ts'
-import { databaseName, legacyDatabaseName } from './idb.ts'
+import { databaseName, get as idbGet, legacyDatabaseName, put as idbPut } from './idb.ts'
 import { offlineAnswer } from './local-data.ts'
-import { deleteDataOf, showDataOf } from './person-data.ts'
+import { deleteDataOf, forgetSavedOf, showDataOf } from './person-data.ts'
 import { flush, pendingWrites, queueLoaded } from './queue.ts'
 
 const person = (id: string, role: Me['role'] = 'member', first = false): Me => ({
@@ -191,6 +191,31 @@ test('a 401 keeps the change waiting and stops sending; the same person shown ag
   await showDataOf(ann) // signed in again
   await vi.waitFor(() => expect(pendingWrites()).toEqual([]))
   expect(sent).toHaveLength(3)
+})
+
+test("a session ended elsewhere: the person's saved answers and foods go from the device, their waiting changes stay; nobody else's goes", async () => {
+  const caches = fakeCaches()
+  vi.stubGlobal('caches', caches)
+  vi.stubGlobal('fetch', noNetwork)
+  const foods = { key: 'foods', value: [{ foodId: 1, name: 'Skyr' }] }
+  for (const someone of [bea, ann]) {
+    await showDataOf(someone)
+    await weighIn(70)
+    await idbPut('data', foods)
+    await (await caches.open(`api-${someone.id}`)).put(new Request('https://app.test/api/settings'), new Response('{}'))
+  }
+  await showDataOf(null) // (the 401: nobody's data shown)
+
+  await forgetSavedOf(ann.id)
+  expect([...caches.stores.keys()]).toEqual(['api-bea-id'])
+  await showDataOf(ann)
+  await queueLoaded()
+  expect(pendingWrites().map((write) => write.body)).toEqual([{ kg: 70 }])
+  expect(await idbGet('data', 'foods')).toBeUndefined()
+  await showDataOf(bea)
+  expect(await idbGet('data', 'foods')).toEqual(foods)
+  await forgetSavedOf('nobody-id') // (a person with nothing on the device: nothing happens)
+  expect(await databases()).toEqual([databaseName(ann.id), databaseName(bea.id)])
 })
 
 test("signing out deletes the person's data on the device, nobody else's", async () => {

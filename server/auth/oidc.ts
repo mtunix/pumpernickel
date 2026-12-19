@@ -39,7 +39,7 @@ import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { OidcSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
-import { Identity, Invite } from './entities.ts'
+import { Identity, Invite, Session } from './entities.ts'
 import { hashToken } from './tokens.ts'
 import { forIntent, recentSignIn, switchedInSince } from './reauth.ts'
 import { LastWayIn, waysIn } from './ways-in.ts'
@@ -319,7 +319,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       }
       const user = await em.findOneOrFail(User, { id: identity.personId })
       if (user.disabledAt) return back(user.deleteAfter ? 'deleted' : 'disabled')
-      await signIn(em, req, res, user.id, 'oidc', settings)
+      await signIn(em, req, res, user.id, 'oidc', settings, { identityId: identity.id })
       return res.redirect(flow.returnTo ?? '/more/account')
     }
 
@@ -332,19 +332,20 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
           if (!usedLink.ok) return usedLink
           const { username, displayName } = await namesFrom(tx, claims, usedLink.personId)
           await tx.nativeUpdate(User, { id: usedLink.personId }, { username, displayName })
+          const identityId = randomUUID()
           await tx.insert(Identity, {
-            id: randomUUID(),
+            id: identityId,
             provider: issuer,
             subject: claims.sub,
             personId: usedLink.personId,
             email,
             createdAt: new Date(now).toISOString(),
           })
-          return { ok: true, id: usedLink.personId, username } as const
+          return { ok: true, id: usedLink.personId, username, identityId } as const
         }),
       )
       if (!done.ok) return back(done.problem === 'closed' ? 'setup-closed' : done.problem === 'taken' ? 'taken' : `link-${done.problem}`)
-      await signIn(em, req, res, done.id, 'oidc', settings)
+      await signIn(em, req, res, done.id, 'oidc', settings, { identityId: done.identityId })
       log(`Setup: the admin "${done.username}" was set up with ${provider.settings.name}; the setup is closed.`)
       return res.redirect('/')
     }
@@ -353,7 +354,7 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       // signin, or an invite's flow of someone who has an account already: signs it in (the invite stays unused).
       const user = await em.findOneOrFail(User, { id: identity.personId })
       if (user.disabledAt) return back(user.deleteAfter ? 'deleted' : 'disabled')
-      await signIn(em, req, res, user.id, 'oidc', settings)
+      await signIn(em, req, res, user.id, 'oidc', settings, { identityId: identity.id })
       return res.redirect(flow.returnTo ?? '/')
     }
     if (flow.intent !== 'invite') {
@@ -368,13 +369,14 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
         const { username, displayName } = await namesFrom(tx, claims)
         const id = await createUser(tx, { username, displayName, role: usedInvite.role })
         await tx.nativeUpdate(Invite, { tokenHash: hashToken(flow.token!) }, { personId: id }) // who it made
-        await tx.insert(Identity, { id: randomUUID(), provider: issuer, subject: claims.sub, personId: id, email, createdAt: new Date(now).toISOString() })
+        const identityId = randomUUID()
+        await tx.insert(Identity, { id: identityId, provider: issuer, subject: claims.sub, personId: id, email, createdAt: new Date(now).toISOString() })
         await startUser(userEmIn(tx, id))
-        return { ok: true, id, username, role: usedInvite.role } as const
+        return { ok: true, id, username, role: usedInvite.role, identityId } as const
       }),
     )
     if (!made.ok) return back(made.problem === 'taken' ? 'taken' : `invite-${made.problem}`)
-    await signIn(em, req, res, made.id, 'oidc', settings)
+    await signIn(em, req, res, made.id, 'oidc', settings, { identityId: made.identityId })
     log(`Invite used: "${made.username}" joined as ${made.role === 'admin' ? 'an admin' : 'a member'}, with ${provider.settings.name}.`)
     res.redirect('/')
   })
@@ -423,6 +425,9 @@ export function registerIdentityRoutes(app: Express, options: SignInOptions, pro
       await changeAccounts(em, settings, async (tx) => {
         await tx.nativeDelete(Identity, { id: identity.id })
         if ((await waysIn(tx, settings, me)) < 1) throw new LastWayIn()
+        // The sessions signed in with it end (a lost phone's), but the one unlinking it.
+        const current = authOf(req).session?.sessionId
+        await tx.nativeDelete(Session, { personId: me, identityId: identity.id, ...(current && { id: { $ne: current } }) })
       })
     } catch (error) {
       if (error instanceof LastWayIn) return res.status(409).json({ error: t().auth.lastWayIn })

@@ -301,6 +301,17 @@ test('linking: only signed in, only for the one who began it, never a login link
   expect((await flow(app, cid)).headers.location).toBe('/?oidc=not-invited')
 })
 
+test('unlinking a login ends the sessions signed in with it, but the one unlinking it; others stay', async () => {
+  const { orm, app, ann: annId } = await setUp()
+  await linkAnn(orm, annId)
+  const withPassword = await signedInCookie(orm, annId)
+  const [lostPhone, here] = [cookie(await flow(app, ann), 'pn_device').pair, cookie(await flow(app, ann), 'pn_device').pair]
+  const login = (await request(app).get('/api/auth/identities').set('Cookie', here).expect(200)).body[0]
+  await request(app).delete(`/api/auth/identities/${login.id}`).set('Cookie', here).set('X-Pumpernickel', '1').expect(204)
+  await request(app).get('/api/me').set('Cookie', lostPhone).expect(401)
+  for (const device of [here, withPassword]) expect((await request(app).get('/api/me').set('Cookie', device).expect(200)).body.id).toBe(annId)
+})
+
 test('linking needs a sign-in within 15 minutes, or the password where it is a way in (as adding a passkey)', async () => {
   const { orm, app, bea } = await setUp()
   const old = new Date(Date.now() - 16 * 60_000)

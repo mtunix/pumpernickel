@@ -3,7 +3,7 @@ import { testDatabases } from '../testing/test-databases.ts'
 import { firstUserId } from '../platform/users.ts'
 import { pruneSignIns } from './sessions.ts'
 import { authSettings } from './settings.ts'
-import { Device, Invite, Session } from './entities.ts'
+import { Device, Invite, KnownDevice, Session } from './entities.ts'
 
 describe.each(testDatabases)('on $name', (database) => {
   beforeAll(() => database.prepare(), 120_000)
@@ -41,5 +41,25 @@ describe.each(testDatabases)('on $name', (database) => {
     expect((await fresh.find(Device, {}, { orderBy: { id: 'asc' } })).map((row) => row.id)).toEqual([used, recent, late])
     expect((await fresh.find(Invite, {}, { orderBy: { tokenHash: 'asc' } })).map((row) => row.tokenHash[0])).toEqual(['b', 'c'])
     expect(quiet).toBe(id(2))
+  })
+
+  test('pruning: a known device a year after the person last signed in on it', async () => {
+    const { orm } = await database.open()
+    const em = orm.em.fork()
+    const admin = await firstUserId(em)
+    const now = new Date('2026-12-17T12:00:00Z')
+    const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString()
+    const known = (n: number, lastSignInAt: string) =>
+      em.insert(KnownDevice, {
+        id: `00000000-0000-4000-8000-00000000000${n}`,
+        tokenHash: String(n).padEnd(64, '0'),
+        personId: admin,
+        createdAt: ago(800),
+        lastSignInAt,
+      })
+    await known(1, ago(366))
+    await known(2, ago(364))
+    expect(await pruneSignIns(orm, authSettings({}), now)).toBe(1)
+    expect((await orm.em.fork().find(KnownDevice, {})).map((row) => row.tokenHash[0])).toEqual(['2'])
   })
 })

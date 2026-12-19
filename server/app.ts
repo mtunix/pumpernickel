@@ -38,6 +38,7 @@ import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth
 import { registerPasskeyFlowRoutes, registerPasskeyRoutes } from './auth/passkeys.ts'
 import { registerPinRoutes, registerSwitchRoutes } from './auth/switch.ts'
 import { deviceSessions, personIdOf } from './auth/sessions.ts'
+import { knownDevice } from './auth/known-devices.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './platform/rate-limit.ts'
 import { localeMiddleware, localeOf, withLocale } from './settings/request-locale.ts'
@@ -130,7 +131,11 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
     next()
   }
   const signInLimit = rateLimit({ ...limits.signIn, requestWasSuccessful: countsOnlyWrongPassword })
-  signIn.passwordLimits = [signInLimit, rateLimit(limits.signInName)]
+  // A device the person of the username signed in on before is not counted per username, nor refused by it
+  // (auth/known-devices.ts): failed sign-ins for a name don't lock its person out of their own devices.
+  const nameSkip = limits.signInName.skip
+  const signInName = rateLimit({ ...limits.signInName, skip: async (req, res) => (await nameSkip?.(req, res)) || knownDevice(orm.em.fork(), req) })
+  signIn.passwordLimits = [signInLimit, signInName]
   // (A signed-in person's password: counted per person, whatever username a body names. On an admin's link routes
   // only a wrong password counts (res.locals.wrongPassword: people.ts), there per person only: an admin's 404 or 409
   // is no guess, and the household's failed sign-ins at the address don't block the admin's links.)

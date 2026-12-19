@@ -31,7 +31,9 @@ export const Device = defineEntity({
  * where a passkey completed an invite, the setup or a reset link). pinFailures: the wrong PINs tried for the person at
  * this device's account switcher since the last right one (auth/switch.ts; a new sign-in starts at 0). switchedInAt:
  * when the account switcher last made the person active on the device (not a sign-in): from then on the session is no
- * proof that the person is at the device (reauth.ts), whoever switched.
+ * proof that the person is at the device (reauth.ts), whoever switched. passkeyId, identityId: the passkey or the
+ * OpenID Connect login the person signed in with (null for every other way, and for sessions from before they were
+ * kept): removing that passkey or unlinking that login ends the session (passkeys.ts, oidc.ts).
  */
 export const Session = defineEntity({
   name: 'Session',
@@ -46,6 +48,8 @@ export const Session = defineEntity({
     expiresAt: p.text(), // ISO timestamp: the latest end, whatever the use
     pinFailures: p.integer().default(0), // wrong PINs in a row at the account switcher (switch.ts): the fifth ends the session
     switchedInAt: p.text().nullable(), // ISO timestamp: the switcher made the person active on the device (switch.ts)
+    passkeyId: p.uuid().nullable(), // the passkey signed in with (no foreign key: the passkey's removal ends the session)
+    identityId: p.uuid().nullable(), // the OpenID Connect login signed in with (likewise)
   },
   uniques: [{ name: 'sessions_device_user_unique', properties: ['deviceId', 'personId'] }],
   indexes: [{ name: 'sessions_user', properties: ['personId'] }],
@@ -129,8 +133,27 @@ export const Passkey = defineEntity({
   indexes: [{ name: 'passkeys_user', properties: ['personId'] }],
 })
 
+/**
+ * A device a person has signed in on (known-devices.ts): the hash of its pn_known cookie's token, and when the person
+ * last signed in there. Failed sign-ins for their username don't lock them out of it. One row per token and person;
+ * the token is new at every sign-in on the device (the rows of the one before move to it).
+ */
+export const KnownDevice = defineEntity({
+  name: 'KnownDevice',
+  tableName: 'known_devices',
+  properties: {
+    id: p.uuid().primary(),
+    tokenHash: p.text(),
+    personId: () => p.manyToOne(User).mapToPk().fieldName('user_id').deleteRule('cascade').updateRule('no action'),
+    createdAt: p.text(), // ISO timestamp
+    lastSignInAt: p.text(), // ISO timestamp: the person's last sign-in on the device
+  },
+  uniques: [{ name: 'known_devices_token_user_unique', properties: ['tokenHash', 'personId'] }],
+  indexes: [{ name: 'known_devices_user', properties: ['personId'] }],
+})
+
 /** The sign-in tables: the instance's, nobody's data (not owned, not exported). */
-export const signInEntities = [Device, Session, Invite, Identity, Passkey]
+export const signInEntities = [Device, Session, Invite, Identity, Passkey, KnownDevice]
 
 export type DeviceRow = InferEntity<typeof Device>
 export type SessionRow = InferEntity<typeof Session>

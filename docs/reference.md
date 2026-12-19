@@ -1050,8 +1050,9 @@ and `jose`).
   `email`, `created_at`; unique per provider and subject; deleted with the person): a person links their login in More
   → Account (`intent: link`; the callback checks the same person is still signed in on the device) and may unlink one
   unless it is their **last way in** (no password, or password sign-in off, and no other login at the current
-  issuer): 409. Unlinking an admin's last login while it is the last admin who can sign in is refused too. Not in the
-  data export (they are not data of the app).
+  issuer): 409. Unlinking an admin's last login while it is the last admin who can sign in is refused too. Unlinking
+  a login ends the person's sessions signed in with it (`sessions.identity_id`), but the one unlinking it: a lost
+  phone's session doesn't outlive its login. Not in the data export (they are not data of the app).
 - **Signing in again** (`intent: reauth`, the "Sign in again" of Re-authentication below): the provider is asked to
   ask the person anew (`prompt=login`, `max_age=0`), and the ID token's `auth_time` must be no older than the flow's
   start (60 s of clock skew); without one, or older (a provider that kept its session despite both), it is refused
@@ -1117,7 +1118,9 @@ is only marked deleted, and an admin can undo it for 30 days).
   signs in nobody (unknown), and the person removes it in the device's settings.
 - **The person's passkeys**: `GET`, `PUT` (rename, 1 to 60 characters), `DELETE /api/auth/passkeys/:id`: their own at
   this RP ID only (another's id: 404, as one that doesn't exist); never the last way in (409 `lastWayIn`), never the
-  last admin's (409 `lastAdmin`). A new passkey's name is cut to 60 characters, "Passkey" when empty. Only passkeys
+  last admin's (409 `lastAdmin`). Removing a passkey ends the person's sessions signed in with it
+  (`sessions.passkey_id`: signing in, or an invite, the setup or a reset link completed with it), but the one removing
+  it: a lost phone's session doesn't outlive its passkey. A new passkey's name is cut to 60 characters, "Passkey" when empty. Only passkeys
   for the current RP ID count: as ways in, for the admin check, for signing in. **A changed `PUBLIC_URL` host** makes
   every passkey made before count for nothing (kept, but listed nowhere and no way in).
 - The log says what was refused in words of its own (the flow, another origin or RP ID, no user verification, the
@@ -1191,6 +1194,10 @@ no effect. The `AUTH_*` settings with another mode stop the start too (a typo).
   `AUTH_ADMINS` while the first admin was never claimed (no password, no identity): that person takes it over, with the
   data (the username becomes theirs, the name stays); else a new account (username from the name, made free with a
   number where taken; with its own start, as an invited person). Requests of one new name at once make one account.
+  The names are believed as they come: whoever the proxy lets in under a name is that person here, and a name that is
+  an account's username (from `AUTH=accounts`) or in `AUTH_ADMINS` gets that account, its data, or the admin role.
+  The proxy's identity provider must therefore not let people register a name or change their own (no open
+  sign-up): the README says so with the setup.
 - **Roles follow `AUTH_ADMINS`** at every request: in it, admin; else member. The last admin who came through the
   proxy is not made a member until another admin has come (the log says so; tried again a minute later), so there is
   always one. More → Users: disabling, enabling, deleting and undoing work; role changes, invites and reset links
@@ -1395,8 +1402,11 @@ and the food data, but only an admin changes the country or starts the import.
   it; a request without the header (nobody signed in, `GET /api/me`, signing in) goes to the network only, and
   `/api/me` and `/api/auth/*` are never kept.
 - **A 401** of any request made for the person: the app asks `GET /api/me` again (without the header). Nobody signed
-  in: the sign-in page, saying they were signed out, the username filled in; everything of theirs stays on the device
-  and their queue waits (a write refused with 401 is kept, not shown as refused). It is sent when they sign in again,
+  in: the sign-in page, saying they were signed out, the username filled in. Their saved API answers (cache
+  `api-<id>`) and saved foods (the offline database's `data`) are deleted from the device, so whoever uses a shared
+  device next doesn't find them after a session ended elsewhere (signed out everywhere, a new password, the account
+  disabled); their queue (and its temporary ids) and their own settings stay, and the queue waits (a write refused
+  with 401 is kept, not shown as refused). It is sent when they sign in again,
   and only then: someone else signing in gets their own database, settings and cache, and never sees or sends the
   first one's. Someone else signed in on the device meanwhile (another tab): the page shows that person's data. A
   change the server refuses as another site's (a proxy changing the address, CSRF above) shows a message about the
@@ -1445,7 +1455,7 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
 | `export` | `GET /api/export*` (JSON, training CSV, diary CSV) | 20 in 15 minutes |
 | `live` | calls to other servers: `GET /api/foods/barcode/:code`, `/api/foods/search-other`, `/api/foods/ref/:id` (Open Food Facts), `POST /api/reminders/test` (ntfy); one count for all four | 30 a minute |
 | `signIn` | failed tries of a password or a passkey: `POST /api/auth/login`, `POST /api/auth/passkeys/finish`, and the routes that ask a signed-in person's password (`POST /api/auth/password`, `POST /api/me/delete`, adding a passkey, linking a provider's login) only with a wrong password (a 403 `reauth`, a 400, a 401 `person` or a passkey being added that fails is no guess and counts nothing); per address | 10 in 15 minutes |
-| `signInName` | the same, per username tried (a name nobody has alike), from any address: `POST /api/auth/login` | 10 in 15 minutes |
+| `signInName` | the same, per username tried (a name nobody has alike), from any address: `POST /api/auth/login`; not from a device the person of that name has signed in on (Known devices) | 10 in 15 minutes |
 | `signInPerson` | the same for the routes of a signed-in person, per person (a username in the body counts for nothing there); on an admin's reset link and invite only a wrong password counts, and only here (not per address) | 10 in 15 minutes |
 
 - **Why these numbers** (measured in the client tests, counting the requests against the real API): opening the app
@@ -1476,6 +1486,16 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
   name nobody has and to someone's are the same, counts included. 10 in 15 minutes leaves 960 guesses a day per address
   and per name. A household behind one address shares the `signIn` count: one person typing wrong 10 times locks the
   others out for up to 15 minutes.
+- **Known devices** (`server/auth/known-devices.ts`, table `known_devices`): a device the person of the username has
+  signed in on before is neither counted nor refused by `signInName` (the address's `signIn` still holds), so wrong
+  passwords for someone's name from elsewhere never lock them out of their own phone. The right password alone never
+  passes a limit (that would tell a guess that is right). Known is a device whose cookie `pn_known` (`HttpOnly;
+  SameSite=Strict; Path=/api/auth/login`, a year, `Secure` as `pn_device`) holds a token the server made at a sign-in
+  there that worked (any way of signing in), for that person: the table keeps its SHA-256 per person (`token_hash`,
+  `user_id` ON DELETE CASCADE, `created_at`, `last_sign_in_at`; unique per token and person). Every sign-in gives the
+  device a new token (the rows of the one before move to it): a token the client chose, or one another device knows,
+  is never kept, and a token nobody signed in with is nobody's. A row goes a year after the person last signed in
+  there (pruned with the sessions). Signing out leaves it.
 - **Who a client is**: the signed-in person (`person:<id>`), wherever the requests come from; else (not signed in,
   `AUTH=none`) its IP address (IPv6: its /56 network) as Express sees it. Behind a reverse proxy that is the proxy's
   address, so **all clients share one count**: fine for one person, but set `TRUST_PROXY` when others can reach the
@@ -1557,11 +1577,14 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   of anyone else's. The migrations make the first person, an admin `admin` without a password, also in a new
   database, and give them every row there was. A request is the signed-in person's (Accounts and sign-in); with
   `AUTH=none`, the first person's (the oldest admin, `firstUserId`). The sign-in tables (`devices`, `sessions`,
-  `invites`, `identities`, `passkeys`) are the instance's: no `user_id` of the owner filter (their person column is
-  `personId` in the entities, `user_id` in the table), not in the exports, reached only by `server/auth/`.
+  `invites`, `identities`, `passkeys`, `known_devices`) are the instance's: no `user_id` of the owner filter (their
+  person column is `personId` in the entities, `user_id` in the table), not in the exports, reached only by
+  `server/auth/`.
   `devices.active_user_id`: who is active on the device (The switcher). `sessions.pin_failures` (integer, 0): wrong
   PINs in a row for that person on that device. `sessions.switched_in_at` (or null): when the switcher last made
-  the person active there (from then on the session is never a recent sign-in). `users.switch_pin_hash`: the PIN's scrypt hash, or null.
+  the person active there (from then on the session is never a recent sign-in). `sessions.passkey_id`,
+  `sessions.identity_id` (or null; no foreign key): the passkey or the OpenID Connect login the session was signed in
+  with; sessions from before they were kept have neither and are left alone. `users.switch_pin_hash`: the PIN's scrypt hash, or null.
   `passkeys`: `id`, `credential_id` (unique), `user_id` (ON DELETE CASCADE), `rp_id` (the RP ID it was made for),
   `public_key` (COSE, base64url), `counter` (64 bits), `transports` (JSON, or null), `device_type`, `backed_up`,
   `name`, `created_at`, `last_used_at`; index on `user_id`.

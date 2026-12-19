@@ -16,7 +16,8 @@ import type { Orm } from '../platform/orm.ts'
 import { User } from '../platform/users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import type { AuthSettings } from './settings.ts'
-import { Device, Invite, Session, type SignedInWith } from './entities.ts'
+import { Device, Invite, KnownDevice, Session, type SignedInWith } from './entities.ts'
+import { knownForMs, rememberDevice } from './known-devices.ts'
 import { hashToken, isToken, newToken } from './tokens.ts'
 
 export const deviceCookie = 'pn_device'
@@ -122,12 +123,25 @@ export function deviceCookieHeader(req: Request, settings: AuthSettings, token?:
   return setCookie(deviceCookie, token ?? '', { maxAge: token ? cookieMaxAge : 0, secure: secureFor(req, settings) })
 }
 
+/** The passkey or the OpenID Connect login a sign-in was made with: its removal ends the session (Session). */
+export type WayIn = { passkeyId?: string; identityId?: string }
+
 /**
  * Signs the person userId in on req's device (a new device when req names none of ours), as its active person, and
  * sets the device cookie with a new token on res; a session of theirs on this device before is replaced; their last
- * sign-in is now. Returns the session. em: nobody's or anyone's (the tables are not owned).
+ * sign-in is now. wayIn: the passkey or login it was made with. Returns the session. em: nobody's or anyone's (the
+ * tables are not owned).
  */
-export async function signIn(em: EntityManager, req: Request, res: Response, userId: string, method: SignedInWith, settings: AuthSettings, now = new Date()) {
+export async function signIn(
+  em: EntityManager,
+  req: Request,
+  res: Response,
+  userId: string,
+  method: SignedInWith,
+  settings: AuthSettings,
+  wayIn: WayIn = {},
+  now = new Date(),
+) {
   const at = now.toISOString()
   const { token, hash } = newToken()
   const userAgent = req.get('User-Agent')?.slice(0, 300) ?? null
@@ -150,11 +164,14 @@ export async function signIn(em: EntityManager, req: Request, res: Response, use
       createdAt: at,
       lastUsedAt: at,
       expiresAt: new Date(now.getTime() + sessionMaxMs).toISOString(),
+      passkeyId: wayIn.passkeyId ?? null,
+      identityId: wayIn.identityId ?? null,
     })
     await tx.nativeUpdate(User, { id: userId }, { lastSignInAt: at }) // (for the admin's list of people)
     auths.set(req, { deviceId, session })
   })
   res.append('Set-Cookie', deviceCookieHeader(req, settings, token))
+  await rememberDevice(em, req, res, userId, secureFor(req, settings), now) // (known-devices.ts)
   return session
 }
 
@@ -214,6 +231,7 @@ export async function pruneSignIns(orm: Orm, settings: AuthSettings, now = new D
   const devices = await em.find(Device, { lastUsedAt: { $lte: idle } }, { fields: ['id'] })
   for (const { id } of devices) if (!(await em.count(Session, { deviceId: id }))) pruned += await em.nativeDelete(Device, { id })
   pruned += await em.nativeDelete(Invite, { expiresAt: { $lte: new Date(now.getTime() - 30 * day).toISOString() } })
+  pruned += await em.nativeDelete(KnownDevice, { lastSignInAt: { $lte: new Date(now.getTime() - knownForMs).toISOString() } })
   return pruned
 }
 
