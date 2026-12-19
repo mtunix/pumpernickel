@@ -5,7 +5,7 @@
 # Format the code with Prettier (npm run format)
 3a0951e97f89c4ad9c71b706771231445f59cb82
 
-# Restructure by feature: moves and splits of code, no change of what it does (docs/restructure-plan.md)
+# Restructure by feature: moves and splits of code, no change of what it does (the plan: git show 9990d36)
 83cd43153909bd37fd9d5b187c168db2cd6119cb
 31a6cfad26c1a3bea72404511204fdf104a85a0f
 13dddcf434e27f72aeab4c7cf288541630ec945a
