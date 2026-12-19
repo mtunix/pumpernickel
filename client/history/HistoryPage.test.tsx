@@ -50,6 +50,28 @@ test("shows how an exercise's sessions developed", async () => {
   expect(rows[2]).toHaveTextContent('Fri 30 Oct4 sets')
 })
 
+test('a late answer for an exercise no longer chosen does not show under the one chosen', async () => {
+  await seed()
+  const toApi = globalThis.fetch
+  let release = () => {}
+  const released = new Promise<void>((resolve) => (release = resolve))
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url === '/api/exercises/1/sessions') await released // Push-ups answer late
+    return toApi(url, init)
+  })
+  render(<HistoryPage today="2026-11-06" />)
+  await screen.findByRole('option', { name: 'Weighted pull-ups' })
+  const picker = screen.getByRole('combobox', { name: 'Exercise' })
+  await userEvent.selectOptions(picker, 'Push-ups')
+  await userEvent.selectOptions(picker, 'Weighted pull-ups')
+  const firstRow = async () => within(await screen.findByRole('table', { name: 'Sessions' })).getAllByRole('row')[1]
+  expect(await firstRow()).toHaveTextContent('Fri 6 Nov2 sets')
+
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 200)) // Push-ups' sessions have arrived
+  expect(await firstRow()).toHaveTextContent('Fri 6 Nov2 sets')
+})
+
 test('keeps archived exercises in the progress picker', async () => {
   const api = await seed()
   await api.put('/api/exercises/2').send({ name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: true })
