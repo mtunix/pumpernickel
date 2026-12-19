@@ -11,7 +11,7 @@ import { addDays } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { meals, mealsLoggedOn } from '../diary/index.ts'
 import { adherence } from './adherence.ts'
-import { isDue, weekdaysOf, type Schedule } from './schedule.ts'
+import { isDue, weekdayBits, weekdaysOf, type Schedule } from './schedule.ts'
 import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from './entities.ts'
 
 // The table goes out with the type of the same name below (a supplement as the API sends it): the routes use both.
@@ -152,6 +152,66 @@ export async function supplementList(em: EntityManager, query: { archived: boole
       lastTaken: before.length ? before.reduce((last, day) => (day > last ? day : last)) : null,
       logged: taken.length,
     }
+  })
+}
+
+/** A new or changed supplement's fields, checked (supplements.routes.ts). */
+export type SupplementFields = {
+  name: string
+  dose: number
+  unit: string
+  waterKg: number | null
+  archived: boolean
+  step: number | null
+  slot: SupplementSlot
+  schedule: Schedule
+  weekdays: number[] | null // Monday 1 … Sunday 7, for schedule weekdays
+}
+
+/** The fields as stored: archived 0 or 1, the weekdays as bits (schedule.ts). */
+const columns = (f: SupplementFields) => ({
+  name: f.name,
+  dose: f.dose,
+  unit: f.unit,
+  waterKg: f.waterKg,
+  step: f.step,
+  slot: f.slot,
+  schedule: f.schedule,
+  weekdays: f.weekdays === null ? null : weekdayBits(f.weekdays),
+  archived: f.archived ? 1 : 0,
+})
+
+/**
+ * A new supplement, last in the order (after the highest position, archived ones too); its id. A name already taken
+ * throws the database's unique violation.
+ */
+export async function addSupplement(em: EntityManager, fields: SupplementFields): Promise<number> {
+  // The next position and the new row together, as one statement after the other did before.
+  return em.transactional(async (em) => {
+    const [last] = await em.find(Supplement, {}, { orderBy: { position: 'desc' }, limit: 1 })
+    return em.insert(Supplement, { ...columns(fields), position: (last?.position ?? 0) + 1 })
+  })
+}
+
+/** Changes a supplement to fields; a name already taken throws as in addSupplement. */
+export async function changeSupplement(em: EntityManager, id: number, fields: SupplementFields) {
+  await em.nativeUpdate(Supplement, { id }, columns(fields))
+}
+
+/**
+ * Removes a supplement: one ever taken and still active is archived (its days stay: they count for the creatine
+ * water); otherwise it is deleted for good, with its days.
+ */
+export async function removeSupplement(em: EntityManager, s: Pick<Supplement, 'id' | 'archived'>): Promise<'archived' | 'deleted'> {
+  // Whether it was taken and what follows from it together, as before.
+  return em.transactional(async (em) => {
+    const logged = await em.count(SupplementIntake, { supplementId: s.id })
+    if (logged && !s.archived) {
+      await em.nativeUpdate(Supplement, { id: s.id }, { archived: 1 })
+      return 'archived'
+    }
+    await em.nativeDelete(Supplement, { id: s.id })
+    return 'deleted'
   })
 }
 
