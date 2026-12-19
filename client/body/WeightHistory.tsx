@@ -1,4 +1,5 @@
-import { Trash2 } from 'lucide-react'
+import { CircleAlert, Trash2 } from 'lucide-react'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { api } from '../common/api.ts'
@@ -42,6 +43,12 @@ export function WeightHistory({ today }: { today: string }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
+        {loaded.error && (
+          <Alert variant="destructive">
+            <CircleAlert />
+            <AlertDescription>{loaded.error}</AlertDescription>
+          </Alert>
+        )}
         {weights.weighIns.length === 0 ? (
           <p className="text-muted-foreground">{t.empty}</p>
         ) : (
