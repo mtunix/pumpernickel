@@ -3,7 +3,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
 import { Exercise, Plan, PlanEntry } from './entities.ts'
-import { addPlan, plansOf } from './plan.ts'
+import { addPlan, changePlan, hasPlan, plansOf } from './plan.ts'
 
 beforeEach(() => {
   // Only for startDatabase, which starts plan 1 today; the functions get their dates as arguments.
@@ -80,5 +80,40 @@ describe('adding a plan', () => {
       { ...bothPlans[1], endsOn: '2026-12-13' },
       { id: 3, startsOn: '2026-12-14', endsOn: null, note: 'Deload' },
     ])
+  })
+})
+
+describe("a plan's start date and note", () => {
+  /** Plan 3 from 14 Dec after twoPlans. */
+  const threePlans = async () => {
+    const em = await twoPlans()
+    await em.insert(Plan, { startsOn: '2026-12-14', note: '' })
+    return em
+  }
+
+  test('a start date stays between its neighbours', async () => {
+    const em = await threePlans()
+    const before = await plansOf(em)
+    expect(await changePlan(em, 2, { startsOn: '2026-11-02' })).toEqual({ refused: 'out of order' }) // when the one before starts
+    expect(await changePlan(em, 2, { startsOn: '2026-12-14' })).toEqual({ refused: 'out of order' }) // when the one after starts
+    expect(await changePlan(em, 1, { startsOn: '2026-12-08' })).toEqual({ refused: 'out of order' }) // after the one after
+    expect(await plansOf(em)).toEqual(before)
+    expect(await changePlan(em, 2, { startsOn: '2026-12-10' })).toEqual({ id: 2, startsOn: '2026-12-10', endsOn: '2026-12-13', note: 'Narrow for progression' })
+    expect((await plansOf(em))[0].endsOn).toBe('2026-12-09')
+    // The first plan has none before it (it covers the days before it anyway).
+    expect(await changePlan(em, 1, { startsOn: '2025-01-05' })).toEqual({ id: 1, startsOn: '2025-01-05', endsOn: '2026-12-09', note: '' })
+  })
+
+  test('a note alone keeps the start date', async () => {
+    const em = await twoPlans()
+    expect(await changePlan(em, 2, { note: 'Deload' })).toEqual({ id: 2, startsOn: '2026-12-07', endsOn: null, note: 'Deload' })
+    expect(await changePlan(em, 2, { startsOn: '2026-12-08' })).toEqual({ id: 2, startsOn: '2026-12-08', endsOn: null, note: 'Deload' })
+  })
+
+  test('no such plan', async () => {
+    const em = await twoPlans()
+    expect(await changePlan(em, 9, { note: 'x' })).toEqual({ refused: 'no such plan' })
+    expect(await hasPlan(em, 2)).toBe(true)
+    for (const id of [9, 1.5, NaN]) expect(await hasPlan(em, id), String(id)).toBe(false)
   })
 })

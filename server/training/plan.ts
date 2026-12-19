@@ -41,7 +41,7 @@ export async function planIdOn(em: EntityManager, date: string): Promise<number>
 export type PlanSummary = { id: number; startsOn: string; endsOn: string | null; note: string }
 
 /** Why a change to the plans was refused; nothing was written. plan.routes.ts turns each into a status. */
-export type Refused = { refused: 'not after the last'; lastStartsOn: string }
+export type Refused = { refused: 'no such plan' } | { refused: 'not after the last'; lastStartsOn: string } | { refused: 'out of order' } // a start date not after the plan before it and before the plan after it
 type Refusal<Why extends Refused['refused']> = Extract<Refused, { refused: Why }>
 
 /** The plans oldest first, each with the day it ends (the day before the next one starts; null: still going). */
@@ -53,6 +53,12 @@ export async function plansOf(em: EntityManager): Promise<PlanSummary[]> {
     endsOn: index + 1 < rows.length ? addDays(rows[index + 1].startsOn, -1) : null,
     note: row.note,
   }))
+}
+
+/** Whether a plan has this id (Number() of what was sent; one no row can have, as NaN or 1.5: none, as SQLite found none). */
+export async function hasPlan(em: EntityManager, id: number) {
+  const plan = rowId(id)
+  return plan !== undefined && !!(await em.findOne(Plan, { id: plan }))
 }
 
 /**
@@ -84,6 +90,26 @@ export async function addPlan(em: EntityManager, plan: { startsOn: string; note:
   })
   if (typeof id !== 'number') return id
   return (await plansOf(em)).find((plan) => plan.id === id)!
+}
+
+/** A plan's start date, after the plan before it and before the plan after it, and its note; each left out stays. */
+export async function changePlan(
+  em: EntityManager,
+  id: number,
+  change: { startsOn?: string; note?: string },
+): Promise<PlanSummary | Refusal<'no such plan' | 'out of order'>> {
+  return em.transactional(async (em) => {
+    const plans = await plansOf(em)
+    const index = plans.findIndex((plan) => plan.id === id)
+    if (index < 0) return { refused: 'no such plan' } as const
+    const plan = plans[index]
+    const startsOn = change.startsOn ?? plan.startsOn
+    const before = plans[index - 1]
+    const after = plans[index + 1]
+    if ((before && startsOn <= before.startsOn) || (after && startsOn >= after.startsOn)) return { refused: 'out of order' } as const
+    await em.nativeUpdate(Plan, { id: plan.id }, { startsOn, note: change.note ?? plan.note })
+    return (await plansOf(em))[index]
+  })
 }
 
 /** The links of an exercise to its groups, as given (the old ones go first). */

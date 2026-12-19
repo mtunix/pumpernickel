@@ -101,10 +101,10 @@ test('a new plan starts after the last one; dates stay in order', async () => {
   await request(app).post('/api/plans').send({ startsOn: '2026-12-07' }).expect(409)
   await request(app).post('/api/plans').send({ startsOn: 'soon' }).expect(400)
   await request(app).put('/api/plans/2').send({ startsOn: '2026-11-02' }).expect(409)
-  await request(app).put('/api/plans/1').send({ startsOn: '2026-12-08' }).expect(409)
   await request(app).put('/api/plans/9').send({ note: 'x' }).expect(404)
+  await request(app).put('/api/plans/2').send({ startsOn: 'soon' }).expect(400)
+  await request(app).put('/api/plans/9').send({ startsOn: 'soon' }).expect(404) // an unknown plan answers first
   await request(app).put('/api/plans/2').send({ startsOn: '2026-12-08', note: '' }).expect(200, { id: 2, startsOn: '2026-12-08', endsOn: null, note: '' })
-  expect((await request(app).get('/api/plans')).body[0].endsOn).toBe('2026-12-07')
 })
 
 test('only the last plan can be deleted, never the only one; the one before goes on again', async () => {

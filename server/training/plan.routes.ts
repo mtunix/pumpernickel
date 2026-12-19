@@ -2,7 +2,7 @@
 // copying one), the plans (/api/plans) and their entries (/api/plan, and a day's order); with the checks of what they
 // are sent and the shapes they answer with.
 import type { Express, Response } from 'express'
-import type { EntityManager, InferEntity } from '@mikro-orm/core'
+import type { InferEntity } from '@mikro-orm/core'
 import { isDate, localDate } from '../../shared/dates.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { isSetting, isTimer, type Setting, type Timer } from '../../shared/training/rules.ts'
@@ -10,7 +10,20 @@ import { DayEffort, Exercise, ExerciseGroup, MuscleGroup, Plan, PlanEntry } from
 import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { assertBindable, assertForeignIds, compareText, rowId, storedAlike } from '../platform/orm-types.ts'
-import { addPlan, endOfDay, entriesOfDay, groupIdsOf, planIdIn, planIdOn, plansByStart, plansOf, type Refused, setExerciseGroups } from './plan.ts'
+import {
+  addPlan,
+  changePlan,
+  endOfDay,
+  entriesOfDay,
+  groupIdsOf,
+  hasPlan,
+  planIdIn,
+  planIdOn,
+  plansByStart,
+  plansOf,
+  type Refused,
+  setExerciseGroups,
+} from './plan.ts'
 
 /** A plan entry's minutes: none (null), or more than 0 and at most a day. */
 export const isPlanMinutes = (value: unknown): value is number | null =>
@@ -70,8 +83,12 @@ const entryOf = (row: InferEntity<typeof PlanEntry>) => ({
 /** The answer to a change of the plans that plan.ts refused. */
 function refuse(res: Response, refusal: Refused) {
   switch (refusal.refused) {
+    case 'no such plan':
+      return res.status(404).json({ error: t().training.noSuchPlan })
     case 'not after the last':
       return res.status(409).json({ error: t().training.planAfterLast(refusal.lastStartsOn) })
+    case 'out of order':
+      return res.status(409).json({ error: t().training.planBetween })
   }
 }
 
@@ -213,11 +230,6 @@ export function registerPlanRoutes(app: Express) {
     res.status(204).end()
   })
 
-  const planExists = async (em: EntityManager, id: unknown) => {
-    const plan = rowId(id)
-    return plan !== undefined && !!(await em.findOne(Plan, { id: plan }))
-  }
-
   app.get('/api/plans', async (_req, res) => {
     res.json(await plansOf(requestEm()))
   })
@@ -232,24 +244,18 @@ export function registerPlanRoutes(app: Express) {
     res.status(201).json(plan)
   })
 
-  // Its start date (between the plans before and after it) and note.
+  // Its start date (between the plans before and after it) and note; each left out stays. An unknown plan answers
+  // before a start date that is no date.
   app.put('/api/plans/:id', async (req, res) => {
     const em = requestEm()
-    const plans = await plansOf(em)
-    const index = plans.findIndex((plan) => plan.id === Number(req.params.id))
-    if (index < 0) return res.status(404).json({ error: t().training.noSuchPlan })
-    const plan = plans[index]
-    const startsOn = req.body?.startsOn ?? plan.startsOn
-    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : plan.note
-    if (!isDate(startsOn)) return res.status(400).json({ error: t().training.planStart })
-    const before = plans[index - 1]
-    const after = plans[index + 1]
-    if ((before && startsOn <= before.startsOn) || (after && startsOn >= after.startsOn))
-      return res.status(409).json({
-        error: t().training.planBetween,
-      })
-    await em.nativeUpdate(Plan, { id: plan.id }, { startsOn, note })
-    res.json((await plansOf(em))[index])
+    const id = Number(req.params.id)
+    if (!(await hasPlan(em, id))) return res.status(404).json({ error: t().training.noSuchPlan })
+    const startsOn: unknown = req.body?.startsOn ?? undefined
+    if (startsOn !== undefined && !isDate(startsOn)) return res.status(400).json({ error: t().training.planStart })
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : undefined
+    const plan = await changePlan(em, id, { startsOn, note })
+    if ('refused' in plan) return refuse(res, plan)
+    res.json(plan)
   })
 
   // Only the last plan, and never the only one: the one before it then goes on again.
@@ -272,7 +278,7 @@ export function registerPlanRoutes(app: Express) {
   // positions, NULL, first, as SQLite sorted them), then id.
   app.get('/api/plan', async (req, res) => {
     const em = requestEm()
-    if (req.query.plan !== undefined && !(await planExists(em, Number(req.query.plan)))) return res.status(404).json({ error: t().training.noSuchPlan })
+    if (req.query.plan !== undefined && !(await hasPlan(em, Number(req.query.plan)))) return res.status(404).json({ error: t().training.noSuchPlan })
     const planId = req.query.plan !== undefined ? Number(req.query.plan) : await planIdOn(em, localDate())
     const rows = await em.find(PlanEntry, { planId }, { orderBy: { weekday: 'asc', position: 'asc nulls first', id: 'asc' } })
     res.json(rows.map(entryOf))
@@ -286,7 +292,7 @@ export function registerPlanRoutes(app: Express) {
     const minutes = req.body.minutes ?? null
     if (!isPlanMinutes(minutes)) return res.status(400).json({ error: t().training.planMinutes })
     const em = requestEm()
-    if (req.body.planId !== undefined && !(await planExists(em, Number(req.body.planId)))) return res.status(404).json({ error: t().training.noSuchPlan })
+    if (req.body.planId !== undefined && !(await hasPlan(em, Number(req.body.planId)))) return res.status(404).json({ error: t().training.noSuchPlan })
     const planId = req.body.planId ?? (await planIdOn(em, localDate()))
     const position = await endOfDay(em, Number(planId), Number(weekday))
     assertBindable(planId, weekday, position, exerciseId, sets, reps, notes)
@@ -343,7 +349,7 @@ export function registerPlanRoutes(app: Express) {
     const planId = Number(req.params.id)
     const weekday = Number(req.params.weekday)
     const em = requestEm()
-    if (!(await planExists(em, planId))) return res.status(404).json({ error: t().training.noSuchPlan })
+    if (!(await hasPlan(em, planId))) return res.status(404).json({ error: t().training.noSuchPlan })
     const ids: unknown = req.body?.entryIds
     const day = (await entriesOfDay(em, planId, weekday)).map((entry) => entry.id)
     if (!Array.isArray(ids) || ids.length !== day.length || new Set(ids).size !== ids.length || !ids.every((id) => day.includes(id)))
