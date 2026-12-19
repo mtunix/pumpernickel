@@ -1,18 +1,18 @@
 // The changes that can wait for a connection, each defined once: how it is recognised, what the status bar calls it,
 // and what it changes in the answers the pages read until the server has it. queue.ts keeps and sends them
-// (isQueueable, labelOf); api.ts lays the waiting ones over every answer it reads (applyPending). Where the server
-// has the rule (activity kcal, rounding, which set details are kept, From training, the diary's changes and totals),
-// its own function is used here.
+// (isQueueable, labelOf); common/api.ts lays the waiting ones over every answer it reads (applyPending). Where the
+// server has the rule (activity kcal, rounding, which set details are kept, From training, the diary's changes and
+// totals), its own function is used here.
 import { fromTraining, manualCodes, plannedTraining } from '../../shared/activities/from-training.ts'
 import { changedEntry as changeOf, InputError, snapshot, totals } from '../../shared/diary/rules.ts'
 import { activityKcal, roundEaten } from '../../shared/energy.ts'
 import { round } from '../../shared/food-data/item.ts'
 import { detailsWithin, withSetDetail } from '../../shared/training/rules.ts'
-import type { DiaryDay, DiaryEntry } from '../diary-types.ts'
+import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import { getT, type Messages } from '../i18n/index.ts'
-import type { DayActivity, Energy, Weights } from '../nutrition-types.ts'
-import type { SupplementDay } from '../supplement-types.ts'
-import type { Day, DayEntry } from '../types.ts'
+import type { DayActivity, Energy, Weights } from '../energy/nutrition-types.ts'
+import type { SupplementDay } from '../supplements/supplement-types.ts'
+import type { Day, DayEntry } from '../training/types.ts'
 
 export type Method = 'POST' | 'PUT' | 'DELETE'
 

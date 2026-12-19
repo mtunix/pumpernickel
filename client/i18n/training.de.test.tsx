@@ -2,8 +2,8 @@
 // hint, Later today, the week, a rest day and the hang timer.
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { TodayPage } from '../TodayPage.tsx'
-import { startTestApi } from '../test-api.ts'
+import { TodayPage } from '../training/TodayPage.tsx'
+import { startTestApi } from '../testing/test-api.ts'
 import { setLanguage } from './index.ts'
 
 // 2026-12-16 is a Wednesday (weekday 3); last time was the Wednesday before.

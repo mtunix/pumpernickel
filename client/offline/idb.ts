@@ -1,6 +1,6 @@
 // A few promise helpers around IndexedDB (no library). One database per person on the device
-// (pumpernickel-offline-<user id>, person.ts), with three stores: queue (writes waiting to be sent, in order), ids
-// (temporary id → real id) and data (foods etc. for offline use). With nobody signed in there is none: the helpers
+// (pumpernickel-offline-<user id>, common/person.ts), with three stores: queue (writes waiting to be sent, in order),
+// ids (temporary id → real id) and data (foods etc. for offline use). With nobody signed in there is none: the helpers
 // reject, and the queue and saved foods last for the page only.
 
 /** The database of a person. */

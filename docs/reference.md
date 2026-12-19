@@ -21,7 +21,7 @@ pipeline and a map of the code. For installing and running it, see the [README](
   Undo skip) and "Add an extra" (a sheet from the bottom: filter, one tap adds it). Then effort (rows without a header, a one-line note) and "This week" (one row per
   group with its bar, the 3 furthest behind; "All 12" shows all with scale and legend).
 - A week runs Monday to Sunday. The weekly aim per muscle group is 8–12 sets (the "goldilocks" zone,
-  `weeklyZone` in `client/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
+  `weeklyZone` in `client/training/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
   It lists the three groups furthest behind ("1 of 12 groups at 8+ sets"); "All 12 muscle groups" shows the rest.
   Its bars run 0–14 with a scale on top: done sets solid, planned ones striped, the 8–12 zone shaded and a line at 8.
 - The day's "x of y done" leaves out optional exercises until they are done, and skipped ones. A planned exercise
@@ -31,7 +31,7 @@ pipeline and a map of the code. For installing and running it, see the [README](
 - Reps and kg per set: each exercise says what Today asks for per set (More → Exercises → "Per set, log": just the
   set, reps, seconds, reps + kg, seconds + kg; `exercises.track` = `sets`/`amount`/`weighted` plus `measure`). Tracked
   exercises list their done sets with fields and a next set filled in from the set before it today, else the same set
-  last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/sets.ts`); +
+  last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/training/sets.ts`); +
   "Log set" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
   details, `previous` in `GET /api/days/:date`). Done sets are corrected under "Details"; untracked exercises can still
   note them there.
@@ -57,7 +57,7 @@ pipeline and a map of the code. For installing and running it, see the [README](
   added) get a row of their own, all others share one (`day_efforts`, `exercise_id` 0 = the rest; PUT/DELETE
   `/api/days/:date/efforts/:exerciseId`, queued offline). "Last time" shows the effort that applied to the exercise,
   the History's training days show the day's highest effort in their square, an exercise's sessions list theirs.
-- **Next step** (`client/progression.ts`, double progression): for tracked exercises the planned reps' range ("4–8",
+- **Next step** (`client/training/progression.ts`, double progression): for tracked exercises the planned reps' range ("4–8",
   "10 s") is held against last time's sets. Every set at the top → "go up to 40.5 kg" (+2.5 kg, +1 kg under 10 kg;
   "Use 40.5 kg" fills the next set), or a harder variation without kg (with a nudge when 4+ above the plan); a set
   below the bottom → stay at that weight; in the range → one more rep. Top reached at RPE 9+ → repeat once more.
@@ -67,7 +67,7 @@ pipeline and a map of the code. For installing and running it, see the [README](
   weight of the set's date (`bodyKg` in the day, last time, the record, sessions and records): on Today's "Last time"
   and "Best" lines and the next-step hint, in Records, and as a "% body weight" switch of the History chart.
 - **Hang timer** (Timer on cards of holds, of exercises with a saved timer, or with "10 s on / 20 s off" in the plan;
-  `client/HangTimer.tsx`, `client/timer.ts`): get ready 5 s, hang (counting down, or up until "Done" when the hang is
+  `client/training/HangTimer.tsx`, `client/training/timer.ts`): get ready 5 s, hang (counting down, or up until "Done" when the hang is
   empty), off between the hangs of a set, rest between sets; beeps for the last 3 s before a hang and at its start and
   end, vibrates, keeps the screen on (Wake Lock). "Let go" ends a hang early. Each finished set is logged (with the
   seconds held when a set is one hang, and the next set's kg); it stops after the planned sets. Its settings start from
@@ -76,7 +76,7 @@ pipeline and a map of the code. For installing and running it, see the [README](
 - **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
   easier variation, activity and minutes, body weight, own effort and timer; not its plan entries, sets or milestones
   (`POST /api/exercises/:id/copy`).
-- **Weekly volume** (top of More → Plan, `client/plan-volume.ts`): the plan's sets per muscle group (required entries
+- **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
   at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
   them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
   sets (at most 4) and the reps it is planned with elsewhere; groups above list where their sets come from.
@@ -108,7 +108,7 @@ pipeline and a map of the code. For installing and running it, see the [README](
   cache, the users or the instance's settings), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
   (heaviest set if any kg was noted, else most reps, else sets).
-- **Records & milestones** (History, `server/training/records.ts`, `client/RecordsCard.tsx`): an exercise's personal
+- **Records & milestones** (History, `server/training/records.ts`, `client/training/RecordsCard.tsx`): an exercise's personal
   record is its best set from logged sets and milestones together — heavier wins, then more reps (or seconds); no kg
   counts as bodyweight (0 kg), so bodyweight exercises go by reps (`beats`/`bestOf`/`newRecord` in
   `shared/training/rules.ts`). `GET /api/records` lists per exercise the steps its record went up by (each day's best
@@ -147,7 +147,7 @@ value. The server's
 messages with weights or lengths follow the setting too (limits rounded inwards: "between 44.1 and 881.8 lb"). The
 client keeps the setting in localStorage (the person's own on that device, see Accounts and sign-in, "The app"), so a
 start (also offline) uses the last value known, and asks the server once per start. Conversions, unit labels, the load step and number + unit formatting are all in `shared/units.ts` (shared
-with the server), the setting app-wide in `client/units.ts` (`useUnits`, `getUnits`). Things the user names stay as
+with the server), the setting app-wide in `client/common/units.ts` (`useUnits`, `getUnits`). Things the user names stay as
 typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's free-text targets.
 
 **Language & format** (More → Settings, above Units; the first question of the setup): Automatic (browser), English
@@ -184,7 +184,7 @@ choices (buttons, the selected tab or option, Up next and the next set, links, m
 grid and kcal bars use the theme's ramp. Warnings stay amber (the offline banner has an amber border so it reads as a
 warning on the warm backgrounds), errors red.
 
-The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/router.ts`, no library):
+The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/app/router.ts`, no library):
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
 `/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
 new history entry; another day or Foods tab replaces it (back leaves the page instead of stepping through days). "Back"
@@ -271,7 +271,7 @@ both (an existing profile keeps its values).
   asks for it instead of showing numbers. Defaults: PAL 1.4, lose 0.5 % body weight per week, protein 2.0 g/kg,
   fat 0.8 g/kg, 50 % of activity kcal added, fibre ≥ 30 g, salt ≤ 6 g, sugar and saturated fat ≤ 10 % of kcal each.
   Under the pace the profile page shows what it means for today's 7-day average weight (`paceHint` in
-  `client/ProfilePage.tsx`, with `paceKgPerWeek` and `dailyDeficit` of `shared/energy.ts`, as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
+  `client/body/ProfilePage.tsx`, with `paceKgPerWeek` and `dailyDeficit` of `shared/energy.ts`, as the day target): "0.5 %" → kg a week, kcal a day below/above the base and kg
   a month; "500 kcal" → kg and % a week. Without a weigh-in it asks for one.
 - **Weight**: one weigh-in per date (again replaces it, can be deleted). The current weight on a date is the mean of
   the weigh-ins of that date and the 6 days before; under 3 weigh-ins it is marked "few data points"; with none in
@@ -399,7 +399,7 @@ both (an existing profile keeps its values).
   days counted (28-day line, check-in, the 8-week dots) are the days due: "taken on 3 of 4 training days in the last
   28 days", check-in "Creatine 3/4" (as needed: "Magnesium 3 days"); a day not due and not taken is no missed dot.
   Only supplements due that day are reminded of.
-- **Timing hints** (`client/supplement-hints.ts`, by name in English and German, a product may be several: "Calcium +
+- **Timing hints** (`client/supplements/supplement-hints.ts`, by name in English and German, a product may be several: "Calcium +
   D3"): calcium, zinc, iron and magnesium compete for absorption, so two of calcium + zinc, calcium + iron, calcium +
   magnesium and zinc + iron at the same time of day (not Any time) get "Calcium and Zinc compete for absorption: take
   them at different times."; vitamin D, A, E, K and omega-3 at On waking or Before bed get "Vitamin D3 is taken up
@@ -615,7 +615,7 @@ enough:
 - `GET /api/foods/import` → `{ state: idle|running|failed, mode, country, stage (bls|off|index|done), bytes,
   totalBytes, products, kept, startedAt, finishedAt, error, lastSuccessAt, trigger: first-start|schedule|country|manual }`;
   `POST /api/foods/import` (`{ trigger?: manual|country }`) starts one: 202, or 409 while one runs or with
-  `FOOD_IMPORT=off`. The card asks every 2 s while one runs (`client/FoodImport.tsx`: progress bar from bytes of the
+  `FOOD_IMPORT=off`. The card asks every 2 s while one runs (`client/food-data/FoodImport.tsx`: progress bar from bytes of the
   OFF download, products kept).
 - Memory: the child peaks at ~170 MB RSS reading OFF (measured, below) plus the index build, within its 384 MB heap
   limit; with the fixtures it peaks at ~85 MB (Node's own baseline). Hence `mem_limit: 768m` for the container.
@@ -685,8 +685,8 @@ stored|env|default, countries }`; PUT `{ code }`, 400 for a code not in the tabl
 
 More → Data → Food database: the food country picker (a new country is confirmed first, then the import starts),
 which country `foods.db` is for, when it was imported, its rows per source, the message when it is missing or for
-another country, and the import: its progress, the last failure with Retry, Rebuild now (`client/FoodDatabaseCard.tsx`,
-`client/FoodImport.tsx`).
+another country, and the import: its progress, the last failure with Retry, Rebuild now (`client/food-data/FoodDatabaseCard.tsx`,
+`client/food-data/FoodImport.tsx`).
 
 ## Diary
 
@@ -1061,7 +1061,7 @@ reason: "reauth" }` (no password asked of them: sign in again) or 403 "The curre
 or a login being added is refused at its finish too (403 `reauth`, `?oidc=reauth`) when the switcher switched into the
 session after the flow began (`switchedInSince`): the one who answers the authenticator or the provider then need not
 be the one who began it. The app then
-asks the password, or offers "Sign in again" with a passkey or the provider (`client/signin/SignInAgain.tsx`), after
+asks the password, or offers "Sign in again" with a passkey or the provider (`client/accounts/signin/SignInAgain.tsx`), after
 which it works. Someone using a session left open (a shared device) so can't add their own way in, nor make a link that
 would. Wrong passwords there count per address and per signed-in person (`reauthLimits`, Rate limits), never per a
 username in the body; on an admin's reset link and invite only a wrong password counts, per person only
@@ -1114,7 +1114,7 @@ is only marked deleted, and an admin can undo it for 30 days).
   counter, a wrong signature), never what the browser sent; and who added a passkey or used one on an invite, setup or
   reset link.
 
-**The switcher** (`server/auth/switch.ts`, `client/Switcher.tsx`; `AUTH=accounts` only, else the routes answer as the
+**The switcher** (`server/auth/switch.ts`, `client/accounts/Switcher.tsx`; `AUTH=accounts` only, else the routes answer as the
 other sign-in routes there): several people signed in on one device (a browser), one of them active. The server keeps
 who is active (`devices.active_user_id`) and answers every request for that one only: a page or queued change that
 names someone else in `X-Pumpernickel-Person` gets 401 `person`. Switching is a request, so the PIN is checked by the
@@ -1161,7 +1161,7 @@ server, never by the page.
 - **On a switch** the page forgets everything of the person before: `showDataOf` (`client/offline/person-data.ts`)
   unloads the queue (what is still being sent finishes first), the saved answers, loaded data, the sync status, the
   settings shown, and opens the new person's database; the app remounts at `/` (no address of the person before
-  stays). An answer or change of the person before still on its way is kept for nobody (`client/api.ts`,
+  stays). An answer or change of the person before still on its way is kept for nobody (`client/common/api.ts`,
   `client/offline/queue.ts`: they check who is shown when they land). Other tabs hear of every sign-in, sign-out,
   switch and lock on the BroadcastChannel `pumpernickel-account` (`{ type: "changed" }`, nothing else) and ask
   `GET /api/me` again.
@@ -1305,7 +1305,7 @@ as two names of a proxy with `AUTH=header`).
 
 ### The app
 
-**Pages outside the app** (`client/Root.tsx`, `client/signin/`): while nobody is signed in on the device, every address
+**Pages outside the app** (`client/app/Root.tsx`, `client/accounts/signin/`): while nobody is signed in on the device, every address
 shows the sign-in page; once signed in, the page of that address opens. It is shown in the device's last language and
 theme, offers what `GET /api/auth/config` lists (a password form; "Sign in with <OIDC_NAME>" below it, off with a
 note while the provider can't be reached, and alone with `PASSWORD_LOGIN=false`; "Sign in with a passkey" likewise,
@@ -1326,14 +1326,14 @@ set a password with no current one ("Not now" opens the app). A link that doesn'
 one. The invite and setup pages have "Sign up with …" and "Set up with …" when OIDC is set up (without the password
 form with `PASSWORD_LOGIN=false`). With `AUTH=header` there is no form: "Not signed in", the proxy didn't say who
 (signed out there, or the app opened past it), with Try again; a disabled or deleted account shows the server's reason.
-`account.ts` holds who is signed in: at start the person of the last start at once (so the app opens offline),
+`accounts/account.ts` holds who is signed in: at start the person of the last start at once (so the app opens offline),
 then `GET /api/me`.
 
 **More** (with `AUTH=accounts` or `header`): the person on top ("Signed in as", display name, username, Admin), opening
-**More → Account** (`client/AccountPage.tsx`), every person's: the name to show (`PUT /api/me`, shown at once on More),
+**More → Account** (`client/accounts/AccountPage.tsx`), every person's: the name to show (`PUT /api/me`, shown at once on More),
 a new password (current, new, new again; the current may stay empty, the server decides; then how many other devices
 were signed out), the signed-in devices (`GET /api/auth/sessions`: browser and system from the User-Agent,
-`client/user-agent.ts`; last used; this device marked; another one signed out with `DELETE /api/auth/sessions/:id`),
+`client/common/user-agent.ts`; last used; this device marked; another one signed out with `DELETE /api/auth/sessions/:id`),
 **Linked sign-ins** with OIDC (`GET /api/auth/identities`: the e-mail address or "<name> login", when linked; Link my
 <name> login, which goes to the provider and back to `?oidc=linked` or what went wrong; Unlink, not on the last way
 in), the downloads of one's data (as on More → Data), and **Delete my account** (the password where it is a way in,
@@ -1348,7 +1348,7 @@ change (twice, 4 to 6 digits), remove; it says what it protects and what not (Th
 reset pages have "Sign up with a passkey", "Set up with a passkey" and "Use a passkey instead" (the names checked
 first; alone with password sign-in off); the sign-in link's page "Add a passkey".
 
-**More → Users** (`client/UsersPage.tsx`, an admin's; at its address a member sees More): **Invite someone** (member or
+**More → Users** (`client/accounts/UsersPage.tsx`, an admin's; at its address a member sees More): **Invite someone** (member or
 admin, for whom; the link shown once with Copy, then gone), **Open invites** (role, for whom, until when, by whom;
 Withdraw), and **People** (name, username, You, Admin, Disabled or Deleted with the day its data goes; joined, last
 signed in). Per person, by state: Make admin / Make member, Reset link (shown once under them), Disable, Delete; a
@@ -1358,7 +1358,7 @@ making an invite or a reset link asks "Your password" (someone with one) or offe
 no role change and no reset link (the proxy and `AUTH_ADMINS` decide those). More → Data shows a member the food country
 and the food data, but only an admin changes the country or starts the import.
 
-**On the device**, each person's data is kept apart, under their user id (`client/person.ts`,
+**On the device**, each person's data is kept apart, under their user id (`client/common/person.ts`,
 `client/offline/person-data.ts`):
 
 | What | Before sign-in | Now | The device's own |
@@ -1399,20 +1399,20 @@ and the food data, but only an admin changes the country or starts the import.
   signing in first, another admin too, gets none of it (it waits for that account). The
   first start after the update needs a connection (nobody is known on the device yet). `AUTH=none` works the same,
   for the first person.
-- Tests: `client/account.test.tsx` (signing in, a session ending mid-way, someone else signing in, another tab, offline,
-  AUTH=none, German), `client/signin/passkeys.test.tsx` (every page's passkey with the software authenticator in
+- Tests: `client/accounts/account.test.tsx` (signing in, a session ending mid-way, someone else signing in, another tab, offline,
+  AUTH=none, German), `client/accounts/signin/passkeys.test.tsx` (every page's passkey with the software authenticator in
   place of the browser's: signing in, up, set up, reset, adding and its password or "Sign in again", the list,
-  another origin, no WebAuthn, German), `client/Switcher.test.tsx` (the switcher and chooser: switching with and
+  another origin, no WebAuthn, German), `client/accounts/Switcher.test.tsx` (the switcher and chooser: switching with and
   without a PIN, wrong PINs and the lockout, lock, Add person and Cancel, signing out another, other tabs, no
   connection, nothing of one person shown or sent as the other's, also of answers and changes still on their way, a
-  stale page of the person before), `client/UsersPage.test.tsx` (More → Users, also the password asked for a link), `client/signin/pages.test.tsx` (the setup, sign-in, invite and reset links; signing in disabled),
-  `client/signin/oidc.test.tsx` (the provider's buttons on the sign-in, invite and setup pages, its answers, linking
-  in More → Account, `PASSWORD_LOGIN=false`, German; with the tests' provider), `client/signin/header.test.tsx`
-  (`AUTH=header` behind a stand-in proxy: More, Account, Users, not signed in, refused), `client/AccountPage.test.tsx`
+  stale page of the person before), `client/accounts/UsersPage.test.tsx` (More → Users, also the password asked for a link), `client/accounts/signin/pages.test.tsx` (the setup, sign-in, invite and reset links; signing in disabled),
+  `client/accounts/signin/oidc.test.tsx` (the provider's buttons on the sign-in, invite and setup pages, its answers, linking
+  in More → Account, `PASSWORD_LOGIN=false`, German; with the tests' provider), `client/accounts/signin/header.test.tsx`
+  (`AUTH=header` behind a stand-in proxy: More, Account, Users, not signed in, refused), `client/accounts/AccountPage.test.tsx`
   (More → Account: the name, the password, devices, downloads, deleting one's account; signing out with and without
   waiting changes), `client/offline/person-data.test.ts` (the move from
   before sign-in, people apart, a 401 in the queue, deleting a person's), `client/sw.test.ts` (a cache per person),
-  against the real API in `AUTH=accounts` (`startAccountsTestApi`, `client/test-api.ts`).
+  against the real API in `AUTH=accounts` (`startAccountsTestApi`, `client/testing/test-api.ts`).
 
 ## Rate limits
 
@@ -1689,29 +1689,29 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
     days (for supplements taken on them) come in as a function, `trainingDates` of `training/log.ts`, from `app.ts`,
     `energy/nutrition-history.ts` and `reminders/reminders.ts`: supplements sit below training and don't import it.
 - `client/` — React app (Vite, Tailwind CSS v4, shadcn/ui). The first load is the start page's code only (Today, More,
-  the header and its switcher, English): `pages.ts` makes every other page (Training, History, the pages behind More,
+  the header and its switcher, English): `app/pages.ts` makes every other page (Training, History, the pages behind More,
   the setup, the pages outside the app) a chunk of its own with `React.lazy`, loaded when first opened inside a
-  `<Suspense fallback={null}>` (nothing meanwhile, as while a page's data loads); `pages.test.ts` checks that starting
-  the app loads none of them. `progression.ts` (next-step hint, % of body weight),
-  `timer.ts` + `HangTimer.tsx` (hang timer), `plan-volume.ts` (Plan's weekly volume); `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
-  `ActivitiesCard`), `router.ts` (the open page in the URL, see Screens), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
+  `<Suspense fallback={null}>` (nothing meanwhile, as while a page's data loads); `app/pages.test.ts` checks that starting
+  the app loads none of them. `training/progression.ts` (next-step hint, % of body weight),
+  `training/timer.ts` + `training/HangTimer.tsx` (hang timer), `training/plan/plan-volume.ts` (Plan's weekly volume); `App` (bottom bar), `TodayOverview` (+ `WeightCard`,
+  `ActivitiesCard`), `app/router.ts` (the open page in the URL, see Screens), `ProfilePage`, `MorePage`, `WeightHistory`, `ExerciseActivityFields`; `TodayPage` is the
   Training screen (Up next card, Later today and Done lines, finish the day, week totals),
   `PlanPage`, `ExercisesPage` (exercises, muscle groups and which belongs to which), `HistoryPage` (+ `LineChart`).
   `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet; its `toolbar` holds
   the Scan button), `FoodSearch`, `AmountStep` (amount, portion, meal, preview), `FoodForm` (own food / correction),
   `FoodsPage` (tabs) with `RecipesPanel` and `CombosPanel`, `ItemRows` (foods with amounts in recipes and combos, and
-  the picker), `ComboStep` (logging a combo), `BarcodeScanner` (camera view, Scan buttons), `barcode.ts` (detector,
-  twice-in-a-row, what to do with a lookup), `zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme), `units.ts` (the unit system app-wide),
+  the picker), `ComboStep` (logging a combo), `BarcodeScanner` (camera view, Scan buttons), `diary/barcode/barcode.ts` (detector,
+  twice-in-a-row, what to do with a lookup), `diary/barcode/zxing-detector.ts` (the lazily loaded fallback), `DataPage`, `MealNamesCard`, `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme), `common/units.ts` (the unit system app-wide),
   `AboutPage` (version, licence, source link,
   data credits; the source URL comes from `package.json` through Vite's `define`, `client/globals.d.ts`; the version
   from `GET /api/health`, which the service worker never keeps, so offline it shows the last version seen, kept in
   `localStorage` as `appVersion`, or none).
   `NutritionHistory` (+ `NutritionCharts`: kcal per day, adaptive TDEE per
   week), `AdaptiveTdeeCard` (profile page; its `AdaptiveSuggestion` is also in the check-in), `CheckInCard`
-  (`MondayCheckIn` on Today), `OntImportCard` (More → Data); API shapes and texts in `history-types.ts`.
-  `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone. Set changes on the Today page are sent one
+  (`MondayCheckIn` on Today), `OntImportCard` (More → Data); API shapes and texts in `energy/history-types.ts`.
+  `training/sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone. Set changes on the Today page are sent one
   after another (a queue), so quick taps arrive in order; a failed save shows an error and reloads the day.
-  `day-data.ts` (`useDayData`) loads what a day screen shows for its date (Today's numbers, meals and waist, the
+  `common/day-data.ts` (`useDayData`) loads what a day screen shows for its date (Today's numbers, meals and waist, the
   Training day and week): again after a change sent with its `save` (a refused one becomes the error line) and once
   offline changes have synced, the Training day only after the changes still being sent. Only the latest answer is
   shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day shown.
@@ -1727,7 +1727,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   macro bars), ring (focus outline), destructive, success (a green for every done, complete or saved state, with
   `success-foreground` on it; `bg-success`, `text-success`), and the `zone-*` ramp of the History grid and kcal bars
   with an ink per fill. `index.ts` finds the files (`import.meta.glob`), lists them (default first, then by name) and writes a
-  theme as CSS (`:root` light, `.dark` dark); `client/theme.ts` keeps the chosen id (localStorage, like the units),
+  theme as CSS (`:root` light, `.dark` dark); `client/common/theme.ts` keeps the chosen id (localStorage, like the units),
   puts the theme's CSS in a `<style id="theme-colors">` before the first render, sets the `theme-color` meta tags to
   its backgrounds and toggles `.dark` as the phone is. `themes.test.ts` checks every theme: id = file name, every
   colour in both modes, each text on its background at least 4.5:1 (foreground, card, popover, primary,
@@ -1745,7 +1745,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   corners, as iOS rounds them itself), so change the colours there, not in the SVGs; the welcome screen and
   More → About show `icon.svg` too; the manifest's theme and background colour are the default theme's near-black
   dark background `#17110d`, so the Android gesture bar and the splash screen match the bottom bar; the
-  `theme-color` meta tags in `index.html` start as the default theme's backgrounds and `client/theme.ts` sets them to
+  `theme-color` meta tags in `index.html` start as the default theme's backgrounds and `client/common/theme.ts` sets them to
   the chosen theme's). Service worker: `client/sw.js`,
   written to `dist/sw.js` by `sw-plugin.ts` (Vite plugin) and registered by `client/offline/updates.ts` (built app only).
   `licenses-plugin.ts` (Vite plugin) writes `dist/third-party-licenses.txt`: the licence of each npm package with code
@@ -1753,19 +1753,19 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - `client/setup/` — first run: `WelcomePage` (the setup at `/welcome`), `setup-check.ts` (whether App opens it),
   `StarterPlans` (the starter plan cards, on an empty Plan and in the setup), `LibrarySheet` (Add from library),
   `food-data.ts` (the food data's state in words), `setup-types.ts`.
-  `client/EmptyDay.tsx`: Training on a day with nothing on it (no plan yet, or a rest day and the next planned one).
-- Signing in (see Accounts and sign-in, "The app"): `client/Root.tsx` (the app or a page outside it), `account.ts` (who
-  is signed in, signing in and out, passkeys, switching), `person.ts` (the active person, each person's localStorage
-  keys), `signin/` (`SignInPage`, `SetupPage`, `LinkPage`, `InvitePage`, `ResetPage`, `Frame` with their shared
+  `client/training/EmptyDay.tsx`: Training on a day with nothing on it (no plan yet, or a rest day and the next planned one).
+- Signing in (see Accounts and sign-in, "The app"): `client/app/Root.tsx` (the app or a page outside it), `accounts/account.ts` (who
+  is signed in, signing in and out, passkeys, switching), `common/person.ts` (the active person, each person's localStorage
+  keys), `accounts/signin/` (`SignInPage`, `SetupPage`, `LinkPage`, `InvitePage`, `ResetPage`, `Frame` with their shared
   pieces, `Passkey.tsx` (a passkey's outcome, the note where they work), `webauthn.ts` (the browser's passkeys, a seam
-  the tests replace), `SignInAgain.tsx`, `oidc-result.ts`), `Switcher.tsx` (the header's switcher, the PIN prompt, the
-  chooser), `AccountPage.tsx` (More → Account), `SignOutButton.tsx` (More's and the switcher's), `UsersPage.tsx` (More → Users), `user-agent.ts`.
+  the tests replace), `SignInAgain.tsx`, `oidc-result.ts`), `accounts/Switcher.tsx` (the header's switcher, the PIN prompt, the
+  chooser), `accounts/AccountPage.tsx` (More → Account), `accounts/SignOutButton.tsx` (More's and the switcher's), `accounts/UsersPage.tsx` (More → Users), `common/user-agent.ts`.
 - `client/offline/` — offline: `http.ts` (fetch, errors), `queue.ts` (write queue, temporary ids, sync), `writes.ts`
   (the queueable changes, each with its label and what it shows over loaded data until sent), `optimistic.ts` (an
   entry/activity before the server has it), `local-data.ts` (saved foods, combos, suggestions; offline search with the
   server's `findFoods`/`findCombos`, barcodes), `idb.ts` (IndexedDB, a database per person), `person-data.ts` (switching
   between people, the move from before sign-in, deleting a person's), `status.ts` (online, waiting,
-  failed, update), `updates.ts` (service worker, new versions). `client/api.ts` puts them together; `SyncStatus` is the
+  failed, update), `updates.ts` (service worker, new versions). `client/common/api.ts` puts them together; `SyncStatus` is the
   bar under the header. `RemindersCard`, `WaistEntry`, `WaistHistory`.
 - Server: `platform/idempotency.ts` (Idempotency-Key middleware), `body/waist.ts`, `reminders/reminders.ts` (settings, minute check, ntfy;
   its routes in `reminders.routes.ts`, its tables in `entities.ts`, what other features use in `index.ts`),
@@ -1783,7 +1783,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   renders once `languageReady()`), `client/i18n/en/` (the texts
   by page or feature, put together in `en/index.ts`, which lists which files each serves) and `client/i18n/de/` (typed
   as `Messages`, so `tsc` fails when a German text is missing; the glossary of German terms is at the top of
-  `de/index.ts`), `client/app-settings.ts` (loads the units, the language and the theme once per start), `client/dates.ts` (every
+  `de/index.ts`), `client/app/app-settings.ts` (loads the units, the language and the theme once per start), `client/common/dates.ts` (every
   date and time shown, through Intl in the locale shown). No i18n library: plain objects and small functions for
   plurals were enough, and the types check completeness.
   **Adding a language**: add its locale to `languageSettings`/`locales` in `shared/locale.ts` (and to
@@ -1809,23 +1809,23 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `barcodeKey`, the `YourFoods` hook, the zip reader), `fixtures/` (samples of the sources).
 - Tests: `server/*.test.ts` (the API; `version.test.ts` the version from `APP_VERSION` or `package.json`),
   `shared/**/*.test.ts` (the pure rules: the energy math, sets, diary entries, From training),
-  `client/AboutPage.test.tsx` (the version online and offline), `scripts/check-licenses.test.ts`
+  `client/settings/AboutPage.test.tsx` (the version online and offline), `scripts/check-licenses.test.ts`
   (SPDX expressions, the lockfile check, the current `package-lock.json`), `server/food-data/foods.test.ts` (food import and endpoints,
   live OFF faked), `usda.test.ts` (USDA), `server/food-data/import-runner.test.ts` and `import-schedule.test.ts` (the import in the app, a fake
-  child and fake timers; one test forks the real child on the fixtures), `client/FoodImport.test.tsx`, `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/*.test.tsx` (pages, against the real API with an
-  in-memory database, see `client/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
-  `client/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
-  Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/Offline.test.tsx`
+  child and fake timers; one test forks the real child on the fixtures), `client/food-data/FoodImport.test.tsx`, `server/diary/diary.test.ts`, `server/diary/recipes.test.ts` (recipes, combos) and `client/**/*.test.tsx` (pages, against the real API with an
+  in-memory database, see `client/testing/test-api.ts`; live OFF is offline there unless a test passes a fake `fetch`, and
+  `client/testing/test-foods.ts` builds a `foods.db` from the fixtures; the scanner tests fake the camera and `BarcodeDetector`).
+  Offline: `client/offline/*.test.ts` (queue with fake-indexeddb, writes over loaded data, offline search), `client/offline/Offline.test.tsx`
   (pages with the network switched off), `client/sw.test.ts` (the worker against a fake Cache API),
   `server/platform/idempotency.test.ts`, `server/reminders/reminders.test.ts` (fake time and fetch), `server/body/waist.test.ts`.
   First run: `server/setup/setup.test.ts` (setup_done for new and existing databases, starter content),
   `server/training/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
   exercise), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units: `server/settings/units.test.ts`
-  (conversions, round trips, the step, the setting and the server's messages) and `client/units.test.tsx` (Settings,
+  (conversions, round trips, the step, the setting and the server's messages) and `client/common/units.test.tsx` (Settings,
   the setup, weigh-in, sets, profile and an amount in oz with imperial). Language & format: `server/settings/locale.test.ts`
   (locale from the browser and `Accept-Language`, numbers written and read per locale, messages per request) and
   `client/i18n/*.test.tsx` (dates and times per locale, Settings switching live, the setup's language step, German
-  renders of the pages). The client tests run in en-GB (`client/test-setup.ts`), so they find the English texts.
+  renders of the pages). The client tests run in en-GB (`client/testing/test-setup.ts`), so they find the English texts.
 
 ## Develop
 

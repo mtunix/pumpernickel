@@ -3,12 +3,12 @@
 // needs).
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { AboutPage } from '../AboutPage.tsx'
-import { DataPage } from '../DataPage.tsx'
-import { MealNamesCard } from '../MealNamesCard.tsx'
-import { paceHint, ProfilePage } from '../ProfilePage.tsx'
-import { RemindersCard } from '../RemindersCard.tsx'
-import { startTestApi } from '../test-api.ts'
+import { AboutPage } from '../settings/AboutPage.tsx'
+import { DataPage } from '../data/DataPage.tsx'
+import { MealNamesCard } from '../diary/MealNamesCard.tsx'
+import { paceHint, ProfilePage } from '../body/ProfilePage.tsx'
+import { RemindersCard } from '../reminders/RemindersCard.tsx'
+import { startTestApi } from '../testing/test-api.ts'
 import { setLanguage } from './index.ts'
 
 beforeEach(() => setLanguage('de-DE'))

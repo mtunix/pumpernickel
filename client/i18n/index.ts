@@ -1,8 +1,8 @@
 // Language & format: the `language` setting (More → Settings, the first question of the setup) decides the texts
 // (English or German) and how numbers, dates and times are written (shared/locale.ts). 'auto' follows the browser.
-// Like the units (units.ts) it is loaded once per start (app-settings.ts) and kept in localStorage, as the person's own
-// and as the device's last (the sign-in page's: person.ts), so the first render after a start, also offline, is
-// already in the right language.
+// Like the units (common/units.ts) it is loaded once per start (app/app-settings.ts) and kept in localStorage, as the
+// person's own and as the device's last (the sign-in page's: common/person.ts), so the first render after a start, also
+// offline, is already in the right language.
 //
 // The texts: en/ is the source of truth, one file per page or feature, put together in en/index.ts; de/ has the same
 // shape (typed as Messages, so tsc fails when a German text is missing). Components use `const t = useT()` and
@@ -15,7 +15,7 @@
 // there (a moment), the setting itself at once.
 import { useSyncExternalStore } from 'react'
 import { isLanguageSetting, type Language, languageOf, type LanguageSetting, type Locale, localeFromLanguages, setLocaleSource } from '../../shared/locale.ts'
-import { getPersonal, setPersonal, storage } from '../person.ts'
+import { getPersonal, setPersonal, storage } from '../common/person.ts'
 import { en, type Messages } from './en/index.ts'
 
 export type { Language, LanguageSetting, Locale, Messages }

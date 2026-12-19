@@ -1,5 +1,5 @@
-// The sync status under the header (SyncStatus.tsx), the names of the changes that can wait for a connection
-// (offline/writes.ts), and the client's own messages when there is no connection (api.ts, offline/).
+// The sync status under the header (app/SyncStatus.tsx), the names of the changes that can wait for a connection
+// (offline/writes.ts), and the client's own messages when there is no connection (common/api.ts, offline/).
 
 export const offline = {
   status: {
@@ -49,7 +49,7 @@ export const offline = {
     needsConnection: "You're offline. This needs a connection.",
     /** A queued change to an entry made offline whose own creation was discarded. */
     neverSaved: 'It changes an entry that was never saved.',
-    /** An answer or a change of the person who used the app before a switch (account.ts): dropped. */
+    /** An answer or a change of the person who used the app before a switch (accounts/account.ts): dropped. */
     otherPerson: 'Someone else is using the app now.',
   },
 }

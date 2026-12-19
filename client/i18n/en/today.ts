@@ -1,5 +1,6 @@
-// The Today screen's cards: the day and its numbers (TodayOverview.tsx), weight (WeightCard.tsx), activities
-// (ActivitiesCard.tsx), waist (WaistEntry.tsx) and the weekly check-in (CheckInCard.tsx). Numbers come in formatted.
+// The Today screen's cards: the day and its numbers (today/TodayOverview.tsx), weight (body/WeightCard.tsx), activities
+// (activities/ActivitiesCard.tsx), waist (body/WaistEntry.tsx) and the weekly check-in (energy/CheckInCard.tsx).
+// Numbers come in formatted.
 
 import type { ReactNode } from 'react'
 

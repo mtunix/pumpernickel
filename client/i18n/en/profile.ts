@@ -1,5 +1,6 @@
-// More → Profile & targets: the profile form (ProfilePage.tsx), the adaptive estimate (AdaptiveTdeeCard.tsx, also in
-// the weekly check-in), the meal names (MealNamesCard.tsx) and the reminders (RemindersCard.tsx).
+// More → Profile & targets: the profile form (body/ProfilePage.tsx), the adaptive estimate
+// (energy/AdaptiveTdeeCard.tsx, also in the weekly check-in), the meal names (diary/MealNamesCard.tsx) and the
+// reminders (reminders/RemindersCard.tsx).
 
 type Direction = 'cut' | 'gain'
 
@@ -81,7 +82,7 @@ export const profile = {
   savedFrom: (date: string) => `Saved. Applies from ${date}.`,
   chooseToSave: 'Choose your sex and goal to save.',
 
-  /** The adaptive TDEE estimate (AdaptiveTdeeCard.tsx). */
+  /** The adaptive TDEE estimate (energy/AdaptiveTdeeCard.tsx). */
   adaptive: {
     title: 'Adaptive estimate',
     description:
@@ -104,7 +105,7 @@ export const profile = {
     useFormula: 'Back to formula',
   },
 
-  /** The names of the four meals (MealNamesCard.tsx); the names themselves come from the server. */
+  /** The names of the four meals (diary/MealNamesCard.tsx); the names themselves come from the server. */
   meals: {
     title: 'Meals',
     description: 'The four meals of a day. An empty name goes back to the default.',
@@ -113,7 +114,7 @@ export const profile = {
     save: 'Save meal names',
   },
 
-  /** Push reminders via ntfy (RemindersCard.tsx). */
+  /** Push reminders via ntfy (reminders/RemindersCard.tsx). */
   reminders: {
     title: 'Reminders',
     description:

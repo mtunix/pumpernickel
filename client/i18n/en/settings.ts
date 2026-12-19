@@ -1,5 +1,5 @@
-// More → Settings (SettingsPage.tsx); the language and units choices are also in the setup. Theme names are not
-// translated (client/themes/).
+// More → Settings (settings/SettingsPage.tsx); the language and units choices are also in the setup. Theme names are
+// not translated (client/themes/).
 
 export const settings = {
   language: {

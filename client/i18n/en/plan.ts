@@ -1,4 +1,4 @@
-// More → Plan (PlanPage.tsx, plan-volume.ts).
+// More → Plan (training/plan/PlanPage.tsx, training/plan/plan-volume.ts).
 
 export const plan = {
   /** For "… hasn't been loaded on this phone yet". */

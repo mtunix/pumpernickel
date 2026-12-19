@@ -3,7 +3,7 @@ import { Check, Plus } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
-import { api } from '../api.ts'
+import { api } from '../common/api.ts'
 import { getLocale, useT } from '../i18n/index.ts'
 import { localStarter } from '../../shared/training/starter/localized.ts'
 

@@ -1,8 +1,8 @@
-// Whose data the page shows (person.ts keeps who): switching to a person, the move of what a device kept before there
-// were people to its first admin, and deleting a person's data from the device when they sign out.
-import { forgetSeen } from '../api.ts'
-import { showStoredPreferences } from '../app-settings.ts'
-import { forgetPersonal, legacyKeys, type Me, personalKey, setActivePerson, storage, takeLegacySettings } from '../person.ts'
+// Whose data the page shows (common/person.ts keeps who): switching to a person, the move of what a device kept before
+// there were people to its first admin, and deleting a person's data from the device when they sign out.
+import { forgetSeen } from '../common/api.ts'
+import { showStoredPreferences } from '../app/app-settings.ts'
+import { forgetPersonal, legacyKeys, type Me, personalKey, setActivePerson, storage, takeLegacySettings } from '../common/person.ts'
 import * as idb from './idb.ts'
 import { resetLocalData } from './local-data.ts'
 import { type QueuedWrite, resumeSync, unloadQueue } from './queue.ts'
@@ -61,10 +61,10 @@ export const shownPerson = () => showing
 
 /**
  * The device's data from before there were people, to me, the oldest account (the app had one person then, who got
- * every row when accounts came: server/platform/users.ts; the server says so, Me.first): the settings put aside (person.ts), the
- * offline database `training-offline` (the queue, the saved foods), the service worker's cache `api`. Each is moved
- * once (then it is gone); anyone else signing in first, an admin too, leaves them for that person. A failure is tried
- * again at the next sign-in or start.
+ * every row when accounts came: server/platform/users.ts; the server says so, Me.first): the settings put aside
+ * (common/person.ts), the offline database `training-offline` (the queue, the saved foods), the service worker's cache
+ * `api`. Each is moved once (then it is gone); anyone else signing in first, an admin too, leaves them for that person.
+ * A failure is tried again at the next sign-in or start.
  */
 export async function moveLegacyData(me: Me) {
   for (const [key, value] of Object.entries(takeLegacySettings()))

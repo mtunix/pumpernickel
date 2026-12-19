@@ -3,7 +3,7 @@
 // (shared/diary/rules.ts: matching, folding ä = ae = a, order); the suggestions per meal are the last ones loaded.
 // BLS/USDA/OFF need the connection.
 import { findCombos, findFoods } from '../../shared/diary/rules.ts'
-import type { Combo, FoodSearch, Suggestions, YourFood } from '../diary-types.ts'
+import type { Combo, FoodSearch, Suggestions, YourFood } from '../diary/diary-types.ts'
 import * as idb from './idb.ts'
 
 type Saved<T> = { key: string; value: T }

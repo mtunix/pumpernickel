@@ -1,5 +1,5 @@
-// More → About (AboutPage.tsx): licence, source code and the credits for the data. Proper names, licence names,
-// citations and source titles stay as they are in every language; only the app's own sentences are translated.
+// More → About (settings/AboutPage.tsx): licence, source code and the credits for the data. Proper names, licence
+// names, citations and source titles stay as they are in every language; only the app's own sentences are translated.
 
 export const about = {
   description:

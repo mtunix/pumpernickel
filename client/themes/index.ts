@@ -2,7 +2,7 @@
 // by name, so adding a theme is adding a file: copy rye-field.theme.ts, give it its own id (the file name) and name,
 // and change the colours. Every colour in define.ts is needed in both modes (TypeScript says which is missing), as
 // #rrggbb, #rrggbbaa or oklch(…); themes.test.ts checks the contrast of each text on its background and the History
-// ramp of every theme. client/theme.ts puts the chosen theme on the page; client/styles.css maps the colours to
+// ramp of every theme. client/common/theme.ts puts the chosen theme on the page; client/styles.css maps the colours to
 // Tailwind's classes (bg-primary, text-muted-foreground, …).
 import { defaultThemeId } from '../../shared/theme.ts'
 import { type Theme, type ThemeColors, themeColorNames } from './define.ts'

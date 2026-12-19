@@ -2,11 +2,11 @@
 // (The starter content itself is still English in this branch: localStarter() is translated elsewhere.)
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { ExercisesPage } from '../ExercisesPage.tsx'
-import { PlanPage } from '../PlanPage.tsx'
+import { ExercisesPage } from '../training/exercises/ExercisesPage.tsx'
+import { PlanPage } from '../training/plan/PlanPage.tsx'
 import { foodDataText } from '../setup/food-data.ts'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
-import { startTestApi } from '../test-api.ts'
+import { startTestApi } from '../testing/test-api.ts'
 import { setLanguage } from './index.ts'
 
 const step = (title: string) => screen.findByRole('region', { name: title })

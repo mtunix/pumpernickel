@@ -1,5 +1,6 @@
-// More → Foods: your foods, recipes and combos (FoodsPage.tsx, FoodForm.tsx, RecipesPanel.tsx, CombosPanel.tsx,
-// ItemRows.tsx). The food form is also the one for a new food from the search or the scanner (AddFoodSheet).
+// More → Foods: your foods, recipes and combos (diary/FoodsPage.tsx, diary/FoodForm.tsx, diary/RecipesPanel.tsx,
+// diary/CombosPanel.tsx, diary/ItemRows.tsx). The food form is also the one for a new food from the search or the
+// scanner (AddFoodSheet).
 
 export const foods = {
   tabs: { foods: 'Foods', recipes: 'Recipes', combos: 'Combos' },
@@ -101,7 +102,7 @@ export const foods = {
     create: 'Create combo',
   },
 
-  /** A recipe ingredient or combo item (ItemRows.tsx). */
+  /** A recipe ingredient or combo item (diary/ItemRows.tsx). */
   item: {
     amountOf: (name: string) => `Amount of ${name}`,
   },

@@ -5,12 +5,12 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { api } from '../api.ts'
-import { FoodImportPanel, useFoodImport } from '../FoodImport.tsx'
-import { OntImportCard } from '../OntImportCard.tsx'
-import { navigate, type Route } from '../router.ts'
-import type { Energy, Profile } from '../nutrition-types.ts'
-import type { AppSettings } from '../app-settings.ts'
+import { api } from '../common/api.ts'
+import { FoodImportPanel, useFoodImport } from '../food-data/FoodImport.tsx'
+import { OntImportCard } from '../data/OntImportCard.tsx'
+import { navigate, type Route } from '../app/router.ts'
+import type { Energy, Profile } from '../energy/nutrition-types.ts'
+import type { AppSettings } from '../app/app-settings.ts'
 import { type Locale, localeNames, setLanguage, useLocale, useT } from '../i18n/index.ts'
 import { locales } from '../../shared/locale.ts'
 import {
@@ -28,7 +28,7 @@ import {
   type UnitSystem,
   useUnits,
   weightUnit,
-} from '../units.ts'
+} from '../common/units.ts'
 import { foodDataText } from './food-data.ts'
 import type { Setup, StarterResult, Uses } from './setup-types.ts'
 import { StarterPlans } from './StarterPlans.tsx'

@@ -1,5 +1,5 @@
-// The Training screen (TodayPage.tsx), a day without anything planned (EmptyDay.tsx) and the hang timer (HangTimer.tsx).
-// Exercise, group, variation and setting names are the user's: put in as they are.
+// The Training screen (training/TodayPage.tsx), a day without anything planned (training/EmptyDay.tsx) and the hang
+// timer (training/HangTimer.tsx). Exercise, group, variation and setting names are the user's: put in as they are.
 
 export const training = {
   saveFailed: 'Could not save. Showing what is saved.',
@@ -126,7 +126,7 @@ export const training = {
     above: (max: number) => `Above ${max}`,
     inZone: 'In zone',
   },
-  /** A day without anything on it (EmptyDay.tsx) */
+  /** A day without anything on it (training/EmptyDay.tsx) */
   empty: {
     noPlan: 'No plan yet',
     noPlanText: 'A weekly plan says what to do on which day; Training then lists it here, ready to log set by set.',
@@ -139,7 +139,7 @@ export const training = {
     nextWeek: (weekday: string) => `next ${weekday}`,
     nothing: 'Nothing planned.',
   },
-  /** The hang timer (HangTimer.tsx) */
+  /** The hang timer (training/HangTimer.tsx) */
   hang: {
     phase: { ready: 'Get ready', hang: 'Hang', rest: 'Off', setRest: 'Rest' },
     title: (name: string) => `Timer: ${name}`,

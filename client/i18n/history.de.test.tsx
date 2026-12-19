@@ -2,20 +2,20 @@
 // ranges, the diet phases, and the offline texts (status bar, names of queued changes, the client's own messages).
 import { act, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { api } from '../api.ts'
-import { addDays } from '../dates.ts'
-import { HistoryPage } from '../HistoryPage.tsx'
+import { api } from '../common/api.ts'
+import { addDays } from '../common/dates.ts'
+import { HistoryPage } from '../history/HistoryPage.tsx'
 import { resetLocalData } from '../offline/local-data.ts'
 import { flush, resetQueue } from '../offline/queue.ts'
 import { setStatus } from '../offline/status.ts'
 import { labelOf } from '../offline/writes.ts'
-import { SyncStatus } from '../SyncStatus.tsx'
-import { startTestApi } from '../test-api.ts'
+import { SyncStatus } from '../app/SyncStatus.tsx'
+import { startTestApi } from '../testing/test-api.ts'
 import { setLanguage } from './index.ts'
 
 const person = { validFrom: '2026-09-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
 
-/** As NutritionHistory.test.tsx (cut until 3 Nov, then maintain; 2,600 kcal a day) plus a little training. */
+/** As energy/NutritionHistory.test.tsx (cut until 3 Nov, then maintain; 2,600 kcal a day) plus a little training. */
 async function seed() {
   const server = startTestApi()
   await server.put('/api/profile').send(person)

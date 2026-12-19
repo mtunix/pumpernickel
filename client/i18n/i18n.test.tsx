@@ -2,11 +2,11 @@
 // start, 'auto' from the browser; dates, times and numbers per locale; every German text there.
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { App } from '../App.tsx'
-import { formatDay, formatDayRange, formatShortDate, formatShortDay, formatTime, formatWeekdayShort, weekdayName } from '../dates.ts'
+import { App } from '../app/App.tsx'
+import { formatDay, formatDayRange, formatShortDate, formatShortDay, formatTime, formatWeekdayShort, weekdayName } from '../common/dates.ts'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
-import { startTestApi } from '../test-api.ts'
-import { formatNumber } from '../units.ts'
+import { startTestApi } from '../testing/test-api.ts'
+import { formatNumber } from '../common/units.ts'
 import { getLanguageSetting, getLocale, getT, loadLanguage, setLanguage } from './index.ts'
 
 const browser = (languages: string[]) => Object.defineProperty(window.navigator, 'languages', { value: languages, configurable: true })

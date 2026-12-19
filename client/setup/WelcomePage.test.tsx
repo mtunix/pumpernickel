@@ -1,8 +1,8 @@
 // The first-run setup, step by step: what each step saves, which steps follow from "What is it for?", skipping.
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { resetAccount, signIn, startAccount } from '../account.ts'
-import { startAccountsTestApi, startTestApi } from '../test-api.ts'
+import { resetAccount, signIn, startAccount } from '../accounts/account.ts'
+import { startAccountsTestApi, startTestApi } from '../testing/test-api.ts'
 import { stepsFor, WelcomePage } from './WelcomePage.tsx'
 
 const step = (title: string) => screen.findByRole('region', { name: title })

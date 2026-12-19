@@ -1,0 +1,164 @@
+import { render, screen } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { paceHint, ProfilePage } from './ProfilePage.tsx'
+import { startTestApi } from '../testing/test-api.ts'
+
+/** A new profile has no sex and goal picked: Save waits for both. */
+async function chooseSexAndGoal(sex = 'male', goal = 'lose weight') {
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Sex' }), sex)
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Goal' }), goal)
+}
+
+test('a new profile has sex and goal to choose; Save waits for both', async () => {
+  startTestApi()
+  render(<ProfilePage today="2026-11-17" />)
+
+  const sex = await screen.findByRole('combobox', { name: 'Sex' })
+  expect(sex).toHaveValue('')
+  expect(screen.getByRole('combobox', { name: 'Goal' })).toHaveValue('')
+  expect(screen.queryByRole('textbox', { name: '% body weight per week' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  expect(screen.getByText('Choose your sex and goal to save.')).toBeInTheDocument()
+
+  await userEvent.selectOptions(sex, 'female')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Goal' }), 'maintain')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+  // Once chosen, the empty choice is gone.
+  expect(screen.queryByRole('option', { name: 'Choose…' })).not.toBeInTheDocument()
+})
+
+test('an existing profile shows its own sex and goal', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'female', birthDate: '1990-01-01', heightCm: 170, goal: 'gain' })
+  render(<ProfilePage today="2026-11-17" />)
+
+  expect(await screen.findByRole('combobox', { name: 'Sex' })).toHaveValue('female')
+  expect(screen.getByRole('combobox', { name: 'Goal' })).toHaveValue('gain')
+  expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+})
+
+test('fills in the profile with the defaults and saves it from today', async () => {
+  const api = startTestApi()
+  render(<ProfilePage today="2026-11-17" />)
+
+  expect(await screen.findByRole('textbox', { name: 'Activity level (PAL)' })).toHaveValue('1.4')
+  expect(screen.getByRole('textbox', { name: 'Protein (g/kg)' })).toHaveValue('2')
+  expect(screen.getByRole('textbox', { name: 'Activity kcal added (%)' })).toHaveValue('50')
+  await chooseSexAndGoal()
+  expect(screen.getByRole('textbox', { name: '% body weight per week' })).toHaveValue('0.5')
+  await userEvent.type(screen.getByLabelText('Birth date'), '1990-01-01')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Height (cm)' }), '182')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Saved. Applies from 17 Nov.')
+  expect((await api.get('/api/profile')).body).toMatchObject({
+    validFrom: '2026-11-17',
+    sex: 'male',
+    birthDate: '1990-01-01',
+    heightCm: 182,
+    pal: 1.4,
+    goal: 'cut',
+    ratePct: 0.5,
+    activityShare: 0.5,
+    adaptiveBaseKcal: null,
+    goalWeightKg: null,
+  })
+})
+
+test('the goal weight is optional', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  render(<ProfilePage today="2026-11-17" />)
+
+  const goal = await screen.findByRole('textbox', { name: 'Goal weight (kg)' })
+  expect(goal).toHaveValue('')
+  await userEvent.type(goal, '79,5')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Saved.')
+  expect((await api.get('/api/profile')).body.goalWeightKg).toBe(79.5)
+
+  await userEvent.clear(goal)
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await vi.waitFor(async () => expect((await api.get('/api/profile')).body.goalWeightKg).toBeNull())
+})
+
+test('a change applies from the chosen date; earlier days keep the old settings', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+  render(<ProfilePage today="2026-11-17" />)
+
+  expect(await screen.findByText('Current settings apply from 1 Nov.')).toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Goal' }), 'maintain')
+  expect(screen.queryByRole('textbox', { name: '% body weight per week' })).not.toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Macros as' }), 'ratio')
+  await userEvent.clear(screen.getByRole('textbox', { name: 'Protein (%)' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Protein (%)' }), '35')
+  await userEvent.clear(screen.getByRole('textbox', { name: 'Carbs (%)' }))
+  await userEvent.type(screen.getByRole('textbox', { name: 'Carbs (%)' }), '35')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByText('Current settings apply from 17 Nov.')).toBeInTheDocument()
+  expect((await api.get('/api/profile?date=2026-11-16')).body).toMatchObject({ goal: 'cut', macroMode: 'perKg' })
+  expect((await api.get('/api/profile?date=2026-11-17')).body).toMatchObject({ goal: 'maintain', macroMode: 'ratio', proteinPct: 35 })
+})
+
+test('says why a profile is refused', async () => {
+  startTestApi()
+  render(<ProfilePage today="2026-11-17" />)
+  await screen.findByRole('textbox', { name: 'Height (cm)' })
+
+  await chooseSexAndGoal()
+  await userEvent.type(screen.getByLabelText('Birth date'), '1990-01-01')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Height (cm)' }), '18') // too short
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('The height must be between 100 and 250 cm.')
+})
+
+test('an accepted adaptive base can be entered', async () => {
+  const api = startTestApi()
+  await api.put('/api/profile').send({ validFrom: '2026-11-17', sex: 'female', birthDate: '1992-01-01', heightCm: 168 })
+  render(<ProfilePage today="2026-11-17" />)
+
+  await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Base from' }), 'adaptive')
+  await userEvent.type(screen.getByRole('textbox', { name: 'Accepted TDEE (kcal)' }), '2350')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+  await screen.findByRole('status')
+  expect((await api.get('/api/profile')).body).toMatchObject({ sex: 'female', tdeeMode: 'adaptive', adaptiveBaseKcal: 2350 })
+})
+
+const weight = { kg: 81.3, asOf: '2026-11-17', count: 7, fewDataPoints: false, weighIn: 81, changeKg: null, changePct: null }
+
+test('the pace hint says what the percentage or the kcal mean for the 7-day weight', () => {
+  expect(paceHint('cut', 'rate', '0.5', weight)).toBe(
+    '= lose 0.41 kg a week, about 447 kcal a day below your base; 1.74 kg a month. Based on 81.3 kg (7-day average).',
+  )
+  expect(paceHint('gain', 'rate', '0,25', weight)).toBe(
+    '= gain 0.2 kg a week, about 224 kcal a day above your base; 0.87 kg a month. Based on 81.3 kg (7-day average).',
+  )
+  expect(paceHint('cut', 'kcal', '500', weight)).toBe('= lose 0.45 kg a week (0.56 % of 81.3 kg); 1.95 kg a month. Based on 81.3 kg (7-day average).')
+  expect(paceHint('cut', 'rate', '0.5', null)).toBe('Add a weigh-in to see this in kg and kcal.')
+  expect(paceHint('maintain', 'rate', '0.5', weight)).toBeUndefined()
+  expect(paceHint('cut', 'rate', '', weight)).toBeUndefined()
+})
+
+test('the pace hint follows the typed value and uses the 7-day average weight', async () => {
+  const api = startTestApi()
+  for (const [date, kg] of [
+    ['2026-11-15', 80.2],
+    ['2026-11-16', 80],
+    ['2026-11-17', 79.8],
+  ] as const)
+    await api.put(`/api/weights/${date}`).send({ kg })
+  render(<ProfilePage today="2026-11-17" />)
+  await screen.findByRole('combobox', { name: 'Goal' })
+  await chooseSexAndGoal()
+
+  expect(await screen.findByText(/= lose 0\.4 kg a week, about 440 kcal a day below your base/)).toHaveTextContent('Based on 80 kg (7-day average).')
+  const rate = screen.getByRole('textbox', { name: '% body weight per week' })
+  await userEvent.clear(rate)
+  await userEvent.type(rate, '1')
+  expect(screen.getByText(/= lose 0\.8 kg a week, about 880 kcal a day below your base/)).toBeInTheDocument()
+})

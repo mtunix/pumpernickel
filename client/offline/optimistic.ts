@@ -2,8 +2,8 @@
 // phone with the server's diary rules (shared/diary/rules.ts), with a temporary id (see queue.ts).
 import { quickFrom, scale, snapshot } from '../../shared/diary/rules.ts'
 import { round } from '../../shared/food-data/item.ts'
-import { isYourFood, type AmountChoice, type Combo, type DiaryEntry, type FoodItem, type MealKey } from '../diary-types.ts'
-import type { CompendiumActivity, DayActivity } from '../nutrition-types.ts'
+import { isYourFood, type AmountChoice, type Combo, type DiaryEntry, type FoodItem, type MealKey } from '../diary/diary-types.ts'
+import type { CompendiumActivity, DayActivity } from '../energy/nutrition-types.ts'
 import { tempId } from './queue.ts'
 
 /** The entry POST /api/days/:date/diary will create for a food. */

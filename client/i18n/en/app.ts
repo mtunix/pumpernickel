@@ -1,4 +1,4 @@
-// The frame of the app: the bottom bar, the header and the More page (App.tsx, MorePage.tsx).
+// The frame of the app: the bottom bar, the header and the More page (app/App.tsx, app/MorePage.tsx).
 
 export const app = {
   tabs: { today: 'Today', training: 'Training', history: 'History', more: 'More' },

@@ -1,6 +1,6 @@
 // The one place that calls fetch() for the API: JSON in and out, errors of the server as HttpError.
 import { getLocale, getT } from '../i18n/index.ts'
-import { activePerson } from '../person.ts'
+import { activePerson } from '../common/person.ts'
 
 /**
  * The locale the app shows, as Accept-Language: the server writes its messages in it when the language setting is
@@ -21,7 +21,7 @@ const unauthorized = new Set<() => void>()
 
 /**
  * Hears every 401 of a request made for someone (with X-Pumpernickel-Person): their session ended, or someone else is
- * signed in on the device now. account.ts asks then who is (GET /api/me).
+ * signed in on the device now. accounts/account.ts asks then who is (GET /api/me).
  */
 export function onUnauthorized(listener: () => void) {
   unauthorized.add(listener)
@@ -42,7 +42,8 @@ export class HttpError extends Error {
 /**
  * The server's rate limit answered 429: too many requests from this phone for now (server/platform/rate-limit.ts). Temporary,
  * like no connection: a queued change stays queued and is sent again after `retryAfter` seconds (offline/queue.ts),
- * a read shows the saved data if there is any (api.ts). Other writes show the server's message, as for a refusal.
+ * a read shows the saved data if there is any (common/api.ts). Other writes show the server's message, as for a
+ * refusal.
  */
 export class RateLimited extends HttpError {
   retryAfter: number

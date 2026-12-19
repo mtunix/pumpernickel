@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { serviceWorkerSource } from '../sw-plugin.ts'
-import { fakeCaches } from './test-caches.ts'
+import { fakeCaches } from './testing/test-caches.ts'
 
 const origin = 'https://app.test' // (the fake caches' too)
 const source = readFileSync(path.resolve(import.meta.dirname, 'sw.js'), 'utf8')

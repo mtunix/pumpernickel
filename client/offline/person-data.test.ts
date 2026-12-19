@@ -1,12 +1,12 @@
-// Each person's data on the device apart (offline/person-data.ts, person.ts): the offline database, the settings kept
-// in localStorage, the saved API answers; the move of what a device kept before there were people to its first admin;
-// signing out deleting a person's.
-import { api } from '../api.ts'
+// Each person's data on the device apart (offline/person-data.ts, common/person.ts): the offline database, the settings
+// kept in localStorage, the saved API answers; the move of what a device kept before there were people to its first
+// admin; signing out deleting a person's.
+import { api } from '../common/api.ts'
 import { getLanguageSetting } from '../i18n/index.ts'
-import { personalKey, putLegacyAside, type Me } from '../person.ts'
-import { fakeCaches } from '../test-caches.ts'
-import { getThemeId } from '../theme.ts'
-import { getUnits, setUnits } from '../units.ts'
+import { personalKey, putLegacyAside, type Me } from '../common/person.ts'
+import { fakeCaches } from '../testing/test-caches.ts'
+import { getThemeId } from '../common/theme.ts'
+import { getUnits, setUnits } from '../common/units.ts'
 import { databaseName, legacyDatabaseName } from './idb.ts'
 import { offlineAnswer } from './local-data.ts'
 import { deleteDataOf, showDataOf } from './person-data.ts'
@@ -40,7 +40,7 @@ function recordingServer() {
   return sent
 }
 
-/** The databases on the device (but the one of the tests that show nobody, test-setup.ts). */
+/** The databases on the device (but the one of the tests that show nobody, testing/test-setup.ts). */
 const databases = async () =>
   (await indexedDB.databases())
     .map((db) => db.name!)
@@ -92,7 +92,7 @@ test('what a device kept before there were people goes to the oldest account (Me
   await (await caches.open('api')).put(new Request('https://app.test/api/energy/2026-11-09'), new Response('saved'))
   vi.stubGlobal('fetch', noNetwork)
 
-  putLegacyAside() // (at the first start of this version, when person.ts loads)
+  putLegacyAside() // (at the first start of this version, when common/person.ts loads)
   expect(localStorage.getItem('units')).toBeNull()
   expect(localStorage.getItem('language')).toBe('de-DE') // the sign-in page's
 

@@ -1,4 +1,4 @@
-// More → Exercises (ExercisesPage.tsx, ExerciseActivityFields.tsx).
+// More → Exercises (training/exercises/ExercisesPage.tsx, training/exercises/ExerciseActivityFields.tsx).
 
 export const exercises = {
   title: 'Exercises',
@@ -71,7 +71,7 @@ export const exercises = {
     minutes: 'Minutes per set',
     perSet: 'min/set',
   },
-  /** What makes an exercise harder without kg (SettingInputs.tsx, also on Today). */
+  /** What makes an exercise harder without kg (training/SettingInputs.tsx, also on Today). */
   setting: {
     harderBy: 'Harder by',
     name: 'Setting',

@@ -1,4 +1,5 @@
-// Scanning a barcode: the scanner sheet and its Scan buttons (BarcodeScanner.tsx), the lookup's messages (barcode.ts).
+// Scanning a barcode: the scanner sheet and its Scan buttons (diary/barcode/BarcodeScanner.tsx), the lookup's messages
+// (diary/barcode/barcode.ts).
 
 export const barcode = {
   title: 'Scan barcode',
@@ -23,7 +24,7 @@ export const barcode = {
   retry: 'Retry',
   createFood: 'Create food',
   scanAgain: 'Scan again',
-  /** The lookup's answer (barcode.ts). */
+  /** The lookup's answer (diary/barcode/barcode.ts). */
   notFound: 'Not found — create it. The barcode is filled in.',
   notInFoods: 'Not in your foods or the food database.',
   liveErrors: {

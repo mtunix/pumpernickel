@@ -4,7 +4,7 @@
 // server's answer maps them to the real ones, and later changes to them are sent with the real id.
 // The queue is a person's (their database, idb.ts): it is sent as theirs (X-Pumpernickel-Person), so the server refuses
 // it (401) rather than take it as someone else's; after a 401 it waits (pauseSync) until that person signs in again.
-import { activePerson } from '../person.ts'
+import { activePerson } from '../common/person.ts'
 import * as idb from './idb.ts'
 import { HttpError, isNetworkError, json, RateLimited, send } from './http.ts'
 import { getT } from '../i18n/index.ts'

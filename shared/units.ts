@@ -1,7 +1,7 @@
 // Units: everything is stored metric (kg, cm, g, ml), in the database, the API, the exports and the ONT import. With
 // the `units` setting 'imperial' the app shows and takes lb, ft + in, in, oz and fl oz instead; only display and input
 // convert. This is the one place for the conversions, the unit labels, the − / + step of a load and the formatting of a
-// number with its unit (pure, used by the client through client/units.ts and by the server for its messages).
+// number with its unit (pure, used by the client through client/common/units.ts and by the server for its messages).
 // A value typed in lb is stored as the exact kg (185 lb = 83.91458… kg, not rounded), so it shows as typed again.
 // Numbers are written in the locale now (locale.ts): "80.5" in English, "80,5" in German.
 import { t } from './i18n/index.ts'

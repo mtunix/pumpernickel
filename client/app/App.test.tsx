@@ -1,0 +1,183 @@
+import { render, screen, within } from '@testing-library/react'
+import { userEvent } from '@testing-library/user-event'
+import { App } from './App.tsx'
+import { startTestApi } from '../testing/test-api.ts'
+
+afterEach(() => vi.useRealTimers())
+
+const nav = () => within(screen.getByRole('navigation', { name: 'Main' }))
+
+/** The test API with the first-run setup done, as for an install in use (a new one opens /welcome). */
+async function startSetUpApi() {
+  const api = startTestApi()
+  await api.put('/api/setup').send({ done: true })
+  return api
+}
+
+test("opens on today's date in local time and switches pages with the bottom bar", async () => {
+  await startSetUpApi()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 4, 0, 30)) // 00:30 in Berlin, still 3 Nov in UTC
+  render(<App />)
+
+  expect(screen.getByRole('heading', { name: 'Wednesday 4 November' })).toBeInTheDocument()
+  expect(nav().getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page')
+  expect(await screen.findByRole('heading', { name: 'Set up your profile' })).toBeInTheDocument()
+
+  await userEvent.click(nav().getByRole('button', { name: 'Training' }))
+  expect(await screen.findByRole('heading', { name: 'Wed 4 Nov' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'No plan yet' })).toBeInTheDocument()
+
+  await userEvent.click(nav().getByRole('button', { name: 'History' }))
+  expect(await screen.findByRole('heading', { name: 'Muscle groups per week' })).toBeInTheDocument()
+
+  await userEvent.click(nav().getByRole('button', { name: 'More' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Plan/ }))
+  expect(screen.getByRole('heading', { level: 1, name: 'Plan' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Start from a template' })).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Exercises/ }))
+  expect(await screen.findByRole('heading', { level: 2, name: 'Exercises' })).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Foods/ }))
+  expect(screen.getByRole('heading', { level: 1, name: 'Foods' })).toBeInTheDocument()
+  expect(await screen.findByText(/^No foods yet/)).toBeInTheDocument()
+
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Data/ }))
+  expect(await screen.findByRole('link', { name: 'Food diary (CSV)' })).toBeInTheDocument()
+
+  await userEvent.click(nav().getByRole('button', { name: 'Today' }))
+  expect(screen.getByRole('heading', { name: 'Wednesday 4 November' })).toBeInTheDocument()
+  expect(await screen.findByRole('region', { name: 'Breakfast' })).toBeInTheDocument()
+})
+
+test('the profile prompt on Today opens the profile, and the training link the Training page', async () => {
+  await startSetUpApi()
+  render(<App />)
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Set up profile' }))
+  expect(screen.getByRole('heading', { level: 1, name: 'Profile & targets' })).toBeInTheDocument()
+  expect(nav().getByRole('button', { name: 'More' })).toHaveAttribute('aria-current', 'page')
+  expect(await screen.findByRole('textbox', { name: 'Height (cm)' })).toBeInTheDocument()
+  expect(await screen.findByRole('form', { name: 'Meal names' })).toBeInTheDocument()
+
+  await userEvent.click(nav().getByRole('button', { name: 'Today' }))
+  await userEvent.click(screen.getByRole('button', { name: "Today's training" }))
+  expect(nav().getByRole('button', { name: 'Training' })).toHaveAttribute('aria-current', 'page')
+})
+
+test('the open page is in the URL: a reload opens it again, and the back button goes back', async () => {
+  await startSetUpApi()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 4, 12, 0))
+  const first = render(<App />)
+
+  await userEvent.click(nav().getByRole('button', { name: 'More' }))
+  await userEvent.click(screen.getByRole('button', { name: /^Profile/ }))
+  expect(window.location.pathname).toBe('/more/profile')
+  first.unmount()
+
+  render(<App />) // a reload
+  expect(screen.getByRole('heading', { level: 1, name: 'Profile & targets' })).toBeInTheDocument()
+  expect(nav().getByRole('button', { name: 'More' })).toHaveAttribute('aria-current', 'page')
+
+  // Back in the header goes back to More, the way it came (the phone's back button would not return to the profile).
+  await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+  expect(await screen.findByRole('button', { name: /^Plan/ })).toBeInTheDocument()
+  expect(window.location.pathname).toBe('/more')
+
+  await userEvent.click(nav().getByRole('button', { name: 'Training' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Previous day' }))
+  expect(screen.getByRole('heading', { name: 'Tue 3 Nov' })).toBeInTheDocument()
+  expect(window.location.pathname + window.location.search).toBe('/training?date=2026-11-03')
+})
+
+test('a URL opens its page: the day on Today and Training, the tab of Foods', async () => {
+  await startSetUpApi()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(2026, 10, 4, 12, 0))
+
+  window.history.replaceState(null, '', '/?date=2026-11-02')
+  const today = render(<App />)
+  expect(screen.getByRole('heading', { name: 'Monday 2 November' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+  expect(window.location.search).toBe('?date=2026-11-03')
+  await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Today' }))
+  expect(window.location.pathname + window.location.search).toBe('/')
+  today.unmount()
+
+  window.history.replaceState(null, '', '/more/foods/combos')
+  render(<App />)
+  expect(await screen.findByRole('tab', { name: 'Combos' })).toHaveAttribute('aria-selected', 'true')
+  await userEvent.click(screen.getByRole('tab', { name: 'Recipes' }))
+  expect(window.location.pathname).toBe('/more/foods/recipes')
+})
+
+describe('first run', () => {
+  test('a new install opens the setup once; skipping it opens Today and it does not come back', async () => {
+    const api = startTestApi()
+    const first = render(<App />)
+    expect(await screen.findByRole('region', { name: 'Welcome' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/welcome')
+    expect(screen.queryByRole('navigation', { name: 'Main' })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Skip setup' }))
+    expect(await screen.findByRole('navigation', { name: 'Main' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+    expect((await api.get('/api/setup')).body.needed).toBe(false)
+    first.unmount()
+
+    render(<App />) // the next start
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+    expect(window.location.pathname).toBe('/')
+  })
+
+  test('without a connection, or with only a saved answer, the app opens as usual', async () => {
+    startTestApi()
+    const fetchToApi = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === '/api/setup') throw new TypeError('Failed to fetch')
+      return fetchToApi(url, init)
+    })
+    const offline = render(<App />)
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(window.location.pathname).toBe('/')
+    offline.unmount()
+
+    // The service worker's saved copy of an earlier answer: not trusted for this.
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if (url === '/api/setup')
+        return new Response(JSON.stringify({ needed: true, uses: null, foods: { databaseMissing: true } }), {
+          headers: { 'Content-Type': 'application/json', 'X-Served-From': 'cache' },
+        })
+      return fetchToApi(url, init)
+    })
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Set up your profile' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(window.location.pathname).toBe('/')
+  })
+})
+
+test('More → About links the source code and credits the data sources', async () => {
+  await startSetUpApi()
+  render(<App />)
+
+  await userEvent.click(nav().getByRole('button', { name: 'More' }))
+  await userEvent.click(screen.getByRole('button', { name: /^About/ }))
+  expect(window.location.pathname).toBe('/more/about')
+  expect(screen.getByRole('heading', { level: 1, name: 'About' })).toBeInTheDocument()
+
+  // The AGPL asks a server to offer its users the source: the link comes from package.json.
+  expect(await screen.findByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/mtunix/pumpernickel')
+  expect(screen.getByRole('link', { name: 'Open-source software in the app' })).toHaveAttribute('href', '/third-party-licenses.txt')
+  expect(screen.getByText(/GNU Affero General Public License, version 3 or later/)).toBeInTheDocument()
+
+  expect(screen.getByText(/Max Rubner-Institut \(2025\): Bundeslebensmittelschlüssel/)).toBeInTheDocument()
+  expect(screen.getByText(/Contains information from Open Food Facts, which is made available here under the Open Database License/)).toBeInTheDocument()
+  expect(screen.getByText(/2024 Adult Compendium of Physical Activities, unchanged/)).toBeInTheDocument()
+})

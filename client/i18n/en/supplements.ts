@@ -1,5 +1,5 @@
-// More → Supplements (SupplementsPage.tsx), the card on Today (SupplementsCard.tsx), amounts and creatine's stores
-// (supplement-types.ts).
+// More → Supplements (supplements/SupplementsPage.tsx), the card on Today (supplements/SupplementsCard.tsx), amounts
+// and creatine's stores (supplements/supplement-types.ts).
 
 /** Units counted in pieces: stored as these English keys, shown with a plural. */
 const counted = ['capsule', 'tablet', 'drop', 'scoop']
@@ -60,7 +60,7 @@ export const supplements = {
     logged: (time: string) => `logged ${time}`,
   },
 
-  /** Timing hints (supplement-hints.ts), above the list and under When in the form. */
+  /** Timing hints (supplements/supplement-hints.ts), above the list and under When in the form. */
   hints: {
     title: 'Timing hints',
     apart: (a: string, b: string) => `${a} and ${b} compete for absorption: take them at different times.`,

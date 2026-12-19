@@ -2,9 +2,9 @@
 // Meal and country names come from the server, which is still English in this branch: not asserted on.
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { buildTestFoodsDb } from '../test-foods.ts'
-import { startTestApi } from '../test-api.ts'
-import { TodayOverview } from '../TodayOverview.tsx'
+import { buildTestFoodsDb } from '../testing/test-foods.ts'
+import { startTestApi } from '../testing/test-api.ts'
+import { TodayOverview } from '../today/TodayOverview.tsx'
 import { setLanguage } from './index.ts'
 
 let dbPath: string
@@ -12,7 +12,7 @@ beforeAll(async () => {
   dbPath = await buildTestFoodsDb()
 })
 
-/** Profile and 80 kg all week: target 2,010 kcal on 10 Nov (see TodayOverview.test.tsx). */
+/** Profile and 80 kg all week: target 2,010 kcal on 10 Nov (see today/TodayOverview.test.tsx). */
 async function seed() {
   const api = startTestApi({ dbPath })
   await api.put('/api/profile').send({ validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })

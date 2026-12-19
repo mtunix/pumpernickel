@@ -1,5 +1,6 @@
-// More → Data: the downloads (DataPage.tsx), the OpenNutriTracker import (OntImportCard.tsx), the food database and
-// food country (FoodDatabaseCard.tsx) and the food import's progress (FoodImport.tsx, also in the setup).
+// More → Data: the downloads (data/DataPage.tsx), the OpenNutriTracker import (data/OntImportCard.tsx), the food
+// database and food country (food-data/FoodDatabaseCard.tsx) and the food import's progress (food-data/FoodImport.tsx,
+// also in the setup).
 
 /** A count with its noun: the count comes formatted ("1,234"), n decides the plural. */
 const plural = (one: string, many: string) => (n: number, count: string) => `${count} ${n === 1 ? one : many}`
@@ -14,7 +15,7 @@ export const data = {
     diary: 'Food diary (CSV)',
   },
 
-  /** Import from OpenNutriTracker (OntImportCard.tsx). */
+  /** Import from OpenNutriTracker (data/OntImportCard.tsx). */
   ont: {
     title: 'Import from OpenNutriTracker',
     description:
@@ -72,7 +73,7 @@ export const data = {
     noProfile: 'ONT exports no height, birthday or activity level; set your profile by hand.',
   },
 
-  /** The food country and the food database (FoodDatabaseCard.tsx); country names in German from Intl. */
+  /** The food country and the food database (food-data/FoodDatabaseCard.tsx); country names in German from Intl. */
   foodDatabase: {
     adminOnly: 'An admin chooses the food country and starts its import: they are the same for everyone here.',
     title: 'Food database',
@@ -99,7 +100,7 @@ export const data = {
     countryInSentence: (_code: string): string | undefined => undefined,
   },
 
-  /** The server's food import (FoodImport.tsx): progress, failure, Rebuild now. */
+  /** The server's food import (food-data/FoodImport.tsx): progress, failure, Rebuild now. */
   foodImport: {
     label: 'Food import',
     running: (country?: string) => (country ? `Building the food database for ${country}…` : 'Building the food database…'),

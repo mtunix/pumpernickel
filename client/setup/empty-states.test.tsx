@@ -1,12 +1,12 @@
 // What a new install shows before there is a plan: the empty Plan, Exercises and Training, and their ways forward.
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { nextPlannedDay } from '../EmptyDay.tsx'
-import { ExercisesPage } from '../ExercisesPage.tsx'
-import { PlanPage } from '../PlanPage.tsx'
-import { startTestApi } from '../test-api.ts'
-import { TodayPage } from '../TodayPage.tsx'
-import type { PlanEntry } from '../types.ts'
+import { nextPlannedDay } from '../training/EmptyDay.tsx'
+import { ExercisesPage } from '../training/exercises/ExercisesPage.tsx'
+import { PlanPage } from '../training/plan/PlanPage.tsx'
+import { startTestApi } from '../testing/test-api.ts'
+import { TodayPage } from '../training/TodayPage.tsx'
+import type { PlanEntry } from '../training/types.ts'
 
 const names = async (api: ReturnType<typeof startTestApi>, url: string) => (await api.get(url)).body.map((row: { name: string }) => row.name)
 

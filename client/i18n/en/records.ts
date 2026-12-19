@@ -1,4 +1,4 @@
-// Records and milestones (RecordsCard.tsx, on More → Exercises / History).
+// Records and milestones (training/RecordsCard.tsx, on More → Exercises / History).
 
 export const records = {
   title: 'Records & milestones',

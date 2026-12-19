@@ -1,5 +1,5 @@
-// Sets as shown and the next-step hint (sets.ts, progression.ts): used on Training, History, Records and Plan.
-// Numbers come in already formatted (strings); counts as numbers where the plural needs them.
+// Sets as shown and the next-step hint (training/sets.ts, training/progression.ts): used on Training, History, Records
+// and Plan. Numbers come in already formatted (strings); counts as numbers where the plural needs them.
 
 export const sets = {
   /** "1 set", "3 sets" (no plan) */
@@ -24,7 +24,7 @@ export const sets = {
     easierReps: (n: number) => `+${n} easier ${n === 1 ? 'rep' : 'reps'}`,
     easierSeconds: (n: number) => `+${n} easier s`,
   },
-  /** The next-step hint (progression.ts); planned: "4–8 reps", "10 s"; load: "42.5 kg". */
+  /** The next-step hint (training/progression.ts); planned: "4–8 reps", "10 s"; load: "42.5 kg". */
   hint: {
     planned: (min: number, max: number, seconds: boolean) => `${min === max ? min : `${min}–${max}`} ${seconds ? 's' : 'reps'}`,
     /** "8 reps", "45 s": the lowest set last time. */

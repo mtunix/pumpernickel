@@ -1,5 +1,5 @@
-// More → Users (UsersPage.tsx), an admin's: the people of this server, invites and reset links. An admin manages the
-// accounts, never anyone's data.
+// More → Users (accounts/UsersPage.tsx), an admin's: the people of this server, invites and reset links. An admin
+// manages the accounts, never anyone's data.
 
 export const people = {
   invite: {

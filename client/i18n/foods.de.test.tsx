@@ -2,10 +2,10 @@
 // units, reminder times.
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { FoodsPage } from '../FoodsPage.tsx'
-import { SupplementsCard } from '../SupplementsCard.tsx'
-import { SupplementsPage } from '../SupplementsPage.tsx'
-import { startTestApi } from '../test-api.ts'
+import { FoodsPage } from '../diary/FoodsPage.tsx'
+import { SupplementsCard } from '../supplements/SupplementsCard.tsx'
+import { SupplementsPage } from '../supplements/SupplementsPage.tsx'
+import { startTestApi } from '../testing/test-api.ts'
 import { setLanguage } from './index.ts'
 
 const oats = { name: 'Haferflocken', unit: 'g', nutrients: { kcal: 370, protein: 13, carbs: 59, fat: 7.5 }, portions: [{ name: 'Tasse', amount: 80 }] }

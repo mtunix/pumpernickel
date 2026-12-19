@@ -1,6 +1,6 @@
-import { api } from '../api.ts'
-import type { Combo, FoodSearch, Suggestions, YourFood } from '../diary-types.ts'
-import { startTestApi } from '../test-api.ts'
+import { api } from '../common/api.ts'
+import type { Combo, FoodSearch, Suggestions, YourFood } from '../diary/diary-types.ts'
+import { startTestApi } from '../testing/test-api.ts'
 import { offlineAnswer, refreshOfflineData, resetLocalData, searchFoods } from './local-data.ts'
 import { resetQueue } from './queue.ts'
 

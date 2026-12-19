@@ -1,9 +1,9 @@
-// History (HistoryPage.tsx, LineChart.tsx, NutritionHistory.tsx, NutritionCharts.tsx, WeightHistory.tsx,
-// WaistHistory.tsx) and the texts made from the history APIs (history-types.ts, also used by the check-in and the
-// adaptive TDEE card).
+// History (history/HistoryPage.tsx, common/LineChart.tsx, energy/NutritionHistory.tsx, energy/NutritionCharts.tsx,
+// body/WeightHistory.tsx, body/WaistHistory.tsx) and the texts made from the history APIs (energy/history-types.ts,
+// also used by the check-in and the adaptive TDEE card).
 
 export const history = {
-  // The training part (HistoryPage.tsx)
+  // The training part (history/HistoryPage.tsx)
   training: {
     title: 'Training',
     notLoaded: 'The training history',
@@ -56,13 +56,13 @@ export const history = {
     sets: 'Sets',
     details: 'Details',
   },
-  // LineChart.tsx
+  // common/LineChart.tsx
   chart: {
     /** A marker on the chart: "55 cm from 8 Dec". */
     markerFrom: (label: string, date: string) => `${label} from ${date}`,
   },
 
-  // Nutrition (NutritionHistory.tsx, NutritionCharts.tsx)
+  // Nutrition (energy/NutritionHistory.tsx, energy/NutritionCharts.tsx)
   nutrition: {
     title: 'Nutrition',
     weeks: (n: number) => `${n} weeks`,
@@ -133,7 +133,7 @@ export const history = {
     window: (date: string) => `28 days to ${date}`,
   },
 
-  // WeightHistory.tsx
+  // body/WeightHistory.tsx
   weight: {
     title: 'Weight',
     // The description, put together: intro, then the parts that apply, then the end.
@@ -151,7 +151,7 @@ export const history = {
     averageShort: '7-day avg.',
     deleteWeighIn: (date: string) => `Delete weigh-in of ${date}`,
   },
-  // WaistHistory.tsx
+  // body/WaistHistory.tsx
   waist: {
     title: 'Waist',
     description: (days: number) =>
@@ -161,7 +161,7 @@ export const history = {
     typicalError: 'typical error of the method',
   },
 
-  // history-types.ts: why there is no adaptive estimate yet, and a diet phase's name
+  // energy/history-types.ts: why there is no adaptive estimate yet, and a diet phase's name
   estimateReason: {
     tooFewDays: (min: number, have: number) => `Needs ${min} days of logging, have ${have}.`,
     tooFewCompleteDays: (need: number, days: number, have: number) => `Needs ${need} of the ${days} days marked complete, have ${have}.`,

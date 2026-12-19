@@ -1,5 +1,6 @@
-// Signing in and the account (signin/, account.ts): the pages outside the app (signing in, the admin's setup link, a
-// sign-in link from the command line); More → Account and signing out (MorePage.tsx, AccountPage.tsx).
+// Signing in and the account (accounts/signin/, accounts/account.ts): the pages outside the app (signing in, the
+// admin's setup link, a sign-in link from the command line); More → Account and signing out (app/MorePage.tsx,
+// accounts/AccountPage.tsx).
 
 export const account = {
   /** No connection while signing in (or loading what the sign-in page offers). */
@@ -230,7 +231,7 @@ export const account = {
     /** Not removable: the person's last way in. */
     last: 'Your last way to sign in: it stays until you have another (a password, a passkey or another login).',
   },
-  /** The account switcher (Switcher.tsx): the people signed in on this device, switching, adding, locking. */
+  /** The account switcher (accounts/Switcher.tsx): the people signed in on this device, switching, adding, locking. */
   switcher: {
     /** The header's button (the active person's initials). */
     open: (name: string) => `Who's using this? Now: ${name}`,
