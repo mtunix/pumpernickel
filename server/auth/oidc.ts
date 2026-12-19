@@ -23,24 +23,20 @@
 // The provider's discovery document is fetched at start and kept; while the provider can't be reached, the button is
 // hidden (GET /api/auth/config: oidc.available false) and discovery is tried again at the next config request after
 // 30 seconds, then after twice as long each time, up to 15 minutes. The server starts either way.
-import { randomUUID } from 'node:crypto'
-import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import type { Express, Request, Response } from 'express'
 import * as client from 'openid-client'
 import { t } from '../../shared/i18n/index.ts'
-import { userEmIn, userOf } from '../platform/owner.ts'
+import { userOf } from '../platform/owner.ts'
 import { namesSomeoneElse, requestEm } from '../platform/request-em.ts'
-import { createUser, freeUsername, normalUsername, User } from '../platform/users.ts'
-import { checkRedemption, useInvite, useLink } from './redeem.ts'
+import { normalUsername, User } from '../platform/users.ts'
+import { checkRedemption, redeemLink, type Names, type RedeemProblem } from './redeem.ts'
 import { forIntent, redeemRefused, type SignInOptions } from './auth.routes.ts'
 import { askerOf, refuseAdding, removalRefused } from './guards.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import { instanceKey, opened, sealed } from './sealed.ts'
 import { authOf, signIn } from './sessions.ts'
 import type { OidcSettings } from './settings.ts'
-import { adminCanSignIn } from './setup.ts'
-import { Identity, Invite } from './entities.ts'
-import { hashToken } from './tokens.ts'
+import { Identity } from './entities.ts'
 import { addWayIn, mayBeginAdding, mayFinishAdding, removable, removeWayIn } from './ways-in.ts'
 
 /** The cookie of a flow: its path is the flow's routes only. */
@@ -157,21 +153,31 @@ export function appPath(value: unknown) {
   return url.origin === 'http://app' && url.pathname + url.search + url.hash === value ? value : undefined
 }
 
-/** What the provider says of the person, for a new account: a username and a name to show. */
-async function namesFrom(em: EntityManager, claims: client.IDToken, except?: string) {
+/**
+ * What the provider says of the person, for a new account: the username wanted (made free with a number where taken:
+ * redeem.ts) and a name to show (else the username it got).
+ */
+function namesFrom(claims: client.IDToken): Names {
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
-  const wanted = normalUsername(text(claims.preferred_username) || text(claims.email) || 'person')
-  const username = await freeUsername(em, wanted, except)
-  const displayName = (text(claims.name) || text(claims.given_name) || username).slice(0, 100)
-  return { username, displayName }
+  const username = normalUsername(text(claims.preferred_username) || text(claims.email) || 'person')
+  const displayName = (text(claims.name) || text(claims.given_name)).slice(0, 100) || undefined
+  return { username, displayName, ifTaken: 'number' }
 }
+
+/**
+ * The ?oidc= code of a link not redeemed (redeem.ts): setup-closed; taken (the login someone's, linked meanwhile; or a
+ * username taken meanwhile: tried once more would find a free one, but this is rare enough to say so); else the link's
+ * problem, after prefix (link- for the setup's, invite-).
+ */
+const redeemCode = (problem: RedeemProblem, prefix: 'link' | 'invite') =>
+  problem === 'closed' ? 'setup-closed' : problem === 'wayInTaken' || problem === 'usernameTaken' ? 'taken' : `${prefix}-${problem}`
 
 /**
  * The routes of signing in with the provider (see the top), with or without a session: POST /api/auth/oidc/start, GET
  * /api/auth/oidc/callback. Without OIDC settings (or with AUTH=none/header) they answer 404.
  */
 export function registerOidcRoutes(app: Express, options: SignInOptions, provider: OidcProvider | undefined) {
-  const { settings, log, startUser } = options
+  const { settings, log } = options
   const off = (res: Response) => res.status(404).json({ error: t().auth.oidcOff, reason: 'off' })
   /** States used by a callback, until their flow would have ended: none comes back. */
   const used = new Map<string, number>()
@@ -273,6 +279,8 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
     const issuer = provider.settings.issuer
     const email = typeof claims.email === 'string' ? claims.email.slice(0, 254) : null
     const identity = await em.findOne(Identity, { provider: issuer, subject: claims.sub })
+    /** The provider's login, as a way in to store (ways-in.ts). */
+    const login = { kind: 'identity', issuer, subject: claims.sub, email } as const
 
     if (flow.intent === 'link') {
       // The person who started it, still signed in on this device, and not switched into since it began: whoever
@@ -307,27 +315,9 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
 
     if (flow.intent === 'setup') {
       if (identity) return back('taken')
-      const done = await taken(() =>
-        em.transactional(async (tx) => {
-          if (await adminCanSignIn(tx, settings)) return { ok: false, problem: 'closed' } as const
-          const usedLink = await useLink(tx, 'setup', flow.token)
-          if (!usedLink.ok) return usedLink
-          const { username, displayName } = await namesFrom(tx, claims, usedLink.personId)
-          await tx.nativeUpdate(User, { id: usedLink.personId }, { username, displayName })
-          const identityId = randomUUID()
-          await tx.insert(Identity, {
-            id: identityId,
-            provider: issuer,
-            subject: claims.sub,
-            personId: usedLink.personId,
-            email,
-            createdAt: new Date(now).toISOString(),
-          })
-          return { ok: true, id: usedLink.personId, username, identityId } as const
-        }),
-      )
-      if (!done.ok) return back(done.problem === 'closed' ? 'setup-closed' : done.problem === 'taken' ? 'taken' : `link-${done.problem}`)
-      await signIn(em, req, res, done.id, 'oidc', settings, { identityId: done.identityId })
+      const done = await redeemLink(em, options, { kind: 'setup', token: flow.token, names: namesFrom(claims), wayIn: login }, new Date(now))
+      if (!done.ok) return back(redeemCode(done.problem, 'link'))
+      await signIn(em, req, res, done.personId, 'oidc', settings, done.wayIn)
       log(`Setup: the admin "${done.username}" was set up with ${provider.settings.name}; the setup is closed.`)
       return res.redirect('/')
     }
@@ -344,37 +334,12 @@ export function registerOidcRoutes(app: Express, options: SignInOptions, provide
       return back('not-invited')
     }
     // An invite: the new person, with the invite's role and their own start, as the password invite makes them.
-    const made = await taken(() =>
-      em.transactional(async (tx) => {
-        const usedInvite = await useInvite(tx, flow.token)
-        if (!usedInvite.ok) return usedInvite
-        const { username, displayName } = await namesFrom(tx, claims)
-        const id = await createUser(tx, { username, displayName, role: usedInvite.role })
-        await tx.nativeUpdate(Invite, { tokenHash: hashToken(flow.token!) }, { personId: id }) // who it made
-        const identityId = randomUUID()
-        await tx.insert(Identity, { id: identityId, provider: issuer, subject: claims.sub, personId: id, email, createdAt: new Date(now).toISOString() })
-        await startUser(userEmIn(tx, id))
-        return { ok: true, id, username, role: usedInvite.role, identityId } as const
-      }),
-    )
-    if (!made.ok) return back(made.problem === 'taken' ? 'taken' : `invite-${made.problem}`)
-    await signIn(em, req, res, made.id, 'oidc', settings, { identityId: made.identityId })
+    const made = await redeemLink(em, options, { kind: 'invite', token: flow.token, names: namesFrom(claims), wayIn: login }, new Date(now))
+    if (!made.ok) return back(redeemCode(made.problem, 'invite'))
+    await signIn(em, req, res, made.personId, 'oidc', settings, made.wayIn)
     log(`Invite used: "${made.username}" joined as ${made.role === 'admin' ? 'an admin' : 'a member'}, with ${provider.settings.name}.`)
     res.redirect('/')
   })
-}
-
-/**
- * work, or (the transaction undone) problem 'taken' when a unique key refused it: the identity linked to someone
- * meanwhile (or a username taken meanwhile: tried once more would find a free one, but this is rare enough to say so).
- */
-async function taken<T>(work: () => Promise<T>): Promise<T | { ok: false; problem: 'taken' }> {
-  try {
-    return await work()
-  } catch (error) {
-    if (error instanceof UniqueConstraintViolationException) return { ok: false, problem: 'taken' }
-    throw error
-  }
 }
 
 /**
