@@ -38,6 +38,14 @@ export const en = {
     tokenReadOnly: 'This API token can only read.',
     /** 404: GET /api/me/token of a request without an API token (a session's). */
     noToken: 'This request was not made with an API token.',
+    /** POST /api/me/tokens: a name that isn't 1 to max characters (trimmed). */
+    tokenName: (max: number) => `Enter a name for the API token, at most ${max} characters.`,
+    /** POST /api/me/tokens: an end at or before now. */
+    tokenEndPast: 'The end of an API token must be in the future.',
+    /** POST /api/me/tokens: the person has max API tokens already. */
+    apiTokensTooMany: (max: number) => `You have ${max} API tokens already: revoke one first.`,
+    /** DELETE /api/me/tokens/:id with an id that isn't one of the person's API tokens. */
+    noSuchToken: 'There is no such API token.',
     /** A wrong username or password: the same answer whether the name exists or not. */
     wrongLogin: 'Wrong username or password.',
     /** Too many failed sign-ins from this address or for this name (HTTP 429); minutes until it may try again. */

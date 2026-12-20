@@ -30,6 +30,10 @@ export const de: ServerMessages = {
     tokenScope: 'Das geht mit einem API-Token nicht: Nutz dafür die App.',
     tokenReadOnly: 'Dieses API-Token kann nur lesen.',
     noToken: 'Diese Anfrage kam nicht mit einem API-Token.',
+    tokenName: (max) => `Gib dem API-Token einen Namen, höchstens ${max} Zeichen.`,
+    tokenEndPast: 'Das Ende eines API-Tokens muss in der Zukunft liegen.',
+    apiTokensTooMany: (max) => `Du hast schon ${max} API-Tokens: Widerruf zuerst eins.`,
+    noSuchToken: 'Dieses API-Token gibt es nicht.',
     wrongLogin: 'Benutzername oder Passwort ist falsch.',
     tooManySignIns: (minutes) =>
       minutes <= 1

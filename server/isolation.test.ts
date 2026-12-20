@@ -457,6 +457,11 @@ const exempt: Record<string, string> = {
   'PUT /api/me': "the signed-in person's name shown (auth/account.test.ts)",
   'POST /api/me/delete': "deletes the signed-in person's own account, 30 days (auth/account.test.ts)",
   'GET /api/me/token': "the API token asking (a sign-in row, nobody's data); a session's request 404 (auth/api-tokens.test.ts)",
+  // API tokens (auth/api-tokens.ts): sign-in rows, nobody's data (auth/api-tokens.test.ts makes, lists and revokes
+  // them, and tries another person's).
+  'GET /api/me/tokens': "the signed-in person's API tokens, nobody else's (auth/api-tokens.test.ts)",
+  'POST /api/me/tokens': 'makes an API token for the signed-in person (auth/api-tokens.test.ts)',
+  'DELETE /api/me/tokens/:id': "revokes one of the signed-in person's API tokens; another's is no such token (auth/api-tokens.test.ts)",
   'POST /api/auth/password': "the signed-in person's password; ends their other sessions (auth/routes.test.ts)",
   'GET /api/auth/sessions': "the signed-in person's sessions, nobody else's (auth/routes.test.ts)",
   'DELETE /api/auth/sessions/:id': "one of the signed-in person's sessions; another's is no such session (auth/routes.test.ts)",
@@ -713,13 +718,14 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
   // Routes taking a row's id (:id, :exerciseId) must be tried with A's (foreignIds); so must those taking ids in the body.
   const withIds = new Set(foreignIds(ids, ids).map((c) => routes.find((r) => r.method === c.method && r.pattern.test(c.path.split('?')[0]) && !r.regexp)!.name))
   // A reference food's id ("bls:C133000"): foods.db, nobody's. A session's id: auth/routes.test.ts tries another's;
-  // an identity's: auth/oidc.test.ts; a passkey's: auth/passkeys.test.ts.
+  // an identity's: auth/oidc.test.ts; a passkey's: auth/passkeys.test.ts; an API token's: auth/api-tokens.test.ts.
   const notRows = [
     'GET /api/foods/ref/:id',
     'DELETE /api/auth/sessions/:id',
     'DELETE /api/auth/identities/:id',
     'PUT /api/auth/passkeys/:id',
     'DELETE /api/auth/passkeys/:id',
+    'DELETE /api/me/tokens/:id',
   ]
   // A person's or an invite's id: accounts, not rows of anyone's data (auth/people.test.ts).
   notRows.push(...routes.filter((r) => r.name.includes(' /api/admin/')).map((r) => r.name))

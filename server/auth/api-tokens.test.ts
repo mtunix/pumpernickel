@@ -12,6 +12,7 @@ import { userEm } from '../platform/owner.ts'
 import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { makeApiToken, resolveToken } from './api-tokens.ts'
+import { hashPassword } from './passwords.ts'
 import { requireAdmin } from './guards.ts'
 import { setAuthOf } from './sessions.ts'
 import { authSettings } from './settings.ts'
@@ -397,4 +398,185 @@ test('the allowlist matches whole paths, as Express does: no prefix, other metho
   await request(app).put('/api/your-foods/..%2F..%2Fme%2Fpin').set(beas).send({ pin: '1234' }).expect(404, { error: noSuchFood })
   expect((await request(app).get('/API/ME/').set(beas).expect(200)).body.hasPin).toBe(false)
   expect((await orm.em.fork().findOneOrFail(User, { id: bea })).switchPinHash).toBeNull()
+})
+
+// Making, listing and revoking (GET, POST /api/me/tokens, DELETE /api/me/tokens/:id), with a session: a token's
+// request is refused there (403 token-scope: the walk above).
+
+const otherPerson = { error: 'Someone else is signed in on this device now.', reason: 'person' }
+
+/** A request of the person's own page (X-Pumpernickel-Person) to the token routes, with cookie. */
+const own = (app: Express, cookie: string, person: string) => ({
+  list: () => request(app).get('/api/me/tokens').set('Cookie', cookie).set('X-Pumpernickel-Person', person),
+  make: (body: object) => request(app).post('/api/me/tokens').set('Cookie', cookie).set('X-Pumpernickel-Person', person).send(body),
+  revoke: (id: string) => request(app).delete(`/api/me/tokens/${id}`).set('Cookie', cookie).set('X-Pumpernickel-Person', person).set('X-Pumpernickel', '1'),
+})
+
+test('POST /api/me/tokens makes a token: 201 shows it this once, the list never (newest first); it signs in with its name and scope; the log says who made which', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00.000Z') })
+  const logged: string[] = []
+  const { orm, app, bea } = await setUp({ log: (line) => logged.push(line) })
+  const beas = own(app, await signedInCookie(orm, bea), bea)
+  const first = (await beas.make({ name: '  Claude on the laptop ', scope: 'write' }).expect(201)).body
+  expect(first).toEqual({
+    id: expect.any(String),
+    name: 'Claude on the laptop',
+    scope: 'write',
+    token: expect.stringMatching(/^pn_[\w-]{43}$/),
+    createdAt: '2026-12-20T10:00:00.000Z',
+    expiresAt: null,
+  })
+  vi.setSystemTime(new Date('2026-12-20T10:05:00.000Z'))
+  const second = (await beas.make({ name: 'A script', scope: 'read', expiresAt: '2027-06-01T02:00:00+02:00', password: 'ignored' }).expect(201)).body
+  expect(second).toMatchObject({ name: 'A script', scope: 'read', createdAt: '2026-12-20T10:05:00.000Z', expiresAt: '2027-06-01T00:00:00.000Z' })
+  // Each is Bea's at once, with its name and scope.
+  expect((await request(app).get('/api/me/token').set(bearer(first.token)).expect(200)).body).toEqual({
+    id: first.id,
+    name: 'Claude on the laptop',
+    scope: 'write',
+    createdAt: '2026-12-20T10:00:00.000Z',
+    expiresAt: null,
+  })
+  expect((await request(app).get('/api/me').set(bearer(second.token)).expect(200)).body.id).toBe(bea)
+  await request(app).put('/api/weights/2026-12-01').set(bearer(second.token)).send({ kg: 60 }).expect(403, readOnly)
+  const list = await beas.list().expect(200)
+  expect(list.body).toEqual([
+    {
+      id: second.id,
+      name: 'A script',
+      scope: 'read',
+      createdAt: '2026-12-20T10:05:00.000Z',
+      lastUsedAt: '2026-12-20T10:05:00.000Z',
+      expiresAt: '2027-06-01T00:00:00.000Z',
+    },
+    {
+      id: first.id,
+      name: 'Claude on the laptop',
+      scope: 'write',
+      createdAt: '2026-12-20T10:00:00.000Z',
+      lastUsedAt: '2026-12-20T10:05:00.000Z',
+      expiresAt: null,
+    },
+  ])
+  const hashes = (await orm.em.fork().find(ApiToken, {})).map((row) => row.tokenHash)
+  for (const secret of [first.token.slice(3), second.token.slice(3), ...hashes]) expect(list.text).not.toContain(secret)
+  expect(logged).toEqual(['API token: "bea" made a write token "Claude on the laptop".', 'API token: "bea" made a read token "A script".'])
+})
+
+test('POST /api/me/tokens refuses a name, scope or end that isn’t right (400, in the request’s language) and makes nothing', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00.000Z') })
+  const { orm, app, bea } = await setUp()
+  const beas = own(app, await signedInCookie(orm, bea), bea)
+  const nameError = { error: 'Enter a name for the API token, at most 60 characters.' }
+  for (const name of [undefined, null, '', '   ', 'x'.repeat(61), 42]) await beas.make({ name, scope: 'write' }).expect(400, nameError)
+  expect((await beas.make({ name: '', scope: 'write' }).set('Accept-Language', 'de').expect(400)).body.error).toBe(
+    'Gib dem API-Token einen Namen, höchstens 60 Zeichen.',
+  )
+  for (const scope of [undefined, '', 'admin', 'READ', ['read']]) await beas.make({ name: 'A script', scope }).expect(400, { error: 'scope is read or write.' })
+  const timeError = { error: 'expiresAt is a time with its zone, e.g. 2027-06-01T00:00:00Z, or null.' }
+  for (const expiresAt of [
+    'soon',
+    '',
+    '2027-06-01',
+    '2027-06-01T00:00:00',
+    '2027-02-30T00:00:00Z',
+    '2027-06-01T25:00:00Z',
+    '+010000-01-01T00:00:00Z',
+    1811808000000,
+    true,
+  ])
+    await beas.make({ name: 'A script', scope: 'write', expiresAt }).expect(400, timeError)
+  const pastError = { error: 'The end of an API token must be in the future.' }
+  for (const expiresAt of ['2026-12-20T10:00:00.000Z', '2026-12-20T11:59:59+02:00'])
+    await beas.make({ name: 'A script', scope: 'write', expiresAt }).expect(400, pastError)
+  expect(await orm.em.fork().count(ApiToken, {})).toBe(0)
+  // 60 characters (once trimmed), no end (null), an end a millisecond away: made.
+  await beas.make({ name: ` ${'x'.repeat(60)} `, scope: 'read', expiresAt: null }).expect(201)
+  await beas.make({ name: 'A script', scope: 'read', expiresAt: '2026-12-20T10:00:00.001Z' }).expect(201)
+})
+
+test('making a token asks re-authentication, as adding a way in: the person’s own page (401 person), a recent sign-in (403 reauth) or the password', async () => {
+  const { orm, app, ann, bea } = await setUp()
+  const annPassword = 'ann has a long password'
+  await orm.em.fork().nativeUpdate(User, { id: ann }, { passwordHash: await hashPassword(annPassword) })
+  const body = { name: 'A script', scope: 'write' }
+  const fresh = await signedInCookie(orm, bea)
+  // A page of someone else, or one that names nobody.
+  await own(app, fresh, ann).make(body).expect(401, otherPerson)
+  await request(app).post('/api/me/tokens').set('Cookie', fresh).send(body).expect(401, otherPerson)
+  // Signed in 16 minutes ago, no password: sign in again first.
+  const old = new Date(Date.now() - 16 * 60_000)
+  await own(app, await signedInCookie(orm, bea, old), bea)
+    .make({ ...body, password: 'anything' })
+    .expect(403, { error: 'Sign in again first: you signed in more than 15 minutes ago, or the app was switched to you since.', reason: 'reauth' })
+  // Ann has a password: it is asked then (none, or a wrong one, refused), and the right one does it.
+  const anns = own(app, await signedInCookie(orm, ann, old), ann)
+  for (const password of [undefined, 'not her password']) await anns.make({ ...body, password }).expect(403, { error: 'The current password is wrong.' })
+  expect(await orm.em.fork().count(ApiToken, {})).toBe(0)
+  await anns.make({ ...body, password: annPassword }).expect(201)
+  // Within 15 minutes of signing in, no password.
+  await own(app, fresh, bea).make(body).expect(201)
+})
+
+test('at most 10 tokens a person (409); ended ones count for nothing and aren’t listed; revoking one makes room', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00.000Z') })
+  const { orm, app, ann, bea, token } = await setUp()
+  for (let n = 0; n < 9; n++) await token(bea)
+  await token(bea, 'read', '2026-12-20T11:00:00.000Z')
+  const beas = own(app, await signedInCookie(orm, bea), bea)
+  const tooMany = { error: 'You have 10 API tokens already: revoke one first.', reason: 'too-many' }
+  await beas.make({ name: 'The eleventh', scope: 'write' }).expect(409, tooMany)
+  await own(app, await signedInCookie(orm, ann), ann)
+    .make({ name: 'Ann’s', scope: 'write' })
+    .expect(201) // (per person)
+  vi.setSystemTime(new Date('2026-12-20T11:00:00.000Z')) // the read one has ended
+  const fresh = own(app, await signedInCookie(orm, bea), bea)
+  expect((await fresh.list().expect(200)).body.map((row: { scope: string }) => row.scope)).toEqual(Array(9).fill('write'))
+  await fresh.make({ name: 'The tenth', scope: 'write' }).expect(201)
+  await fresh.make({ name: 'The eleventh', scope: 'write' }).expect(409, tooMany)
+  await fresh.revoke((await fresh.list()).body[0].id).expect(204)
+  await fresh.make({ name: 'The eleventh', scope: 'write' }).expect(201)
+})
+
+test('DELETE /api/me/tokens/:id revokes the person’s own token (204; it is refused from then on); another’s or none is 404 alike, and nobody lists another’s', async () => {
+  const logged: string[] = []
+  const { orm, app, ann, bea, token } = await setUp({ log: (line) => logged.push(line) })
+  const annsToken = await token(ann)
+  const beasToken = await token(bea, 'read')
+  const [annsRow, beasRow] = [await orm.em.fork().findOneOrFail(ApiToken, { personId: ann }), await orm.em.fork().findOneOrFail(ApiToken, { personId: bea })]
+  const anns = own(app, await signedInCookie(orm, ann), ann)
+  const beas = own(app, await signedInCookie(orm, bea), bea)
+  expect((await anns.list().expect(200)).body.map((row: { id: string }) => row.id)).toEqual([annsRow.id])
+  const none = { error: 'There is no such API token.' }
+  for (const id of [beasRow.id, beasRow.id.toUpperCase(), crypto.randomUUID(), 'not-an-id']) await anns.revoke(id).expect(404, none)
+  await request(app).get('/api/me').set(bearer(beasToken)).expect(200)
+  await beas.revoke(beasRow.id.toUpperCase()).expect(204)
+  await request(app).get('/api/me').set(bearer(beasToken)).expect(401, refused)
+  await beas.revoke(beasRow.id).expect(404, none)
+  expect((await beas.list().expect(200)).body).toEqual([])
+  await request(app).get('/api/me').set(bearer(annsToken)).expect(200)
+  expect(logged).toEqual(['API token: "bea" revoked the read token "A script".'])
+})
+
+test('AUTH=none and AUTH=header: the token routes answer 404, as the sessions’', async () => {
+  const { orm } = await testDatabase()
+  const open = appWithoutLogin(orm)
+  const off = { error: 'Nobody signs in on this server: it is open to everyone who can reach it (AUTH=none).' }
+  await request(open).get('/api/me/tokens').expect(404, off)
+  await request(open).post('/api/me/tokens').send({ name: 'A script', scope: 'write' }).expect(404, off)
+  await request(open).delete(`/api/me/tokens/${crypto.randomUUID()}`).set('X-Pumpernickel', '1').expect(404, off)
+  const proxied = createApp(
+    orm,
+    {},
+    {
+      auth: authSettings({ AUTH: 'header', AUTH_HEADER: 'Remote-User', AUTH_TRUSTED_PROXIES: '127.0.0.1, ::1', AUTH_ADMINS: 'ann' }),
+      rateLimit: { scale: 0 },
+      log: () => {},
+    },
+  )
+  const proxy = { error: 'The proxy in front of this server signs you in and out (AUTH=header).', reason: 'proxy' }
+  await request(proxied).get('/api/me/tokens').set('Remote-User', 'ann').expect(404, proxy)
+  await request(proxied).post('/api/me/tokens').set('Remote-User', 'ann').send({ name: 'A script', scope: 'write' }).expect(404, proxy)
+  await request(proxied).delete(`/api/me/tokens/${crypto.randomUUID()}`).set('Remote-User', 'ann').set('X-Pumpernickel', '1').expect(404, proxy)
+  expect(await orm.em.fork().count(ApiToken, {})).toBe(0)
 })

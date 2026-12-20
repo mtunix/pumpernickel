@@ -149,6 +149,12 @@ test('on the routes of a signed-in person a username in the body picks no count 
     .set(from('10.5.1.3'))
     .send({ intent: 'add', password: 'not it at all', username: 'name12' })
     .expect(429, tooMany)
+  await request(app)
+    .post('/api/me/tokens')
+    .set(from('10.5.1.5'))
+    .set('X-Pumpernickel-Person', bea)
+    .send({ name: 'A script', scope: 'write', password: 'not it at all', username: 'name13' })
+    .expect(429, tooMany)
   // A sign-in with her username has its own count.
   await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.5.1.4').send({ username: 'bea', password }).expect(200)
 })
@@ -180,6 +186,8 @@ test('on the routes of a signed-in person only a wrong password counts: a 403 re
   const from = (cookie: string, person: string) => ({ 'X-Forwarded-For': '10.6.0.1', Cookie: cookie, 'X-Pumpernickel-Person': person })
   for (let i = 0; i < 11; i++) {
     await request(app).post('/api/auth/passkeys/start').set(from(old, bea)).send({ intent: 'add' }).expect(403) // reauth
+    await request(app).post('/api/me/tokens').set(from(old, bea)).send({ name: 'A script', scope: 'write' }).expect(403) // reauth
+    await request(app).post('/api/me/tokens').set(from(fresh, ann)).send({ name: '', scope: 'write' }).expect(400)
     await request(app).post('/api/auth/password').set(from(fresh, ann)).send({ current: password, next: 'short' }).expect(400)
     await request(app).post('/api/auth/passkeys/start').set(from(fresh, ann)).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(401) // person
     // An add whose answer is refused (a signed-in person's, no sign-in): its flow's cookie, then a broken answer.

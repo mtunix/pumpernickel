@@ -61,7 +61,15 @@ test('backup with PostgreSQL: pg_dump is the way', async () => {
 })
 
 test('backup without a file, or with more: the usage', async () => {
-  const usage = { out: 'Usage: node server/cli.ts login-link <username>\n       node server/cli.ts backup <file>', code: 2 }
+  const usage = {
+    out:
+      'Usage: node server/cli.ts login-link <username>\n' +
+      '       node server/cli.ts api-token <username> <read|write> <name> [--expires <time>]\n' +
+      '       node server/cli.ts api-tokens <username>\n' +
+      '       node server/cli.ts revoke-token <username> <id>\n' +
+      '       node server/cli.ts backup <file>',
+    code: 2,
+  }
   expect(await runCli(['backup'], {})).toEqual(usage)
   expect(await runCli(['backup', 'a.db', 'b.db'], {})).toEqual(usage)
 })

@@ -13,15 +13,24 @@
 //   deletes their tokens at once with their sessions (people.ts endEverySession); a password change keeps them. An
 //   expired token (or one of a disabled or deleted person found anyway) is deleted when it is next presented, as a
 //   session is; expired ones are pruned with the sessions too.
+// - Made by its person with a session (POST /api/me/tokens, re-authenticated as for adding a way in: ways-in.ts), or
+//   by whoever runs the server (cli.ts api-token); at most maxApiTokens a person. Listed (GET /api/me/tokens, cli.ts
+//   api-tokens) and revoked (DELETE /api/me/tokens/:id, cli.ts revoke-token) by the same, never shown again. The log
+//   hears who made or revoked which (its name and scope), never the token.
 import { randomUUID } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express, NextFunction, Request, Response } from 'express'
+import { isDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
 import type { Orm } from '../platform/orm.ts'
+import { userOf } from '../platform/owner.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { User } from '../platform/users.ts'
-import { requirePerson } from './guards.ts'
+import { offIn, type SignInOptions } from './auth.routes.ts'
+import { askerOf, refuseAdding, requirePerson } from './guards.ts'
+import { isUuid } from './people.ts'
 import { authOf, setAuthOf, touchEveryMs, type TokenAuth } from './sessions.ts'
+import { mayBeginAdding } from './ways-in.ts'
 import { ApiToken } from './entities.ts'
 import { bearerOf, hashToken, isToken, newToken } from './tokens.ts'
 
@@ -114,6 +123,58 @@ export async function makeApiToken(
   return { token, row }
 }
 
+/** The most API tokens a person can have (that haven't ended). */
+export const maxApiTokens = 10
+
+/** A token's name: trimmed, 1 to this many characters (as a passkey's). */
+export const tokenNameLength = 60
+
+/** A token's name from what was sent: trimmed; undefined when it isn't 1 to tokenNameLength characters. */
+export function tokenName(value: unknown) {
+  const name = typeof value === 'string' ? value.trim() : ''
+  return name.length >= 1 && name.length <= tokenNameLength ? name : undefined
+}
+
+/**
+ * The end asked for a new token (POST /api/me/tokens, cli.ts --expires): none (null or absent), or a time with its
+ * zone (2027-06-01T00:00:00Z, 2027-06-01T02:00+02:00) on a real calendar day of the years 0100 to 9899 (dates.ts
+ * isDate), after now: { end } as sent (makeApiToken keeps it in UTC). Else the problem: time (no such time, or none
+ * in that form) or past (at or before now).
+ */
+export function askedEnd(value: unknown, now = new Date()): { end: string | null } | { problem: 'time' | 'past' } {
+  if (value === undefined || value === null) return { end: null }
+  const shaped = typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value)
+  const time = shaped && isDate(value.slice(0, 10)) ? Date.parse(value) : NaN
+  if (Number.isNaN(time)) return { problem: 'time' }
+  if (time <= now.getTime()) return { problem: 'past' }
+  return { end: value as string }
+}
+
+/** Not ended at now: no end, or one after it (ends are ISO in UTC, so their text compares as the times do). */
+const notEnded = (now: Date) => ({ $or: [{ expiresAt: null }, { expiresAt: { $gt: now.toISOString() } }] })
+
+/** The person's tokens that haven't ended at now, newest first. em: nobody's or anyone's (the table is not owned). */
+export const apiTokensOf = (em: EntityManager, personId: string, now = new Date()) =>
+  em.find(ApiToken, { personId, ...notEnded(now) }, { orderBy: [{ createdAt: 'desc' }, { id: 'asc' }] })
+
+/**
+ * makeApiToken, unless the person has maxApiTokens that haven't ended already (then undefined): counted and made in
+ * one transaction. (Asked once the fields are checked: name by tokenName, expiresAt by askedEnd.)
+ */
+export const addApiToken = (em: EntityManager, personId: string, fields: { name: string; scope: TokenScope; expiresAt?: string | null }, now = new Date()) =>
+  em.transactional(async (tx) => {
+    if ((await tx.count(ApiToken, { personId, ...notEnded(now) })) >= maxApiTokens) return undefined
+    return makeApiToken(tx, personId, fields, now)
+  })
+
+/** Revokes the person's token id names (in any case): its row, gone now; undefined when it is none of theirs. */
+export async function revokeApiToken(em: EntityManager, personId: string, id: string) {
+  const row = isUuid(id) ? await em.findOne(ApiToken, { id: id.toLowerCase(), personId }) : null
+  if (!row) return undefined
+  await em.nativeDelete(ApiToken, { id: row.id })
+  return row
+}
+
 const refused: TokenAuth = { refused: 'token' }
 
 /**
@@ -185,12 +246,75 @@ export function tokenScope(req: Request, res: Response, next: NextFunction) {
   next()
 }
 
-/** GET /api/me/token: the token asking, so a program knows what it may do; a request without one (a session's) 404. */
-export function registerApiTokenRoutes(app: Express) {
+/** A token as its person's list shows it: never the token or its hash. */
+const listed = (row: { id: string; name: string; scope: string; createdAt: string; lastUsedAt?: string | null; expiresAt?: string | null }) => ({
+  id: row.id,
+  name: row.name,
+  scope: row.scope,
+  createdAt: row.createdAt,
+  lastUsedAt: row.lastUsedAt ?? null,
+  expiresAt: row.expiresAt ?? null,
+})
+
+/**
+ * After requirePerson: GET /api/me/token, the token asking, so a program knows what it may do (a request without one,
+ * a session's, 404). With a session (a token's request is refused before: tokenScope), AUTH=accounts only (else 404 as
+ * offIn): GET /api/me/tokens, the person's; POST /api/me/tokens { name, scope, expiresAt?, password? }, a new one, its
+ * token in this answer only (re-authenticated as adding a way in: ways-in.ts; options.reauthLimits count the wrong
+ * passwords); DELETE /api/me/tokens/:id, revoked.
+ */
+export function registerApiTokenRoutes(app: Express, options: SignInOptions) {
+  const { settings, log } = options
+  const off = offIn(settings)
+
   app.get('/api/me/token', async (req, res) => {
     const token = authOf(req).token
     const row = token && 'tokenId' in token ? await requestEm().findOne(ApiToken, { id: token.tokenId }) : null
     if (!row) return void res.status(404).json({ error: t().auth.noToken })
     res.json({ id: row.id, name: row.name, scope: row.scope, createdAt: row.createdAt, expiresAt: row.expiresAt ?? null })
+  })
+
+  /** The person asking: their username, for the log. */
+  const username = async (em: EntityManager) => (await em.findOneOrFail(User, { id: userOf(em) })).username
+
+  // The person's tokens that haven't ended, newest first.
+  app.get('/api/me/tokens', async (_req, res) => {
+    if (settings.mode !== 'accounts') return off(res)
+    const em = requestEm()
+    res.json((await apiTokensOf(em, userOf(em))).map(listed))
+  })
+
+  app.post('/api/me/tokens', ...(options.reauthLimits ?? []), async (req, res) => {
+    if (settings.mode !== 'accounts') return off(res)
+    const em = requestEm()
+    const body = (req.body ?? {}) as { name?: unknown; scope?: unknown; expiresAt?: unknown; password?: unknown }
+    // A lasting way into the account, as a passkey: the person's own page, and a recent sign-in or their password.
+    const may = await mayBeginAdding(em, settings, askerOf(req, body.password))
+    if (!may.ok) return refuseAdding(res, may.refusal)
+    const name = tokenName(body.name)
+    if (name === undefined) return res.status(400).json({ error: t().auth.tokenName(tokenNameLength) })
+    const scope = body.scope
+    if (scope !== 'read' && scope !== 'write') return res.status(400).json({ error: 'scope is read or write.' })
+    const end = askedEnd(body.expiresAt)
+    if ('problem' in end)
+      return res
+        .status(400)
+        .json({ error: end.problem === 'past' ? t().auth.tokenEndPast : 'expiresAt is a time with its zone, e.g. 2027-06-01T00:00:00Z, or null.' })
+    const made = await addApiToken(em, userOf(em), { name, scope, expiresAt: end.end })
+    if (!made) return res.status(409).json({ error: t().auth.apiTokensTooMany(maxApiTokens), reason: 'too-many' })
+    // (The name as JSON: whatever was typed, new lines too, stays one line of the log.)
+    log(`API token: "${await username(em)}" made a ${scope} token ${JSON.stringify(name)}.`)
+    const { row, token } = made
+    res.status(201).json({ id: row.id, name: row.name, scope: row.scope, token, createdAt: row.createdAt, expiresAt: row.expiresAt })
+  })
+
+  // Revoked at once: the next request with it is refused (401 token).
+  app.delete('/api/me/tokens/:id', async (req, res) => {
+    if (settings.mode !== 'accounts') return off(res)
+    const em = requestEm()
+    const row = await revokeApiToken(em, userOf(em), String(req.params.id))
+    if (!row) return res.status(404).json({ error: t().auth.noSuchToken })
+    log(`API token: "${await username(em)}" revoked the ${row.scope} token ${JSON.stringify(row.name)}.`)
+    res.status(204).end()
   })
 }

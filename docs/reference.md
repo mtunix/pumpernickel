@@ -940,7 +940,21 @@ lower-cased, 1 to 64 of `a–z`, `0–9`, `.`, `_`, `-`. The display name is fre
   sessions (and their unused sign-in links), not their API tokens.
 
 **API tokens** (`server/auth/api-tokens.ts`, table `api_tokens`; `AUTH=accounts` only): a way into one person's data
-for a program (Claude's MCP adapter, a script). No route or command makes one yet.
+for a program (Claude's MCP adapter, a script).
+
+- **Made** by its person with a session, `POST /api/me/tokens` (The API, below): a lasting way into the account, so
+  re-authenticated as adding a way in is (Re-authentication: their own page, a recent sign-in or their password; wrong
+  passwords counted as there); or by whoever runs the server, `api-token` on the command line (below). The name is
+  trimmed, 1 to 60 characters (as a passkey's); the scope `read` or `write`, asked each time (no default); the end a
+  time with its zone (`2027-06-01T00:00:00Z`, `2027-06-01T02:00+02:00`) on a real calendar day of the years 0100 to
+  9899, after now, or none. At most **10** a person (those that haven't ended): the 11th is refused (409
+  `too-many`), until one is revoked or ends. The token is in that answer, or that output, only: never again.
+- **Listed** (`GET /api/me/tokens`, `api-tokens`): the person's that haven't ended, newest first, with when each was
+  made and last used and its end; never a token or its hash. **Revoked** (`DELETE /api/me/tokens/:id`,
+  `revoke-token`): deleted, so its next request is refused (401 `token`); only the person's own (another's id is
+  answered as none). Revoking asks no re-authentication: it takes access away, as signing a device out does. The log
+  hears who made or revoked which (`API token: "bea" made a write token "Claude on the laptop".`; the name as JSON,
+  so it stays one line), never the token.
 
 - A token is `pn_` and 32 random bytes (base64url); the table keeps its SHA-256, never the token, which is shown once
   and never logged. Each has a name, a scope (`read` or `write`) and an end (`expires_at`, or none: until revoked),
@@ -1000,6 +1014,17 @@ login off too. Signed in by it, the person may set a new password without the cu
 the switcher switched into that session: Re-authentication). The
 server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`), 2
 (usage). The command line's other command, `backup`, is under Database.
+
+**API tokens from the command line** (`server/cli.ts`, the same environment; `AUTH=accounts` only, else refused
+without opening the database): `node server/cli.ts api-token <username> <read|write> <name> [--expires <time>]` makes
+one for that person (not a disabled or deleted one; the name, the end and the 10 at most as above, no
+re-authentication: whoever runs it has the server) and prints the token alone on stdout, to pipe it on, and on stderr
+what it is (`A write API token "Claude on the laptop" for "marius", until revoked. It is shown this once: keep it as
+safe as a password.`). In the container: `docker compose exec pumpernickel node server/cli.ts api-token marius write
+"Claude on the laptop"`. `api-tokens <username>` lists theirs as `/api/me/tokens` does, tab-separated under a header
+(`id`, `name`, `scope`, `created`, `last used`, `expires`; `never` for none); `revoke-token <username> <id>` revokes
+one of theirs. Exit codes: 0, 1 (no such person, a disabled or deleted one for `api-token`, a name or end not right,
+10 already, no such token of theirs, `AUTH` not `accounts`), 2 (usage: also a scope other than `read` or `write`).
 
 **Links** (`server/auth/links.ts` makes and checks them; `server/auth/redeem.ts`, `checkRedemption` and
 `redeemLink`, uses one, whatever it is completed with) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry,
@@ -1116,7 +1141,7 @@ in, needs the person's own page (`X-Pumpernickel-Person`, 401 `reason: "person"`
 than 15 minutes ago and that the switcher hasn't switched into since
 (`sessions.switched_in_at`: whoever tapped the name, or knew the PIN, need not be the person), or the person's password
 where it is a way in: adding a passkey, linking a provider's login, setting a first password (none before: a passkey or a
-provider's login only), and an admin's reset link (for anyone, oneself too) and invite. Otherwise 403 `{ error,
+provider's login only), making an API token, and an admin's reset link (for anyone, oneself too) and invite. Otherwise 403 `{ error,
 reason: "reauth" }` (no password asked of them: sign in again) or 403 "The current password is wrong."; a passkey
 or a login being added is refused at its finish too (403 `reauth`, `?oidc=reauth`) when the switcher switched into the
 session after the flow began: the one who answers the authenticator or the provider then need not
@@ -1125,8 +1150,8 @@ asks the password, or offers "Sign in again" with a passkey or the provider (`cl
 which it works. Someone using a session left open (a shared device) so can't add their own way in, nor make a link that
 would. Wrong passwords there count per address and per signed-in person (`reauthLimits`, Rate limits), never per a
 username in the body; on an admin's reset link and invite only a wrong password counts, per person only
-(`linkLimits`). The command line's links don't ask (whoever runs it has the server). Not asked: removing a
-passkey or a login (not the last way in), a PIN, the name, deleting one's own account without a password (it asks the
+(`linkLimits`). The command line's links and API tokens don't ask (whoever runs it has the server). Not asked: removing a
+passkey or a login (not the last way in), revoking an API token, a PIN, the name, deleting one's own account without a password (it asks the
 password where there is one; someone without one can delete from any session of theirs, also an old one: the account
 is only marked deleted, and an admin can undo it for 30 days).
 
@@ -1253,9 +1278,9 @@ no effect. The `AUTH_*` settings with another mode stop the start too (a typo).
   answer 409.
 - **No session**: every request is whoever the header names, so signing out at the proxy (or a different person)
   takes effect with the next request. The routes of passwords, links and sessions answer 404 `reason: "proxy"`
-  (`login`, `logout`, `link`, `invite`, `reset`, `password`, `sessions`; `setup` answers 404 `reason: "closed"`), and
-  the command line's
-  `login-link` refuses. Deleting one's own account works (asked once more, no password). A disabled or deleted account
+  (`login`, `logout`, `link`, `invite`, `reset`, `password`, `sessions`, `/api/me/tokens`; `setup` answers 404
+  `reason: "closed"`), and the command line's
+  `login-link` and API token commands refuse. Deleting one's own account works (asked once more, no password). A disabled or deleted account
   is refused with 403 `{ error, reason: "disabled" | "deleted" }` on every route that needs a person. Last sign-in is
   written at most once a minute. The CSRF rules apply as always (the proxy's cookie goes along with other sites'
   requests).
@@ -1325,6 +1350,9 @@ switching; both false outside `AUTH=accounts`).
 | `DELETE /api/auth/identities/:id` | | 204; 404 none of the person's; 409 `lastWayIn`, `lastAdmin` |
 | `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup" \| "invite" \| "reset" \| "oidc", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
 | `DELETE /api/auth/sessions/:id` | | 204 (the asking device's own: as signing out); 404 none of the person's |
+| `GET /api/me/tokens` | | 200 `[{ id, name, scope: "read" \| "write", createdAt, lastUsedAt, expiresAt }]`, the person's API tokens that haven't ended, newest first (`lastUsedAt` null: never used; `expiresAt` null: until revoked); never a token; 404 `AUTH=none`, `header` (`reason: "proxy"`) |
+| `POST /api/me/tokens` | `{ name, scope: "read" \| "write", expiresAt?, password? }` | 201 `{ id, name, scope, token, createdAt, expiresAt }` (`token` in this answer only; `expiresAt` in UTC); 400 the name (not 1 to 60 characters), scope (English), `expiresAt` not a time with its zone (English) or not after now; 401 `reason: "person"` from a page not the person's; 403 `reason: "reauth"` / wrong password (Re-authentication); 409 `reason: "too-many"` (10 already); 429 (wrong passwords, per address and per person); 404 `AUTH=none`, `header` |
+| `DELETE /api/me/tokens/:id` | | 204, revoked; 404 none of the person's (another's alike); 404 `AUTH=none`, `header` |
 
 The admin's routes (`Person` = `{ id, username, displayName, role, createdAt, lastSignInAt, disabledAt, deleteAfter,
 you }`, `you`: the admin asking; times ISO; a member gets 403, `AUTH=none` 404):
@@ -1363,7 +1391,10 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   (pruning, also API tokens, on every database), `api-tokens.test.ts` (a token's person and nobody else's, refused
   tokens with and without a cookie, the token over the cookie, other schemes, disabled and deleted people, read and
   write, the instance's routes (`requireAdmin` at the module), a token's end as stored and read (at the module), `GET /api/me/token`, last use, `AUTH=none` and `header`; a walk of the Express app's
-  routes against the allowlist, other letters, a trailing slash, encodings and traversal),
+  routes against the allowlist, other letters, a trailing slash, encodings and traversal; making one (shown once, never
+  listed, its name, scope and end checked, re-authentication, 10 at most), listing and revoking (only one's own)),
+  `api-tokens-cli.test.ts` (the command line's `api-token`, `api-tokens`, `revoke-token` on the file the server has
+  open, their refusals and usage),
   `links.test.ts` (making and checking links: lifetimes, a reset link replacing the one before, the maker an admin),
   `redeem.test.ts` (at the module: using a link of each kind once, unknown, used, expired, two at once; the setup
   closed, before and as it is used; the invited person, their role and start; a reset ending every session and
@@ -1661,8 +1692,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `api_tokens`: a person's tokens for a program to reach their data: `id`, `user_id` (ON DELETE CASCADE), `name`,
   `token_hash` (the token's SHA-256, unique: the token itself is never stored), `scope` (`read` or `write`, a check),
   `created_at`, `last_used_at` (null until used), `expires_at` (null: until revoked; else ISO in UTC,
-  `2027-06-01T00:00:00.000Z`); index on `user_id`. No route or
-  command makes one yet.
+  `2027-06-01T00:00:00.000Z`); index on `user_id`. Made by `POST /api/me/tokens` and the command line's `api-token`
+  (Accounts and sign-in, "API tokens").
 - **Whose rows** (`server/platform/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
   `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
   row written gets their `user_id`; an EntityManager without a person refuses both. Writing a row as another person's,
@@ -1733,7 +1764,7 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   The composition files put the features together, and only they may import every feature: `main.ts` starts the
   server (the environment's settings, the database, the app, the jobs that run outside requests, the stop on a
   signal); `app.ts` puts the routes together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker
-  healthcheck and More → About); `cli.ts` the command line (`login-link`, `backup`); `db.ts` opens the database
+  healthcheck and More → About); `cli.ts` the command line (`login-link`, `api-token`, `api-tokens`, `revoke-token`, `backup`); `db.ts` opens the database
   (`openDatabase`: SQLite or PostgreSQL, migrations, then the start-up fix-ups); `entities.ts` lists every feature's
   tables for the ORM.
   The features build on each other in this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`,
@@ -1768,7 +1799,8 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
-  `sessions.ts`, `api-tokens.ts` (API tokens: the Bearer sign-in, the routes a token reaches, `GET /api/me/token`),
+  `sessions.ts`, `api-tokens.ts` (API tokens: the Bearer sign-in, the routes a token reaches, `GET /api/me/token`; making, listing and
+  revoking them),
   `links.ts` (the one-time links), `redeem.ts` (using one), `setup.ts` (the first admin, and
   `changeAccounts`), `auth.routes.ts`, `guards.ts`
   (`requirePerson`, `requireAdmin`, `refuseAdding`), `csrf.ts`, `people.ts` (the admin's management of people), `purge.ts` (removing
