@@ -84,6 +84,21 @@ test('a recipe opened from the Foods list is changed in the recipe editor; logge
   expect((await api.get('/api/days/2026-11-10/diary')).body.totals.kcal).toBe(370)
 })
 
+test('the add sheet marks a recipe as one in the search, and a food of yours not', async () => {
+  const api = startTestApi()
+  await api.post('/api/your-foods').send(oats)
+  await api.post('/api/recipes').send({ name: 'Haferbrei', servings: 1, ingredients: [{ foodId: 1, amount: 100 }] })
+  render(<DiaryMeals date="2026-11-10" onChange={() => {}} />)
+  await userEvent.click(within(await screen.findByRole('region', { name: 'Breakfast' })).getByRole('button', { name: 'Add to Breakfast' }))
+  const sheet = within(await screen.findByRole('dialog', { name: 'Add to Breakfast' }))
+  await userEvent.type(sheet.getByRole('searchbox', { name: 'Search foods' }), 'hafer')
+  const yours = within(await sheet.findByRole('region', { name: 'Yours' }))
+  const recipe = await yours.findByRole('button', { name: /Haferbrei/ })
+  expect(within(recipe).getByLabelText('Recipe')).toBeInTheDocument()
+  expect(recipe).toHaveTextContent('Recipe')
+  expect(within(yours.getByRole('button', { name: /Haferflocken/ })).queryByLabelText('Recipe')).not.toBeInTheDocument()
+})
+
 test('save a meal as a combo on Today, then log it from the add sheet with one food left out and one changed', async () => {
   const api = startTestApi()
   await api.post('/api/your-foods').send(oats)

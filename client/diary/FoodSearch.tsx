@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Info, Layers, Plus, Search, Star } from 'lucide-react'
+import { ChevronDown, CookingPot, Info, Layers, Plus, Search, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
@@ -299,13 +299,14 @@ function FoodList(props: {
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center gap-1 text-sm font-medium">
                   <span className="line-clamp-2">{food.name}</span>
+                  {food.source === 'recipe' && <CookingPot className="size-3.5 shrink-0 text-primary" aria-label={t.diary.search.recipe} />}
                   {'favourite' in food && food.favourite === true && (
                     <Star className="size-3.5 shrink-0 fill-current text-amber-500" aria-label={t.diary.search.favourite} />
                   )}
                 </span>
                 <span className="truncate text-xs text-muted-foreground">
                   {[food.brand, props.showCountries ? food.countries.join(', ') : null].filter(Boolean).join(' · ') ||
-                    ({ bls: 'BLS', usda: 'USDA' }[food.source] ?? '')}
+                    ({ bls: 'BLS', usda: 'USDA', recipe: t.diary.search.recipe }[food.source] ?? '')}
                 </span>
               </span>
               <span className="flex shrink-0 flex-col items-end text-xs text-muted-foreground tabular-nums">

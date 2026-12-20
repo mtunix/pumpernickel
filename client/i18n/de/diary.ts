@@ -73,6 +73,7 @@ export const diary: Messages['diary'] = {
     typeTwoLetters: 'Gib mindestens 2 Buchstaben ein. Lebensmittel, die du einträgst, erscheinen beim nächsten Mal hier.',
     favourites: 'Favoriten',
     favourite: 'Favorit',
+    recipe: 'Rezept',
     suggested: 'Vorschläge',
     combos: 'Kombis',
     addAmount: (amount, food) => `${amount} ${food} hinzufügen`,

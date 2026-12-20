@@ -84,6 +84,8 @@ export const diary = {
     typeTwoLetters: 'Type at least 2 letters. Foods you log show up here next time.',
     favourites: 'Favourites',
     favourite: 'Favourite',
+    /** A recipe among the search results: the mark beside its name, and its second line. */
+    recipe: 'Recipe',
     suggested: 'Suggested',
     combos: 'Combos',
     /** The one-tap "+" of a suggested food: "Add 50 g Oats". */

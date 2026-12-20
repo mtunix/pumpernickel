@@ -707,8 +707,8 @@ another country, and the import: its progress, the last failure with Retry, Rebu
   entry's amount scales its own snapshot. Unknown nutrients count as 0 in the totals.
 - Search group **Yours**: your foods whose name or brand contain all query words (folded like the food search), most
   logged first, then most recently logged. From the add sheet (`?meal=&date=`) they are ranked for that meal first,
-  like the suggestions (foods not logged in the last 60 days after the others, by use). The barcode lookup asks your
-  foods before `foods.db`.
+  like the suggestions (foods not logged in the last 60 days after the others, by use). A recipe there is marked as
+  one: a pot beside its name and "Recipe" as its second line. The barcode lookup asks your foods before `foods.db`.
 - **Suggestions** before typing (`server/diary/suggest.ts`, pure functions over the last 60 days of entries):
   - **Suggested**: foods ranked by how likely they are next in that meal. Each entry in the meal counts, halved every
     14 days back; a food's latest entry in another meal adds 0.15 of that (once, so a daily coffee doesn't flood lunch);
