@@ -84,8 +84,21 @@ export function tokenMayReach(method: string, path: string) {
 }
 
 /**
+ * An end as stored: ISO in UTC with a four-digit year (2027-06-01T00:00:00.000Z), so its text sorts as the time does
+ * (the hourly pruning compares the text: sessions.ts pruneSignIns). Throws for one that is no time, or whose year
+ * isn't 0 to 9999 (toISOString writes it +010000 or -000001, which would sort wrong).
+ */
+function storedEnd(expiresAt: string) {
+  const time = new Date(expiresAt)
+  const iso = Number.isNaN(time.getTime()) ? undefined : time.toISOString()
+  if (!iso || !/^\d{4}-/.test(iso)) throw new Error(`An API token's end must be a time in the years 0 to 9999, not "${expiresAt}".`)
+  return iso
+}
+
+/**
  * A new token of the person personId: the token (shown once: only its SHA-256 is kept) and its row. expiresAt: until
- * when it works (ISO; none: until it is revoked). em: nobody's or anyone's (the table is not owned).
+ * when it works (a time Date reads, kept as ISO in UTC: storedEnd, which throws for one that is no time; none: until
+ * it is revoked). em: nobody's or anyone's (the table is not owned).
  */
 export async function makeApiToken(
   em: EntityManager,
@@ -94,7 +107,8 @@ export async function makeApiToken(
   now = new Date(),
 ) {
   const token = `${tokenPrefix}${newToken().token}`
-  const row = { id: randomUUID(), personId, name, tokenHash: hashToken(token), scope, createdAt: now.toISOString(), lastUsedAt: null, expiresAt }
+  const end = expiresAt === null ? null : storedEnd(expiresAt)
+  const row = { id: randomUUID(), personId, name, tokenHash: hashToken(token), scope, createdAt: now.toISOString(), lastUsedAt: null, expiresAt: end }
   await em.insert(ApiToken, row)
   return { token, row }
 }
@@ -103,15 +117,16 @@ const refused: TokenAuth = { refused: 'token' }
 
 /**
  * What the credentials of a Bearer header are: a token's person and scope, or refused (no token of ours, ended at or
- * before now, or its person disabled or deleted: then the token is deleted). Writes last use at most once a minute.
- * em: nobody's (the table has no owner).
+ * before now, or its person disabled or deleted: then the token is deleted). An end that is no time (makeApiToken
+ * stores none) has ended: it fails closed. Writes last use at most once a minute. em: nobody's (the table has no owner).
  */
 export async function resolveToken(em: EntityManager, credentials: string, now = new Date()): Promise<TokenAuth> {
   if (!credentials.startsWith(tokenPrefix) || !isToken(credentials.slice(tokenPrefix.length))) return refused
   const token = await em.findOne(ApiToken, { tokenHash: hashToken(credentials) })
   if (!token) return refused
   const person = await em.findOne(User, { id: token.personId }, { fields: ['disabledAt'] })
-  if (!person || person.disabledAt || (token.expiresAt && Date.parse(token.expiresAt) <= now.getTime())) {
+  const ended = token.expiresAt != null && !(Date.parse(token.expiresAt) > now.getTime()) // (NaN: ended)
+  if (!person || person.disabledAt || ended) {
     await em.nativeDelete(ApiToken, { id: token.id })
     return refused
   }

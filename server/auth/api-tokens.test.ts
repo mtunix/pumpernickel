@@ -2,7 +2,8 @@
 // never anyone else's and never the device cookie's; refused (401 token) when wrong, malformed, revoked, expired or its
 // person disabled; a read token only reads; only the routes on the allowlist answer a token (a walk of the Express
 // app's routes, as routes.test.ts walks them for the 401), never the instance's; last use written at most once a
-// minute; AUTH=none and AUTH=header don't look at the header.
+// minute; AUTH=none and AUTH=header don't look at the header. At the module: requireAdmin, and a token's end as
+// makeApiToken stores it and resolveToken reads it.
 import { RequestContext } from '@mikro-orm/core'
 import type { Express, Request, Response } from 'express'
 import request from 'supertest'
@@ -10,7 +11,7 @@ import { createApp, type AppOptions } from '../app.ts'
 import { userEm } from '../platform/owner.ts'
 import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
-import { makeApiToken } from './api-tokens.ts'
+import { makeApiToken, resolveToken } from './api-tokens.ts'
 import { requireAdmin } from './guards.ts'
 import { setAuthOf } from './sessions.ts'
 import { authSettings } from './settings.ts'
@@ -217,6 +218,29 @@ test('requireAdmin refuses a token’s request, its person an admin', async () =
   await RequestContext.create(userEm(orm, ann), () => requireAdmin(req, res, next))
   expect(next).not.toHaveBeenCalled()
   expect(answered).toEqual({ status: 403, body: { error: 'Only an admin can change this, as it is the same for everyone here.' } })
+})
+
+test('makeApiToken keeps the end as an ISO time in UTC, and refuses one that is no time or not in the years 0 to 9999', async () => {
+  const { orm } = await testDatabase()
+  const ann = await firstUserId(orm.em.fork())
+  const made = await makeApiToken(orm.em.fork(), ann, { name: 'A script', scope: 'read', expiresAt: '2027-06-01T02:00:00+02:00' })
+  expect(made.row.expiresAt).toBe('2027-06-01T00:00:00.000Z')
+  expect((await orm.em.fork().findOneOrFail(ApiToken, { id: made.row.id })).expiresAt).toBe('2027-06-01T00:00:00.000Z')
+  // (Stored so, its text sorts as the time does: the hourly pruning compares the text, sessions.ts pruneSignIns.)
+  for (const expiresAt of ['soon', '', '2027-13-01T00:00:00Z', '+010000-01-01T00:00:00.000Z', '-000001-01-01T00:00:00.000Z'])
+    await expect(makeApiToken(orm.em.fork(), ann, { name: 'A script', scope: 'read', expiresAt }), expiresAt).rejects.toThrow(/end/)
+  expect(await orm.em.fork().count(ApiToken, {})).toBe(1)
+})
+
+test('resolveToken refuses a token whose stored end is no time (fails closed) and deletes it', async () => {
+  const { orm } = await testDatabase()
+  const ann = await firstUserId(orm.em.fork())
+  for (const expiresAt of ['soon', '']) {
+    const { token, row } = await makeApiToken(orm.em.fork(), ann, { name: 'A script', scope: 'write' })
+    await orm.em.fork().nativeUpdate(ApiToken, { id: row.id }, { expiresAt })
+    expect(await resolveToken(orm.em.fork(), token), JSON.stringify(expiresAt)).toEqual({ refused: 'token' })
+  }
+  expect(await orm.em.fork().count(ApiToken, {})).toBe(0)
 })
 
 test('GET /api/me/token: the token asking describes itself; a session’s request 404', async () => {

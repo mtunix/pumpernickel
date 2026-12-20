@@ -251,6 +251,9 @@ export async function pruneSignIns(orm: Orm, settings: AuthSettings, now = new D
   for (const { id } of devices) if (!(await em.count(Session, { deviceId: id }))) pruned += await em.nativeDelete(Device, { id })
   pruned += await em.nativeDelete(Invite, { expiresAt: { $lte: new Date(now.getTime() - 30 * day).toISOString() } })
   pruned += await em.nativeDelete(KnownDevice, { lastSignInAt: { $lte: new Date(now.getTime() - knownForMs).toISOString() } })
+  // (Their ends are compared as text, as the others: makeApiToken stores each as ISO in UTC with a four-digit year, so
+  // the text sorts as the time does, and this agrees with resolveToken's Date.parse. One that is no time, which only a
+  // hand-made row could have, stays here; resolveToken refuses and deletes it when it is presented.)
   pruned += await em.nativeDelete(ApiToken, { expiresAt: { $lte: at } })
   return pruned
 }

@@ -943,7 +943,10 @@ lower-cased, 1 to 64 of `a–z`, `0–9`, `.`, `_`, `-`. The display name is fre
 for a program (Claude's MCP adapter, a script). No route or command makes one yet.
 
 - A token is `pn_` and 32 random bytes (base64url); the table keeps its SHA-256, never the token, which is shown once
-  and never logged. Each has a name, a scope (`read` or `write`) and an end (`expires_at`, or none: until revoked).
+  and never logged. Each has a name, a scope (`read` or `write`) and an end (`expires_at`, or none: until revoked),
+  kept as an ISO time in UTC with a four-digit year, so its text sorts as the time does (the pruning compares the
+  text); making a token with an end that is no time, or not in the years 0 to 9999, throws. A stored end that is no
+  time counts as passed (the token is refused).
 - **Presented as** `Authorization: Bearer pn_…` (the scheme in any case). Another scheme (a proxy's `Basic`) is no
   token: ignored, as if absent. A request with a Bearer header is the token's person's, or nobody's: a token that is
   no token of ours (malformed, wrong, revoked), at or after its end, of a disabled or deleted person, or two Bearer
@@ -1654,7 +1657,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `name`, `created_at`, `last_used_at`; index on `user_id`.
   `api_tokens`: a person's tokens for a program to reach their data: `id`, `user_id` (ON DELETE CASCADE), `name`,
   `token_hash` (the token's SHA-256, unique: the token itself is never stored), `scope` (`read` or `write`, a check),
-  `created_at`, `last_used_at` (null until used), `expires_at` (null: until revoked); index on `user_id`. No route or
+  `created_at`, `last_used_at` (null until used), `expires_at` (null: until revoked; else ISO in UTC,
+  `2027-06-01T00:00:00.000Z`); index on `user_id`. No route or
   command makes one yet.
 - **Whose rows** (`server/platform/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
   `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
