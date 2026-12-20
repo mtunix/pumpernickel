@@ -30,6 +30,22 @@ export const en = {
     signIn: 'Please sign in.',
     /** 401: the app asked for one person's data, but someone else is signed in on the device now (another tab). */
     otherPerson: 'Someone else is signed in on this device now.',
+    /** 401: an API token that is no token of ours, revoked, expired, or its person's account disabled or deleted. */
+    token: 'This API token is not valid: it is wrong, revoked or expired.',
+    /** 403: a route an API token may not reach (not on its allowlist: api-tokens.ts). */
+    tokenScope: "An API token can't do this: use the app for it.",
+    /** 403: a change (not GET or HEAD) with an API token that may only read. */
+    tokenReadOnly: 'This API token can only read.',
+    /** 404: GET /api/me/token of a request without an API token (a session's). */
+    noToken: 'This request was not made with an API token.',
+    /** POST /api/me/tokens: a name that isn't 1 to max characters (trimmed). */
+    tokenName: (max: number) => `Enter a name for the API token, at most ${max} characters.`,
+    /** POST /api/me/tokens: an end at or before now. */
+    tokenEndPast: 'The end of an API token must be in the future.',
+    /** POST /api/me/tokens: the person has max API tokens already. */
+    apiTokensTooMany: (max: number) => `You have ${max} API tokens already: revoke one first.`,
+    /** DELETE /api/me/tokens/:id with an id that isn't one of the person's API tokens. */
+    noSuchToken: 'There is no such API token.',
     /** A wrong username or password: the same answer whether the name exists or not. */
     wrongLogin: 'Wrong username or password.',
     /** Too many failed sign-ins from this address or for this name (HTTP 429); minutes until it may try again. */

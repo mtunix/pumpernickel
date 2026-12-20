@@ -6,12 +6,13 @@ import { createApp } from '../app.ts'
 import type { Orm } from '../platform/orm.ts'
 import { signedInCookie, testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
+import { makeApiToken } from './api-tokens.ts'
 import { checkInvite, checkLink } from './links.ts'
 import { hashPassword } from './passwords.ts'
 import { keepDeletedMs } from './people.ts'
 import { changeAccounts, LastAdmin } from './setup.ts'
 import { authSettings } from './settings.ts'
-import { Device, Invite, Session } from './entities.ts'
+import { ApiToken, Device, Invite, Session } from './entities.ts'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -282,15 +283,19 @@ test('two admins demoting each other at the same time: one of them is left', asy
   expect((await orm.em.fork().find(User, { role: 'admin' })).length).toBe(1)
 })
 
-test('disabling: signed out everywhere at once, can’t sign in; enabling again; never oneself, never the last admin', async () => {
+test('disabling: signed out everywhere at once, API tokens deleted, can’t sign in; enabling again (the tokens stay gone); never oneself, never the last admin', async () => {
   const { orm, app, ann, bea, cookies, logged } = await setUp()
   const admin = as(app, cookies.ann)
   const phone = await signedIn(orm, bea)
   await as(app, phone).get('/api/me').expect(200)
+  const script = { Authorization: `Bearer ${(await makeApiToken(orm.em.fork(), bea, { name: 'A script', scope: 'write' })).token}` }
+  const anns = await makeApiToken(orm.em.fork(), ann, { name: 'Ann’s', scope: 'read' })
+  await request(app).get('/api/me').set(script).expect(200)
   const disabled = (await admin.post(`/api/admin/users/${bea}/disable`).expect(200)).body
   expect(disabled.disabledAt).toEqual(expect.any(String))
   expect(disabled.deleteAfter).toBeNull()
   expect(await orm.em.fork().count(Session, { personId: bea })).toBe(0)
+  expect((await orm.em.fork().find(ApiToken, {})).map((token) => token.id)).toEqual([anns.row.id]) // hers at once; not another's
   // Both of her devices: nobody active on them from their next request.
   for (const cookie of [cookies.bea, phone]) await as(app, cookie).get('/api/me').expect(401)
   expect((await orm.em.fork().find(Device, { activePersonId: bea })).length).toBe(0)
@@ -306,21 +311,25 @@ test('disabling: signed out everywhere at once, can’t sign in; enabling again;
   expect((await user(orm, ann)).disabledAt).toBeNull()
 
   expect((await admin.post(`/api/admin/users/${bea}/enable`).expect(200)).body).toMatchObject({ disabledAt: null, deleteAfter: null })
+  await request(app).get('/api/me').set(script).expect(401) // enabled again: her token doesn't come back
   expect(logged).toEqual(['People: "ann" disabled "bea".', 'People: "ann" disabled "bea".', 'People: "ann" enabled "bea".'])
 })
 
-test('deleting: disabled now, removed after 30 days, signed out everywhere; undoing it within them; enable is not undo', async () => {
+test('deleting: disabled now, removed after 30 days, signed out everywhere, API tokens deleted; undoing it within them; enable is not undo', async () => {
   const { orm, app, ann, bea, cookies, logged } = await setUp()
   const admin = as(app, cookies.ann)
+  const script = { Authorization: `Bearer ${(await makeApiToken(orm.em.fork(), bea, { name: 'A script', scope: 'write' })).token}` }
   const deleted = (await admin.post(`/api/admin/users/${bea}/delete`).expect(200)).body
   expect(Date.parse(deleted.deleteAfter) - Date.parse(deleted.disabledAt)).toBe(keepDeletedMs)
   expect(keepDeletedMs).toBe(30 * 86_400_000)
   await as(app, cookies.bea).get('/api/me').expect(401)
+  expect(await orm.em.fork().count(ApiToken, { personId: bea })).toBe(0)
   // A second delete keeps the first date; enable is refused (undo is restore).
   expect((await admin.post(`/api/admin/users/${bea}/delete`).expect(200)).body.deleteAfter).toBe(deleted.deleteAfter)
   await admin.post(`/api/admin/users/${bea}/enable`).expect(409, { error: 'This account is deleted: undo the delete instead.' })
   await admin.post(`/api/admin/users/${ann}/delete`).expect(409)
   expect((await admin.post(`/api/admin/users/${bea}/restore`).expect(200)).body).toMatchObject({ disabledAt: null, deleteAfter: null })
+  await request(app).get('/api/me').set(script).expect(401) // undone: her token doesn't come back
   await admin.post(`/api/admin/users/${bea}/restore`).expect(409, { error: 'This account is not deleted.' })
   // A disabled person deleted: the moment they were disabled stays.
   await admin.post(`/api/admin/users/${bea}/disable`).expect(200)

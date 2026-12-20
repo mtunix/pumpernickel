@@ -884,9 +884,9 @@ People sign in with a username and password, a passkey, an OpenID Connect provid
 (`server/auth/`). Several people can be signed in on one device and switch between them (below, "The switcher").
 `AUTH` chooses how the server knows who a request is for (README, "Configuration", has every setting):
 
-- **`accounts`** (the default): the device's signed-in person. Every `/api/*` route but the public ones below answers
-  `401 { error: "Please sign in." }` without one. The pages and built files need no sign-in (the app shows its own
-  sign-in page); the data behind them does.
+- **`accounts`** (the default): the device's signed-in person, or a program's API token's (below, "API tokens"). Every
+  `/api/*` route but the public ones below answers `401 { error: "Please sign in." }` without one. The pages and built
+  files need no sign-in (the app shows its own sign-in page); the data behind them does.
 - **`none`**: nobody signs in; every request is the first person's (the oldest admin, `firstUserId`), as before
   there was a login. The server warns at start. The sign-in routes answer 404, `GET /api/me` the first person.
 - **`header`**: a proxy in front names the person in a header (below, "AUTH=header"). No session, no cookie of the app.
@@ -929,15 +929,70 @@ lower-cased, 1 to 64 of `a–z`, `0–9`, `.`, `_`, `-`. The display name is fre
   active: "The switcher" below). A session ends
   `SESSION_DAYS` (30) after its last use and a year after signing in at the latest. Last use is written at most once
   a minute per session. An ended session, or one of a disabled person, is deleted when it is next presented; the rest
-  are pruned once an hour (with devices without a session unused for `SESSION_DAYS`, and links a month after they
-  expired).
+  are pruned once an hour (with devices without a session unused for `SESSION_DAYS`, links a month after they
+  expired, and API tokens at their end).
 - **Signing in** always gives the device a new token: a cookie the client chose, or one someone else knows, never
   becomes a signed-in one. A device the old cookie names is kept, with the others signed in on it; the person's
   earlier session on it is replaced. **Signing out** ends the person's session on the device; nobody is active then,
   and the cookie is deleted once no session is left on the device. `POST /api/auth/logout { userId }` names whom: a
   page signs out its own person, never whoever another tab made active since; another person on the device than the
   active one is signed out without a PIN (it takes access away, gives none), and the active one stays. **Changing the password** ends the person's other
-  sessions (and their unused sign-in links).
+  sessions (and their unused sign-in links), not their API tokens.
+
+**API tokens** (`server/auth/api-tokens.ts`, table `api_tokens`; `AUTH=accounts` only): a way into one person's data
+for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
+
+- **Made** by its person with a session, `POST /api/me/tokens` (The API, below): a lasting way into the account, so
+  re-authenticated as adding a way in is (Re-authentication: their own page, a recent sign-in or their password; wrong
+  passwords counted as there); or by whoever runs the server, `api-token` on the command line (below). The name is
+  trimmed, 1 to 60 characters (as a passkey's); the scope `read` or `write`, asked each time (no default); the end a
+  time with its zone (`2027-06-01T00:00:00Z`, `2027-06-01T02:00+02:00`) on a real calendar day of the years 0100 to
+  9899, after now, or none. At most **10** a person (those that haven't ended): the 11th is refused (409
+  `too-many`), until one is revoked or ends. The token is in that answer, or that output, only: never again. Nor is
+  that answer kept for an `Idempotency-Key` (Offline, "Idempotency": the token routes come before it), so the same
+  request again makes another token rather than answering this one again.
+- **Listed** (`GET /api/me/tokens`, `api-tokens`): the person's that haven't ended, newest first, with when each was
+  made and last used and its end; never a token or its hash. **Revoked** (`DELETE /api/me/tokens/:id`,
+  `revoke-token`): deleted, so its next request is refused (401 `token`); only the person's own (another's id is
+  answered as none). Revoking asks no re-authentication: it takes access away, as signing a device out does. The log
+  hears who made or revoked which (`API token: "bea" made a write token "Claude on the laptop".`; the name as JSON,
+  so it stays one line), never the token.
+
+- A token is `pn_` and 32 random bytes (base64url); the table keeps its SHA-256, never the token, which is shown once
+  and never logged. Each has a name, a scope (`read` or `write`) and an end (`expires_at`, or none: until revoked),
+  kept as an ISO time in UTC with a four-digit year, so its text sorts as the time does (the pruning compares the
+  text); making a token with an end that is no time, or not in the years 0 to 9999, throws. A stored end that is no
+  time counts as passed (the token is refused).
+- **Presented as** `Authorization: Bearer pn_…` (the scheme in any case). Another scheme (a proxy's `Basic`) is no
+  token: ignored, as if absent. A request with a Bearer header is the token's person's, or nobody's: a token that is
+  no token of ours (malformed, wrong, revoked), at or after its end, of a disabled or deleted person, or two Bearer
+  headers is refused, whatever cookie comes with it. It is never the device cookie's: with a token the device and its
+  session are not looked up, touched or switched, so a token and someone's cookie are the token's person. Found first
+  of all, as a session is (the rate limits count per person). A refused one is answered by `tokenScope`, before every
+  `/api` route (the public ones and `/api/health` too), with `401 { error, reason: "token" }`; what runs before it
+  answers first: the rate limits (429), the check of a change ("Other sites" below: one that is neither JSON nor says
+  `X-Pumpernickel: 1` gets 403 "A change needs Content-Type: application/json …", one from another site 403) and the
+  reading of a JSON body (malformed: 400, Express's own answer). With `AUTH=none` or `header` the header is ignored.
+- **What a token reaches** (`tokenRoutes`, deny by default): `GET /api/me`, `GET /api/me/token`,
+  `GET /api/foods/search`, `GET /api/foods/ref/:id`, `GET` + `POST /api/your-foods`, `GET` + `PUT` + `DELETE
+  /api/your-foods/:id`, `GET` + `POST /api/recipes`, `GET` + `PUT /api/recipes/:id`, `GET` + `POST /api/combos`,
+  `GET /api/combos/suggestions`, `GET` + `PUT` + `DELETE /api/combos/:id`, `GET` + `PUT /api/meals`, `GET` + `POST
+  /api/days/:date/diary`, `POST /api/days/:date/diary/copy` + `/combo`, `GET /api/diary/suggestions`, `PUT` + `DELETE
+  /api/diary/:id`, `GET /api/days/:date/status`; a `GET` also answers `HEAD`. Each is matched as Express matches its
+  route: the whole path, in any case, with one trailing slash or none, a parameter one segment, the path undecoded
+  (`%2F` is no slash). Every other `/api` route, the public ones and `/api/health` too, answers a token
+  `403 { error, reason: "token-scope" }` (checked before the public routes): a new route is closed to tokens until it
+  is added there and here. `server/auth/api-tokens.test.ts` walks the Express app's routes.
+- **Read or write**: a `read` token reaches only `GET` and `HEAD`; any other method answers `403 { error, reason:
+  "read-only" }`, on the list or off it. A `write` token reaches every route on the list. The instance's routes
+  (`requireAdmin`) refuse a token with 403, its person an admin or not.
+- Last use (`last_used_at`) is written at most once a minute. `GET /api/me/token` tells a program what its token is.
+- **Ending**: what ends every session of a person deletes every token of theirs too, in the same transaction
+  (`endEverySession`, `server/auth/people.ts`): disabling them, deleting their account (an admin's delete or their
+  own), and using a reset link (with a password or a passkey: a reset is recovery, whoever had the account may have
+  made one). Enabling them again or undoing the delete brings none back. Changing the password keeps them. A token at
+  or after its end is deleted when it is next presented, as a session is, and by the hourly pruning; one of a
+  disabled or deleted person found anyway is refused and deleted the same way.
 
 **The first admin** (`server/auth/setup.ts`): the migrations made an admin `admin` without a password, who holds the
 data there was. At start, while no admin who isn't disabled has a password:
@@ -962,6 +1017,19 @@ the switcher switched into that session: Re-authentication). The
 server's log says who used a link, never the token. Exit codes: 0, 1 (no such person, disabled, `AUTH=none`), 2
 (usage). The command line's other command, `backup`, is under Database.
 
+**API tokens from the command line** (`server/cli.ts`, the same environment; `AUTH=accounts` only, else refused
+without opening the database): `node server/cli.ts api-token <username> <read|write> <name> [--expires <time>]` makes
+one for that person (not a disabled or deleted one; the name, the end and the 10 at most as above, no
+re-authentication: whoever runs it has the server) and prints the token alone on stdout, to pipe it on, and on stderr
+what it is (`A write API token "Claude on the laptop" for "marius", until revoked. It is shown this once: keep it as
+safe as a password.`). In the container: `docker compose exec pumpernickel node server/cli.ts api-token marius write
+"Claude on the laptop"`. `api-tokens <username>` lists theirs as `/api/me/tokens` does, tab-separated under a header
+(`id`, `name`, `scope`, `created`, `last used`, `expires`; `never` for none); `revoke-token <username> <id>` revokes
+one of theirs. A name is printed as JSON (`"Claude on the laptop"`), here as in the log, so a tab or line break in it
+breaks no column or line. Exit codes: 0, 1 (no such person, a disabled or deleted one for `api-token`, a name (an
+empty one too) or end not right, 10 already, no such token of theirs, `AUTH` not `accounts`), 2 (usage: a wrong number
+of arguments, an empty username or end, a scope other than `read` or `write`).
+
 **Links** (`server/auth/links.ts` makes and checks them; `server/auth/redeem.ts`, `checkRedemption` and
 `redeemLink`, uses one, whatever it is completed with) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry,
 when used (and for an invite its role, the admin's note, and once used, the person it made). The token is only ever in
@@ -975,7 +1043,7 @@ person not disabled, the username free) is checked again as it is spent. The kin
 | `setup` | the server at start, while no admin can sign in | 24 hours | claims the first admin |
 | `login` | `node server/cli.ts login-link <username>` | 15 minutes | signs the person in (a new password without the old one for 15 minutes) |
 | `invite` | an admin, More → Users | 7 days | makes one new person with the invite's role, signs them in |
-| `reset` | an admin, for a person, More → Users | 24 hours | sets the person's new password, ends every session of theirs, signs them in |
+| `reset` | an admin, for a person, More → Users | 24 hours | sets the person's new password, ends every session of theirs, revokes their API tokens, signs them in |
 
 A reset link works a day rather than a week: whoever holds it can take the account over, so it should not lie around;
 a day is enough to send it through a chat and use it. A new `login` or `reset` link for a person replaces their unused
@@ -989,13 +1057,14 @@ prefix (`app.use`, so another case or a trailing slash meets it too): a member g
 people here.", `AUTH=none` 404. The list shows each person's username, display name, role, when they joined and last
 signed in, and whether they are disabled or deleted (until when): nothing of their data, not even how much there is.
 
-- **Disable**: they can't sign in, every session of theirs ends at once (on every device: the device has nobody active
-  from its next request on), and the background work (reminders, completing past days) skips them. Their data stays.
-  **Enable** undoes it.
+- **Disable**: they can't sign in, every session of theirs ends and every API token of theirs is deleted, at once (on
+  every device: the device has nobody active from its next request on), and the background work (reminders,
+  completing past days) skips them. Their data stays. **Enable** undoes it, but for the tokens: they stay gone.
 - **Delete** (an admin's, or the person's own in More → Account with their password): disabled now, with
-  `delete_after` = 30 days later; signed out everywhere. Until then an admin can **undo the delete** (the account is
+  `delete_after` = 30 days later; signed out everywhere, their API tokens deleted (undoing the delete brings none back).
+  Until then an admin can **undo the delete** (the account is
   as it was before: enabled, or still disabled when it was disabled before the delete). Then the purge (`server/auth/purge.ts`, at start and once a day) removes the account and
-  every row of theirs in every table (ON DELETE CASCADE from `users`), their sessions and links; invites they made stay,
+  every row of theirs in every table (ON DELETE CASCADE from `users`), their sessions, links and API tokens; invites they made stay,
   without their maker. The log says how many accounts went, never whose (the delete itself was logged with the username
   when it was made). During the 30 days the person can't sign in, so not export either: whoever wants their data first
   asks an admin to undo the delete, signs in, downloads it (More → Account or Data) and deletes again. Deleting one's
@@ -1076,7 +1145,7 @@ in, needs the person's own page (`X-Pumpernickel-Person`, 401 `reason: "person"`
 than 15 minutes ago and that the switcher hasn't switched into since
 (`sessions.switched_in_at`: whoever tapped the name, or knew the PIN, need not be the person), or the person's password
 where it is a way in: adding a passkey, linking a provider's login, setting a first password (none before: a passkey or a
-provider's login only), and an admin's reset link (for anyone, oneself too) and invite. Otherwise 403 `{ error,
+provider's login only), making an API token, and an admin's reset link (for anyone, oneself too) and invite. Otherwise 403 `{ error,
 reason: "reauth" }` (no password asked of them: sign in again) or 403 "The current password is wrong."; a passkey
 or a login being added is refused at its finish too (403 `reauth`, `?oidc=reauth`) when the switcher switched into the
 session after the flow began: the one who answers the authenticator or the provider then need not
@@ -1085,8 +1154,8 @@ asks the password, or offers "Sign in again" with a passkey or the provider (`cl
 which it works. Someone using a session left open (a shared device) so can't add their own way in, nor make a link that
 would. Wrong passwords there count per address and per signed-in person (`reauthLimits`, Rate limits), never per a
 username in the body; on an admin's reset link and invite only a wrong password counts, per person only
-(`linkLimits`). The command line's links don't ask (whoever runs it has the server). Not asked: removing a
-passkey or a login (not the last way in), a PIN, the name, deleting one's own account without a password (it asks the
+(`linkLimits`). The command line's links and API tokens don't ask (whoever runs it has the server). Not asked: removing a
+passkey or a login (not the last way in), revoking an API token, a PIN, the name, deleting one's own account without a password (it asks the
 password where there is one; someone without one can delete from any session of theirs, also an old one: the account
 is only marked deleted, and an admin can undo it for 30 days).
 
@@ -1213,9 +1282,9 @@ no effect. The `AUTH_*` settings with another mode stop the start too (a typo).
   answer 409.
 - **No session**: every request is whoever the header names, so signing out at the proxy (or a different person)
   takes effect with the next request. The routes of passwords, links and sessions answer 404 `reason: "proxy"`
-  (`login`, `logout`, `link`, `invite`, `reset`, `password`, `sessions`; `setup` answers 404 `reason: "closed"`), and
-  the command line's
-  `login-link` refuses. Deleting one's own account works (asked once more, no password). A disabled or deleted account
+  (`login`, `logout`, `link`, `invite`, `reset`, `password`, `sessions`, `/api/me/tokens`; `setup` answers 404
+  `reason: "closed"`), and the command line's
+  `login-link` and API token commands refuse. Deleting one's own account works (asked once more, no password). A disabled or deleted account
   is refused with 403 `{ error, reason: "disabled" | "deleted" }` on every route that needs a person. Last sign-in is
   written at most once a minute. The CSRF rules apply as always (the proxy's cookie goes along with other sites'
   requests).
@@ -1264,8 +1333,9 @@ switching; both false outside `AUTH=accounts`).
 | `GET /api/auth/invite?token=` | | 200 `{ role }`; 404 `{ error, reason: "unknown" \| "used" \| "expired" }`; 404 `AUTH=none` |
 | `POST /api/auth/invite` | `{ token, username, displayName, password }` | 200 `Me` + cookie (method `invite`): the new person, with the invite's role and their own first plan; 400 a field that isn't right, or "This username is taken already." (checked first: the invite isn't spent; only after the invite was found valid, so only its holder learns whether a name is taken); 403 password login off; 404 as above |
 | `GET /api/auth/reset?token=` | | 200 `{ username, displayName }`; 404 as above (also a person disabled since) |
-| `POST /api/auth/reset` | `{ token, password }` | 200 `Me` + cookie (method `reset`); every other session of theirs ended; 400 the password; 403 password login off; 404 as above |
+| `POST /api/auth/reset` | `{ token, password }` | 200 `Me` + cookie (method `reset`); every other session of theirs ended, every API token revoked; 400 the password; 403 password login off; 404 as above |
 | `GET /api/me` | | 200 `Me`; 401 not signed in |
+| `GET /api/me/token` | | 200 `{ id, name, scope: "read" \| "write", createdAt, expiresAt }` (the API token asking; `expiresAt` null: until revoked); 404 a request without one (a session's) |
 | `PUT /api/me` | `{ displayName }` | 200 `Me`; 400 not 1 to 100 characters |
 | `POST /api/me/delete` | `{ password }` | 200 `{ deleteAfter }`: deleted (30 days), every session ended, this one too (the cookie deleted when nobody is left on the device); 403 wrong password (not asked of someone without one that is a way in: `Me.hasPassword`); 409 the last admin who can sign in; 429 (per address and per person); 404 `AUTH=none` |
 | `POST /api/auth/password` | `{ current, next }` | 200 `{ signedOut }` (the number of other sessions ended); 403 wrong current; 401 `reason: "person"` a first password (none before) from a page not the person's; 403 `reason: "reauth"` a first password more than 15 minutes after signing in; 400 `next` too short or long; 429 (per address and per person); `current` is not needed when there is no password yet, or within 15 minutes of signing in by a link |
@@ -1284,6 +1354,9 @@ switching; both false outside `AUTH=accounts`).
 | `DELETE /api/auth/identities/:id` | | 204; 404 none of the person's; 409 `lastWayIn`, `lastAdmin` |
 | `GET /api/auth/sessions` | | 200 `[{ id, current, userAgent, method: "password" \| "link" \| "setup" \| "invite" \| "reset" \| "oidc", signedInAt, lastUsedAt, endsAt }]`, the person's sessions on every device, last used first |
 | `DELETE /api/auth/sessions/:id` | | 204 (the asking device's own: as signing out); 404 none of the person's |
+| `GET /api/me/tokens` | | 200 `[{ id, name, scope: "read" \| "write", createdAt, lastUsedAt, expiresAt }]`, the person's API tokens that haven't ended, newest first (`lastUsedAt` null: never used; `expiresAt` null: until revoked); never a token; 404 `AUTH=none`, `header` (`reason: "proxy"`) |
+| `POST /api/me/tokens` | `{ name, scope: "read" \| "write", expiresAt?, password? }` | 201 `{ id, name, scope, token, createdAt, expiresAt }` (`token` in this answer only; `expiresAt` in UTC); 400 the name (not 1 to 60 characters), scope (English), `expiresAt` not a time with its zone (English) or not after now; 401 `reason: "person"` from a page not the person's; 403 `reason: "reauth"` / wrong password (Re-authentication); 409 `reason: "too-many"` (10 already); 429 (wrong passwords, per address and per person); 404 `AUTH=none`, `header` |
+| `DELETE /api/me/tokens/:id` | | 204, revoked; 404 none of the person's (another's alike); 404 `AUTH=none`, `header` |
 
 The admin's routes (`Person` = `{ id, username, displayName, role, createdAt, lastSignInAt, disabledAt, deleteAfter,
 you }`, `you`: the admin asking; times ISO; a member gets 403, `AUTH=none` 404):
@@ -1301,10 +1374,10 @@ you }`, `you`: the admin asking; times ISO; a member gets 403, `AUTH=none` 404):
 | `POST /api/admin/invites` | `{ role, note?, password? }` | 201 `{ link, invite }` (the link only in this answer); 400 role, or a note over 100 characters; 401 `reason: "person"` from a page not the admin's; 403 no way to accept it (password sign-in off, no OIDC, no passkeys); 403 `reason: "reauth"` / wrong password (Re-authentication); 409 `AUTH=header`; 429 (wrong passwords, per person) |
 | `DELETE /api/admin/invites/:id` | | 204; 404 no such open invite |
 
-Every route behind the sign-in answers 401 `{ error: "Please sign in." }` without one; a change from another site 403
-(above). A request may say whose data it is for with `X-Pumpernickel-Person: <user id>` (the app sends it with every
-request of a signed-in person's page and offline queue): when someone else is the device's active person by now (signed
-in in another tab, or switched), it is answered 401 `{ error, reason: "person" }` instead, so a page or a queued
+Every route behind the sign-in answers 401 `{ error: "Please sign in." }` without one, 401 `{ error, reason: "token" }`
+with a refused API token; a change from another site 403 (above). A request may say whose data it is for with
+`X-Pumpernickel-Person: <user id>` (the app sends it with every request of a signed-in person's page and offline
+queue): when someone else is the device's active person by now (signed in in another tab, or switched), it is answered 401 `{ error, reason: "person" }` instead, so a page or a queued
 change of one person never reads or writes another's data. Without the header, the active person's answer as before.
 The public routes that act for the signed-in person check it too (`server/platform/request-em.ts`): adding a passkey (start and
 finish) and linking a provider's login need it, and refuse a request without it the same way (`notTheirPage`: the app
@@ -1317,15 +1390,25 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   database), `routes.test.ts` (sign-in and out, the cookie's flags, expiry, last use, two people on a device, the
   password, sessions, the 401 for every route), `setup.test.ts` (the start, the setup routes), `link.test.ts` (the
   command line), `csrf.test.ts`,
-  `limits.test.ts` (failed sign-ins with the real numbers), `sessions.test.ts` (pruning, on every database),
+  `limits.test.ts` (failed sign-ins with the real numbers; an API token's requests per person, its refused ones not in
+  the stricter groups), `sessions.test.ts`
+  (pruning, also API tokens, on every database), `api-tokens.test.ts` (a token's person and nobody else's, refused
+  tokens with and without a cookie, the token over the cookie, other schemes, disabled and deleted people, read and
+  write, the instance's routes (`requireAdmin` at the module), a token's end as stored and read (at the module), `GET /api/me/token`, last use, `AUTH=none` and `header`; a walk of the Express app's
+  routes against the allowlist, other letters, a trailing slash, encodings and traversal; making one (shown once, never
+  listed, never kept for an `Idempotency-Key`, its name, scope and end checked, re-authentication, 10 at most),
+  listing and revoking (only one's own)),
+  `api-tokens-cli.test.ts` (the command line's `api-token`, `api-tokens`, `revoke-token` on the file the server has
+  open, their refusals and usage),
   `links.test.ts` (making and checking links: lifetimes, a reset link replacing the one before, the maker an admin),
   `redeem.test.ts` (at the module: using a link of each kind once, unknown, used, expired, two at once; the setup
-  closed, before and as it is used; the invited person, their role and start; a reset ending every session; each way
-  in stored, a username or a way in taken), `ways-in.test.ts` (at the module: re-authentication
+  closed, before and as it is used; the invited person, their role and start; a reset ending every session and
+  revoking every API token, with a password or a passkey; each way in stored, a username or a way in taken), `ways-in.test.ts` (at the module: re-authentication
   before adding a way in and at a flow's finish, adding a passkey or a login, removing one, never the last, what counts
   as one; a non-UUID id and two removals at once on every database; the routes keep one case per answer),
   `people.test.ts` (every `/api/admin` route refused to a
-  member, the list, invites, reset links, roles and the last admin, disabling, deleting, one change at a time),
+  member, the list, invites, reset links, roles and the last admin, disabling and deleting (sessions ended and API tokens
+  deleted at once), one change at a time),
   `invite.test.ts` (an invite and a reset link used with a password, the fields first, the answers to a link that
   doesn't work; signing in disabled or deleted), `account.test.ts` (the name,
   deleting one's own account), `oidc.test.ts` (against a small provider of the tests, `fake-oidc.ts`: the flow's
@@ -1487,6 +1570,11 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
   default); they also pass with half of each.
 - Each group counts on its own; a request to a stricter route counts in `general` too. Counts are kept in memory
   (a restart resets them); a window starts with a client's first request in it.
+- **API tokens**: a token's request that is refused (API tokens: a refused token's 401, a read token's change or a
+  route a token doesn't reach, 403) counts in `general` only, not in `ontImport`, `foodImport`, `export` or `live`, so
+  a program's requests that do nothing never use up its person's count there and lock their own browser out (the
+  stricter groups' `skip`, `tokenRefuses` in `server/auth/api-tokens.ts`, which `tokenScope` decides by too). A
+  token's request to a route it does reach counts as its person's (`GET /api/foods/ref/:id` in `live`).
 - **Headers**: every counted answer has `RateLimit` and `RateLimit-Policy` (IETF draft 8, each group by name, e.g.
   `RateLimit: "general"; r=998; t=59, "export"; r=19; t=899`); no `X-RateLimit-*`. Over the limit: HTTP 429 with
   `Retry-After` (seconds); for `/api/*` the body is `{ error }` in the request's language like other errors ("Too many
@@ -1514,10 +1602,10 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
   device a new token (the rows of the one before move to it): a token the client chose, or one another device knows,
   is never kept, and a token nobody signed in with is nobody's. A row goes a year after the person last signed in
   there (pruned with the sessions). Signing out leaves it.
-- **Who a client is**: the signed-in person (`person:<id>`), wherever the requests come from; else (not signed in,
-  `AUTH=none`) its IP address (IPv6: its /56 network) as Express sees it. Behind a reverse proxy that is the proxy's
-  address, so **all clients share one count**: fine for one person, but set `TRUST_PROXY` when others can reach the
-  app. It is passed to Express's `trust proxy` and says which `X-Forwarded-For` entries to believe: `1` (the
+- **Who a client is**: the signed-in person (`person:<id>`), by a session or an API token alike, wherever the requests
+  come from; else (not signed in, a refused token, `AUTH=none`) its IP address (IPv6: its /56 network) as Express sees
+  it. Behind a reverse proxy that is the proxy's address, so **all clients share one count**: fine for one person, but
+  set `TRUST_PROXY` when others can reach the app. It is passed to Express's `trust proxy` and says which `X-Forwarded-For` entries to believe: `1` (the
   number of proxies in front, usually 1), or the proxies' addresses, subnets and Express's keywords (`loopback`,
   `linklocal`, `uniquelocal`), comma-separated; `false` or unset: none (the default). Set it only when every request
   comes through the proxy: one that reaches the app directly could name its own address. `true` believes all of them,
@@ -1530,7 +1618,7 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
   every limit times it (`2` for twice as many, e.g. a household behind one address). A typo stops the start.
 - Tests: `server/platform/rate-limit.test.ts` (headers, 429 and its language, pages, `/api/health`, the stricter groups with
   the real numbers, clients behind a proxy, `RATE_LIMIT`, `TRUST_PROXY`); `server/auth/limits.test.ts` (failed
-  sign-ins, per person after signing in); `client/offline/queue.test.ts` (a 429 keeps
+  sign-ins, per person after signing in, an API token's refused requests); `client/offline/queue.test.ts` (a 429 keeps
   changes queued and they go out after `Retry-After`; reads); `client/offline/http.test.ts`; `client/sw.test.ts`.
   `createApp(orm, foods, { rateLimit: { rules, scale } })` takes other numbers for a test.
 
@@ -1595,7 +1683,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   of anyone else's. The migrations make the first person, an admin `admin` without a password, also in a new
   database, and give them every row there was. A request is the signed-in person's (Accounts and sign-in); with
   `AUTH=none`, the first person's (the oldest admin, `firstUserId`). The sign-in tables (`devices`, `sessions`,
-  `invites`, `identities`, `passkeys`, `known_devices`) are the instance's: no `user_id` of the owner filter (their
+  `invites`, `identities`, `passkeys`, `known_devices`, `api_tokens`) are the instance's: no `user_id` of the owner filter (their
   person column is `personId` in the entities, `user_id` in the table), not in the exports, reached only by
   `server/auth/`.
   `devices.active_user_id`: who is active on the device (The switcher). `sessions.pin_failures` (integer, 0): wrong
@@ -1606,6 +1694,11 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `passkeys`: `id`, `credential_id` (unique), `user_id` (ON DELETE CASCADE), `rp_id` (the RP ID it was made for),
   `public_key` (COSE, base64url), `counter` (64 bits), `transports` (JSON, or null), `device_type`, `backed_up`,
   `name`, `created_at`, `last_used_at`; index on `user_id`.
+  `api_tokens`: a person's tokens for a program to reach their data: `id`, `user_id` (ON DELETE CASCADE), `name`,
+  `token_hash` (the token's SHA-256, unique: the token itself is never stored), `scope` (`read` or `write`, a check),
+  `created_at`, `last_used_at` (null until used), `expires_at` (null: until revoked; else ISO in UTC,
+  `2027-06-01T00:00:00.000Z`); index on `user_id`. Made by `POST /api/me/tokens` and the command line's `api-token`
+  (Accounts and sign-in, "API tokens").
 - **Whose rows** (`server/platform/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
   `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
   row written gets their `user_id`; an EntityManager without a person refuses both. Writing a row as another person's,
@@ -1623,8 +1716,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   pruning, nothing for a disabled (or deleted) person. Deleted people are removed with all their rows 30 days after
   the delete (Accounts and sign-in, "People"). A failed food import is sent to every admin who is not disabled, in their language.
 - **The instance's routes**: two routes change what is everyone's, and only an admin's request does
-  (`requireAdmin`, `server/auth/guards.ts`; anyone else's is answered 403): `PUT /api/foods/country` and
-  `POST /api/foods/import`. Reading them (`GET /api/foods/country`, `GET /api/foods/import`) is anyone's. The admin's
+  (`requireAdmin`, `server/auth/guards.ts`; anyone else's, and an API token's, is answered 403):
+  `PUT /api/foods/country` and `POST /api/foods/import`. Reading them (`GET /api/foods/country`, `GET /api/foods/import`) is anyone's. The admin's
   management of accounts (`/api/admin/*`, Accounts and sign-in) reads and writes only `users` and `invites`.
 - **Rules for new code**:
   - The person comes from the EntityManager, never from a request's body or query: `requestEm()` in a route, an
@@ -1653,8 +1746,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 
 ## Code
 
-One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then what runs through several of them
-(units, language & format, adding a theme, the tests).
+One bullet per folder: `shared/`, the server's, the client's, `scripts/`, `mcp/`; then what runs through several of
+them (units, language & format, adding a theme, the tests).
 
 - `shared/` — pure code that both the server and the client run, so a rule is written once. It imports only
   `shared/`: no server or client code, no package, no Node builtin (`scripts/architecture.test.ts` checks it).
@@ -1676,7 +1769,7 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   The composition files put the features together, and only they may import every feature: `main.ts` starts the
   server (the environment's settings, the database, the app, the jobs that run outside requests, the stop on a
   signal); `app.ts` puts the routes together (plus `/api/health`, which answers `{ ok: true, version }` for the Docker
-  healthcheck and More → About); `cli.ts` the command line (`login-link`, `backup`); `db.ts` opens the database
+  healthcheck and More → About); `cli.ts` the command line (`login-link`, `api-token`, `api-tokens`, `revoke-token`, `backup`); `db.ts` opens the database
   (`openDatabase`: SQLite or PostgreSQL, migrations, then the start-up fix-ups); `entities.ts` lists every feature's
   tables for the ORM.
   The features build on each other in this order: `settings`, `auth`, `food-data`, `diary`, `supplements`, `body`,
@@ -1710,8 +1803,10 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`, `GET/PUT /api/settings` in
   `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
-  `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys),
-  `sessions.ts`, `links.ts` (the one-time links), `redeem.ts` (using one), `setup.ts` (the first admin, and
+  `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
+  `sessions.ts`, `api-tokens.ts` (API tokens: the Bearer sign-in, the routes a token reaches, `GET /api/me/token`; making, listing and
+  revoking them),
+  `links.ts` (the one-time links), `redeem.ts` (using one), `setup.ts` (the first admin, and
   `changeAccounts`), `auth.routes.ts`, `guards.ts`
   (`requirePerson`, `requireAdmin`, `refuseAdding`), `csrf.ts`, `people.ts` (the admin's management of people), `purge.ts` (removing
   deleted accounts), `header.ts` (`AUTH=header`), `oidc.ts`, `passkeys.ts` (passkeys), `switch.ts` (the switcher and
@@ -1908,6 +2003,36 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `check-licenses.ts` (`npm run licenses:check`, see Develop), `migrations.ts` (`npm run migrations`), `icons.ts`
   (above), `test-lock.ts` (test runs take turns), `orm-spike-measure.ts` (start-up time, memory and request times
   of checkouts side by side), `screenshots.ts` (`npm run screenshots`, see Develop); and `architecture.test.ts`, the import structure above.
+- `mcp/` — the MCP adapter: a local MCP server for Claude Code (README.md, "Use it with Claude"), run by Node from a
+  checkout (`node mcp/server.ts`; type-checked with `mcp/tsconfig.json`, the server's settings; not in the image). It
+  reaches one person's data through the API only, as any program with an API token does (see Accounts and sign-in,
+  "API tokens"), so each rule stays where the routes check it; it imports only `mcp/`, `shared/` and packages
+  (`@modelcontextprotocol/sdk`, `zod`; `scripts/architecture.test.ts` checks it). `server.ts` the start (stdio; what
+  stops it goes to stderr, exit 1), `adapter.ts` the configuration and the tools a token gets, `api.ts` the requests
+  (JSON, `Authorization: Bearer`, `X-Pumpernickel: 1` on a change; an answer that isn't 2xx throws with its status and
+  the server's `{ error }`; a redirect is not followed, as fetch would make a POST a GET without its body and leave the
+  token out on another origin: it throws, naming where to and that `PUMPERNICKEL_URL` should be that address; one not
+  answered within 30 s throws, saying so), `tools.ts` the tools. From the environment: `PUMPERNICKEL_URL` (needed:
+  http or https) and `PUMPERNICKEL_TOKEN` (optional: without it, a server with `AUTH=none`). With a token the start
+  asks `GET /api/me/token`: a `read` token gets only the reading tools; 401 (wrong, revoked or expired), 404 (a server
+  that takes no tokens) or no answer stops the start with what to do; the token is never shown. Without one it asks
+  `GET /api/me`: 401 (a server that wants a token) stops the start, saying to make one with `api-token`; no answer
+  stops it too. The tools, each one route of the token's list (`tokenRoutes`): `whoami` (`GET /api/me`),
+  `search_foods`, `get_food`, `list_recipes`, `get_recipe`, `get_day` (reading); `create_food`, `update_food` (only
+  the fields given; of the nutrients only those given: it reads the food first, as the route takes them whole),
+  `archive_food` (`DELETE /api/your-foods/:id`: archived, or deleted if never used), `create_recipe`, `update_recipe`,
+  `log_food`, `update_entry`, `delete_entry`.
+  Their input schemas (zod) are those of the routes (names, types, a real date (`isDate`), the meal keys, no unknown
+  field), and refuse what a route would take as something other than asked: `foodId` with `refId` (the route takes
+  `refId`), `amount` with `portionName` (the diary takes the portion, a recipe the amount), `portionCount` without
+  `portionName` (ignored: `update_entry` with only it would change nothing); the values the server checks, and a
+  refusal is a tool error with its message. Each description says the rules the model needs (per 100 g or ml, a
+  recipe's nutrients from its ingredients and its "Portion", snapshots, archiving, dates in the server's time zone);
+  annotations: `readOnlyHint` on the readers, `destructiveHint` on `archive_food` and `delete_entry`, `idempotentHint`
+  on the changes. Tests: `adapter.test.ts` (a fake `fetch`, through the SDK's client in memory: each tool's request,
+  answers and refusals, the scopes, the start, a redirect; `createApi` with a fake signal for the 30 s),
+  `server.test.ts` (`node mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe
+  made, read, logged and its ingredient archived; the start without `PUMPERNICKEL_URL`).
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

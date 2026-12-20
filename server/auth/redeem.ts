@@ -2,8 +2,8 @@
 // sign-in link, each completed with a way in (a password: auth.routes.ts; a passkey: passkeys.ts; a provider's login:
 // oidc.ts) or none (the sign-in link). links.ts makes and checks links; here one is used, once, in the same
 // transaction as what it does: claims the first admin (setup), makes the new person (invite), ends every session of
-// theirs (reset), and stores the way in. A refusal in there (a username or a way in taken meanwhile) leaves the link
-// unused; a person disabled since (reset, login) spends it.
+// theirs and revokes every API token of theirs (reset), and stores the way in. A refusal in there (a username or a way
+// in taken meanwhile) leaves the link unused; a person disabled since (reset, login) spends it.
 //
 // The callers' order: the fields (400), then checkRedemption (before the link is spent and before slow work, such as
 // hashing a password), then the way in, then redeemLink, then signIn with what it answers, then the log.
@@ -122,10 +122,10 @@ async function namesIn(em: EntityManager, names: Names, except?: string) {
 
 /**
  * Uses the link once and does what it does, all or nothing: claims the admin (setup, while still open), makes the person with the
- * invite's role and their own start (invite), ends every session of theirs (reset); stores the way in. A unique key
- * refusing it (the transaction undone, so the link unused): usernameTaken when the typed username is someone else's
- * now, else wayInTaken where the way in is a passkey or a login (someone has it; also a provider's username taken
- * meanwhile), else thrown.
+ * invite's role and their own start (invite), ends every session of theirs and revokes their API tokens (reset);
+ * stores the way in. A unique key refusing it (the transaction undone, so the link unused): usernameTaken when the
+ * typed username is someone else's now, else wayInTaken where the way in is a passkey or a login (someone has it; also
+ * a provider's username taken meanwhile), else thrown.
  */
 export async function redeemLink(
   em: EntityManager,
@@ -167,7 +167,7 @@ export async function redeemLink(
       const role = person.role as Role
       if (link.kind === 'login') return { ok: true, personId: person.id, username: person.username, role, wayIn: {} }
       const wayIn = await attachWayIn(tx, person.id, link.wayIn, now)
-      await endEverySession(tx, person.id)
+      await endEverySession(tx, person.id) // (its API tokens too: a reset is recovery, whoever had the account may have made one)
       return { ok: true, personId: person.id, username: person.username, role, wayIn }
     })
   } catch (error) {

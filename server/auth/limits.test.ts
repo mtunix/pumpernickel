@@ -1,10 +1,12 @@
 // Rate limits and signing in (rate-limit.ts): failed sign-ins per address and per username, with the real numbers;
-// after signing in, the general limits count per person.
+// after signing in (or with an API token), the general limits count per person; a token's refused requests not in the
+// stricter groups.
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
 import { rateLimitRules } from '../platform/rate-limit.ts'
 import { longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
+import { makeApiToken } from './api-tokens.ts'
 import { hashPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
 
@@ -147,6 +149,12 @@ test('on the routes of a signed-in person a username in the body picks no count 
     .set(from('10.5.1.3'))
     .send({ intent: 'add', password: 'not it at all', username: 'name12' })
     .expect(429, tooMany)
+  await request(app)
+    .post('/api/me/tokens')
+    .set(from('10.5.1.5'))
+    .set('X-Pumpernickel-Person', bea)
+    .send({ name: 'A script', scope: 'write', password: 'not it at all', username: 'name13' })
+    .expect(429, tooMany)
   // A sign-in with her username has its own count.
   await request(app).post('/api/auth/login').set('X-Forwarded-For', '10.5.1.4').send({ username: 'bea', password }).expect(200)
 })
@@ -178,6 +186,8 @@ test('on the routes of a signed-in person only a wrong password counts: a 403 re
   const from = (cookie: string, person: string) => ({ 'X-Forwarded-For': '10.6.0.1', Cookie: cookie, 'X-Pumpernickel-Person': person })
   for (let i = 0; i < 11; i++) {
     await request(app).post('/api/auth/passkeys/start').set(from(old, bea)).send({ intent: 'add' }).expect(403) // reauth
+    await request(app).post('/api/me/tokens').set(from(old, bea)).send({ name: 'A script', scope: 'write' }).expect(403) // reauth
+    await request(app).post('/api/me/tokens').set(from(fresh, ann)).send({ name: '', scope: 'write' }).expect(400)
     await request(app).post('/api/auth/password').set(from(fresh, ann)).send({ current: password, next: 'short' }).expect(400)
     await request(app).post('/api/auth/passkeys/start').set(from(fresh, ann)).set('X-Pumpernickel-Person', bea).send({ intent: 'add' }).expect(401) // person
     // An add whose answer is refused (a signed-in person's, no sign-in): its flow's cookie, then a broken answer.
@@ -224,4 +234,42 @@ test('after signing in, the general limits count per person: two people behind o
   await get(cookies.bea).expect(429)
   for (let i = 0; i < 3; i++) await get().expect(401) // nobody signed in: the address's count
   await get().expect(429)
+})
+
+test('an API token’s requests count per its person, as their session’s do; a refused token’s per address', async () => {
+  const { orm, app, ann, bea } = await setUp({ rateLimit: { rules: { general: { limit: 3, windowMs: 60_000 } } } })
+  const bearer = async (personId: string) => ({
+    Authorization: `Bearer ${(await makeApiToken(orm.em.fork(), personId, { name: 'A script', scope: 'read' })).token}`,
+  })
+  const tokens = { ann: await bearer(ann), bea: await bearer(bea) }
+  const get = (headers: Record<string, string> = {}) => request(app).get('/api/me').set('X-Forwarded-For', '10.9.9.9').set(headers)
+  for (let i = 0; i < 2; i++) await get(tokens.ann).expect(200)
+  await get({ Cookie: await signedInCookie(orm, ann) }).expect(200) // the same person: the same count
+  await get(tokens.ann).expect(429)
+  for (let i = 0; i < 3; i++) await get(tokens.bea).expect(200) // her own count, from the same address
+  await get(tokens.bea).expect(429)
+  for (let i = 0; i < 3; i++) await get({ Authorization: `Bearer pn_${'A'.repeat(43)}` }).expect(401)
+  await get().expect(429) // nobody: the address's count
+})
+
+test('a token’s refused requests use up none of its person’s route limits (export, imports, live calls); one it may make counts', async () => {
+  const { orm, app, bea } = await setUp({ rateLimit: { rules: { export: { limit: 2, windowMs: 60_000 }, live: { limit: 2, windowMs: 60_000 } } } })
+  const bearer = async (scope: 'read' | 'write') => ({
+    Authorization: `Bearer ${(await makeApiToken(orm.em.fork(), bea, { name: 'A script', scope })).token}`,
+  })
+  const reads = await bearer('read')
+  const writes = await bearer('write')
+  const cookie = { Cookie: await signedInCookie(orm, bea) }
+  const get = (path: string, headers: Record<string, string>) => request(app).get(path).set('X-Forwarded-For', '10.9.9.9').set(headers)
+  // Routes a token can't reach (403 token-scope) and a read token's change (403 read-only), each over the limit.
+  for (let i = 0; i < 3; i++) await get('/api/export.json', reads).expect(403)
+  for (let i = 0; i < 3; i++) await get('/api/foods/barcode/4000000000000', writes).expect(403)
+  for (let i = 0; i < 3; i++)
+    await request(app).post('/api/reminders/test').set('X-Forwarded-For', '10.9.9.9').set(reads).set('X-Pumpernickel', '1').expect(403)
+  // Her own export and lookups in the app are hers still.
+  await get('/api/export.json', cookie).expect(200)
+  await get('/api/foods/ref/bls:none', cookie).expect(404)
+  // A route on the token's list counts as hers: the second of the window, then the app's third is over.
+  await get('/api/foods/ref/bls:none', writes).expect(404)
+  await get('/api/foods/ref/bls:none', cookie).expect(429)
 })

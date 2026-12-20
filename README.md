@@ -92,6 +92,34 @@ through a VPN (Tailscale, WireGuard) or a reverse proxy with HTTPS. The compose 
 `AUTH=none` turns sign-in off for everyone who reaches the app: only on a private network you trust. Passkeys, PINs on
 shared devices, OIDC, sign-in proxies and locked-out admins: [Security](docs/self-hosting.md#security).
 
+## Use it with Claude
+
+`mcp/` is a small MCP server for [Claude Code](https://code.claude.com): it runs on your computer and reaches your
+data through the app's API with a personal API token, under the same checks as the app. Not for claude.ai or the
+Claude phone app: they connect from Anthropic's cloud, so the app would have to be on the internet.
+
+Make a token on the server (shown once; `read` or `write`):
+
+```sh
+docker compose exec pumpernickel node server/cli.ts api-token <username> write "Claude on the laptop"
+```
+
+Then, in a checkout of this repository (`npm install`, Node.js 24.2 or newer), add it to Claude Code:
+
+```sh
+claude mcp add pumpernickel -s user \
+  -e PUMPERNICKEL_URL=https://pumpernickel.example.com -e PUMPERNICKEL_TOKEN=pn_… \
+  -- node /path/to/pumpernickel/mcp/server.ts
+```
+
+The token ends up in `~/.claude.json` and your shell history; a leading space keeps it out of the history (bash:
+`HISTCONTROL=ignorespace`, zsh: `setopt HIST_IGNORE_SPACE`), or read it from a file: `"$(cat ~/.pumpernickel-token)"`.
+
+Claude can then search foods, read and change your foods, recipes and food diary: make a recipe of what you eat, log
+it, archive the old food. A `read` token only reads. Besides your profile (who you are), a token reaches nothing else:
+no training or body data, no passwords, passkeys, PINs, sessions or tokens, no admin, export or account deletion.
+With `AUTH=none` leave `PUMPERNICKEL_TOKEN` out.
+
 ## Develop
 
 Requires Node.js 24.2 or newer.

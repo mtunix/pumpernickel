@@ -84,11 +84,9 @@ test('the command refuses: no such person, a disabled one, AUTH=none, a wrong co
   await orm.em.fork().nativeUpdate(User, { username: 'bea' }, { deleteAfter: new Date(Date.now() + 86_400_000).toISOString() })
   expect(await runCli(['login-link', 'bea'], env)).toEqual({ out: '"bea" is deleted: an admin undoes the delete first (More → Users).', code: 1 })
   expect(await runCli(['login-link', 'ann'], { ...env, AUTH: 'none' })).toEqual({ out: 'AUTH=none: nobody signs in, so there are no sign-in links.', code: 1 })
-  expect(await runCli(['login-link'], env)).toEqual({
-    out: 'Usage: node server/cli.ts login-link <username>\n       node server/cli.ts backup <file>',
-    code: 2,
-  })
-  expect(await runCli(['something'], env)).toEqual({ out: 'Usage: node server/cli.ts login-link <username>\n       node server/cli.ts backup <file>', code: 2 })
+  const usage = await runCli(['something'], env) // (all of it: api-tokens-cli.test.ts)
+  expect(usage).toEqual({ out: expect.stringMatching(/^Usage: node server\/cli\.ts login-link <username>\n/), code: 2 })
+  expect(await runCli(['login-link'], env)).toEqual(usage)
   await expect(runCli(['login-link', 'ann'], { ...env, AUTH: 'header' })).rejects.toThrow(/AUTH=header/)
   // With AUTH=none the route isn't there.
   await server(authSettings({ AUTH: 'none' }))

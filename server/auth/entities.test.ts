@@ -5,7 +5,7 @@ import { ownedEntities } from '../entities.ts'
 import { testDatabases } from '../testing/test-databases.ts'
 import { Weight } from '../body/entities.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
-import { Device, Identity, Invite, Passkey, Session, signInEntities } from './entities.ts'
+import { ApiToken, Device, Identity, Invite, Passkey, Session, signInEntities } from './entities.ts'
 
 const now = '2026-12-17T10:00:00.000Z'
 
@@ -103,7 +103,22 @@ describe.each(testDatabases)('on $name', (database) => {
     expect(await orm.em.fork().findOneOrFail(Passkey, { id })).toMatchObject({ counter: 2 ** 40, backedUp: false })
   })
 
-  test('deleting a person ends their sessions, links, identities and passkeys; a device they were active on has nobody active; links they made stay', async () => {
+  test('an API token: its hash once, a scope of read or write, a last use and an end or none', async () => {
+    const { orm } = await database.open()
+    const em = orm.em.fork()
+    const admin = await firstUserId(em)
+    const id = randomUUID()
+    const token = { personId: admin, name: 'Claude on the laptop', scope: 'write', createdAt: now }
+    await em.insert(ApiToken, { id, tokenHash: '1'.repeat(64), ...token })
+    expect(await orm.em.fork().findOneOrFail(ApiToken, { id })).toMatchObject({ ...token, tokenHash: '1'.repeat(64), lastUsedAt: null, expiresAt: null })
+    await expect(em.insert(ApiToken, { id: randomUUID(), tokenHash: '1'.repeat(64), ...token, scope: 'read' })).rejects.toThrow(/UNIQUE|unique/)
+    await expect(em.insert(ApiToken, { id: randomUUID(), tokenHash: '2'.repeat(64), ...token, scope: 'admin' })).rejects.toThrow(/CHECK|check/)
+    const ending = { id: randomUUID(), tokenHash: '3'.repeat(64), ...token, scope: 'read', lastUsedAt: now, expiresAt: '2027-12-17T10:00:00.000Z' }
+    await em.insert(ApiToken, ending)
+    expect(await orm.em.fork().findOneOrFail(ApiToken, { id: ending.id })).toMatchObject(ending)
+  })
+
+  test('deleting a person ends their sessions, links, identities, passkeys and API tokens; a device they were active on has nobody active; links they made stay', async () => {
     const { orm } = await database.open()
     const em = orm.em.fork()
     const admin = await firstUserId(em)
@@ -129,6 +144,10 @@ describe.each(testDatabases)('on $name', (database) => {
       createdAt: now,
     })
 
+    const token = { name: 'Claude', scope: 'write', createdAt: now }
+    await em.insert(ApiToken, { id: randomUUID(), tokenHash: '4'.repeat(64), personId: ann, ...token })
+    await em.insert(ApiToken, { id: randomUUID(), tokenHash: '5'.repeat(64), personId: admin, ...token })
+
     await em.nativeDelete(User, { id: ann })
     const fresh = orm.em.fork()
     expect((await fresh.findOneOrFail(Device, { id: device })).activePersonId).toBeNull()
@@ -136,5 +155,6 @@ describe.each(testDatabases)('on $name', (database) => {
     expect((await fresh.find(Invite, {})).map((row) => [row.kind, row.createdBy])).toEqual([['invite', null]])
     expect(await fresh.count(Identity, {})).toBe(0)
     expect(await fresh.count(Passkey, {})).toBe(0)
+    expect((await fresh.find(ApiToken, {})).map((row) => row.personId)).toEqual([admin])
   })
 })
