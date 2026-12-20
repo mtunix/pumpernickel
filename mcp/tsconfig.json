@@ -1,0 +1,5 @@
+{
+  // The MCP adapter, run by Node directly from a checkout, like the server and the scripts: the same settings.
+  "extends": "../server/tsconfig.json",
+  "include": ["."]
+}

@@ -68,5 +68,8 @@ A rule the client needs too (a calculation, a check of input, starter data) goes
 The client's folders are by feature (`client/training/`, `client/diary/`, …; `app/` the frame, `common/` what several
 share). Import the file itself: the client has no `index.ts` barrels, and takes server code only from `shared/`.
 
+`mcp/` (the MCP adapter for Claude) reaches the server through its HTTP API only: it imports `mcp/`, `shared/` and
+packages, never `server/` (its tests aside). A tool wraps one route a token reaches; the route keeps the checks.
+
 `scripts/architecture.test.ts` says when you got it wrong. A lasting exception is written into the check with its
 reason.

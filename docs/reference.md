@@ -940,7 +940,7 @@ lower-cased, 1 to 64 of `a–z`, `0–9`, `.`, `_`, `-`. The display name is fre
   sessions (and their unused sign-in links), not their API tokens.
 
 **API tokens** (`server/auth/api-tokens.ts`, table `api_tokens`; `AUTH=accounts` only): a way into one person's data
-for a program (Claude's MCP adapter, a script).
+for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
 
 - **Made** by its person with a session, `POST /api/me/tokens` (The API, below): a lasting way into the account, so
   re-authenticated as adding a way in is (Re-authentication: their own page, a recent sign-in or their password; wrong
@@ -1741,8 +1741,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 
 ## Code
 
-One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then what runs through several of them
-(units, language & format, adding a theme, the tests).
+One bullet per folder: `shared/`, the server's, the client's, `scripts/`, `mcp/`; then what runs through several of
+them (units, language & format, adding a theme, the tests).
 
 - `shared/` — pure code that both the server and the client run, so a rule is written once. It imports only
   `shared/`: no server or client code, no package, no Node builtin (`scripts/architecture.test.ts` checks it).
@@ -1998,6 +1998,29 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
   `check-licenses.ts` (`npm run licenses:check`, see Develop), `migrations.ts` (`npm run migrations`), `icons.ts`
   (above), `test-lock.ts` (test runs take turns), `orm-spike-measure.ts` (start-up time, memory and request times
   of checkouts side by side), `screenshots.ts` (`npm run screenshots`, see Develop); and `architecture.test.ts`, the import structure above.
+- `mcp/` — the MCP adapter: a local MCP server for Claude Code (README.md, "Use it with Claude"), run by Node from a
+  checkout (`node mcp/server.ts`; type-checked with `mcp/tsconfig.json`, the server's settings; not in the image). It
+  reaches one person's data through the API only, as any program with an API token does (see Accounts and sign-in,
+  "API tokens"), so each rule stays where the routes check it; it imports only `mcp/`, `shared/` and packages
+  (`@modelcontextprotocol/sdk`, `zod`; `scripts/architecture.test.ts` checks it). `server.ts` the start (stdio; what
+  stops it goes to stderr, exit 1), `adapter.ts` the configuration and the tools a token gets, `api.ts` the requests
+  (JSON, `Authorization: Bearer`, `X-Pumpernickel: 1` on a change; an answer that isn't 2xx throws with its status and
+  the server's `{ error }`), `tools.ts` the tools. From the environment: `PUMPERNICKEL_URL` (needed: http or https)
+  and `PUMPERNICKEL_TOKEN` (optional: without it, a server with `AUTH=none`). With a token the start asks
+  `GET /api/me/token`: a `read` token gets only the reading tools; 401 (wrong, revoked or expired), 404 (a server that
+  takes no tokens) or no answer stops the start with what to do; the token is never shown. The tools, each one route
+  of the token's list (`tokenRoutes`): `whoami` (`GET /api/me`), `search_foods`, `get_food`, `list_recipes`,
+  `get_recipe`, `get_day` (reading); `create_food`, `update_food` (only the fields given; of the nutrients only those
+  given: it reads the food first, as the route takes them whole), `archive_food` (`DELETE /api/your-foods/:id`:
+  archived, or deleted if never used), `create_recipe`, `update_recipe`, `log_food`, `update_entry`, `delete_entry`.
+  Their input schemas (zod) are those of the routes (names, types, a date's form, the meal keys, no unknown field);
+  the values the server checks, and a refusal is a tool error with its message. Each description says the rules the
+  model needs (per 100 g or ml, a recipe's nutrients from its ingredients and its "Portion", snapshots, archiving,
+  dates in the server's time zone); annotations: `readOnlyHint` on the readers, `destructiveHint` on `archive_food`
+  and `delete_entry`, `idempotentHint` on the changes. Tests: `adapter.test.ts` (a fake `fetch`, through the SDK's
+  client in memory: each tool's request, answers and refusals, the scopes, the start), `server.test.ts` (`node
+  mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe made, read, logged and its
+  ingredient archived; the start without `PUMPERNICKEL_URL`).
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

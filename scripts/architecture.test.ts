@@ -8,7 +8,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 const root = path.join(import.meta.dirname, '..')
-const sourceFolders = ['server', 'shared', 'client', 'scripts', 'e2e']
+const sourceFolders = ['server', 'shared', 'client', 'scripts', 'mcp', 'e2e']
 
 /**
  * The server's features, in their order (docs/reference.md, "Code", names it): each builds on those to its left and
@@ -117,6 +117,7 @@ test('the files it reads are the code, with their imports', () => {
   expect(files).toContain('server/app.ts')
   expect(files).toContain('client/main.tsx')
   expect(files).toContain('e2e/app.ts')
+  expect(files).toContain('mcp/server.ts')
   expect(imports).toContainEqual({ from: 'server/main.ts', to: 'server/app.ts', runtime: true })
   expect(imports).toContainEqual({ from: 'server/app.ts', to: 'express', runtime: true })
   expect(imports.some(({ runtime }) => !runtime)).toBe(true)
@@ -134,6 +135,15 @@ test('the client imports server code only from shared/', () => {
 test('shared/ imports only shared/: no server or client code, no package, no builtin', () => {
   const outside = imports.filter(({ from, to }) => from.startsWith('shared/') && !isTestCode(from) && !to.startsWith('shared/'))
   expect(outside.map(({ from, to }) => `${from} → ${to}`)).toEqual([])
+})
+
+test('mcp/ imports only mcp/, shared/ and packages', () => {
+  // Type imports count too. The MCP adapter reaches the server through its HTTP API only, as any program with a token
+  // does, so the API keeps one definition of each rule (what the routes check). Its tests are exempt, as everywhere:
+  // the join test (server.test.ts) runs it against a real app, from server/testing/.
+  const isAllowed = (to: string) => !sourceFolders.some((folder) => to.startsWith(`${folder}/`)) || to.startsWith('mcp/') || to.startsWith('shared/')
+  const outside = imports.filter(({ from, to }) => from.startsWith('mcp/') && !isTestCode(from) && !isAllowed(to)).map(({ from, to }) => `${from} → ${to}`)
+  expect([...new Set(outside)]).toEqual([])
 })
 
 test('platform/ imports only platform/, shared/ and packages', () => {
