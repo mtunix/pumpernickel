@@ -1023,8 +1023,10 @@ what it is (`A write API token "Claude on the laptop" for "marius", until revoke
 safe as a password.`). In the container: `docker compose exec pumpernickel node server/cli.ts api-token marius write
 "Claude on the laptop"`. `api-tokens <username>` lists theirs as `/api/me/tokens` does, tab-separated under a header
 (`id`, `name`, `scope`, `created`, `last used`, `expires`; `never` for none); `revoke-token <username> <id>` revokes
-one of theirs. Exit codes: 0, 1 (no such person, a disabled or deleted one for `api-token`, a name or end not right,
-10 already, no such token of theirs, `AUTH` not `accounts`), 2 (usage: also a scope other than `read` or `write`).
+one of theirs. A name is printed as JSON (`"Claude on the laptop"`), here as in the log, so a tab or line break in it
+breaks no column or line. Exit codes: 0, 1 (no such person, a disabled or deleted one for `api-token`, a name (an
+empty one too) or end not right, 10 already, no such token of theirs, `AUTH` not `accounts`), 2 (usage: a wrong number
+of arguments, an empty username or end, a scope other than `read` or `write`).
 
 **Links** (`server/auth/links.ts` makes and checks them; `server/auth/redeem.ts`, `checkRedemption` and
 `redeemLink`, uses one, whatever it is completed with) are rows of `invites`: the SHA-256 of a 32-byte random token, kind, person, expiry,

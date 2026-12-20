@@ -61,25 +61,25 @@ test('api-token <username> <read|write> <name> prints the token alone (to pipe i
     scope: 'write',
     expiresAt: null,
   })
-  // --expires: a time with its zone, kept in UTC.
-  const until = await runCli(['api-token', 'bea', 'read', '  A script ', '--expires', '2099-06-01T02:00:00+02:00'], env)
+  // --expires: a time with its zone, kept in UTC. The name as JSON, so it stays one line.
+  const until = await runCli(['api-token', 'bea', 'read', '  A\tscript ', '--expires', '2099-06-01T02:00:00+02:00'], env)
   expect(until).toMatchObject({
-    note: 'A read API token "A script" for "bea", until 2099-06-01T00:00:00.000Z. It is shown this once: keep it as safe as a password.',
+    note: 'A read API token "A\\tscript" for "bea", until 2099-06-01T00:00:00.000Z. It is shown this once: keep it as safe as a password.',
     code: 0,
   })
   expect((await request(server()).get('/api/me/token').set(bearer(until.out)).expect(200)).body).toMatchObject({
-    name: 'A script',
+    name: 'A\tscript',
     scope: 'read',
     expiresAt: '2099-06-01T00:00:00.000Z',
   })
 })
 
-test('api-tokens <username> lists theirs, newest first, never a token; revoke-token <username> <id> revokes one of theirs, refused at once; another’s id is none of theirs', async () => {
+test('api-tokens <username> lists theirs, newest first, never a token, each name as JSON (a tab or line break in it breaks no column or line); revoke-token <username> <id> revokes one of theirs, refused at once; another’s id is none of theirs', async () => {
   const older = await makeApiToken(orm.em.fork(), bea, { name: 'Claude on the laptop', scope: 'write' }, new Date('2026-12-19T10:00:00.000Z'))
   const newer = await makeApiToken(
     orm.em.fork(),
     bea,
-    { name: 'A script', scope: 'read', expiresAt: '2099-06-01T00:00:00.000Z' },
+    { name: 'A\tscript\nof mine', scope: 'read', expiresAt: '2099-06-01T00:00:00.000Z' },
     new Date('2026-12-20T10:00:00.000Z'),
   )
   await request(server()).get('/api/me').set(bearer(older.token)).expect(200)
@@ -88,8 +88,8 @@ test('api-tokens <username> lists theirs, newest first, never a token; revoke-to
   expect(listed).toEqual({
     out: [
       'id\tname\tscope\tcreated\tlast used\texpires',
-      `${newer.row.id}\tA script\tread\t2026-12-20T10:00:00.000Z\tnever\t2099-06-01T00:00:00.000Z`,
-      `${older.row.id}\tClaude on the laptop\twrite\t2026-12-19T10:00:00.000Z\t${lastUsedAt}\tnever`,
+      `${newer.row.id}\t"A\\tscript\\nof mine"\tread\t2026-12-20T10:00:00.000Z\tnever\t2099-06-01T00:00:00.000Z`,
+      `${older.row.id}\t"Claude on the laptop"\twrite\t2026-12-19T10:00:00.000Z\t${lastUsedAt}\tnever`,
     ].join('\n'),
     code: 0,
   })
@@ -102,6 +102,7 @@ test('api-tokens <username> lists theirs, newest first, never a token; revoke-to
   expect(await runCli(['revoke-token', 'bea', older.row.id], env)).toEqual({ out: 'Revoked the write API token "Claude on the laptop" of "bea".', code: 0 })
   await request(server()).get('/api/me').set(bearer(older.token)).expect(401)
   await request(server()).get('/api/me').set(bearer(newer.token)).expect(200)
+  expect(await runCli(['revoke-token', 'bea', newer.row.id], env)).toEqual({ out: 'Revoked the read API token "A\\tscript\\nof mine" of "bea".', code: 0 })
 })
 
 test('the commands refuse: nobody by the name, making for a disabled or deleted person, a name or end not right, the 11th token, AUTH=none or header; anything else is the usage', async () => {
@@ -111,7 +112,7 @@ test('the commands refuse: nobody by the name, making for a disabled or deleted 
     ['revoke-token', 'zoe', crypto.randomUUID()],
   ])
     expect(await runCli(args, env)).toEqual({ out: 'Nobody has the username "zoe".', code: 1 })
-  for (const name of ['   ', 'x'.repeat(61)])
+  for (const name of ['', '   ', 'x'.repeat(61)])
     expect(await runCli(['api-token', 'bea', 'write', name], env)).toEqual({ out: 'The name must be 1 to 60 characters.', code: 1 })
   for (const time of ['2099-06-01', '2099-06-01T00:00:00', 'soon'])
     expect(await runCli(['api-token', 'bea', 'write', 'A script', '--expires', time], env)).toEqual({
@@ -158,7 +159,6 @@ test('the commands refuse: nobody by the name, making for a disabled or deleted 
   for (const args of [
     ['api-token', 'bea', 'admin', 'A script'],
     ['api-token', 'bea', 'write'],
-    ['api-token', 'bea', 'write', ''],
     ['api-token', 'bea', 'write', 'A script', 'more'],
     ['api-token', 'bea', 'write', 'A script', '--expires'],
     ['api-tokens'],

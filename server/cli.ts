@@ -39,17 +39,19 @@ type Env = Record<string, string | undefined>
 /** Runs the command args (process.argv after the script) with env; what to print, and the exit code. */
 export async function runCli(args: string[], env: Env): Promise<Result> {
   const [command, ...rest] = args
-  if (rest.some((argument) => !argument)) return { out: usage, code: 2 }
-  if (command === 'login-link' && rest.length === 1) return loginLink(rest[0], env)
-  if (command === 'backup' && rest.length === 1) return backup(rest[0], env)
   if (command === 'api-token') {
-    // <username> <read|write> <name>, and --expires <time> anywhere after the command.
+    // <username> <read|write> <name>, and --expires <time> anywhere after the command. An empty name is a name not
+    // right (exit 1, as one of spaces); an empty username or end, the usage.
     const at = rest.indexOf('--expires')
     const expires = at < 0 ? undefined : rest[at + 1]
     const [username, scope, name, ...more] = at < 0 ? rest : rest.filter((_, index) => index !== at && index !== at + 1)
-    if (more.length === 0 && name !== undefined && (at < 0 || expires !== undefined) && (scope === 'read' || scope === 'write'))
+    if (more.length === 0 && username && name !== undefined && (at < 0 || expires) && (scope === 'read' || scope === 'write'))
       return makeToken(username, scope, name, expires, env)
+    return { out: usage, code: 2 }
   }
+  if (rest.some((argument) => !argument)) return { out: usage, code: 2 }
+  if (command === 'login-link' && rest.length === 1) return loginLink(rest[0], env)
+  if (command === 'backup' && rest.length === 1) return backup(rest[0], env)
   if (command === 'api-tokens' && rest.length === 1) return listTokens(rest[0], env)
   if (command === 'revoke-token' && rest.length === 2) return revokeToken(rest[0], rest[1], env)
   return { out: usage, code: 2 }
@@ -133,17 +135,22 @@ function makeToken(username: string, scope: 'read' | 'write', text: string, expi
     const made = await addApiToken(em, person.id, { name, scope, expiresAt: end.end })
     if (!made) return { out: `"${person.username}" has ${maxApiTokens} API tokens already: revoke one first (api-tokens, revoke-token).`, code: 1 }
     const until = made.row.expiresAt ? `until ${made.row.expiresAt}` : 'until revoked'
-    const note = `A ${scope} API token "${name}" for "${person.username}", ${until}. It is shown this once: keep it as safe as a password.`
+    const note = `A ${scope} API token ${JSON.stringify(name)} for "${person.username}", ${until}. It is shown this once: keep it as safe as a password.`
     return { out: made.token, note, code: 0 }
   })
 }
 
-/** api-tokens <username>: that person's API tokens that haven't ended, newest first (never a token). */
+/**
+ * api-tokens <username>: that person's API tokens that haven't ended, newest first (never a token), tab-separated; a
+ * name as JSON, as everywhere here, so a tab or line break in it breaks no column or line.
+ */
 function listTokens(username: string, env: Env) {
   return withPerson(username, env, async (em, person) => {
     const rows = await apiTokensOf(em, person.id)
     if (!rows.length) return { out: `"${person.username}" has no API tokens.`, code: 0 }
-    const lines = rows.map((row) => [row.id, row.name, row.scope, row.createdAt, row.lastUsedAt ?? 'never', row.expiresAt ?? 'never'].join('\t'))
+    const lines = rows.map((row) =>
+      [row.id, JSON.stringify(row.name), row.scope, row.createdAt, row.lastUsedAt ?? 'never', row.expiresAt ?? 'never'].join('\t'),
+    )
     return { out: ['id\tname\tscope\tcreated\tlast used\texpires', ...lines].join('\n'), code: 0 }
   })
 }
@@ -153,7 +160,7 @@ function revokeToken(username: string, id: string, env: Env) {
   return withPerson(username, env, async (em, person) => {
     const row = await revokeApiToken(em, person.id, id)
     if (!row) return { out: `"${person.username}" has no API token with the id "${id}".`, code: 1 }
-    return { out: `Revoked the ${row.scope} API token "${row.name}" of "${person.username}".`, code: 0 }
+    return { out: `Revoked the ${row.scope} API token ${JSON.stringify(row.name)} of "${person.username}".`, code: 0 }
   })
 }
 
