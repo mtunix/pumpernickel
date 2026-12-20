@@ -112,9 +112,13 @@ claude mcp add pumpernickel -s user \
   -- node /path/to/pumpernickel/mcp/server.ts
 ```
 
+The token ends up in `~/.claude.json` and your shell history; a leading space keeps it out of the history (bash:
+`HISTCONTROL=ignorespace`, zsh: `setopt HIST_IGNORE_SPACE`), or read it from a file: `"$(cat ~/.pumpernickel-token)"`.
+
 Claude can then search foods, read and change your foods, recipes and food diary: make a recipe of what you eat, log
-it, archive the old food. A `read` token only reads. A token reaches nothing else: no training or body data, no
-account, admin or export. With `AUTH=none` leave `PUMPERNICKEL_TOKEN` out.
+it, archive the old food. A `read` token only reads. Besides your profile (who you are), a token reaches nothing else:
+no training or body data, no passwords, passkeys, PINs, sessions or tokens, no admin, export or account deletion.
+With `AUTH=none` leave `PUMPERNICKEL_TOKEN` out.
 
 ## Develop
 
