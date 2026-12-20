@@ -5,6 +5,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createAdapter } from './adapter.ts'
+import { createApi } from './api.ts'
 
 const token = 'pn_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 const base = 'http://pi.test:3003'
@@ -133,6 +134,7 @@ test.each(requests)('%s %j sends %s %s with the token', async (name, args, metho
 test('update_food changes only the nutrients given: the others are sent as the food has them', async () => {
   const { sent, fetch } = fakeFetch(({ method }) => (method === 'GET' ? { body: food } : { body: { ...food, nutrients: { ...food.nutrients, protein: 56 } } }))
   const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0 // the start's GET /api/me
   await client.callTool({ name: 'update_food', arguments: { id: 122, nutrients: { protein: 56, salt: null } } })
   expect(sent.map(({ method, url, body }) => ({ method, url, body }))).toEqual([
     { method: 'GET', url: `${base}/api/your-foods/122`, body: undefined },
@@ -161,7 +163,11 @@ test('a tool answers with what the server answered; a deletion says what happene
 
 test('a refusal of the server is a tool error with its status and message', async () => {
   const { fetch } = fakeFetch(({ url }) =>
-    url.endsWith('/api/recipes') ? { status: 400, body: { error: 'Add at least one ingredient.' } } : { status: 502, text: '<html>Bad Gateway</html>' },
+    url.endsWith('/api/recipes')
+      ? { status: 400, body: { error: 'Add at least one ingredient.' } }
+      : url.endsWith('/api/me') // the start's
+        ? undefined
+        : { status: 502, text: '<html>Bad Gateway</html>' },
   )
   const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
   const refused = await client.callTool({ name: 'create_recipe', arguments: { name: 'Nothing', ingredients: [] } })
@@ -173,15 +179,20 @@ test('a refusal of the server is a tool error with its status and message', asyn
 })
 
 test('an answer that is not JSON (another server, a proxy’s page) is a tool error that shows it', async () => {
-  const { fetch } = fakeFetch(() => ({ text: '<!doctype html><title>Pumpernickel</title>' }))
-  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  const { fetch } = fakeFetch(({ url }) => (url.endsWith('/api/me/token') ? undefined : { text: '<!doctype html><title>Pumpernickel</title>' }))
+  const client = await connect({ PUMPERNICKEL_URL: base, PUMPERNICKEL_TOKEN: token }, fetch)
   const result = await client.callTool({ name: 'whoami', arguments: {} })
   expect(result.isError).toBe(true)
   expect(text(result)).toBe('Pumpernickel answered 200, but not with JSON: <!doctype html><title>Pumpernickel</title>')
 })
 
 test('a server that cannot be reached is a tool error that says so', async () => {
+  let started = false // the start's GET /api/me is answered; then the server is gone
   const fetch = (async () => {
+    if (!started) {
+      started = true
+      return Response.json({})
+    }
     throw new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED 100.64.0.1:3003') })
   }) as typeof globalThis.fetch
   const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
@@ -193,9 +204,12 @@ test('a server that cannot be reached is a tool error that says so', async () =>
 test('arguments a route cannot take are refused before anything is sent', async () => {
   const { sent, fetch } = fakeFetch()
   const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0 // the start's GET /api/me
   for (const [name, args] of [
     ['get_day', { date: '20.12.2026' }],
     ['get_day', { date: '2026-12-20/../../me' }],
+    ['get_day', { date: '2026-02-30' }],
+    ['log_food', { date: '2026-13-01', meal: 'breakfast', foodId: 7, amount: 100 }],
     ['get_food', { id: '121/../122' }],
     ['log_food', { date: '2026-12-20', meal: 'brunch', foodId: 7, amount: 100 }],
     ['create_food', { name: 'Typo', unit: 'g', nutrients: { kcal: 100 }, food_id: 3 }],
@@ -204,6 +218,92 @@ test('arguments a route cannot take are refused before anything is sent', async 
     expect(result.isError, `${name} ${JSON.stringify(args)}`).toBe(true)
   }
   expect(sent).toEqual([])
+})
+
+test('what a route would take as something other than asked is refused before anything is sent, saying what to give', async () => {
+  const { sent, fetch } = fakeFetch()
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0 // the start's GET /api/me
+  const day = { date: '2026-12-20', meal: 'breakfast' }
+  const both = 'Give foodId or refId, not both.'
+  const amountOrPortion = 'Give amount, or portionName (and portionCount), not both.'
+  const countOf = 'portionCount counts portions of portionName: give portionName with it.'
+  // [tool, arguments, the message]: refId wins over foodId; a portion over amount; portionCount without portionName
+  // is ignored (a changed entry with only it stays as it was).
+  for (const [name, args, message] of [
+    ['update_entry', { id: 3, portionCount: 2 }, countOf],
+    ['update_entry', { id: 3, amount: 150, portionCount: 2 }, countOf],
+    ['update_entry', { id: 3, amount: 150, portionName: 'Scheibe' }, amountOrPortion],
+    ['log_food', { ...day, foodId: 7, refId: 'bls:C133000', amount: 100 }, both],
+    ['log_food', { ...day, foodId: 7, amount: 100, portionName: 'Portion' }, amountOrPortion],
+    ['log_food', { ...day, foodId: 7, amount: 100, portionCount: 2 }, countOf],
+    ['create_recipe', { name: 'Brei', ingredients: [{ foodId: 7, refId: 'bls:C133000', amount: 20 }] }, `${both} at ingredients[0]`],
+    [
+      'create_recipe',
+      {
+        name: 'Brei',
+        ingredients: [
+          { foodId: 7, amount: 20 },
+          { foodId: 8, amount: 20, portionName: 'Scheibe' },
+        ],
+      },
+      `${amountOrPortion} at ingredients[1]`,
+    ],
+    ['update_recipe', { id: 9, ingredients: [{ foodId: 7, amount: 20, portionCount: 2 }] }, `${countOf} at ingredients[0]`],
+  ] as const) {
+    const result = await client.callTool({ name, arguments: args })
+    expect(result.isError, `${name} ${JSON.stringify(args)}`).toBe(true)
+    expect(text(result)).toBe(`MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${message}`)
+  }
+  expect(sent).toEqual([])
+})
+
+test('a redirect is not followed: a tool error names where to, and the start says so instead of a refused token', async () => {
+  // fetch, unless told not to, follows a redirect: a POST becomes a GET without its body, and Authorization goes only
+  // to the same origin. The server at the new address answers a GET of a day, and 401 to a request without a token.
+  const sent: Sent[] = []
+  const redirecting = (redirects: (url: string) => string | undefined) =>
+    (async (input: string | URL | Request, init: RequestInit = {}) => {
+      const headers = Object.fromEntries(new Headers(init.headers).entries())
+      sent.push({ method: init.method ?? 'GET', url: String(input), headers, body: undefined })
+      const location = redirects(String(input))
+      if (!location) return Response.json({ id: 't1', name: 'Claude', scope: 'write' })
+      if (init.redirect === 'manual') return new Response(null, { status: 301, headers: { Location: location } })
+      const to = new URL(location, String(input))
+      const authorized = to.origin === new URL(String(input)).origin && headers.authorization
+      return authorized ? Response.json({ date: '2026-12-20', meals: [] }) : Response.json({ error: 'Sign in first.', reason: 'token' }, { status: 401 })
+    }) as typeof globalThis.fetch
+
+  const proxy = redirecting((url) => (url.includes('/api/days/') ? url.replace('/diary', '/diary/') : undefined))
+  const client = await connect({ PUMPERNICKEL_URL: base, PUMPERNICKEL_TOKEN: token }, proxy)
+  const logged = await client.callTool({ name: 'log_food', arguments: { date: '2026-12-20', meal: 'breakfast', foodId: 7, amount: 100 } })
+  expect(logged.isError).toBe(true)
+  expect(text(logged)).toBe(
+    `Pumpernickel at ${base} redirected POST /api/days/2026-12-20/diary to ${base}/api/days/2026-12-20/diary/ (301), and the request was not ` +
+      'sent there: set PUMPERNICKEL_URL to the address it redirects to.',
+  )
+
+  const https = redirecting((url) => url.replace('http://pi.test:3003', 'https://pi.test'))
+  await expect(createAdapter({ PUMPERNICKEL_URL: base, PUMPERNICKEL_TOKEN: token }, https)).rejects.toThrow(
+    `Could not ask ${base} what PUMPERNICKEL_TOKEN may do: Pumpernickel at ${base} redirected GET /api/me/token to https://pi.test/api/me/token ` +
+      '(301), and the request was not sent there: set PUMPERNICKEL_URL to the address it redirects to (https://pi.test).',
+  )
+})
+
+test('a server that does not answer within 30 s is an error that says so', async () => {
+  const asked: number[] = []
+  const clock = new AbortController()
+  const timeout = (ms: number) => {
+    asked.push(ms)
+    return clock.signal
+  }
+  // A server that takes the request and never answers: only the signal ends the wait.
+  const hanging = ((_input: string | URL | Request, init: RequestInit = {}) =>
+    new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(init.signal!.reason)))) as typeof globalThis.fetch
+  const answer = createApi({ url: base, token, fetch: hanging, timeout }).get('/api/me')
+  clock.abort(new DOMException('The operation was aborted due to timeout', 'TimeoutError')) // 30 s later
+  await expect(answer).rejects.toThrow(`Pumpernickel at ${base} did not answer GET /api/me within 30 s.`)
+  expect(asked).toEqual([30_000])
 })
 
 const readers = ['whoami', 'search_foods', 'get_food', 'list_recipes', 'get_recipe', 'get_day']
@@ -218,7 +318,15 @@ test('a read token gets only the reading tools; a write token, and no token, eve
   }
   expect(await toolsFor('read')).toEqual({ names: [...readers].sort(), sent: [`GET ${base}/api/me/token`] })
   expect(await toolsFor('write')).toEqual({ names: [...readers, ...writers].sort(), sent: [`GET ${base}/api/me/token`] })
-  expect(await toolsFor(null)).toEqual({ names: [...readers, ...writers].sort(), sent: [] })
+  expect(await toolsFor(null)).toEqual({ names: [...readers, ...writers].sort(), sent: [`GET ${base}/api/me`] })
+})
+
+test('without a token, a server that wants one stops the start, saying how to make one', async () => {
+  const { fetch } = fakeFetch(() => ({ status: 401, body: { error: 'Sign in first.', reason: 'person' } }))
+  await expect(createAdapter({ PUMPERNICKEL_URL: base }, fetch)).rejects.toThrow(
+    `${base} needs an API token (GET /api/me answered 401: Sign in first.): make one with node server/cli.ts api-token <username> <read|write> <name> ` +
+      'and set PUMPERNICKEL_TOKEN.',
+  )
 })
 
 test('a token the server refuses stops the start, with a message that names it but never shows it', async () => {

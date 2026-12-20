@@ -2005,22 +2005,29 @@ them (units, language & format, adding a theme, the tests).
   (`@modelcontextprotocol/sdk`, `zod`; `scripts/architecture.test.ts` checks it). `server.ts` the start (stdio; what
   stops it goes to stderr, exit 1), `adapter.ts` the configuration and the tools a token gets, `api.ts` the requests
   (JSON, `Authorization: Bearer`, `X-Pumpernickel: 1` on a change; an answer that isn't 2xx throws with its status and
-  the server's `{ error }`), `tools.ts` the tools. From the environment: `PUMPERNICKEL_URL` (needed: http or https)
-  and `PUMPERNICKEL_TOKEN` (optional: without it, a server with `AUTH=none`). With a token the start asks
-  `GET /api/me/token`: a `read` token gets only the reading tools; 401 (wrong, revoked or expired), 404 (a server that
-  takes no tokens) or no answer stops the start with what to do; the token is never shown. The tools, each one route
-  of the token's list (`tokenRoutes`): `whoami` (`GET /api/me`), `search_foods`, `get_food`, `list_recipes`,
-  `get_recipe`, `get_day` (reading); `create_food`, `update_food` (only the fields given; of the nutrients only those
-  given: it reads the food first, as the route takes them whole), `archive_food` (`DELETE /api/your-foods/:id`:
-  archived, or deleted if never used), `create_recipe`, `update_recipe`, `log_food`, `update_entry`, `delete_entry`.
-  Their input schemas (zod) are those of the routes (names, types, a date's form, the meal keys, no unknown field);
-  the values the server checks, and a refusal is a tool error with its message. Each description says the rules the
-  model needs (per 100 g or ml, a recipe's nutrients from its ingredients and its "Portion", snapshots, archiving,
-  dates in the server's time zone); annotations: `readOnlyHint` on the readers, `destructiveHint` on `archive_food`
-  and `delete_entry`, `idempotentHint` on the changes. Tests: `adapter.test.ts` (a fake `fetch`, through the SDK's
-  client in memory: each tool's request, answers and refusals, the scopes, the start), `server.test.ts` (`node
-  mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe made, read, logged and its
-  ingredient archived; the start without `PUMPERNICKEL_URL`).
+  the server's `{ error }`; a redirect is not followed, as fetch would make a POST a GET without its body and leave the
+  token out on another origin: it throws, naming where to and that `PUMPERNICKEL_URL` should be that address; one not
+  answered within 30 s throws, saying so), `tools.ts` the tools. From the environment: `PUMPERNICKEL_URL` (needed:
+  http or https) and `PUMPERNICKEL_TOKEN` (optional: without it, a server with `AUTH=none`). With a token the start
+  asks `GET /api/me/token`: a `read` token gets only the reading tools; 401 (wrong, revoked or expired), 404 (a server
+  that takes no tokens) or no answer stops the start with what to do; the token is never shown. Without one it asks
+  `GET /api/me`: 401 (a server that wants a token) stops the start, saying to make one with `api-token`; no answer
+  stops it too. The tools, each one route of the token's list (`tokenRoutes`): `whoami` (`GET /api/me`),
+  `search_foods`, `get_food`, `list_recipes`, `get_recipe`, `get_day` (reading); `create_food`, `update_food` (only
+  the fields given; of the nutrients only those given: it reads the food first, as the route takes them whole),
+  `archive_food` (`DELETE /api/your-foods/:id`: archived, or deleted if never used), `create_recipe`, `update_recipe`,
+  `log_food`, `update_entry`, `delete_entry`.
+  Their input schemas (zod) are those of the routes (names, types, a real date (`isDate`), the meal keys, no unknown
+  field), and refuse what a route would take as something other than asked: `foodId` with `refId` (the route takes
+  `refId`), `amount` with `portionName` (the diary takes the portion, a recipe the amount), `portionCount` without
+  `portionName` (ignored: `update_entry` with only it would change nothing); the values the server checks, and a
+  refusal is a tool error with its message. Each description says the rules the model needs (per 100 g or ml, a
+  recipe's nutrients from its ingredients and its "Portion", snapshots, archiving, dates in the server's time zone);
+  annotations: `readOnlyHint` on the readers, `destructiveHint` on `archive_food` and `delete_entry`, `idempotentHint`
+  on the changes. Tests: `adapter.test.ts` (a fake `fetch`, through the SDK's client in memory: each tool's request,
+  answers and refusals, the scopes, the start, a redirect; `createApi` with a fake signal for the 30 s),
+  `server.test.ts` (`node mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe
+  made, read, logged and its ingredient archived; the start without `PUMPERNICKEL_URL`).
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

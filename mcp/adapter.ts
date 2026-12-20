@@ -3,7 +3,7 @@
 // - PUMPERNICKEL_URL (needed): the address the app is opened at, http or https.
 // - PUMPERNICKEL_TOKEN (optional): a personal API token. With one, the start asks GET /api/me/token what it may do: a
 //   read token gets only the reading tools; a refused one stops the start. Without one (a server with AUTH=none)
-//   every tool.
+//   every tool, once GET /api/me answers: a server that wants a token (401) stops the start.
 // What stops the start is thrown as an Error whose message says what to do (server.ts prints it); none shows the token.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import pkg from '../package.json' with { type: 'json' }
@@ -45,11 +45,27 @@ async function scopeOf(api: Api, url: string) {
   }
 }
 
+/** Without a token: that the server takes none (AUTH=none), asked of it; one that wants a token stops the start. */
+async function noTokenNeeded(api: Api, url: string) {
+  try {
+    await api.get('/api/me')
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error
+    if (error.status === 401)
+      throw new Error(
+        `${url} needs an API token (GET /api/me answered 401: ${error.detail}): make one with node server/cli.ts api-token <username> <read|write> <name> and set PUMPERNICKEL_TOKEN.`,
+        { cause: error },
+      )
+    throw new Error(`Could not ask ${url} who you are: ${error.message}`, { cause: error })
+  }
+}
+
 /** The MCP server for env (PUMPERNICKEL_URL, PUMPERNICKEL_TOKEN), with the tools its token may use; not connected yet. */
 export async function createAdapter(env: Record<string, string | undefined>, fetch: typeof globalThis.fetch = globalThis.fetch) {
   const url = baseUrlOf(env.PUMPERNICKEL_URL)
   const token = env.PUMPERNICKEL_TOKEN?.trim() || undefined
   const api = createApi({ url, token, fetch })
+  if (!token) await noTokenNeeded(api, url)
   const everything = !token || (await scopeOf(api, url)) === 'write'
   const server = new McpServer({ name: 'pumpernickel', version: pkg.version })
   for (const tool of tools) {

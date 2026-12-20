@@ -2,11 +2,14 @@
 // tokenRoutes), with an input schema read off the route's own checks (server/diary/*.routes.ts, your-foods.ts
 // checkFood, items.ts checkItems, shared/diary/rules.ts amountFrom; server/food-data/foods.routes.ts) and a
 // description of the app's rules the model needs (docs/reference.md, "Diary"). The schemas check the shape (names,
-// types, a date's form, the meal keys) and refuse a field the route doesn't know, so nothing is sent for a call that
-// couldn't mean what it says; what the values may be (a name not empty, an amount over 0, …) the server checks and
-// answers with its message, which the tool shows (one definition of each rule).
+// types, a real date (shared/dates.ts isDate), the meal keys) and refuse a field the route doesn't know, and what a
+// route would take as something other than asked (foodId with refId, amount with portionName, portionCount without
+// portionName: `oneWay`), so nothing is sent for a call that couldn't mean what it says; what the values may be (a
+// name not empty, an amount over 0, …) the server checks and answers with its message, which the tool shows (one
+// definition of each rule).
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import * as z from 'zod'
+import { isDate } from '../shared/dates.ts'
 import { nutrientKeys } from '../shared/food-data/item.ts'
 import { ApiError, type Api } from './api.ts'
 
@@ -47,10 +50,7 @@ const mealKeys = ['breakfast', 'lunch', 'dinner', 'snacks'] as const
 
 /** An id in a path: a positive whole number (a food's foodId, a recipe's, an entry's). */
 const id = (what: string) => z.number().int().positive().describe(what)
-const date = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .describe('The day, YYYY-MM-DD, in the server’s time zone.')
+const date = z.string().refine(isDate, 'A date is a real day, YYYY-MM-DD.').describe('The day, YYYY-MM-DD, in the server’s time zone.')
 const meal = z.enum(mealKeys).describe('The meal: breakfast, lunch, dinner or snacks.')
 const unit = z.enum(['g', 'ml']).describe('What the food is measured in: g or ml. Its nutrients are per 100 of it, its amounts in it.')
 const per100 = 'Per 100 g or 100 ml of the food (its unit): kcal, the rest in grams (salt, not sodium).'
@@ -86,9 +86,23 @@ const which = {
     ),
   amount: z.number().optional().describe('How much, in the food’s unit (g or ml). Give this, or portionName.'),
   portionName: z.string().optional().describe('One of the food’s portions by its name (a recipe with servings has "Portion"), instead of amount.'),
-  portionCount: z.number().optional().describe('How many of portionName (default 1).'),
+  portionCount: z.number().optional().describe('How many of portionName (default 1); only with portionName.'),
 }
-const ingredient = z.strictObject(which)
+
+/**
+ * Which food and how much, one way each, as the routes take them: with foodId and refId the route takes refId
+ * (diary.routes.ts, items.ts checkItems); with amount and portionName the diary takes the portion and a recipe the
+ * amount (shared/diary/rules.ts amountFrom, items.ts itemAmount); portionCount without portionName is ignored, and a
+ * changed entry with only it stays as it was (changedEntry). Each refused, saying what to give.
+ */
+function oneWay<S extends z.ZodObject>(schema: S): S {
+  const given = (value: unknown, key: string) => (value as Record<string, unknown>)[key] !== undefined
+  return schema
+    .refine((value) => !(given(value, 'foodId') && given(value, 'refId')), 'Give foodId or refId, not both.')
+    .refine((value) => !(given(value, 'amount') && given(value, 'portionName')), 'Give amount, or portionName (and portionCount), not both.')
+    .refine((value) => !given(value, 'portionCount') || given(value, 'portionName'), 'portionCount counts portions of portionName: give portionName with it.')
+}
+const ingredient = oneWay(z.strictObject(which))
 
 const recipeRules =
   'Its nutrients per 100 g are worked out from the ingredients: their sum ÷ cookedWeight (without one, ÷ the sum of the ingredient amounts; ml count as g) × 100, and again whenever an ingredient changes; they can’t be typed in. With servings it has one portion "Portion" (its weight ÷ servings), so a serving is logged with log_food { portionName: "Portion", portionCount: 1 }.'
@@ -236,7 +250,7 @@ export const tools: Tool[] = [
     description:
       'Logs a food or recipe into a meal of a day: which (foodId, or refId of a generic or product food, which is copied into your foods the first time; later logs use the copy) and how much (amount in its unit, or portionName + portionCount). ' +
       'The entry keeps a snapshot of the nutrients of that amount: changing the food later doesn’t change it. Answers the entry.',
-    inputSchema: z.strictObject({ date, meal, ...which }),
+    inputSchema: oneWay(z.strictObject({ date, meal, ...which })),
     annotations: adds,
     run: ({ date, ...entry }, api) => api.post(`/api/days/${encodeURIComponent(date)}/diary`, entry),
   }),
@@ -244,13 +258,15 @@ export const tools: Tool[] = [
     name: 'update_entry',
     description:
       'Changes a diary entry (its id from get_day): its meal, and how much (amount in its unit, or portionName + portionCount). A new amount scales the entry’s own snapshot of the nutrients, so a food changed since doesn’t change it. Answers the entry.',
-    inputSchema: z.strictObject({
-      id: id('The entry’s id.'),
-      meal: meal.optional(),
-      amount: which.amount,
-      portionName: z.string().optional().describe('One of the food’s portions (or the one the entry was logged with), instead of amount.'),
-      portionCount: which.portionCount,
-    }),
+    inputSchema: oneWay(
+      z.strictObject({
+        id: id('The entry’s id.'),
+        meal: meal.optional(),
+        amount: which.amount,
+        portionName: z.string().optional().describe('One of the food’s portions (or the one the entry was logged with), instead of amount.'),
+        portionCount: which.portionCount,
+      }),
+    ),
     annotations: changes,
     run: ({ id, ...change }, api) => api.put(`/api/diary/${id}`, change),
   }),
