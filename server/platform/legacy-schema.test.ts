@@ -86,6 +86,7 @@ const afterBaseline = [
   'supplement_slot_reminders',
   'sessions_way_in',
   'known_devices',
+  'api_tokens',
 ]
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
@@ -161,14 +162,14 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   ])
   // Every row kept, but the imported weigh-in's rowid: its key, the date, says which it is.
   const importedWeight = { ...before.imported_items[0], row_id: null }
-  const { users, user_settings, instance_settings, devices, sessions, invites, identities, passkeys, known_devices, ...after } = rowsOf(db)
+  const { users, user_settings, instance_settings, devices, sessions, invites, identities, passkeys, known_devices, api_tokens, ...after } = rowsOf(db)
   const {
     app_settings,
     supplement_reminders_sent: [sent],
     ...kept
   } = before
   expect(users).toEqual([expect.objectContaining({ username: 'admin', role: 'admin' })]) // the first user, new
-  expect([devices, sessions, invites, identities, passkeys, known_devices]).toEqual([[], [], [], [], [], []]) // nobody signed in yet
+  expect([devices, sessions, invites, identities, passkeys, known_devices, api_tokens]).toEqual([[], [], [], [], [], [], []]) // nobody signed in yet
   // Every row of every table, with its rowid and its columns as they were, and now the first user's.
   const first = users[0].id
   expect(Object.keys(after).sort()).toEqual([...Object.keys(kept), 'supplement_slot_reminders', 'supplement_slot_reminders_sent'].sort())

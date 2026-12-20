@@ -995,7 +995,7 @@ signed in, and whether they are disabled or deleted (until when): nothing of the
 - **Delete** (an admin's, or the person's own in More → Account with their password): disabled now, with
   `delete_after` = 30 days later; signed out everywhere. Until then an admin can **undo the delete** (the account is
   as it was before: enabled, or still disabled when it was disabled before the delete). Then the purge (`server/auth/purge.ts`, at start and once a day) removes the account and
-  every row of theirs in every table (ON DELETE CASCADE from `users`), their sessions and links; invites they made stay,
+  every row of theirs in every table (ON DELETE CASCADE from `users`), their sessions, links and API tokens; invites they made stay,
   without their maker. The log says how many accounts went, never whose (the delete itself was logged with the username
   when it was made). During the 30 days the person can't sign in, so not export either: whoever wants their data first
   asks an admin to undo the delete, signs in, downloads it (More → Account or Data) and deletes again. Deleting one's
@@ -1595,7 +1595,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   of anyone else's. The migrations make the first person, an admin `admin` without a password, also in a new
   database, and give them every row there was. A request is the signed-in person's (Accounts and sign-in); with
   `AUTH=none`, the first person's (the oldest admin, `firstUserId`). The sign-in tables (`devices`, `sessions`,
-  `invites`, `identities`, `passkeys`, `known_devices`) are the instance's: no `user_id` of the owner filter (their
+  `invites`, `identities`, `passkeys`, `known_devices`, `api_tokens`) are the instance's: no `user_id` of the owner filter (their
   person column is `personId` in the entities, `user_id` in the table), not in the exports, reached only by
   `server/auth/`.
   `devices.active_user_id`: who is active on the device (The switcher). `sessions.pin_failures` (integer, 0): wrong
@@ -1606,6 +1606,10 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `passkeys`: `id`, `credential_id` (unique), `user_id` (ON DELETE CASCADE), `rp_id` (the RP ID it was made for),
   `public_key` (COSE, base64url), `counter` (64 bits), `transports` (JSON, or null), `device_type`, `backed_up`,
   `name`, `created_at`, `last_used_at`; index on `user_id`.
+  `api_tokens`: a person's tokens for a program to reach their data: `id`, `user_id` (ON DELETE CASCADE), `name`,
+  `token_hash` (the token's SHA-256, unique: the token itself is never stored), `scope` (`read` or `write`, a check),
+  `created_at`, `last_used_at` (null until used), `expires_at` (null: until revoked); index on `user_id`. No route or
+  command makes or accepts one yet.
 - **Whose rows** (`server/platform/owner.ts`): an EntityManager belongs to one person (`asUser`); the filter `owner` adds
   `user_id = <them>` to every query of someone's data (reads, counts, updates, deletes, the query builder), and every
   row written gets their `user_id`; an EntityManager without a person refuses both. Writing a row as another person's,

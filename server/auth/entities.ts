@@ -1,8 +1,9 @@
-// The tables of signing in (docs/reference.md, "Accounts and sign-in"): devices, sessions, invites, identities, passkeys. They are the
-// instance's, not anyone's data: no owner() (owner.ts), so the owner filter doesn't apply to them, no export has them,
-// and no route of someone's data reaches them (only server/auth/ reads and writes them). Their column for the person
-// is user_id like everywhere, but the property is personId, not userId: userId is what marks a table as someone's data
-// (owner.ts isOwned), which these are not. Tokens are never stored, only their SHA-256 (tokens.ts).
+// The tables of signing in (docs/reference.md, "Accounts and sign-in"): devices, sessions, invites, identities, passkeys,
+// known devices, API tokens. They are the instance's, not anyone's data: no owner() (owner.ts), so the owner filter
+// doesn't apply to them, no export has them, and no route of someone's data reaches them (only server/auth/ reads and
+// writes them). Their column for the person is user_id like everywhere, but the property is personId, not userId: userId
+// is what marks a table as someone's data (owner.ts isOwned), which these are not. Tokens are never stored, only their
+// SHA-256 (tokens.ts).
 import { defineEntity, p, type InferEntity } from '@mikro-orm/core'
 import { User } from '../platform/users.ts'
 
@@ -152,8 +153,31 @@ export const KnownDevice = defineEntity({
   indexes: [{ name: 'known_devices_user', properties: ['personId'] }],
 })
 
+/**
+ * A person's API token: for a program (Claude's MCP adapter, a script) to reach their data. The SHA-256 of the token
+ * (the token itself is never stored), the name its person gave it, what it may do (scope: 'read' only reads, 'write'
+ * also changes), when it was made and last used (none until used), and until when it works (none: until it is
+ * revoked). It goes with its person.
+ */
+export const ApiToken = defineEntity({
+  name: 'ApiToken',
+  tableName: 'api_tokens',
+  properties: {
+    id: p.uuid().primary(),
+    personId: () => p.manyToOne(User).mapToPk().fieldName('user_id').deleteRule('cascade').updateRule('no action'),
+    name: p.text(),
+    tokenHash: p.text().unique(),
+    scope: p.text(),
+    createdAt: p.text(), // ISO timestamp
+    lastUsedAt: p.text().nullable(), // ISO timestamp; none until used
+    expiresAt: p.text().nullable(), // ISO timestamp; none: until revoked
+  },
+  checks: [{ name: 'api_tokens_scope_check', expression: "scope IN ('read', 'write')" }],
+  indexes: [{ name: 'api_tokens_user', properties: ['personId'] }],
+})
+
 /** The sign-in tables: the instance's, nobody's data (not owned, not exported). */
-export const signInEntities = [Device, Session, Invite, Identity, Passkey, KnownDevice]
+export const signInEntities = [Device, Session, Invite, Identity, Passkey, KnownDevice, ApiToken]
 
 export type DeviceRow = InferEntity<typeof Device>
 export type SessionRow = InferEntity<typeof Session>
