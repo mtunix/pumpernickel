@@ -38,6 +38,7 @@ import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth
 import { registerPasskeyFlowRoutes, registerPasskeyRoutes } from './auth/passkeys.ts'
 import { registerPinRoutes, registerSwitchRoutes } from './auth/switch.ts'
 import { deviceSessions, personIdOf } from './auth/sessions.ts'
+import { apiTokens, registerApiTokenRoutes, tokenScope } from './auth/api-tokens.ts'
 import { knownDevice } from './auth/known-devices.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './platform/rate-limit.ts'
@@ -82,14 +83,15 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   // the start (auth/oidc.ts).
   const signIn: SignInOptions = { settings: auth, log, oidc: auth.oidc && oidcProvider(auth.oidc, log), startUser }
   // Who a request is for (request-em.ts): with AUTH=accounts the person of the device's active session, if any
-  // (auth/sessions.ts, found first of all: the rate limits count per person); with AUTH=header the person the trusted
-  // proxy's header names (auth/header.ts, found as early); with AUTH=none the first user, always.
+  // (auth/sessions.ts, found first of all: the rate limits count per person), or of the API token the request has
+  // instead (auth/api-tokens.ts: a request with a Bearer token is never the cookie's); with AUTH=header the person the
+  // trusted proxy's header names (auth/header.ts, found as early); with AUTH=none the first user, always.
   const userOf: UserOfRequest = auth.mode === 'none' ? firstUserOfRequest : async (req) => personIdOf(req)
-  if (auth.mode === 'accounts') app.use(deviceSessions(orm, auth))
+  if (auth.mode === 'accounts') app.use(apiTokens(orm), deviceSessions(orm, auth))
   if (auth.mode === 'header') app.use(headerSignIn(orm, signIn))
 
   // Rate limits first, before anything reads a body or the database but the device's session above, one look-up by
-  // the cookie (docs/reference.md, "Rate limits"). The general
+  // the cookie (or the API token's, by the token) (docs/reference.md, "Rate limits"). The general
   // one covers every request, also the built app that main.ts adds after the API (client.ts); the stricter ones
   // count only their routes, on top. A 429 is in the request's language like the other errors.
   // (Before the request's own EntityManager exists, ormContext below: so the 429 reads the person's language on a fork
@@ -157,6 +159,9 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   // would leave its context.
   app.use(ormContext(orm, userOf))
   app.use(localeMiddleware()) // the request's language & format for its messages (request-locale.ts)
+  // A request with an API token reaches only the routes of its allowlist, the public ones and the healthcheck neither
+  // (auth/api-tokens.ts): before every /api route; a refused token is answered here too, as requirePerson answers it.
+  if (auth.mode === 'accounts') app.use('/api', tokenScope)
 
   // The Docker healthcheck asks only for a 200; More → About shows the version (server/platform/version.ts).
   app.get('/api/health', (_req, res) => {
@@ -168,6 +173,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   registerPasskeyFlowRoutes(app, signIn)
   registerSwitchRoutes(app, signIn) // the account switcher: works while nobody is active on the device
   app.use('/api', requirePerson)
+  registerApiTokenRoutes(app)
   registerAccountRoutes(app, signIn)
   registerIdentityRoutes(app, signIn, signIn.oidc)
   registerPasskeyRoutes(app, signIn)

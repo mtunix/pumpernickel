@@ -26,6 +26,10 @@ export const de: ServerMessages = {
   auth: {
     signIn: 'Bitte melde dich an.',
     otherPerson: 'Auf diesem Gerät ist jetzt jemand anderes angemeldet.',
+    token: 'Dieses API-Token ist nicht gültig: Es ist falsch, widerrufen oder abgelaufen.',
+    tokenScope: 'Das geht mit einem API-Token nicht: Nutz dafür die App.',
+    tokenReadOnly: 'Dieses API-Token kann nur lesen.',
+    noToken: 'Diese Anfrage kam nicht mit einem API-Token.',
     wrongLogin: 'Benutzername oder Passwort ist falsch.',
     tooManySignIns: (minutes) =>
       minutes <= 1

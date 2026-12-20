@@ -9,6 +9,8 @@
 //   a signed-in one); a device the cookie names is kept, with the other people signed in on it.
 // - Signing out ends that person's session on the device; the cookie goes when no session is left on it. Someone else
 //   signed in on the device can be signed out from it too (the account switcher: switch.ts).
+// - A request with an API token (Authorization: Bearer) is the token's person's (api-tokens.ts), or nobody's: its
+//   cookie is not looked at.
 import { randomUUID } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
 import type { NextFunction, Request, Response } from 'express'
@@ -16,9 +18,9 @@ import type { Orm } from '../platform/orm.ts'
 import { User } from '../platform/users.ts'
 import { parseCookies, setCookie } from './cookies.ts'
 import type { AuthSettings } from './settings.ts'
-import { Device, Invite, KnownDevice, Session, type SignedInWith } from './entities.ts'
+import { ApiToken, Device, Invite, KnownDevice, Session, type SignedInWith } from './entities.ts'
 import { knownForMs, rememberDevice } from './known-devices.ts'
-import { hashToken, isToken, newToken } from './tokens.ts'
+import { bearerOf, hashToken, isToken, newToken } from './tokens.ts'
 
 export const deviceCookie = 'pn_device'
 
@@ -41,23 +43,35 @@ export type SignedIn = { sessionId: string; userId: string; method: SignedInWith
 export type HeaderPerson = { userId: string } | { refused: 'disabled' | 'deleted' }
 
 /**
- * What a request's cookie stands for: a device of ours (and its token), and the session that answers, if any; with
- * AUTH=header instead, whom the proxy's header names.
+ * An API token's request (auth/api-tokens.ts): the token, its person and what it may do; or refused (wrong, revoked,
+ * expired, or its person disabled or deleted).
  */
-export type RequestAuth = { deviceId?: string; session?: SignedIn; header?: HeaderPerson }
+export type TokenAuth = { tokenId: string; userId: string; scope: 'read' | 'write' } | { refused: 'token' }
+
+/**
+ * What a request's cookie stands for: a device of ours (and its token), and the session that answers, if any; with
+ * AUTH=header instead, whom the proxy's header names; with an API token (AUTH=accounts) instead of the cookie, the
+ * token's person (never the cookie's too).
+ */
+export type RequestAuth = { deviceId?: string; session?: SignedIn; header?: HeaderPerson; token?: TokenAuth }
 
 const auths = new WeakMap<Request, RequestAuth>()
 
-/** What deviceSessions (or with AUTH=header headerSignIn) found for req (nothing when neither ran: AUTH=none). */
+/**
+ * What deviceSessions (or apiTokens, or with AUTH=header headerSignIn) found for req (nothing when none ran: AUTH=none).
+ */
 export const authOf = (req: Request): RequestAuth => auths.get(req) ?? {}
 
 /** Keeps what was found for req (auth/header.ts). */
 export const setAuthOf = (req: Request, auth: RequestAuth) => void auths.set(req, auth)
 
-/** The person req is for, signed in by a session or by the proxy's header; undefined: nobody (AUTH=none: see app.ts). */
+/**
+ * The person req is for, signed in by a session, the proxy's header or an API token; undefined: nobody (AUTH=none: see
+ * app.ts).
+ */
 export function personIdOf(req: Request) {
-  const { session, header } = authOf(req)
-  return session?.userId ?? (header && 'userId' in header ? header.userId : undefined)
+  const { session, header, token } = authOf(req)
+  return session?.userId ?? (header && 'userId' in header ? header.userId : undefined) ?? (token && 'userId' in token ? token.userId : undefined)
 }
 
 /** Whether a session has ended at now: SESSION_DAYS after its last use, or at its latest end. */
@@ -105,9 +119,14 @@ export async function resolveRequest(em: EntityManager, req: Request, settings: 
   }
 }
 
-/** Middleware (first in createApp, with AUTH=accounts): resolveRequest for every request, kept for authOf. */
+/**
+ * Middleware (first in createApp, with AUTH=accounts): resolveRequest for every request, kept for authOf; but for a
+ * request with a Bearer token, which is the token's (api-tokens.ts) and never the cookie's: its device and session are
+ * not looked up, touched or switched.
+ */
 export function deviceSessions(orm: Orm, settings: AuthSettings) {
   return (req: Request, _res: Response, next: NextFunction) => {
+    if (bearerOf(req) !== undefined) return next()
     resolveRequest(orm.em.fork(), req, settings).then((auth) => {
       auths.set(req, auth)
       next()
@@ -220,8 +239,8 @@ export async function signOutOther(em: EntityManager, req: Request, res: Respons
 
 /**
  * Deletes what has ended: sessions (SESSION_DAYS after their last use, or at their latest end), devices without a
- * session unused for SESSION_DAYS, and links a month after they expired (used or not; until then a used one stays,
- * so it can't be used again). Returns how many rows went.
+ * session unused for SESSION_DAYS, links a month after they expired (used or not; until then a used one stays,
+ * so it can't be used again), and API tokens at their end. Returns how many rows went.
  */
 export async function pruneSignIns(orm: Orm, settings: AuthSettings, now = new Date()) {
   const em = orm.em.fork()
@@ -232,6 +251,7 @@ export async function pruneSignIns(orm: Orm, settings: AuthSettings, now = new D
   for (const { id } of devices) if (!(await em.count(Session, { deviceId: id }))) pruned += await em.nativeDelete(Device, { id })
   pruned += await em.nativeDelete(Invite, { expiresAt: { $lte: new Date(now.getTime() - 30 * day).toISOString() } })
   pruned += await em.nativeDelete(KnownDevice, { lastSignInAt: { $lte: new Date(now.getTime() - knownForMs).toISOString() } })
+  pruned += await em.nativeDelete(ApiToken, { expiresAt: { $lte: at } })
   return pruned
 }
 

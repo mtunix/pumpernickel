@@ -3,7 +3,7 @@ import { testDatabases } from '../testing/test-databases.ts'
 import { firstUserId } from '../platform/users.ts'
 import { pruneSignIns } from './sessions.ts'
 import { authSettings } from './settings.ts'
-import { Device, Invite, KnownDevice, Session } from './entities.ts'
+import { ApiToken, Device, Invite, KnownDevice, Session } from './entities.ts'
 
 describe.each(testDatabases)('on $name', (database) => {
   beforeAll(() => database.prepare(), 120_000)
@@ -61,5 +61,30 @@ describe.each(testDatabases)('on $name', (database) => {
     await known(2, ago(364))
     expect(await pruneSignIns(orm, authSettings({}), now)).toBe(1)
     expect((await orm.em.fork().find(KnownDevice, {})).map((row) => row.tokenHash[0])).toEqual(['2'])
+  })
+
+  test('pruning: an API token at its end or after it; one without an end stays', async () => {
+    const { orm } = await database.open()
+    const em = orm.em.fork()
+    const admin = await firstUserId(em)
+    const now = new Date('2026-12-17T12:00:00Z')
+    const ago = (days: number) => new Date(now.getTime() - days * 86_400_000).toISOString()
+    const token = (n: number, expiresAt: string | null) =>
+      em.insert(ApiToken, {
+        id: `00000000-0000-4000-8000-00000000000${n}`,
+        personId: admin,
+        name: `token ${n}`,
+        tokenHash: String(n).padEnd(64, '0'),
+        scope: 'read',
+        createdAt: ago(100),
+        lastUsedAt: null,
+        expiresAt,
+      })
+    await token(1, ago(1))
+    await token(2, ago(0))
+    await token(3, ago(-1))
+    await token(4, null)
+    expect(await pruneSignIns(orm, authSettings({}), now)).toBe(2)
+    expect((await orm.em.fork().find(ApiToken, {}, { orderBy: { name: 'asc' } })).map((row) => row.name)).toEqual(['token 3', 'token 4'])
   })
 })

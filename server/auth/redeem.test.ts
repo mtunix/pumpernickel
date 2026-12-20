@@ -4,10 +4,11 @@
 import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import { testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
+import { makeApiToken } from './api-tokens.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
 import { checkRedemption, redeemLink, type Names, type Redemption } from './redeem.ts'
 import { authSettings } from './settings.ts'
-import { Device, Identity, Invite, Passkey, Session } from './entities.ts'
+import { ApiToken, Device, Identity, Invite, Passkey, Session } from './entities.ts'
 import { hashToken } from './tokens.ts'
 import type { NewWayIn } from './ways-in.ts'
 
@@ -251,6 +252,19 @@ describe('reset', () => {
     expect(await em().count(Invite, { tokenHash: hashToken(login) })).toBe(0)
     expect(await em().findOneOrFail(User, { id: bea })).toMatchObject({ passwordHash: 'scrypt$bea' })
     expect(await em().count(Passkey, { personId: bea })).toBe(1)
+  })
+
+  test('revokes every API token of theirs, completed with a password or with a passkey; another person’s stay', async () => {
+    const { em, bea, cid, deps } = await setUp()
+    for (const wayIn of [password, passkey()]) {
+      await makeApiToken(em(), bea, { name: 'A script', scope: 'write' }, made)
+      await makeApiToken(em(), bea, { name: 'Another', scope: 'read' }, made)
+      const theirs = await makeApiToken(em(), cid, { name: 'Cid’s', scope: 'write' }, made)
+      const token = await createLink(em(), 'reset', bea, made, cid)
+      expect(await redeemLink(em(), deps, { kind: 'reset', token, wayIn, personId: bea }, made)).toMatchObject({ ok: true })
+      expect(await em().count(ApiToken, { personId: bea }), wayIn.kind).toBe(0)
+      expect(await em().count(ApiToken, { id: theirs.row.id }), wayIn.kind).toBe(1)
+    }
   })
 
   test('a person disabled since the link was made: unknown, and the link spent; for another person than the flow’s: the same', async () => {

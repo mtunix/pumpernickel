@@ -456,6 +456,7 @@ const exempt: Record<string, string> = {
   'GET /api/me': 'the signed-in person (auth/routes.test.ts)',
   'PUT /api/me': "the signed-in person's name shown (auth/account.test.ts)",
   'POST /api/me/delete': "deletes the signed-in person's own account, 30 days (auth/account.test.ts)",
+  'GET /api/me/token': "the API token asking (a sign-in row, nobody's data); a session's request 404 (auth/api-tokens.test.ts)",
   'POST /api/auth/password': "the signed-in person's password; ends their other sessions (auth/routes.test.ts)",
   'GET /api/auth/sessions': "the signed-in person's sessions, nobody else's (auth/routes.test.ts)",
   'DELETE /api/auth/sessions/:id': "one of the signed-in person's sessions; another's is no such session (auth/routes.test.ts)",

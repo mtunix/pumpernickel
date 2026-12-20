@@ -1,10 +1,11 @@
 // Rate limits and signing in (rate-limit.ts): failed sign-ins per address and per username, with the real numbers;
-// after signing in, the general limits count per person.
+// after signing in (or with an API token), the general limits count per person.
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
 import { rateLimitRules } from '../platform/rate-limit.ts'
 import { longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
+import { makeApiToken } from './api-tokens.ts'
 import { hashPassword } from './passwords.ts'
 import { authSettings } from './settings.ts'
 
@@ -224,4 +225,20 @@ test('after signing in, the general limits count per person: two people behind o
   await get(cookies.bea).expect(429)
   for (let i = 0; i < 3; i++) await get().expect(401) // nobody signed in: the address's count
   await get().expect(429)
+})
+
+test('an API token’s requests count per its person, as their session’s do; a refused token’s per address', async () => {
+  const { orm, app, ann, bea } = await setUp({ rateLimit: { rules: { general: { limit: 3, windowMs: 60_000 } } } })
+  const bearer = async (personId: string) => ({
+    Authorization: `Bearer ${(await makeApiToken(orm.em.fork(), personId, { name: 'A script', scope: 'read' })).token}`,
+  })
+  const tokens = { ann: await bearer(ann), bea: await bearer(bea) }
+  const get = (headers: Record<string, string> = {}) => request(app).get('/api/me').set('X-Forwarded-For', '10.9.9.9').set(headers)
+  for (let i = 0; i < 2; i++) await get(tokens.ann).expect(200)
+  await get({ Cookie: await signedInCookie(orm, ann) }).expect(200) // the same person: the same count
+  await get(tokens.ann).expect(429)
+  for (let i = 0; i < 3; i++) await get(tokens.bea).expect(200) // her own count, from the same address
+  await get(tokens.bea).expect(429)
+  for (let i = 0; i < 3; i++) await get({ Authorization: `Bearer pn_${'A'.repeat(43)}` }).expect(401)
+  await get().expect(429) // nobody: the address's count
 })
