@@ -197,14 +197,6 @@ test('a read token reads (GET, HEAD) and changes nothing: 403 read-only, on the 
   expect(names((await request(app).get('/api/your-foods').set(reads).expect(200)).body)).toEqual(['Bea’s skyr'])
 })
 
-test('an admin’s token can’t change the instance: 403', async () => {
-  const { app, ann, token } = await setUp()
-  const anns = bearer(await token(ann))
-  await request(app).put('/api/foods/country').set(anns).send({ country: 'US' }).expect(403)
-  await request(app).post('/api/foods/import').set(anns).set('X-Pumpernickel', '1').expect(403)
-  await request(app).get('/api/admin/users').set(anns).expect(403)
-})
-
 test('requireAdmin refuses a token’s request, its person an admin', async () => {
   const { orm, ann } = await setUp()
   const answered: { status?: number; body?: unknown } = {}

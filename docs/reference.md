@@ -950,10 +950,13 @@ for a program (Claude's MCP adapter, a script). No route or command makes one ye
 - **Presented as** `Authorization: Bearer pn_…` (the scheme in any case). Another scheme (a proxy's `Basic`) is no
   token: ignored, as if absent. A request with a Bearer header is the token's person's, or nobody's: a token that is
   no token of ours (malformed, wrong, revoked), at or after its end, of a disabled or deleted person, or two Bearer
-  headers are answered `401 { error, reason: "token" }` on every `/api` route, the public ones too, whatever cookie
-  comes with it. It is never the device cookie's: with a token the device and its session are not looked up, touched
-  or switched, so a token and someone's cookie are the token's person. Found first of all, as a session is (the rate
-  limits count per person), answered after the rate limits. With `AUTH=none` or `header` the header is ignored.
+  headers is refused, whatever cookie comes with it. It is never the device cookie's: with a token the device and its
+  session are not looked up, touched or switched, so a token and someone's cookie are the token's person. Found first
+  of all, as a session is (the rate limits count per person). A refused one is answered by `tokenScope`, before every
+  `/api` route (the public ones and `/api/health` too), with `401 { error, reason: "token" }`; what runs before it
+  answers first: the rate limits (429), the check of a change ("Other sites" below: one that is neither JSON nor says
+  `X-Pumpernickel: 1` gets 403 "A change needs Content-Type: application/json …", one from another site 403) and the
+  reading of a JSON body (malformed: 400, Express's own answer). With `AUTH=none` or `header` the header is ignored.
 - **What a token reaches** (`tokenRoutes`, deny by default): `GET /api/me`, `GET /api/me/token`,
   `GET /api/foods/search`, `GET /api/foods/ref/:id`, `GET` + `POST /api/your-foods`, `GET` + `PUT` + `DELETE
   /api/your-foods/:id`, `GET` + `POST /api/recipes`, `GET` + `PUT /api/recipes/:id`, `GET` + `POST /api/combos`,
@@ -1359,7 +1362,7 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   the stricter groups), `sessions.test.ts`
   (pruning, also API tokens, on every database), `api-tokens.test.ts` (a token's person and nobody else's, refused
   tokens with and without a cookie, the token over the cookie, other schemes, disabled and deleted people, read and
-  write, the instance's routes, `GET /api/me/token`, last use, `AUTH=none` and `header`; a walk of the Express app's
+  write, the instance's routes (`requireAdmin` at the module), a token's end as stored and read (at the module), `GET /api/me/token`, last use, `AUTH=none` and `header`; a walk of the Express app's
   routes against the allowlist, other letters, a trailing slash, encodings and traversal),
   `links.test.ts` (making and checking links: lifetimes, a reset link replacing the one before, the maker an admin),
   `redeem.test.ts` (at the module: using a link of each kind once, unknown, used, expired, two at once; the setup

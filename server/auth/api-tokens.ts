@@ -4,7 +4,8 @@
 // - Presented as `Authorization: Bearer pn_…`: the request is the token's person's, or nobody's (refused: wrong,
 //   revoked, expired, or its person disabled or deleted). It is never the device cookie's: the cookie is not looked at
 //   (sessions.ts deviceSessions). Found first of all, as a session is (the rate limits count per person); a refused one
-//   is answered 401 by requirePerson, after the rate limits (guards.ts).
+//   is answered 401 by requirePerson (guards.ts) from tokenScope, unless what runs before it answers first: the rate
+//   limits, csrfGuard (403 for a change that isn't JSON) and express.json (400 for a body that isn't).
 // - It reaches only the routes of tokenRoutes (tokenScope, before every other /api route, the public ones too): any
 //   other answers 403 token-scope. A read token only reads (GET, HEAD): any other method answers 403 read-only. The
 //   instance's routes (requireAdmin) refuse a token, its person an admin or not.
