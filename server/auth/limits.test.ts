@@ -1,5 +1,6 @@
 // Rate limits and signing in (rate-limit.ts): failed sign-ins per address and per username, with the real numbers;
-// after signing in (or with an API token), the general limits count per person.
+// after signing in (or with an API token), the general limits count per person; a token's refused requests not in the
+// stricter groups.
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
 import { rateLimitRules } from '../platform/rate-limit.ts'
@@ -241,4 +242,26 @@ test('an API token’s requests count per its person, as their session’s do; a
   await get(tokens.bea).expect(429)
   for (let i = 0; i < 3; i++) await get({ Authorization: `Bearer pn_${'A'.repeat(43)}` }).expect(401)
   await get().expect(429) // nobody: the address's count
+})
+
+test('a token’s refused requests use up none of its person’s route limits (export, imports, live calls); one it may make counts', async () => {
+  const { orm, app, bea } = await setUp({ rateLimit: { rules: { export: { limit: 2, windowMs: 60_000 }, live: { limit: 2, windowMs: 60_000 } } } })
+  const bearer = async (scope: 'read' | 'write') => ({
+    Authorization: `Bearer ${(await makeApiToken(orm.em.fork(), bea, { name: 'A script', scope })).token}`,
+  })
+  const reads = await bearer('read')
+  const writes = await bearer('write')
+  const cookie = { Cookie: await signedInCookie(orm, bea) }
+  const get = (path: string, headers: Record<string, string>) => request(app).get(path).set('X-Forwarded-For', '10.9.9.9').set(headers)
+  // Routes a token can't reach (403 token-scope) and a read token's change (403 read-only), each over the limit.
+  for (let i = 0; i < 3; i++) await get('/api/export.json', reads).expect(403)
+  for (let i = 0; i < 3; i++) await get('/api/foods/barcode/4000000000000', writes).expect(403)
+  for (let i = 0; i < 3; i++)
+    await request(app).post('/api/reminders/test').set('X-Forwarded-For', '10.9.9.9').set(reads).set('X-Pumpernickel', '1').expect(403)
+  // Her own export and lookups in the app are hers still.
+  await get('/api/export.json', cookie).expect(200)
+  await get('/api/foods/ref/bls:none', cookie).expect(404)
+  // A route on the token's list counts as hers: the second of the window, then the app's third is over.
+  await get('/api/foods/ref/bls:none', writes).expect(404)
+  await get('/api/foods/ref/bls:none', cookie).expect(429)
 })

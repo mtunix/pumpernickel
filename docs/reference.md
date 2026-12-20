@@ -1352,7 +1352,8 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   database), `routes.test.ts` (sign-in and out, the cookie's flags, expiry, last use, two people on a device, the
   password, sessions, the 401 for every route), `setup.test.ts` (the start, the setup routes), `link.test.ts` (the
   command line), `csrf.test.ts`,
-  `limits.test.ts` (failed sign-ins with the real numbers; an API token's requests per person), `sessions.test.ts`
+  `limits.test.ts` (failed sign-ins with the real numbers; an API token's requests per person, its refused ones not in
+  the stricter groups), `sessions.test.ts`
   (pruning, also API tokens, on every database), `api-tokens.test.ts` (a token's person and nobody else's, refused
   tokens with and without a cookie, the token over the cookie, other schemes, disabled and deleted people, read and
   write, the instance's routes, `GET /api/me/token`, last use, `AUTH=none` and `header`; a walk of the Express app's
@@ -1527,6 +1528,11 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
   default); they also pass with half of each.
 - Each group counts on its own; a request to a stricter route counts in `general` too. Counts are kept in memory
   (a restart resets them); a window starts with a client's first request in it.
+- **API tokens**: a token's request that is refused (API tokens: a refused token's 401, a read token's change or a
+  route a token doesn't reach, 403) counts in `general` only, not in `ontImport`, `foodImport`, `export` or `live`, so
+  a program's requests that do nothing never use up its person's count there and lock their own browser out (the
+  stricter groups' `skip`, `tokenRefuses` in `server/auth/api-tokens.ts`, which `tokenScope` decides by too). A
+  token's request to a route it does reach counts as its person's (`GET /api/foods/ref/:id` in `live`).
 - **Headers**: every counted answer has `RateLimit` and `RateLimit-Policy` (IETF draft 8, each group by name, e.g.
   `RateLimit: "general"; r=998; t=59, "export"; r=19; t=899`); no `X-RateLimit-*`. Over the limit: HTTP 429 with
   `Retry-After` (seconds); for `/api/*` the body is `{ error }` in the request's language like other errors ("Too many
@@ -1570,7 +1576,7 @@ abuse and keeps one client from starving the others. Failed sign-ins have strict
   every limit times it (`2` for twice as many, e.g. a household behind one address). A typo stops the start.
 - Tests: `server/platform/rate-limit.test.ts` (headers, 429 and its language, pages, `/api/health`, the stricter groups with
   the real numbers, clients behind a proxy, `RATE_LIMIT`, `TRUST_PROXY`); `server/auth/limits.test.ts` (failed
-  sign-ins, per person after signing in); `client/offline/queue.test.ts` (a 429 keeps
+  sign-ins, per person after signing in, an API token's refused requests); `client/offline/queue.test.ts` (a 429 keeps
   changes queued and they go out after `Retry-After`; reads); `client/offline/http.test.ts`; `client/sw.test.ts`.
   `createApp(orm, foods, { rateLimit: { rules, scale } })` takes other numbers for a test.
 

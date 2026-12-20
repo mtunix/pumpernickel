@@ -136,17 +136,36 @@ export function apiTokens(orm: Orm) {
 }
 
 /**
+ * What tokenScope answers req, a request with a token: refused (401 token, as requirePerson answers it), read-only (a
+ * read token's change) or token-scope (a route not in tokenRoutes), 403 each; undefined: no token, or one that may make
+ * it. The path judged is the one Express routes, the mount's (req.baseUrl, as the request has it) and the rest: the
+ * same in a route's handler (no mount) as under app.use('/api', …).
+ */
+function tokenRefusal(req: Request): 'token' | 'read-only' | 'token-scope' | undefined {
+  const token = authOf(req).token
+  if (!token) return undefined
+  if ('refused' in token) return 'token'
+  if (token.scope === 'read' && req.method !== 'GET' && req.method !== 'HEAD') return 'read-only'
+  if (!tokenMayReach(req.method, req.baseUrl + req.path)) return 'token-scope'
+  return undefined
+}
+
+/**
+ * Whether tokenScope will refuse req, a request with a token. The routes' own rate limits don't count such a request
+ * (app.ts): a token's requests that do nothing never use up its person's export, imports or live calls.
+ */
+export const tokenRefuses = (req: Request) => tokenRefusal(req) !== undefined
+
+/**
  * Before every /api route (app.use('/api', …), the public ones too), for a request with a token: a refused one is
  * answered by requirePerson (401 token); a read token's change 403 read-only; a route not in tokenRoutes 403
- * token-scope. The path judged is the one Express routes: the mount's (req.baseUrl, as the request has it) and the rest.
+ * token-scope (tokenRefusal).
  */
 export function tokenScope(req: Request, res: Response, next: NextFunction) {
-  const token = authOf(req).token
-  if (!token) return next()
-  if ('refused' in token) return requirePerson(req, res, next)
-  if (token.scope === 'read' && req.method !== 'GET' && req.method !== 'HEAD')
-    return void res.status(403).json({ error: t().auth.tokenReadOnly, reason: 'read-only' })
-  if (!tokenMayReach(req.method, req.baseUrl + req.path)) return void res.status(403).json({ error: t().auth.tokenScope, reason: 'token-scope' })
+  const refusal = tokenRefusal(req)
+  if (refusal === 'token') return requirePerson(req, res, next)
+  if (refusal === 'read-only') return void res.status(403).json({ error: t().auth.tokenReadOnly, reason: 'read-only' })
+  if (refusal === 'token-scope') return void res.status(403).json({ error: t().auth.tokenScope, reason: 'token-scope' })
   next()
 }
 

@@ -5,7 +5,7 @@ import {
   UniqueConstraintViolationException,
 } from '@mikro-orm/core'
 import express, { type NextFunction, type Request, type Response } from 'express'
-import { rateLimit } from 'express-rate-limit'
+import { rateLimit, type Options as RateLimitGroup } from 'express-rate-limit'
 import { registerActivityRoutes } from './activities/activities.routes.ts'
 import { registerAdaptiveRoutes } from './energy/adaptive.routes.ts'
 import { registerBodyRoutes } from './body/body.routes.ts'
@@ -38,7 +38,7 @@ import { oidcProvider, registerIdentityRoutes, registerOidcRoutes } from './auth
 import { registerPasskeyFlowRoutes, registerPasskeyRoutes } from './auth/passkeys.ts'
 import { registerPinRoutes, registerSwitchRoutes } from './auth/switch.ts'
 import { deviceSessions, personIdOf } from './auth/sessions.ts'
-import { apiTokens, registerApiTokenRoutes, tokenScope } from './auth/api-tokens.ts'
+import { apiTokens, registerApiTokenRoutes, tokenRefuses, tokenScope } from './auth/api-tokens.ts'
 import { knownDevice } from './auth/known-devices.ts'
 import { authSettings, type AuthSettings } from './auth/settings.ts'
 import { rateLimitOptions, type RateLimitSettings, type TrustProxy } from './platform/rate-limit.ts'
@@ -116,10 +116,14 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
     },
   )
   app.use(rateLimit(limits.general))
-  app.post('/api/import/ont', rateLimit(limits.ontImport))
-  app.post('/api/foods/import', rateLimit(limits.foodImport))
-  app.get(/^\/api\/export/i, rateLimit(limits.export)) // i: Express matches the export routes regardless of case too
-  const live = rateLimit(limits.live)
+  // A route's own limit doesn't count a request with a token that tokenScope will refuse (a refused token, a read
+  // token's change, a route a token may not reach: auth/api-tokens.ts): else a token's requests that do nothing would
+  // use up its person's count, and lock their own browser out of export or the lookups. (general counts every request.)
+  const ofRoute = (group: Partial<RateLimitGroup>) => rateLimit({ ...group, skip: async (req, res) => (await group.skip?.(req, res)) || tokenRefuses(req) })
+  app.post('/api/import/ont', ofRoute(limits.ontImport))
+  app.post('/api/foods/import', ofRoute(limits.foodImport))
+  app.get(/^\/api\/export/i, ofRoute(limits.export)) // i: Express matches the export routes regardless of case too
+  const live = ofRoute(limits.live)
   app.get(['/api/foods/barcode/:code', '/api/foods/search-other', '/api/foods/ref/:id'], live)
   app.post('/api/reminders/test', live)
   // (Sign-in's own: on its routes, after the body is read, auth/auth.routes.ts.)
