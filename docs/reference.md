@@ -1,7 +1,8 @@
 # How Pumpernickel works
 
 The reference for contributors: what the app counts and how, every screen's behaviour, the API, the food data
-pipeline and a map of the code. For installing and running it, see the [README](../README.md).
+pipeline and a map of the code. For installing and running it, see the [README](../README.md) and
+[self-hosting.md](self-hosting.md).
 
 ## How it counts
 
@@ -1906,7 +1907,7 @@ One bullet per folder: `shared/`, the server's, the client's, `scripts/`; then w
 - `scripts/` — tools run by Node directly (type-checked with `scripts/tsconfig.json`, the server's settings):
   `check-licenses.ts` (`npm run licenses:check`, see Develop), `migrations.ts` (`npm run migrations`), `icons.ts`
   (above), `test-lock.ts` (test runs take turns), `orm-spike-measure.ts` (start-up time, memory and request times
-  of checkouts side by side); and `architecture.test.ts`, the import structure above.
+  of checkouts side by side), `screenshots.ts` (`npm run screenshots`, see Develop); and `architecture.test.ts`, the import structure above.
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.
@@ -1974,7 +1975,26 @@ npm run licenses:check # the licences of the npm packages the app ships
 npm run migrations -- check  # the migrations match the entities (SQLite and PostgreSQL)
 npm run dev:server     # API on :3000 (DB in data/training.db)
 npm run dev:client     # UI on :5173, proxies /api to :3000
+npm run screenshots    # the README's screenshots (docs/screenshots/), from made-up data
 ```
+
+The server's tests run on SQLite. To run them on PostgreSQL too: `TEST_DATABASE_URL=pglite npx vitest run --project
+server` (PostgreSQL in the test process, nothing to install), or a `postgres://` URL of a throwaway database.
+
+Two TypeScripts are installed. `tsc` (the type check) is TypeScript 7, the native compiler, as `@typescript/native` in
+`package.json`. The `typescript` package is TypeScript 6 (`@typescript/typescript6`, which has only a `tsc6`): it is
+there for typescript-eslint, which parses with TypeScript's JavaScript API, and 7.0 has none. So ESLint uses only
+rules that need no type information (with them a run took over a minute). Prettier's settings are in
+`prettier.config.js`; it leaves the Markdown files as they are written. The commit that formatted everything is in
+`.git-blame-ignore-revs`: `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip it.
+
+**Screenshots** (`scripts/screenshots.ts`; `npm run screenshots` builds the app first): the README's six pictures of
+the app (`docs/screenshots/*.png`). Like the end-to-end tests, it runs the built app with `server/main.ts` on a
+temporary data folder of its own (port 3931, `FOOD_IMPORT=off`, `RATE_LIMIT=off`, `TZ=Europe/Berlin`), signs in as a
+made-up admin (`ADMIN_USERNAME`, `ADMIN_PASSWORD`) and walks the setup (the Full body starter plan). It then adds six
+weeks of made-up data through the API (weigh-ins, the plan's sets with a step up each week, four weeks of meals from
+foods of its own, creatine and vitamin D) and photographs Today, the meals, a training day and History's nutrition,
+weight and muscle groups in a phone-sized Chromium (Pixel 7, twice the pixels). Never with anyone's real data.
 
 **End-to-end tests** (`e2e/`, `playwright.config.ts`, Playwright; `npm run e2e`): what a person does with the app, happy
 paths only, in Chromium with a phone's screen (Pixel 7), against the built app (`npm run e2e` builds it first) served by
