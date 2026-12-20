@@ -8,8 +8,10 @@
 // - It reaches only the routes of tokenRoutes (tokenScope, before every other /api route, the public ones too): any
 //   other answers 403 token-scope. A read token only reads (GET, HEAD): any other method answers 403 read-only. The
 //   instance's routes (requireAdmin) refuse a token, its person an admin or not.
-// - Last use is written at most once a minute (as a session's). An expired token, or one of a disabled or deleted
-//   person, is deleted when it is next presented, as a session is; expired ones are pruned with the sessions too.
+// - Last use is written at most once a minute (as a session's). Disabling or deleting a person, or a reset link,
+//   deletes their tokens at once with their sessions (people.ts endEverySession); a password change keeps them. An
+//   expired token (or one of a disabled or deleted person found anyway) is deleted when it is next presented, as a
+//   session is; expired ones are pruned with the sessions too.
 import { randomUUID } from 'node:crypto'
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express, NextFunction, Request, Response } from 'express'

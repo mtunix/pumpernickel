@@ -16,7 +16,7 @@ import type { WayIn } from './sessions.ts'
 import type { AuthSettings } from './settings.ts'
 import { adminCanSignIn } from './setup.ts'
 import { attachWayIn, type NewWayIn } from './ways-in.ts'
-import { ApiToken, Invite } from './entities.ts'
+import { Invite } from './entities.ts'
 import { hashToken } from './tokens.ts'
 
 /**
@@ -167,8 +167,7 @@ export async function redeemLink(
       const role = person.role as Role
       if (link.kind === 'login') return { ok: true, personId: person.id, username: person.username, role, wayIn: {} }
       const wayIn = await attachWayIn(tx, person.id, link.wayIn, now)
-      await endEverySession(tx, person.id)
-      await tx.nativeDelete(ApiToken, { personId: person.id }) // (a reset is recovery: whoever had the account may have made one)
+      await endEverySession(tx, person.id) // (its API tokens too: a reset is recovery, whoever had the account may have made one)
       return { ok: true, personId: person.id, username: person.username, role, wayIn }
     })
   } catch (error) {

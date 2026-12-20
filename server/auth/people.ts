@@ -13,8 +13,9 @@
 // command line's links (cli.ts) don't.
 // The rule over all of it: never leave the instance without an admin who can sign in (setup.ts adminCanSignIn); a
 // change that would is refused (409) and changes nothing. Disabling or deleting someone ends their sessions on every
-// device at once. A deleted person is disabled, and removed with all their data 30 days later (purge.ts) unless an
-// admin undoes it first. The log hears what an admin did, with both usernames; never a link's token.
+// device and deletes their API tokens, at once. A deleted person is disabled, and removed with all their data 30 days
+// later (purge.ts) unless an admin undoes it first. The log hears what an admin did, with both usernames; never a
+// link's token.
 import type { EntityManager } from '@mikro-orm/core'
 import type { Express, NextFunction, Request, Response } from 'express'
 import { t } from '../../shared/i18n/index.ts'
@@ -27,7 +28,7 @@ import { mayBeginAdding } from './ways-in.ts'
 import type { SignInOptions } from './auth.routes.ts'
 import { authOf } from './sessions.ts'
 import { changeAccounts, LastAdmin } from './setup.ts'
-import { Invite, Session } from './entities.ts'
+import { ApiToken, Invite, Session } from './entities.ts'
 
 const day = 86_400_000
 /** How long a deleted person's account and data are kept, so that an admin can undo it. */
@@ -56,11 +57,13 @@ export function personInfo(user: UserRow, you: string) {
 
 /**
  * Ends every session of the person, on every device (a device on which they were active has nobody active from its
- * next request on: sessions.ts resolveRequest), and their sign-in and reset links that weren't used. Returns how many
- * sessions ended.
+ * next request on: sessions.ts resolveRequest), their sign-in and reset links that weren't used, and their API tokens
+ * (api-tokens.ts: enabling them again brings none back). Disabling, deleting and a reset link do it; a password change
+ * doesn't (auth.routes.ts). Returns how many sessions ended.
  */
 export async function endEverySession(em: EntityManager, personId: string) {
   await em.nativeDelete(Invite, { personId, kind: { $in: ['login', 'reset'] }, usedAt: null })
+  await em.nativeDelete(ApiToken, { personId })
   return em.nativeDelete(Session, { personId })
 }
 

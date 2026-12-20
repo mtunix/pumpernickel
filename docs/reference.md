@@ -965,10 +965,12 @@ for a program (Claude's MCP adapter, a script). No route or command makes one ye
   "read-only" }`, on the list or off it. A `write` token reaches every route on the list. The instance's routes
   (`requireAdmin`) refuse a token with 403, its person an admin or not.
 - Last use (`last_used_at`) is written at most once a minute. `GET /api/me/token` tells a program what its token is.
-- **Ending**: a token of a disabled or deleted person, or at or after its end, is deleted when it is next presented,
-  as a session is (and an ended one by the hourly pruning). Using a reset link (with a password or a passkey) revokes
-  every token of the person, in the same transaction: a reset is recovery, whoever had the account may have made one.
-  A deleted person's go with them (the purge).
+- **Ending**: what ends every session of a person deletes every token of theirs too, in the same transaction
+  (`endEverySession`, `server/auth/people.ts`): disabling them, deleting their account (an admin's delete or their
+  own), and using a reset link (with a password or a passkey: a reset is recovery, whoever had the account may have
+  made one). Enabling them again or undoing the delete brings none back. Changing the password keeps them. A token at
+  or after its end is deleted when it is next presented, as a session is, and by the hourly pruning; one of a
+  disabled or deleted person found anyway is refused and deleted the same way.
 
 **The first admin** (`server/auth/setup.ts`): the migrations made an admin `admin` without a password, who holds the
 data there was. At start, while no admin who isn't disabled has a password:
@@ -1020,11 +1022,12 @@ prefix (`app.use`, so another case or a trailing slash meets it too): a member g
 people here.", `AUTH=none` 404. The list shows each person's username, display name, role, when they joined and last
 signed in, and whether they are disabled or deleted (until when): nothing of their data, not even how much there is.
 
-- **Disable**: they can't sign in, every session of theirs ends at once (on every device: the device has nobody active
-  from its next request on), and the background work (reminders, completing past days) skips them. Their data stays.
-  **Enable** undoes it.
+- **Disable**: they can't sign in, every session of theirs ends and every API token of theirs is deleted, at once (on
+  every device: the device has nobody active from its next request on), and the background work (reminders,
+  completing past days) skips them. Their data stays. **Enable** undoes it, but for the tokens: they stay gone.
 - **Delete** (an admin's, or the person's own in More → Account with their password): disabled now, with
-  `delete_after` = 30 days later; signed out everywhere. Until then an admin can **undo the delete** (the account is
+  `delete_after` = 30 days later; signed out everywhere, their API tokens deleted (undoing the delete brings none back).
+  Until then an admin can **undo the delete** (the account is
   as it was before: enabled, or still disabled when it was disabled before the delete). Then the purge (`server/auth/purge.ts`, at start and once a day) removes the account and
   every row of theirs in every table (ON DELETE CASCADE from `users`), their sessions, links and API tokens; invites they made stay,
   without their maker. The log says how many accounts went, never whose (the delete itself was logged with the username
@@ -1361,7 +1364,8 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   before adding a way in and at a flow's finish, adding a passkey or a login, removing one, never the last, what counts
   as one; a non-UUID id and two removals at once on every database; the routes keep one case per answer),
   `people.test.ts` (every `/api/admin` route refused to a
-  member, the list, invites, reset links, roles and the last admin, disabling, deleting, one change at a time),
+  member, the list, invites, reset links, roles and the last admin, disabling and deleting (sessions ended and API tokens
+  deleted at once), one change at a time),
   `invite.test.ts` (an invite and a reset link used with a password, the fields first, the answers to a link that
   doesn't work; signing in disabled or deleted), `account.test.ts` (the name,
   deleting one's own account), `oidc.test.ts` (against a small provider of the tests, `fake-oidc.ts`: the flow's
