@@ -948,7 +948,9 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
   trimmed, 1 to 60 characters (as a passkey's); the scope `read` or `write`, asked each time (no default); the end a
   time with its zone (`2027-06-01T00:00:00Z`, `2027-06-01T02:00+02:00`) on a real calendar day of the years 0100 to
   9899, after now, or none. At most **10** a person (those that haven't ended): the 11th is refused (409
-  `too-many`), until one is revoked or ends. The token is in that answer, or that output, only: never again.
+  `too-many`), until one is revoked or ends. The token is in that answer, or that output, only: never again. Nor is
+  that answer kept for an `Idempotency-Key` (Offline, "Idempotency": the token routes come before it), so the same
+  request again makes another token rather than answering this one again.
 - **Listed** (`GET /api/me/tokens`, `api-tokens`): the person's that haven't ended, newest first, with when each was
   made and last used and its end; never a token or its hash. **Revoked** (`DELETE /api/me/tokens/:id`,
   `revoke-token`): deleted, so its next request is refused (401 `token`); only the person's own (another's id is
@@ -1394,7 +1396,8 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   tokens with and without a cookie, the token over the cookie, other schemes, disabled and deleted people, read and
   write, the instance's routes (`requireAdmin` at the module), a token's end as stored and read (at the module), `GET /api/me/token`, last use, `AUTH=none` and `header`; a walk of the Express app's
   routes against the allowlist, other letters, a trailing slash, encodings and traversal; making one (shown once, never
-  listed, its name, scope and end checked, re-authentication, 10 at most), listing and revoking (only one's own)),
+  listed, never kept for an `Idempotency-Key`, its name, scope and end checked, re-authentication, 10 at most),
+  listing and revoking (only one's own)),
   `api-tokens-cli.test.ts` (the command line's `api-token`, `api-tokens`, `revoke-token` on the file the server has
   open, their refusals and usage),
   `links.test.ts` (making and checking links: lifetimes, a reset link replacing the one before, the maker an admin),

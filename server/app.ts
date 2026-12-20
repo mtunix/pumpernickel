@@ -177,7 +177,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   registerPasskeyFlowRoutes(app, signIn)
   registerSwitchRoutes(app, signIn) // the account switcher: works while nobody is active on the device
   app.use('/api', requirePerson)
-  registerApiTokenRoutes(app, signIn)
+  registerApiTokenRoutes(app, signIn) // (before idempotency: a new token is shown once, never kept to be answered again)
   registerAccountRoutes(app, signIn)
   registerIdentityRoutes(app, signIn, signIn.oidc)
   registerPasskeyRoutes(app, signIn)

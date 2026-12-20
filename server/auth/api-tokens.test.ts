@@ -8,6 +8,7 @@ import { RequestContext } from '@mikro-orm/core'
 import type { Express, Request, Response } from 'express'
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
+import { IdempotencyKey } from '../platform/idempotency.ts'
 import { userEm } from '../platform/owner.ts'
 import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
@@ -461,6 +462,26 @@ test('POST /api/me/tokens makes a token: 201 shows it this once, the list never 
   const hashes = (await orm.em.fork().find(ApiToken, {})).map((row) => row.tokenHash)
   for (const secret of [first.token.slice(3), second.token.slice(3), ...hashes]) expect(list.text).not.toContain(secret)
   expect(logged).toEqual(['API token: "bea" made a write token "Claude on the laptop".', 'API token: "bea" made a read token "A script".'])
+})
+
+test('POST /api/me/tokens with an Idempotency-Key is never answered from the stored answers: none is kept (a live token), and the same again makes another token', async () => {
+  const { orm, app, bea } = await setUp()
+  const cookie = await signedInCookie(orm, bea)
+  const make = () =>
+    request(app)
+      .post('/api/me/tokens')
+      .set('Cookie', cookie)
+      .set('X-Pumpernickel-Person', bea)
+      .set('Idempotency-Key', 'make-1')
+      .send({ name: 'Claude on the laptop', scope: 'write' })
+      .expect(201)
+  const first = (await make()).body
+  expect(await userEm(orm, bea).count(IdempotencyKey, {})).toBe(0)
+  const again = (await make()).body
+  expect(again.id).not.toBe(first.id)
+  expect(again.token).not.toBe(first.token)
+  expect(await userEm(orm, bea).count(IdempotencyKey, {})).toBe(0)
+  expect(await orm.em.fork().count(ApiToken, { personId: bea })).toBe(2)
 })
 
 test('POST /api/me/tokens refuses a name, scope or end that isn’t right (400, in the request’s language) and makes nothing', async () => {
