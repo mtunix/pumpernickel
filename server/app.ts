@@ -46,6 +46,7 @@ import { localeMiddleware, localeOf, withLocale } from './settings/request-local
 import { registerAppSettingsRoutes, type SettingsOptions } from './settings/settings.routes.ts'
 import { registerSetupRoutes } from './setup/setup.routes.ts'
 import { registerSupplementRoutes } from './supplements/supplements.routes.ts'
+import { registerBandRoutes } from './training/bands.routes.ts'
 import { registerLogRoutes } from './training/log.routes.ts'
 import { trainingDates } from './training/log.ts'
 import { registerPlanRoutes } from './training/plan.routes.ts'
@@ -190,6 +191,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   registerLogRoutes(app)
   registerRecordRoutes(app)
   registerSettingRoutes(app)
+  registerBandRoutes(app)
   registerBodyRoutes(app)
   registerActivityRoutes(app)
   registerEnergyRoutes(app)

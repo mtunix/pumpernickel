@@ -20,6 +20,7 @@ import { Switch } from '@/components/ui/switch'
 import { api } from '../../common/api.ts'
 import { usePageData, type PageData } from '../../common/page-data.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
+import { BandsCard } from './BandsCard.tsx'
 import { SettingInputs } from '../SettingInputs.tsx'
 import { LibrarySheet } from '../../setup/LibrarySheet.tsx'
 import { localStarter } from '../../../shared/training/starter/localized.ts'
@@ -228,6 +229,8 @@ export function ExercisesPage() {
           <AddForm label={t.groups.newGroup} buttonLabel={t.groups.addGroup} onAdd={(name) => saveAndReload(api.post('/api/groups', { name }))} />
         </CardFooter>
       </Card>
+
+      <BandsCard />
 
       <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises.map((exercise) => exercise.name)} onAdded={reload} />
 

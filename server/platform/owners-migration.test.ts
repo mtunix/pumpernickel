@@ -69,9 +69,12 @@ const everyTable = `
 // (Not the sign-in tables either: made by a later migration, and nobody's.)
 const notData = ['users', 'user_settings', 'instance_settings', ...signInEntities.map((entity) => entity.meta.tableName)]
 const dataTables = entities.map((entity) => entity.meta.tableName).filter((table) => !notData.includes(table))
-/** The tables before people: the reminders per time of day (supplement_slot_reminders) replaced the ones sent per supplement. */
-const slotTables = ['supplement_slot_reminders', 'supplement_slot_reminders_sent']
-const tablesBefore = [...dataTables.filter((table) => !slotTables.includes(table)), 'supplement_reminders_sent']
+/**
+ * The tables before people: the reminders per time of day (supplement_slot_reminders) replaced the ones sent per
+ * supplement; the bands came later.
+ */
+const laterTables = ['supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands']
+const tablesBefore = [...dataTables.filter((table) => !laterTables.includes(table)), 'supplement_reminders_sent']
 
 /** The keys of tables no entity has any more. */
 const oldKeys: Record<string, string[]> = { supplement_reminders_sent: ['date', 'supplement_id'] }
@@ -144,6 +147,7 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
       supplements: data.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null })),
       supplement_slot_reminders: [{ slot: 'any', remind_by: '08:00' }],
       supplement_slot_reminders_sent: [{ date: sent.date, slot: 'any', sent_at: '2026-01-05T08:00:00.000Z' }],
+      bands: [], // (new since)
     })
     // The settings: the instance's, the rest the first user's.
     expect(await connection.execute('select key, value from instance_settings order by key')).toEqual([

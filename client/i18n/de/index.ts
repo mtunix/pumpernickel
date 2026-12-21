@@ -10,6 +10,7 @@
 //   muscle group / exercise / plan        Muskelgruppe / Übung / Trainingsplan (Plan where it is clear)
 //   rest / rest day                       Pause / Ruhetag
 //   easier variation / hold               leichtere Variante / Halten
+//   (resistance) band, bands              (Widerstands-)Band, Bänder
 //   effort (RPE)                          Anstrengung (RPE)
 //   record / New best / milestone         Rekord / Neue Bestleistung / Meilenstein
 //   Up next / Later today                 Als Nächstes / Später heute

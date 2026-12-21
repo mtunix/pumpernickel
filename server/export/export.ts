@@ -10,7 +10,7 @@ import { importTables } from '../import-ont/index.ts'
 import { reminderTables } from '../reminders/index.ts'
 import { settingsTables } from '../settings/index.ts'
 import { supplementTables } from '../supplements/index.ts'
-import { logTables, planTables, recordTables, settingTables } from '../training/index.ts'
+import { bandTables, logTables, planTables, recordTables, settingTables } from '../training/index.ts'
 import { waistTables } from '../body/index.ts'
 
 /**
@@ -25,6 +25,7 @@ export const exportTables = [
   ...logTables,
   ...recordTables,
   ...settingTables,
+  ...bandTables,
   'profile',
   'weights',
   'activities',

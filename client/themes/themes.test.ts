@@ -3,6 +3,7 @@
 // the card (the checks of the dataviz palette validator's ordinal mode).
 import { defaultThemeId, isThemeId } from '../../shared/theme.ts'
 import { type Theme, themeById, themeColorNames, themeCss, themeFiles, themes, type ThemeColors } from './index.ts'
+import { bandOutline } from '../training/bands.ts'
 
 /** A colour as linear sRGB (0–1 each): #rrggbb or oklch(L C H). Others (a colour with alpha) are refused. */
 function linearRgb(color: string): [number, number, number] {
@@ -46,6 +47,14 @@ const lightness = (color: string) => {
   const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
   const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
   return 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s
+}
+
+/** color at alpha over surface, as the browser composites it (in sRGB): #rrggbb. */
+function over(color: string, alpha: number, surface: string) {
+  const srgb = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055)
+  const [top, bottom] = [color, surface].map((value) => linearRgb(value).map(srgb))
+  const mixed = top.map((c, i) => Math.round((c * alpha + bottom[i] * (1 - alpha)) * 255))
+  return `#${mixed.map((c) => c.toString(16).padStart(2, '0')).join('')}`
 }
 
 /** Text colour on surface colour, each read at least 4.5:1. */
@@ -101,6 +110,14 @@ describe.each(themes.map((theme): [string, Theme] => [theme.id, theme]))('theme 
       .map(([text, surface]) => ({ pair: `${text} on ${surface}`, ratio: contrast(colors[text], colors[surface]) }))
       .filter(({ ratio }) => ratio < 4.5)
     expect(low).toEqual([])
+  })
+
+  // A band's swatch (More → Exercises → Bands) is the band's own colour in every theme: its outline makes it show where
+  // the fill would not (a black band in dark mode, a yellow one in light mode), at least 3:1 (WCAG's for a graphic).
+  test.each(['light', 'dark'] as const)("%s: a band's swatch stands off the card by its outline", (mode) => {
+    const colors = theme[mode]
+    const outline = over(colors.foreground, bandOutline, colors.card)
+    expect(contrast(outline, colors.card)).toBeGreaterThanOrEqual(3)
   })
 
   test.each(['light', 'dark'] as const)('%s: the History ramp runs one way and stands off the card', (mode) => {

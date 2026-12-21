@@ -372,6 +372,219 @@
       "comment": null
     },
     {
+      "name": "bands",
+      "schema": "public",
+      "columns": {
+        "archived": {
+          "name": "archived",
+          "type": "smallint",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "smallint"
+        },
+        "colour": {
+          "name": "colour",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": "C",
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "id": {
+          "name": "id",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": true,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "max_kg": {
+          "name": "max_kg",
+          "type": "double precision",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "double"
+        },
+        "min_kg": {
+          "name": "min_kg",
+          "type": "double precision",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "double"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": "C",
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "owned": {
+          "name": "owned",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "1",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": true,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        }
+      },
+      "indexes": [
+        {
+          "columnNames": [
+            "user_id",
+            "name"
+          ],
+          "composite": true,
+          "constraint": true,
+          "keyName": "bands_name_unique",
+          "primary": false,
+          "unique": true
+        },
+        {
+          "columnNames": [
+            "id"
+          ],
+          "composite": false,
+          "constraint": true,
+          "keyName": "bands_pkey",
+          "primary": true,
+          "unique": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "bands_colour_check",
+          "expression": "colour IN ('yellow', 'orange', 'red', 'green', 'blue', 'purple', 'black', 'grey')",
+          "definition": "check (colour IN ('yellow', 'orange', 'red', 'green', 'blue', 'purple', 'black', 'grey'))"
+        },
+        {
+          "name": "bands_max_kg_check",
+          "expression": "max_kg <= 1000",
+          "definition": "check (max_kg <= 1000)"
+        },
+        {
+          "name": "bands_min_kg_check",
+          "expression": "min_kg > 0",
+          "definition": "check (min_kg > 0)"
+        },
+        {
+          "name": "bands_name_check",
+          "expression": "TRIM(BOTH FROM name) <> ''",
+          "definition": "check (TRIM(BOTH FROM name) <> '')"
+        },
+        {
+          "name": "bands_owned_check",
+          "expression": "owned BETWEEN 1 AND 4",
+          "definition": "check (owned BETWEEN 1 AND 4)"
+        },
+        {
+          "name": "bands_range_check",
+          "expression": "min_kg <= max_kg",
+          "definition": "check (min_kg <= max_kg)"
+        }
+      ],
+      "triggers": [],
+      "foreignKeys": {
+        "bands_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "bands_user_id_foreign",
+          "localTableName": "public.bands",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
+      "comment": null
+    },
+    {
       "name": "combo_items",
       "schema": "public",
       "columns": {

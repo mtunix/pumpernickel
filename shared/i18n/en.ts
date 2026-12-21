@@ -238,6 +238,8 @@ export const en = {
     reps: (unit: string) => `Reps are whole numbers, ${unit} a number.`,
     rpe: 'RPE is a whole number from 1 to 10.',
     milestone: 'Choose an exercise or say what you reached.',
+    noSuchBand: 'There is no such band.',
+    band: 'A band needs a name (up to 40 characters), a colour, its range in kg (the lower end not above the upper) and how many you have (1 to 4).',
     /** The note of a level-up milestone (stored): the setting's name, its new and old value ("55 cm"). */
     levelUp: (setting: string, value: string, before: string) => `Harder: ${setting.toLowerCase()} ${value} (was ${before})`,
   },

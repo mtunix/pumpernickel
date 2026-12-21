@@ -1,8 +1,9 @@
 // The training routes (training/*.ts) on every database (test-databases.ts): the same answers byte for byte as on
 // SQLite in memory, ids after inserts, the order of entries without a position, and which of equal sets is a record.
+import { CheckConstraintViolationException } from '@mikro-orm/core'
 import request from 'supertest'
 import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
-import { PlanEntry } from './entities.ts'
+import { Band, PlanEntry } from './entities.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // a Monday
@@ -143,6 +144,18 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('post', '/api/milestones', { date: '2026-11-01', note: ' First 7A ' })
   await call('put', `/api/milestones/${max.id}`, { ...max, weightKg: 36.25 })
   await call('get', '/api/milestones')
+  // Bands: names in the databases' byte order where their middles are equal; 15–35 lb as typed (exact kg).
+  for (const [name, colour, minKg, maxKg, owned] of [
+    ['Red', 'red', 7, 16, 2],
+    ['x😀', 'black', 10, 13, 1],
+    ['xﬁ', 'grey', 11.5, 11.5, 1],
+    ['Lb', 'green', 6.80388555, 15.87573295, 1],
+  ] as const)
+    await call('post', '/api/bands', { name, colour, minKg, maxKg, owned })
+  await call('put', '/api/bands/1', { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: true })
+  await call('put', '/api/bands/99', { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: false })
+  await call('post', '/api/bands', { name: 'Red', colour: 'orange', minKg: 1, maxKg: 2, owned: 1 }) // (refused by the database: the last band added)
+  await call('get', '/api/bands')
   // (After the last insert: a level-up deleted here would give its id again on SQLite, not on Postgres.)
   await call('put', '/api/exercises/6', { ...hangs, setting: { name: 'Edge', unit: 'mm', harder: 'more' } })
   await call('get', '/api/milestones')
@@ -209,6 +222,29 @@ describe.each(testDatabases)('on $name', (database) => {
     })
     expect((await request(app).get('/api/plan?plan=2').expect(200)).body).toEqual([{ id: 2, ...entry, minutes: null }])
     expect((await request(app).post('/api/milestones').send({ date: '2026-12-01', note: 'x' }).expect(201)).body.id).toBe(1)
+  })
+
+  test("a band's checks: a name, one of the colours, 0 < min ≤ max ≤ 1,000 kg, 1 to 4 owned", async () => {
+    const { orm } = await newApp(database)
+    const em = await firstUserEm(orm)
+    const red = { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2 }
+    await em.insert(Band, { ...red, name: 'Fine' })
+    await em.insert(Band, { ...red, name: 'One value', minKg: 11, maxKg: 11, owned: 4 })
+    for (const [change, check] of [
+      [{ name: '' }, 'bands_name_check'],
+      [{ name: '  ' }, 'bands_name_check'],
+      [{ colour: 'pink' }, 'bands_colour_check'],
+      [{ minKg: 0 }, 'bands_min_kg_check'],
+      [{ minKg: 17 }, 'bands_range_check'],
+      [{ maxKg: 1000.5 }, 'bands_max_kg_check'],
+      [{ owned: 0 }, 'bands_owned_check'],
+      [{ owned: 5 }, 'bands_owned_check'],
+    ] as const) {
+      const refused = await em.insert(Band, { ...red, ...change }).catch((error: Error) => error)
+      expect(refused, JSON.stringify(change)).toBeInstanceOf(CheckConstraintViolationException)
+      expect(String(refused), JSON.stringify(change)).toContain(check)
+    }
+    expect((await em.fork().find(Band, {})).map((band) => band.name)).toEqual(['Fine', 'One value'])
   })
 
   test('entries from before positions (NULL) come first, by id; a new one goes after the highest position', async () => {

@@ -12,6 +12,7 @@ import { InstanceSetting, UserSetting } from './settings/entities.ts'
 import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotReminderSent } from './supplements/entities.ts'
 import { User } from './platform/users.ts'
 import {
+  Band,
   DayEffort,
   DayNote,
   Exercise,
@@ -41,6 +42,7 @@ export const entities = [
   DayEffort,
   Milestone,
   SettingChange,
+  Band,
   Profile,
   Weight,
   Waist,

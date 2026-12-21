@@ -77,6 +77,23 @@ pipeline and a map of the code. For installing and running it, see the [README](
 - **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
   easier variation, activity and minutes, body weight, own effort and timer; not its plan entries, sets or milestones
   (`POST /api/exercises/:id/copy`).
+- **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
+  `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
+  Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,
+  green, blue, purple, black or grey), the range printed on it (`min_kg`–`max_kg`: the pull grows as it stretches;
+  above 0 and up to 1,000 kg, the lower end not above the upper; one value printed: both the same, "To" left empty)
+  and how many of it you have (`owned`, 1–4). The list shows a swatch, the name, the range in the units shown
+  ("7–16 kg", "15–35 lb"; typed in lb it is stored as the exact kg) and "× 2" for more than one, by the middle of the
+  range ((min + max) / 2), then by name. The swatch is the band's own colour in every theme and mode, outlined in the text
+  colour at 60 % so it stands off the card at least 3:1 (a black band in dark mode, a yellow one in light mode;
+  `client/themes/themes.test.ts`). Choosing a colour names a band still unnamed after it. Added and changed in a
+  form in place; Save stays off until it is a band (`isBand` in `shared/training/bands.ts`, which the server checks
+  too, as the table's checks do). Bands are never deleted: one is archived (and restored), so the sets done with it
+  keep it. `GET /api/bands` (archived ones too, `archived: true`), `POST /api/bands` (`archived` left out: no) and
+  `PUT /api/bands/:id` (the whole band, `archived` included: false restores it) send and answer
+  `{ id, name, colour, minKg, maxKg, owned, archived }` (kg); a band that is none (a field missing or of another kind)
+  is 400, nothing written, a name another of your bands has is 400 "This name is already taken.", and a band that
+  isn't yours or no band's id is 404. Band writes need a connection (not queued offline).
 - **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
   at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
   them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
@@ -1678,7 +1695,7 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - **People in the data**: a `users` table (`server/platform/users.ts`; ids are UUIDs, `uuid` on PostgreSQL, text on SQLite),
   and `user_id` on every table of someone's data, child tables included (not on `users`, `instance_settings`, the sign-in tables and the
   migrations' list): NOT NULL, a foreign key to `users` with ON DELETE CASCADE, the first column of the table's keys
-  (a date is unique per person, a name of an exercise, group or supplement per person, a barcode per person, …).
+  (a date is unique per person, a name of an exercise, group, band or supplement per person, a barcode per person, …).
   Integer ids stay unique across everyone. Deleting a person deletes every row of theirs, in every table, and nothing
   of anyone else's. The migrations make the first person, an admin `admin` without a password, also in a new
   database, and give them every row there was. A request is the signed-in person's (Accounts and sign-in); with
@@ -1756,7 +1773,7 @@ them (units, language & format, adding a theme, the tests).
   Language & format below); `theme.ts` the default theme id and what an id may be; `i18n/` the server's words, which
   shared code says too (see Language & format). And the features' rules the client runs too:
   - `training/rules.ts`: what a set means (done at the lower end of "5–6", which details are kept, what a set may
-    hold);
+    hold); `training/bands.ts`: what a band may hold (its colours, its range, how many);
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the
     server's `training/starter.ts` adds them as ordinary rows;
@@ -1846,11 +1863,12 @@ them (units, language & format, adding a theme, the tests).
 - `server/training/` — `plan.ts` (muscle groups, exercises, the weekly plan), `log.ts` (the training log: sets done,
   set details, skips, day notes; the Training day, the week, the history, the CSV of the sets, and the minutes done
   sets count as for From training), `records.ts` (personal records), `setting.ts` (an exercise's setting over time
-  and its level-ups), `starter.ts` (adds the starter content as ordinary rows); their rules are
-  `shared/training/rules.ts`. Each topic's routes are in its `.routes.ts`: `plan.routes.ts` (`/api/groups`,
-  `/api/exercises`, `/api/plans`, `/api/plan`), `log.routes.ts` (the Training day `/api/days/:date`, the week
-  `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`), `records.routes.ts`
-  (`/api/milestones`, `/api/records`) and `setting.routes.ts` (a day's setting). The plans over time are `plan.ts`'s,
+  and its level-ups), `bands.ts` (the bands you own), `starter.ts` (adds the starter content as ordinary rows); their
+  rules are `shared/training/rules.ts` and `shared/training/bands.ts`. Each topic's routes are in its `.routes.ts`:
+  `plan.routes.ts` (`/api/groups`, `/api/exercises`, `/api/plans`, `/api/plan`), `log.routes.ts` (the Training day
+  `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`),
+  `records.routes.ts` (`/api/milestones`, `/api/records`), `setting.routes.ts` (a day's setting) and
+  `bands.routes.ts` (`/api/bands`). The plans over time are `plan.ts`'s,
   on the em they are given, and the routes keep the parsing: `addPlan` (after the last plan, as a copy of its
   entries), `changePlan` (a start date between its neighbours, a note) and `deletePlan` (the last plan, never the only
   one), each in one transaction; a plan's entries, of the plan given or of the plan of a date (`entriesOf`, `addEntry`
@@ -1917,11 +1935,11 @@ them (units, language & format, adding a theme, the tests).
   reloads the day. `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone;
   `progression.ts` the next-step hint and the % of body weight; `timer.ts` + `HangTimer.tsx` the hang timer;
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one);
-  `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `types.ts` (the API's
-  shapes).
+  `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `bands.ts` (a band's
+  swatch colours and its range as shown), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan; + `PlanEntryFields`, `VolumeCard`), `plan-volume.ts` (Plan's weekly volume).
   - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which), `ExerciseActivityFields`
-    (each exercise's activity, for From training).
+    (each exercise's activity, for From training), `BandsCard` (the bands you own).
 - `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;
   its `toolbar` holds the Scan button), `FoodSearch`, `UsualCard`, `AmountStep` (amount, portion, meal, preview),
   `ComboStep` (logging a combo), `FoodForm` (own food / correction), `FoodsPage` (tabs) with `RecipesPanel` and

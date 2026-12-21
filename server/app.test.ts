@@ -706,6 +706,7 @@ describe('export', () => {
       'day_efforts',
       'milestones',
       'setting_changes',
+      'bands',
       'profile',
       'weights',
       'activities',

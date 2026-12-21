@@ -112,6 +112,9 @@ async function seed(as: Client, who: 'A' | 'B') {
   await ok(call('put', `/api/days/2026-12-07/exercises/${pull}/setting`, { value: 30 + n, before: 40 + n })) // a level-up
   const milestone = (await ok(call('post', '/api/milestones', { date: '2026-12-01', exerciseId: pull, reps: 1, weightKg: 30 + n, note: `${M} max` }))).id
   await ok(call('post', '/api/milestones', { date: '2026-11-01', note: `${M} first climb` }))
+  const band = (await ok(call('post', '/api/bands', { name: `${M} Red`, colour: 'red', minKg: 7 + n, maxKg: 16 + n, owned: 2 }))).id
+  const blue = (await ok(call('post', '/api/bands', { name: `${M} Blue`, colour: 'blue', minKg: 11, maxKg: 23, owned: 1 }))).id
+  await ok(call('put', `/api/bands/${blue}`, { name: `${M} Blue`, colour: 'blue', minKg: 11, maxKg: 23, owned: 1, archived: true }))
   await ok(call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 25 + n }))
 
   // Body
@@ -214,6 +217,7 @@ async function seed(as: Client, who: 'A' | 'B') {
     plans: [plan.id, plan2],
     entries: [entry, other],
     milestone,
+    band,
     activity,
     foods: [skyr, oats, spare],
     recipe,
@@ -246,6 +250,7 @@ function reads(ids: Ids): Call[] {
     '/api/history/2026-12-07?weeks=8',
     '/api/milestones',
     '/api/records',
+    '/api/bands',
     '/api/export.csv',
     '/api/profile',
     '/api/profile?date=2026-11-15',
@@ -353,6 +358,7 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     call('put', `/api/milestones/${a.milestone}`, { date, note: 'Bea took it' }),
     call('put', `/api/milestones/${b.milestone}`, { date, exerciseId: aPull, reps: 1 }),
     call('delete', `/api/milestones/${a.milestone}`),
+    call('put', `/api/bands/${a.band}`, { name: 'Bea took it', colour: 'blue', minKg: 5, maxKg: 10, owned: 1, archived: true }),
     call('delete', `/api/activities/${a.activity}`),
     // food
     call('get', `/api/your-foods/${aSkyr}`),
@@ -407,6 +413,8 @@ function sameKeys(a: Ids, b: Ids): Call[] {
     call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 38 }),
     call('delete', '/api/days/2026-11-30/training-minutes/02054'),
     call('post', '/api/milestones', { date: '2026-11-01', note: 'Ann first climb' }),
+    call('post', '/api/bands', { name: 'Ann Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1 }),
+    call('put', `/api/bands/${b.band}`, { name: 'Ann Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1, archived: false }),
     call('put', '/api/profile', { validFrom: '2026-11-20', sex: 'female', birthDate: '1990-01-01', heightCm: 183 }),
     call('post', `/api/adaptive-tdee/${date}/accept`),
     call('post', '/api/adaptive-tdee/2026-12-01/formula'),
@@ -700,6 +708,7 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
     plans: [1, 2],
     entries: [1, 2],
     milestone: 1,
+    band: 1,
     activity: 1,
     foods: [1, 2, 3],
     recipe: 4,

@@ -1,6 +1,6 @@
 // The training's tables: muscle groups, exercises, the plans and their entries (plan.ts reads and writes them); the
-// sets done, their details, skips, day notes and efforts (log.ts); milestones (records.ts); and the setting changes
-// (setting.ts). The …Tables lists say which of them the export holds (export.ts).
+// sets done, their details, skips, day notes and efforts (log.ts); milestones (records.ts); the setting changes
+// (setting.ts); and the bands (bands.ts). The …Tables lists say which of them the export holds (export.ts).
 import { defineEntity, p } from '@mikro-orm/core'
 import { DayType, FlagType, RealType } from '../platform/orm-types.ts'
 import { owner } from '../platform/owner.ts'
@@ -210,3 +210,34 @@ export const SettingChange = defineEntity({
 })
 
 export const settingTables = ['setting_changes']
+
+/**
+ * A resistance band the person owns: what makes an exercise harder without kg plates. Its range is the kg printed on
+ * it ("7–16 kg", the pull as it is stretched; one value printed: min = max). Archived instead of deleted, so the sets
+ * done with it keep it. The rules of what it may hold: shared/training/bands.ts.
+ */
+export const Band = defineEntity({
+  name: 'Band',
+  tableName: 'bands',
+  properties: {
+    userId: () => owner(), // the person's (owner.ts); first, so it leads the unique key
+    id: p.integer().primary().autoincrement(),
+    name: p.text(),
+    colour: p.text(), // shared/training/bands.ts bandColours
+    minKg: p.type(RealType),
+    maxKg: p.type(RealType),
+    owned: p.integer().default(1), // how many of it: 1–4
+    archived: p.type(FlagType).default(0), // hidden from the pickers; the sets done with it keep it
+  },
+  uniques: [{ name: 'bands_name_unique', properties: ['userId', 'name'] }],
+  checks: [
+    { name: 'bands_name_check', expression: "trim(name) <> ''" },
+    { name: 'bands_colour_check', expression: "colour IN ('yellow', 'orange', 'red', 'green', 'blue', 'purple', 'black', 'grey')" }, // bandColours
+    { name: 'bands_min_kg_check', expression: 'min_kg > 0' },
+    { name: 'bands_range_check', expression: 'min_kg <= max_kg' },
+    { name: 'bands_max_kg_check', expression: 'max_kg <= 1000' }, // bandLimits.maxKg
+    { name: 'bands_owned_check', expression: 'owned BETWEEN 1 AND 4' },
+  ],
+})
+
+export const bandTables = ['bands']

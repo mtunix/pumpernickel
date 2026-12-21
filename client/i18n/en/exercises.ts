@@ -1,4 +1,5 @@
-// More → Exercises (training/exercises/ExercisesPage.tsx, training/exercises/ExerciseActivityFields.tsx).
+// More → Exercises (training/exercises/ExercisesPage.tsx, training/exercises/ExerciseActivityFields.tsx,
+// training/exercises/BandsCard.tsx).
 
 export const exercises = {
   title: 'Exercises',
@@ -84,5 +85,42 @@ export const exercises = {
     step: 'step',
     stepLabel: 'Setting step',
     stepPlaceholder: 'e.g. 5',
+  },
+  /** The bands you own (training/exercises/BandsCard.tsx); unit: kg or lb. */
+  bands: {
+    title: 'Bands',
+    description: 'The resistance bands you have: their colour and the range printed on them (the pull grows as they stretch).',
+    empty: 'No bands yet. Add each band you have, with the range printed on it.',
+    list: 'Bands',
+    add: 'Add band',
+    /** How many of a band you have, after its range: "× 2". */
+    owned: (count: number) => `× ${count}`,
+    edit: (name: string) => `Edit ${name}`,
+    archiveName: (name: string) => `Archive ${name}`,
+    archived: 'Archived bands',
+    restoreName: (name: string) => `Restore ${name}`,
+    restore: 'Restore',
+    form: {
+      new: 'New band',
+      edit: 'Edit band',
+      name: 'Band name',
+      colour: 'Colour',
+      chooseColour: 'Choose a colour',
+      from: (unit: string) => `From (${unit})`,
+      to: (unit: string) => `To (${unit})`,
+      /** The upper end left empty: one value printed on the band. */
+      toPlaceholder: 'same',
+      owned: 'How many',
+    },
+    colours: {
+      yellow: 'Yellow',
+      orange: 'Orange',
+      red: 'Red',
+      green: 'Green',
+      blue: 'Blue',
+      purple: 'Purple',
+      black: 'Black',
+      grey: 'Grey',
+    },
   },
 }
