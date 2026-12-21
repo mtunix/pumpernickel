@@ -48,6 +48,8 @@ export const sets = {
     settingBeyond: (planned: string, name: string, harder: 'less' | 'more', value: string, far: string) =>
       `Every set reached ${planned} last time: make it harder: ${name.toLowerCase()} ${harder === 'less' ? 'below' : 'above'} ${value}${far}.`,
     harderVariation: (planned: string, far: string) => `Every set reached ${planned} last time: add weight or a harder variation${far}.`,
+    /** Bands, and no stronger combination of them than last time's. */
+    strongestBands: (planned: string, far: string) => `Every set reached ${planned} last time with your strongest bands: try a harder variation${far}.`,
     more: (planned: string, seconds: boolean) => `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
   },
 }

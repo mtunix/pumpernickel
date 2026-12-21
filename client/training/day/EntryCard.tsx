@@ -139,7 +139,7 @@ export function EntryCard({
   // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
   const record = recordOf(entry, exercise, bands)
-  const hint = done ? null : progressionHint(entry, measure, track, setting, units)
+  const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands)
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
@@ -369,6 +369,11 @@ export function EntryCard({
                   onClick={() => setTypedNext({ ...nextText, kg: loadText(hint.kg, units) })}
                 >
                   {tt.use(`${loadText(hint.kg, units)} ${unit}`)}
+                </Button>
+              )}
+              {hint.kind === 'bands' && (
+                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => setPickedBands(hint.bands)}>
+                  {tt.use(combinationText(hint.bands, bands))}
                 </Button>
               )}
             </div>

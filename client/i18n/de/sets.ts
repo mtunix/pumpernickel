@@ -34,6 +34,7 @@ export const sets: Messages['sets'] = {
     settingWay: (planned, name, harder, far) => `${reached(planned)} (${name}: ${harder === 'less' ? 'weniger' : 'mehr'} ist schwerer)${far}.`,
     settingBeyond: (planned, name, harder, value, far) => `${reached(planned)}: ${name} ${harder === 'less' ? 'unter' : 'über'} ${value}${far}.`,
     harderVariation: (planned, far) => `Letztes Mal hat jeder Satz ${planned} geschafft: mehr Gewicht oder eine schwerere Variante${far}.`,
+    strongestBands: (planned, far) => `Letztes Mal hat jeder Satz ${planned} mit deinen stärksten Bändern geschafft: probiere eine schwerere Variante${far}.`,
     more: (planned, seconds) => `Bei ${planned}: versuch pro Satz eine ${seconds ? 'Sekunde' : 'Wiederholung'} mehr als letztes Mal.`,
   },
 }

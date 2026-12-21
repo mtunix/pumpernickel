@@ -1,5 +1,17 @@
 import { setLimits } from './rules.ts'
-import { bandColours, bandIdsOf, bandLimits, combinationRange, combinationStrength, fitsBands, isBand, isBandIds } from './bands.ts'
+import {
+  bandColours,
+  bandIdsOf,
+  bandLadder,
+  bandLimits,
+  combinationRange,
+  combinationStrength,
+  compareStrength,
+  fitsBands,
+  isBand,
+  isBandIds,
+  nextCombination,
+} from './bands.ts'
 
 const red = { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1 }
 
@@ -99,4 +111,60 @@ test("a combination's strength is the sum of its bands' middles, with the sum of
 
 test("a band's kg go up to a set's", () => {
   expect(bandLimits.maxKg).toBe(setLimits.maxKg)
+})
+
+const band = (id: number, minKg: number, maxKg: number, owned = 1, archived = false) => ({
+  id,
+  name: `Band ${id}`,
+  colour: 'red' as const,
+  minKg,
+  maxKg,
+  owned,
+  archived,
+})
+// yellow 3–7 (middle 5), red 7–16 (11.5, two of it), blue 11–23 (17), black 30 (archived)
+const [yellow, red2, blue, black] = [band(1, 3, 7), band(2, 7, 16, 2), band(3, 11, 23), band(4, 30, 30, 1, true)]
+
+test('the ladder: every combination of 1 to 3 bands not archived, as many of each as owned, weakest first', () => {
+  expect(bandLadder([yellow, red2, blue, black])).toEqual([
+    [1], // 5
+    [2], // 11.5
+    [1, 2], // 16.5
+    [3], // 17
+    [1, 3], // 22
+    [2, 2], // 23
+    [1, 2, 2], // 28
+    [2, 3], // 28.5
+    [1, 2, 3], // 33.5
+    [2, 2, 3], // 40
+  ])
+  expect(bandLadder([yellow, red2, blue], 2)).toEqual([[1], [2], [1, 2], [3], [1, 3], [2, 2], [2, 3]])
+  expect(bandLadder([black])).toEqual([])
+})
+
+test('ties on the ladder: the higher upper ends above, then fewer bands, then by id', () => {
+  // green 9–14 and red 7–16: both 11.5, red's upper end higher
+  expect(bandLadder([band(1, 7, 16), band(2, 9, 14)])).toEqual([[2], [1], [1, 2]])
+  // 10 kg twice is as strong as 20 kg once: the single band first
+  expect(bandLadder([band(1, 10, 10, 2), band(2, 20, 20)])).toEqual([[1], [2], [1, 1], [1, 2], [1, 1, 2]])
+})
+
+test('the next combination is the first one stronger; a tie is no step up; none at the top', () => {
+  const bands = [yellow, red2, blue, black]
+  expect(nextCombination([2], bands)).toEqual([1, 2]) // red 11.5 → yellow + red 16.5
+  expect(nextCombination([1, 2], bands)).toEqual([3]) // 16.5 → blue 17
+  expect(nextCombination([2, 3], bands)).toEqual([1, 2, 3]) // 28.5 → 33.5
+  expect(nextCombination([2, 2, 3], bands)).toBeNull() // the strongest they have
+  expect(nextCombination([4], bands)).toEqual([1, 2, 3]) // black (archived) 30: ranked, never stepped onto
+  expect(nextCombination([1, 1], [band(1, 10, 10, 2), band(2, 20, 20)])).toEqual([1, 2]) // 20 → 30, not the single 20
+  expect(nextCombination([2], [])).toBeNull()
+})
+
+test('a tie stays a tie with ranges typed in lb (kept as the exact kg)', () => {
+  const lb = 0.45359237
+  // 5 lb + 5–20 lb is as strong as 10–25 lb (middle 17.5 lb, upper ends 25 lb), however the kg add up
+  const bands = [band(1, 5 * lb, 5 * lb), band(2, 5 * lb, 20 * lb), band(3, 10 * lb, 25 * lb)]
+  expect(compareStrength([1, 2], [3], bands)).toBe(0)
+  expect(nextCombination([3], bands)).toEqual([1, 3]) // [1, 2] ties with [3]: no step up
+  expect(bandLadder(bands).slice(2, 4)).toEqual([[3], [1, 2]]) // equally strong: fewer bands first
 })

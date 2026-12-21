@@ -1,9 +1,11 @@
 // What to aim for next time (double progression): the planned rep range ("4–8") against the sets of last time. Every
-// set at the top of the range → more weight (or a harder variation or setting); a set below its bottom → stay; else
-// more reps. A harder setting than last time starts the range again.
+// set at the top of the range → more weight, or the next bands up the ladder (or a harder variation or setting); a set
+// below its bottom → stay; else more reps. A harder setting than last time starts the range again.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
+import { combinationRange, compareStrength, nextCombination, type Band } from '../../shared/training/bands.ts'
 import { isHarder, nextHarder } from '../../shared/training/rules.ts'
 import { getT } from '../i18n/index.ts'
+import { bandRangeText, combinationText } from './bands.ts'
 import { settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
 import { formatWeight, getUnits, heavierKg, loadStep, type UnitSystem } from '../common/units.ts'
@@ -26,13 +28,15 @@ export const hardEffort = 9
 export type Hint =
   | { kind: 'heavier'; text: string; kg: number } // kg: the suggested weight for the next sets
   | { kind: 'setting'; text: string; value: number } // value: the suggested setting from today on (one step harder)
+  | { kind: 'bands'; text: string; bands: number[] } // bands: the suggested bands for the next sets (sorted ids)
   | { kind: 'harder' | 'more' | 'stay' | 'repeat'; text: string }
 
 const loadText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { digits: 2 })
 
 /**
  * The hint for an exercise that notes reps (or seconds), from last time's sets and the planned range; null without
- * either. Weighted exercises go up in kg; ones with a setting ask for a harder setting; others for a harder variation
+ * either. Weighted exercises go up in kg; banded ones to the next combination of bands (bandLadder), and at the
+ * strongest they have, like the others: ones with a setting ask for a harder setting; others for a harder variation
  * (or more weight).
  */
 export function progressionHint(
@@ -41,6 +45,7 @@ export function progressionHint(
   track: Exercise['track'],
   setting: Exercise['setting'] = null,
   units: UnitSystem = getUnits(),
+  bands: readonly Band[] = [],
 ): Hint | null {
   const range = repRange(entry.reps)
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
@@ -51,6 +56,7 @@ export function progressionHint(
   const lowest = Math.min(...last.map((detail) => detail.reps))
   const weights = last.map((detail) => detail.weightKg).filter((kg) => kg !== null)
   const kg = weights.length ? Math.max(...weights) : null
+  const banded = track === 'bands' ? strongestBands(last, bands) : null // the bands as the kg: the strongest set's
   const rpe = entry.previous?.rpe ?? null
   const settingThen = entry.previous?.setting ?? null
   const settingNow = entry.setting?.value ?? null
@@ -60,7 +66,7 @@ export function progressionHint(
     return { kind: 'stay', text: t.harderSetting(change, planned) }
   }
   if (lowest < range.min) {
-    const at = kg === null ? null : loadText(kg, units)
+    const at = banded ? combinationText(banded, bands) : kg === null ? null : loadText(kg, units)
     return { kind: 'stay', text: t.below(planned, t.amount(lowest, seconds), at, range.min) }
   }
   if (lowest >= range.max) {
@@ -68,6 +74,12 @@ export function progressionHint(
     if (track === 'weighted' && kg !== null) {
       const next = heavierKg(kg, units) // one step up from what is shown: 40 → 42.5 kg, 185 → 190 lb
       return { kind: 'heavier', kg: next, text: t.heavier(planned, loadText(next, units)) }
+    }
+    const nextBands = banded && nextCombination(banded, bands)
+    if (nextBands) {
+      const ends = combinationRange(nextBands, bands)!
+      const load = `${combinationText(nextBands, bands)} (${bandRangeText(ends.minKg, ends.maxKg, units)})`
+      return { kind: 'bands', bands: nextBands, text: t.heavier(planned, load) }
     }
     const far = lowest >= range.max + 4 ? t.far(lowest, seconds) : ''
     if (setting) {
@@ -80,9 +92,15 @@ export function progressionHint(
           : t.settingBeyond(planned, setting.name, setting.harder, settingText(base, setting), far)
       return { kind: 'harder', text }
     }
-    return { kind: 'harder', text: t.harderVariation(planned, far) }
+    return { kind: 'harder', text: banded ? t.strongestBands(planned, far) : t.harderVariation(planned, far) }
   }
   return { kind: 'more', text: t.more(planned, seconds) }
+}
+
+/** The bands of the strongest of these sets (combinationStrength); null when none has bands, or none known. */
+function strongestBands(sets: readonly SetDetail[], bands: readonly Band[]) {
+  const known = sets.map((set) => set.bands ?? []).filter((ids) => combinationRange(ids, bands) !== null)
+  return known.length ? known.reduce((a, b) => (compareStrength(b, a, bands) > 0 ? b : a)) : null
 }
 
 /** Total load as % of body weight: (body + kg) / body. Null without kg or a body weight. */

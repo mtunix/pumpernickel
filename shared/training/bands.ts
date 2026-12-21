@@ -75,5 +75,48 @@ export function combinationRange(ids: readonly number[], bands: readonly Pick<Ba
  */
 export function combinationStrength(ids: readonly number[] | null | undefined, bands: readonly Pick<Band, 'id' | 'minKg' | 'maxKg'>[]) {
   const range = combinationRange(ids ?? [], bands)
-  return range ? { strength: (range.minKg + range.maxKg) / 2, maxKg: range.maxKg } : { strength: 0, maxKg: 0 }
+  // To the mg: kg typed in lb are kept exact, and their sums differ in the last bits (5 + 5–20 lb vs 10–25 lb).
+  const mg = (kg: number) => Math.round(kg * 1e6) / 1e6
+  return range ? { strength: mg((range.minKg + range.maxKg) / 2), maxKg: mg(range.maxKg) } : { strength: 0, maxKg: 0 }
+}
+
+/** Which of two combinations is stronger (> 0: a): by strength, then by upper ends (combinationStrength); 0 for a tie. */
+export function compareStrength(a: readonly number[], b: readonly number[], bands: readonly Band[]) {
+  const [strengthA, strengthB] = [combinationStrength(a, bands), combinationStrength(b, bands)]
+  return strengthA.strength - strengthB.strength || strengthA.maxKg - strengthB.maxKg
+}
+
+/** Two lists of ids in order: by their ids one by one, the shorter first. */
+function compareIds(a: readonly number[], b: readonly number[]) {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) return a[i] - b[i]
+  return a.length - b.length
+}
+
+/**
+ * The ladder of bands to go up by: every combination of the bands not archived, 1 to maxBands of them, each band as
+ * often as owned, as sorted ids; weakest first (combinationStrength: strength, then upper ends), equally strong ones
+ * with fewer bands first, then by their ids.
+ */
+export function bandLadder(bands: readonly Band[], maxBands = bandLimits.perSet): number[][] {
+  const inUse = bands.filter((band) => !band.archived).sort((a, b) => a.id - b.id)
+  const ladder: number[][] = []
+  /** Every combination that starts with chosen and goes on with the bands from index `from` on. */
+  function grow(chosen: number[], from: number) {
+    if (chosen.length) ladder.push(chosen)
+    if (chosen.length === maxBands) return
+    for (let i = from; i < inUse.length; i++) {
+      const band = inUse[i]
+      if (chosen.filter((id) => id === band.id).length < band.owned) grow([...chosen, band.id], i)
+    }
+  }
+  grow([], 0)
+  return ladder.sort((a, b) => compareStrength(a, b, bands) || a.length - b.length || compareIds(a, b))
+}
+
+/**
+ * The next combination up the ladder from current: the first one stronger (a tie is no step up); null at the top or
+ * without bands. current may hold archived bands: they count, but the next one has none.
+ */
+export function nextCombination(current: readonly number[], bands: readonly Band[]): number[] | null {
+  return bandLadder(bands).find((rung) => compareStrength(rung, current, bands) > 0) ?? null
 }

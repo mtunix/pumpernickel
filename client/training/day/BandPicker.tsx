@@ -58,7 +58,12 @@ export function BandPicker({
                 aria-label={band.name}
                 aria-pressed={n > 0}
                 disabled={n === 0 && chosen.length >= bandLimits.perSet}
-                className={cn('h-9 rounded-full bg-background', n > 0 && 'border-primary bg-primary/10')}
+                className={cn(
+                  'h-9 rounded-full bg-background',
+                  // Pressed as the other toggles (RPE): filled, in dark mode too (the outline's dark:bg-input/30 hid it)
+                  n > 0 &&
+                    'border-primary bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground dark:border-primary dark:bg-primary dark:hover:bg-primary/90',
+                )}
                 onClick={() => tap(band)}
               >
                 <BandSwatch colour={band.colour} />

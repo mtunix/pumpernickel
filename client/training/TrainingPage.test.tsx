@@ -581,6 +581,18 @@ describe('an exercise that tracks reps and bands', () => {
     )
   })
 
+  test('every set at the top: the hint goes up from the strongest bands, and Use picks the next ones for the next set', async () => {
+    await seedBandPushUps() // 10 × red + blue (28.5), 8 × black (30, archived since); planned 4–8
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const hint = await pushUps.findByLabelText('Next step')
+    expect(hint).toHaveTextContent('Every set reached 4–8 reps last time: go up to Red + Red + Blue (25–55 kg).')
+    await userEvent.click(within(hint).getByRole('button', { name: 'Use Red + Red + Blue' }))
+    const next = within(pushUps.getByRole('group', { name: 'Bands of next set' }))
+    expect(next.getByText('Red + Red + Blue · 25–55 kg')).toBeInTheDocument()
+    expect(pushUps.getByRole('button', { name: 'Log set 1 · 10 × Red + Red + Blue' })).toBeInTheDocument()
+  })
+
   test('3 bands at most; a done set shows its bands and they can be corrected under Details', async () => {
     const api = await seedBandPushUps()
     await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 1 })

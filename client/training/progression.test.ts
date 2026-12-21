@@ -1,5 +1,6 @@
 import { percentOfBody, progressionHint, repRange } from './progression.ts'
 import type { SetDetail } from './types.ts'
+import type { Band } from '../../shared/training/bands.ts'
 
 const sets = (...list: [number | null, number | null][]): SetDetail[] =>
   list.map(([reps, weightKg], i) => ({ setNumber: i + 1, reps, weightKg, easierReps: null, timedReps: null }))
@@ -128,5 +129,58 @@ describe('an exercise with a setting (pike push-ups: feet to hands, less is hard
     // easier than last time, or no setting on the exercise: the usual hints
     expect(progressionHint(withSetting(55, 60, [6, 5]), 'reps', 'amount', feet)?.kind).toBe('more')
     expect(progressionHint(withSetting(60, 55, [6, 5]), 'reps', 'amount')?.kind).toBe('more')
+  })
+})
+
+describe('an exercise with bands', () => {
+  const band = (id: number, name: string, minKg: number, maxKg: number, owned = 1, archived = false): Band => ({
+    id,
+    name,
+    colour: 'red',
+    minKg,
+    maxKg,
+    owned,
+    archived,
+  })
+  // red 7–16 (middle 11.5, two of it), blue 11–23 (17), black 30 (archived): Red, Blue, Red + Red, Red + Blue, Red + Red + Blue
+  const bands = [band(1, 'Red', 7, 16, 2), band(2, 'Blue', 11, 23), band(3, 'Black', 30, 30, 1, true)]
+  const banded = (...list: [number | null, number[] | null][]): SetDetail[] =>
+    list.map(([reps, ids], i) => ({ setNumber: i + 1, reps, weightKg: null, easierReps: null, timedReps: null, bands: ids }))
+  const hint = (reps: string, details: SetDetail[], rpe: number | null = null, setting: Parameters<typeof progressionHint>[3] = null) =>
+    progressionHint(entry(reps, details, rpe), 'reps', 'bands', setting, 'metric', bands)
+
+  test('every set at the top: go up to the next combination from the strongest last time, with its range', () => {
+    expect(hint('8–12', banded([12, [1]], [12, [1, 1]]))).toEqual({
+      kind: 'bands',
+      bands: [1, 2],
+      text: 'Every set reached 8–12 reps last time: go up to Red + Blue (18–39 kg).',
+    })
+    expect(progressionHint(entry('8–12', banded([12, [1, 1]])), 'reps', 'bands', null, 'imperial', bands)?.text).toBe(
+      'Every set reached 8–12 reps last time: go up to Red + Blue (39.7–86 lb).',
+    )
+    expect(hint('8–12', banded([12, [3]]))).toMatchObject({ kind: 'bands', bands: [1, 1, 2] }) // black (archived) 30: up to 40
+  })
+
+  test('at the strongest bands they have: a harder variation, or the setting when the exercise has one', () => {
+    expect(hint('8–12', banded([12, [1, 1, 2]]))).toEqual({
+      kind: 'harder',
+      text: 'Every set reached 8–12 reps last time with your strongest bands: try a harder variation.',
+    })
+    const feet = { name: 'Feet to hands', unit: 'cm', harder: 'less' as const }
+    expect(hint('8–12', banded([12, [1, 1, 2]]), null, feet)?.text).toBe(
+      'Every set reached 8–12 reps last time: make it harder (feet to hands: less is harder).',
+    )
+    expect(hint('8–12', banded([12, [1]]), null, feet)).toMatchObject({ kind: 'bands', bands: [2] }) // bands first, like kg
+  })
+
+  test('below the range: stay at those bands; in the range: one more rep; RPE 9+: repeat; none noted: as without kg', () => {
+    expect(hint('8–12', banded([9, [1, 2]], [6, [1, 2]]))).toEqual({
+      kind: 'stay',
+      text: 'Below 8–12 reps last time (6 reps): stay at Red + Blue until every set gets 8.',
+    })
+    expect(hint('8–12', banded([10, [1, 2]]))).toMatchObject({ kind: 'more' })
+    expect(hint('8–12', banded([12, [1, 2]]), 9)).toMatchObject({ kind: 'repeat' })
+    expect(hint('8–12', banded([12, null]))?.text).toBe('Every set reached 8–12 reps last time: add weight or a harder variation.')
+    expect(progressionHint(entry('8–12', banded([12, [1]])), 'reps', 'bands')?.kind).toBe('harder') // bands not loaded: not known
   })
 })

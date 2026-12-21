@@ -62,9 +62,10 @@ pipeline and a map of the code. For installing and running it, see the [README](
   the History's training days show the day's highest effort in their square, an exercise's sessions list theirs.
 - **Next step** (`client/training/progression.ts`, double progression): for tracked exercises the planned reps' range ("4–8",
   "10 s") is held against last time's sets. Every set at the top → "go up to 40.5 kg" (+2.5 kg, +1 kg under 10 kg;
-  "Use 40.5 kg" fills the next set), or a harder variation without kg (with a nudge when 4+ above the plan); a set
-  below the bottom → stay at that weight; in the range → one more rep. Top reached at RPE 9+ → repeat once more.
-  No hint for reps text without a leading number ("hold", "~10 min").
+  "Use 40.5 kg" fills the next set), with bands → the next bands up ("go up to Red + Blue (18–39 kg)", "Use Red +
+  Blue" picks them for the next set; see Bands), or a harder variation without kg (with a nudge when 4+ above the
+  plan); a set below the bottom → stay at that weight (or those bands); in the range → one more rep. Top reached at
+  RPE 9+ → repeat once more. No hint for reps text without a leading number ("hold", "~10 min").
 - **% of body weight**: exercises with "kg added to body weight" (weighted ones; pull-ups, hangs, lock-offs, dips are
   marked when the column is added, `exercises.bodyweight`) show sets as (body + kg) / body, with the 7-day average
   weight of the set's date (`bodyKg` in the day, last time, the record, sessions and records): on Today's "Last time"
@@ -117,14 +118,24 @@ pipeline and a map of the code. For installing and running it, see the [README](
     sessions and `/api/records` carry `bands` like `weightKg` (milestones: null, they have no bands). Changing `track`
     changes no set (kg and bands noted stay).
   - **Strength**: a combination's strength is the sum of its bands' middles ((min + max) / 2; red 7–16 + blue 11–23 =
-    11.5 + 17 = 28.5, two reds 23), ties broken by the sum of their upper ends (39 against 32), never shown as one
-    value (`combinationStrength` in `shared/training/bands.ts`). No bands, or a band the list doesn't know, count as 0,
+    11.5 + 17 = 28.5, two reds 23), ties broken by the sum of their upper ends (39 against 32), both rounded to the mg
+    so ranges typed in lb tie as they do on paper (5 + 5–20 lb and 10–25 lb), never shown as one value
+    (`combinationStrength` in `shared/training/bands.ts`). No bands, or a band the list doesn't know, count as 0,
     like no kg. Records rank sets by it (see Records & milestones), from the bands as they are now, archived ones too:
     changing a band's range ranks the sets done with it anew. Records show the bands ("6 × Red + Blue", "Red + Red →
     Red + Blue since 20 Nov"); Today's trophy and "New best" rank with the bands Training loaded. History charts an
     exercise with bands by each session's best set: the middle of its bands' range as the line and dots, the range
     shaded ("Strongest bands per session (kg)", "Range of the bands: 18–39 kg"), the bands by name in the tooltip;
     its sessions list them ("12 × Red, 8 × Red + Blue"). The CSV names them in its last column ("Red + Blue").
+  - **Going up** (`bandLadder`, `nextCombination` in `shared/training/bands.ts`): the ladder is every combination of 1
+    to 3 of the bands not archived, each at most as often as owned, by strength (then upper ends, then fewer bands).
+    With yellow 3–7 (one), red 7–16 (two) and blue 11–23 (one): yellow 5, red 11.5, yellow + red 16.5, blue 17, yellow
+    + blue 22, red + red 23, … red + red + blue 40. The next step's bands are those of last time's strongest set, as
+    kg take the heaviest; every set at the top → the first rung stronger than those ("go up to Red + Blue (18–39
+    kg)", a tie is no step up; archived bands of last time count, the step is onto bands not archived); a set below
+    the bottom → "stay at Red + Blue"; at the strongest bands you have → a harder setting when the exercise has one,
+    else "with your strongest bands: try a harder variation". No bands last time (or none the list knows) → as
+    without kg.
 - **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
   at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
   them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
