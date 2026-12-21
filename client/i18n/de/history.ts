@@ -35,6 +35,8 @@ export const history: Messages['history'] = {
     percentOfBody: '% Körpergewicht',
     heaviestPercent: (unit) => `Schwerster Satz, Körper + ${unit} in % des Körpergewichts`,
     heaviest: (unit) => `Schwerster Satz pro Training (${unit})`,
+    strongestBands: (unit) => `Stärkste Bänder pro Training (${unit})`,
+    bandsRange: 'Bereich der Bänder',
     mostTimedReps: 'Meiste Wdh. in einem gehaltenen Satz',
     longestHold: 'Längstes Halten (s)',
     mostReps: 'Meiste Wdh. in einem Satz',
@@ -48,6 +50,7 @@ export const history: Messages['history'] = {
   },
   chart: {
     markerFrom: (label, date) => `${label} ab ${date}`,
+    rangeOn: (label, range, date) => `${label}: ${range}, ${date}`,
   },
 
   nutrition: {

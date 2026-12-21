@@ -79,8 +79,8 @@ describe('the setting of an exercise', () => {
     const sessions = (await request(app).get('/api/exercises/1/sessions')).body
     expect(sessions.map((s: { setting: number }) => s.setting)).toEqual([55, 60])
     const csv = (await request(app).get('/api/export.csv')).text.split('\n')
-    expect(csv[1]).toBe('2026-11-24,Pike push-ups,,1,13,,,,Feet to hands (cm),60,')
-    expect(csv[3]).toBe('2026-12-08,Pike push-ups,,1,15,,,,Feet to hands (cm),55,')
+    expect(csv[1]).toBe('2026-11-24,Pike push-ups,,1,13,,,,Feet to hands (cm),60,,')
+    expect(csv[3]).toBe('2026-12-08,Pike push-ups,,1,15,,,,Feet to hands (cm),55,,')
 
     await setValue(app, '2026-12-08', null).expect(204)
     expect((await day('2026-12-08')).setting).toEqual({ value: 60, since: '2026-11-24' })

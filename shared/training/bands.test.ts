@@ -1,4 +1,5 @@
-import { bandColours, bandIdsOf, combinationRange, fitsBands, isBand, isBandIds } from './bands.ts'
+import { setLimits } from './rules.ts'
+import { bandColours, bandIdsOf, bandLimits, combinationRange, combinationStrength, fitsBands, isBand, isBandIds } from './bands.ts'
 
 const red = { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1 }
 
@@ -86,4 +87,16 @@ test("a combination's range is the sums of its bands' ends", () => {
   expect(combinationRange([8], owned)).toEqual({ minKg: 30, maxKg: 30 })
   expect(combinationRange([3, 4], owned)).toBeNull() // a band not known (yet): no range
   expect(combinationRange([], owned)).toBeNull()
+})
+
+test("a combination's strength is the sum of its bands' middles, with the sum of their upper ends to break ties", () => {
+  expect(combinationStrength([3, 5], owned)).toEqual({ strength: 28.5, maxKg: 39 }) // red 11.5 + blue 17
+  expect(combinationStrength([3, 3], owned)).toEqual({ strength: 23, maxKg: 32 }) // two reds
+  expect(combinationStrength([], owned)).toEqual({ strength: 0, maxKg: 0 }) // none: like no kg
+  expect(combinationStrength(null, owned)).toEqual({ strength: 0, maxKg: 0 })
+  expect(combinationStrength([3, 4], owned)).toEqual({ strength: 0, maxKg: 0 }) // a band not known: counts as none
+})
+
+test("a band's kg go up to a set's", () => {
+  expect(bandLimits.maxKg).toBe(setLimits.maxKg)
 })

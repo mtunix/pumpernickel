@@ -138,7 +138,7 @@ export function EntryCard({
   const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure, units, bands), entry.previous.setting) : ''
   // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
-  const record = recordOf(entry, exercise)
+  const record = recordOf(entry, exercise, bands)
   const hint = done ? null : progressionHint(entry, measure, track, setting, units)
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {

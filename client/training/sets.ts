@@ -158,8 +158,9 @@ export function setLabel(set: SetShown, measure: Exercise['measure'], units: Uni
 }
 
 /**
- * What a record gained on the one before: "60 → 55 cm" (a harder setting), "+9 kg", "+2 reps" (more reps within a held
- * set), "+3 reps", "+5 s" (more reps at the same kg), "+1 easier rep" (same reps, more of the easier variation).
+ * What a record gained on the one before: "60 → 55 cm" (a harder setting), "Red + Red → Red + Blue" (other bands, with
+ * the bands given), "+9 kg", "+2 reps" (more reps within a held set), "+3 reps", "+5 s" (more reps at the same kg),
+ * "+1 easier rep" (same reps, more of the easier variation).
  */
 export function recordGain(
   record: SetShown & { setting?: number | null },
@@ -167,9 +168,12 @@ export function recordGain(
   measure: Exercise['measure'],
   setting: Setting | null = null,
   units: UnitSystem = getUnits(),
+  bands?: readonly Band[],
 ) {
   const [now, then] = [record.setting ?? null, before.setting ?? null]
   if (setting && now !== null && now !== then) return then === null ? settingText(now, setting) : `${kgText(then)} → ${settingText(now, setting)}`
+  const [bandsNow, bandsThen] = [record.bands ?? [], before.bands ?? []].map((ids) => (bands !== undefined && ids.length ? combinationText(ids, bands) : ''))
+  if (bandsNow && bandsNow !== bandsThen) return bandsThen ? `${bandsThen} → ${bandsNow}` : bandsNow
   const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
   if (kg) return formatWeight(kg, units, { digits: 2, signed: true })
   const t = getT().sets.gain

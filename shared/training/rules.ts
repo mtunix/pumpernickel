@@ -1,6 +1,7 @@
 // The rules of the training log as pure functions, used by the server (training/log.ts) and the client (the Today
 // page and the offline overlay), so a set means the same thing on both sides.
 import { formatNumber } from '../units.ts'
+import { combinationStrength, type Band } from './bands.ts'
 
 /**
  * Reps (or seconds) and kg of one done set, the reps of the easier variation it ended with (exercises with one, like
@@ -105,18 +106,26 @@ export function settingValueText(value: number, setting: Setting) {
 /** Whether value a is a harder setting than b. */
 export const isHarder = (a: number | null | undefined, b: number | null | undefined, harder: Setting['harder']) => hardness(a, harder) > hardness(b, harder)
 
+/** The bands records rank sets with (shared/training/bands.ts): their ends, by id. */
+export type BandEnds = Pick<Band, 'id' | 'minKg' | 'maxKg'>
+
 /**
  * Whether set a is a better record than set b: for exercises with a setting (harder: which way is harder) the harder
- * setting wins, then heavier, then more reps within the time (held exercises that count them), then more reps (or
- * seconds), then more reps of the easier variation. No kg noted counts as bodyweight (0 kg), so bodyweight exercises go
- * by reps alone.
+ * setting wins, then the stronger bands (with the person's bands: combinationStrength, then the higher upper ends),
+ * then heavier, then more reps within the time (held exercises that count them), then more reps (or seconds), then more
+ * reps of the easier variation. No kg noted counts as bodyweight (0 kg), so bodyweight exercises go by reps alone; no
+ * bands (or a band not known, or no bands given) count as 0 too, so exercises with kg go as before.
  */
-export function beats(a: SetValues & Leveled, b: SetValues & Leveled, harder: Setting['harder'] | null = null) {
+export function beats(a: SetValues & Leveled, b: SetValues & Leveled, harder: Setting['harder'] | null = null, bands: readonly BandEnds[] = []) {
   if (harder) {
     const settingA = hardness(a.setting, harder)
     const settingB = hardness(b.setting, harder)
     if (settingA !== settingB) return settingA > settingB
   }
+  const bandsA = combinationStrength(a.bands, bands)
+  const bandsB = combinationStrength(b.bands, bands)
+  if (bandsA.strength !== bandsB.strength) return bandsA.strength > bandsB.strength
+  if (bandsA.maxKg !== bandsB.maxKg) return bandsA.maxKg > bandsB.maxKg
   const kgA = a.weightKg ?? 0
   const kgB = b.weightKg ?? 0
   if (kgA !== kgB) return kgA > kgB
@@ -126,9 +135,9 @@ export function beats(a: SetValues & Leveled, b: SetValues & Leveled, harder: Se
 }
 
 /** The best of the given sets with something noted (the first of equals); null when none has. */
-export function bestOf<T extends SetValues & Leveled>(sets: T[], harder: Setting['harder'] | null = null): T | null {
+export function bestOf<T extends SetValues & Leveled>(sets: T[], harder: Setting['harder'] | null = null, bands: readonly BandEnds[] = []): T | null {
   let best: T | null = null
-  for (const set of sets) if (noted(set) && (best === null || beats(set, best, harder))) best = set
+  for (const set of sets) if (noted(set) && (best === null || beats(set, best, harder, bands))) best = set
   return best
 }
 
@@ -140,9 +149,10 @@ export function newRecord<T extends SetDetail & Leveled>(
   details: T[],
   bestBefore: (SetValues & Leveled) | null,
   harder: Setting['harder'] | null = null,
+  bands: readonly BandEnds[] = [],
 ): T | null {
-  const dayBest = bestOf(details, harder)
-  return dayBest && bestBefore && beats(dayBest, bestBefore, harder) ? dayBest : null
+  const dayBest = bestOf(details, harder, bands)
+  return dayBest && bestBefore && beats(dayBest, bestBefore, harder, bands) ? dayBest : null
 }
 
 /**

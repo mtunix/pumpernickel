@@ -50,6 +50,24 @@ test("shows how an exercise's sessions developed", async () => {
   expect(rows[2]).toHaveTextContent('Fri 30 Oct4 sets')
 })
 
+test("charts an exercise with bands by its sessions' strongest bands, shaded over their range", async () => {
+  const api = await seed()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'bands', archived: false })
+  await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2 })
+  await api.post('/api/bands').send({ name: 'Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1 })
+  await api.put('/api/days/2026-11-02/exercises/1/sets/1').send({ reps: 12, bands: [1] })
+  await api.put('/api/days/2026-11-02/exercises/1/sets/2').send({ reps: 8, bands: [1, 2] })
+  render(<HistoryPage today="2026-11-06" />)
+
+  await screen.findByRole('option', { name: 'Push-ups' })
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Exercise' }), 'Push-ups')
+  const chart = await screen.findByRole('img', { name: 'Strongest bands per session (kg)' })
+  expect(within(chart).getByLabelText('Range of the bands: 18–39 kg, 2 Nov')).toBeInTheDocument() // red + blue: 7 + 11 to 16 + 23
+  expect(screen.getByText('Range of the bands')).toBeInTheDocument() // the legend
+  const rows = within(screen.getByRole('table', { name: 'Sessions' })).getAllByRole('row')
+  expect(rows[1]).toHaveTextContent('Mon 2 Nov3 sets12 × Red, 8 × Red + Blue')
+})
+
 test('a late answer for an exercise no longer chosen does not show under the one chosen', async () => {
   await seed()
   const toApi = globalThis.fetch

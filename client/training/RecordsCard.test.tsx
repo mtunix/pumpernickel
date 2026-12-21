@@ -79,6 +79,23 @@ test('adds milestones; a max from before the app and a new one become the record
   expect((await api.get('/api/milestones')).body[1]).toMatchObject({ date: '2026-05-28', exerciseId: 1, reps: 1, weightKg: 36, note: 'Max pull' })
 })
 
+test('a record with bands shows them, and the bands it went up from', async () => {
+  const api = startTestApi()
+  await api.post('/api/exercises').send({ name: 'Band rows', groupIds: [] })
+  await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2 })
+  await api.post('/api/bands').send({ name: 'Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1 })
+  await api.put('/api/days/2026-11-20/exercises/1').send({ setsDone: 1 })
+  await api.put('/api/days/2026-11-20/exercises/1/sets/1').send({ reps: 12, bands: [1, 1] })
+  await api.put('/api/days/2026-11-24/exercises/1').send({ setsDone: 1 })
+  await api.put('/api/days/2026-11-24/exercises/1/sets/1').send({ reps: 6, bands: [1, 2] }) // fewer reps, stronger bands
+  const bandRows: Exercise = { ...pullUps, name: 'Band rows', track: 'bands' }
+  render(<RecordsCard exercises={[bandRows]} today="2026-11-24" />)
+
+  const record = await within(await screen.findByRole('list', { name: 'Personal records' })).findByRole('listitem', { name: 'Band rows' })
+  await vi.waitFor(() => expect(record).toHaveTextContent('6 × Red + Blue'))
+  expect(record).toHaveTextContent('24 Nov · Red + Red → Red + Blue since 20 Nov')
+})
+
 test('a milestone without an exercise needs a note; milestones can be edited and deleted', async () => {
   const api = await seed()
   render(<RecordsCard exercises={[pullUps, lSit]} today="2026-11-24" />)

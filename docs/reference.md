@@ -52,7 +52,8 @@ pipeline and a map of the code. For installing and running it, see the [README](
 - Reps in the time: a held exercise can count the reps done within each set's seconds (side plank hip dips; More →
   Exercises → "seconds + reps in that time", `exercises.counts_reps`). Today asks per set for seconds and reps
   (`set_details.timed_reps`, sent as `timedReps`), suggests both and shows "12 in 45 s, 10 in 40 s". In records more
-  reps win, the seconds break a tie; History charts the most reps within a set. CSV: last column "reps in the time".
+  reps win, the seconds break a tie; History charts the most reps within a set. CSV: the column "reps in the time"
+  (before "bands").
 - Each day can have a note.
 - **Effort (RPE)**: once sets are done, Training asks how hard the day felt, session RPE 1–10 (tapping the chosen
   number again clears it). Exercises with "Own effort" (More → Exercises; bouldering is marked when the column is
@@ -112,9 +113,18 @@ pipeline and a map of the code. For installing and running it, see the [README](
     of your bands, each at most as often as you have it.", nothing written) anything but 0–3 whole ids above 0, an id
     that is not one of your bands, and a band used more often than you have it; archived bands are taken (a set noted
     offline before one was archived is not lost). Today asks an exercise with kg for no bands and one with bands for no
-    kg; what a set already holds stays (the API takes both in one set). Records rank sets as before: bands don't count
-    yet. The day, "last time", the record (`best`), the sessions and `/api/records` carry `bands` like `weightKg`
-    (milestones: null). The CSV doesn't list them yet. Changing `track` changes no set (kg and bands noted stay).
+    kg; what a set already holds stays (the API takes both in one set). The day, "last time", the record (`best`), the
+    sessions and `/api/records` carry `bands` like `weightKg` (milestones: null, they have no bands). Changing `track`
+    changes no set (kg and bands noted stay).
+  - **Strength**: a combination's strength is the sum of its bands' middles ((min + max) / 2; red 7–16 + blue 11–23 =
+    11.5 + 17 = 28.5, two reds 23), ties broken by the sum of their upper ends (39 against 32), never shown as one
+    value (`combinationStrength` in `shared/training/bands.ts`). No bands, or a band the list doesn't know, count as 0,
+    like no kg. Records rank sets by it (see Records & milestones), from the bands as they are now, archived ones too:
+    changing a band's range ranks the sets done with it anew. Records show the bands ("6 × Red + Blue", "Red + Red →
+    Red + Blue since 20 Nov"); Today's trophy and "New best" rank with the bands Training loaded. History charts an
+    exercise with bands by each session's best set: the middle of its bands' range as the line and dots, the range
+    shaded ("Strongest bands per session (kg)", "Range of the bands: 18–39 kg"), the bands by name in the tooltip;
+    its sessions list them ("12 × Red, 8 × Red + Blue"). The CSV names them in its last column ("Red + Blue").
 - **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
   at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
   them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
@@ -144,13 +154,17 @@ pipeline and a map of the code. For installing and running it, see the [README](
   both A–Z (case-insensitive), like the extras picker.
 - More → Data: `/api/export.json` (your data, every table of it: training and nutrition, waist, supplements and their days, reminder
   settings and sent reminders, your settings as `app_settings`, `imported_items`; without `user_id`; not the `idempotency_keys`
-  cache, the users or the instance's settings), `/api/export.csv` (one row per done set) and `/api/export-diary.csv` (one row per diary entry).
+  cache, the users or the instance's settings), `/api/export.csv` (one row per done set; its last column "bands"
+  names the set's bands, "Red + Blue", empty for none) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
-  (heaviest set if any kg was noted, else most reps, else sets).
+  (for an exercise with bands the strongest bands with their range, see Bands; else heaviest set if any kg was noted,
+  else most reps, else sets).
 - **Records & milestones** (History, `server/training/records.ts`, `client/training/RecordsCard.tsx`): an exercise's personal
-  record is its best set from logged sets and milestones together — heavier wins, then more reps (or seconds); no kg
-  counts as bodyweight (0 kg), so bodyweight exercises go by reps (`beats`/`bestOf`/`newRecord` in
-  `shared/training/rules.ts`). `GET /api/records` lists per exercise the steps its record went up by (each day's best
+  record is its best set from logged sets and milestones together — the harder setting first (exercises with one), then
+  the stronger bands (their strength, then their upper ends; see Bands), then heavier, then more reps (or seconds); no
+  kg counts as bodyweight (0 kg), so bodyweight exercises go by reps (`beats`/`bestOf`/`newRecord` in
+  `shared/training/rules.ts`, given the person's bands). Milestones have no bands: for an exercise with bands they
+  count as none. `GET /api/records` lists per exercise the steps its record went up by (each day's best
   that beat everything before; the card shows the last and "+9 kg since 28 May"). Milestones are entered by hand
   (`/api/milestones` CRUD): a date and an exercise with reps/seconds and kg (e.g. a max from before the app), or just a
   note ("First 7A boulder"); they go with their exercise when it is deleted. Today: tracked cards show "Best, 28 May:
@@ -1795,7 +1809,7 @@ them (units, language & format, adding a theme, the tests).
   shared code says too (see Language & format). And the features' rules the client runs too:
   - `training/rules.ts`: what a set means (done at the lower end of "5–6", which details are kept, what a set may
     hold); `training/bands.ts`: what a band may hold (its colours, its range, how many), what a set's bands may be
-    and a combination's range;
+    and a combination's range and strength (`rules.ts` imports it, so it imports nothing of `rules.ts`);
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the
     server's `training/starter.ts` adds them as ordinary rows;

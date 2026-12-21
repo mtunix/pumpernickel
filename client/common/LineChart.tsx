@@ -12,6 +12,8 @@ import { formatNumber } from './units.ts'
 // `extra` adds a second, dashed line with its own legend entry (e.g. the 7-day average without creatine water).
 // `markers` draw a dotted vertical line with a label at a date (e.g. a harder setting from then on); `notes` add a line
 // to the tooltip per date (e.g. the setting of that session).
+// `range` shades from low to high around each dot (e.g. the range of the bands a set was done with, the dot their
+// middle), with a legend; the axis includes it.
 // A finger held on the chart reads the tooltip: a long press selects no axis text and opens no callout or context menu.
 
 const width = 340
@@ -55,17 +57,22 @@ export function LineChart(props: {
   extra?: { points: Point[]; label: string }
   markers?: { date: string; label: string }[]
   notes?: Record<string, string>
+  range?: { points: { date: string; low: number; high: number }[]; label: string }
 }) {
   const t = useT().history.chart
   const [hovered, setHovered] = useState<string>()
   const line = props.line ?? props.points
   const dots = props.points
   const extra = props.extra?.points ?? []
+  const range = props.range?.points ?? []
   const dates = [...new Set([...dots, ...line, ...extra].map((point) => point.date))].sort()
   const firstTime = Date.parse(dates[0])
   const span = Math.max(Date.parse(dates[dates.length - 1]) - firstTime, day)
   const error = props.error?.value ?? 0
-  const values = [...dots, ...line, ...extra].flatMap((point) => [point.value - error, point.value + error])
+  const values = [
+    ...[...dots, ...line, ...extra].flatMap((point) => [point.value - error, point.value + error]),
+    ...range.flatMap((point) => [point.low, point.high]),
+  ]
   const ticks = ticksFor(props.reference ? [...values, props.reference.value] : values, props.fromZero ?? true)
   const bottom = ticks[0]
   const top = ticks[ticks.length - 1]
@@ -87,7 +94,9 @@ export function LineChart(props: {
   const hoveredDot = dots.find((point) => point.date === hovered)
   const hoveredLine = separate ? line.find((point) => point.date === hovered) : undefined
   const hoveredExtra = extra.find((point) => point.date === hovered)
+  const hoveredRange = range.find((point) => point.date === hovered)
   const format = (value: number) => `${formatNumber(value)} ${props.unit}`
+  const rangeText = (point: { low: number; high: number }) => `${formatNumber(point.low)}–${formatNumber(point.high)} ${props.unit}`
   const exact = (value: number) => formatNumber(value, { digits: 2 }) // a dot as measured (converted ones to 2 decimals)
   return (
     <figure className="relative m-0 select-none [-webkit-touch-callout:none]">
@@ -119,6 +128,13 @@ export function LineChart(props: {
               <path d="M1 1h6M4 1v10M1 11h6" fill="none" />
             </svg>{' '}
             ± {formatNumber(props.error.value)} {props.unit}: {props.error.label}
+          </span>
+        </div>
+      )}
+      {props.range && (
+        <div className="mb-1 flex gap-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="h-3 w-2 rounded-sm bg-primary/20" aria-hidden /> {props.range.label}
           </span>
         </div>
       )}
@@ -195,6 +211,28 @@ export function LineChart(props: {
         {hovered !== undefined && (
           <line x1={x(hovered)} x2={x(hovered)} y1={margin.top} y2={margin.top + plotHeight} className="stroke-muted-foreground/50" strokeWidth={1} />
         )}
+        {range.length > 1 && (
+          <polygon
+            points={[
+              ...range.map((point) => `${x(point.date)},${y(point.high)}`),
+              ...[...range].reverse().map((point) => `${x(point.date)},${y(point.low)}`),
+            ].join(' ')}
+            className="fill-primary/10"
+          />
+        )}
+        {range.map((point) => (
+          <line
+            key={point.date}
+            aria-label={t.rangeOn(props.range!.label, rangeText(point), formatShortDay(point.date))}
+            x1={x(point.date)}
+            x2={x(point.date)}
+            y1={y(point.high)}
+            y2={y(point.low)}
+            className="stroke-primary/25"
+            strokeWidth={6}
+            strokeLinecap="round"
+          />
+        ))}
         {props.error &&
           dots.map((point) => (
             <path
@@ -266,6 +304,11 @@ export function LineChart(props: {
           {hoveredLine && props.legend && (
             <div>
               {props.legend[1]}: {format(hoveredLine.value)}
+            </div>
+          )}
+          {hoveredRange && props.range && (
+            <div className="text-muted-foreground">
+              {props.range.label}: {rangeText(hoveredRange)}
             </div>
           )}
           {hoveredExtra && props.extra && (

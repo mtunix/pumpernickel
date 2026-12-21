@@ -24,9 +24,13 @@ import { formatShortDayOrDate } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { formatNumber, useUnits, weightUnit } from '../common/units.ts'
 import type { Exercise, ExerciseRecord, Milestone } from './types.ts'
+import type { Band } from '../../shared/training/bands.ts'
 
 /** Records shown before "Show all". */
 const shownRecords = 6
+
+/** No bands (yet, or offline and never loaded): the same list each time. */
+const noBands: Band[] = []
 
 /** "24 Nov", with the year when it isn't this year's: "28 May 2025" (common/dates.ts). */
 const formatDate = formatShortDayOrDate
@@ -38,6 +42,7 @@ const formatDate = formatShortDayOrDate
 export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today: string }) {
   const recordsRead = usePageData<ExerciseRecord[]>('/api/records')
   const milestonesRead = usePageData<Milestone[]>('/api/milestones')
+  const bands = usePageData<Band[]>('/api/bands').data ?? noBands // archived ones too: the records done with them name them
   const records = recordsRead.data
   const milestones = milestonesRead.data
   const [editing, setEditing] = useState<Milestone | 'new'>()
@@ -106,11 +111,11 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                     <div className="font-medium">{record.name}</div>
                     <div className="text-xs text-muted-foreground">
                       {formatDate(best.date, today)}
-                      {before && ` · ${t.records.since(recordGain(best, before, measure, setting, units), formatDate(before.date, today))}`}
+                      {before && ` · ${t.records.since(recordGain(best, before, measure, setting, units, bands), formatDate(before.date, today))}`}
                     </div>
                   </div>
                   <span className="flex shrink-0 flex-col items-end">
-                    <span className="font-semibold tabular-nums">{setLabel(best, measure, units)}</span>
+                    <span className="font-semibold tabular-nums">{setLabel(best, measure, units, bands)}</span>
                     {percent !== null && (
                       <span className="text-xs text-muted-foreground tabular-nums">{t.records.percentOfBody(formatNumber(percent, { digits: 0 }))}</span>
                     )}

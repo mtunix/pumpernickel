@@ -113,6 +113,13 @@ test('sets with bands read "12, 10 × Red + Blue" where kg would be; a band not 
   expect(setLabel(banded(1, 12, null), 'reps', 'metric', bands)).toBe('12 reps')
 })
 
+test('a record with other bands gained them: "Red + Red → Red + Blue"; with the same bands, reps as before', () => {
+  const step = (reps: number, ids: number[] | null) => ({ reps, weightKg: null, easierReps: null, timedReps: null, bands: ids })
+  expect(recordGain(step(6, [1, 2]), step(12, [1, 1]), 'reps', null, 'metric', bands)).toBe('Red + Red → Red + Blue')
+  expect(recordGain(step(6, [1, 2]), step(12, null), 'reps', null, 'metric', bands)).toBe('Red + Blue')
+  expect(recordGain(step(12, [1, 2]), step(10, [1, 2]), 'reps', null, 'metric', bands)).toBe('+2 reps')
+})
+
 test('the next set takes the bands of the set before it, else of last time', () => {
   const previous = { date: '2026-11-10', details: [banded(1, 12, [1]), banded(2, 10, [1, 2])] }
   expect(suggestedSet({ setsDone: 1, details: [banded(1, 11, [1, 1])], previous, reps: '8' })).toMatchObject({ reps: 11, bands: [1, 1] })

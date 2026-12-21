@@ -333,8 +333,9 @@ function sourcesOf(
     })
 }
 
-/** One row per done set, for spreadsheets: by date, then exercise name. */
+/** One row per done set, for spreadsheets: by date, then exercise name. Its bands last, by name ("Red + Blue"). */
 export async function setsCsv(em: EntityManager) {
+  const bandNames = new Map((await bandsOf(em)).map((band) => [band.id, band.name])) // archived ones too
   const exercises = new Map((await em.find(Exercise, {})).map((e) => [e.id, e]))
   const groupNames = new Map((await em.find(MuscleGroup, {})).map((g) => [g.id, g.name]))
   const groupsOf = await groupsByExercise(em)
@@ -351,7 +352,7 @@ export async function setsCsv(em: EntityManager) {
     details.set(key, [...(details.get(key) ?? []), detailOf(row)])
   }
   const lines = [
-    ['date', 'exercise', 'muscle groups', 'set', 'reps or seconds', 'kg', 'easier variation', 'its reps', 'setting', 'its value', 'reps in the time'],
+    ['date', 'exercise', 'muscle groups', 'set', 'reps or seconds', 'kg', 'easier variation', 'its reps', 'setting', 'its value', 'reps in the time', 'bands'],
   ]
   for (const log of logs) {
     const groups = (groupsOf.get(log.exerciseId) ?? []).map((id) => groupNames.get(id)).join('; ')
@@ -363,7 +364,8 @@ export async function setsCsv(em: EntityManager) {
       const detail = logDetails.find((d) => d.setNumber === set)
       const easier = detail?.easierReps == null ? ['', ''] : [log.easier ?? '', detail.easierReps]
       const timed = detail?.timedReps ?? ''
-      lines.push([log.date, log.name, groups, set, detail?.reps ?? '', detail?.weightKg ?? '', ...easier, ...setting, timed].map(String))
+      const bands = (detail?.bands ?? []).map((id) => bandNames.get(id)).join(' + ')
+      lines.push([log.date, log.name, groups, set, detail?.reps ?? '', detail?.weightKg ?? '', ...easier, ...setting, timed, bands].map(String))
     }
   }
   return lines.map((fields) => fields.map(csvField).join(',')).join('\n') + '\n'

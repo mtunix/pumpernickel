@@ -10,6 +10,9 @@ import { NutritionHistory } from '../energy/NutritionHistory.tsx'
 import { percentOfBody } from '../training/progression.ts'
 import { detailsLabel, settingText, weeklyZone } from '../training/sets.ts'
 import type { Exercise, History, Session } from '../training/types.ts'
+import { combinationRange, type Band } from '../../shared/training/bands.ts'
+import { bestOf } from '../../shared/training/rules.ts'
+import { combinationText } from '../training/bands.ts'
 import { kgToShown, useUnits, weightUnit } from '../common/units.ts'
 import { WaistHistory } from '../body/WaistHistory.tsx'
 import { WeightHistory } from '../body/WeightHistory.tsx'
@@ -18,6 +21,7 @@ import { RecordsCard } from '../training/RecordsCard.tsx'
 
 const weekCount = 8
 const noExercises: Exercise[] = [] // offline and never loaded: none to pick
+const noBands: Band[] = [] // offline and never loaded: sets show "Band 3", charts without bands
 
 export function HistoryPage({ today }: { today: string }) {
   const t = useT().history
@@ -197,6 +201,7 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
   const [exerciseId, setExerciseId] = useState('')
   // Only the chosen exercise's: a late answer for one chosen before never shows under it.
   const sessions = usePageData<Session[]>(exerciseId ? `/api/exercises/${exerciseId}/sessions` : null).data
+  const bands = usePageData<Band[]>('/api/bands').data ?? noBands // archived ones too: the sets done with them name them
   const chosen = exercises.find((exercise) => String(exercise.id) === exerciseId)
   const measure = chosen?.measure ?? 'reps'
 
@@ -216,9 +221,16 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
         </NativeSelect>
         {sessions?.length === 0 && <p className="text-muted-foreground">{t.noSets}</p>}
         {sessions && sessions.length > 0 && (
-          <SessionChart sessions={sessions} measure={measure} bodyweight={chosen?.bodyweight ?? false} setting={chosen?.setting ?? null} />
+          <SessionChart
+            sessions={sessions}
+            measure={measure}
+            bodyweight={chosen?.bodyweight ?? false}
+            setting={chosen?.setting ?? null}
+            banded={chosen?.track === 'bands'}
+            bands={bands}
+          />
         )}
-        {sessions && sessions.length > 0 && <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} />}
+        {sessions && sessions.length > 0 && <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} bands={bands} />}
       </CardContent>
     </Card>
   )
@@ -246,20 +258,25 @@ export function settingMarks(oldestFirst: Session[], setting: Exercise['setting'
 }
 
 /**
- * Charts the most telling measure that was logged: weight if any, else reps within held sets (hip dips), else reps (or
- * seconds), else sets. Exercises whose
- * kg are added to body weight can show the heaviest set as % of body weight instead. Changes of the setting are marked.
+ * Charts the most telling measure that was logged: for exercises with bands the strongest bands of each session (its
+ * best set's: their middle as the line, their range shaded), else weight if any, else reps within held sets (hip dips),
+ * else reps (or seconds), else sets. Exercises whose kg are added to body weight can show the heaviest set as % of body
+ * weight instead. Changes of the setting are marked.
  */
 function SessionChart({
   sessions,
   measure,
   bodyweight,
   setting,
+  banded,
+  bands,
 }: {
   sessions: Session[]
   measure: Exercise['measure']
   bodyweight: boolean
   setting: Exercise['setting']
+  banded: boolean
+  bands: readonly Band[]
 }) {
   const t = useT().history.progress
   const [ofBody, setOfBody] = useState(false)
@@ -267,6 +284,29 @@ function SessionChart({
   const unit = weightUnit(units)
   const oldestFirst = [...sessions].reverse()
   const marks = settingMarks(oldestFirst, setting)
+  if (banded) {
+    // Each session's best set (one setting a session: by its bands, then reps), with its bands' range when known.
+    const strongest = oldestFirst.flatMap((session) => {
+      const best = bestOf(session.details, null, bands)
+      const range = best?.bands && combinationRange(best.bands, bands)
+      return best?.bands && range ? [{ date: session.date, ids: best.bands, low: kgToShown(range.minKg, units), high: kgToShown(range.maxKg, units) }] : []
+    })
+    if (strongest.length) {
+      const notes = Object.fromEntries(
+        strongest.map((point) => [point.date, [combinationText(point.ids, bands), marks.notes[point.date]].filter(Boolean).join(' · ')]),
+      )
+      return (
+        <LineChart
+          label={t.strongestBands(unit)}
+          unit={unit}
+          points={strongest.map((point) => ({ date: point.date, value: (point.low + point.high) / 2 }))}
+          range={{ points: strongest, label: t.bandsRange }}
+          markers={marks.markers}
+          notes={notes}
+        />
+      )
+    }
+  }
   const percents = oldestFirst
     .map((s) => ({ date: s.date, value: percentOfBody(maxOf(s.details.map((d) => d.weightKg)), s.bodyKg) }))
     .filter((point): point is { date: string; value: number } => point.value !== null)
@@ -289,7 +329,7 @@ function SessionChart({
         {ofBody ? (
           <LineChart label={t.heaviestPercent(unit)} unit="%" points={percents} fromZero={false} {...marks} />
         ) : (
-          <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} />
+          <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} banded={banded} bands={bands} />
         )}
       </div>
     )
@@ -308,7 +348,17 @@ function SessionChart({
   return <LineChart label={t.setsPerSession} unit={t.unitSets} points={oldestFirst.map((s) => ({ date: s.date, value: s.setsDone }))} {...marks} />
 }
 
-function SessionTable({ sessions, measure, setting }: { sessions: Session[]; measure: Exercise['measure']; setting: Exercise['setting'] }) {
+function SessionTable({
+  sessions,
+  measure,
+  setting,
+  bands,
+}: {
+  sessions: Session[]
+  measure: Exercise['measure']
+  setting: Exercise['setting']
+  bands: readonly Band[]
+}) {
   const {
     common,
     history: { progress: t },
@@ -329,7 +379,7 @@ function SessionTable({ sessions, measure, setting }: { sessions: Session[]; mea
             <td className="py-1.5 pr-3 whitespace-nowrap">{formatWeekdayShort(session.date)}</td>
             <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">{common.sets(session.setsDone)}</td>
             <td className="py-1.5 text-muted-foreground">
-              {[detailsLabel(session.details, measure, units), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
+              {[detailsLabel(session.details, measure, units, bands), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
                 .filter(Boolean)
                 .join(' · ')}
             </td>

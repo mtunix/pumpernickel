@@ -616,6 +616,25 @@ describe('an exercise that tracks reps and bands', () => {
     expect(await within(screen.getByRole('listitem', { name: 'Push-ups' })).findByText('12, 10 × Red + Blue')).toBeInTheDocument()
   })
 
+  test('stronger bands with fewer reps are a new best; Best shows the bands', async () => {
+    const api = await seedBandPushUps()
+    await api.put('/api/days/2026-10-19/exercises/1').send({ setsDone: 1 })
+    await api.put('/api/days/2026-10-19/exercises/1/sets/1').send({ reps: 12, bands: [1, 1, 2] }) // 40: the record
+    await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 2 })
+    await api.put('/api/days/2026-11-02/exercises/1/sets/1').send({ reps: 15, bands: [1, 2] }) // more reps, weaker bands
+    await api.put('/api/days/2026-11-02/exercises/1/sets/2').send({ reps: 4, bands: [3] }) // black (archived since): 30
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    expect(await pushUps.findByText('12 × Red + Red + Blue')).toBeInTheDocument() // Best, 19 Oct
+    expect(pushUps.queryByText('New best')).not.toBeInTheDocument()
+
+    await userEvent.click(pushUps.getByRole('button', { name: 'Details' }))
+    // A second red in set 1: as strong as the record (40), with more reps.
+    await userEvent.click(within(pushUps.getByRole('group', { name: 'Bands of set 1' })).getByRole('button', { name: 'Red' }))
+    expect(await pushUps.findByText('New best')).toBeInTheDocument()
+    expect(pushUps.getAllByRole('img', { name: 'New best' })).toHaveLength(1) // on set 1
+  })
+
   test('the hang timer logs a hang with the bands of the next set', async () => {
     const api = await seedBandPushUps()
     await api.put('/api/exercises/3').send({ name: 'Dips', groupIds: [1], measure: 'seconds', track: 'bands', archived: false })

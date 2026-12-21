@@ -57,6 +57,30 @@ test('done at the lower end of the planned sets; what a set may hold', () => {
   expect([isKg(null), isKg(-500), isKg(22.5), isKg(1000), isKg(-500.5), isKg(1000.5), isKg('5')]).toEqual([true, true, true, true, false, false, false])
 })
 
+test('records with bands: the stronger combination wins, then the higher upper ends, then reps; without the bands, as before', () => {
+  const bands = [
+    { id: 1, minKg: 7, maxKg: 16 }, // red: middle 11.5
+    { id: 2, minKg: 11, maxKg: 23 }, // blue: middle 17
+    { id: 3, minKg: 13, maxKg: 21 }, // green: middle 17, as blue, but a lower upper end
+  ]
+  const banded = (reps: number, ids: number[] | null, setting?: number) => ({ ...set(1, reps), bands: ids, setting })
+  expect(beats(banded(5, [1, 2]), banded(12, [1, 1]), null, bands)).toBe(true) // 28.5 beats 23
+  expect(beats(banded(12, [1, 1]), banded(5, [1, 2]), null, bands)).toBe(false)
+  expect(beats(banded(8, [2]), banded(10, [3]), null, bands)).toBe(true) // both 17: the upper end 23 beats 21
+  expect(beats(banded(10, [1, 2]), banded(8, [2, 1]), null, bands)).toBe(true) // the same: more reps
+  expect(beats(banded(1, [1]), banded(20, null), null, bands)).toBe(true) // none counts as 0
+  expect(beats(banded(1, [9]), banded(2, null), null, bands)).toBe(false) // a band not known counts as none
+  expect(beats(banded(5, [1, 2], 50), banded(12, [1, 1], 40), 'less', bands)).toBe(false) // the harder setting first
+  expect(beats(banded(5, [1, 2]), banded(12, [1, 1]))).toBe(false) // without the bands: by reps
+  expect(bestOf([banded(12, [1]), banded(6, [1, 2]), banded(8, [1])], null, bands)).toEqual(banded(6, [1, 2]))
+  const day = [
+    { ...banded(10, [1, 2]), setNumber: 1 },
+    { ...banded(6, [2, 2]), setNumber: 2 },
+  ]
+  expect(newRecord(day, banded(15, [1, 2]), null, bands)).toEqual(day[1]) // stronger than the record before
+  expect(newRecord(day, banded(15, [1, 2]))).toBeNull() // without the bands: 10 reps don't beat 15
+})
+
 test('records: heavier beats more reps, no kg is bodyweight, the first of equals stays best', () => {
   expect(beats({ reps: 1, weightKg: 45, easierReps: null, timedReps: null }, { reps: 5, weightKg: 36, easierReps: null, timedReps: null })).toBe(true)
   expect(beats({ reps: 3, weightKg: 45, easierReps: null, timedReps: null }, { reps: 1, weightKg: 45, easierReps: null, timedReps: null })).toBe(true)

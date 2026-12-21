@@ -13,6 +13,7 @@ import { settingOf } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { rowId } from '../platform/orm-types.ts'
 import { noted, recordSets, recordSteps } from './records.ts'
+import { bandsOf } from './bands.ts'
 
 type Milestone = { id: number; date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }
 
@@ -99,12 +100,13 @@ export function registerRecordRoutes(app: Express) {
     const exercises = await em.find(Exercise, { id: { $in: [...ids] } }, { orderBy: { id: 'asc' } })
     const weights = await loadWeightLog(em)
     const bodyKg = (date: string) => weights.current(date)?.kg ?? null // for % of body weight
+    const bands = await bandsOf(em) // sets with bands rank by them as they are now
     const records = []
     for (const { id, name } of exercises)
       records.push({
         exerciseId: id,
         name,
-        steps: recordSteps(await recordSets(em, id), (await settingOf(em, id))?.harder ?? null).map((step) => ({
+        steps: recordSteps(await recordSets(em, id), (await settingOf(em, id))?.harder ?? null, bands).map((step) => ({
           ...step,
           bodyKg: bodyKg(step.date),
         })),

@@ -44,6 +44,9 @@ export const history = {
     // Chart titles
     heaviestPercent: (unit: string) => `Heaviest set, body + ${unit} as % of body weight`,
     heaviest: (unit: string) => `Heaviest set per session (${unit})`,
+    /** Exercises with bands: the strongest bands of each session, their middle as the line and their range shaded. */
+    strongestBands: (unit: string) => `Strongest bands per session (${unit})`,
+    bandsRange: 'Range of the bands',
     mostTimedReps: 'Most reps within a held set',
     longestHold: 'Longest hold (s)',
     mostReps: 'Most reps in a set',
@@ -60,6 +63,8 @@ export const history = {
   chart: {
     /** A marker on the chart: "55 cm from 8 Dec". */
     markerFrom: (label: string, date: string) => `${label} from ${date}`,
+    /** A shaded range at a date: "Range of the bands: 18–39 kg, 2 Nov". */
+    rangeOn: (label: string, range: string, date: string) => `${label}: ${range}, ${date}`,
   },
 
   // Nutrition (energy/NutritionHistory.tsx, energy/NutritionCharts.tsx)

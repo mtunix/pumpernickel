@@ -493,7 +493,7 @@ describe('set details', () => {
       { setNumber: 2, reps: 60, weightKg: null, easierReps: null, timedReps: 9, bands: null },
     ])
     const csv = (await request(app).get('/api/export.csv')).text.split('\n')
-    expect(csv[1]).toBe('2026-12-03,Side plank hip dips,,1,45,,,,,,10')
+    expect(csv[1]).toBe('2026-12-03,Side plank hip dips,,1,45,,,,,,10,')
 
     // More reps in the time beat a longer hold; the record is that set, to beat on the next day.
     await request(app).put('/api/days/2026-12-10/exercises/1').send({ setsDone: 1 })
@@ -538,9 +538,9 @@ describe('set details', () => {
     ])
     const csv = (await request(app).get('/api/export.csv')).text.split('\n')
     expect(csv.slice(1, 4)).toEqual([
-      '2026-11-06,Weighted pull-ups,,1,4,,Band pull-ups,4,,,',
-      '2026-11-06,Weighted pull-ups,,2,,,Band pull-ups,6,,,',
-      '2026-11-06,Weighted pull-ups,,3,,,,,,,',
+      '2026-11-06,Weighted pull-ups,,1,4,,Band pull-ups,4,,,,',
+      '2026-11-06,Weighted pull-ups,,2,,,Band pull-ups,6,,,,',
+      '2026-11-06,Weighted pull-ups,,3,,,,,,,,',
     ])
 
     await request(app)
@@ -749,9 +749,9 @@ describe('export', () => {
     expect(response.headers['content-type']).toMatch(/text\/csv/)
     expect(response.text).toBe(
       [
-        'date,exercise,muscle groups,set,reps or seconds,kg,easier variation,its reps,setting,its value,reps in the time',
-        '2026-11-06,Weighted pull-ups,Back & lats; Biceps,1,6,20,,,,,',
-        '2026-11-06,Weighted pull-ups,Back & lats; Biceps,2,,,,,,,',
+        'date,exercise,muscle groups,set,reps or seconds,kg,easier variation,its reps,setting,its value,reps in the time,bands',
+        '2026-11-06,Weighted pull-ups,Back & lats; Biceps,1,6,20,,,,,,',
+        '2026-11-06,Weighted pull-ups,Back & lats; Biceps,2,,,,,,,,',
         '',
       ].join('\n'),
     )

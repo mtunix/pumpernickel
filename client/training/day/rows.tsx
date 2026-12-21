@@ -36,11 +36,11 @@ export function DaySegments({ entries }: { entries: DayEntry[] }) {
 /** "4 × 4–8", "1 × session", "" (an extra). */
 export const targetOf = (entry: DayEntry) => [entry.sets, entry.reps].filter(Boolean).join(' × ')
 
-/** Today's set that beat the record before today, at today's setting (null: none). */
-export function recordOf(entry: DayEntry, exercise: Exercise | undefined) {
+/** Today's set that beat the record before today, at today's setting (null: none); sets with bands rank by bands. */
+export function recordOf(entry: DayEntry, exercise: Exercise | undefined, bands: readonly Band[]) {
   if ((exercise?.track ?? 'sets') === 'sets') return null
   const todaysSets = entry.details.map((detail) => ({ ...detail, setting: entry.setting?.value ?? null }))
-  return newRecord(todaysSets, entry.best ?? null, exercise?.setting?.harder ?? null)
+  return newRecord(todaysSets, entry.best ?? null, exercise?.setting?.harder ?? null, bands)
 }
 
 /** How far an exercise is: a check when done, an arc for the sets done so far, a dashed ring before the first. */
@@ -138,7 +138,7 @@ export function DoneRow({ entry, exercise, bands, onOpen }: { entry: DayEntry; e
       <button type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
         <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
         <NameBadges entry={entry} />
-        {recordOf(entry, exercise) && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}
+        {recordOf(entry, exercise, bands) && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}
         <span className="min-w-0 flex-1 truncate text-right text-muted-foreground tabular-nums">{summary}</span>
       </button>
     </li>

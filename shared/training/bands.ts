@@ -1,14 +1,14 @@
 // Resistance bands: what makes an exercise harder without kg plates, by which bands are used. A band has a colour and
 // the range of kg printed on it ("7–16 kg": the pull depends on how far it is stretched). The rules of a band as the
-// server keeps it and the client's form checks it, so both refuse the same.
-import { setLimits } from './rules.ts'
+// server keeps it and the client's form checks it, so both refuse the same. (rules.ts ranks sets by their bands with
+// combinationStrength: it imports this file, so this one doesn't import it.)
 
 /** The colours a band can have (its swatch: client/training/bands.ts bandFills). */
 export const bandColours = ['yellow', 'orange', 'red', 'green', 'blue', 'purple', 'black', 'grey'] as const
 export type BandColour = (typeof bandColours)[number]
 
-/** A band's name up to 40 characters; its kg above 0 and up to a set's kg (1,000); 1 to 4 of it owned; 3 in a set. */
-export const bandLimits = { maxName: 40, maxKg: setLimits.maxKg, maxOwned: 4, perSet: 3 }
+/** A band's name up to 40 characters; its kg above 0 and up to a set's kg (1,000, rules.ts setLimits); 1 to 4 of it owned; 3 in a set. */
+export const bandLimits = { maxName: 40, maxKg: 1000, maxOwned: 4, perSet: 3 }
 
 /** A band as the API sends it: kg stored (lb only shown), archived ones kept for the sets done with them. */
 export type Band = { id: number; name: string; colour: BandColour; minKg: number; maxKg: number; owned: number; archived: boolean }
@@ -66,4 +66,14 @@ export function combinationRange(ids: readonly number[], bands: readonly Pick<Ba
   const used = ids.map((id) => bands.find((band) => band.id === id))
   if (!used.length || used.some((band) => !band)) return null
   return { minKg: used.reduce((sum, band) => sum + band!.minKg, 0), maxKg: used.reduce((sum, band) => sum + band!.maxKg, 0) }
+}
+
+/**
+ * A combination's strength, what records rank sets with bands by: the sum of its bands' middles ((min + max) / 2: red
+ * 7–16 + blue 11–23 = 11.5 + 17 = 28.5), and the sum of their upper ends (39) to break ties. From the bands as they are
+ * now, so changing a band's range ranks the sets done with it anew. None, or one with a band not known: 0, like no kg.
+ */
+export function combinationStrength(ids: readonly number[] | null | undefined, bands: readonly Pick<Band, 'id' | 'minKg' | 'maxKg'>[]) {
+  const range = combinationRange(ids ?? [], bands)
+  return range ? { strength: (range.minKg + range.maxKg) / 2, maxKg: range.maxKg } : { strength: 0, maxKg: 0 }
 }

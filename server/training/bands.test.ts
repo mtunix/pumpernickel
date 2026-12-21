@@ -178,11 +178,11 @@ describe('bands per set', () => {
       [1, 2],
       [1, 1, 2],
     ])
-    expect(later.best).toMatchObject({ date: '2026-12-07', reps: 12, bands: [1, 2] }) // by reps still: bands don't rank yet
+    expect(later.best).toMatchObject({ date: '2026-12-07', reps: 10, bands: [1, 1, 2] }) // the stronger bands
     const sessions = (await request(app).get('/api/exercises/1/sessions')).body
     expect(sessions.map((session: { date: string }) => session.date)).toEqual(['2026-12-14', '2026-12-07'])
     expect(sessions[1].details[0]).toEqual({ setNumber: 1, reps: 12, weightKg: null, easierReps: null, timedReps: null, bands: [1, 2] })
-    expect((await request(app).get('/api/records')).body[0].steps[0]).toMatchObject({ reps: 12, bands: [1, 2] })
+    expect((await request(app).get('/api/records')).body[0].steps[0]).toMatchObject({ reps: 10, bands: [1, 1, 2] })
   })
 
   test('a set with only its bands is kept; an empty list or null takes them off; sets without bands answer null', async () => {
@@ -215,5 +215,59 @@ describe('bands per set', () => {
     for (const bands of [[4], [2, 2], [1, 1, 1], [1, 1, 2, 3], [0], [1.5], ['1'], '1,2', 1])
       await request(app).put('/api/days/2026-12-07/exercises/1/sets/1').send({ reps: 10, bands }).expect(400, error)
     expect(await detailsOn(app, '2026-12-07')).toEqual([{ setNumber: 1, reps: 12, weightKg: null, easierReps: null, timedReps: null, bands: [3] }])
+  })
+
+  test('records rank band sets by strength (the middles), then the upper ends, then reps; from the bands as they are now', async () => {
+    const app = await appWithBandRows()
+    await request(app)
+      .put('/api/days/2026-12-07/exercises/1/sets/1')
+      .send({ reps: 12, bands: [1, 1] })
+      .expect(204) // 11.5 + 11.5 = 23
+    await request(app)
+      .put('/api/days/2026-12-07/exercises/1/sets/2')
+      .send({ reps: 6, bands: [1, 2] })
+      .expect(204) // 11.5 + 17 = 28.5
+    await request(app).put('/api/days/2026-12-14/exercises/1').send({ setsDone: 1 }).expect(204)
+    const day = async () => (await request(app).get('/api/days/2026-12-14')).body.entries[0]
+    expect((await day()).best).toMatchObject({ date: '2026-12-07', reps: 6, bands: [1, 2] })
+
+    await request(app)
+      .put('/api/days/2026-12-14/exercises/1/sets/1')
+      .send({ reps: 3, bands: [3] })
+      .expect(204) // black (archived): 30
+    const steps = async () =>
+      (await request(app).get('/api/records')).body[0].steps.map((step: { date: string; reps: number; bands: number[] }) => [step.date, step.reps, step.bands])
+    expect(await steps()).toEqual([
+      ['2026-12-07', 6, [1, 2]],
+      ['2026-12-14', 3, [3]],
+    ])
+
+    // Red turns out stronger (20–30): two reds (50) are the record now, and black (30) no longer beats it.
+    await request(app)
+      .put('/api/bands/1')
+      .send({ ...red, minKg: 20, maxKg: 30, owned: 2, archived: false })
+      .expect(200)
+    expect(await steps()).toEqual([['2026-12-07', 12, [1, 1]]])
+    expect((await day()).best).toMatchObject({ date: '2026-12-07', reps: 12, bands: [1, 1] })
+  })
+
+  test("the CSV names a set's bands in its last column, archived ones too", async () => {
+    const app = await appWithBandRows()
+    await request(app)
+      .put('/api/days/2026-12-07/exercises/1/sets/1')
+      .send({ reps: 12, bands: [2, 1] })
+      .expect(204)
+    await request(app)
+      .put('/api/days/2026-12-07/exercises/1/sets/2')
+      .send({ reps: 10, bands: [3, 1, 1] })
+      .expect(204)
+    const csv = (await request(app).get('/api/export.csv')).text.split('\n')
+    expect(csv[0].split(',').at(-1)).toBe('bands')
+    expect(csv.slice(1)).toEqual([
+      '2026-12-07,Band rows,,1,12,,,,,,,Red + Blue',
+      '2026-12-07,Band rows,,2,10,,,,,,,Red + Red + Black',
+      '2026-12-07,Band rows,,3,,,,,,,,',
+      '',
+    ])
   })
 })
