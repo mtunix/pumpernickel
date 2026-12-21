@@ -7,8 +7,8 @@ import { setLimits } from './rules.ts'
 export const bandColours = ['yellow', 'orange', 'red', 'green', 'blue', 'purple', 'black', 'grey'] as const
 export type BandColour = (typeof bandColours)[number]
 
-/** A band's name up to 40 characters; its kg above 0 and up to a set's kg (1,000); 1 to 4 of it owned. */
-export const bandLimits = { maxName: 40, maxKg: setLimits.maxKg, maxOwned: 4 }
+/** A band's name up to 40 characters; its kg above 0 and up to a set's kg (1,000); 1 to 4 of it owned; 3 in a set. */
+export const bandLimits = { maxName: 40, maxKg: setLimits.maxKg, maxOwned: 4, perSet: 3 }
 
 /** A band as the API sends it: kg stored (lb only shown), archived ones kept for the sets done with them. */
 export type Band = { id: number; name: string; colour: BandColour; minKg: number; maxKg: number; owned: number; archived: boolean }
@@ -38,4 +38,32 @@ export function isBand(value: unknown): value is BandInput {
   return (
     isBandName(name) && isBandColour(colour) && isBandRange(minKg, maxKg) && isOwnedCount(owned) && (archived === undefined || typeof archived === 'boolean')
   )
+}
+
+/** Whether value is the bands of a set: none (null, an empty list), or 1 to 3 band ids (whole numbers above 0). */
+export const isBandIds = (value: unknown): value is number[] | null | undefined =>
+  value === null || value === undefined || (Array.isArray(value) && value.length <= bandLimits.perSet && value.every((id) => Number.isInteger(id) && id > 0))
+
+/** A set's bands as stored and sent: the ids sorted ascending (two reds: the red's id twice); none (null) for an empty list. */
+export const bandIdsOf = (ids: readonly number[] | null | undefined): number[] | null => (ids?.length ? [...ids].sort((a, b) => a - b) : null)
+
+/** How often each band is in a set's bands. */
+function counted(ids: readonly number[]) {
+  const counts = new Map<number, number>()
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1)
+  return counts
+}
+
+/** Whether the bands of a set are the person's (archived ones too), each at most as often as they have it. */
+export const fitsBands = (ids: readonly number[], bands: readonly Pick<Band, 'id' | 'owned'>[]) =>
+  [...counted(ids)].every(([id, count]) => count <= (bands.find((band) => band.id === id)?.owned ?? 0))
+
+/**
+ * The range of a combination: the sums of its bands' ends (red 7–16 kg + blue 11–23 kg pull 18–39 kg together); null
+ * for none, or one with a band not known.
+ */
+export function combinationRange(ids: readonly number[], bands: readonly Pick<Band, 'id' | 'minKg' | 'maxKg'>[]): { minKg: number; maxKg: number } | null {
+  const used = ids.map((id) => bands.find((band) => band.id === id))
+  if (!used.length || used.some((band) => !band)) return null
+  return { minKg: used.reduce((sum, band) => sum + band!.minKg, 0), maxKg: used.reduce((sum, band) => sum + band!.maxKg, 0) }
 }

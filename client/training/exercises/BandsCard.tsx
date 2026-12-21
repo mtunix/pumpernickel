@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { cn } from '@/lib/utils'
 import { api } from '../../common/api.ts'
 import { usePageData } from '../../common/page-data.ts'
 import { useT } from '../../i18n/index.ts'
@@ -126,13 +127,17 @@ export function BandsCard() {
 }
 
 /** A band's colour as a dot: its own colour in every theme, with an outline in the text colour so it always shows. */
-export function BandSwatch({ colour }: { colour: BandColour }) {
+export function BandSwatch({ colour, className }: { colour: BandColour | undefined; className?: string }) {
   return (
     <span
       aria-hidden
       data-band-colour={colour}
-      className="size-4 shrink-0 rounded-full border"
-      style={{ backgroundColor: bandFills[colour], borderColor: `color-mix(in srgb, var(--foreground) ${bandOutline * 100}%, transparent)` }}
+      className={cn('size-4 shrink-0 rounded-full border', className)}
+      // (undefined: a band not known on this phone, an outline only)
+      style={{
+        backgroundColor: colour ? bandFills[colour] : 'transparent',
+        borderColor: `color-mix(in srgb, var(--foreground) ${bandOutline * 100}%, transparent)`,
+      }}
     />
   )
 }

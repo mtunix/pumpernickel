@@ -141,9 +141,11 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     // A plan entry's minutes came after people (planned_minutes), a supplement's time of day and how often too
     // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before. The supplement's
     // reminder at 08:00 became its time's (any time), and the reminder sent that day the time's (supplement_slot_reminders).
+    // A set's bands came later too (band_sets): none.
     expect(withoutOwner).toEqual({
       ...data,
       plan_entries: data.plan_entries.map((row) => ({ ...row, minutes: null })),
+      set_details: data.set_details.map((row) => ({ ...row, bands: null })),
       supplements: data.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null })),
       supplement_slot_reminders: [{ slot: 'any', remind_by: '08:00' }],
       supplement_slot_reminders_sent: [{ date: sent.date, slot: 'any', sent_at: '2026-01-05T08:00:00.000Z' }],

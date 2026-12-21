@@ -88,6 +88,7 @@ const afterBaseline = [
   'known_devices',
   'api_tokens',
   'bands',
+  'band_sets',
 ]
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
@@ -179,7 +180,8 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
   // A plan entry's minutes came later (planned_minutes), a supplement's time of day and how often too
   // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before. Its reminder at
-  // 08:00 became its time's (any time), the reminder sent that day the time's (supplement_slot_reminders).
+  // 08:00 became its time's (any time), the reminder sent that day the time's (supplement_slot_reminders). A set's
+  // bands came later too (band_sets): none.
   const planEntries = kept.plan_entries.map((row) => ({ ...row, minutes: null }))
   const supplements = kept.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null }))
   expect(sent).toMatchObject({ date: '2026-01-05', supplement_id: 1, sent_at: '2026-01-05T08:00:00.000Z' })
@@ -187,6 +189,7 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
     ...kept,
     imported_items: [importedWeight],
     plan_entries: planEntries,
+    set_details: kept.set_details.map((row) => ({ ...row, bands: null })),
     supplements,
     supplement_slot_reminders: [{ row_id_: 1, slot: 'any', remind_by: '08:00' }],
     supplement_slot_reminders_sent: [{ row_id_: 1, date: '2026-01-05', slot: 'any', sent_at: '2026-01-05T08:00:00.000Z' }],

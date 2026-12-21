@@ -22,7 +22,11 @@ import { WeekTotals } from './day/WeekTotals.tsx'
 import { LibrarySheet } from '../setup/LibrarySheet.tsx'
 import { weekOf } from '../../shared/dates.ts'
 import { isDone as setsAreDone, type SetValues } from '../../shared/training/rules.ts'
+import type { Band } from '../../shared/training/bands.ts'
 import type { Day, DayEntry, Exercise, SetDetail, Setting, Timer, Week } from './types.ts'
+
+/** No bands (yet): the same list each time, so nothing that depends on it changes. */
+const noBands: Band[] = []
 
 /** Entries that count for the day's progress: not skipped, and optional ones only once done. */
 const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone(entry))
@@ -51,6 +55,8 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   useEffect(() => {
     if (exercisesRead.data) setExercises(exercisesRead.data) // changed here too (a setting, a timer)
   }, [exercisesRead.data])
+  // All of them, archived ones too: the sets done with one name it. Offline and never loaded: none ("Band 3").
+  const bands = usePageData<Band[]>('/api/bands').data ?? noBands
 
   /**
    * Sends a change of the day: shown at once (a change, PendingWrite) or once the server has it (a promise, through
@@ -64,11 +70,11 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     })
   }
 
-  /** Sets done; with values, the new last set's reps/kg too (logging a set of an exercise that tracks them). */
+  /** Sets done; with values, the new last set's reps/kg (or bands) too (logging a set of an exercise that tracks them). */
   function changeSetsDone(exerciseId: number, setsDone: number, values?: SetValues) {
     flushDetails() // typed reps of a set that is now taken back reach the server first, so they go with it
     send(writes.sets({ date, exerciseId }, setsDone), { afterwards: week.reload })
-    if (values && (values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps !== null))
+    if (values && (values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps !== null || values.bands?.length))
       send(writes.setDetail({ date, exerciseId, setNumber: setsDone }, values))
   }
 
@@ -87,7 +93,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
 
   function changeDetail(exerciseId: number, detail: SetDetail) {
     const key = `${exerciseId}/${detail.setNumber}`
-    const values = { reps: detail.reps, weightKg: detail.weightKg, easierReps: detail.easierReps, timedReps: detail.timedReps }
+    const values = { reps: detail.reps, weightKg: detail.weightKg, easierReps: detail.easierReps, timedReps: detail.timedReps, bands: detail.bands ?? null }
     const write = writes.setDetail({ date, exerciseId, setNumber: detail.setNumber }, values)
     day.show(write)
     clearTimeout(pendingDetails.current.get(key)?.timer)
@@ -193,6 +199,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         variant={variant}
         entry={entry}
         exercise={exerciseOf(entry.exerciseId)}
+        bands={bands}
         bodyKg={shownDay?.bodyKg ?? null}
         date={date}
         onChange={(setsDone, values) => {
@@ -289,6 +296,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
                       key={entry.exerciseId}
                       entry={entry}
                       exercise={exerciseOf(entry.exerciseId)}
+                      bands={bands}
                       onOpen={() => setExpanded((ids) => [...ids, entry.exerciseId])}
                     />
                   ),

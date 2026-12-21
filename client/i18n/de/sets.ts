@@ -13,6 +13,8 @@ export const sets: Messages['sets'] = {
   separator: ', ',
   // with a decimal comma in the weights ("8 × 22,5; 6 × 20 kg")
   separatorMixed: '; ',
+  bandsJoin: ' + ',
+  unknownBand: (id) => `Band ${id}`,
   gain: {
     reps: (n) => `+${n} Wdh.`,
     seconds: (n) => `+${n} s`,

@@ -1,5 +1,5 @@
 // The exercise card of the Training screen (TrainingPage.tsx): on top, the exercise to log now; under Done, one
-// opened in its row. Its fields are in set-inputs.tsx, the hang timer in HangTimer.tsx.
+// opened in its row. Its fields are in set-inputs.tsx and BandPicker.tsx, the hang timer in HangTimer.tsx.
 import { useState } from 'react'
 import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -12,14 +12,27 @@ import { SettingInputs } from '../SettingInputs.tsx'
 import { percentOfBody, progressionHint } from '../progression.ts'
 import { offersTimer, timerFor } from '../timer.ts'
 import { setRange, type SetValues } from '../../../shared/training/rules.ts'
+import { fitsBands, type Band } from '../../../shared/training/bands.ts'
+import { combinationText } from '../bands.ts'
+import { BandDots, BandPicker } from './BandPicker.tsx'
 import { detailsLabel, fieldText, loadText, parseAmount, parseKg, parseLoad, setLabel, setsLabel, settingText, suggestedSet } from '../sets.ts'
 import { formatNumber, loadStep, type UnitSystem, useUnits, weightUnit } from '../../common/units.ts'
 import { NameBadges, isDone, recordOf, targetOf } from './rows.tsx'
 import { DoneSetRow, SettingField, Stepper, type SetText } from './set-inputs.tsx'
 import type { DayEntry, Exercise, SetDetail, Setting, Timer, Track } from '../types.ts'
 
-/** A set in a tile: "12 × 20", "4+4", "45 s", "12 in 45 s"; "" for nothing noted. */
-function tileText(detail: SetDetail | undefined, measure: Exercise['measure'], units: UnitSystem) {
+/**
+ * A set in a tile: "12 × 20", "4+4", "45 s", "12 in 45 s"; "" for nothing noted. With bands: the amount ("12 ×"), and
+ * the bands to show after it as swatches (BandDots).
+ */
+function tileOf(detail: SetDetail | undefined, measure: Exercise['measure'], units: UnitSystem): { text: string; bands: number[] | null } {
+  const bands = detail?.bands?.length ? detail.bands : null
+  const text = tileText(detail, measure, units, !!bands)
+  return { text: bands && text ? `${text} ×` : text, bands }
+}
+
+/** A set's amount and kg in a tile (with bands: the amount alone). */
+function tileText(detail: SetDetail | undefined, measure: Exercise['measure'], units: UnitSystem, banded: boolean) {
   if (!detail) return ''
   const t = getT().sets
   const reps = detail.reps === null ? '' : detail.easierReps === null ? String(detail.reps) : `${detail.reps}+${detail.easierReps}`
@@ -31,7 +44,7 @@ function tileText(detail: SetDetail | undefined, measure: Exercise['measure'], u
       : reps && measure === 'seconds'
         ? `${reps} ${t.secondsUnit}`
         : reps
-  if (detail.weightKg === null) return amount
+  if (detail.weightKg === null || banded) return amount
   return amount ? `${amount} × ${loadText(detail.weightKg, units)}` : `${loadText(detail.weightKg, units)} ${weightUnit(units)}`
 }
 
@@ -44,6 +57,7 @@ export function EntryCard({
   variant,
   entry,
   exercise,
+  bands,
   bodyKg,
   date,
   onChange,
@@ -60,6 +74,7 @@ export function EntryCard({
   variant: 'focus' | 'inline'
   entry: DayEntry
   exercise?: Exercise
+  bands: readonly Band[] // the person's, archived ones too (the sets done with them name them)
   bodyKg: number | null // on this date, for % of body weight
   date: string
   onChange: (setsDone: number, values?: SetValues) => void
@@ -75,6 +90,7 @@ export function EntryCard({
 }) {
   const [showDetails, setShowDetails] = useState(false)
   const [typedNext, setTypedNext] = useState<SetText>() // unset: the suggestion
+  const [pickedBands, setPickedBands] = useState<number[] | null>() // unset: the suggestion
   const [timerOpen, setTimerOpen] = useState(false)
   const [addingSetting, setAddingSetting] = useState(false)
   const [hintOpen, setHintOpen] = useState(false) // the hint in full, not cut to one line
@@ -92,7 +108,8 @@ export function EntryCard({
   const done = isDone(entry)
   const focus = variant === 'focus'
   const tracked = track !== 'sets'
-  const weighted = track !== 'amount' // Details of untracked exercises offer both
+  const banded = track === 'bands' // bands per set instead of kg
+  const weighted = track !== 'amount' && !banded // Details of untracked exercises offer reps and kg
   const countsReps = measure === 'seconds' && !!exercise?.countsReps // reps within each held set too (hip dips)
   const seconds = measure === 'seconds'
   const suggestion = suggestedSet(entry)
@@ -102,18 +119,23 @@ export function EntryCard({
     easier: fieldText(suggestion.easierReps),
     timed: fieldText(suggestion.timedReps ?? null),
   }
+  // The bands suggested: as the set they come from, while they can still be picked (none archived, as many owned).
+  const inUse = bands.filter((band) => !band.archived)
+  const suggestedBands = suggestion.bands && fitsBands(suggestion.bands, inUse) ? suggestion.bands : null
+  const nextBands = banded ? (pickedBands === undefined ? suggestedBands : pickedBands) : null
   const nextValues: SetValues = {
     reps: parseAmount(nextText.reps) ?? null,
     weightKg: weighted ? (parseKg(nextText.kg, units) ?? null) : null,
     easierReps: easier ? (parseAmount(nextText.easier) ?? null) : null,
     timedReps: countsReps ? (parseAmount(nextText.timed) ?? null) : null,
+    bands: nextBands,
   }
   const canSkip = entry.setsDone === 0 && !entry.extra
   const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
   // done sets to correct, or a setting to add (kept open while it is filled in: its name alone already saves it)
   const hasDetails = entry.setsDone > 0 || (tracked && !!exercise && (!setting || addingSetting))
   const withSetting = (text: string, value: number | null | undefined) => [text, settingText(value, setting)].filter(Boolean).join(' · ')
-  const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure, units), entry.previous.setting) : ''
+  const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure, units, bands), entry.previous.setting) : ''
   // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
   const record = recordOf(entry, exercise)
@@ -128,7 +150,7 @@ export function EntryCard({
   const timer = timerFor(exercise, entry.reps)
   const hasTimer = offersTimer(exercise, entry.reps)
   const nextSet = entry.setsDone + 1
-  const nextLabel = tracked ? setLabel(nextValues, measure, units) : ''
+  const nextLabel = tracked ? setLabel(nextValues, measure, units, bands) : ''
   // A tile per planned set (the ones over the lower end dashed), more once more are done; an extra shows the next too.
   const tiles = Array.from({ length: entry.sets ? Math.max(max, entry.setsDone) : nextSet }, (_, i) => i + 1)
 
@@ -136,6 +158,7 @@ export function EntryCard({
     if (!tracked) return onChange(nextSet)
     onChange(nextSet, nextValues)
     setTypedNext(undefined)
+    setPickedBands(undefined)
   }
 
   const steppers = tracked
@@ -270,7 +293,7 @@ export function EntryCard({
                 <span>
                   {' · '}
                   {tt.best(formatShortDay(best.date))}
-                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure, units), best.setting)}</span>
+                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure, units, bands), best.setting)}</span>
                   {ofBody(best.weightKg, best.bodyKg)}
                 </span>
               )}
@@ -278,22 +301,19 @@ export function EntryCard({
             <div className="grid grid-cols-4 gap-1.5">
               {tiles.map((n) => {
                 const doneSet = n <= entry.setsDone
-                const today = doneSet
-                  ? tileText(
-                      entry.details.find((d) => d.setNumber === n),
-                      measure,
-                      units,
-                    ) || '✓'
-                  : n === nextSet
-                    ? tt.tileNext
-                    : '–'
+                const doneTile = tileOf(
+                  entry.details.find((d) => d.setNumber === n),
+                  measure,
+                  units,
+                )
+                const today = doneSet ? doneTile.text || (doneTile.bands ? '' : '✓') : n === nextSet ? tt.tileNext : '–'
                 const was = tracked
-                  ? tileText(
+                  ? tileOf(
                       entry.previous?.details.find((d) => d.setNumber === n),
                       measure,
                       units,
                     )
-                  : ''
+                  : null
                 return (
                   <div
                     key={n}
@@ -305,9 +325,17 @@ export function EntryCard({
                   >
                     <span className={cn('flex items-center gap-1 text-[13px] font-semibold tabular-nums', !doneSet && 'font-medium text-muted-foreground')}>
                       {today}
+                      {doneSet && doneTile.bands && <BandDots ids={doneTile.bands} bands={bands} />}
                       {doneSet && record?.setNumber === n && <Trophy role="img" aria-label={tt.badges.newBest} className="size-3 text-success" />}
                     </span>
-                    {was && <span className="max-w-full truncate text-[11px] text-muted-foreground tabular-nums">{tt.tileWas(was)}</span>}
+                    {was?.bands ? (
+                      <span className="flex max-w-full items-center gap-1 overflow-hidden text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
+                        {tt.tileWas(was.text)}
+                        <BandDots ids={was.bands} bands={bands} />
+                      </span>
+                    ) : (
+                      was?.text && <span className="max-w-full truncate text-[11px] text-muted-foreground tabular-nums">{tt.tileWas(was.text)}</span>
+                    )}
                   </div>
                 )
               })}
@@ -349,6 +377,7 @@ export function EntryCard({
           {easier && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetEasier(entry.name, easier)}</div>}
           {countsReps && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetTimed}</div>}
           {!beside && steppers.length > 0 && <div className="grid grid-cols-2 gap-2">{steppers}</div>}
+          {banded && <BandPicker name={fields.of(fields.bands, fields.nextSet)} ids={nextBands} bands={bands} onChange={setPickedBands} />}
           <div className="flex items-center gap-2">
             {beside && <div className="[&_.stepper-label]:sr-only">{steppers}</div>}
             <Button size="lg" variant={done ? 'outline' : 'default'} className="h-11 min-w-0 flex-1 text-[15px]" onClick={addSet}>
@@ -380,6 +409,8 @@ export function EntryCard({
                   setNumber={setNumber}
                   measure={measure}
                   weighted={weighted}
+                  banded={banded}
+                  bands={bands}
                   easier={easier}
                   countsReps={countsReps}
                   detail={entry.details.find((detail) => detail.setNumber === setNumber)}
@@ -422,7 +453,13 @@ export function EntryCard({
           onSaveTimer={onSaveTimer}
           setsDone={entry.setsDone}
           setsPlanned={entry.sets ? max : null}
-          load={weighted && tracked && parseKg(nextText.kg, units) ? tt.withLoad(`${nextText.kg.trim()} ${unit}`) : ''}
+          load={
+            nextBands
+              ? tt.withLoad(combinationText(nextBands, bands))
+              : weighted && tracked && parseKg(nextText.kg, units)
+                ? tt.withLoad(`${nextText.kg.trim()} ${unit}`)
+                : ''
+          }
           onSetDone={(seconds) => {
             if (!tracked) return onChange(entry.setsDone + 1)
             onChange(entry.setsDone + 1, {
@@ -430,6 +467,7 @@ export function EntryCard({
               weightKg: weighted ? (parseKg(nextText.kg, units) ?? null) : null,
               easierReps: null,
               timedReps: countsReps ? (parseAmount(nextText.timed) ?? null) : null,
+              bands: nextBands,
             })
           }}
         />

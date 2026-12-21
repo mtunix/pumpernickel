@@ -28,8 +28,8 @@ import { getLocale, type Messages, useT } from '../../i18n/index.ts'
 import type { Exercise, Group } from '../types.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 
-// What Today asks for per set, as one choice: track, for the tracked ones what the number counts, and for held ones
-// whether the reps done in that time are counted too (side plank hip dips).
+// What Today asks for per set, as one choice: track (kg or bands with the number), for the tracked ones what the
+// number counts, and for held ones whether the reps done in that time are counted too (side plank hip dips).
 const perSetChoices = (unit: string, t: Messages['exercises']['perSet']) => [
   { value: 'sets', label: t.sets },
   { value: 'amount reps', label: t.reps },
@@ -38,6 +38,9 @@ const perSetChoices = (unit: string, t: Messages['exercises']['perSet']) => [
   { value: 'weighted reps', label: t.weightedReps(unit) },
   { value: 'weighted seconds', label: t.weightedSeconds(unit) },
   { value: 'weighted seconds reps', label: t.weightedSecondsReps(unit) },
+  { value: 'bands reps', label: t.bandsReps },
+  { value: 'bands seconds', label: t.bandsSeconds },
+  { value: 'bands seconds reps', label: t.bandsSecondsReps },
 ]
 const perSetOf = (exercise: Exercise) =>
   exercise.track === 'sets' ? 'sets' : `${exercise.track} ${exercise.measure}${exercise.measure === 'seconds' && exercise.countsReps ? ' reps' : ''}`

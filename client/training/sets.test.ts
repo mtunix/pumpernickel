@@ -1,3 +1,4 @@
+import type { Band } from '../../shared/training/bands.ts'
 import { setRange } from '../../shared/training/rules.ts'
 import { detailsLabel, parseAmount, parseKg, recordGain, setLabel, suggestedSet } from './sets.ts'
 
@@ -66,11 +67,56 @@ test('the next set is suggested from the set before it, else last time, else the
     ],
   }
   const today = [{ setNumber: 1, reps: 9, weightKg: 25, easierReps: 4, timedReps: null }]
-  expect(suggestedSet({ setsDone: 1, details: today, previous, reps: '8' })).toEqual({ reps: 9, weightKg: 25, easierReps: 4, timedReps: null })
-  expect(suggestedSet({ setsDone: 1, details: [], previous, reps: '8' })).toEqual({ reps: 8, weightKg: 22.5, easierReps: 3, timedReps: null }) // set 2 last time
-  expect(suggestedSet({ setsDone: 4, details: [], previous, reps: '8' })).toEqual({ reps: 8, weightKg: 22.5, easierReps: 3, timedReps: null }) // its last set
-  expect(suggestedSet({ setsDone: 0, details: [], previous: null, reps: '12' })).toEqual({ reps: 12, weightKg: null, easierReps: null, timedReps: null })
-  expect(suggestedSet({ setsDone: 0, details: [], previous: null, reps: '8–12' })).toEqual({ reps: null, weightKg: null, easierReps: null, timedReps: null })
+  expect(suggestedSet({ setsDone: 1, details: today, previous, reps: '8' })).toEqual({ reps: 9, weightKg: 25, easierReps: 4, timedReps: null, bands: null })
+  expect(suggestedSet({ setsDone: 1, details: [], previous, reps: '8' })).toEqual({ reps: 8, weightKg: 22.5, easierReps: 3, timedReps: null, bands: null }) // set 2 last time
+  expect(suggestedSet({ setsDone: 4, details: [], previous, reps: '8' })).toEqual({ reps: 8, weightKg: 22.5, easierReps: 3, timedReps: null, bands: null }) // its last set
+  expect(suggestedSet({ setsDone: 0, details: [], previous: null, reps: '12' })).toEqual({
+    reps: 12,
+    weightKg: null,
+    easierReps: null,
+    timedReps: null,
+    bands: null,
+  })
+  expect(suggestedSet({ setsDone: 0, details: [], previous: null, reps: '8–12' })).toEqual({
+    reps: null,
+    weightKg: null,
+    easierReps: null,
+    timedReps: null,
+    bands: null,
+  })
+})
+
+const bands: Band[] = [
+  { id: 1, name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: false },
+  { id: 2, name: 'Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1, archived: true }, // archived since: still named
+]
+const banded = (setNumber: number, reps: number | null, ids: number[] | null) => ({
+  setNumber,
+  reps,
+  weightKg: null,
+  easierReps: null,
+  timedReps: null,
+  bands: ids,
+})
+
+test('sets with bands read "12, 10 × Red + Blue" where kg would be; a band not known is "Band 9"; without the bands, as before', () => {
+  expect(detailsLabel([banded(1, 12, [1, 2]), banded(2, 10, [1, 2])], 'reps', 'metric', bands)).toBe('12, 10 × Red + Blue')
+  expect(detailsLabel([banded(1, 12, [1]), banded(2, 10, [1, 1])], 'reps', 'metric', bands)).toBe('12 × Red, 10 × Red + Red')
+  expect(detailsLabel([banded(1, 12, [1]), banded(2, 10, null)], 'reps', 'metric', bands)).toBe('12 × Red, 10')
+  expect(detailsLabel([banded(1, 30, [2]), banded(2, 25, [2])], 'seconds', 'metric', bands)).toBe('30 s, 25 s × Blue')
+  expect(detailsLabel([banded(1, null, [1, 9])], 'reps', 'metric', bands)).toBe('– × Red + Band 9')
+  expect(detailsLabel([banded(1, 12, null), banded(2, 10, null)], 'reps', 'metric', bands)).toBe('12, 10 reps')
+  expect(detailsLabel([banded(1, 12, [1, 2])], 'reps', 'metric')).toBe('12 reps') // (History and Records don't show them yet)
+  expect(setLabel(banded(1, 12, [1, 2]), 'reps', 'metric', bands)).toBe('12 × Red + Blue')
+  expect(setLabel(banded(1, null, [1, 1]), 'reps', 'metric', bands)).toBe('Red + Red')
+  expect(setLabel(banded(1, 45, [2]), 'seconds', 'metric', bands)).toBe('45 s × Blue')
+  expect(setLabel(banded(1, 12, null), 'reps', 'metric', bands)).toBe('12 reps')
+})
+
+test('the next set takes the bands of the set before it, else of last time', () => {
+  const previous = { date: '2026-11-10', details: [banded(1, 12, [1]), banded(2, 10, [1, 2])] }
+  expect(suggestedSet({ setsDone: 1, details: [banded(1, 11, [1, 1])], previous, reps: '8' })).toMatchObject({ reps: 11, bands: [1, 1] })
+  expect(suggestedSet({ setsDone: 1, details: [], previous, reps: '8' })).toMatchObject({ reps: 10, bands: [1, 2] })
 })
 
 test('a set with an easier variation reads "4 + 4"; its record gain counts pistols first', () => {

@@ -1,4 +1,4 @@
-import { bandColours, isBand } from './bands.ts'
+import { bandColours, bandIdsOf, combinationRange, fitsBands, isBand, isBandIds } from './bands.ts'
 
 const red = { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1 }
 
@@ -50,4 +50,40 @@ test('a band refuses a missing name or colour, a range that is none, and owning 
   for (const change of invalid) expect(isBand({ ...red, ...change }), JSON.stringify(change)).toBe(false)
   expect(isBand(null)).toBe(false)
   expect(isBand('Red')).toBe(false)
+})
+
+const owned = [
+  { id: 3, name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: false },
+  { id: 5, name: 'Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1, archived: false },
+  { id: 8, name: 'Black', colour: 'black', minKg: 30, maxKg: 30, owned: 1, archived: true },
+] as const
+
+test("a set's bands: none (null or an empty list), or 1 to 3 band ids, each a whole number above 0, in any order", () => {
+  for (const value of [null, undefined, [], [3], [5, 3], [3, 3, 5]]) expect(isBandIds(value), JSON.stringify(value)).toBe(true)
+  for (const value of [[3, 3, 5, 5], [0], [-1], [1.5], ['3'], [null], '3,5', 3, {}]) expect(isBandIds(value), JSON.stringify(value)).toBe(false)
+})
+
+test("a set's bands as stored and sent: sorted ascending, an empty list none", () => {
+  expect(bandIdsOf([5, 3, 3])).toEqual([3, 3, 5])
+  expect(bandIdsOf([3])).toEqual([3])
+  expect(bandIdsOf([])).toBeNull()
+  expect(bandIdsOf(null)).toBeNull()
+  expect(bandIdsOf(undefined)).toBeNull()
+})
+
+test("a set's bands are the person's, each used at most as often as they have it; archived ones too", () => {
+  expect(fitsBands([3, 3, 5], owned)).toBe(true) // two reds, one blue
+  expect(fitsBands([8], owned)).toBe(true) // archived meanwhile: a set noted offline is kept
+  expect(fitsBands([], owned)).toBe(true)
+  expect(fitsBands([5, 5], owned)).toBe(false) // one blue only
+  expect(fitsBands([3, 3, 3], owned)).toBe(false)
+  expect(fitsBands([4], owned)).toBe(false) // no band of theirs
+})
+
+test("a combination's range is the sums of its bands' ends", () => {
+  expect(combinationRange([3, 5], owned)).toEqual({ minKg: 18, maxKg: 39 }) // red 7–16 + blue 11–23
+  expect(combinationRange([3, 3], owned)).toEqual({ minKg: 14, maxKg: 32 }) // two reds
+  expect(combinationRange([8], owned)).toEqual({ minKg: 30, maxKg: 30 })
+  expect(combinationRange([3, 4], owned)).toBeNull() // a band not known (yet): no range
+  expect(combinationRange([], owned)).toBeNull()
 })

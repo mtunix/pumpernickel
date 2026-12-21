@@ -185,6 +185,7 @@ export const de: ServerMessages = {
     reps: (unit) => `Wiederholungen sind ganze Zahlen, ${unit} eine Zahl.`,
     rpe: 'Die RPE ist eine ganze Zahl von 1 bis 10.',
     milestone: 'Wähle eine Übung oder schreib, was du erreicht hast.',
+    setBands: 'Die Bänder eines Satzes sind bis zu 3 deiner Bänder, jedes höchstens so oft, wie du es hast.',
     noSuchBand: 'Dieses Band gibt es nicht.',
     band: 'Ein Band braucht einen Namen (bis 40 Zeichen), eine Farbe, seinen Bereich in kg (das untere Ende nicht über dem oberen) und wie viele du hast (1 bis 4).',
     levelUp: (setting, value, before) => `Schwerer: ${setting} ${value} (vorher ${before})`,

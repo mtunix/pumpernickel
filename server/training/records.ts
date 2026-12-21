@@ -9,12 +9,13 @@ import { Milestone, SetDetail } from './entities.ts'
 import { beats, bestOf, type Setting, type SetValues } from '../../shared/training/rules.ts'
 import { settingChanges, settingIn, settingOf } from './setting.ts'
 import { compareText, plainRows } from '../platform/orm-types.ts'
+import { bandsIn } from './bands.ts'
 
 /** A set that counts for records: a logged set or a milestone (milestoneId). */
 export type RecordSet = SetValues & { date: string; milestoneId: number | null; setting: number | null }
 
-export const noted = (row: { reps?: number | null; weightKg?: number | null; easierReps?: number | null; timedReps?: number | null }) =>
-  (row.reps ?? null) !== null || (row.weightKg ?? null) !== null || (row.easierReps ?? null) !== null || (row.timedReps ?? null) !== null
+export const noted = (row: { reps?: number | null; weightKg?: number | null; easierReps?: number | null; timedReps?: number | null; bands?: string | null }) =>
+  (row.reps ?? null) !== null || (row.weightKg ?? null) !== null || (row.easierReps ?? null) !== null || (row.timedReps ?? null) !== null || !!row.bands
 
 /**
  * The set details of one exercise (on dates before `before`, if given). Each condition on a column of the key of
@@ -46,6 +47,7 @@ export async function recordSets(em: EntityManager, exerciseId: number, before =
       weightKg: d.weightKg ?? null,
       easierReps: d.easierReps ?? null,
       timedReps: d.timedReps ?? null,
+      bands: bandsIn(d.bands),
       milestoneId: null,
       setting: settingIn(changes, date),
     }
@@ -60,6 +62,7 @@ export async function recordSets(em: EntityManager, exerciseId: number, before =
         weightKg: m.weightKg ?? null,
         easierReps: null,
         timedReps: null,
+        bands: null,
         milestoneId: m.id,
         setting: settingIn(changes, m.date),
       }
@@ -80,6 +83,7 @@ export async function recordBefore(em: EntityManager, exerciseId: number, date: 
       weightKg: best.weightKg,
       easierReps: best.easierReps,
       timedReps: best.timedReps,
+      bands: best.bands ?? null,
       setting: best.setting,
     }
   )

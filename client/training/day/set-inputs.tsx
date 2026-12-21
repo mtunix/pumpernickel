@@ -1,5 +1,5 @@
 // The fields of the Training screen's exercise card (EntryCard.tsx): the next set's steppers, the day's setting of
-// the exercise, and a done set's reps and kg under Details.
+// the exercise, and a done set's reps and kg (or bands: BandPicker.tsx) under Details.
 import { useEffect, useRef, useState } from 'react'
 import { Minus, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils'
 import { formatShortDay } from '../../common/dates.ts'
 import { useT } from '../../i18n/index.ts'
 import type { SetValues } from '../../../shared/training/rules.ts'
+import type { Band } from '../../../shared/training/bands.ts'
+import { BandPicker } from './BandPicker.tsx'
 import { fieldText, loadText, parseAmount, parseKg, parseSetting } from '../sets.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 import type { Exercise, SetDetail } from '../types.ts'
@@ -159,14 +161,17 @@ export function SettingField({
 export type SetText = { reps: string; kg: string; easier: string; timed: string } // as typed
 
 /**
- * The reps (or seconds) and kg of one done set, both optional. Shows what is typed; passes numbers on once both fields
- * hold one (or nothing), so "22," waits for its decimal.
+ * The reps (or seconds) and kg of one done set, both optional; for exercises that track bands, its bands instead of kg.
+ * Shows what is typed; passes numbers on once both fields hold one (or nothing), so "22," waits for its decimal. A
+ * band tapped is passed on at once, with the numbers the fields held last.
  */
 export function DoneSetRow({
   setNumber,
   detail,
   measure,
   weighted,
+  banded,
+  bands,
   easier,
   countsReps,
   onChange,
@@ -176,6 +181,8 @@ export function DoneSetRow({
   detail: SetDetail | undefined
   measure: Exercise['measure']
   weighted: boolean
+  banded: boolean
+  bands: readonly Band[]
   easier: Exercise['easier']
   countsReps: boolean
   onChange: (values: SetValues) => void
@@ -186,13 +193,15 @@ export function DoneSetRow({
   const weightKg = detail?.weightKg ?? null
   const easierReps = detail?.easierReps ?? null
   const timedReps = detail?.timedReps ?? null
+  const bandIds = detail?.bands ?? null
+  const bandsKey = bandIds?.join(',') ?? '' // (a new list with each answer: compared as text)
   const [text, setText] = useState<SetText>({
     reps: fieldText(reps),
     kg: loadText(weightKg, units),
     easier: fieldText(easierReps),
     timed: fieldText(timedReps),
   })
-  const typed = useRef({ reps, weightKg, easierReps, timedReps }) // the numbers the fields hold
+  const typed = useRef<SetValues>({ reps, weightKg, easierReps, timedReps, bands: bandIds }) // the values the fields hold
   const fields = useT().training.fields
 
   // Values that come from elsewhere (a reload, another phone) replace the fields; the user's own typing comes back
@@ -202,8 +211,20 @@ export function DoneSetRow({
     if (weightKg !== typed.current.weightKg) setText((text) => ({ ...text, kg: loadText(weightKg, units) }))
     if (easierReps !== typed.current.easierReps) setText((text) => ({ ...text, easier: fieldText(easierReps) }))
     if (timedReps !== typed.current.timedReps) setText((text) => ({ ...text, timed: fieldText(timedReps) }))
-    typed.current = { reps, weightKg, easierReps, timedReps }
-  }, [reps, weightKg, easierReps, timedReps])
+    typed.current = { reps, weightKg, easierReps, timedReps, bands: bandIds }
+  }, [reps, weightKg, easierReps, timedReps, bandsKey]) // (bandIds by its text)
+
+  /** Passes the set's values on when they differ from what it has. */
+  function save(values: SetValues) {
+    typed.current = values
+    const changed =
+      values.reps !== reps ||
+      values.weightKg !== weightKg ||
+      values.easierReps !== easierReps ||
+      values.timedReps !== timedReps ||
+      (values.bands?.join(',') ?? '') !== bandsKey
+    if (changed) onChange(values)
+  }
 
   function change(changed: SetText) {
     setText(changed)
@@ -214,12 +235,10 @@ export function DoneSetRow({
       timedReps: parseAmount(changed.timed),
     }
     if (Object.values(values).includes(undefined)) return
-    typed.current = values as SetValues
-    if (values.reps !== reps || values.weightKg !== weightKg || values.easierReps !== easierReps || values.timedReps !== timedReps)
-      onChange(values as SetValues)
+    save({ ...(values as Omit<SetValues, 'bands'>), bands: typed.current.bands ?? null })
   }
 
-  return (
+  const setFields = (
     <SetFields
       label={fields.setLabel(setNumber)}
       name={fields.set(setNumber)}
@@ -231,6 +250,20 @@ export function DoneSetRow({
       onChange={change}
       onLeave={onLeave}
     />
+  )
+  if (!banded) return setFields
+  return (
+    <div className="flex flex-col gap-1.5">
+      {setFields}
+      <div className="pl-14">
+        <BandPicker
+          name={fields.of(fields.bands, fields.set(setNumber))}
+          ids={bandIds}
+          bands={bands}
+          onChange={(ids) => save({ ...typed.current, bands: ids })}
+        />
+      </div>
+    </div>
   )
 }
 

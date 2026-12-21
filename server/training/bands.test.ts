@@ -1,5 +1,5 @@
 // The bands a person owns (/api/bands): added, changed, archived and restored, never deleted (the sets done with one
-// keep it), listed by the middle of their range.
+// keep it), listed by the middle of their range. Exercises that track bands note per set which of them were used.
 import request from 'supertest'
 import { createApp } from '../app.ts'
 import { testApp } from '../testing/test-databases.ts'
@@ -120,4 +120,100 @@ test('changing a band that is none answers 404', async () => {
       .send({ ...blue, archived: false })
       .expect(404, noSuchBand)
   expect(await bands(app)).toEqual([{ id: 1, ...red, archived: false }])
+})
+
+describe('bands per set', () => {
+  /** Red (1, two of it), blue (2, one) and archived black (3); band rows (exercise 1) with 3 sets done on 2026-12-07. */
+  async function appWithBandRows() {
+    const { app } = await testApp()
+    await request(app).post('/api/bands').send(red).expect(201)
+    await request(app)
+      .put('/api/bands/1')
+      .send({ ...red, owned: 2, archived: false })
+      .expect(200)
+    await request(app)
+      .post('/api/bands')
+      .send({ ...blue, owned: 1 })
+      .expect(201)
+    await request(app).post('/api/bands').send({ name: 'Black', colour: 'black', minKg: 30, maxKg: 30, owned: 1 }).expect(201)
+    await request(app).put('/api/bands/3').send({ name: 'Black', colour: 'black', minKg: 30, maxKg: 30, owned: 1, archived: true }).expect(200)
+    await request(app).post('/api/exercises').send({ name: 'Band rows', groupIds: [] }).expect(201)
+    await request(app).put('/api/days/2026-12-07/exercises/1').send({ setsDone: 3 }).expect(204)
+    return app
+  }
+
+  const detailsOn = async (app: App, date: string) => (await request(app).get(`/api/days/${date}`)).body.entries[0].details
+
+  test('an exercise tracks reps and bands: track "bands", which stays when left out', async () => {
+    const app = await appWithBandRows()
+    const exercise = { name: 'Band rows', groupIds: [], measure: 'reps', archived: false }
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...exercise, track: 'bands' })
+      .expect(200)
+    await request(app).put('/api/exercises/1').send(exercise).expect(200)
+    expect((await request(app).get('/api/exercises')).body[0].track).toBe('bands')
+    const { body: copy } = await request(app).post('/api/exercises/1/copy').send({ name: 'Band rows (wide)' }).expect(201)
+    expect(copy.track).toBe('bands')
+  })
+
+  test("a set notes its bands, sorted (two reds: the red's id twice); the day, last time, the record and the sessions carry them", async () => {
+    const app = await appWithBandRows()
+    await request(app)
+      .put('/api/days/2026-12-07/exercises/1/sets/1')
+      .send({ reps: 12, bands: [2, 1] })
+      .expect(204)
+    await request(app)
+      .put('/api/days/2026-12-07/exercises/1/sets/2')
+      .send({ reps: 10, bands: [1, 2, 1] })
+      .expect(204)
+    expect(await detailsOn(app, '2026-12-07')).toEqual([
+      { setNumber: 1, reps: 12, weightKg: null, easierReps: null, timedReps: null, bands: [1, 2] },
+      { setNumber: 2, reps: 10, weightKg: null, easierReps: null, timedReps: null, bands: [1, 1, 2] },
+    ])
+
+    await request(app).put('/api/days/2026-12-14/exercises/1').send({ setsDone: 1 }).expect(204)
+    const later = (await request(app).get('/api/days/2026-12-14')).body.entries[0]
+    expect(later.previous.details.map((d: { bands: number[] }) => d.bands)).toEqual([
+      [1, 2],
+      [1, 1, 2],
+    ])
+    expect(later.best).toMatchObject({ date: '2026-12-07', reps: 12, bands: [1, 2] }) // by reps still: bands don't rank yet
+    const sessions = (await request(app).get('/api/exercises/1/sessions')).body
+    expect(sessions.map((session: { date: string }) => session.date)).toEqual(['2026-12-14', '2026-12-07'])
+    expect(sessions[1].details[0]).toEqual({ setNumber: 1, reps: 12, weightKg: null, easierReps: null, timedReps: null, bands: [1, 2] })
+    expect((await request(app).get('/api/records')).body[0].steps[0]).toMatchObject({ reps: 12, bands: [1, 2] })
+  })
+
+  test('a set with only its bands is kept; an empty list or null takes them off; sets without bands answer null', async () => {
+    const app = await appWithBandRows()
+    await request(app)
+      .put('/api/days/2026-12-07/exercises/1/sets/1')
+      .send({ bands: [1] })
+      .expect(204)
+    await request(app).put('/api/days/2026-12-07/exercises/1/sets/2').send({ reps: 8, weightKg: 5 }).expect(204)
+    expect(await detailsOn(app, '2026-12-07')).toEqual([
+      { setNumber: 1, reps: null, weightKg: null, easierReps: null, timedReps: null, bands: [1] },
+      { setNumber: 2, reps: 8, weightKg: 5, easierReps: null, timedReps: null, bands: null },
+    ])
+    await request(app).put('/api/days/2026-12-07/exercises/1/sets/1').send({ reps: null, bands: [] }).expect(204)
+    await request(app)
+      .put('/api/days/2026-12-07/exercises/1/sets/2')
+      .send({ reps: 8, weightKg: 5, bands: [2] })
+      .expect(204)
+    await request(app).put('/api/days/2026-12-07/exercises/1/sets/2').send({ reps: 8, weightKg: 5, bands: null }).expect(204)
+    expect(await detailsOn(app, '2026-12-07')).toEqual([{ setNumber: 2, reps: 8, weightKg: 5, easierReps: null, timedReps: null, bands: null }])
+  })
+
+  test("a set's bands are 1 to 3 of the person's, each at most as often as they have it (archived ones too): else 400, nothing written", async () => {
+    const app = await appWithBandRows()
+    await request(app)
+      .put('/api/days/2026-12-07/exercises/1/sets/1')
+      .send({ reps: 12, bands: [3] }) // archived since: a set noted offline before is kept
+      .expect(204)
+    const error = { error: "A set's bands are up to 3 of your bands, each at most as often as you have it." }
+    for (const bands of [[4], [2, 2], [1, 1, 1], [1, 1, 2, 3], [0], [1.5], ['1'], '1,2', 1])
+      await request(app).put('/api/days/2026-12-07/exercises/1/sets/1').send({ reps: 10, bands }).expect(400, error)
+    expect(await detailsOn(app, '2026-12-07')).toEqual([{ setNumber: 1, reps: 12, weightKg: null, easierReps: null, timedReps: null, bands: [3] }])
+  })
 })

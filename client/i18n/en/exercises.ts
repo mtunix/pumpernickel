@@ -23,6 +23,10 @@ export const exercises = {
     weightedReps: (unit: string) => `reps + ${unit}`,
     weightedSeconds: (unit: string) => `seconds + ${unit}`,
     weightedSecondsReps: (unit: string) => `seconds + reps in that time + ${unit}`,
+    /** The bands used in place of kg (More → Exercises → Bands) */
+    bandsReps: 'reps + bands',
+    bandsSeconds: 'seconds + bands',
+    bandsSecondsReps: 'seconds + reps in that time + bands',
   },
   bodyweight: (unit: string) => `${unit} added to body weight`,
   ownEffort: 'Own effort (RPE)',

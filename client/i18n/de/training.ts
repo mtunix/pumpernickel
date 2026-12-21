@@ -47,6 +47,9 @@ export const training: Messages['training'] = {
     secondsUnit: 's',
     less: (label) => `Weniger ${label}`,
     more: (label) => `Mehr ${label}`,
+    bands: 'Bänder',
+    noBands: 'Keine Bänder',
+    noBandsYet: 'Noch keine Bänder: füge deine unter Mehr → Übungen hinzu.',
   },
   setting: {
     of: (setting, name) => `${setting} bei ${name}`,

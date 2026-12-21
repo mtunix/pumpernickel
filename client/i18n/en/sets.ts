@@ -17,6 +17,10 @@ export const sets = {
   /** Between the sets of a list: "12, 12, 10 × 25 kg"; mixed: when each set has its own weight ("8 × 20, 6 × 22.5 kg"). */
   separator: ', ',
   separatorMixed: ', ',
+  /** Between the bands of a set: "Red + Blue". */
+  bandsJoin: ' + ',
+  /** A band of a set that is not (yet) known on this phone: "Band 9" (its id). */
+  unknownBand: (id: number) => `Band ${id}`,
   /** What a record gained: "+2 reps", "+5 s", "+1 easier rep". */
   gain: {
     reps: (n: number) => `+${n} ${n === 1 ? 'rep' : 'reps'}`,

@@ -70,6 +70,10 @@ export const training = {
     /** The − and + buttons: "Less reps", "More kg" (label: a stepper's label) */
     less: (label: string) => `Less ${label.toLowerCase()}`,
     more: (label: string) => `More ${label.toLowerCase()}`,
+    /** A set's bands (exercises that track them): picked as chips, "Bands of next set"; "Red + Blue · 18–39 kg" */
+    bands: 'Bands',
+    noBands: 'No bands',
+    noBandsYet: 'No bands yet: add yours under More → Exercises.',
   },
   /** A setting on the card (feet to hands: 55 cm) */
   setting: {

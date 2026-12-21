@@ -47,3 +47,9 @@ export async function changeBand(em: EntityManager, id: unknown, band: BandInput
   if (row === undefined || !(await em.nativeUpdate(Band, { id: row }, columnsOf(band)))) return null
   return bandOf(await em.findOneOrFail(Band, { id: row }))
 }
+
+/** A set's bands as stored ('3,3,5': set_details.bands) and as the API sends them ([3, 3, 5]); none: NULL, null. */
+export const bandsIn = (text: string | null | undefined) => (text ? text.split(',').map(Number) : null)
+
+/** A set's bands (their ids, sorted) as stored: '3,3,5'; none: NULL. */
+export const bandsText = (ids: readonly number[] | null | undefined) => (ids?.length ? ids.join(',') : null)

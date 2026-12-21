@@ -127,7 +127,7 @@ export function registerPlanRoutes(app: Express) {
     res.status(204).end()
   })
 
-  const tracks = ['sets', 'amount', 'weighted']
+  const tracks = ['sets', 'amount', 'weighted', 'bands']
 
   app.get('/api/exercises', async (_req, res) => {
     const em = requestEm()

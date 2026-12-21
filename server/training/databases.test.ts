@@ -52,6 +52,7 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
     archived: false,
     setting: { name: 'Band', unit: '', harder: 'less' },
   })
+  await call('put', '/api/exercises/2', { name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'bands', archived: false })
   await call('put', '/api/exercises/99', pullUps)
   await call('post', '/api/exercises/6/copy', { name: ' Hangs open hand ' })
   await call('post', '/api/exercises/99/copy', { name: 'New' })
@@ -156,6 +157,9 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/bands/99', { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: false })
   await call('post', '/api/bands', { name: 'Red', colour: 'orange', minKg: 1, maxKg: 2, owned: 1 }) // (refused by the database: the last band added)
   await call('get', '/api/bands')
+  await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [3, 1, 1] }) // the archived red twice
+  await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [2, 2] }) // (refused: one of it)
+  await call('get', '/api/days/2026-12-08')
   // (After the last insert: a level-up deleted here would give its id again on SQLite, not on Postgres.)
   await call('put', '/api/exercises/6', { ...hangs, setting: { name: 'Edge', unit: 'mm', harder: 'more' } })
   await call('get', '/api/milestones')
@@ -293,7 +297,7 @@ describe.each(testDatabases)('on $name', (database) => {
     expect(await best(4)).toMatchObject({ reps: 5, weightKg: null })
     const records = (await request(app).get('/api/records').expect(200)).body
     expect(records.find((r: { exerciseId: number }) => r.exerciseId === 5).steps).toEqual([
-      { date: '2026-01-01', reps: 5, weightKg: 10, easierReps: null, timedReps: null, milestoneId: 2, setting: null, bodyKg: null },
+      { date: '2026-01-01', reps: 5, weightKg: 10, easierReps: null, timedReps: null, bands: null, milestoneId: 2, setting: null, bodyKg: null },
     ])
   })
 })

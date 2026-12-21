@@ -2301,8 +2301,8 @@
         },
         {
           "name": "exercises_track_check",
-          "expression": "track IN ('sets', 'amount', 'weighted')",
-          "definition": "check (track IN ('sets', 'amount', 'weighted'))"
+          "expression": "track IN ('sets', 'amount', 'weighted', 'bands')",
+          "definition": "check (track IN ('sets', 'amount', 'weighted', 'bands'))"
         }
       ],
       "triggers": [],
@@ -6289,6 +6289,23 @@
     {
       "name": "set_details",
       "columns": {
+        "bands": {
+          "name": "bands",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
         "date": {
           "name": "date",
           "type": "text",

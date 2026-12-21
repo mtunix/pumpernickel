@@ -303,10 +303,29 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
     ['Rows', 0, true, 0],
     ['Plank', 0, false, 0],
   ])
-  expect(result.entries[0].details).toEqual([{ setNumber: 1, reps: 12, weightKg: 5, easierReps: null, timedReps: null }])
+  expect(result.entries[0].details).toEqual([{ setNumber: 1, reps: 12, weightKg: 5, easierReps: null, timedReps: null, bands: null }])
   expect(result.entries[2].extra).toBe(true)
   expect(result.note).toBe('Tired')
   expect(result.efforts).toEqual([{ exerciseId: 0, rpe: 7 }])
+})
+
+test("training: a set's bands, sorted; bands alone keep a set, an empty list (or what no bands are) is none", () => {
+  const entry = { name: 'Band rows', sets: '3', reps: '12', notes: '', optional: false, setsDone: 3, extra: false, skipped: false, details: [], previous: null }
+  const day: Day = { date: '2026-11-10', note: '', efforts: [], bodyKg: null, entries: [{ exerciseId: 1, ...entry }] }
+  const url = (set: number) => `/api/days/2026-11-10/exercises/1/sets/${set}`
+  const writes: PendingWrite[] = [
+    { method: 'PUT', url: url(1), body: { reps: 12, bands: [5, 3, 3] } },
+    { method: 'PUT', url: url(2), body: { bands: [5] } },
+    { method: 'PUT', url: url(3), body: { reps: 10, bands: [3] } },
+    { method: 'PUT', url: url(3), body: { reps: 10, bands: [] } },
+    { method: 'PUT', url: url(2), body: { bands: '5' } }, // (the server refuses it)
+  ]
+  const result = applyPending('/api/days/2026-11-10', day, writes, context()) as Day
+  const none = { weightKg: null, easierReps: null, timedReps: null }
+  expect(result.entries[0].details).toEqual([
+    { setNumber: 1, reps: 12, ...none, bands: [3, 3, 5] },
+    { setNumber: 3, reps: 10, ...none, bands: null },
+  ])
 })
 
 test('training: a setting applies from its date on, on that day and later ones', () => {

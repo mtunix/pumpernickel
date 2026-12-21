@@ -9,6 +9,7 @@ import { changedEntry as changeOf, InputError, snapshot, totals } from '../../sh
 import { activityKcal, roundEaten } from '../../shared/energy.ts'
 import { round } from '../../shared/food-data/item.ts'
 import { detailsWithin, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
+import { bandIdsOf, isBandIds } from '../../shared/training/bands.ts'
 import type { Waist, WaistRow } from '../body/body-types.ts'
 import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import { getT, type Messages } from '../i18n/index.ts'
@@ -269,7 +270,8 @@ const kinds = {
         const weightKg = (write.body.weightKg as number | null | undefined) ?? null
         const easierReps = (write.body.easierReps as number | null | undefined) ?? null
         const timedReps = (write.body.timedReps as number | null | undefined) ?? null
-        const detail = { setNumber: Number(write.params.setNumber), reps, weightKg, easierReps, timedReps }
+        const bands = isBandIds(write.body.bands) ? bandIdsOf(write.body.bands) : null // sorted, as the server keeps them
+        const detail = { setNumber: Number(write.params.setNumber), reps, weightKg, easierReps, timedReps, bands }
         entry.details = withSetDetail(entry.details, entry.setsDone, detail)
       },
     },

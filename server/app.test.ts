@@ -408,8 +408,8 @@ describe('set details', () => {
 
     const day = await request(app).get('/api/days/2026-11-06')
     expect(day.body.entries[0].details).toEqual([
-      { setNumber: 1, reps: 6, weightKg: 20, easierReps: null, timedReps: null },
-      { setNumber: 3, reps: 4, weightKg: null, easierReps: null, timedReps: null },
+      { setNumber: 1, reps: 6, weightKg: 20, easierReps: null, timedReps: null, bands: null },
+      { setNumber: 3, reps: 4, weightKg: null, easierReps: null, timedReps: null, bands: null },
     ])
   })
 
@@ -432,7 +432,7 @@ describe('set details', () => {
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/2').send({ reps: 4, weightKg: '20' }).expect(400)
 
     expect((await request(app).get('/api/days/2026-11-06')).body.entries[0].details).toEqual([
-      { setNumber: 2, reps: 5, weightKg: 22.5, easierReps: null, timedReps: null },
+      { setNumber: 2, reps: 5, weightKg: 22.5, easierReps: null, timedReps: null, bands: null },
     ])
   })
 
@@ -445,7 +445,7 @@ describe('set details', () => {
     const later = await request(app).get('/api/days/2026-11-13')
     expect(later.body.entries[0].previous).toEqual({
       date: '2026-11-06',
-      details: [{ setNumber: 1, reps: 6, weightKg: 20, easierReps: null, timedReps: null }],
+      details: [{ setNumber: 1, reps: 6, weightKg: 20, easierReps: null, timedReps: null, bands: null }],
       rpe: null,
       bodyKg: null,
       setting: null,
@@ -489,8 +489,8 @@ describe('set details', () => {
     await request(app).put('/api/days/2026-12-03/exercises/1/sets/2').send({ reps: 60, timedReps: 9 }).expect(204)
     await request(app).put('/api/days/2026-12-03/exercises/1/sets/2').send({ reps: 60, timedReps: 9.5 }).expect(400)
     expect((await request(app).get('/api/days/2026-12-03')).body.entries[0].details).toEqual([
-      { setNumber: 1, reps: 45, weightKg: null, easierReps: null, timedReps: 10 },
-      { setNumber: 2, reps: 60, weightKg: null, easierReps: null, timedReps: 9 },
+      { setNumber: 1, reps: 45, weightKg: null, easierReps: null, timedReps: 10, bands: null },
+      { setNumber: 2, reps: 60, weightKg: null, easierReps: null, timedReps: 9, bands: null },
     ])
     const csv = (await request(app).get('/api/export.csv')).text.split('\n')
     expect(csv[1]).toBe('2026-12-03,Side plank hip dips,,1,45,,,,,,10')
@@ -533,8 +533,8 @@ describe('set details', () => {
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/2').send({ reps: null, easierReps: 6 }).expect(204)
     await request(app).put('/api/days/2026-11-06/exercises/1/sets/3').send({ reps: 3, easierReps: 1.5 }).expect(400)
     expect((await request(app).get('/api/days/2026-11-06')).body.entries[0].details).toEqual([
-      { setNumber: 1, reps: 4, weightKg: null, easierReps: 4, timedReps: null },
-      { setNumber: 2, reps: null, weightKg: null, easierReps: 6, timedReps: null },
+      { setNumber: 1, reps: 4, weightKg: null, easierReps: 4, timedReps: null, bands: null },
+      { setNumber: 2, reps: null, weightKg: null, easierReps: 6, timedReps: null, bands: null },
     ])
     const csv = (await request(app).get('/api/export.csv')).text.split('\n')
     expect(csv.slice(1, 4)).toEqual([
@@ -591,7 +591,7 @@ describe('history', () => {
         {
           date: '2026-10-30',
           setsDone: 5,
-          details: [{ setNumber: 1, reps: null, weightKg: 18, easierReps: null, timedReps: null }],
+          details: [{ setNumber: 1, reps: null, weightKg: 18, easierReps: null, timedReps: null, bands: null }],
           rpe: null,
           bodyKg: null,
           setting: null,
@@ -737,7 +737,9 @@ describe('export', () => {
       .map((entity) => (entity.meta.tableName === 'user_settings' ? 'app_settings' : entity.meta.tableName))
       .filter((table) => !notYours.includes(table))
     expect(Object.keys(data).sort()).toEqual(all.sort())
-    expect(data.set_details).toEqual([{ date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20, easier_reps: null, timed_reps: null }])
+    expect(data.set_details).toEqual([
+      { date: '2026-11-06', exercise_id: 1, set_number: 1, reps: 6, weight_kg: 20, easier_reps: null, timed_reps: null, bands: null },
+    ])
   })
 
   test('downloads the logged sets as CSV, one row per set', async () => {

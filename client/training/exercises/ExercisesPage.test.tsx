@@ -180,6 +180,19 @@ test('what Today asks for per set: just the set, reps or seconds, with or withou
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ track: 'amount', countsReps: false }))
 })
 
+test('per set, bands in place of kg: reps or seconds + bands', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const perSet = within(await screen.findByRole('group', { name: 'Dips' })).getByRole('combobox', { name: 'Per set, log' })
+
+  await userEvent.selectOptions(perSet, 'reps + bands')
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'reps', track: 'bands' }))
+  expect(perSet).toHaveDisplayValue('reps + bands')
+  await userEvent.selectOptions(perSet, 'seconds + reps in that time + bands')
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ measure: 'seconds', track: 'bands', countsReps: true }))
+  expect(perSet).toHaveDisplayValue('seconds + reps in that time + bands')
+})
+
 test('an exercise that logs reps can end each set with an easier variation; empty is none', async () => {
   const api = await seed()
   render(<ExercisesPage />)

@@ -115,6 +115,7 @@ async function seed(as: Client, who: 'A' | 'B') {
   const band = (await ok(call('post', '/api/bands', { name: `${M} Red`, colour: 'red', minKg: 7 + n, maxKg: 16 + n, owned: 2 }))).id
   const blue = (await ok(call('post', '/api/bands', { name: `${M} Blue`, colour: 'blue', minKg: 11, maxKg: 23, owned: 1 }))).id
   await ok(call('put', `/api/bands/${blue}`, { name: `${M} Blue`, colour: 'blue', minKg: 11, maxKg: 23, owned: 1, archived: true }))
+  await ok(call('put', `/api/days/2026-12-07/exercises/${copy}/sets/1`, { reps: 8 + n, bands: [blue, band, band] }))
   await ok(call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 25 + n }))
 
   // Body
@@ -348,6 +349,7 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     call('delete', `/api/plan/${a.entries[1]}`),
     call('put', `/api/days/${date}/exercises/${aPull}`, { setsDone: 3 }),
     call('put', `/api/days/${date}/exercises/${aPull}/sets/1`, { reps: 9 }),
+    call('put', `/api/days/${date}/exercises/${bPull}/sets/1`, { reps: 9, bands: [a.band] }),
     call('put', `/api/days/${date}/exercises/${aPull}/skip`),
     call('delete', `/api/days/2026-11-30/exercises/${aSquat}/skip`),
     call('put', `/api/days/${date}/efforts/${aPull}`, { rpe: 3 }),

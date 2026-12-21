@@ -104,7 +104,7 @@ describe('the setting of an exercise', () => {
       ['2026-12-08', 11, 55],
     ])
     const tuesday = (await request(app).get('/api/days/2026-12-08')).body.entries[0]
-    expect(tuesday.best).toEqual({ date: '2026-11-24', reps: 13, weightKg: null, easierReps: null, timedReps: null, setting: 60, bodyKg: null })
+    expect(tuesday.best).toEqual({ date: '2026-11-24', reps: 13, weightKg: null, easierReps: null, timedReps: null, bands: null, setting: 60, bodyKg: null })
 
     // Which way is harder belongs to the exercise: "more" turns the order around.
     await request(app)

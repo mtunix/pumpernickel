@@ -121,7 +121,7 @@ test('a set in lb: last time, the next step and + in lb steps; stored as kg', as
 
   await vi.waitFor(async () => {
     const entry = (await api.get('/api/days/2026-11-02')).body.entries[0]
-    expect(entry.details).toEqual([{ setNumber: 1, reps: 8, weightKg: 50 * kgPerLb, easierReps: null, timedReps: null }])
+    expect(entry.details).toEqual([{ setNumber: 1, reps: 8, weightKg: 50 * kgPerLb, easierReps: null, timedReps: null, bands: null }])
   })
   expect(rows.getByText('8 × 50')).toBeInTheDocument() // the tile
 })

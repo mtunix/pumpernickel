@@ -20,8 +20,8 @@ export type Exercise = {
   countsReps: boolean // held exercises (measure seconds): each set also notes the reps done in that time (hip dips)
 }
 
-/** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg. */
-export type Track = 'sets' | 'amount' | 'weighted'
+/** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg or bands. */
+export type Track = 'sets' | 'amount' | 'weighted' | 'bands'
 
 /** A plan applies from startsOn until endsOn (the day before the next one starts; null: still going). */
 export type Plan = {

@@ -20,6 +20,8 @@ import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, Se
 import { recordBefore, setDetailsOf } from './records.ts'
 import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
+import { bandIdsOf, fitsBands, isBandIds } from '../../shared/training/bands.ts'
+import { bandsIn, bandsOf, bandsText } from './bands.ts'
 import { asParameter, assertBindable, assertForeignIds, compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { userOf } from '../platform/owner.ts'
 
@@ -49,6 +51,7 @@ const detailOf = (row: InferEntity<typeof SetDetail>): Detail => ({
   weightKg: row.weightKg ?? null,
   easierReps: row.easierReps ?? null,
   timedReps: row.timedReps ?? null,
+  bands: bandsIn(row.bands),
 })
 
 /** Reps/weight of the done sets of one exercise on one date. */
@@ -71,7 +74,9 @@ async function storeDetails(em: EntityManager, date: string, exerciseId: number,
       await em.nativeDelete(SetDetail, { setLog: [userOf(em), date, exerciseId], setNumber: old.setNumber })
   for (const detail of after) {
     const old = before.find((d) => d.setNumber === detail.setNumber)
-    const changed = (['reps', 'weightKg', 'easierReps', 'timedReps'] as const).some((value) => old?.[value] !== detail[value])
+    const changed =
+      (['reps', 'weightKg', 'easierReps', 'timedReps'] as const).some((value) => old?.[value] !== detail[value]) ||
+      bandsText(old?.bands) !== bandsText(detail.bands)
     if (changed)
       await em.upsert(SetDetail, {
         setLog: [userOf(em), date, exerciseId],
@@ -80,6 +85,7 @@ async function storeDetails(em: EntityManager, date: string, exerciseId: number,
         weightKg: detail.weightKg,
         easierReps: detail.easierReps,
         timedReps: detail.timedReps,
+        bands: bandsText(detail.bands),
       })
   }
 }
@@ -173,19 +179,26 @@ export async function setSetsDone(em: EntityManager, date: string, exerciseId: n
   await storeDetails(em, date, exerciseId, before, detailsWithin(before, setsDone))
 }
 
-/** Notes reps/kg (and easier reps, reps in the time) of one set (all null removes them); false for values a set can't hold. */
+/**
+ * Notes reps/kg (and easier reps, reps in the time, the bands used) of one set (all null removes them). Answers what is
+ * wrong instead, writing nothing: 'values' a set can't hold, 'bands' that are not up to 3 of the person's bands, each
+ * at most as often as they have it (archived ones are taken: a set noted offline before is kept).
+ */
 export async function noteSet(
   em: EntityManager,
   date: string,
   exerciseId: number,
   setNumber: number,
-  { reps = null, weightKg = null, easierReps = null, timedReps = null }: Record<string, unknown>,
-) {
-  if (!isReps(reps) || !isKg(weightKg) || !isReps(easierReps) || !isReps(timedReps)) return false
+  { reps = null, weightKg = null, easierReps = null, timedReps = null, bands = null }: Record<string, unknown>,
+): Promise<'values' | 'bands' | null> {
+  if (!isReps(reps) || !isKg(weightKg) || !isReps(easierReps) || !isReps(timedReps)) return 'values'
+  if (!isBandIds(bands)) return 'bands'
+  const ids = bandIdsOf(bands)
+  if (ids && !fitsBands(ids, await bandsOf(em))) return 'bands'
   const before = await setDetails(em, date, exerciseId)
-  const detail = { setNumber, reps, weightKg, easierReps, timedReps }
+  const detail = { setNumber, reps, weightKg, easierReps, timedReps, bands: ids }
   await storeDetails(em, date, exerciseId, before, withSetDetail(before, await setsDoneOn(em, date, exerciseId), detail))
-  return true
+  return null
 }
 
 /**

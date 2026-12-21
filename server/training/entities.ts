@@ -29,7 +29,8 @@ export const Exercise = defineEntity({
     archived: p.type(FlagType).default(0), // hidden from plan and pickers, history kept
     activityCode: p.text().nullable().default('02054'), // Compendium code its sets count as; NULL = not counted
     minutesPerSet: p.type(RealType).default(3), // incl. rest
-    // What Today asks for per done set: just the count, its reps (or seconds, see measure), or those and the kg.
+    // What Today asks for per done set: just the count ('sets'), its reps (or seconds, see measure: 'amount'), or those
+    // and the kg ('weighted') or the bands used ('bands').
     track: p.text().default('sets'),
     // An easier variation each set ends with (pistols, then box pistols): its reps are noted per set too. NULL = none.
     easier: p.text().nullable(),
@@ -47,7 +48,7 @@ export const Exercise = defineEntity({
     { name: 'exercises_name_check', expression: "name <> ''" },
     { name: 'exercises_measure_check', expression: "measure IN ('reps', 'seconds')" },
     { name: 'exercises_minutes_per_set_check', expression: 'minutes_per_set >= 0' },
-    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted')" },
+    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted', 'bands')" },
     { name: 'exercises_easier_check', expression: "easier <> ''" },
   ],
 })
@@ -121,7 +122,7 @@ export const SetLog = defineEntity({
   },
 })
 
-/** Optional reps/weight of single done sets. Removed with their day's log entry (SetLog). */
+/** Optional reps/weight (or bands) of single done sets. Removed with their day's log entry (SetLog). */
 export const SetDetail = defineEntity({
   name: 'SetDetail',
   tableName: 'set_details',
@@ -133,6 +134,7 @@ export const SetDetail = defineEntity({
     weightKg: p.type(RealType).nullable(),
     easierReps: p.integer().nullable(), // reps (or seconds) of the exercise's easier variation in that set
     timedReps: p.integer().nullable(), // reps done within the set's seconds (exercises that count them)
+    bands: p.text().nullable(), // the bands used (bands.id), sorted, comma-separated: '3,3,5' is two of band 3 and band 5
     userId: owner, // the person's (owner.ts); the same column as setLog's first
   },
 })

@@ -45,7 +45,7 @@ test('the Training screen in German: Als Nächstes, sets with a decimal comma, t
   expect(card.getByRole('textbox', { name: 'kg, Satz 1' })).toHaveValue('47,5')
   await vi.waitFor(async () => {
     const entry = (await api.get('/api/days/2026-12-16')).body.entries[0]
-    expect(entry.details).toEqual([{ setNumber: 1, reps: 8, weightKg: 47.5, easierReps: null, timedReps: null }])
+    expect(entry.details).toEqual([{ setNumber: 1, reps: 8, weightKg: 47.5, easierReps: null, timedReps: null, bands: null }])
   })
 
   expect(screen.getByRole('heading', { name: 'Später heute' })).toBeInTheDocument()

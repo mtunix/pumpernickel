@@ -41,8 +41,9 @@ export function registerLogRoutes(app: Express) {
   app.put('/api/days/:date/exercises/:exerciseId/sets/:setNumber', async (req, res) => {
     const { date, exerciseId, setNumber } = req.params
     if (refuseNoDate(date, res)) return
-    if (!(await noteSet(requestEm(), date, Number(exerciseId), Number(setNumber), req.body ?? {})))
-      return res.status(400).json({ error: t().training.reps(weightUnit(await unitsOf(requestEm()))) })
+    const wrong = await noteSet(requestEm(), date, Number(exerciseId), Number(setNumber), req.body ?? {})
+    if (wrong === 'values') return res.status(400).json({ error: t().training.reps(weightUnit(await unitsOf(requestEm()))) })
+    if (wrong === 'bands') return res.status(400).json({ error: t().training.setBands })
     res.status(204).end()
   })
 

@@ -5,7 +5,8 @@ import { formatNumber } from '../units.ts'
 /**
  * Reps (or seconds) and kg of one done set, the reps of the easier variation it ended with (exercises with one, like
  * pistols then box pistols), and the reps done within its seconds (held exercises that count them, like side plank
- * hip dips); null = not noted.
+ * hip dips); null = not noted. Exercises with bands note the bands used instead of kg: their ids, sorted
+ * (shared/training/bands.ts); missing on what was read or queued before sets had bands.
  */
 export type SetDetail = {
   setNumber: number
@@ -13,6 +14,7 @@ export type SetDetail = {
   weightKg: number | null
   easierReps: number | null
   timedReps: number | null
+  bands?: number[] | null
 }
 export type SetValues = Omit<SetDetail, 'setNumber'>
 
@@ -37,7 +39,8 @@ export const isReps = (value: unknown): value is number | null =>
 export const isKg = (value: unknown): value is number | null =>
   value === null || (typeof value === 'number' && value >= setLimits.minKg && value <= setLimits.maxKg)
 
-const noted = (values: SetValues) => values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps != null
+const noted = (values: SetValues) =>
+  values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps != null || !!values.bands?.length
 
 /** The details left when the sets done change: those of sets taken back go and don't reappear when done again. */
 export const detailsWithin = (details: SetDetail[], setsDone: number) => details.filter((detail) => detail.setNumber <= setsDone)

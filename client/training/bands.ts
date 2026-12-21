@@ -1,7 +1,8 @@
-// Resistance bands as shown (More → Exercises → Bands; the rules of a band are shared/training/bands.ts): the colour
-// of each band's swatch and its range in the units shown.
-import type { BandColour } from '../../shared/training/bands.ts'
+// Resistance bands as shown (More → Exercises → Bands, the sets on Training; the rules of a band are
+// shared/training/bands.ts): the colour of each band's swatch, its range in the units shown, and a set's bands by name.
+import type { Band, BandColour } from '../../shared/training/bands.ts'
 import { formatNumber, kgToShown, type UnitSystem, weightUnit } from '../common/units.ts'
+import { getT } from '../i18n/index.ts'
 
 /**
  * The fill of a band's swatch: the band's own colour, the same in every theme and mode. Its outline (the text colour
@@ -27,3 +28,7 @@ export function bandRangeText(minKg: number, maxKg: number, units: UnitSystem) {
   const [min, max] = [minKg, maxKg].map((kg) => formatNumber(kgToShown(kg, units), { digits: 1 }))
   return `${min === max ? min : `${min}–${max}`} ${weightUnit(units)}`
 }
+
+/** A set's bands by name, as its ids come (sorted): "Red + Blue", two reds "Red + Red"; a band not known "Band 9". */
+export const combinationText = (ids: readonly number[], bands: readonly Pick<Band, 'id' | 'name'>[]) =>
+  ids.map((id) => bands.find((band) => band.id === id)?.name ?? getT().sets.unknownBand(id)).join(getT().sets.bandsJoin)

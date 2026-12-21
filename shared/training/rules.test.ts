@@ -30,6 +30,14 @@ test('noting a set replaces it, nothing noted removes it, sorted by set', () => 
   expect(withSetDetail([], 3, set(1, null, null, null, 12))).toEqual([set(1, null, null, null, 12)]) // only the reps in the time
 })
 
+test('a set with only its bands noted keeps them, like kg alone; an empty list is none', () => {
+  const banded = { ...set(1, null), bands: [2, 5] }
+  expect(withSetDetail([], 3, banded)).toEqual([banded])
+  expect(withSetDetail([banded], 3, { ...set(1, null), bands: [] })).toEqual([])
+  expect(withSetDetail([banded], 3, { ...set(1, null), bands: null })).toEqual([])
+  expect(bestOf([set(1, null), banded])).toBe(banded)
+})
+
 test('a set that is not done keeps no details (a late write after taking it back)', () => {
   expect(withSetDetail([set(1, 12)], 1, set(2, 10))).toEqual([set(1, 12)])
   expect(withSetDetail([], 0, set(0, 10))).toEqual([])

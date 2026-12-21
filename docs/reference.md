@@ -30,7 +30,8 @@ pipeline and a map of the code. For installing and running it, see the [README](
 - The week card also shows "+N planned": sets of required, not skipped plan entries from today to Sunday that are
   not done yet (from the lower end of "5–6").
 - Reps and kg per set: each exercise says what Today asks for per set (More → Exercises → "Per set, log": just the
-  set, reps, seconds, reps + kg, seconds + kg; `exercises.track` = `sets`/`amount`/`weighted` plus `measure`). Tracked
+  set, reps, seconds, reps + kg, seconds + kg, reps + bands, seconds + bands; `exercises.track` =
+  `sets`/`amount`/`weighted`/`bands` plus `measure`; bands per set: see Bands). Tracked
   exercises list their done sets with fields and a next set filled in from the set before it today, else the same set
   last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/training/sets.ts`); +
   "Log set" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
@@ -71,7 +72,8 @@ pipeline and a map of the code. For installing and running it, see the [README](
   `client/training/HangTimer.tsx`, `client/training/timer.ts`): get ready 5 s, hang (counting down, or up until "Done" when the hang is
   empty), off between the hangs of a set, rest between sets; beeps for the last 3 s before a hang and at its start and
   end, vibrates, keeps the screen on (Wake Lock). "Let go" ends a hang early. Each finished set is logged (with the
-  seconds held when a set is one hang, and the next set's kg); it stops after the planned sets. Its settings start from
+  seconds held when a set is one hang, and the next set's kg or bands, "with Red + Blue" under the clock); it stops
+  after the planned sets. Its settings start from
   the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
   (`exercises.timer`, JSON) once changed under Settings.
 - **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
@@ -94,6 +96,25 @@ pipeline and a map of the code. For installing and running it, see the [README](
   `{ id, name, colour, minKg, maxKg, owned, archived }` (kg); a band that is none (a field missing or of another kind)
   is 400, nothing written, a name another of your bands has is 400 "This name is already taken.", and a band that
   isn't yours or no band's id is 404. Band writes need a connection (not queued offline).
+  - **Bands per set**: an exercise whose "Per set, log" is "reps + bands" or "seconds (+ reps in that time) + bands"
+    (`track` `bands`) is done with bands instead of kg: Today asks per set for the reps (or seconds) and the bands
+    used, picked as chips (swatch and name) of the bands not archived (`client/training/day/BandPicker.tsx`). A tap adds
+    one more of a band while you have more of it (`owned`) and the set has fewer than 3, else takes that band off; the
+    combination shows with its range, the sums of its bands' ends ("Red + Blue · 18–39 kg": red 7–16 + blue 11–23; two
+    reds 14–32; `combinationRange` in `shared/training/bands.ts`), in the units shown. The next set is filled in as kg
+    are (`suggestedSet`), its bands only while they can still be picked (none archived since, no more than owned). Done
+    sets, "Last time", Best and the Done line show the bands where kg would be, by name ("12, 10 × Red + Blue",
+    "12 × Red, 10 × Red + Red"; tiles: the swatches); a band this phone doesn't know is "Band 3". Training loads
+    `GET /api/bands` (archived ones too), so it shows them offline once loaded; done sets' bands are corrected under
+    "Details". A detail carries `bands`: the band ids, sorted ascending, a band used twice twice (`[3, 3, 5]`), null for
+    none (stored as `set_details.bands` text `'3,3,5'`, NULL). Sent in any order, they are stored sorted; an empty list
+    is none; a detail with only bands is kept, like one with only kg. The server refuses (400 "A set's bands are up to 3
+    of your bands, each at most as often as you have it.", nothing written) anything but 0–3 whole ids above 0, an id
+    that is not one of your bands, and a band used more often than you have it; archived bands are taken (a set noted
+    offline before one was archived is not lost). Today asks an exercise with kg for no bands and one with bands for no
+    kg; what a set already holds stays (the API takes both in one set). Records rank sets as before: bands don't count
+    yet. The day, "last time", the record (`best`), the sessions and `/api/records` carry `bands` like `weightKg`
+    (milestones: null). The CSV doesn't list them yet. Changing `track` changes no set (kg and bands noted stay).
 - **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
   at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
   them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
@@ -835,7 +856,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   refuse a queueable url), its label in the status bar and what it changes in each answer (entries,
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
   the rule it is imported, not copied: activity kcal and the rounding (`shared/energy.ts`), which set details are kept
-  (`shared/training/rules.ts`), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
+  (`shared/training/rules.ts`; a set's bands sorted, `shared/training/bands.ts`), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
   sends their inputs as `training`, with each exercise's plan entry of the day and whether the date is today, so sets
   and training minutes logged offline move kcal left too, and a planned session done offline leaves Planned) and the diary's
   (`shared/diary/rules.ts`: a changed amount or portion, quick adds, rounding, meal and day totals, the search of your
@@ -1773,7 +1794,8 @@ them (units, language & format, adding a theme, the tests).
   Language & format below); `theme.ts` the default theme id and what an id may be; `i18n/` the server's words, which
   shared code says too (see Language & format). And the features' rules the client runs too:
   - `training/rules.ts`: what a set means (done at the lower end of "5–6", which details are kept, what a set may
-    hold); `training/bands.ts`: what a band may hold (its colours, its range, how many);
+    hold); `training/bands.ts`: what a band may hold (its colours, its range, how many), what a set's bands may be
+    and a combination's range;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the
     server's `training/starter.ts` adds them as ordinary rows;
@@ -1929,14 +1951,15 @@ them (units, language & format, adding a theme, the tests).
   `test-foods.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
 - `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).
 - `client/training/` — `TrainingPage` (the Training screen: Up next card, Later today and Done lines, finish the day,
-  week totals), its parts in `day/` (`EntryCard.tsx` the exercise card with its fields in `set-inputs.tsx`, `rows.tsx`
+  week totals), its parts in `day/` (`EntryCard.tsx` the exercise card with its fields in `set-inputs.tsx` and its bands
+  in `BandPicker.tsx`, `rows.tsx`
   the lines, `AddExtraForm.tsx`, `FinishCard.tsx` with `DayNote.tsx`, `WeekTotals.tsx`). Set changes on the Training
   screen are sent one after another (a queue), so quick taps arrive in order; a failed save shows an error and
   reloads the day. `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone;
   `progression.ts` the next-step hint and the % of body weight; `timer.ts` + `HangTimer.tsx` the hang timer;
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one);
   `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `bands.ts` (a band's
-  swatch colours and its range as shown), `types.ts` (the API's shapes).
+  swatch colours, its range and a set's bands as shown), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan; + `PlanEntryFields`, `VolumeCard`), `plan-volume.ts` (Plan's weekly volume).
   - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which), `ExerciseActivityFields`
     (each exercise's activity, for From training), `BandsCard` (the bands you own).
