@@ -132,6 +132,10 @@ const requests: [string, Record<string, unknown>, string, string, unknown][] = [
   ],
   ['remove_extra', { date: '2026-12-23', exerciseId: 4 }, 'DELETE', '/api/days/2026-12-23/exercises/4', undefined],
   ['list_exercises', {}, 'GET', '/api/exercises', undefined],
+  ['create_exercise', { name: ' Nordic curl negatives ' }, 'POST', '/api/exercises', { name: 'Nordic curl negatives', groupIds: [] }],
+  ['create_exercise', { name: 'Nordic curl negatives', groupIds: [5, 6] }, 'POST', '/api/exercises', { name: 'Nordic curl negatives', groupIds: [5, 6] }],
+  ['copy_exercise', { exerciseId: 4, name: 'Ring dips' }, 'POST', '/api/exercises/4/copy', { name: 'Ring dips' }],
+  ['get_week', { date: '2026-12-23' }, 'GET', '/api/weeks/2026-12-23', undefined],
   ['list_muscle_groups', {}, 'GET', '/api/groups', undefined],
   ['list_bands', {}, 'GET', '/api/bands', undefined],
   ['get_sessions', { exerciseId: 4 }, 'GET', '/api/exercises/4/sessions', undefined],
@@ -378,9 +382,15 @@ test('training arguments a route cannot take, or would take as something other t
     ['update_plan_entry', { planId: 3, entryId: 10, apart: true }, undefined],
     ['create_holiday', { startsOn: '2026-12-23', endsOn: '2026-02-30' }, undefined],
     ['keep_apart', { holidayId: 3, exerciseId: 4 }, undefined],
+    ['create_exercise', { name: 'Nordic curls', track: 'amount' }, undefined],
+    ['create_exercise', { name: '   ' }, undefined],
+    ['copy_exercise', { exerciseId: 4 }, undefined],
+    ['get_week', { date: '2026-W52' }, undefined],
   ] as const) {
     const result = await client.callTool({ name, arguments: args })
     expect(result.isError, `${name} ${JSON.stringify(args)}`).toBe(true)
+    // Refused for its arguments (not as a tool that is none).
+    expect(text(result), `${name} ${JSON.stringify(args)}`).toMatch(`MCP error -32602: Input validation error: Invalid arguments for tool ${name}: `)
     if (message) expect(text(result)).toBe(`MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${message}`)
   }
   expect(sent).toEqual([])
@@ -562,6 +572,7 @@ const readers = [
   'list_plans',
   'get_plan',
   'list_holidays',
+  'get_week',
 ]
 const writers = [
   'update_food',
@@ -586,6 +597,8 @@ const writers = [
   'update_holiday',
   'delete_holiday',
   'keep_apart',
+  'create_exercise',
+  'copy_exercise',
 ]
 
 test('a read token gets only the reading tools; a write token, and no token, every tool', async () => {

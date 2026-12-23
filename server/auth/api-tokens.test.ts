@@ -280,6 +280,15 @@ test('a token reaches none of another person’s training: their plan, its entri
     .expect(404, { error: 'There is no such plan entry.' })
   await request(app).delete(`/api/plan/${annsEntry.id}`).set(writes).set('X-Pumpernickel', '1').expect(204)
   expect(await annsWeek()).toEqual(before)
+  // Her exercise copied, her group in a new one: none of Bea's, nothing made.
+  const hamstrings = (await request(app).post('/api/groups').set('Cookie', anns).send({ name: 'Hamstrings' }).expect(201)).body.id
+  await request(app).post(`/api/exercises/${pistols}/copy`).set(writes).send({ name: 'Pistols' }).expect(404, { error: 'There is no such exercise.' })
+  await request(app)
+    .post('/api/exercises')
+    .set(writes)
+    .send({ name: 'Nordic curls', groupIds: [hamstrings] })
+    .expect(400, foreignKey)
+  expect((await request(app).get('/api/exercises').set(writes).expect(200)).body.map((exercise: { name: string }) => exercise.name)).toEqual(['Dips'])
   // Her exercise in Bea's day, or in Bea's plan: no exercise of Bea's (the foreign key), or nothing written.
   const day = '/api/days/2026-12-23'
   await request(app).put(`${day}/exercises/${pistols}`).set(writes).send({ setsDone: 1 }).expect(400, foreignKey)
@@ -317,10 +326,14 @@ test('a read token reaches every training read; a training write is read-only to
     '/api/plans',
     '/api/plan',
     '/api/holidays',
+    '/api/weeks/2026-12-23',
   ])
     await request(app).get(path).set(reads).expect(200)
-  // (Read-only is checked before the routes on the list: one write shows it holds for these too.)
+  // (Read-only is checked before the routes on the list: these writes show it holds for them too.)
   await request(app).put(`${day}/exercises/${dips}`).set(reads).send({ setsDone: 3 }).expect(403, readOnly)
+  await request(app).post('/api/exercises').set(reads).send({ name: 'Nordic curls', groupIds: [] }).expect(403, readOnly)
+  await request(app).post(`/api/exercises/${dips}/copy`).set(reads).send({ name: 'Ring dips' }).expect(403, readOnly)
+  expect((await request(app).get('/api/exercises').set(reads)).body.map((exercise: { name: string }) => exercise.name)).toEqual(['Dips'])
   expect((await request(app).get(day).set(reads)).body.entries).toMatchObject([{ exerciseId: dips, setsDone: 1 }])
 })
 
@@ -473,7 +486,10 @@ const tokenRoutes = [
   'PUT /api/days/:date/note',
   'DELETE /api/days/:date/exercises/:exerciseId',
   'GET /api/exercises',
+  'POST /api/exercises',
+  'POST /api/exercises/:id/copy',
   'GET /api/exercises/:id/sessions',
+  'GET /api/weeks/:date',
   'GET /api/groups',
   'GET /api/bands',
   'GET /api/records',

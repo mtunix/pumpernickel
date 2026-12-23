@@ -11,9 +11,9 @@
 // shared rules (setLimits, bandLimits), so a value the server refuses leaves nothing half written.
 // A tool that changes a whole thing the route takes whole (a food's nutrients, a plan entry, a holiday) reads it first
 // and sends it with only the fields given changed; one that names something not there (an entry not in the plan named)
-// is a Refusal, nothing sent. Every change but an adding one (log_food, create_food, create_recipe, add_plan_entry) is
-// safe to repeat: it sets what it says, so the same call again changes no more (create_holiday again is refused: it
-// would overlap the first).
+// is a Refusal, nothing sent. Every change but an adding one (log_food, create_food, create_recipe, add_plan_entry,
+// create_exercise and copy_exercise: the same name again is refused, as taken) is safe to repeat: it sets what it
+// says, so the same call again changes no more (create_holiday again is refused: it would overlap the first).
 import type { CallToolResult, ToolAnnotations } from '@modelcontextprotocol/sdk/types.js'
 import * as z from 'zod'
 import { isDate } from '../shared/dates.ts'
@@ -332,15 +332,56 @@ const trainingTools: Tool[] = [
       'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (list_muscle_groups), measure (what a set’s reps count: reps or seconds), ' +
       'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
       'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height) and countsReps (reps counted within a held set’s seconds: timedReps). ' +
-      'Exercises are made and changed in the app (More → Exercises).',
+      'create_exercise and copy_exercise make one; they are changed, archived and deleted in the app (More → Exercises).',
     inputSchema: z.strictObject({}),
     annotations: reads,
     run: (_input, api) => api.get('/api/exercises'),
   }),
   tool({
+    name: 'create_exercise',
+    description:
+      'Makes an exercise of yours: its name (unique among yours, archived ones too) and the muscle groups it trains (list_muscle_groups). ' +
+      'It starts as the app makes one: a set is logged as a count only (track sets: no reps, kg or bands), it counts as strength training for the activity kcal (3 minutes a set), with no easier variation, timer or setting. ' +
+      'An exercise logged another way (reps, seconds, kg, bands): copy_exercise of one logged that way, or the person sets it in the app (More → Exercises). ' +
+      'A token can neither change nor delete an exercise: one made wrong is the person’s to fix or archive in the app, so look first (list_exercises: it may exist already, archived too). ' +
+      'On an error nothing was made (a group that is none or not yours, a name you have already): put it right and ask again. ' +
+      'A name you have already is refused, so asking again adds no second one. Answers the exercise, as list_exercises shows it.',
+    inputSchema: z.strictObject({
+      name: z.string().trim().min(1).describe('Its name, e.g. "Nordic curl negatives" (trimmed, not blank).'),
+      groupIds: z
+        .array(z.number().int().positive())
+        .optional()
+        .describe('The ids of the muscle groups it trains (list_muscle_groups); left out: none. Each done set counts fully for each.'),
+    }),
+    annotations: adds,
+    run: ({ name, groupIds = [] }, api) => api.post('/api/exercises', { name, groupIds }),
+  }),
+  tool({
+    name: 'copy_exercise',
+    description:
+      'Makes a new exercise like one of yours under another name: its muscle groups, how a set is logged (track, measure: reps, seconds, kg, bands), the easier variation, the activity and its minutes a set, whether its sets show as % of body weight, its own effort, the timer, what its setting is called and whether it counts reps in the time. ' +
+      'Not its plan entries, sets, setting values or milestones. Pick one logged the way the new one is (Pistols for one-legged squats with reps); what differs (its groups, an easier variation it lacks) the person changes in the app. ' +
+      'A name you have already is refused, so asking again adds no second one. Answers the new exercise.',
+    inputSchema: z.strictObject({
+      exerciseId: exerciseId.describe('The exercise to copy (list_exercises).'),
+      name: z.string().describe('The new exercise’s name (unique among yours).'),
+    }),
+    annotations: adds,
+    run: ({ exerciseId, name }, api) => api.post(`/api/exercises/${exerciseId}/copy`, { name }),
+  }),
+  tool({
+    name: 'get_week',
+    description:
+      'The week (Monday to Sunday) of a date, as Training’s "This week": start, end, and per muscle group (id, name) setsDone (sets done that week) and setsPlanned (sets of required, not skipped entries of each day’s plan, from the date to Sunday, not done yet; from the lower end of "5–6"). ' +
+      'The aim is 8–12 sets a group a week. Give today’s date for what is still to come this week: the days before the date given count as over (their planned sets are not counted).',
+    inputSchema: z.strictObject({ date }),
+    annotations: reads,
+    run: ({ date }, api) => api.get(`/api/weeks/${encodeURIComponent(date)}`),
+  }),
+  tool({
     name: 'list_muscle_groups',
     description:
-      'The muscle groups (id, name) that exercises train (groupIds in list_exercises). Each done set counts fully for every group of its exercise; the aim is 8–12 sets a group a week.',
+      'The muscle groups (id, name) that exercises train (groupIds in list_exercises). Each done set counts fully for every group of its exercise; the aim is 8–12 sets a group a week (get_week). Groups are made in the app.',
     inputSchema: z.strictObject({}),
     annotations: reads,
     run: (_input, api) => api.get('/api/groups'),

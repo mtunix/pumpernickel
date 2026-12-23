@@ -107,15 +107,18 @@ test('a holiday planned with dips kept apart, and its dips logged, by the tools 
   const { app, orm } = await testApp({ fetch: offline }, { auth: authSettings({}) })
   const person = await firstUserId(orm.em.fork())
   const { token } = await makeApiToken(orm.em.fork(), person, { name: 'Claude', scope: 'write' })
-  // Dips, made in the app (a token makes no exercises).
-  await request(app)
-    .post('/api/exercises')
-    .set('Cookie', await signedInCookie(orm, person))
-    .send({ name: 'Dips', groupIds: [] })
-    .expect(201)
+  // The muscle group Chest, made in the app (a token makes no groups); Dips by the tool.
+  const chest = (
+    await request(app)
+      .post('/api/groups')
+      .set('Cookie', await signedInCookie(orm, person))
+      .send({ name: 'Chest' })
+      .expect(201)
+  ).body
   const { call, out } = await adapterFor(app, token)
 
-  const [dips] = await call('list_exercises')
+  const dips = await call('create_exercise', { name: 'Dips', groupIds: [chest.id] })
+  expect(await call('list_exercises')).toMatchObject([{ id: dips.id, name: 'Dips', groupIds: [chest.id], track: 'sets' }])
   const [usual] = await call('list_plans')
   await call('add_plan_entry', { planId: usual.id, weekday: 3, exerciseId: dips.id, sets: '3', reps: '8–12' })
   // At home, Wednesday 16 Dec: 3 × 10 at +20 kg.
@@ -143,5 +146,11 @@ test('a holiday planned with dips kept apart, and its dips logged, by the tools 
   expect((await lastTime('2026-12-30')).previous.date).toBe('2026-12-23')
   expect(await lastTime('2027-01-06')).toMatchObject({ reps: '8–12', apart: false, previous: { date: '2026-12-16' } })
   expect(await call('get_plan', { planId: usual.id })).toMatchObject([{ exerciseId: dips.id, sets: '3', reps: '8–12', apart: false }])
+  // The week of 23 Dec: Chest has the 4 sets done, and none planned still (Wednesday's 4 are done).
+  expect(await call('get_week', { date: '2026-12-23' })).toEqual({
+    start: '2026-12-21',
+    end: '2026-12-27',
+    groups: [{ id: chest.id, name: 'Chest', setsDone: 4, setsPlanned: 0 }],
+  })
   expect(out.stderr).toBe('')
 })

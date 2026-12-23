@@ -85,9 +85,13 @@ export const tokenRoutes = [
   'DELETE /api/days/:date/efforts/:exerciseId',
   'PUT /api/days/:date/note',
   'DELETE /api/days/:date/exercises/:exerciseId',
-  // What a day's writes name: the exercises, their groups and sessions, the bands, the records (read only).
+  // What a day's writes name: the exercises (made or copied too, never changed or deleted), their groups and
+  // sessions, the week's sets per group, the bands, the records.
   'GET /api/exercises',
+  'POST /api/exercises',
+  'POST /api/exercises/:id/copy',
   'GET /api/exercises/:id/sessions',
+  'GET /api/weeks/:date',
   'GET /api/groups',
   'GET /api/bands',
   'GET /api/records',
