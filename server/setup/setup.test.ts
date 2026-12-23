@@ -9,7 +9,7 @@ import { getSetting } from '../settings/settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { userEm, userOf } from '../platform/owner.ts'
 import { addStarter, PlanNotEmpty } from '../training/starter.ts'
-import { appWithoutLogin, firstUserEm, legacyDatabase, testApp, testDatabases } from '../testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, firstUserEm, legacyDatabase, testApp, testDatabases } from '../testing/test-databases.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from '../training/entities.ts'
 import { Weight } from '../body/entities.ts'
 
@@ -247,9 +247,7 @@ describe('starter content', () => {
 })
 
 // The ORM's writes read back on every database.
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('on $name', (database) => {
   test('starter content: new rows counted, their ids linked, a same-named row left as it is', async () => {
     const { orm } = await database.open()
     const em = await firstUserEm(orm)

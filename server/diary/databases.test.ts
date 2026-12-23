@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
 import { importFoods } from '../food-data/import.ts'
-import { appWithoutLogin, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'food-data', 'fixtures')
 let dir: string
@@ -498,9 +498,7 @@ async function diaryAnswers(database: TestDatabase) {
   return texts
 }
 
-describe.each(testDatabases.slice(1))('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases.slice(1))('on $name', (database) => {
   test(
     'the diary and energy routes answer byte for byte as on SQLite in memory',
     async () => {
@@ -508,6 +506,6 @@ describe.each(testDatabases.slice(1))('on $name', (database) => {
       expect(reference.length).toBeGreaterThan(450)
       expect(await diaryAnswers(database)).toEqual(reference)
     },
-    longTest(120_000),
+    longTest(120_000, database),
   )
 })

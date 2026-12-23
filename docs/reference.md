@@ -1805,11 +1805,15 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - **Tests**: `server/testing/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
   (SQLite in memory, a SQLite file, PGlite). Each test file's PGlite starts from a saved copy of a migrated one
-  (`server/testing/test-pglite.ts`, in `node_modules/.cache`, made again when the migrations change). The tests hash
-  passwords and PINs at scrypt N=2^10 instead of 2^15, and `vi.waitFor` keeps trying for 5 s, as Testing Library's
-  waits do (`server/testing/test-setup.ts`). Test runs on one machine take turns, from any checkout or worktree
-  (`scripts/test-lock.ts`, `/tmp/pumpernickel-tests.lock`): a run that finds another going says whose it is and waits
-  for it; not in watch mode, nor with `TEST_LOCK=off`.
+  (`server/testing/test-pglite.ts`, in `node_modules/.cache`, made again when the migrations change). A server test
+  has 15 s, room for a machine busy with other runs (`vite.config.ts`; a page test 20 s), and 4 times that on PGlite,
+  about 3 times as slow as SQLite in memory and slower still on a busy machine (`describeDatabases` gives the tests on
+  each database its time; with `TEST_DATABASE_URL=pglite` every test of a file that uses the databases has it); a long
+  test (`longTest(ms)`) 4 times its time on PGlite too, and 10 times on a PostgreSQL server, where every query is a
+  round trip. The tests hash passwords and PINs at scrypt N=2^10 instead of 2^15, and
+  `vi.waitFor` keeps trying for 5 s, as Testing Library's waits do (`server/testing/test-setup.ts`). Test runs on one
+  machine take turns, from any checkout or worktree (`scripts/test-lock.ts`, `/tmp/pumpernickel-tests.lock`): a run
+  that finds another going says whose it is and waits for it; not in watch mode, nor with `TEST_LOCK=off`.
 
 **Users and ownership.** Everything someone enters is theirs; nobody else's request reads it, changes it or names it.
 

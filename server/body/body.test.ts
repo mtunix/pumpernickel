@@ -1,6 +1,6 @@
 import request from 'supertest'
 import { profileDefaults } from './profile.ts'
-import { appWithoutLogin, testApp, testDatabases } from '../testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, testApp, testDatabases } from '../testing/test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -127,9 +127,7 @@ test('refuses a weight that is not a number, or not one a body can weigh', async
 // What the averages and the current weight are: weight.test.ts (worked out in memory, the same on every database).
 
 // The weigh-ins on every database the ORM's tables are tested on (test-databases.ts).
-describe.each(testDatabases)('$name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('$name', (database) => {
   async function newApp() {
     const { orm } = await database.open()
     return appWithoutLogin(orm)

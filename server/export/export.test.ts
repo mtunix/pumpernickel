@@ -4,7 +4,7 @@
 import request from 'supertest'
 import { exportColumns, exportTables } from './export.ts'
 import { migrate, sqliteConnection, sqliteOrm } from '../platform/orm.ts'
-import { appWithoutLogin, testDatabases, type TestDatabase } from '../testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') })
@@ -32,9 +32,7 @@ async function exported(database: TestDatabase) {
   return JSON.parse(response.text) as Record<string, Record<string, unknown>[]>
 }
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('on $name', (database) => {
   test('every table with its columns in their order, a table with an id by id, the others in the order written (SQLite) or by key', async () => {
     const data = await exported(database)
     expect(Object.keys(data)).toEqual(exportTables)
@@ -81,9 +79,7 @@ describe.each(testDatabases)('on $name', (database) => {
 })
 
 // SQLite in memory is the reference: compared with every other database.
-describe.each(testDatabases.slice(1))('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases.slice(1))('on $name', (database) => {
   test('the same rows as SQLite in memory, also in the tables whose order differs', async () => {
     const sort = (rows: Record<string, unknown>[]) => rows.map((row) => JSON.stringify(row)).sort()
     const mine = await exported(database)

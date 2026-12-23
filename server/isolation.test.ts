@@ -19,7 +19,7 @@ import { ontFixtureZip } from './import-ont/fixture-zip.ts'
 import { ownedEntities } from './entities.ts'
 import { sqliteOrm, type Orm } from './platform/orm.ts'
 import { userEm } from './platform/owner.ts'
-import { testDatabases, type TestDatabase } from './testing/test-databases.ts'
+import { describeDatabases, type TestDatabase, testDatabases } from './testing/test-databases.ts'
 import { ReminderSent } from './reminders/entities.ts'
 import { SupplementSlotReminderSent } from './supplements/entities.ts'
 import { createUser, User } from './platform/users.ts'
@@ -668,8 +668,7 @@ describe('on SQLite', () => {
 })
 
 // ON DELETE CASCADE is the database's own: on each.
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
+describeDatabases(testDatabases)('on $name', (database) => {
   onAMonday()
   const timeout = timeoutOn(database)
 

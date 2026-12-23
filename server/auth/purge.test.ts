@@ -2,16 +2,14 @@
 // disabled account stays; links they made for others stay, without their maker. On every database (delete_after is
 // compared there). What goes with a person, every row of theirs and nobody else's: isolation.test.ts; their sessions,
 // links and API tokens: entities.test.ts.
-import { testDatabases } from '../testing/test-databases.ts'
+import { describeDatabases, testDatabases } from '../testing/test-databases.ts'
 import { createUser, User } from '../platform/users.ts'
 import { createInvite } from './links.ts'
 import { keepDeletedMs } from './people.ts'
 import { purgeDeletedAccounts, startPurgingDeletedAccounts } from './purge.ts'
 import { Invite } from './entities.ts'
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('on $name', (database) => {
   test('a deleted account goes once its 30 days are over, a disabled one stays; the count; the links they made stay, without their maker', async () => {
     const { orm } = await database.open()
     const people: Record<string, string> = {}

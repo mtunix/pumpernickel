@@ -39,6 +39,10 @@ export default defineConfig({
           include: ['server/**/*.test.ts', 'shared/**/*.test.ts', 'scripts/**/*.test.ts', 'mcp/**/*.test.ts', '*.test.ts'],
           environment: 'node',
           setupFiles: ['server/testing/test-setup.ts'],
+          // Room for a machine busy with other runs: at a load of 30 to 42 on 8 cores the slowest ran out of 5 s
+          // (5.0 to 5.2 s, 2026-12-23); at 60 they would take about 8. On PGlite 4 times this
+          // (server/testing/test-databases.ts).
+          testTimeout: 15_000,
         },
       },
       {

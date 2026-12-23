@@ -12,7 +12,16 @@ import { openDatabase } from '../db.ts'
 import { Combo, ComboItem, DiaryEntry, Food, RecipeIngredient } from '../diary/entities.ts'
 import { databaseConfig, migrate, sqliteConnection, sqliteOptions, sqliteOrm, type Orm } from './orm.ts'
 import { requestEm } from './request-em.ts'
-import { appWithoutLogin, captureQueries, firstUserEm, sqliteFile, testDatabases, type TestDatabase } from '../testing/test-databases.ts'
+import {
+  appWithoutLogin,
+  captureQueries,
+  describeDatabases,
+  firstUserEm,
+  sqliteFile,
+  type TestDatabase,
+  testDatabases,
+  timeOn,
+} from '../testing/test-databases.ts'
 import { userOf } from './owner.ts'
 import { Exercise, SetDetail, SetLog } from '../training/entities.ts'
 import { Weight } from '../body/entities.ts'
@@ -39,9 +48,7 @@ async function opened(database: TestDatabase) {
 
 const dates = async (em: EntityManager) => (await em.fork().find(Weight, {}, { orderBy: { date: 'asc' } })).map((w) => w.date)
 
-describe.each(testDatabases)('$name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('$name', (database) => {
   /** The SQL orm sends for transactions from now on: begin, savepoint, release, rollback, commit. */
   function transactionSql(orm: Orm) {
     const queries = captureQueries(orm)
@@ -231,9 +238,7 @@ describe.each(testDatabases)('$name', (database) => {
 })
 
 // SQLite in memory is the reference: compared with every other database.
-describe.each(testDatabases.slice(1))('$name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases.slice(1))('$name', (database) => {
   test('the answers of the weight and waist routes are the same, byte for byte, as on SQLite in memory', async () => {
     async function answers(opened: { orm: Orm }) {
       const app = appWithoutLogin(opened.orm)
@@ -348,10 +353,10 @@ describe("the ORM's own connection to a SQLite file", () => {
 // A plain MikroORM filter, as a toy (its own tables, not the app's EntityManager): which ways of reading and writing a
 // filter applies to by itself, and which go around it. The app's owner filter (owner.ts) is built on these findings:
 // it closes what goes around here (the query builder, upserts by id, filters: false), owner.test.ts proves it.
-describe.each([
-  ['SQLite', async (): Promise<Partial<Options>> => sqliteOptions(':memory:')],
-  ['Postgres (PGlite)', async (): Promise<Partial<Options>> => ({ driver: PgliteDriver, dbName: 'memory://' })],
-] as const)('the owner filter on %s', (_name, options) => {
+describeDatabases([
+  { name: 'SQLite', testTimeout: timeOn.sqlite, options: async (): Promise<Partial<Options>> => sqliteOptions(':memory:') },
+  { name: 'Postgres (PGlite)', testTimeout: timeOn.pglite, options: async (): Promise<Partial<Options>> => ({ driver: PgliteDriver, dbName: 'memory://' }) },
+])('the owner filter on $name', ({ options }) => {
   const Box = defineEntity({
     name: 'Box',
     tableName: 'boxes',

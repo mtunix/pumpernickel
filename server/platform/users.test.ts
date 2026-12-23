@@ -5,7 +5,7 @@ import { createApp } from '../app.ts'
 import { migrate, sqliteOrm } from './orm.ts'
 import { userOf } from './owner.ts'
 import { requestEm } from './request-em.ts'
-import { signedInCookie, testDatabase, testDatabases, withoutLogin } from '../testing/test-databases.ts'
+import { describeDatabases, signedInCookie, testDatabase, testDatabases, withoutLogin } from '../testing/test-databases.ts'
 import { activeUsers, createUser, firstUserId, normalUsername, User, usernameProblem } from './users.ts'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -18,9 +18,7 @@ test('usernames: trimmed and lower-case, 1 to 64 of a-z 0-9 . _ -', () => {
   for (const bad of ['ann b', 'änn', 'ann@home', 'Ann', 'ann/b']) expect(usernameProblem(bad), bad).toBe('characters')
 })
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('on $name', (database) => {
   test('a new database has one person: the admin, without a password, whom firstUserId finds', async () => {
     const { orm } = await database.open()
     const em = orm.em.fork()

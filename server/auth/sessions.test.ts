@@ -1,13 +1,11 @@
 // Pruning what has ended (sessions.ts pruneSignIns), on every database.
-import { testDatabases } from '../testing/test-databases.ts'
+import { describeDatabases, testDatabases } from '../testing/test-databases.ts'
 import { firstUserId } from '../platform/users.ts'
 import { pruneSignIns } from './sessions.ts'
 import { authSettings } from './settings.ts'
 import { ApiToken, Device, Invite, KnownDevice, Session } from './entities.ts'
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('on $name', (database) => {
   test('pruning: ended sessions, devices without one unused for SESSION_DAYS, links a month after they expired', async () => {
     const { orm } = await database.open()
     const em = orm.em.fork()

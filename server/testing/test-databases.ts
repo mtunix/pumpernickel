@@ -11,8 +11,13 @@
 // startTestApi).
 //
 // testDatabases lists every kind (SQLite in memory and PostgreSQL), for the tests that prove the ORM on each of them
-// (describe.each). A SQLite file is the same engine and SQL as SQLite in memory: what a file adds (its pragmas, writes
-// at the same time, opening and closing) has tests of its own on sqliteFile (orm.test.ts, legacy-schema, owners-migration).
+// (describeDatabases). A SQLite file is the same engine and SQL as SQLite in memory: what a file adds (its pragmas,
+// writes at the same time, opening and closing) has tests of its own on sqliteFile (orm.test.ts, legacy-schema,
+// owners-migration).
+//
+// A server test has 15 seconds (vite.config.ts), but 4 times that on PGlite (testTimeout): with
+// TEST_DATABASE_URL=pglite every test of a file that uses this module, else the tests describeDatabases makes on it. A
+// long test asks for its time on SQLite with longTest.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -42,7 +47,23 @@ export type TestDatabase = {
   open(): Promise<{ orm: Orm }>
   /** What is slow to start (PGlite takes seconds, more on a Raspberry Pi), for a beforeAll with time for it. */
   prepare(): Promise<void>
+  /** A test's time on it, in ms (describeDatabases; with TEST_DATABASE_URL, a test of a file that uses this module). */
+  testTimeout: number
+  /** How many times its time on SQLite a long test has on it (longTest). */
+  longTestFactor: number
 }
+
+/** The server project's time for a test (vite.config.ts, where the measurements behind it are): a test's on SQLite. */
+const serverTimeout = 15_000
+
+/**
+ * The times on PGlite, 4 times SQLite's, a test's and a long test's alike. On the same tests it is 2.8 times as slow
+ * as SQLite in the median and 5.4 at the 90th percentile (a query takes 0.6 to 1 ms more, and each test starts by
+ * emptying ~45 tables, 130 ms), and a busy machine slows it further. With 1/6 of a core, as at a load of 48 on 8
+ * cores, the longest (a longTest(30_000)) took 52 s, its slowest others 15 s (2026-12-23); at a load of 60 that is 65
+ * and 19 s. 4 times leaves the long one half again of that (120 s), the others 3 times (60 s).
+ */
+const onPglite = { testTimeout: 4 * serverTimeout, longTestFactor: 4 }
 
 /** Closes what open made once the test is over. */
 function closeAfterTest(close: () => Promise<void> | void) {
@@ -84,7 +105,12 @@ export const firstUserEm = async (orm: Orm) => userEm(orm, await firstUserId(orm
  * empty, the ids starting at 1 again. After the file, done(orm) cleans up and the ORM is closed. (Made while the file
  * is collected, so that its afterAll belongs to the file.)
  */
-function postgres(name: string, migrated: () => Promise<Orm>, done?: (orm: Orm) => Promise<void>): TestDatabase {
+function postgres(
+  name: string,
+  times: Pick<TestDatabase, 'testTimeout' | 'longTestFactor'>,
+  migrated: () => Promise<Orm>,
+  done?: (orm: Orm) => Promise<void>,
+): TestDatabase {
   let shared: Promise<Orm> | undefined
   afterAll(async () => {
     if (!shared) return
@@ -95,6 +121,7 @@ function postgres(name: string, migrated: () => Promise<Orm>, done?: (orm: Orm) 
   return {
     name,
     kind: 'postgres',
+    ...times,
     async prepare() {
       await (shared ??= migrated())
     },
@@ -114,19 +141,21 @@ function postgres(name: string, migrated: () => Promise<Orm>, done?: (orm: Orm) 
 }
 
 /** PGlite in this process, its tables in the default schema (it is this file's alone); test-pglite.ts. */
-const pglite = () => postgres('Postgres (PGlite)', () => migratedPglite())
+const pglite = () => postgres('Postgres (PGlite)', onPglite, () => migratedPglite())
 
 /**
- * The Postgres at url, in a schema of this test file's own: so files running at the same time don't meet. Every
- * connection's search_path is that schema too, so SQL written by hand finds the tables there as well. (pg's startup
- * options: MikroORM keeps only the host, port, user, password, database, schema and TLS settings of a URL, so
- * `?options=…` in it would not reach the server; and a search_path set later would not outlast the migrations, which
- * set it back to the session's default, which this is.)
+ * The Postgres at url, in a schema of this test file's own: so files running at the same time don't meet. A long test
+ * has 10 times its time there: every query is a round trip over the network (a server on another machine takes minutes
+ * for the tests that send hundreds of requests). Every connection's search_path is that schema too, so SQL written by
+ * hand finds the tables there as well. (pg's startup options: MikroORM keeps only the host, port, user, password,
+ * database, schema and TLS settings of a URL, so `?options=…` in it would not reach the server; and a search_path set
+ * later would not outlast the migrations, which set it back to the session's default, which this is.)
  */
 function postgresAt(url: string) {
   const schema = `pumpernickel_test_${process.pid}_${Math.random().toString(36).slice(2, 8)}`
   return postgres(
     'Postgres (TEST_DATABASE_URL)',
+    { testTimeout: serverTimeout, longTestFactor: 10 },
     async () => {
       const options = await postgresOptions(url)
       const orm = (await MikroORM.init({
@@ -199,6 +228,8 @@ export function newSqliteDatabase() {
 const sqliteInMemory: TestDatabase = {
   name: 'SQLite',
   kind: 'sqlite',
+  testTimeout: serverTimeout,
+  longTestFactor: 1,
   async prepare() {},
   async open() {
     const orm = sqliteCopy()
@@ -212,6 +243,8 @@ const sqliteInMemory: TestDatabase = {
 export const sqliteFile: TestDatabase = {
   name: 'SQLite file',
   kind: 'sqlite',
+  testTimeout: serverTimeout,
+  longTestFactor: 1,
   async prepare() {},
   async open() {
     const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-orm-'))
@@ -229,17 +262,41 @@ const fromEnvironment = (() => {
   if (!url) return undefined
   const database = url === 'pglite' ? pglite() : /^postgres(ql)?:\/\//.test(url) ? postgresAt(url) : undefined
   if (!database) throw new Error('TEST_DATABASE_URL must be postgres://user:password@host:port/database or pglite.')
-  // Started before the file's first test, with time for it (not within that test's 5 seconds).
+  // Started before the file's first test, with time for it (not within that test's).
   beforeAll(() => database.prepare(), 120_000)
+  // Every test of the file that imports this module runs on it (testDatabase), the tests collected after this.
+  if (database.testTimeout !== serverTimeout) vi.setConfig({ testTimeout: database.testTimeout })
   return database
 })()
 
-/** Every kind of database, for the tests that prove the ORM on each (describe.each): SQLite (in memory), then Postgres. */
+/**
+ * Every kind of database, for the tests that prove the ORM on each (describeDatabases): SQLite (in memory), then
+ * Postgres.
+ */
 export const testDatabases: TestDatabase[] = [
   sqliteInMemory,
   ...(fromEnvironment?.name === 'Postgres (PGlite)' ? [fromEnvironment] : [pglite()]),
   ...(fromEnvironment && fromEnvironment.name !== 'Postgres (PGlite)' ? [fromEnvironment] : []),
 ]
+
+/**
+ * describe.each(databases)(title, body), $name in the title the database's: the tests of body on each of them, with
+ * the database's time (testTimeout; a long test asks for it with longTest(ms, database)), the database started first
+ * (prepare, in a beforeAll with time for it, not within the first test's). A test of its own kind of database (a toy
+ * ORM) gives the time of the kind it is on (timeOn).
+ */
+export function describeDatabases<Database extends Pick<TestDatabase, 'name' | 'testTimeout'> & { prepare?(): Promise<void> }>(databases: Database[]) {
+  return (title: string, body: (database: Database) => void) => {
+    for (const database of databases)
+      describe(title.replaceAll('$name', database.name), { timeout: database.testTimeout }, () => {
+        if (database.prepare) beforeAll(() => database.prepare?.(), 120_000)
+        body(database)
+      })
+  }
+}
+
+/** A test's time on each kind of database, for a test that makes its own (describeDatabases). */
+export const timeOn = { sqlite: serverTimeout, pglite: onPglite.testTimeout }
 
 /**
  * A new, empty database at the final schema for this test: SQLite in memory, or Postgres with TEST_DATABASE_URL (see
@@ -299,8 +356,7 @@ export function legacyDatabase(path: string) {
 }
 
 /**
- * A long test's timeout: ms, or ten times that when the tests run against a Postgres server (TEST_DATABASE_URL
- * postgres://…), where every query is a round trip over the network (a server on another machine takes minutes for the
- * tests that send hundreds of requests).
+ * A long test's timeout on database (by default testDatabase()'s: SQLite in memory, or TEST_DATABASE_URL's), for ms on
+ * SQLite (more than a test's 15 s): 4 times that on PGlite, 10 times on a Postgres server (longTestFactor).
  */
-export const longTest = (ms: number) => (/^postgres(ql)?:\/\//.test(process.env.TEST_DATABASE_URL ?? '') ? ms * 10 : ms)
+export const longTest = (ms: number, database: TestDatabase = fromEnvironment ?? sqliteInMemory) => ms * database.longTestFactor

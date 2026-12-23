@@ -10,7 +10,7 @@ import { entities, ownedEntities } from '../entities.ts'
 import { baseOptions, sqliteOptions, type Orm } from './orm.ts'
 import { asUser, NoUser, NotYours, owner, ownerFilter, userEm } from './owner.ts'
 import { addStarter } from '../training/starter.ts'
-import { testDatabases } from '../testing/test-databases.ts'
+import { describeDatabases, testDatabases, timeOn } from '../testing/test-databases.ts'
 import { Exercise, MuscleGroup, SetDetail, SetLog, SkippedExercise } from '../training/entities.ts'
 import { createUser, firstUserId, User } from './users.ts'
 import { Weight } from '../body/entities.ts'
@@ -53,10 +53,14 @@ const Tag = defineEntity({
 const toyEntities = [User, Note, Day, Tag]
 const config = (options: Partial<Options>) => ({ ...options, entities: toyEntities, filters: { owner: ownerFilter([Note, Day, Tag]) } })
 
-describe.each([
-  ['SQLite', async () => config(sqliteOptions(':memory:'))],
-  ['Postgres (PGlite)', async () => config({ ...baseOptions('postgres'), driver: PgliteDriver, dbName: 'memory://' })],
-] as const)('on %s', (_name, options) => {
+describeDatabases([
+  { name: 'SQLite', testTimeout: timeOn.sqlite, options: async () => config(sqliteOptions(':memory:')) },
+  {
+    name: 'Postgres (PGlite)',
+    testTimeout: timeOn.pglite,
+    options: async () => config({ ...baseOptions('postgres'), driver: PgliteDriver, dbName: 'memory://' }),
+  },
+])('on $name', ({ options }) => {
   let orm: Orm
   beforeAll(async () => {
     orm = (await MikroORM.init((await options()) as Options)) as unknown as Orm
@@ -300,9 +304,7 @@ describe.each([
 // The app's own tables: every table of someone's data is owned, and the app's ways of writing them (the routes' data
 // functions) give each person their own rows, also under the same keys. Two people at the ORM level; what every route
 // answers to whom is the isolation suite's.
-describe.each(testDatabases)("the app's tables on $name", (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)("the app's tables on $name", (database) => {
   test('every table but the users, the instance settings and the sign-in tables is someone’s, with the filter on', async () => {
     const owned = ownedEntities.map((entity) => entity.meta.tableName).sort()
     const instance = ['users', 'instance_settings', 'devices', 'sessions', 'invites', 'identities', 'passkeys', 'known_devices', 'api_tokens']
