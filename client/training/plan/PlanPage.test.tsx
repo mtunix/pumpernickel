@@ -310,3 +310,381 @@ test('a refused change to one entry keeps what is being typed in another', async
   expect(within(screen.getByRole('group', { name: 'Dips' })).getByRole('textbox', { name: 'Notes' })).toHaveValue('Slow')
   await vi.waitFor(() => expect(within(screen.getByRole('group', { name: 'Push-ups' })).getByRole('textbox', { name: 'Sets' })).toHaveValue('4'))
 })
+
+describe('holidays', () => {
+  // Wednesday 23 December 2026: the usual plan 1 starts today (as a new database's does); a holiday from today.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 23, 12))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  const lanzarote = { startsOn: '2026-12-23', endsOn: '2027-01-03', note: 'Lanzarote' }
+  const ski = { startsOn: '2026-03-02', endsOn: '2026-03-08', note: 'Ski' }
+
+  /** fetch() with the request for method and url answered by answer (default: the API's own answer, once released). */
+  function holdRequest(method: string, url: string | RegExp, answer?: () => Response | Promise<Response>) {
+    const toApi = globalThis.fetch
+    let release = () => {}
+    const released = new Promise<void>((resolve) => (release = resolve))
+    vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') !== method || !(typeof url === 'string' ? path === url : url.test(path))) return toApi(path, init)
+      await released
+      return answer ? answer() : toApi(path, init)
+    })
+    return release
+  }
+
+  /** The writes the page sends, as "PUT /api/plan/3" with their bodies. */
+  function recordWrites() {
+    const toApi = globalThis.fetch
+    const sent: { request: string; body: unknown }[] = []
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') !== 'GET') sent.push({ request: `${init?.method} ${url}`, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+      return toApi(url, init)
+    })
+    return sent
+  }
+
+  test('the Holidays card lists them, the latest first, and marks the one on today as now', async () => {
+    const api = await seed()
+    await api.post('/api/holidays').send(ski)
+    await api.post('/api/holidays').send(lanzarote)
+    render(<PlanPage />)
+
+    const holidays = within(await screen.findByRole('region', { name: 'Holidays' }))
+    const [now, earlier] = await holidays.findAllByRole('listitem')
+    expect(now).toHaveTextContent('23 Dec 2026 – 3 Jan 2027 · Lanzarote')
+    expect(within(now).getByText('Now')).toBeInTheDocument()
+    expect(earlier).toHaveTextContent('2 Mar 2026 – 8 Mar 2026 · Ski')
+    expect(within(earlier).queryByText('Now')).not.toBeInTheDocument()
+  })
+
+  test("opens on the holiday of today: its week under a header naming it; the usual plan is a tap away, without the holiday's switch", async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    const pushUps = (await api.get(`/api/plan?plan=${id}`)).body.find((entry: { exerciseId: number }) => entry.exerciseId === 1)
+    await api.delete(`/api/plan/${pushUps.id}`).set('X-Pumpernickel', '1') // no push-ups on holiday
+    render(<PlanPage />)
+
+    const holiday = await screen.findByRole('region', { name: 'Holiday' })
+    expect(within(holiday).getByRole('heading', { name: 'Holiday 23 Dec 2026 – 3 Jan 2027' })).toBeInTheDocument()
+    expect(within(holiday).getByText('Now')).toBeInTheDocument()
+    expect(await within(await screen.findByRole('region', { name: 'Wednesday' })).findByRole('group', { name: 'Dips' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Monday' })).queryByRole('group', { name: 'Push-ups' })).not.toBeInTheDocument()
+
+    await userEvent.click(within(screen.getByRole('region', { name: 'Plans' })).getByRole('button', { name: 'Show plan' }))
+
+    expect(await within(await screen.findByRole('region', { name: 'Monday' })).findByRole('group', { name: 'Push-ups' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Holiday' })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Dips' })).queryByRole('switch', { name: 'Done differently here' })).not.toBeInTheDocument()
+  })
+
+  test('a holiday on today with nothing in its week offers no starter plans, also when the plans answer last', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    for (const entry of (await api.get(`/api/plan?plan=${id}`)).body) await api.delete(`/api/plan/${entry.id}`).set('X-Pumpernickel', '1')
+    const release = holdRequest('GET', '/api/plans')
+    render(<PlanPage />)
+
+    expect(await screen.findByRole('heading', { name: 'Holiday 23 Dec 2026 – 3 Jan 2027' })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Monday' })).toBeInTheDocument() // its week (empty), read
+    release()
+
+    expect(await screen.findByRole('region', { name: 'Plans' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Holiday 23 Dec 2026 – 3 Jan 2027' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Start from a template' })).not.toBeInTheDocument()
+  })
+
+  test('New holiday sends its dates and note, from today for two weeks unless changed, and shows it', async () => {
+    const api = await seed()
+    render(<PlanPage />)
+    const holidays = within(await screen.findByRole('region', { name: 'Holidays' }))
+
+    await userEvent.click(holidays.getByRole('button', { name: 'New holiday' }))
+    const sheet = within(screen.getByRole('alertdialog', { name: 'New holiday' }))
+    expect(sheet.getByText(/^Starts as a copy of your plan of 23 Dec 2026:/)).toBeInTheDocument()
+    expect(sheet.getByLabelText('New holiday starts on')).toHaveValue('2026-12-23')
+    const endsOn = sheet.getByLabelText('New holiday ends on')
+    expect(endsOn).toHaveValue('2027-01-05')
+    await userEvent.clear(endsOn)
+    await userEvent.type(endsOn, '2027-01-03')
+    await userEvent.type(sheet.getByRole('textbox', { name: 'New holiday note' }), 'Lanzarote')
+    await userEvent.click(sheet.getByRole('button', { name: 'Add holiday' }))
+
+    const holiday = await screen.findByRole('region', { name: 'Holiday' })
+    expect(within(holiday).getByRole('heading', { name: 'Holiday 23 Dec 2026 – 3 Jan 2027' })).toBeInTheDocument()
+    expect((await api.get('/api/holidays')).body).toEqual([{ id: 2, ...lanzarote, apart: [] }])
+  })
+
+  test("a new holiday's end follows its start until it is changed itself; a cleared start can be picked again", async () => {
+    await seed()
+    render(<PlanPage />)
+    await userEvent.click(within(await screen.findByRole('region', { name: 'Holidays' })).getByRole('button', { name: 'New holiday' }))
+    const sheet = within(screen.getByRole('alertdialog', { name: 'New holiday' }))
+    const startsOn = sheet.getByLabelText('New holiday starts on')
+    const endsOn = sheet.getByLabelText('New holiday ends on')
+
+    await userEvent.clear(startsOn)
+    await userEvent.type(startsOn, '2026-12-28')
+    expect(startsOn).toHaveValue('2026-12-28')
+    expect(endsOn).toHaveValue('2027-01-10')
+    expect(sheet.getByRole('button', { name: 'Add holiday' })).toBeEnabled()
+
+    await userEvent.clear(endsOn)
+    await userEvent.type(endsOn, '2027-01-03')
+    await userEvent.clear(startsOn)
+    await userEvent.type(startsOn, '2026-12-27')
+    expect(endsOn).toHaveValue('2027-01-03')
+  })
+
+  test('a holiday the server refuses says why', async () => {
+    const api = await seed()
+    await api.post('/api/holidays').send(lanzarote)
+    render(<PlanPage />)
+    const holidays = within(await screen.findByRole('region', { name: 'Holidays' }))
+
+    await userEvent.click(holidays.getByRole('button', { name: 'New holiday' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Add holiday' })) // from today: its days are Lanzarote's
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('It overlaps your holiday 2026-12-23 – 2027-01-03.')
+  })
+
+  test('its dates and note are saved as the whole holiday; Delete says what follows and the usual plan applies again', async () => {
+    const api = await seed()
+    await api.post('/api/holidays').send(lanzarote)
+    render(<PlanPage />)
+    const holiday = within(await screen.findByRole('region', { name: 'Holiday' }))
+
+    const endsOn = holiday.getByLabelText('Holiday ends on')
+    await userEvent.clear(endsOn)
+    await userEvent.type(endsOn, '2027-01-01')
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0]).toMatchObject({ ...lanzarote, endsOn: '2027-01-01' }))
+    const note = holiday.getByRole('textbox', { name: 'Holiday note' })
+    await userEvent.clear(note)
+    await userEvent.type(note, 'Lanzarote, no gym')
+    await userEvent.tab()
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0]).toMatchObject({ endsOn: '2027-01-01', note: 'Lanzarote, no gym' }))
+
+    await userEvent.click(within(screen.getByRole('region', { name: 'Holiday' })).getByRole('button', { name: 'Delete holiday' }))
+    const confirm = within(screen.getByRole('alertdialog', { name: 'Delete this holiday?' }))
+    expect(confirm.getByText(/Its days follow your usual plan again, and its kept-apart sessions count as usual again\./)).toBeInTheDocument()
+    await userEvent.click(confirm.getByRole('button', { name: 'Delete' }))
+
+    await vi.waitFor(() => expect(screen.queryByRole('region', { name: 'Holiday' })).not.toBeInTheDocument())
+    expect(screen.getByLabelText('Starts on')).toHaveValue('2026-12-23') // the usual plan's card, open again
+    expect((await api.get('/api/holidays')).body).toEqual([])
+  })
+
+  test('a refused change of its dates goes back to what is saved', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    holdRequest('PUT', `/api/holidays/${id}`, () => Response.json({ error: 'Not saved.' }, { status: 400 }))()
+    render(<PlanPage />)
+    const endsOn = within(await screen.findByRole('region', { name: 'Holiday' })).getByLabelText('Holiday ends on')
+
+    await userEvent.clear(endsOn)
+    await userEvent.type(endsOn, '2027-01-01')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
+    await vi.waitFor(() => expect(endsOn).toHaveValue('2027-01-03'))
+  })
+
+  test('a refused note goes back to what is saved', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    holdRequest('PUT', `/api/holidays/${id}`, () => Response.json({ error: 'Not saved.' }, { status: 400 }))()
+    render(<PlanPage />)
+    const note = within(await screen.findByRole('region', { name: 'Holiday' })).getByRole('textbox', { name: 'Holiday note' })
+
+    await userEvent.type(note, ', no gym')
+    await userEvent.tab()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
+    await vi.waitFor(() => expect(note).toHaveValue('Lanzarote'))
+  })
+
+  test('Done differently here keeps the exercise apart (PUT) and no longer (DELETE) on all its entries; entry writes never send apart', async () => {
+    const api = await seed()
+    await api.post('/api/plan').send({ weekday: 6, exerciseId: 2, sets: '3', reps: '8–12', notes: '', optional: false }) // Dips on Saturday too
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    const sent = recordWrites()
+    render(<PlanPage />)
+    const dips = () => screen.getAllByRole('group', { name: 'Dips' }).map((group) => within(group))
+    await screen.findByRole('region', { name: 'Holiday' })
+    const [wednesday] = await vi.waitFor(() => {
+      const groups = dips()
+      expect(groups).toHaveLength(2)
+      return groups
+    })
+    expect(wednesday.getByRole('switch', { name: 'Done differently here' })).not.toBeChecked()
+    expect(wednesday.getByRole('switch', { name: 'Done differently here' })).toHaveAccessibleDescription(
+      'Its sets aren’t “Last time” for your usual plan; the hint follows earlier holiday sessions.',
+    )
+
+    await userEvent.click(wednesday.getByRole('switch', { name: 'Done differently here' }))
+
+    await vi.waitFor(() => expect(sent.map((write) => write.request)).toEqual([`PUT /api/holidays/${id}/apart/2`]))
+    for (const entry of dips()) {
+      expect(entry.getByRole('switch', { name: 'Done differently here' })).toBeChecked()
+      expect(entry.getByText('kept apart')).toBeInTheDocument()
+    }
+    const keptApart = within(await within(screen.getByRole('region', { name: 'Holiday' })).findByRole('list', { name: 'Kept apart' }))
+    expect(keptApart.getByRole('switch', { name: 'Dips' })).toBeChecked()
+
+    const sets = dips()[1].getByRole('textbox', { name: 'Sets' })
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '4')
+    await userEvent.tab()
+    await userEvent.click(dips()[0].getByRole('switch', { name: 'Done differently here' }))
+
+    await vi.waitFor(() => expect(sent).toHaveLength(3))
+    expect(sent[1].request).toMatch(/^PUT \/api\/plan\/\d+$/)
+    expect(sent[1].body).toMatchObject({ sets: '4' })
+    expect(sent[1].body).not.toHaveProperty('apart')
+    expect(sent[2].request).toBe(`DELETE /api/holidays/${id}/apart/2`)
+    await vi.waitFor(() => {
+      for (const entry of dips()) expect(entry.getByRole('switch', { name: 'Done differently here' })).not.toBeChecked()
+    })
+    expect((await api.get('/api/holidays')).body[0].apart).toEqual([])
+  })
+
+  test('a keep-apart switch without a connection, or refused, says why and goes back', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    await api.put(`/api/holidays/${id}/apart/1`).set('X-Pumpernickel', '1')
+    const toApi = globalThis.fetch
+    let offline = false
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (offline) throw new TypeError('Failed to fetch') // nothing gets through, nor is read again
+      return toApi(url, init)
+    })
+    render(<PlanPage />)
+    const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+    const keptApart = within(screen.getByRole('list', { name: 'Kept apart' }))
+    offline = true
+
+    await userEvent.click(dips.getByRole('switch', { name: 'Done differently here' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent("You're offline. This needs a connection.")
+    await vi.waitFor(() => expect(dips.getByRole('switch', { name: 'Done differently here' })).not.toBeChecked())
+    expect(keptApart.queryByRole('switch', { name: 'Dips' })).not.toBeInTheDocument()
+
+    offline = false
+    vi.stubGlobal('fetch', toApi)
+    holdRequest('DELETE', `/api/holidays/${id}/apart/1`, () => Response.json({ error: 'Not saved.' }, { status: 400 }))()
+    await userEvent.click(keptApart.getByRole('switch', { name: 'Push-ups' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved.')
+    await vi.waitFor(() => expect(keptApart.getByRole('switch', { name: 'Push-ups' })).toBeChecked())
+  })
+
+  test('two switches on their way: each shows as switched on its entries, in the list and the picker until the server has it', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    const release = holdRequest('PUT', `/api/holidays/${id}/apart/1`) // push-ups: slow
+    render(<PlanPage />)
+    const holiday = within(await screen.findByRole('region', { name: 'Holiday' }))
+    const entrySwitch = async (name: string) => within(await screen.findByRole('group', { name })).getByRole('switch', { name: 'Done differently here' })
+    const shownApart = async (name: string, apart: boolean) => {
+      expect(await entrySwitch(name)).toHaveAttribute('aria-checked', String(apart))
+      const listed = within(holiday.getByRole('list', { name: 'Kept apart' })).queryByRole('switch', { name })
+      if (apart) expect(listed).toBeChecked()
+      const offered = holiday.queryByRole('combobox', { name: 'Exercise to keep apart' })
+      expect(offered ? within(offered).queryByRole('option', { name }) : null).toBe(apart ? null : expect.anything())
+    }
+
+    await userEvent.click(await entrySwitch('Push-ups'))
+    await userEvent.click(await entrySwitch('Dips'))
+
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([2])) // dips: there
+    await new Promise((resolve) => setTimeout(resolve, 50)) // (the holidays read again after it)
+    await shownApart('Push-ups', true)
+    await shownApart('Dips', true)
+
+    release()
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([1, 2]))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await shownApart('Push-ups', true)
+    await shownApart('Dips', true)
+  })
+
+  test('on, then off before the on is through: what shows is what the server ends with, on the entries and in the list alike', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    const release = holdRequest('PUT', `/api/holidays/${id}/apart/2`) // the on arrives after the off
+    render(<PlanPage />)
+    await screen.findByRole('region', { name: 'Holiday' })
+    const entrySwitch = async () => within(await screen.findByRole('group', { name: 'Dips' })).getByRole('switch', { name: 'Done differently here' })
+
+    await userEvent.click(await entrySwitch())
+    await userEvent.click(await entrySwitch())
+    release()
+
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([2]))
+    await vi.waitFor(async () => expect(await entrySwitch()).toBeChecked())
+    expect(within(screen.getByRole('list', { name: 'Kept apart' })).getByRole('switch', { name: 'Dips' })).toBeChecked()
+  })
+
+  test('the kept-apart list switches one off, also an exercise no longer in the holiday (archived)', async () => {
+    const api = await seed()
+    await api.post('/api/exercises').send({ name: 'Weighted pull-ups', groupIds: [] }) // 3
+    await api.put('/api/exercises/3').send({ name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: true })
+    const { id } = (await api.post('/api/holidays').send(lanzarote)).body
+    for (const exerciseId of [2, 3]) await api.put(`/api/holidays/${id}/apart/${exerciseId}`).set('X-Pumpernickel', '1')
+    const release = holdRequest('DELETE', `/api/holidays/${id}/apart/3`)
+    render(<PlanPage />)
+    const keptApart = within(await within(await screen.findByRole('region', { name: 'Holiday' })).findByRole('list', { name: 'Kept apart' }))
+    const pullUps = await keptApart.findByRole('switch', { name: 'Weighted pull-ups' })
+    expect(keptApart.getByRole('switch', { name: 'Dips' })).toBeChecked()
+
+    await userEvent.click(pullUps)
+
+    expect(pullUps).not.toBeChecked() // at once, while it is sent
+    release()
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([2]))
+    await vi.waitFor(() => expect(keptApart.queryByRole('switch', { name: 'Weighted pull-ups' })).not.toBeInTheDocument())
+    expect(keptApart.getByRole('switch', { name: 'Dips' })).toBeChecked()
+  })
+
+  test('an ended holiday keeps its week as it was; its dates, note and what it keeps apart can still change', async () => {
+    const api = await seed()
+    const { id } = (await api.post('/api/holidays').send(ski)).body
+    await api.put(`/api/holidays/${id}/apart/2`).set('X-Pumpernickel', '1')
+    render(<PlanPage />)
+    const holidays = within(await screen.findByRole('region', { name: 'Holidays' }))
+
+    await userEvent.click(await holidays.findByRole('button', { name: /^2 Mar 2026 – 8 Mar 2026/ }))
+
+    const holiday = within(await screen.findByRole('region', { name: 'Holiday' }))
+    expect(holiday.getByRole('heading', { name: 'Holiday 2 Mar 2026 – 8 Mar 2026' })).toBeInTheDocument()
+    expect(holiday.getByText('Ended')).toBeInTheDocument()
+    expect(holiday.getByText('An earlier holiday: its week is kept as it was for the days it applied to.')).toBeInTheDocument()
+    expect(holiday.queryByRole('button', { name: 'Delete holiday' })).not.toBeInTheDocument()
+    // Its week as it was:
+    const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+    expect(dips.getByRole('textbox', { name: 'Sets' })).toBeDisabled()
+    expect(dips.getByRole('switch', { name: 'Done differently here' })).toBeDisabled()
+    expect(dips.queryByRole('button', { name: 'Remove' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Exercise to add' })).not.toBeInTheDocument()
+
+    // Its dates (one picked wrong), note and what it keeps apart, still:
+    const endsOn = holiday.getByLabelText('Holiday ends on')
+    await userEvent.clear(endsOn)
+    await userEvent.type(endsOn, '2026-03-09')
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0]).toMatchObject({ endsOn: '2026-03-09' }))
+    expect(holiday.getByRole('textbox', { name: 'Holiday note' })).toHaveValue('Ski')
+    expect(within(holiday.getByRole('list', { name: 'Kept apart' })).getByRole('switch', { name: 'Dips' })).toBeEnabled()
+    const toKeepApart = holiday.getByRole('combobox', { name: 'Exercise to keep apart' })
+    expect(
+      within(toKeepApart)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual(['Keep apart…', 'Push-ups']) // its week's, not apart yet
+    await userEvent.selectOptions(toKeepApart, 'Push-ups')
+    await userEvent.click(holiday.getByRole('button', { name: 'Keep apart' }))
+
+    await vi.waitFor(async () => expect((await api.get('/api/holidays')).body[0].apart).toEqual([1, 2]))
+    expect(await within(holiday.getByRole('list', { name: 'Kept apart' })).findByRole('switch', { name: 'Push-ups' })).toBeChecked()
+  })
+})

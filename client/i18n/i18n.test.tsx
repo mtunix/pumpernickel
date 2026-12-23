@@ -1,10 +1,11 @@
 // Language & format on the client: the setting (More → Settings, the setup's first question), kept for the next
 // start, 'auto' from the browser; dates, times and numbers per locale; every German text there.
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { App } from '../app/App.tsx'
 import { formatDay, formatDayRange, formatShortDate, formatShortDay, formatTime, formatWeekdayShort, weekdayName } from '../common/dates.ts'
 import { WelcomePage } from '../setup/WelcomePage.tsx'
+import { PlanPage } from '../training/plan/PlanPage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { formatNumber } from '../common/units.ts'
 import { getLanguageSetting, getLocale, getT, loadLanguage, setLanguage } from './index.ts'
@@ -87,6 +88,41 @@ test('More → Settings switches the language at once, saved for every phone and
   await userEvent.click(german.getByRole('radio', { name: 'English (US)' }))
   expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument()
   await waitFor(async () => expect((await api.get('/api/settings')).body.language).toBe('en-US'))
+})
+
+test('English (US) says vacation where English (UK) says holiday, switched at once', async () => {
+  const api = startTestApi()
+  await api.post('/api/holidays').send({ startsOn: '2026-03-02', endsOn: '2026-03-08', note: '' })
+  render(<PlanPage />)
+  await userEvent.click(within(await screen.findByRole('region', { name: 'Holidays' })).getByRole('button', { name: '2 Mar 2026 – 8 Mar 2026' }))
+  expect(await screen.findByRole('heading', { name: 'Holiday 2 Mar 2026 – 8 Mar 2026' })).toBeInTheDocument()
+
+  act(() => setLanguage('en-US'))
+
+  expect(screen.getByRole('heading', { name: 'Vacation Mar 2, 2026 – Mar 8, 2026' })).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Vacations' })).toHaveTextContent('New vacation')
+})
+
+test('English (US) has no "holiday" in any text: it says vacation', () => {
+  /** The paths of the texts that say holiday (functions with text put in). */
+  const sayingHoliday = (texts: unknown, path = ''): string[] => {
+    if (typeof texts === 'string') return /holiday/i.test(texts) ? [path] : []
+    if (typeof texts === 'function') {
+      let said: unknown
+      try {
+        said = texts('x', 'y', 'z')
+      } catch {
+        return [] // (a function of numbers or lists)
+      }
+      return sayingHoliday(said, path)
+    }
+    if (typeof texts !== 'object' || texts === null) return []
+    return Object.entries(texts).flatMap(([key, inner]) => sayingHoliday(inner, path ? `${path}.${key}` : key))
+  }
+  setLanguage('en-GB')
+  expect(sayingHoliday(getT())).toContain('plan.holiday.title') // (the walk finds them)
+  setLanguage('en-US')
+  expect(sayingHoliday(getT())).toEqual([])
 })
 
 test('a start takes the language saved on the server (changed on another phone)', async () => {

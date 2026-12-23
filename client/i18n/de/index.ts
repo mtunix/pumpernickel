@@ -8,6 +8,7 @@
 //   set, sets / rep, reps                 Satz, Sätze / Wiederholung, Wiederholungen (Wdh. where space is tight)
 //   weight (on a set) / body weight       Gewicht / Körpergewicht
 //   muscle group / exercise / plan        Muskelgruppe / Übung / Trainingsplan (Plan where it is clear)
+//   holiday / kept apart / done differently   Urlaub / getrennt geführt / hier anders ausgeführt
 //   rest / rest day                       Pause / Ruhetag
 //   easier variation / hold               leichtere Variante / Halten
 //   (resistance) band, bands              (Widerstands-)Band, Bänder

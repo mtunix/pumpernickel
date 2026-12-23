@@ -1,6 +1,7 @@
 // An entry of More → Plan (PlanPage.tsx): its fields, and the form that adds an exercise to a day.
 import { useId, useState } from 'react'
 import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -10,7 +11,10 @@ import type { TrainingActivity } from '../../energy/nutrition-types.ts'
 import { useT } from '../../i18n/index.ts'
 import { formatNumber, inputNumber, parseNumber } from '../../common/units.ts'
 
-/** Text fields are saved when they lose focus, the switch right away. */
+/**
+ * Text fields are saved when they lose focus, the switches right away. A holiday's entry (onKeepApart) also has "Done
+ * differently here": its exercise kept apart there, one value for all its entries (the page's, not the entry's draft).
+ */
 export function PlanEntryFields(props: {
   entry: PlanEntry
   name: string
@@ -21,12 +25,14 @@ export function PlanEntryFields(props: {
   last?: boolean // last of its day: can't move down
   onMove?: (step: -1 | 1) => void
   onRemove: () => void
+  onKeepApart?: (apart: boolean) => void // a holiday's entry: keeps its exercise apart there, or no longer
 }) {
-  const t = useT().plan.entry
+  const { entry: t, holiday: th } = useT().plan
   const [draft, setDraft] = useState(props.entry)
   const [minutes, setMinutes] = useState(props.entry.minutes === null ? '' : inputNumber(props.entry.minutes))
   const optionalId = useId()
   const minutesId = useId()
+  const apartId = useId()
 
   /** Empty: none (sets × minutes per set); a number above 0: saved; anything else goes back to what was saved. */
   function saveMinutes() {
@@ -42,7 +48,7 @@ export function PlanEntryFields(props: {
   }
 
   function saveIfChanged() {
-    if (JSON.stringify(draft) !== JSON.stringify(props.entry)) props.onSave(draft)
+    if (JSON.stringify({ ...draft, apart: props.entry.apart }) !== JSON.stringify(props.entry)) props.onSave(draft)
   }
 
   function textField(field: 'sets' | 'reps' | 'notes', label: string, className: string) {
@@ -67,7 +73,10 @@ export function PlanEntryFields(props: {
   return (
     <fieldset aria-label={props.name} disabled={props.readOnly} className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3">
       <div className="flex min-h-7 items-center justify-between gap-2">
-        <span className="font-semibold">{props.name}</span>
+        <span className="flex items-center gap-2">
+          <span className="font-semibold">{props.name}</span>
+          {props.entry.apart && <Badge variant="secondary">{th.apartTag}</Badge>}
+        </span>
         {!props.readOnly && (
           <div className="flex items-center gap-1">
             {!(props.first && props.last) && (
@@ -132,6 +141,19 @@ export function PlanEntryFields(props: {
           </div>
         )}
       </div>
+      {props.onKeepApart && (
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2">
+            <Switch id={apartId} aria-describedby={`${apartId}-note`} checked={props.entry.apart} onCheckedChange={props.onKeepApart} />
+            <label htmlFor={apartId} className="text-sm text-muted-foreground">
+              {th.apart}
+            </label>
+          </div>
+          <p id={`${apartId}-note`} className="text-xs text-muted-foreground">
+            {th.apartNote}
+          </p>
+        </div>
+      )}
     </fieldset>
   )
 }

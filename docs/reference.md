@@ -197,6 +197,26 @@ pipeline and a map of the code. For installing and running it, see the [README](
     session: weekly sets, activity kcal, training days, History and records. `GET /api/days/:date` sends `holiday`
     (`{ id, startsOn, endsOn, note, apart }` of the holiday the date lies in, or null) and with each entry `apart` (true
     for a session kept apart).
+  - **On the Plan page** (More → Plan, `client/training/plan/PlanPage.tsx`, the holidays' cards `HolidayCards.tsx`): a
+    **Holidays** card under the plans lists them, the latest first, as "23 Dec 2026 – 3 Jan 2027 · Lanzarote", the one
+    on today marked Now. "New holiday" asks for the first and last day (from today, to 13 days later; the end follows
+    the start until the end is changed itself, and stays while the start is cleared) and an optional note: "Starts as a
+    copy of your plan of 23 Dec 2026". A tap shows a holiday: its week in the editor of a plan (entries, order, the
+    weekly volume; an empty week has no starter plans, those are for an empty usual plan of today), under a card
+    "Holiday 23 Dec 2026 – 3 Jan 2027" with its dates and note (each change sent as the whole holiday; a refused one
+    says why and goes back), the exercises it keeps apart ("Kept apart", by name, archived ones and ones no longer in
+    its week too, each the label of its switch; "Keep apart" adds one of its week's not apart yet) and Delete while it
+    has not ended ("Its days follow your usual plan again, and its kept-apart sessions count as usual again."). The
+    plans card folds meanwhile to the plan of today, with "Show plan". The page opens on the holiday on today while one
+    is on, else on the plan of today. Each entry of a holiday has the switch **Done differently here** (described by
+    "Its sets aren't 'Last time' for your usual plan; the hint follows earlier holiday sessions."), which keeps its
+    exercise apart (`PUT`) or no longer (`DELETE`); those entries are tagged "kept apart". A switch's change (here or
+    in the list) shows at once on every entry of it and in the list, and goes back when refused or offline, saying
+    why. A usual plan's entries have no switch, and an entry's own writes never send `apart`. An ended holiday keeps
+    its week as it was, read-only (its entries, their switches, order, adding and removing; the server would take the
+    writes, as for ended plans), but its dates, note and what it keeps apart still change: dates picked wrong, a
+    holiday added afterwards to keep last week's dips apart. Delete is gone (the server answers 409). English (US) says
+    vacation.
 - **Order within a day** (Plan page, up/down arrows on each entry of a day with more than one): Today lists a day's
   exercises in that order. `plan_entries.position` (existing entries got their old order, by id); new entries and
   entries moved to another weekday go to the end of the day; a new plan or holiday copies the order.
@@ -261,7 +281,8 @@ typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's 
 **Language & format** (More → Settings, above Units; the first question of the setup): Automatic (browser), English
 (UK), English (US) or Deutsch, the `language` key of the person's settings (`GET/PUT /api/settings`, `{ language: 'auto' |
 'en-GB' | 'en-US' | 'de-DE' }`, default `auto`). It decides both the texts (English for en-GB and en-US, German for
-de-DE) and how numbers, dates and times are written (Intl with that locale): en-GB "80.5 kg", "Wed 16 Dec", "20:00";
+de-DE; en-US says vacation where en-GB says holiday, `client/i18n/en/us.ts`, not in the server's messages) and how
+numbers, dates and times are written (Intl with that locale): en-GB "80.5 kg", "Wed 16 Dec", "20:00";
 en-US "Wed, Dec 16", "8:00 PM"; de-DE "80,5 kg", "Mi., 16. Dez.", "20:00", kcal grouped "2.450" (English groups
 only kcal and counts, "2,450"). Automatic takes the first of the browser's languages (`navigator.languages`) the app
 has: any German → de-DE, en-US → en-US, other English → en-GB, none → en-GB. A typed number takes a decimal point or
@@ -2038,7 +2059,9 @@ them (units, language & format, adding a theme, the tests).
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one);
   `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `bands.ts` (a band's
   swatch colours, its range and a set's bands as shown), `types.ts` (the API's shapes).
-  - `plan/`: `PlanPage` (More → Plan; + `PlanEntryFields`, `VolumeCard`), `plan-volume.ts` (Plan's weekly volume).
+  - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,
+    `PlanEntryFields`, `VolumeCard`), `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
+    written, for Training too), `plan-volume.ts` (Plan's weekly volume).
   - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which), `ExerciseActivityFields`
     (each exercise's activity, for From training), `BandsCard` (the bands you own).
 - `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;
@@ -2085,7 +2108,8 @@ them (units, language & format, adding a theme, the tests).
 - `client/i18n/` — the texts: `index.ts` (the setting kept like the units, `useT()` in components, `getT()` elsewhere,
   `useLocale`; only the language shown is loaded: English is in the first chunk, German a chunk of its own loaded
   when first shown, and `client/main.tsx` renders once `languageReady()`), `en/` (the texts by page or feature, put
-  together in `en/index.ts`, which lists which files each serves) and `de/` (typed as `Messages`, so `tsc` fails when
+  together in `en/index.ts`, which lists which files each serves; `en/us.ts` en-US's words over them, its own object
+  so a switch from en-GB renders again) and `de/` (typed as `Messages`, so `tsc` fails when
   a German text is missing; the glossary of German terms is at the top of `de/index.ts`).
 - `client/themes/` — the colour themes, one file each, `<id>.theme.ts` (`pumpernickel.theme.ts`, the default;
   `rye-field.theme.ts`): `export default defineTheme({ id, name, light, dark })`, where `light` and `dark` give every

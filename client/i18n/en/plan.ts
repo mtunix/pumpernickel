@@ -1,5 +1,55 @@
 // More → Plan (training/plan/: PlanPage.tsx and its parts, plan-volume.ts).
 
+/** The holidays' texts with the word for one: "holiday" (en-GB) or "vacation" (en-US, en/us.ts). */
+export function holidayTexts(holiday: 'holiday' | 'vacation') {
+  const Holiday = holiday === 'holiday' ? 'Holiday' : 'Vacation'
+  return {
+    /** The holidays: a few weeks away with a week of their own (each opens in the editor of a plan). */
+    holidays: {
+      label: `${Holiday}s`,
+      description: 'A few weeks away with other kit: a week of their own on those days, while your usual plan stays as it is.',
+      /** The badge of the one on today */
+      now: 'Now',
+      newHoliday: `New ${holiday}`,
+      /** The sheet of a new one; date: its first day ("23 Dec 2026") */
+      newText: (date: string) => `Starts as a copy of your plan of ${date}: change what is different. Your usual plan goes on after it by itself.`,
+      from: 'From',
+      to: 'To',
+      newStartsOn: `New ${holiday} starts on`,
+      newEndsOn: `New ${holiday} ends on`,
+      newNote: `New ${holiday} note`,
+      notePlaceholder: 'Note (optional), e.g. where to',
+      add: `Add ${holiday}`,
+    },
+    /** The one shown: its header, dates and note, the exercises it keeps apart; on its entries "Done differently here". */
+    holiday: {
+      label: Holiday,
+      /** range: "23 Dec 2026 – 3 Jan 2027" */
+      title: (range: string) => `${Holiday} ${range}`,
+      description: 'On these days this week applies instead of your usual plan, which goes on after it by itself.',
+      ended: `An earlier ${holiday}: its week is kept as it was for the days it applied to.`,
+      startsOn: `${Holiday} starts on`,
+      endsOn: `${Holiday} ends on`,
+      note: `${Holiday} note`,
+      /** The exercises done differently here (an entry's apart), also those no longer in its week; one more of its week */
+      keptApart: 'Kept apart',
+      toKeepApart: 'Exercise to keep apart',
+      keepApartPlaceholder: 'Keep apart…',
+      keepApart: 'Keep apart',
+      deleteHoliday: `Delete ${holiday}`,
+      deleteTitle: `Delete this ${holiday}?`,
+      deleteText: 'Its days follow your usual plan again, and its kept-apart sessions count as usual again. Logged sets stay.',
+      /** An entry's switch: its exercise kept apart from the usual progression there (one per exercise) */
+      apart: 'Done differently here',
+      apartNote: `Its sets aren’t “Last time” for your usual plan; the hint follows earlier ${holiday} sessions.`,
+      /** The tag of such an entry, by its name */
+      apartTag: 'kept apart',
+      /** Over it, the usual plan of today, folded (plans.showPlan shows it) */
+      usualPlan: `Your usual plan of today. A ${holiday}'s days leave it as it is.`,
+    },
+  }
+}
+
 export const plan = {
   /** For "… hasn't been loaded on this phone yet". */
   notLoaded: 'The plan',
@@ -37,6 +87,8 @@ export const plan = {
     deletePlan: 'Delete plan',
     deleteTitle: 'Delete this plan?',
     deleteText: (date: string) => `Its entries go with it, and the plan before it applies again from ${date} on. Logged sets stay.`,
+    /** While a holiday is shown: the way back to the usual plan of today, folded under it (holiday.usualPlan). */
+    showPlan: 'Show plan',
   },
   newPlan: {
     button: 'New plan',
@@ -48,6 +100,7 @@ export const plan = {
     notePlaceholder: 'Note (optional), e.g. why it changes',
     start: 'Start plan',
   },
+  ...holidayTexts('holiday'),
   /** One exercise on a day. */
   entry: {
     moveUp: (name: string) => `Move ${name} up`,

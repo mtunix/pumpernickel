@@ -38,6 +38,7 @@ const entry = (exerciseId: number, sets: string, optional = false): PlanEntry =>
   notes: '',
   optional,
   minutes: null,
+  apart: false,
 })
 const plan = [entry(1, '4'), entry(2, '4'), entry(2, '5–6'), entry(2, '4'), entry(5, '4'), entry(5, '3–4', true)]
 

@@ -4,8 +4,9 @@
 // person's own and as the device's last (the sign-in page's: common/person.ts), so the first render after a start, also
 // offline, is already in the right language.
 //
-// The texts: en/ is the source of truth, one file per page or feature, put together in en/index.ts; de/ has the same
-// shape (typed as Messages, so tsc fails when a German text is missing). Components use `const t = useT()` and
+// The texts: en/ is the source of truth, one file per page or feature, put together in en/index.ts; en-US takes them
+// with the words it says otherwise (en/us.ts: vacation for holiday); de/ has the same shape (typed as Messages, so tsc
+// fails when a German text is missing). Components use `const t = useT()` and
 // `t.settings.title`; code outside components getT(). A new language: copy en/ to xx/, type it as Messages, add it
 // to `loaders` below and to shared/locale.ts (and the server's own words, shared/i18n/).
 //
@@ -17,6 +18,7 @@ import { useSyncExternalStore } from 'react'
 import { isLanguageSetting, type Language, languageOf, type LanguageSetting, type Locale, localeFromLanguages, setLocaleSource } from '../../shared/locale.ts'
 import { getPersonal, setPersonal, storage } from '../common/person.ts'
 import { en, type Messages } from './en/index.ts'
+import { enUS } from './en/us.ts'
 
 export type { Language, LanguageSetting, Locale, Messages }
 export { isLanguageSetting }
@@ -83,8 +85,11 @@ export const getLanguageSetting = () => setting
 /** The locale now (the setting, 'auto' resolved): for Intl. */
 export const getLocale = () => locale
 
-/** The texts now, for code outside components (components use useT, which renders again on a change). */
-export const getT = (): Messages => loaded[languageOf(locale)] ?? en
+/**
+ * The texts now, for code outside components (components use useT, which renders again on a change: en-US's are an
+ * object of their own, so a switch from en-GB shows its words too).
+ */
+export const getT = (): Messages => (locale === 'en-US' ? enUS : (loaded[languageOf(locale)] ?? en))
 
 function notify() {
   for (const onChange of changed) onChange()

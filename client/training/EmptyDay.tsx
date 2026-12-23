@@ -5,7 +5,7 @@ import { usePageData } from '../common/page-data.ts'
 import { weekdayName } from '../common/dates.ts'
 import { weekdayOf } from '../../shared/dates.ts'
 import { useT } from '../i18n/index.ts'
-import { planOn } from './plan/PlanPage.tsx'
+import { planOn } from './plan/plan-dates.ts'
 import { navigate } from '../app/router.ts'
 import type { Exercise, Plan, PlanEntry } from './types.ts'
 
@@ -32,7 +32,8 @@ function namesText(entries: PlanEntry[], exercises: Exercise[]) {
  */
 export function EmptyDay(props: { date: string; exercises: Exercise[] }) {
   const plans = usePageData<Plan[]>('/api/plans').data
-  const plan = usePageData<PlanEntry[]>(plans ? `/api/plan?plan=${planOn(plans, props.date).id}` : null).data
+  const planId = plans && planOn(plans, props.date)?.id
+  const plan = usePageData<PlanEntry[]>(planId !== undefined ? `/api/plan?plan=${planId}` : null).data
   const t = useT().training.empty
 
   if (plan?.length === 0) {

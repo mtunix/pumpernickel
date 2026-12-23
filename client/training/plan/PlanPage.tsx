@@ -1,6 +1,7 @@
-// More → Plan: the plans (which is shown, starting a new one), an empty plan's starter plans, the volume card
-// (VolumeCard.tsx) and a card per weekday with its entries (PlanEntryFields.tsx).
-import { useState } from 'react'
+// More → Plan: the plans (which is shown, starting a new one), the holidays (HolidayCards.tsx: each a week of its own,
+// shown in the same editor), an empty plan's starter plans, the volume card (VolumeCard.tsx) and a card per weekday
+// with its entries (PlanEntryFields.tsx).
+import { useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -21,46 +22,44 @@ import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '../../common/api.ts'
 import { usePageData } from '../../common/page-data.ts'
-import type { Exercise, Group, Plan, PlanEntry } from '../types.ts'
+import type { Exercise, Group, Holiday, Plan, PlanEntry } from '../types.ts'
 import type { TrainingActivity } from '../../energy/nutrition-types.ts'
 import { addDays, formatShortDate, localToday, weekdayName } from '../../common/dates.ts'
-import { getT, useT } from '../../i18n/index.ts'
+import { useT } from '../../i18n/index.ts'
 import { NotLoaded } from '../../common/NotLoaded.tsx'
 import { navigate } from '../../app/router.ts'
 import { StarterPlans } from '../../setup/StarterPlans.tsx'
 import { AddEntryForm, PlanEntryFields } from './PlanEntryFields.tsx'
 import { VolumeCard, weekdays } from './VolumeCard.tsx'
-
-/** The plan that applies on date: the last one started by then, else the first one (as on the server). */
-export function planOn(plans: Plan[], date: string) {
-  return [...plans].reverse().find((plan) => plan.startsOn <= date) ?? plans[0]
-}
+import { HolidayCard, HolidaysCard } from './HolidayCards.tsx'
+import { holidayOn } from '../../../shared/training/holidays.ts'
+import { planOn, planRange } from './plan-dates.ts'
 
 /** "7 Dec 2026" (common/dates.ts) */
 const formatDate = formatShortDate
 
-/** "Since 7 Dec 2026", "From 14 Dec 2026" (not started yet), "2 Nov 2026 – 6 Dec 2026"; inSentence: "since 7 Dec 2026". */
-export function planRange(plan: Plan, today: string, inSentence = false) {
-  if (plan.endsOn) return `${formatDate(plan.startsOn)} – ${formatDate(plan.endsOn)}`
-  const range = getT().plan.range
-  const upcoming = plan.startsOn > today
-  const say = inSentence ? (upcoming ? range.fromInSentence : range.sinceInSentence) : upcoming ? range.from : range.since
-  return say(formatDate(plan.startsOn))
-}
-
 // Not loaded yet (or offline and never loaded): none.
 const noPlans: Plan[] = []
+const noHolidays: Holiday[] = []
 const noExercises: Exercise[] = []
 const noGroups: Group[] = []
 const noActivities: TrainingActivity[] = []
 
 export function PlanPage() {
   const t = useT()
-  const [planId, setPlanId] = useState<number | null>(null) // the plan shown; null: the one of today
+  // The plan or holiday shown (a holiday's id is its plan's); null: the one of today, the holiday while one is on.
+  const [planId, setPlanId] = useState<number | null>(null)
   const plansRead = usePageData<Plan[]>('/api/plans')
   const plans = plansRead.data ?? noPlans
+  const holidaysRead = usePageData<Holiday[]>('/api/holidays')
+  const holidays = holidaysRead.data ?? noHolidays
   const today = localToday()
-  const shown = plans.find((p) => p.id === planId) ?? (plans.length ? planOn(plans, today) : undefined)
+  const usualToday = plans.length ? planOn(plans, today) : undefined
+  const shownHoliday = holidays.find((h) => h.id === planId) ?? (planId === null ? holidayOn(holidays, today) : undefined)
+  const shownPlan = shownHoliday ? undefined : (plans.find((p) => p.id === planId) ?? usualToday)
+  // The one of today once the holidays are known (offline and never read: none), so the usual plan isn't shown first.
+  const shown: Plan | undefined = shownHoliday ?? (planId !== null || holidaysRead.data || holidaysRead.failed ? shownPlan : undefined)
+  const timeline = shownPlan ?? usualToday // the Plans card's: the plan shown, else (a holiday shown) today's, folded
   // The entries of the plan shown, only that plan's: while another plan loads none of the old one's entries can be
   // changed under the new one's name. Every change goes through its save: a refused one says why at the top.
   const entries = usePageData<PlanEntry[]>(shown ? `/api/plan?plan=${shown.id}` : null)
@@ -75,26 +74,39 @@ export function PlanPage() {
   // How each exercise counts as activity: entries of those that count get "Minutes in all".
   const activitiesRead = usePageData<TrainingActivity[]>('/api/training-activities')
   const activities = activitiesRead.data ?? noActivities
+  // The keep-apart switches on their way, by holiday and exercise ("3/2"): the state switched to, laid over what the
+  // holidays say until they are read after the server has it (through: the answer then shown); a refused one goes at
+  // once. Numbered, so only the latest switch of an exercise counts.
+  const [switching, setSwitching] = useState<Record<string, { apart: boolean; switch: number; through?: Holiday[] }>>({})
+  const switches = useRef(0)
+  const holidaysShown = useRef(holidaysRead.data)
+  holidaysShown.current = holidaysRead.data
+  // What the holiday shown keeps apart, as shown on its entries and in its list alike.
+  const apartShown = shownHoliday && apartOf(shownHoliday)
 
   // A plan that has ended is kept as it was: it is what those days were planned with.
-  const readOnly = !!shown?.endsOn && shown.endsOn < today
-  const plan = entries.data ? (changed?.base === entries.data ? changed.entries : entries.data) : null
+  const ended = (plan: Plan) => !!plan.endsOn && plan.endsOn < today
+  const readOnly = !!shown && ended(shown)
+  const planShown = entries.data ? (changed?.base === entries.data ? changed.entries : entries.data) : null
+  const plan = planShown && apartShown ? planShown.map((entry) => ({ ...entry, apart: apartShown.includes(entry.exerciseId) })) : planShown
   const failed = plansRead.failed || entries.failed
 
   function reload() {
     plansRead.reload()
+    holidaysRead.reload()
     entries.reload()
     exercisesRead.reload()
     groupsRead.reload()
     activitiesRead.reload()
   }
 
-  /** Runs a change of the plans, then shows the plan it gives (else the one shown); a refusal is shown. */
+  /** Runs a change of the plans or holidays, then shows the plan it gives (else show); a refusal is shown. */
   async function changePlans(change: () => Promise<unknown>, show = planId) {
     let result: unknown
     const ok = await entries.save(change().then((answer) => (result = answer)))
     setPlanId(ok && typeof result === 'number' ? result : show)
     plansRead.reload()
+    holidaysRead.reload()
     return ok
   }
 
@@ -110,13 +122,49 @@ export function PlanPage() {
     setRefused((last) => ({ ...last, [before.id]: (last[before.id] ?? 0) + 1 }))
   }
 
-  function saveEntry(entry: PlanEntry) {
+  /** Its fields; apart is not the entry's but its holiday's (keepApart), so it is neither sent nor changed here. */
+  function saveEntry({ apart, ...fields }: PlanEntry) {
     if (!plan) return
     void save(
-      plan.map((e) => (e.id === entry.id ? entry : e)),
-      () => api.put(`/api/plan/${entry.id}`, entry),
-      entry,
+      plan.map((e) => (e.id === fields.id ? { ...fields, apart: e.apart } : e)),
+      () => api.put(`/api/plan/${fields.id}`, fields),
+      { ...fields, apart },
     )
+  }
+
+  /** What a holiday keeps apart as shown: what the holidays say, with the switches on their way laid over it. */
+  function apartOf(holiday: Holiday) {
+    const apart = new Set(holiday.apart)
+    for (const [key, change] of Object.entries(switching)) {
+      const [holidayId, exerciseId] = key.split('/').map(Number)
+      if (holidayId !== holiday.id || (change.through && change.through !== holidaysRead.data)) continue
+      if (change.apart) apart.add(exerciseId)
+      else apart.delete(exerciseId)
+    }
+    return [...apart]
+  }
+
+  /**
+   * Keeps an exercise apart on the holiday shown, or no longer: one switch per exercise, shown at once on every entry
+   * of it and in the holiday's list (apartOf). The holidays are read again once it and the others on their way are
+   * through (their save), so what shows then is what the server ended with; a refusal says why at the top.
+   */
+  async function keepApart(exerciseId: number, apart: boolean) {
+    if (!shownHoliday) return
+    const key = `${shownHoliday.id}/${exerciseId}`
+    const url = `/api/holidays/${shownHoliday.id}/apart/${exerciseId}`
+    const number = ++switches.current
+    setSwitching((last) => ({ ...last, [key]: { apart, switch: number } }))
+    const request = apart ? api.put(url, undefined) : api.delete(url)
+    void holidaysRead.save(request)
+    const ok = await entries.save(request, { reload: false })
+    const through = holidaysShown.current // (the holidays as shown before the read after it)
+    setSwitching((last) => {
+      if (last[key]?.switch !== number) return last // switched again since: that one counts
+      if (ok) return { ...last, [key]: { ...last[key], through } }
+      const { [key]: _refused, ...others } = last
+      return others
+    })
   }
 
   function addEntry(weekday: number, exerciseId: number, sets = '') {
@@ -159,21 +207,46 @@ export function PlanPage() {
           <AlertDescription>{entries.error}</AlertDescription>
         </Alert>
       )}
-      {shown && (
+      {shown && timeline && (
         <PlansCard
-          key={shown.id}
+          key={timeline.id}
           plans={plans}
-          shown={shown}
+          shown={timeline}
           today={today}
-          readOnly={readOnly}
+          readOnly={ended(timeline)}
+          folded={!!shownHoliday}
           onShow={setPlanId}
-          onSave={(changed) => changePlans(() => api.put(`/api/plans/${shown.id}`, changed))}
+          onSave={(changed) => changePlans(() => api.put(`/api/plans/${timeline.id}`, changed))}
           onStart={(startsOn, note) => changePlans(async () => (await api.post<Plan>('/api/plans', { startsOn, note })).id)}
-          onDelete={() => changePlans(() => api.delete(`/api/plans/${shown.id}`), null)}
+          onDelete={() => changePlans(() => api.delete(`/api/plans/${timeline.id}`), null)}
+        />
+      )}
+      {shown && holidaysRead.data && (
+        <HolidaysCard
+          holidays={holidays}
+          shownId={shownHoliday?.id}
+          today={today}
+          onShow={setPlanId}
+          onAdd={(holiday) => changePlans(async () => (await api.post<Holiday>('/api/holidays', holiday)).id)}
+        />
+      )}
+      {shownHoliday && apartShown && (
+        <HolidayCard
+          key={shownHoliday.id}
+          holiday={shownHoliday}
+          apart={apartShown}
+          planned={plan?.map((entry) => entry.exerciseId) ?? []}
+          exercises={exercises}
+          today={today}
+          ended={readOnly}
+          // (shown again after the change: its dates may leave today)
+          onSave={(changed) => changePlans(() => api.put(`/api/holidays/${shownHoliday.id}`, changed), shownHoliday.id)}
+          onKeepApart={(exerciseId, apart) => void keepApart(exerciseId, apart)}
+          onDelete={() => changePlans(() => api.delete(`/api/holidays/${shownHoliday.id}`), null)}
         />
       )}
       {/* An empty plan of today: a starter plan instead of seven empty days (which need exercises first). */}
-      {plan?.length === 0 && shown?.id === planOn(plans, today).id && (
+      {plan?.length === 0 && !shownHoliday && shown?.id === usualToday?.id && (
         <StarterCard needsExercises={exercisesRead.data !== undefined && !hasExercises} onAdded={reload} />
       )}
       {plan && groups.length > 0 && exercises.length > 0 && (
@@ -210,6 +283,7 @@ export function PlanPage() {
                       onMove={(step) => moveEntry(entry, step)}
                       onSave={saveEntry}
                       onRemove={() => removeEntry(entry)}
+                      onKeepApart={shownHoliday ? (apart) => void keepApart(entry.exerciseId, apart) : undefined}
                     />
                   ))}
                 </CardContent>
@@ -255,13 +329,15 @@ function StarterCard(props: { needsExercises: boolean; onAdded: () => void }) {
 
 /**
  * Which plan is shown (each applies from its start until the next one starts), its start date and note, and starting
- * a new plan: a copy of the last one, so only what changes needs editing. Only the last plan can be deleted.
+ * a new plan: a copy of the last one, so only what changes needs editing. Only the last plan can be deleted. Folded
+ * (a holiday shown): the plan of today, with the way back to it.
  */
 function PlansCard(props: {
   plans: Plan[]
   shown: Plan
   today: string
   readOnly: boolean
+  folded: boolean
   onShow: (id: number) => void
   onSave: (changed: { startsOn: string; note: string }) => Promise<boolean> // false: refused
   onStart: (startsOn: string, note: string) => void
@@ -273,22 +349,38 @@ function PlansCard(props: {
   const [note, setNote] = useState(shown.note)
   const current = planOn(plans, today)
   const last = plans[plans.length - 1]
-  const state = shown.id === current.id ? 'current' : props.readOnly ? 'ended' : 'upcoming'
+  const state = shown.id === current?.id ? 'current' : props.readOnly ? 'ended' : 'upcoming'
 
   async function saveStart(value: string) {
     setStartsOn(value)
     if (value && value !== shown.startsOn && !(await props.onSave({ startsOn: value, note: shown.note }))) setStartsOn(shown.startsOn)
   }
 
+  const header = (description: string) => (
+    <CardHeader>
+      <h2 className="font-heading text-base font-semibold">{planRange(shown, today)}</h2>
+      <CardDescription>{description}</CardDescription>
+      <CardAction>
+        <Badge variant={state === 'current' ? 'default' : 'outline'}>{t.plan.plans[state]}</Badge>
+      </CardAction>
+    </CardHeader>
+  )
+
+  if (props.folded)
+    return (
+      <Card role="region" aria-label={t.plan.plans.label}>
+        {header(t.plan.holiday.usualPlan)}
+        <CardFooter className="gap-2 border-t bg-muted/50 py-3">
+          <Button variant="outline" onClick={() => props.onShow(shown.id)}>
+            {t.plan.plans.showPlan}
+          </Button>
+          <NewPlanButton last={last} today={today} onStart={props.onStart} />
+        </CardFooter>
+      </Card>
+    )
   return (
     <Card role="region" aria-label={t.plan.plans.label}>
-      <CardHeader>
-        <h2 className="font-heading text-base font-semibold">{planRange(shown, today)}</h2>
-        <CardDescription>{plans.length === 1 ? t.plan.plans.onlyOne : props.readOnly ? t.plan.plans.earlier : t.plan.plans.later}</CardDescription>
-        <CardAction>
-          <Badge variant={state === 'current' ? 'default' : 'outline'}>{t.plan.plans[state]}</Badge>
-        </CardAction>
-      </CardHeader>
+      {header(plans.length === 1 ? t.plan.plans.onlyOne : props.readOnly ? t.plan.plans.earlier : t.plan.plans.later)}
       <CardContent className="flex flex-col gap-3">
         {plans.length > 1 && (
           <NativeSelect className="w-full" aria-label={t.plan.plans.planToShow} value={shown.id} onChange={(e) => props.onShow(Number(e.target.value))}>

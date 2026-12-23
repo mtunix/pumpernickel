@@ -31,6 +31,12 @@ export type Plan = {
   note: string
 }
 
+/**
+ * A holiday: a week of its own from startsOn to endsOn (both included) instead of the usual plan; its id is its plan's.
+ * apart: the exercises it keeps apart from the usual progression (ids).
+ */
+export type Holiday = { id: number; startsOn: string; endsOn: string; note: string; apart: number[] }
+
 export type PlanEntry = {
   id: number
   weekday: number // 1 = Monday ... 7 = Sunday
@@ -40,10 +46,11 @@ export type PlanEntry = {
   notes: string
   optional: boolean
   minutes: number | null // in all, as activity; null: sets × the exercise's minutes per set
+  apart: boolean // its plan, a holiday's, keeps its exercise apart (not sent with the entry: /api/holidays/:id/apart)
 }
 
 // extra: added to just this date, not part of the plan
-export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes'> & {
+export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> & {
   name: string
   setsDone: number
   extra: boolean
