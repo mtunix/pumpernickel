@@ -8,6 +8,29 @@ The subject is one line of at most 72 characters, in the imperative, saying what
 immutable"). Then a blank line and a body, wrapped at 100: why, how, the numbers measured, the files that matter.
 `git log --oneline`, GitHub and the release notes show only the subject.
 
+No period ends the subject, and no line credits a tool or a co-author (`Co-authored-by:`, "Generated with …").
+`npm run commits:check` checks the commits not on `origin/dev` yet; CI checks each push's, and after
+`npm run hooks:install` git checks each commit as it is made.
+
+A pushed commit never moves (the restructure's hashes are in `.git-blame-ignore-revs`): rebase, amend or squash only
+commits that `git log origin/dev..HEAD` lists and `git branch -r --contains <hash>` finds on no branch. To fold a fix
+into one (git 2.44 or later; an older git ignores `--autosquash` without `-i`):
+
+1. `git commit --fixup=<hash>`. To change its message too: write a file with `amend! <its subject>`, a blank line and
+   the new message, then `GIT_EDITOR="cp <file>" git commit --fixup=amend:<hash>`.
+2. `GIT_SEQUENCE_EDITOR=true git rebase --keep-base --autosquash origin/dev` (`--keep-base`: the branch stays on its
+   base, wherever `origin/dev` moved since).
+3. Check each commit on its own: `git rebase --keep-base --exec 'npm run typecheck && npm run lint' origin/dev`, and
+   the affected tests. It stops at the first that fails: fix it, `git commit --amend`, `git rebase --continue` (or
+   `git rebase --abort` to leave the branch as it was).
+4. `npm run commits:check`: a rebase runs no hook on the messages it puts together.
+
+To make a migration again that never ran anywhere (not pushed, not deployed): restore both
+`server/migrations/{sqlite,postgres}/schema.json` as they were before the commit that added it
+(`git checkout <hash>~ -- <both files>`; a later migration on top is then made again too), delete its two migration
+files, change the entities, `npm run migrations -- create <name>`, read every line it wrote, then
+`npm run migrations -- check`.
+
 ## Tests: red before green
 
 Every bug fix and every new behaviour starts with a test that goes **red**:
