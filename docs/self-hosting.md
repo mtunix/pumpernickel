@@ -140,6 +140,8 @@ Environment variables of the `pumpernickel` service:
 | `NTFY_TOKEN` | none | Token, if the ntfy topic needs one. Sent to `NTFY_URL`'s server only, never to a server someone enters in the app. |
 | `APP_URL` | none | Address opened when a reminder is tapped. |
 | `PORT` | `3000` | Port inside the container. |
+| `LISTEN_ADDRESS` | every interface | The IP address the server listens on, e.g. `127.0.0.1` for this machine only (with `npm start`; in the container leave it, and choose in the compose file's `ports` who reaches it). Not a name: anything but an IP address stops the start, as does an address that isn't this machine's (or a `PORT` in use). |
+| `CLIENT_DIR` | `dist` | The folder with the built app (`npm run build`), from the working folder if relative. Set, it must have the build's `index.html`, else the start stops. Everything in it is served, to anyone: never point it at the data folder. |
 | `TRUST_PROXY` | not trusted | The reverse proxy in front, so the rate limits count each client on its own: `1` for one proxy (the number of proxies), or their addresses or subnets. Without it, everyone behind the proxy counts as one client. Set it behind a proxy, also for the sign-in cookie's `Secure` (see [Security](#security)). |
 | `RATE_LIMIT` | on | `off`, or a number every rate limit is multiplied by (`2` allows twice as many requests). `off` also lifts the limit on failed sign-ins. |
 | `AUTH` | `accounts` | `accounts`: people sign in (with a password, a passkey, and an OIDC provider if set up). `header`: a sign-in proxy in front names the person (see [Security](#security)). `none`: nobody signs in, everyone who reaches the app uses the first person's data (only on a private network). |

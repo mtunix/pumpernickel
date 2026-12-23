@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import express from 'express'
 import request from 'supertest'
-import { serveClient } from './client.ts'
+import { clientDir, serveClient } from './client.ts'
 
 function appWithClient() {
   const dir = mkdtempSync(path.join(tmpdir(), 'client-'))
@@ -50,4 +50,17 @@ test('the hashed /assets files are cached for good, everything else is asked aga
   const missing = await request(app).get('/assets/index-old.js')
   expect(missing.status).toBe(404)
   expect(missing.headers['cache-control']).not.toBe(immutable)
+})
+
+test('CLIENT_DIR: unset or empty, dist/; set, that folder, which must hold a build (else the start stops)', () => {
+  expect(clientDir(undefined)).toBe('dist')
+  expect(clientDir('')).toBe('dist')
+  const built = mkdtempSync(path.join(tmpdir(), 'client-'))
+  writeFileSync(path.join(built, 'index.html'), '<html>app</html>')
+  expect(clientDir(built)).toBe(built)
+  expect(clientDir(` ${built} `)).toBe(built)
+  expect(clientDir('  ')).toBe('dist')
+  const empty = mkdtempSync(path.join(tmpdir(), 'client-'))
+  for (const dir of [empty, path.join(empty, 'nothing')])
+    expect(() => clientDir(dir)).toThrow(`CLIENT_DIR must be a folder with the built app in it (npm run build), not "${dir}": it has no index.html.`)
 })

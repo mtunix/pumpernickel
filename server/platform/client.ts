@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import express, { type Express } from 'express'
 
@@ -26,4 +27,17 @@ export function serveClient(app: Express, dir: string) {
     if ((req.method !== 'GET' && req.method !== 'HEAD') || req.path.startsWith('/api/') || path.extname(req.path)) return next()
     res.sendFile('index.html', { root: dir, headers: { 'Cache-Control': askAgain } })
   })
+}
+
+/**
+ * CLIENT_DIR → where the built app is: unset or blank → dist/ (npm run build's, which need not exist yet: npm run
+ * dev:server serves none); else that folder, which must have the build's index.html, so a typo stops the start. A
+ * throwaway instance (scripts/dev-instance.ts) serves a build of its own from its data folder.
+ */
+export function clientDir(value: string | undefined) {
+  const dir = value?.trim() ?? ''
+  if (dir === '') return 'dist'
+  if (!existsSync(path.join(dir, 'index.html')))
+    throw new Error(`CLIENT_DIR must be a folder with the built app in it (npm run build), not "${value}": it has no index.html.`)
+  return dir
 }

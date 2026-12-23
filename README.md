@@ -132,6 +132,7 @@ npm test               # all tests (Vitest)
 npm run e2e            # the end-to-end happy paths in Chromium (Playwright)
 npm run typecheck && npm run lint && npm run format:check
 npm run screenshots    # these screenshots again, from made-up data
+node scripts/dev-instance.ts --seed  # a throwaway instance with made-up data, to look at
 ```
 
 React, Vite, Tailwind and shadcn/ui on the client; Express 5 and MikroORM on the server, on SQLite (`node:sqlite`) or
