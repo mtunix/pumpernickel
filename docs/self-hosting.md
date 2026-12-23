@@ -58,6 +58,20 @@ services:
 To update: `docker compose pull && docker compose up -d`, or `git pull && docker compose up -d --build` when you
 build from source. The database schema is updated on start.
 
+To see first what a new version does to your data, run its migrations on a backup (images newer than 0.3.1; nothing
+but a temporary copy of the backup is changed):
+
+```sh
+docker compose exec pumpernickel node server/cli.ts backup /data/before-update.db
+docker run --rm --network none -v "$PWD/data:/data" ghcr.io/mtunix/pumpernickel:<new tag> \
+  node server/cli.ts migrate-dry-run /data/before-update.db
+```
+
+It lists the migrations it ran and every table whose number of rows changed, runs SQLite's checks before and after
+them, and ends with `No table lost rows, and both checks pass.` (exit code 0) or what failed; a problem the file had
+before the migrations is said as such, and fails nothing. `node server/cli.ts row-counts [file]` prints each table's
+rows as JSON, to compare before and after the update.
+
 Since 0.2.1 the image has Node and nothing else: no shell or other tools, so `docker exec … sh` doesn't work, but
 `docker exec … node …` (e.g. `server/cli.ts`) does. To look at the data, use the folder mounted at `/data`.
 

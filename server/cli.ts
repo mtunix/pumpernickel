@@ -12,6 +12,14 @@
 //   node server/cli.ts backup <file>
 // writes a copy of training.db (SQLite) to file, which must not exist yet, also while the server runs (backup.ts;
 // README, "Data and backups"). PostgreSQL is backed up with pg_dump.
+//   node server/cli.ts migrate-dry-run <file>
+// runs this version's migrations, and what the server's start does to a database, on a copy of the SQLite file (never
+// on the file itself), and says which ran, the tables whose rows changed and SQLite's checks of the copy: exit code 0
+// when no table lost rows and the checks find no problem the file didn't have before (dry-run.ts). A deploy runs it
+// with the new image on a backup.
+//   node server/cli.ts row-counts [file]
+// prints the rows of each table of the SQLite file (by default the server's database) as JSON, without writing to it
+// (row-counts.ts): a deploy compares them before and after (docs/reference.md, "Database").
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { EntityManager } from '@mikro-orm/core'
@@ -20,8 +28,10 @@ import { createLink, linkLifetimeMs } from './auth/links.ts'
 import { linkBase } from './auth/setup.ts'
 import { authSettings } from './auth/settings.ts'
 import { backupSqlite, BackupRefused } from './platform/backup.ts'
+import { describeDryRun, migrateDryRun } from './platform/dry-run.ts'
 import { openDatabase } from './db.ts'
 import { databaseConfig } from './platform/orm.ts'
+import { countRows, DatabaseFileRefused } from './platform/row-counts.ts'
 import { normalUsername, User, type UserRow } from './platform/users.ts'
 
 const usage = [
@@ -30,6 +40,8 @@ const usage = [
   '       node server/cli.ts api-tokens <username>',
   '       node server/cli.ts revoke-token <username> <id>',
   '       node server/cli.ts backup <file>',
+  '       node server/cli.ts migrate-dry-run <file>',
+  '       node server/cli.ts row-counts [file]',
 ].join('\n')
 
 /** What to print (out: on stdout with code 0, else on stderr; note: on stderr, always), and the exit code. */
@@ -52,6 +64,8 @@ export async function runCli(args: string[], env: Env): Promise<Result> {
   if (rest.some((argument) => !argument)) return { out: usage, code: 2 }
   if (command === 'login-link' && rest.length === 1) return loginLink(rest[0], env)
   if (command === 'backup' && rest.length === 1) return backup(rest[0], env)
+  if (command === 'migrate-dry-run' && rest.length === 1) return dryRun(rest[0])
+  if (command === 'row-counts' && rest.length <= 1) return rowCounts(rest[0], env)
   if (command === 'api-tokens' && rest.length === 1) return listTokens(rest[0], env)
   if (command === 'revoke-token' && rest.length === 2) return revokeToken(rest[0], rest[1], env)
   return { out: usage, code: 2 }
@@ -69,6 +83,37 @@ async function backup(file: string, env: Env): Promise<Result> {
     throw error
   }
   return { out: `Backed up ${database.path} to ${target}.`, code: 0 }
+}
+
+/**
+ * migrate-dry-run <file>: the migrations, and the rest of what the server's start does (openDatabase), on a copy of
+ * the SQLite file (dry-run.ts); exit code 0 when no table lost rows and SQLite's checks pass.
+ */
+async function dryRun(file: string): Promise<Result> {
+  const path = resolve(file)
+  try {
+    return describeDryRun(path, await migrateDryRun(path, { open: openDatabase }))
+  } catch (error) {
+    if (error instanceof BackupRefused || error instanceof DatabaseFileRefused) return { out: error.message, code: 1 }
+    return { out: `The dry run failed on the copy of ${path}: ${(error as Error).message}`, code: 1 }
+  }
+}
+
+/** row-counts [file]: the rows of each table of the SQLite file, or of the server's, as JSON (row-counts.ts). */
+async function rowCounts(file: string | undefined, env: Env): Promise<Result> {
+  let path
+  if (file !== undefined) path = resolve(file)
+  else {
+    const database = databaseConfig(env)
+    if (database.kind === 'postgres') return { out: 'DATABASE_URL is PostgreSQL: row-counts counts the rows of a SQLite file.', code: 1 }
+    path = database.path
+  }
+  try {
+    return { out: JSON.stringify(countRows(path), null, 2), code: 0 }
+  } catch (error) {
+    if (error instanceof DatabaseFileRefused) return { out: error.message, code: 1 }
+    throw error
+  }
 }
 
 /** login-link <username>: a sign-in link for that person. */

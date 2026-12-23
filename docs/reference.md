@@ -1786,6 +1786,36 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   Choose a new name.`); a copy that fails is removed. Without a database there: `There is no database at <path>.`
   With PostgreSQL it copies nothing: `DATABASE_URL is PostgreSQL: back it up with pg_dump (README.md, "Data and
   backups").` Prints `Backed up <database> to <file>.`; exit codes 0, 1 (refused), 2 (usage).
+- **Dry run of the migrations**: `node server/cli.ts migrate-dry-run <file>` runs the migrations of the version it
+  ships with on a copy of a SQLite file, never on the file itself (`server/platform/dry-run.ts`), e.g. a new image's
+  on a backup before the server is restarted on it: `docker run --rm --network none -v <data>:/data <new image> node
+  server/cli.ts migrate-dry-run /data/backup.db`. The copy is made with the backup's API (so the file may be the
+  server's, while it runs) in a folder of its own in the system's temporary folder (`TMPDIR`), and is removed at the
+  end, also when something fails. It is brought up to date as the server's start does it (`openDatabase`: the
+  migrations, an old file adopted first, then what every start makes, such as each person's first plan), its rows
+  counted and checked with SQLite's `pragma integrity_check` and `pragma foreign_key_check`, before the migrations and
+  after: a problem the file had before them already is no problem of the migrations, and fails nothing. It prints what
+  was applied (`- applied migration <name>`, or `- no migration to apply: the file is up to date`), each table whose
+  rows changed (`- plans: 2 → 3`; `- kept_apart: a new table, 0 rows`; `- weights: 5 → 4 (fewer)`; a table gone with
+  rows in it is fewer too), the checks after the migrations (`ok`, or each problem, at most 20 of each, with how many
+  were there before them: `foreign_key_check: 2 rows whose parent row is not there, 1 of them there before the
+  migrations already`; `integrity_check: ok (before the migrations: 1 problem)`; rows without their parent compared by
+  table and parent, as a rebuilt table may number its rows anew), and then `No table lost rows, and both checks pass.`
+  (exit code 0; when the file had problems, `No table lost rows, and the migrations made no new problem (the file had
+  some before them: above).`) or `Failed: …` with what failed (`rows were lost (<tables>)`, `integrity_check found new
+  problems`, `foreign_key_check found new rows without their parent`; 1). Migrations that throw: `The dry
+  run failed on the copy of <file>: <error>` (1); no file there: `There is no database at <file>.` (1); 2 for the
+  usage. Images older than the command don't have it (the usage, exit code 2).
+- **Row counts**: `node server/cli.ts row-counts [file]` prints the rows of each table of a SQLite file (by default
+  the server's, `DATABASE_URL` or `DB_PATH`), SQLite's own tables left out, as JSON by table name, e.g.
+  `{ "plans": 3, "weights": 120 }` (`server/platform/row-counts.ts`). It reads in one transaction, so it may run while
+  the server runs and sees the file as of one commit, and it never writes the file: with a `-wal` next to it (the
+  server has it open, or stopped without closing it) on a read-only connection, as one that may write would, closing
+  last, write the log into the file; else on a connection that may not write (`PRAGMA query_only`), as a read-only one
+  would leave `-wal` and `-shm` files next to a file nobody else has open. No file there:
+  `There is no database at <file>.`, one that isn't SQLite: `<file> is not a SQLite database.`, PostgreSQL:
+  `DATABASE_URL is PostgreSQL: row-counts counts the rows of a SQLite file.` (exit code 1). A deploy compares them
+  before and after.
 - **Migrations**: the tables are made and changed only by migrations, one set per database
   (`server/migrations/sqlite`, `server/migrations/postgres`, each starting with a baseline). They run on every start,
   before the server listens. After changing an entity, `npm run migrations -- create <name>` writes the migration for

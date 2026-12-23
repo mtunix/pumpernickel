@@ -46,6 +46,8 @@ const usage = [
   '       node server/cli.ts api-tokens <username>',
   '       node server/cli.ts revoke-token <username> <id>',
   '       node server/cli.ts backup <file>',
+  '       node server/cli.ts migrate-dry-run <file>',
+  '       node server/cli.ts row-counts [file]',
 ].join('\n')
 
 test('api-token <username> <read|write> <name> prints the token alone (to pipe it on), and apart that it is shown once; it works at once, with its name, scope and end', async () => {
