@@ -15,7 +15,8 @@ import { csvField } from '../platform/csv.ts'
 import { addDays, weekdayOf, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../body/index.ts'
 import type { TrainingSource } from '../../shared/activities/from-training.ts'
-import { calendarOf, planIdIn, planIdOn } from './plan.ts'
+import { holidayOn } from '../../shared/training/holidays.ts'
+import { calendarOf, keptApart, planIdIn, type Holiday } from './plan.ts'
 import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, SetDetail, SetLog, SkippedExercise } from './entities.ts'
 import { recordBefore, setDetailsOf } from './records.ts'
 import { settingOn } from './setting.ts'
@@ -90,9 +91,14 @@ async function storeDetails(em: EntityManager, date: string, exerciseId: number,
   }
 }
 
-/** The last session before date with reps or weight noted, to repeat or beat: also its effort, body weight and setting. */
-async function previousSession(em: EntityManager, weights: WeightLog, date: string, exerciseId: number) {
-  const dates = (await setDetailsOf(em, exerciseId, date)).map((row) => String(row.setLog[1]))
+/**
+ * The last session before date with reps or weight noted, to repeat or beat: also its effort, body weight and setting.
+ * Of the same kind: a session kept apart on a holiday (keptApart) goes on from the last one kept apart, of any
+ * holiday; every other one skips those.
+ */
+async function previousSession(em: EntityManager, weights: WeightLog, holidays: Holiday[], date: string, exerciseId: number) {
+  const apart = keptApart(holidays, date, exerciseId)
+  const dates = (await setDetailsOf(em, exerciseId, date)).map((row) => String(row.setLog[1])).filter((day) => keptApart(holidays, day, exerciseId) === apart)
   if (!dates.length) return null
   const previous = dates.reduce((max, d) => (compareText(d, max) > 0 ? d : max)) // max(date)
   return {
@@ -119,10 +125,12 @@ type DayRow = {
 
 /**
  * The Training day: entries of the weekday in the plan that applies on date (with sets done, skipped), extras,
- * details, the setting that day (and since when), last time, record, note.
+ * details, the setting that day (and since when), whether it is kept apart and last time, record, note; the holiday
+ * the date lies in (or null).
  */
 export async function trainingDay(em: EntityManager, date: string) {
-  const planId = await planIdOn(em, date)
+  const calendar = await calendarOf(em)
+  const planId = Number(planIdIn(calendar, date))
   // In the day's order; entries from before positions (NULL) first, as SQLite sorts NULLs.
   const entries = await em.find(PlanEntry, { planId, weekday: weekdayOf(date) }, { orderBy: { position: 'asc nulls first', id: 'asc' } })
   const logs = await em.find(SetLog, { date })
@@ -163,11 +171,19 @@ export async function trainingDay(em: EntityManager, date: string) {
       skipped: row.skipped === 1,
       details: await setDetails(em, date, row.exerciseId),
       setting: await settingOn(em, row.exerciseId, date),
-      previous: await previousSession(em, weights, date, row.exerciseId),
+      apart: keptApart(calendar.holidays, date, row.exerciseId),
+      previous: await previousSession(em, weights, calendar.holidays, date, row.exerciseId),
       best: best && { ...best, bodyKg: bodyKgOn(weights, best.date) },
     })
   }
-  return { date, entries: dayEntries, note, efforts: await effortsOn(em, date), bodyKg: bodyKgOn(weights, date) }
+  return {
+    date,
+    holiday: holidayOn(calendar.holidays, date) ?? null,
+    entries: dayEntries,
+    note,
+    efforts: await effortsOn(em, date),
+    bodyKg: bodyKgOn(weights, date),
+  }
 }
 
 /** Sets done of an exercise on a date (an extra when it isn't planned then); details of sets taken back go. */

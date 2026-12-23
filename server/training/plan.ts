@@ -7,6 +7,7 @@
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { addDays, localDate } from '../../shared/dates.ts'
+import { holidayOn } from '../../shared/training/holidays.ts'
 import { Exercise, ExerciseGroup, KeptApart, Plan, PlanEntry, SetLog } from './entities.ts'
 import { assertBindable, assertForeignIds, compareText, rowId } from '../platform/orm-types.ts'
 
@@ -60,8 +61,14 @@ export const calendarOf = async (em: EntityManager): Promise<Calendar> => ({ pla
  * may be any text from a request's path).
  */
 export const planIdIn = ({ plans, holidays }: Calendar, date: string) =>
-  holidays.find((holiday) => compareText(holiday.startsOn, date) <= 0 && compareText(date, holiday.endsOn) <= 0)?.id ??
-  (plans.findLast((plan) => compareText(plan.startsOn, date) <= 0) ?? plans[0])?.id
+  holidayOn(holidays, date)?.id ?? (plans.findLast((plan) => compareText(plan.startsOn, date) <= 0) ?? plans[0])?.id
+
+/**
+ * Whether a session (an exercise on a date) is kept apart from the usual progression: the date lies in a holiday that
+ * keeps that exercise apart, whatever its weekday (an extra too) and whether the holiday still plans it. Worked out
+ * each time, never stored per session: the holiday's dates and switches may change afterwards, and its sessions follow.
+ */
+export const keptApart = (holidays: Holiday[], date: string, exerciseId: number) => !!holidayOn(holidays, date)?.apart.includes(exerciseId)
 
 /** The plan that applies on date: a holiday's, else the usual plan, the last one started by then, else the first. */
 export async function planIdOn(em: EntityManager, date: string): Promise<number> {

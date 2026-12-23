@@ -4,7 +4,7 @@
 import type { EntityManager } from '@mikro-orm/core'
 import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
 import { Exercise, ExerciseGroup, KeptApart, MuscleGroup, Plan, PlanEntry } from './entities.ts'
-import { trainingDates, trainingSourcesFrom, trainingWeek } from './log.ts'
+import { noteSet, setSetsDone, trainingDates, trainingDay, trainingSourcesFrom, trainingWeek } from './log.ts'
 import {
   addEntry,
   addHoliday,
@@ -17,6 +17,7 @@ import {
   entriesOf,
   holidaysOf,
   keepApart,
+  keptApart,
   planIdIn,
   planIdOn,
   plansOf,
@@ -308,5 +309,121 @@ describe('kept apart', () => {
     expect(await addEntry(em, { planId: 3 }, { ...fields, weekday: 5, exerciseId: 2 })).toEqual({ id: 10, apart: true })
     expect(await addEntry(em, { planId: 2 }, { ...fields, weekday: 5, exerciseId: 2 })).toEqual({ id: 11, apart: false })
     expect(await changeEntry(em, 7, { ...fields, weekday: 3, exerciseId: 2 })).toMatchObject({ id: 7, exerciseId: 2, apart: true }) // pistols became dips
+  })
+})
+
+describe('a session kept apart: an exercise kept apart in a holiday, on its dates', () => {
+  // Dips (2) kept apart on the holiday 23 Dec – 3 Jan, not on the one in March.
+  const holidays = [
+    { id: 3, startsOn: '2026-12-23', endsOn: '2027-01-03', note: '', apart: [2] },
+    { id: 4, startsOn: '2027-03-01', endsOn: '2027-03-07', note: '', apart: [] },
+  ]
+
+  // (Which holiday a date lies in: shared/training/holidays.test.ts.)
+  test('only the exercises that holiday keeps apart', () => {
+    expect(keptApart(holidays, '2026-12-30', 2)).toBe(true) // dips
+    expect(keptApart(holidays, '2026-12-30', 1)).toBe(false) // pistols
+    expect(keptApart(holidays, '2027-03-03', 2)).toBe(false) // the dips in March
+  })
+})
+
+describe('"Last time" of a session kept apart', () => {
+  /**
+   * Dips at 20 kg on Sunday 20 Dec; the holiday 23 Dec – 3 Jan (3) keeping dips apart, done there at 0 kg on
+   * Wednesday 23 Dec and 30 Dec; pistols on 23 Dec, as at home.
+   */
+  async function dipsOnHoliday() {
+    const em = await usualPlans()
+    await addHoliday(em, lanzarote) // entries 7 (pistols), 8 (Wednesday's dips), 9 (Saturday's)
+    await keepApart(em, 3, 2, true)
+    const log = async (date: string, exerciseId: number, reps: number, weightKg: number | null) => {
+      await setSetsDone(em, date, exerciseId, 1)
+      await noteSet(em, date, exerciseId, 1, { reps, weightKg })
+    }
+    await log('2026-12-20', 2, 8, 20)
+    await log('2026-12-23', 2, 12, 0)
+    await log('2026-12-23', 1, 5, null)
+    await log('2026-12-30', 2, 13, 0)
+    return em
+  }
+
+  /** The date of "Last time" of an exercise on a date's Training day. */
+  const lastTime = async (em: EntityManager, date: string, exerciseId: number) =>
+    (await trainingDay(em, date)).entries.find((entry) => entry.exerciseId === exerciseId)!.previous?.date ?? null
+
+  test('on holiday the last session kept apart; back home the last one not', async () => {
+    const em = await dipsOnHoliday()
+    expect(await lastTime(em, '2026-12-23', 2)).toBeNull() // none kept apart before
+    expect(await lastTime(em, '2026-12-30', 2)).toBe('2026-12-23')
+    expect(await lastTime(em, '2027-01-06', 2)).toBe('2026-12-20') // back: not the holiday's at 0 kg
+    expect(await lastTime(em, '2027-01-06', 1)).toBe('2026-12-23') // pistols, done as at home
+  })
+
+  test("the next holiday's go on from the last one kept apart", async () => {
+    const em = await dipsOnHoliday()
+    await setSetsDone(em, '2027-01-06', 2, 1) // back home, at 22.5 kg
+    await noteSet(em, '2027-01-06', 2, 1, { reps: 8, weightKg: 22.5 })
+    await addHoliday(em, { startsOn: '2027-03-01', endsOn: '2027-03-07', note: '' }) // 4
+    await keepApart(em, 4, 2, true)
+    expect(await lastTime(em, '2027-03-03', 2)).toBe('2026-12-30')
+  })
+
+  test('an extra of the exercise on holiday is kept apart too', async () => {
+    const em = await dipsOnHoliday()
+    await setSetsDone(em, '2026-12-31', 2, 1) // Thursday
+    expect(await lastTime(em, '2026-12-31', 2)).toBe('2026-12-30')
+  })
+
+  test("the holiday's dates and switch decide, as they are now", async () => {
+    const em = await dipsOnHoliday()
+    await changeHoliday(em, 3, { ...lanzarote, startsOn: '2026-12-24' }) // 23 Dec is a usual day now
+    expect(await lastTime(em, '2027-01-06', 2)).toBe('2026-12-23')
+    await keepApart(em, 3, 2, false)
+    expect(await lastTime(em, '2027-01-06', 2)).toBe('2026-12-30')
+  })
+
+  test('its sessions stay kept apart when the holiday no longer plans the exercise: its entries deleted', async () => {
+    const em = await dipsOnHoliday()
+    await em.nativeDelete(PlanEntry, { planId: 3, exerciseId: 2 })
+    expect(await lastTime(em, '2027-01-06', 2)).toBe('2026-12-20')
+  })
+
+  test('… the exercise archived', async () => {
+    const em = await dipsOnHoliday()
+    await takeOutOfPlansFrom(em, 2, '2026-12-31') // from the usual plan too: back home, dips are an extra
+    await setSetsDone(em, '2027-01-06', 2, 1)
+    expect(await lastTime(em, '2027-01-06', 2)).toBe('2026-12-20')
+  })
+
+  test('… its entries changed to another exercise', async () => {
+    const em = await dipsOnHoliday()
+    for (const [id, weekday] of [
+      [8, 3],
+      [9, 6],
+    ])
+      await changeEntry(em, id, { weekday, exerciseId: 1, sets: '4', reps: '8–12', notes: '', optional: false })
+    expect(await lastTime(em, '2027-01-06', 2)).toBe('2026-12-20')
+  })
+
+  test('the day says its holiday and which of its sessions are kept apart', async () => {
+    const em = await dipsOnHoliday()
+    const day = async (date: string) => {
+      const { holiday, entries } = await trainingDay(em, date)
+      return { holiday, apart: entries.map((entry) => [entry.exerciseId, entry.apart]) }
+    }
+    expect(await day('2026-12-30')).toEqual({
+      holiday: { id: 3, ...lanzarote, apart: [2] },
+      apart: [
+        [1, false],
+        [2, true],
+      ],
+    })
+    expect(await day('2027-01-06')).toEqual({
+      holiday: null,
+      apart: [
+        [1, false],
+        [2, false],
+      ],
+    })
   })
 })

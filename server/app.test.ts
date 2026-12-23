@@ -268,6 +268,7 @@ describe('training days', () => {
       .get('/api/days/2026-11-02')
       .expect(200, {
         date: '2026-11-02',
+        holiday: null,
         entries: [
           {
             exerciseId: 1,
@@ -281,6 +282,7 @@ describe('training days', () => {
             skipped: false,
             details: [],
             setting: null,
+            apart: false,
             previous: null,
             best: null,
           },
@@ -310,6 +312,7 @@ describe('training days', () => {
       .get('/api/days/2026-11-02')
       .expect(200, {
         date: '2026-11-02',
+        holiday: null,
         entries: [
           {
             exerciseId: 1,
@@ -323,6 +326,7 @@ describe('training days', () => {
             skipped: false,
             details: [],
             setting: null,
+            apart: false,
             previous: null,
             best: null,
           },

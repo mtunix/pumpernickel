@@ -35,7 +35,7 @@ pipeline and a map of the code. For installing and running it, see the [README](
   exercises list their done sets with fields and a next set filled in from the set before it today, else the same set
   last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/training/sets.ts`); +
   "Log set" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
-  details, `previous` in `GET /api/days/:date`). Done sets are corrected under "Details"; untracked exercises can still
+  details, `previous` in `GET /api/days/:date`; on holiday, see Holidays). Done sets are corrected under "Details"; untracked exercises can still
   note them there.
   Fields are text with a numeric keyboard and take a decimal comma; they save while typing (0.8 s after the last key,
   at once when a field is left, the day changes or the page closes) and what is no number is marked, not saved.
@@ -184,6 +184,19 @@ pipeline and a map of the code. For installing and running it, see the [README](
     it. It is the holiday's, not its entries': with the exercise's entries deleted, changed to another exercise or gone
     when it is archived, the sessions logged stay apart. A new holiday starts with none kept apart; deleting it or the
     exercise (for good) deletes the switch.
+  - **Last time of a session kept apart**: a session (an exercise on a date) is kept apart when the date lies in a
+    holiday that keeps that exercise apart, whatever the weekday and whether the holiday still plans it (an extra of
+    dips on holiday too; an exercise it doesn't keep apart counts as usual). Worked out each time from the holiday's
+    dates and switches, never stored per session: when they change, its sessions follow (dips logged on 23 Dec before
+    the holiday from 23 Dec was noted are kept apart once it is). It changes one thing: which earlier session is "Last
+    time" (`previous` in `GET /api/days/:date`), and with it the next-step hint, the next set filled in and the hang
+    timer's start. A session kept apart goes on from the last one kept apart, of this holiday or an earlier one; every
+    other session skips them. Dips at 20 kg on 20 Dec, on holiday at 0 kg on 23 Dec: Last time on 30 Dec (holiday) is
+    23 Dec, on 23 Dec none, back home on 6 Jan 20 Dec, also once the holiday's dips entries are deleted, changed or
+    archived away; pistols done as at home on 23 Dec are Last time on 6 Jan. Everything else counts them as any
+    session: weekly sets, activity kcal, training days, History and records. `GET /api/days/:date` sends `holiday`
+    (`{ id, startsOn, endsOn, note, apart }` of the holiday the date lies in, or null) and with each entry `apart` (true
+    for a session kept apart).
 - **Order within a day** (Plan page, up/down arrows on each entry of a day with more than one): Today lists a day's
   exercises in that order. `plan_entries.position` (existing entries got their old order, by id); new entries and
   entries moved to another weekday go to the end of the day; a new plan or holiday copies the order.
@@ -1845,13 +1858,15 @@ them (units, language & format, adding a theme, the tests).
 
 - `shared/` — pure code that both the server and the client run, so a rule is written once. It imports only
   `shared/`: no server or client code, no package, no Node builtin (`scripts/architecture.test.ts` checks it).
-  `dates.ts` the week math; `energy.ts` the energy math as pure functions (BMR, deficit and pace, activity kcal, day
-  target, macros, nutrient limits, least-squares slope, adaptive TDEE); `units.ts` and `locale.ts` (see Units and
-  Language & format below); `theme.ts` the default theme id and what an id may be; `i18n/` the server's words, which
-  shared code says too (see Language & format). And the features' rules the client runs too:
+  `dates.ts` the week math; `text.ts` text in the order the databases compare it (`compareText`, which
+  `server/platform/orm-types.ts` passes on to the server); `energy.ts` the energy math as pure functions (BMR, deficit
+  and pace, activity kcal, day target, macros, nutrient limits, least-squares slope, adaptive TDEE); `units.ts` and
+  `locale.ts` (see Units and Language & format below); `theme.ts` the default theme id and what an id may be; `i18n/`
+  the server's words, which shared code says too (see Language & format). And the features' rules the client runs too:
   - `training/rules.ts`: what a set means (done at the lower end of "5–6", which details are kept, what a set may
     hold); `training/bands.ts`: what a band may hold (its colours, its range, how many), what a set's bands may be
     and a combination's range and strength (`rules.ts` imports it, so it imports nothing of `rules.ts`);
+    `training/holidays.ts`: the holiday a date lies in (`holidayOn`, compared as the databases compare text);
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the
     server's `training/starter.ts` adds them as ordinary rows;
@@ -1952,10 +1967,12 @@ them (units, language & format, adding a theme, the tests).
   one), each in one transaction; the holidays (`holidaysOf`, each with the exercises it keeps apart, `addHoliday` as a
   copy of the usual plan of its first day, `changeHoliday`, `deleteHoliday` while it has not ended, `keepApart`), each
   in one transaction; the plan of a date
-  (`planIdIn`, a pure function of the calendar, the usual plans and the holidays, which `calendarOf` reads once for a
-  range of dates; `planIdOn`; `usualPlanIdOn` for the starter template); a plan's entries, of the plan given or of the
-  plan of a date (`entriesOf`, `addEntry` at the end of its day, `changeEntry`, to the end of another weekday, each
-  with whether its plan keeps its exercise apart, `deleteEntry`), a day's order (`orderDay`), and an archived
+  (`planIdIn`, a pure function of the calendar, the usual plans and the holidays (`holidayOn`, shared), which
+  `calendarOf` reads once for a range of dates; `planIdOn`; `usualPlanIdOn` for the starter template); whether a session
+  is kept apart (`keptApart`, pure, of the calendar's holidays), which `log.ts`'s Last time follows; a plan's entries,
+  of the plan given or of the plan of a date (`entriesOf`, `addEntry` at the end of its day, `changeEntry`, to the end
+  of another weekday, each with whether its plan keeps its exercise apart, `deleteEntry`), a day's order
+  (`orderDay`), and an archived
   exercise taken out of the plan of a date, the later ones and the holidays not ended (`takeOutOfPlansFrom`, in the
   exercise's update); `hasPlan`, which the routes ask first where an unknown plan answers before what was sent. What
   a change refuses it answers as an outcome (`Refused`), nothing written, which `plan.routes.ts` turns into a status.

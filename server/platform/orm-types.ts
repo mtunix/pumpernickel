@@ -131,22 +131,8 @@ export function assertBindable(...values: unknown[]) {
  */
 export const asParameter = (value: number) => (Number.isNaN(value) ? null : value)
 
-/**
- * Text in the order both databases sort it: SQLite's BINARY and Postgres's COLLATE "C" (orm.ts) compare the UTF-8
- * bytes, which is the order of the code points. JavaScript's < compares UTF-16 units, which differs for characters
- * beyond U+FFFF; so TypeScript that sorts or compares what SQL did uses this.
- */
-export function compareText(a: string, b: string) {
-  const left = a[Symbol.iterator]()
-  const right = b[Symbol.iterator]()
-  for (;;) {
-    const x = left.next()
-    const y = right.next()
-    if (x.done || y.done) return x.done && y.done ? 0 : x.done ? -1 : 1
-    const difference = x.value.codePointAt(0)! - y.value.codePointAt(0)!
-    if (difference) return difference < 0 ? -1 : 1
-  }
-}
+// Text in the order both databases sort it: shared/, for the client too; here as the server's code has it.
+export { compareText } from '../../shared/text.ts'
 
 /**
  * The rows of entity that match where, as plain objects with the entity's property names (only fields, when given;
