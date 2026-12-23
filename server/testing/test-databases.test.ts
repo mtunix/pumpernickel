@@ -3,9 +3,9 @@
 import { MuscleGroup } from '../training/entities.ts'
 import { describeDatabases, firstUserEm, longTest, refusal, testDatabases } from './test-databases.ts'
 
-// A test's time and a longTest(30_000)'s on each database, by its name (docs/reference.md, "Database"): 15 s, room for
-// a machine busy with other runs, and 4 times both on PGlite, which is slower still; a long test 10 times its time on a
-// Postgres server, where every query is a round trip.
+// A test's time and a longTest(30_000)'s on each database, by its name (docs/reference/database.md, "Database"): 15 s,
+// room for a machine busy with other runs, and 4 times both on PGlite, which is slower still; a long test 10 times its
+// time on a Postgres server, where every query is a round trip.
 const times: Record<string, { test: number; long: number }> = {
   SQLite: { test: 15_000, long: 30_000 },
   'Postgres (PGlite)': { test: 60_000, long: 120_000 },

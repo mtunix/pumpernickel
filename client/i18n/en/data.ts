@@ -82,7 +82,7 @@ export const data = {
     statusFailed: "The food database status can't be loaded right now.",
     missing: 'There is no food database yet, so the search finds only your own foods.',
     mismatch: (database: string, country: string) => `The food database is for ${database}; it needs rebuilding for ${country}.`,
-    // FOOD_IMPORT=off: whoever runs the server runs the import (docs/reference.md, "Food data")
+    // FOOD_IMPORT=off: whoever runs the server runs the import (docs/reference/food-data.md, "Food data")
     importOff: (country: string) => `The food import is run on the server, not from the app: run it for ${country}.`,
     switchGroup: 'Switch the food country',
     confirm: (country: string, size: string) =>

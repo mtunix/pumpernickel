@@ -1,7 +1,7 @@
 # Running Pumpernickel
 
 How to install, configure, update, back up and secure your own instance. The [README](../README.md) has the short
-version; [reference.md](reference.md) describes how the app works inside.
+version; [reference.md](reference.md) and the files it lists describe how the app works inside.
 
 ## Install
 
@@ -78,8 +78,8 @@ from before the update (see [Data and backups](#data-and-backups)), then start t
 the backup is lost.
 
 The deploy script of the repository (`node scripts/deploy.ts <commit>`, from a checkout, over ssh: its settings in
-docs/reference.md, "Develop") does these steps for an image pinned to a commit in `docker-compose.override.yml`, and
-prints the way back that applies. Each run leaves its backups: two database files in the data folder,
+docs/reference/develop.md, "Develop") does these steps for an image pinned to a commit in `docker-compose.override.yml`,
+and prints the way back that applies. Each run leaves its backups: two database files in the data folder,
 `training.db.bak-deploy-<commit>-<time>` (the dry run's) and the same with `-restart` (the database just before the
 restart, the one to go back to), and `docker-compose.override.yml.bak-deploy-<commit>-<time>` next to the override.
 Nothing removes them: once the new version runs well, remove the older ones, e.g. all but the last deploy's with
@@ -384,5 +384,5 @@ The app doesn't compress its answers: let the reverse proxy do it (gzip or brotl
   `PASSWORD_LOGIN=false` if you want to. Still never set up: the setup link at start has "Set up with …".
 
 The server also limits how many requests one client may make, with stricter limits for imports, exports, lookups on
-other servers and failed sign-ins (see [Rate limits](reference.md#rate-limits)). Behind a reverse proxy, set
-`TRUST_PROXY` so each client counts on its own. All the details: [Accounts and sign-in](reference.md#accounts-and-sign-in).
+other servers and failed sign-ins (see [Rate limits](reference/rate-limits.md)). Behind a reverse proxy, set
+`TRUST_PROXY` so each client counts on its own. All the details: [Accounts and sign-in](reference/accounts.md).

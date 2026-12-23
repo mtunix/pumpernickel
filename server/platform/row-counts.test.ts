@@ -1,5 +1,5 @@
 // The rows of a SQLite file, table by table, and SQLite's own checks of it (row-counts.ts): what a deploy compares
-// before and after (docs/reference.md, "Database").
+// before and after (docs/reference/database.md, "Database").
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

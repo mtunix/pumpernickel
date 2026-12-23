@@ -1,5 +1,5 @@
-// Diary (docs/reference.md, "Diary"): a food of one's own, made from the add sheet and logged to a meal; a quick add
-// counted from its macros; the meal saved as a combo and logged again in one go; and the day's numbers on Today.
+// Diary (docs/reference/diary.md, "Diary"): a food of one's own, made from the add sheet and logged to a meal; a quick
+// add counted from its macros; the meal saved as a combo and logged again in one go; and the day's numbers on Today.
 import { expect, test, type Page } from '@playwright/test'
 
 /** A number of the day's card on Today ("Target", "Eaten"), as a number. */

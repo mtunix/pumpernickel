@@ -1,4 +1,5 @@
-// The command line, for whoever runs the server (README, "Security"; docs/reference.md, "Accounts and sign-in"):
+// The command line, for whoever runs the server (README, "Security"; docs/reference/accounts.md, "Accounts and
+// sign-in"):
 //   node server/cli.ts login-link <username>
 // prints a sign-in link for that person: it works once, within 15 minutes, also with PASSWORD_LOGIN=false (for
 // someone without a password, or who forgot it: signed in by the link, they may set a new one without the old one).
@@ -19,7 +20,7 @@
 // with the new image on a backup.
 //   node server/cli.ts row-counts [file]
 // prints the rows of each table of the SQLite file (by default the server's database) as JSON, without writing to it
-// (row-counts.ts): a deploy compares them before and after (scripts/deploy.ts; docs/reference.md, "Develop").
+// (row-counts.ts): a deploy compares them before and after (scripts/deploy.ts; docs/reference/develop.md, "Develop").
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { EntityManager } from '@mikro-orm/core'

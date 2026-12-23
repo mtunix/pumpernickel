@@ -445,7 +445,10 @@ function routesOf(app: Express) {
   )
 }
 
-/** The routes a token may reach (docs/reference.md, "API tokens"): every other route answers it 403 token-scope. */
+/**
+ * The routes a token may reach (docs/reference/accounts.md, "API tokens"): every other route answers it 403
+ * token-scope.
+ */
 const tokenRoutes = [
   'GET /api/me',
   'GET /api/me/token',

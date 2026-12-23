@@ -1,0 +1,68 @@
+# Screens
+
+A bottom bar (one-handed, respects the phone's safe areas): **Today** (one card with kcal left, macros and the week,
+its chevron opens the base and the nutrient limits, an exceeded limit is named while folded; then supplements, weight,
+meals, activities, link to the training; on Mondays the weekly check-in), **Training** (the sets of the day, see How it counts),
+**History** (nutrition, weight and waist charts, training), **More** (Plan, Exercises, Foods with recipes and combos,
+Profile & targets with the meal names and reminders, Supplements, Data, Settings, About). The app is installable (PWA, see Code) and works offline
+(see Offline).
+
+**Units** (More → Settings, also asked in the setup): metric (default) or imperial, the `units` key of the person's settings
+(`GET/PUT /api/settings`, `{ units: 'metric' | 'imperial' }`). Everything is stored metric (database, API, exports, ONT
+import); only what is shown and typed converts. Imperial: body weight, goal weight, creatine water and changes per week
+in lb (1 decimal), loads on sets in lb (the − / + step of How it counts, the next-step hint, last time, records, History, the hang
+timer), height in feet and inches (two fields; shown as 5′ 11″), waist and neck in inches (1 decimal), macros in g per lb
+(2 g/kg = 0.91 g/lb), and food amounts in oz (fl oz for foods in ml, US fluid ounce; 2 decimals): typed in oz in the
+amount step and the entry sheet (g/ml can still be picked; a portion stays by name, with its weight in oz unless the
+name has one: "1 cup, chopped (5.64 oz)", "1 portion (40 g)"), and shown in oz in the meals,
+the one-tap buttons (the steady amount converted, e.g. "+ 8 fl oz"), the usual card, combo items, recipe ingredients,
+cooked weight and portion weight. Nutrients stay per 100 g, and the own-food form takes g/ml. kcal stay kcal. A typed value is stored as its exact metric value (185 lb = 83.91458845 kg, 5′ 11″ = 180.34 cm, 3 oz =
+85.05 g), so it shows as typed again; a converted profile field, recipe or combo amount left as shown keeps its stored
+value. The server's
+messages with weights or lengths follow the setting too (limits rounded inwards: "between 44.1 and 881.8 lb"). The
+client keeps the setting in localStorage (the person's own on that device, see Accounts and sign-in, "The app"), so a
+start (also offline) uses the last value known, and asks the server once per start. Conversions, unit labels, the load step and number + unit formatting are all in `shared/units.ts` (shared
+with the server), the setting app-wide in `client/common/units.ts` (`useUnits`, `getUnits`). Things the user names stay as
+typed: a setting's unit ("55 cm"), supplement doses (g, mg, ml), and the plan's free-text targets.
+
+**Language & format** (More → Settings, above Units; the first question of the setup): Automatic (browser), English
+(UK), English (US) or Deutsch, the `language` key of the person's settings (`GET/PUT /api/settings`, `{ language: 'auto' |
+'en-GB' | 'en-US' | 'de-DE' }`, default `auto`). It decides both the texts (English for en-GB and en-US, German for
+de-DE; en-US says vacation where en-GB says holiday, `client/i18n/en/us.ts`, not in the server's messages) and how
+numbers, dates and times are written (Intl with that locale): en-GB "80.5 kg", "Wed 16 Dec", "20:00";
+en-US "Wed, Dec 16", "8:00 PM"; de-DE "80,5 kg", "Mi., 16. Dez.", "20:00", kcal grouped "2.450" (English groups
+only kcal and counts, "2,450"). Automatic takes the first of the browser's languages (`navigator.languages`) the app
+has: any German → de-DE, en-US → en-US, other English → en-GB, none → en-GB. A typed number takes a decimal point or
+comma in every language but no thousands separator ("1.234,5" is refused, "1.234" is 1.234), and fields are filled
+without grouping. The week starts on Monday in every language. Like the units, the client keeps the setting in
+localStorage (the first start offline is already in the right language) and asks the server once per start; a change
+shows at once (German the first time once its texts have loaded, a moment: only the language shown is loaded). The server writes its messages (errors the app shows, reminders, default meal names, a quick add's
+name, starter content) in the stored language, or with `auto` in the request's `Accept-Language` (the client always
+sends the locale it shows), else en-GB; reminders, which have no request, use the stored language (`auto` → en-GB).
+Starter content is added in the language of that moment and is ordinary data afterwards (never translated again);
+so are meal names once changed. Food country names are shown through `Intl.DisplayNames` outside English (the
+server sends English names). Not translated: food names from the databases, Compendium activity descriptions,
+anything typed in, the app's name, exports (CSV headers, JSON keys) and log lines.
+
+**Theme** (More → Settings, below Units): the app's colours, **Pumpernickel** (default; the logo's colours: paper and
+cream surfaces, rye-brown text, the plate brown as the accent in light mode and kraft in dark mode, on a warm
+near-black) or **Rye Field** (the same surfaces with a muted rye-field green as the accent, so done and progress stay
+green). Light or dark follows the phone in both. The `theme` key of the person's settings (`GET/PUT /api/settings`,
+`{ theme: string }`, a theme id: lower-case words joined by `-`, default `pumpernickel`). The server keeps any
+well-formed id, as the themes live in the client only; the client shows the default for an id it has no theme for (a
+theme from another build) and keeps the id. Like the units, the client keeps the setting in localStorage and asks the
+server once per start; a change shows at once. Each choice shows the theme's background, accent and History ramp in
+the mode the phone is in. Whatever means done, complete or success is green in every theme (the theme's `success`
+colour): ticks, done exercises and sets and how much of them is done (the day's progress segments, an exercise's
+ring, a supplement's ring, the weekly done bars), Just done, All taken, in the zone, new bests and records, the
+day-complete switch when on, "✓ weighed in", the protein-hit tick, and Saved messages. The accent is for actions and
+choices (buttons, the selected tab or option, Up next and the next set, links, macro bars, charts); the History
+grid and kcal bars use the theme's ramp. Warnings stay amber (the offline banner has an amber border so it reads as a
+warning on the warm backgrounds), errors red.
+
+The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/app/router.ts`, no library):
+`/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
+`/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a
+new history entry; another day or Foods tab replaces it (back leaves the page instead of stepping through days). "Back"
+in the header steps back to More when you came from there. The server (`server/platform/client.ts`) and the service worker answer
+every such address with `index.html`; `/api/*` and missing files (e.g. an old `/assets/*.js`) stay 404.

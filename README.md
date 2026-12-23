@@ -143,8 +143,8 @@ node scripts/dev-instance.ts --seed  # a throwaway instance with made-up data, t
 ```
 
 React, Vite, Tailwind and shadcn/ui on the client; Express 5 and MikroORM on the server, on SQLite (`node:sqlite`) or
-PostgreSQL. [docs/reference.md](docs/reference.md) describes how the app counts, every screen, the API, the food data,
-the database, where things are in the code, themes and releases.
+PostgreSQL. [docs/reference.md](docs/reference.md) and the files it lists describe how the app counts, every screen, the
+API, the food data, the database, where things are in the code, themes and releases.
 
 ## Licence
 

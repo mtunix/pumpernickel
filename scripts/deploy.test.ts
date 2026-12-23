@@ -1,5 +1,5 @@
-// The deploy script (scripts/deploy.ts; docs/reference.md, "Develop"), against a fake host: every command it would
-// run over ssh, in order, and where it stops. No test reaches a real host.
+// The deploy script (scripts/deploy.ts; docs/reference/develop.md, "Develop"), against a fake host: every command it
+// would run over ssh, in order, and where it stops. No test reaches a real host.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

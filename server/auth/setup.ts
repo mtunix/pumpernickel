@@ -1,5 +1,5 @@
-// The first admin (docs/reference.md, "Accounts and sign-in"). The migrations made an admin without a password, who
-// holds the data there was. At start, with AUTH=accounts, while no admin can sign in:
+// The first admin (docs/reference/accounts.md, "Accounts and sign-in"). The migrations made an admin without a
+// password, who holds the data there was. At start, with AUTH=accounts, while no admin can sign in:
 // - ADMIN_USERNAME + ADMIN_PASSWORD set: they become that admin's name and password (never over a password there is);
 // - else a setup link is printed to the log, a new one at every start (older ones stop working), valid 24 hours,
 //   once: opening it claims the admin with a name, a display name and a password (auth.routes.ts). Then the setup is

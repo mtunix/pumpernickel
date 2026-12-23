@@ -72,7 +72,7 @@ curl -s -b <scratchpad>/jar <url>/api/days/<YYYY-MM-DD>
 curl -s -b <scratchpad>/jar -X PUT -H 'Content-Type: application/json' -d '{"setsDone":3}' <url>/api/days/<YYYY-MM-DD>/exercises/<exerciseId>
 ```
 
-The routes and their bodies are in `docs/reference.md`. The server's errors show in the instance's output too.
+The routes and their bodies are in the spec, `docs/reference/` (its index: `docs/reference.md`). The server's errors show in the instance's output too.
 
 ## 4. Stop it
 

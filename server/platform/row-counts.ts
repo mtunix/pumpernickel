@@ -1,6 +1,7 @@
 // The rows of a SQLite file, table by table, and SQLite's own checks of it: node server/cli.ts row-counts and
-// migrate-dry-run (dry-run.ts), which a deploy compares before and after (scripts/deploy.ts; docs/reference.md,
-// "Database"). Counting, not reading: no row's content leaves here, and the file is never written.
+// migrate-dry-run (dry-run.ts), which a deploy compares before and after (scripts/deploy.ts;
+// docs/reference/database.md, "Database"). Counting, not reading: no row's content leaves here, and the file is never
+// written.
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import type { RowCounts } from './row-changes.ts'

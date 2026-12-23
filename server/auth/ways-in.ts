@@ -1,7 +1,7 @@
-// A person's ways in (docs/reference.md, "Accounts and sign-in"): what lets them sign in with the settings there are
-// now: a password, a passkey, a provider's login. Adding one (addWayIn: a passkey, a login linked) and removing one
-// (removeWayIn) are here; the last one can't be removed, so nobody locks themselves out. The CLI's sign-in link is no
-// way in (break-glass), nor is the account switcher's PIN.
+// A person's ways in (docs/reference/accounts.md, "Accounts and sign-in"): what lets them sign in with the settings
+// there are now: a password, a passkey, a provider's login. Adding one (addWayIn: a passkey, a login linked) and
+// removing one (removeWayIn) are here; the last one can't be removed, so nobody locks themselves out. The CLI's sign-in
+// link is no way in (break-glass), nor is the account switcher's PIN.
 //
 // Re-authentication: before a lasting way into an account is added (a passkey: passkeys.ts; a provider's login linked:
 // oidc.ts; a first password: auth.routes.ts), or a link is made that lets someone in (an admin's reset link and

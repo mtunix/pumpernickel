@@ -1,5 +1,5 @@
-// Plan and exercises (docs/reference.md, "Screens", More → Plan and Exercises): a new exercise with its muscle groups,
-// put on a rest day of the plan with its sets and reps, then on Training that day.
+// Plan and exercises (docs/reference/screens.md, "Screens", More → Plan and Exercises): a new exercise with its muscle
+// groups, put on a rest day of the plan with its sets and reps, then on Training that day.
 import { expect, test } from '@playwright/test'
 import { saving, thisWeeks } from './app.ts'
 

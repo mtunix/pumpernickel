@@ -1,5 +1,5 @@
-// Settings (docs/reference.md, "Screens": Language & format, Units): German and imperial units, which the whole app
-// shows at once and after a new start, then back to English (UK) and metric for the journeys after this one.
+// Settings (docs/reference/screens.md, "Screens": Language & format, Units): German and imperial units, which the whole
+// app shows at once and after a new start, then back to English (UK) and metric for the journeys after this one.
 import { expect, test } from '@playwright/test'
 import { day } from './app.ts'
 

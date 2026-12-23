@@ -1,9 +1,9 @@
-// The tables of signing in (docs/reference.md, "Accounts and sign-in"): devices, sessions, invites, identities, passkeys,
-// known devices, API tokens. They are the instance's, not anyone's data: no owner() (owner.ts), so the owner filter
-// doesn't apply to them, no export has them, and no route of someone's data reaches them (only server/auth/ reads and
-// writes them). Their column for the person is user_id like everywhere, but the property is personId, not userId: userId
-// is what marks a table as someone's data (owner.ts isOwned), which these are not. Tokens are never stored, only their
-// SHA-256 (tokens.ts).
+// The tables of signing in (docs/reference/accounts.md, "Accounts and sign-in"): devices, sessions, invites,
+// identities, passkeys, known devices, API tokens. They are the instance's, not anyone's data: no owner() (owner.ts),
+// so the owner filter doesn't apply to them, no export has them, and no route of someone's data reaches them (only
+// server/auth/ reads and writes them). Their column for the person is user_id like everywhere, but the property is
+// personId, not userId: userId is what marks a table as someone's data (owner.ts isOwned), which these are not. Tokens
+// are never stored, only their SHA-256 (tokens.ts).
 import { defineEntity, p, type InferEntity } from '@mikro-orm/core'
 import { User } from '../platform/users.ts'
 

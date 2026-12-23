@@ -1,6 +1,6 @@
-// Redeeming a one-time link (docs/reference.md, "Links"): the admin's setup link, an invite, a reset link, the CLI's
-// sign-in link, each completed with a way in (a password: auth.routes.ts; a passkey: passkeys.ts; a provider's login:
-// oidc.ts) or none (the sign-in link). links.ts makes and checks links; here one is used, once, in the same
+// Redeeming a one-time link (docs/reference/accounts.md, "Links"): the admin's setup link, an invite, a reset link, the
+// CLI's sign-in link, each completed with a way in (a password: auth.routes.ts; a passkey: passkeys.ts; a provider's
+// login: oidc.ts) or none (the sign-in link). links.ts makes and checks links; here one is used, once, in the same
 // transaction as what it does: claims the first admin (setup), makes the new person (invite), ends every session of
 // theirs and revokes every API token of theirs (reset), and stores the way in. A refusal in there (a username or a way
 // in taken meanwhile) leaves the link unused; a person disabled since (reset, login) spends it.

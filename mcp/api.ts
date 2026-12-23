@@ -1,11 +1,11 @@
-// The adapter's way to the server: its HTTP API, as any program with a token reaches it (docs/reference.md, "Accounts
-// and sign-in", "API tokens"). JSON in and out; the token, when there is one, as `Authorization: Bearer`. A change
-// says it is one (`X-Pumpernickel: 1`, the server's check of a change, also for a DELETE without a body). An answer
-// that isn't 2xx throws an ApiError that carries the status and the server's own message ({ error }, in the person's
-// language), so the tool shows it. The token is never part of a message.
-// A redirect is not followed: fetch would turn a POST into a GET without its body (a write that reports success and
-// wrote nothing) and leave the token out on another origin (a token that looks refused). It throws, naming where to.
-// A server that hasn't answered (all of it) within 30 s throws too, rather than keep a tool call waiting.
+// The adapter's way to the server: its HTTP API, as any program with a token reaches it (docs/reference/accounts.md,
+// "Accounts and sign-in", "API tokens"). JSON in and out; the token, when there is one, as `Authorization: Bearer`. A
+// change says it is one (`X-Pumpernickel: 1`, the server's check of a change, also for a DELETE without a body). An
+// answer that isn't 2xx throws an ApiError that carries the status and the server's own message ({ error }, in the
+// person's language), so the tool shows it. The token is never part of a message. A redirect is not followed: fetch
+// would turn a POST into a GET without its body (a write that reports success and wrote nothing) and leave the token
+// out on another origin (a token that looks refused). It throws, naming where to. A server that hasn't answered (all of
+// it) within 30 s throws too, rather than keep a tool call waiting.
 
 /** A refusal of the server (status: its answer; detail: its message) or a server that wasn't reached (status 0). */
 export class ApiError extends Error {

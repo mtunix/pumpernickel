@@ -1,5 +1,5 @@
 // Deploys an image of a commit on dev to a host that runs the app with Docker Compose, pinned to that commit in the
-// host's docker-compose.override.yml (docs/reference.md, "Develop"):
+// host's docker-compose.override.yml (docs/reference/develop.md, "Develop"):
 //   node scripts/deploy.ts <commit> [--yes]
 // It runs every command on the host over ssh, prints each before it runs it, and stops at the first that fails (or
 // that runs longer than 10 minutes). Until it changes the pin, a stop leaves the host as it was (but for the backup);
@@ -61,7 +61,7 @@ type Config = { ssh: string; stack: string; data: string; service: string; image
 
 const usage = [
   'Usage: node scripts/deploy.ts <commit> [--yes]',
-  'Deploys the image <DEPLOY_IMAGE>:sha-<commit> (the commit\'s first 7 hex digits) to the host: docs/reference.md, "Develop".',
+  'Deploys the image <DEPLOY_IMAGE>:sha-<commit> (the commit\'s first 7 hex digits) to the host: docs/reference/develop.md, "Develop".',
   '--yes: without asking before the restart.',
   'Settings: DEPLOY_SSH, DEPLOY_STACK, DEPLOY_DATA; DEPLOY_SERVICE (pumpernickel), DEPLOY_IMAGE (ghcr.io/mtunix/pumpernickel),',
   'DEPLOY_SUDO (1: docker through sudo -n; 0), DEPLOY_HEALTH_TIMEOUT (seconds, 300).',

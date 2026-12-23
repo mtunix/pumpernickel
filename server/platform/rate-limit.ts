@@ -1,9 +1,9 @@
-// Rate limits (docs/reference.md, "Rate limits"): how many requests one client may make, per group of routes. The
-// limiters themselves (express-rate-limit's rateLimit()) are made and installed in app.ts, first thing, so every
-// route behind them is covered; this module has the numbers, the 429 answer, RATE_LIMIT and TRUST_PROXY.
-// A client is the signed-in person (server/auth/sessions.ts), else its IP address (IPv6: its /56 network), as Express
-// sees it: behind a reverse proxy that is the proxy's address unless TRUST_PROXY says how to find the client's. Failed
-// sign-ins count per address and, apart from that, per username. Counts are kept in memory, so a restart resets them.
+// Rate limits (docs/reference/rate-limits.md, "Rate limits"): how many requests one client may make, per group of
+// routes. The limiters themselves (express-rate-limit's rateLimit()) are made and installed in app.ts, first thing, so
+// every route behind them is covered; this module has the numbers, the 429 answer, RATE_LIMIT and TRUST_PROXY. A client
+// is the signed-in person (server/auth/sessions.ts), else its IP address (IPv6: its /56 network), as Express sees it:
+// behind a reverse proxy that is the proxy's address unless TRUST_PROXY says how to find the client's. Failed sign-ins
+// count per address and, apart from that, per username. Counts are kept in memory, so a restart resets them.
 import express, { type Request, type Response } from 'express'
 import { ipKeyGenerator, type Options } from 'express-rate-limit'
 

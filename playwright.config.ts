@@ -1,7 +1,7 @@
-// The end-to-end happy paths (npm run e2e; docs/reference.md, "Develop"): a phone-sized Chromium against the built app,
-// served by server/main.ts as in production, on a fresh data folder each run. They check how the pieces join (the
-// bundle and its lazy chunks, the service worker, IndexedDB, cookies and CSRF, the router), never a behaviour a closer
-// test pins already (CLAUDE.md, "Tests: the closest, cheapest seam").
+// The end-to-end happy paths (npm run e2e; docs/reference/develop.md, "Develop"): a phone-sized Chromium against the
+// built app, served by server/main.ts as in production, on a fresh data folder each run. They check how the pieces join
+// (the bundle and its lazy chunks, the service worker, IndexedDB, cookies and CSRF, the router), never a behaviour a
+// closer test pins already (CLAUDE.md, "Tests: the closest, cheapest seam").
 import { defineConfig, devices } from '@playwright/test'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -59,7 +59,7 @@ export default defineConfig({
     env: {
       PORT: process.env.E2E_PORT,
       TZ: process.env.E2E_TZ,
-      // Passkeys work at http://localhost (docs/reference.md, "Passkeys"); the setup link names this address.
+      // Passkeys work at http://localhost (docs/reference/accounts.md, "Passkeys"); the setup link names this address.
       PUBLIC_URL: baseURL,
       // No food import: it downloads about 1.5 GB. Own foods and quick add work without it.
       FOOD_IMPORT: 'off',
