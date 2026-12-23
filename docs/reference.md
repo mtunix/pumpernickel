@@ -2158,7 +2158,10 @@ them (units, language & format, adding a theme, the tests).
 - `scripts/` — tools run by Node directly (type-checked with `scripts/tsconfig.json`, the server's settings):
   `check-licenses.ts` (`npm run licenses:check`, see Develop), `migrations.ts` (`npm run migrations`), `icons.ts`
   (above), `test-lock.ts` (test runs take turns), `orm-spike-measure.ts` (start-up time, memory and request times
-  of checkouts side by side), `screenshots.ts` (`npm run screenshots`, see Develop); and `architecture.test.ts`, the import structure above.
+  of checkouts side by side), `screenshots.ts` (`npm run screenshots`, see Develop), `dev-instance.ts` and `shot.ts` (a
+  throwaway instance and a look at it, see Develop; `instance-guard.ts` ends its server with it), `demo-data.ts` (the
+  made-up data of `screenshots.ts` and `dev-instance.ts --seed`), `phone.ts` (the phone-sized Chromium they look
+  through); and `architecture.test.ts`, the import structure above.
 - `mcp/` — the MCP adapter: a local MCP server for Claude Code (README.md, "Use it with Claude"), run by Node from a
   checkout (`node mcp/server.ts`; type-checked with `mcp/tsconfig.json`, the server's settings; not in the image). It
   reaches one person's data through the API only, as any program with an API token does (see Accounts and sign-in,
@@ -2257,6 +2260,7 @@ npm run migrations -- check  # the migrations match the entities (SQLite and Pos
 npm run dev:server     # API on :3000 (DB in data/training.db)
 npm run dev:client     # UI on :5173, proxies /api to :3000
 npm run screenshots    # the README's screenshots (docs/screenshots/), from made-up data
+node scripts/dev-instance.ts --seed  # a throwaway instance with made-up data, to look at (below)
 ```
 
 The server's tests run on SQLite. To run them on PostgreSQL too: `TEST_DATABASE_URL=pglite npx vitest run --project
@@ -2270,12 +2274,49 @@ rules that need no type information (with them a run took over a minute). Pretti
 `.git-blame-ignore-revs`: `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip it.
 
 **Screenshots** (`scripts/screenshots.ts`; `npm run screenshots` builds the app first): the README's six pictures of
-the app (`docs/screenshots/*.png`). Like the end-to-end tests, it runs the built app with `server/main.ts` on a
-temporary data folder of its own (port 3931, `FOOD_IMPORT=off`, `RATE_LIMIT=off`, `TZ=Europe/Berlin`), signs in as a
-made-up admin (`ADMIN_USERNAME`, `ADMIN_PASSWORD`) and walks the setup (the Full body starter plan). It then adds six
-weeks of made-up data through the API (weigh-ins, the plan's sets with a step up each week, four weeks of meals from
-foods of its own, creatine and vitamin D) and photographs Today, the meals, a training day and History's nutrition,
-weight and muscle groups in a phone-sized Chromium (Pixel 7, twice the pixels). Never with anyone's real data.
+the app (`docs/screenshots/*.png`). It starts a throwaway instance as below, on port 3931 with the `dist/` it built,
+and seeds it (`scripts/demo-data.ts`): it signs in as the made-up admin and walks the setup (the Full body starter
+plan), then adds six weeks of made-up data through the API (weigh-ins, the plan's sets with a step up each week, four
+weeks of meals from foods of its own, creatine and vitamin D), the same numbers every run. It photographs Today, the
+meals, a training day and History's nutrition, weight and muscle groups in a phone-sized Chromium (Pixel 7, twice the
+pixels, en-GB, the service worker blocked). Never with anyone's real data. Run on the same day, it writes the same
+files byte for byte.
+
+**A throwaway instance** (`scripts/dev-instance.ts`, `scripts/shot.ts`; for agents, the `run-app` skill in
+`.claude/skills/run-app/SKILL.md`): to look at the app as it is. `node scripts/dev-instance.ts [--port N] [--seed]
+[--no-build] [--keep]` makes a fresh data folder in the system's temporary folder (`pumpernickel-instance-…`), builds
+the app into it (`npm run build -- --outDir <folder>/client`; with `--no-build` it serves the checkout's `dist/`,
+which `npm run build` replaces, also while it is served) and runs it with `server/main.ts` on 127.0.0.1 only, on a
+free port (or N; one in use is refused). Several run side by side, also from one checkout. Of the shell's environment
+the server gets only `PATH` and `HOME` (no `DATABASE_URL`, no `AUTH`: never real data), and
+`LISTEN_ADDRESS=127.0.0.1`, `DB_PATH` in the folder, `CLIENT_DIR` (its build), `PORT`,
+`PUBLIC_URL=http://localhost:<port>`, `TZ=Europe/Berlin`, `FOOD_IMPORT=off`, `RATE_LIMIT=off`, and the made-up admin
+as `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Its output goes to `server.log` in the folder, its errors to stderr too.
+`--seed` adds the screenshots' made-up data (above) in a headless Chromium. Once `/api/health` answers (each try 2 s
+at most, 120 s in all) it prints `Ready: <url>`, the admin's username and password, a one-time sign-in link
+(`login-link`, see Accounts and sign-in), the folder, a `shot.ts` command writing into the system's temporary folder,
+and both pids, and runs until stopped (SIGTERM, SIGINT, SIGHUP): the server shuts down and the folder goes, unless
+`--keep`. Every other end prints `Failed: <why>` first and exits 1 (2 for usage): a port in use, the build failing,
+the server ending or staying silent before it is ready (an answer once it has ended is another server's), being
+stopped before it is ready (the build's process group, the server and the folder go with it), or the server ending by
+itself later. The server ends with the script however the script ends, also killed with SIGKILL: its stdin is a pipe
+from the script, and `scripts/instance-guard.ts`, preloaded into it (`node --import`), stops it with SIGTERM (exit 1
+after 10 s) when the system closes that pipe. The folder records the pids of the script, the server and the build's
+process group while it builds, each with its start time (`/proc/<pid>/stat`), and `--keep` (`instance.json`); a start
+removes the folders of instances whose script, server and build have all ended (a zombie, or a pid now another
+process's, started at another time, counts as ended), unless kept, and leaves those without a record it can read. The
+pids are this pid namespace's: an instance in a sandbox with its own, sharing the temporary folder, needs a `TMPDIR`
+of its own. A build runs on when the script is killed with SIGKILL, to its end. `node scripts/shot.ts <url> <out.png>
+[--full-page] [--signed-out]` signs in as the made-up admin (not with `--signed-out`), opens the page in the same
+phone-sized Chromium with the service worker allowed (blocked, the app's registration logs a warning), waits until the
+network is quiet, writes the screen (or the whole page) and prints the address the page ended up at, then each console
+message, uncaught error and failed request, also when the page or the screenshot fails; exit 1 when it can't sign in
+or the page doesn't load, 2 for usage. Tests: `scripts/dev-instance.test.ts` (the options, the ports, the start and
+stop against fake servers and builds: the environment, the build's folder, the folder removed, kept or swept (records
+gone, kept, running, reused pids, old or unreadable), a server that ends first, never answers or ignores SIGTERM, a
+port in use; in processes of their own, the server ending with a script killed with SIGKILL, the build outliving one
+killed while building, one that throws or exits, and the script's `Ready`, `Failed` and stop) and
+`scripts/shot.test.ts` (its options, and what it prints with a fake page).
 
 **End-to-end tests** (`e2e/`, `playwright.config.ts`, Playwright; `npm run e2e`): what a person does with the app, happy
 paths only, in Chromium with a phone's screen (Pixel 7), against the built app (`npm run e2e` builds it first) served by
