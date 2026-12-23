@@ -19,7 +19,7 @@
 // with the new image on a backup.
 //   node server/cli.ts row-counts [file]
 // prints the rows of each table of the SQLite file (by default the server's database) as JSON, without writing to it
-// (row-counts.ts): a deploy compares them before and after (docs/reference.md, "Database").
+// (row-counts.ts): a deploy compares them before and after (scripts/deploy.ts; docs/reference.md, "Develop").
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { EntityManager } from '@mikro-orm/core'

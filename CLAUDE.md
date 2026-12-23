@@ -73,3 +73,7 @@ packages, never `server/` (its tests aside). A tool wraps one route a token reac
 
 `scripts/architecture.test.ts` says when you got it wrong. A lasting exception is written into the check with its
 reason.
+
+## Deploy
+
+Deploy with `node scripts/deploy.ts <commit>` (docs/reference.md, "Develop", "Deploy"), not step by step by hand.
