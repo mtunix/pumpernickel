@@ -6,6 +6,7 @@
 // test.
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { isTestCode } from './is-test-code.ts' // exempt from everything but the cycles
 
 const root = path.join(import.meta.dirname, '..')
 const sourceFolders = ['server', 'shared', 'client', 'scripts', 'mcp', 'e2e']
@@ -51,10 +52,6 @@ function sourceFiles(dir: string): string[] {
 }
 
 const files = [...sourceFolders.flatMap(sourceFiles), ...readdirSync(root).filter((name) => /\.tsx?$/.test(name))]
-
-/** A test file or a helper only tests use (all of e2e/): exempt from everything but the cycles. */
-const isTestCode = (file: string) =>
-  /\.test\.tsx?$/.test(file) || /(^|\/)(test-[\w-]+|fake-[\w-]+|fixture-zip)\.tsx?$/.test(file) || /(^|\/)testing\//.test(file) || file.startsWith('e2e/')
 
 // `import … from '…'`, `export … from '…'` (both possibly over several lines), `import '…'` and `import('…')`. An
 // `import type` or `export type` runs nothing, so it is no runtime edge; neither is a lazy import('…'), which loads

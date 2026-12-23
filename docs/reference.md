@@ -2155,8 +2155,10 @@ them (units, language & format, adding a theme, the tests).
   (`licenses/zxing-cpp.txt`); the service worker caches it on first open only.
 - `scripts/` — tools run by Node directly (type-checked with `scripts/tsconfig.json`, the server's settings):
   `check-licenses.ts` (`npm run licenses:check`, see Develop), `migrations.ts` (`npm run migrations`), `icons.ts`
-  (above), `test-lock.ts` (test runs take turns), `orm-spike-measure.ts` (start-up time, memory and request times
-  of checkouts side by side), `screenshots.ts` (`npm run screenshots`, see Develop); and `architecture.test.ts`, the import structure above.
+  (above), `test-lock.ts` (test runs take turns), `red-check.ts` (`npm run red-check`, see Develop) with its vitest
+  reporter `red-check-reporter.ts`, `is-test-code.ts` (which files are test code, for it and the architecture check),
+  `orm-spike-measure.ts` (start-up time, memory and request times of checkouts side by side), `screenshots.ts` (`npm run
+  screenshots`, see Develop); and `architecture.test.ts`, the import structure above.
 - `mcp/` — the MCP adapter: a local MCP server for Claude Code (README.md, "Use it with Claude"), run by Node from a
   checkout (`node mcp/server.ts`; type-checked with `mcp/tsconfig.json`, the server's settings; not in the image). It
   reaches one person's data through the API only, as any program with an API token does (see Accounts and sign-in,
@@ -2255,6 +2257,7 @@ npm run migrations -- check  # the migrations match the entities (SQLite and Pos
 npm run dev:server     # API on :3000 (DB in data/training.db)
 npm run dev:client     # UI on :5173, proxies /api to :3000
 npm run screenshots    # the README's screenshots (docs/screenshots/), from made-up data
+npm run red-check      # the new and changed tests fail on the code of before the change
 ```
 
 The server's tests run on SQLite. To run them on PostgreSQL too: `TEST_DATABASE_URL=pglite npx vitest run --project
@@ -2266,6 +2269,67 @@ there for typescript-eslint, which parses with TypeScript's JavaScript API, and 
 rules that need no type information (with them a run took over a minute). Prettier's settings are in
 `prettier.config.js`; it leaves the Markdown files as they are written. The commit that formatted everything is in
 `.git-blame-ignore-revs`: `git config blame.ignoreRevsFile .git-blame-ignore-revs` makes `git blame` skip it.
+
+**Red check** (`scripts/red-check.ts`; `npm run red-check -- [--base <ref> | --base-exact <ref>] [--allow-green <name>]…
+[test files…]`): proves that the new and changed tests fail without the change, as CLAUDE.md's first rule asks. The base
+is where HEAD left `--base <ref>` (`git merge-base HEAD <ref>`: `--base dev` checks a branch's own changes, also after
+`dev` moved on), or the commit `--base-exact <ref>` names, as it is. Without either: `HEAD` while the working tree has
+changes not committed to tracked files, or untracked test files or helpers (checking what is about to be committed; any
+other untracked file counts for nothing), else `HEAD~1` (the last commit). It takes the test files (`*.test.ts`,
+`*.test.tsx`, not `e2e/`) added or changed between the base and the working tree, untracked ones too, or the files given
+(in the repository); a renamed one (`git mv`, as `git diff -M` finds it) is compared with its old name. In a temporary
+git worktree of the base (`pumpernickel-red-check-*` in the temporary folder, locked with the reason `red-check pid
+<pid> start <start>`, its start in clock ticks after boot from `/proc/<pid>/stat`), with the checkout's `node_modules`
+linked in, it puts those test files and the test helpers changed or added since the base (what `scripts/is-test-code.ts`
+calls test code, and `fixtures/` folders) as they are now, and runs vitest there on them: by the base's
+`vite.config.ts`, so its global setup takes the test lock as every run does (a base from before the lock, 48bb222, is
+refused), with the reporter of `scripts/red-check-reporter.ts` (vitest's JSON report leaves out how the source marks a
+test and the errors of the describes' hooks). The worktree is removed afterwards, also on a failure or when the check is
+stopped (Ctrl+C, SIGTERM); one a killed check left (its pid gone, or taken by a process of another start; without a
+start in the reason, by one that doesn't name red-check) is removed at the next check's start, after stopping a vitest
+still running its tests there (on Linux: a process whose program is that worktree's `vitest.mjs`). Each new or changed
+test is then:
+
+- **red**: it failed on the old code, as it should; shown with its failure's message (its lines before the stack,
+  joined, and cut at 200 characters) and the line of the test file it failed at. A test skipped there because a hook
+  around it threw (a describe's or the file's `beforeAll`) is red too, for the hook's reason.
+- **red-import**: it, or its whole file, failed because a module, or a function, class or component of one, isn't there
+  in the old code (vitest's `Cannot find module`, `… is not a function` or `… is not a constructor` on an import,
+  React's `Element type is invalid`). Allowed (a new module's tests fail so), but listed apart, for a human to check
+  that it fails for the reason the change gives. A missing export read as a value fails as red.
+- **red-helper**: it failed, and the first frame of the failure in the repository is in a test helper copied in as it is
+  now: maybe for the helper's sake, not the change's. Allowed, listed apart, like red-import. (Copying the changed
+  helpers, not only the new ones, is what lets a test use a helper's new function.)
+- **timeout**: it, or a hook around it, timed out there, which says nothing either way (a machine under load); never
+  red. So is a later failure in its file, changed or not: the work of the test that timed out may still run (a PGlite
+  test goes on writing) and spoil it. A test that times out on the old code for a real reason (it waits for what isn't
+  there) can't pass the check: make it fail faster.
+- **green**: it passed on the old code, so it proves nothing about the change. The check fails unless the test is
+  allowed by the name it prints (`describe > test`): `--allow-green '<name>'`, for a test that only pins what the old
+  code did already (a refactor). A `test.fails` is judged by what vitest reports: passed (its body failed) is green.
+- **skipped**: the source skips it (`skip`, `todo`, `skipIf`), or it skips itself (`ctx.skip()`: skipped though the
+  source runs it, with no hook or file error); not judged.
+- **unexplained**: never finished there, though the source runs it, and no hook or file error says why.
+
+A test is new or changed when a line between its name and its closing parenthesis was added, changed or deleted: vitest
+locates each test (`--includeTaskLocation`), and TypeScript's parser reads its call. The tests of a table (`test.each`,
+`test.for`, and those in a `describe.each` or `describe.for`) share their location; when a table's rows are an array
+literal, written there or in a declaration it names (in the file or a describe), the n-th test there is the n-th row
+(inside a table of tables, counted out from the innermost), and only a row that changed makes its test changed; a change
+to the test's name or function makes all of them. The rows of any other table (a call, a spread, a template) can't be
+told apart: when it changes, all its tests count, and the check says so; nor can rows written on one line, when that
+line changes (all of them count, said). A change elsewhere in the file (an import, a helper, a hook) makes no test
+changed; the check counts those lines (blank ones and comments aside; not in a file that failed as a whole, whose tests
+vitest never located): `3 changed lines touch no test (a helper, a constant, a hook, an import?)`. An unchanged test in
+a changed file runs too and is counted (`3 unchanged tests, not judged: 1 red, 2 green`), never judged: whatever it does
+on the old code, it was not written for this change. So one that fails there and passes now, made to pass by the change,
+neither proves the change nor fails the check.
+
+Exit 1 when a new or changed test passes on the old code but those allowed; else 2 when one could not be judged (a
+timeout: run it again; unexplained; or a test file the old config does not take, so vitest ran nothing of it there) or
+the check could not run (its arguments, the base, no `node_modules`, a report vitest could not write whole: a full
+disk?); 130 when stopped; else 0. The old code runs with today's `node_modules`; a base with other migrations makes the
+PGlite tests' saved copy (`server/testing/test-pglite.ts`) again, once.
 
 **Screenshots** (`scripts/screenshots.ts`; `npm run screenshots` builds the app first): the README's six pictures of
 the app (`docs/screenshots/*.png`). Like the end-to-end tests, it runs the built app with `server/main.ts` on a

@@ -23,6 +23,7 @@
     "licenses:check": "node scripts/check-licenses.ts",
     "migrations": "node scripts/migrations.ts",
     "screenshots": "npm run build && node scripts/screenshots.ts",
+    "red-check": "node scripts/red-check.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

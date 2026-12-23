@@ -23,6 +23,7 @@ screen's flow, routing, sign-in, the service worker or offline, the build or the
 push.
 
 A test that was never red proves nothing. Commit the test with the fix.
+Before committing a fix or a new behaviour, run `npm run red-check` (`-- --base dev` on a branch): it fails if a new or changed test passes on the old code.
 
 Test runs on this machine take turns (`scripts/test-lock.ts`), across checkouts, worktrees and agents: a run that
 finds another going prints `Waiting for the tests running in …` and starts when that one ends, so a run may take a
