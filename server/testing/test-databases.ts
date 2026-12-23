@@ -17,7 +17,8 @@
 //
 // A server test has 15 seconds (vite.config.ts), but 4 times that on PGlite (testTimeout): with
 // TEST_DATABASE_URL=pglite every test of a file that uses this module, else the tests describeDatabases makes on it. A
-// long test asks for its time on SQLite with longTest.
+// long test asks for its time on SQLite with longTest. Each test has an ORM of its own, which refuses every query once
+// the test is over (closeAfterTest): what a test that ran out of time still sends reaches no other test.
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,14 +37,14 @@ import { upgradeLegacySchema } from '../platform/legacy-schema.ts'
 import { entities } from '../entities.ts'
 import { migrate, postgresOptions, sqliteConnection, sqliteOrm, type Orm } from '../platform/orm.ts'
 import { setInstanceSetting } from '../settings/settings.ts'
-import { migratedPglite } from './test-pglite.ts'
+import { migratedPglite, pgliteOrmOn } from './test-pglite.ts'
 import { createUser, firstUserId } from '../platform/users.ts'
 import { userEm } from '../platform/owner.ts'
 
 export type TestDatabase = {
   name: string
   kind: 'sqlite' | 'postgres'
-  /** A new, empty database; closed when the test is over. */
+  /** A new, empty database, an ORM of this test's own; closed for good when the test is over (closeAfterTest). */
   open(): Promise<{ orm: Orm }>
   /** What is slow to start (PGlite takes seconds, more on a Raspberry Pi), for a beforeAll with time for it. */
   prepare(): Promise<void>
@@ -65,10 +66,43 @@ const serverTimeout = 15_000
  */
 const onPglite = { testTimeout: 4 * serverTimeout, longTestFactor: 4 }
 
-/** Closes what open made once the test is over. */
-function closeAfterTest(close: () => Promise<void> | void) {
+/** What a test's ORM answers once the test is over (closeAfterTest). */
+const testIsOver = 'The test this database was opened for is over: nothing more reaches it (test-databases.ts).'
+
+/**
+ * What makes a MikroORM connection refuse every query from then on: every query asks its ensureConnection first,
+ * connect opens again what close closed, and getClient is Kysely's way in. Checked now, so that a MikroORM that names
+ * them otherwise fails every test at its start, not lets their work through.
+ */
+export function refusal(connection: object) {
+  const ways = ['ensureConnection', 'connect', 'getClient'] as const
+  const missing = ways.filter((way) => typeof (connection as Record<string, unknown>)[way] !== 'function')
+  if (missing.length > 0) {
+    throw new Error(`MikroORM's connection has no ${missing.join(', ')}: closeAfterTest (test-databases.ts) can't close it for good.`)
+  }
+  const over = () => {
+    throw new Error(testIsOver)
+  }
+  return () => Object.assign(connection, { ensureConnection: async () => over(), connect: async () => over(), getClient: over })
+}
+
+/**
+ * Closes orm once the test is over, for good, and then does what else there is to clean up. A test that runs out of
+ * time is failed and the next one starts, but its code goes on (vitest can't stop it), and a closed ORM opens again at
+ * its next query: on Postgres, where the next test empties and uses the same tables, what the test still sent would
+ * be written into the next test's. So from the test's end on, orm refuses every query. A transaction it has open then
+ * rolls back, unless the test's own code catches the refusal and goes on; either way it ends before the next test
+ * empties the tables (closing waits for a pool's connections lent out; PGlite runs one transaction after another). So
+ * cleanup that touches the database is registered after open() (onTestFinished runs the last registered first), in an
+ * afterEach or in a fixture: one in an onTestFinished registered before open(), an onTestFailed or an afterAll is
+ * refused.
+ */
+function closeAfterTest(orm: Orm, then?: () => void) {
+  const refuse = refusal(orm.em.getConnection())
   onTestFinished(async () => {
-    await close()
+    refuse()
+    await orm.close()
+    then?.()
   })
 }
 
@@ -101,14 +135,16 @@ export const createFirstUser = (em: EntityManager) => createUser(em, { username:
 export const firstUserEm = async (orm: Orm) => userEm(orm, await firstUserId(orm.em.fork()))
 
 /**
- * Postgres: one ORM per test file (made by migrated, its tables made by the migrations); each test then finds them
- * empty, the ids starting at 1 again. After the file, done(orm) cleans up and the ORM is closed. (Made while the file
- * is collected, so that its afterAll belongs to the file.)
+ * Postgres: one database per test file (the ORM migrated makes, its tables made by the migrations); each test then has
+ * an ORM of its own on it (another), which finds the tables empty, the ids starting at 1 again, and is closed when the
+ * test is over. After the file, done(orm) cleans up and the file's ORM is closed. (Made while the file is collected,
+ * so that its afterAll belongs to the file.)
  */
 function postgres(
   name: string,
   times: Pick<TestDatabase, 'testTimeout' | 'longTestFactor'>,
   migrated: () => Promise<Orm>,
+  another: (orm: Orm) => Promise<Orm>,
   done?: (orm: Orm) => Promise<void>,
 ): TestDatabase {
   let shared: Promise<Orm> | undefined
@@ -126,7 +162,8 @@ function postgres(
       await (shared ??= migrated())
     },
     async open() {
-      const orm = await (shared ??= migrated())
+      const orm = await another(await (shared ??= migrated()))
+      closeAfterTest(orm)
       const em = orm.em.fork()
       await em.getConnection().execute(
         `truncate ${tableNames()
@@ -141,7 +178,7 @@ function postgres(
 }
 
 /** PGlite in this process, its tables in the default schema (it is this file's alone); test-pglite.ts. */
-const pglite = () => postgres('Postgres (PGlite)', onPglite, () => migratedPglite())
+const pglite = () => postgres('Postgres (PGlite)', onPglite, () => migratedPglite(), pgliteOrmOn)
 
 /**
  * The Postgres at url, in a schema of this test file's own: so files running at the same time don't meet. A long test
@@ -153,23 +190,28 @@ const pglite = () => postgres('Postgres (PGlite)', onPglite, () => migratedPglit
  */
 function postgresAt(url: string) {
   const schema = `pumpernickel_test_${process.pid}_${Math.random().toString(36).slice(2, 8)}`
+  // An ORM on the schema: the file's, which makes it, and each test's (a pool of its own).
+  const inSchema = async () => {
+    const options = await postgresOptions(url)
+    return (await MikroORM.init({
+      ...options,
+      schema,
+      migrations: { ...options.migrations, schema },
+      driverOptions: { options: `-c search_path=${schema}` },
+      // MikroORM reads every schema's tables when it compares (orm.test.ts); other files' schemas come and go meanwhile.
+      schemaGenerator: { ...options.schemaGenerator, skipTables: [new RegExp(`^(?!${schema}\\.)[^.]+\\.`)] },
+    })) as Orm
+  }
   return postgres(
     'Postgres (TEST_DATABASE_URL)',
     { testTimeout: serverTimeout, longTestFactor: 10 },
     async () => {
-      const options = await postgresOptions(url)
-      const orm = (await MikroORM.init({
-        ...options,
-        schema,
-        migrations: { ...options.migrations, schema },
-        driverOptions: { options: `-c search_path=${schema}` },
-        // MikroORM reads every schema's tables when it compares (orm.test.ts); other files' schemas come and go meanwhile.
-        schemaGenerator: { ...options.schemaGenerator, skipTables: [new RegExp(`^(?!${schema}\\.)[^.]+\\.`)] },
-      })) as Orm
+      const orm = await inSchema()
       await orm.em.getConnection().execute(`create schema "${schema}"`)
       await migrate(orm)
       return orm
     },
+    inSchema,
     async (orm) => {
       await orm.em.getConnection().execute(`drop schema "${schema}" cascade`)
     },
@@ -233,7 +275,7 @@ const sqliteInMemory: TestDatabase = {
   async prepare() {},
   async open() {
     const orm = sqliteCopy()
-    closeAfterTest(() => orm.close())
+    closeAfterTest(orm)
     await startDatabase(orm)
     return { orm }
   },
@@ -249,10 +291,7 @@ export const sqliteFile: TestDatabase = {
   async open() {
     const dir = mkdtempSync(join(tmpdir(), 'pumpernickel-orm-'))
     const orm = await openDatabase(join(dir, 'training.db'))
-    closeAfterTest(async () => {
-      await orm.close()
-      rmSync(dir, { recursive: true, force: true })
-    })
+    closeAfterTest(orm, () => rmSync(dir, { recursive: true, force: true }))
     return { orm }
   },
 }
@@ -300,7 +339,7 @@ export const timeOn = { sqlite: serverTimeout, pglite: onPglite.testTimeout }
 
 /**
  * A new, empty database at the final schema for this test: SQLite in memory, or Postgres with TEST_DATABASE_URL (see
- * the top). Closed when the test is over.
+ * the top). Closed for good when the test is over.
  */
 export function testDatabase() {
   return (fromEnvironment ?? sqliteInMemory).open()

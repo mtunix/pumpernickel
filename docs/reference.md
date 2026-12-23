@@ -1810,10 +1810,16 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   about 3 times as slow as SQLite in memory and slower still on a busy machine (`describeDatabases` gives the tests on
   each database its time; with `TEST_DATABASE_URL=pglite` every test of a file that uses the databases has it); a long
   test (`longTest(ms)`) 4 times its time on PGlite too, and 10 times on a PostgreSQL server, where every query is a
-  round trip. The tests hash passwords and PINs at scrypt N=2^10 instead of 2^15, and
-  `vi.waitFor` keeps trying for 5 s, as Testing Library's waits do (`server/testing/test-setup.ts`). Test runs on one
-  machine take turns, from any checkout or worktree (`scripts/test-lock.ts`, `/tmp/pumpernickel-tests.lock`): a run
-  that finds another going says whose it is and waits for it; not in watch mode, nor with `TEST_LOCK=off`.
+  round trip. Each test has an ORM of its own, which refuses every query once the test is over: a test that ran out of
+  time goes on, but what it still sends reaches no other test (on PostgreSQL a file's tests share the tables, emptied
+  for each test). A transaction it has open then rolls back, unless the test's own code catches the refusal and goes
+  on; either way it ends before the next test empties the tables. So cleanup that touches the database goes in an
+  `afterEach` or a fixture, or in an `onTestFinished` registered after `open()` (they run last first); one registered
+  before `open()`, an `onTestFailed` or an `afterAll` is refused. The tests hash passwords and PINs at scrypt N=2^10
+  instead of 2^15, and `vi.waitFor` keeps trying for 5 s, as Testing Library's waits do
+  (`server/testing/test-setup.ts`). Test runs on one machine take turns, from any checkout or worktree
+  (`scripts/test-lock.ts`, `/tmp/pumpernickel-tests.lock`): a run that finds another going says whose it is and waits
+  for it; not in watch mode, nor with `TEST_LOCK=off`.
 
 **Users and ownership.** Everything someone enters is theirs; nobody else's request reads it, changes it or names it.
 

@@ -48,6 +48,14 @@ export async function migratedPglite(cacheDir = pgliteCache): Promise<Orm> {
   return orm
 }
 
+/**
+ * Another ORM on orm's PGlite (one migratedPglite made): its own connection to the same data, for a test of its own
+ * (test-databases.ts); closing it leaves the PGlite open, which is orm's to close.
+ */
+export async function pgliteOrmOn(orm: Orm): Promise<Orm> {
+  return (await MikroORM.init({ ...baseOptions('postgres'), driver: PgliteDriver, dbName: 'memory://', driverOptions: { pglite: await pgliteOf(orm) } })) as Orm
+}
+
 /** pglite's data directory as file (written aside, then renamed), the other copies removed. */
 async function save(pglite: PGlite, cacheDir: string, file: string) {
   mkdirSync(cacheDir, { recursive: true })
