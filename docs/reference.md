@@ -27,6 +27,9 @@ pipeline and a map of the code. For installing and running it, see the [README](
   `weeklyZone` in `client/training/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
   It lists the three groups furthest behind ("1 of 12 groups at 8+ sets"); "All 12 muscle groups" shows the rest.
   Its bars run 0–14 with a scale on top: done sets solid, planned ones striped, the 8–12 zone shaded and a line at 8.
+  Planned are the sets still to do of each day's required, not skipped entries from today to Sunday (the lower end of
+  "5–6", less the sets done that day), by the plan of each date, a holiday's on its dates (`GET /api/weeks/:date`,
+  from `?from`, else the date).
 - The day's "x of y done" leaves out optional exercises until they are done, and skipped ones. A planned exercise
   without done sets can be skipped on purpose for that date (and the skip undone).
 - The week card also shows "+N planned": sets of required, not skipped plan entries from today to Sunday that are
@@ -80,6 +83,10 @@ pipeline and a map of the code. For installing and running it, see the [README](
   after the planned sets. Its settings start from
   the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
   (`exercises.timer`, JSON) once changed under Settings.
+- **New exercise** (More → Exercises): `POST /api/exercises` with `name` (trimmed; blank: 400 "Give the exercise a
+  name.") and `groupIds` (the muscle groups it trains, a list of ids, empty for none; anything else is 400, as `PUT
+  /api/exercises/:id` answers it). It is made in one transaction with its groups: one that can't be linked (no group
+  of that id, another person's) is 400, nothing written. It starts logged as a count of sets.
 - **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
   easier variation, activity and minutes, body weight, own effort and timer; not its plan entries, sets or milestones
   (`POST /api/exercises/:id/copy`).
@@ -153,8 +160,10 @@ pipeline and a map of the code. For installing and running it, see the [README](
   Minutes in all under Body & energy): `POST` without it is none, `PUT` without it keeps them, 400 for anything but
   null or a number above 0 up to 1,440. `POST` and `PUT /api/plan/:id` take the whole entry (`weekday` 1–7,
   `exerciseId`, `sets`, `reps` and `notes` as text, `optional` true or false or left out): a field missing or of
-  another kind is 400, nothing written. On first start the existing plan became
-  plan 1, starting on the first logged day.
+  another kind is 400, nothing written. `PUT /api/plan/:id` of no entry of yours (another person's, a deleted one,
+  no entry's id) is 404 "There is no such plan entry.", nothing written; `DELETE /api/plan/:id` answers 204 either
+  way, as the other deletes of the training do (asked again, it is gone all the same). On first start the existing
+  plan became plan 1, starting on the first logged day.
 - **Holidays** (`plans` rows of `kind` `holiday`, `server/training/plan.ts`): a few weeks away with other kit (no harness,
   no weights) that leave the usual plans alone. A holiday has a first and a last day (`starts_on`, `ends_on`, both
   included; a usual plan has `kind` `usual` and no `ends_on`) and a week of its own. On its dates it is the plan of the
@@ -1116,11 +1125,50 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
   /api/your-foods/:id`, `GET` + `POST /api/recipes`, `GET` + `PUT /api/recipes/:id`, `GET` + `POST /api/combos`,
   `GET /api/combos/suggestions`, `GET` + `PUT` + `DELETE /api/combos/:id`, `GET` + `PUT /api/meals`, `GET` + `POST
   /api/days/:date/diary`, `POST /api/days/:date/diary/copy` + `/combo`, `GET /api/diary/suggestions`, `PUT` + `DELETE
-  /api/diary/:id`, `GET /api/days/:date/status`; a `GET` also answers `HEAD`. Each is matched as Express matches its
-  route: the whole path, in any case, with one trailing slash or none, a parameter one segment, the path undecoded
-  (`%2F` is no slash). Every other `/api` route, the public ones and `/api/health` too, answers a token
-  `403 { error, reason: "token-scope" }` (checked before the public routes): a new route is closed to tokens until it
-  is added there and here. `server/auth/api-tokens.test.ts` walks the Express app's routes.
+  /api/diary/:id`, `GET /api/days/:date/status`; and of training (How it counts) `GET /api/days/:date`, `PUT` +
+  `DELETE /api/days/:date/exercises/:exerciseId`, `PUT /api/days/:date/exercises/:exerciseId/sets/:setNumber`, `PUT`
+  + `DELETE /api/days/:date/exercises/:exerciseId/skip`, `PUT` + `DELETE /api/days/:date/efforts/:exerciseId`, `PUT
+  /api/days/:date/note`, `GET` + `POST /api/exercises`, `POST /api/exercises/:id/copy`, `GET
+  /api/exercises/:id/sessions`, `GET /api/weeks/:date`, `GET /api/groups`, `GET /api/bands`, `GET /api/records`,
+  `GET /api/plans`, `GET` + `POST /api/plan`, `PUT` + `DELETE /api/plan/:id`, `PUT
+  /api/plans/:id/days/:weekday/order`, `GET` + `POST /api/holidays`, `PUT` + `DELETE /api/holidays/:id`, `PUT` +
+  `DELETE /api/holidays/:id/apart/:exerciseId`; a `GET` also answers `HEAD`. Each is
+  matched as Express matches its route: the whole path, in any case, with one trailing slash or none, a parameter one
+  segment, the path undecoded (`%2F` is no slash). Every other `/api` route, the public ones and `/api/health` too,
+  answers a token `403 { error, reason: "token-scope" }` (checked before the public routes): a new route is closed to
+  tokens until it is added there and here. `server/auth/api-tokens.test.ts` walks the Express app's routes.
+  - **Why these training routes**: a leaked `write` token can do whatever they do (each route checks what it is sent
+    as for the app), so each was weighed by what it can take away. Each request of the day's writes changes one
+    exercise on one date: at worst its sets that day (sets done 0, or taken out of the day). A token sends as many
+    requests as it likes, though: date by date it can take back every set logged, as it can every diary entry, and a
+    `read` token can read every day. Against that the defences are revoking the token and the backups (Database),
+    not the routes. The plans' entries and a day's order change a plan's week, never a set logged, and can be
+    written back. The server takes entry writes to an ended plan too (the app shows it read-only), so a token can
+    change what earlier days were planned with (their planned sets, and the minutes in all that their activity kcal
+    go by): nothing logged changes, and the entry can be written back. A holiday's dates and note can change at any
+    time, an ended holiday's too (as the app allows), and be changed back. `DELETE /api/holidays/:id` refuses an
+    ended one (409), but that is no bound: a token that first moves its dates into the future can then delete it, and
+    its days follow the usual plan again and its kept-apart sessions count as usual again. Keeping an exercise apart
+    changes which session is "Last time", and with it the next-step hint and the next set filled in; nothing logged
+    changes. Making an exercise (`POST /api/exercises`, logged as a count, as the app makes one) or copying one
+    (`POST /api/exercises/:id/copy`) only adds a row, which a holiday's week may need (Nordic curls instead of
+    weighted deadlifts): a leaked token can add exercises and take names, never change or delete one. The rest only
+    read, and with the training they read the body weight: `bodyKg` (the 7-day average of the date) in the day, its
+    `previous` and `best`, the sessions and the records. The week (`GET /api/weeks/:date`: its start and end, and per
+    muscle group the sets done and still planned) carries nothing more than the days do.
+  - **Training routes a token doesn't reach, and why** (they are done in the app): deleting an exercise
+    (`DELETE /api/exercises/:id`: its sets, plan entries and milestones go, for good); changing one (`PUT
+    /api/exercises/:id`), rare and wide: how every set of it is logged and read (`track`, `measure`, the setting), or,
+    archived, out of the plan of today and later ones (so a token can neither fix nor delete an exercise it made
+    wrong: the person does, in the app); the muscle groups' writes (`POST /api/groups`, `PUT` + `DELETE
+    /api/groups/:id`: deleting one takes it off every exercise and out of the weekly sets); the plans over time (`POST
+    /api/plans`, `PUT` + `DELETE /api/plans/:id`: a moved start re-plans the days between, deleting the last plan
+    deletes its week; rare); a day's setting (`PUT /api/days/:date/exercises/:exerciseId/setting`: from a date on,
+    with its level-ups; rare); milestones (`GET` + `POST /api/milestones`, `PUT` + `DELETE /api/milestones/:id`:
+    entered by hand, rarely; the records include them); the band writes (`POST /api/bands`, `PUT /api/bands/:id`:
+    rare; a band's range ranks every set with it anew); the history (`GET /api/history/:date`: a read no tool needs
+    yet, so closed by default); and `GET /api/export.csv` (every set at once, closed as the export is: a leaked `read`
+    token would take the whole log in one request).
 - **Read or write**: a `read` token reaches only `GET` and `HEAD`; any other method answers `403 { error, reason:
   "read-only" }`, on the list or off it. A `write` token reaches every route on the list. The instance's routes
   (`requireAdmin`) refuse a token with 403, its person an admin or not.
@@ -2215,18 +2263,49 @@ them (units, language & format, adding a theme, the tests).
   `search_foods`, `get_food`, `list_recipes`, `get_recipe`, `get_day` (reading); `create_food`, `update_food` (only
   the fields given; of the nutrients only those given: it reads the food first, as the route takes them whole),
   `archive_food` (`DELETE /api/your-foods/:id`: archived, or deleted if never used), `create_recipe`, `update_recipe`,
-  `log_food`, `update_entry`, `delete_entry`.
+  `log_food`, `update_entry`, `delete_entry`. Training: `get_training_day` (`GET /api/days/:date`), `list_exercises`,
+  `list_muscle_groups`, `list_bands`, `get_sessions` (an exercise's), `get_records`, `get_week` (`GET
+  /api/weeks/:date`), `list_plans`, `get_plan` (by its id, a holiday's too), `list_holidays` (reading);
+  `create_exercise` (`POST /api/exercises`, `groupIds` left out: none) and `copy_exercise` (`POST
+  /api/exercises/:id/copy`); `log_sets` (the sets done, `PUT /api/days/:date/exercises/:exerciseId`, then each set
+  given, `PUT …/sets/:setNumber`, whole: a field left out is none; then the day read back, answering the exercise's
+  entry), `skip_exercise`, `unskip_exercise`, `set_effort` (`rpe` null: `DELETE`; without `exerciseId` the day's
+  effort of the rest, `0`), `set_day_note`, `remove_extra` (`DELETE /api/days/:date/exercises/:exerciseId`),
+  `add_plan_entry`, `update_plan_entry` and `delete_plan_entry` (each names its plan, `planId`, needed: the usual one
+  and a holiday's are told apart; the change and the delete read the plan first and refuse an entry not in it, nothing
+  sent; the change sends the whole entry with only the fields given changed), `order_plan_day`, `create_holiday`,
+  `update_holiday` (only the fields given: it reads the holidays first; an unknown one refused, nothing sent),
+  `delete_holiday` and `keep_apart` (`apart` true: `PUT /api/holidays/:id/apart/:exerciseId`, false: `DELETE`). A
+  change that answers nothing (204) answers what it did (`{ skipped: true }`, `{ rpe }`, `{ deleted: true }`, …).
   Their input schemas (zod) are those of the routes (names, types, a real date (`isDate`), the meal keys, no unknown
   field), and refuse what a route would take as something other than asked: `foodId` with `refId` (the route takes
   `refId`), `amount` with `portionName` (the diary takes the portion, a recipe the amount), `portionCount` without
-  `portionName` (ignored: `update_entry` with only it would change nothing); the values the server checks, and a
-  refusal is a tool error with its message. Each description says the rules the model needs (per 100 g or ml, a
-  recipe's nutrients from its ingredients and its "Portion", snapshots, archiving, dates in the server's time zone);
-  annotations: `readOnlyHint` on the readers, `destructiveHint` on `archive_food` and `delete_entry`, `idempotentHint`
-  on the changes. Tests: `adapter.test.ts` (a fake `fetch`, through the SDK's client in memory: each tool's request,
-  answers and refusals, the scopes, the start, a redirect; `createApi` with a fake signal for the 30 s),
+  `portionName` (ignored: `update_entry` with only it would change nothing), a set of `log_sets` that isn't one of the
+  sets done (`setNumber` 1 to `setsDone`, once each: the route drops a detail of a set not done); the values the
+  server checks, and a refusal is a tool error with its message. Only `log_sets`, which sends a request per set,
+  checks each set's values first, with the shared rules (`setLimits`, `bandLimits`: reps 0–9,999, kg −500–1,000, up to
+  3 bands), so a value the server would refuse leaves nothing half written; one refused anyway (a band that isn't
+  yours, the server unreachable) is a tool error saying how many sets are done now, which sets were noted and which
+  not, and to correct that set and call it again with all the sets (repeating sets the same values, adding nothing).
+  Retrying: every change but an adding one sets what it says (sets done, a set whole, a skip, an entry or holiday
+  whole), so the same call again changes no more; the adding ones (`log_food`, `create_food`, `create_recipe`,
+  `add_plan_entry`; `create_holiday` again is refused as overlapping, `create_exercise` and `copy_exercise` as a name
+  taken) add again, and their descriptions say to look first after an error without an answer. Each description says
+  the rules the model needs (per 100 g or ml, a recipe's nutrients from its ingredients and its "Portion", snapshots,
+  archiving, dates in the server's time zone; kg always, also when the app shows lb, and as added to the body for
+  `bodyweight` exercises; a holiday's plan on its dates and keeping apart; editing the plan of today or later, a
+  holiday's while on holiday); annotations: `readOnlyHint` on the readers; `destructiveHint` on `archive_food`,
+  `delete_entry` and every training change but `skip_exercise`, `add_plan_entry` and `create_holiday` (and the two
+  that make an exercise), as MCP means it (what takes something away or replaces it: `log_sets` drops a set's details
+  with a lower sets done and replaces those given; a note, an effort, an entry, a day's order, a holiday's dates
+  replaced; a skip, an entry, a holiday, a switch taken away), not on `update_food`, `update_recipe` and
+  `update_entry`, though they replace too; `idempotentHint` on every change but the adding ones. Tests:
+  `adapter.test.ts` (a fake `fetch`, through the SDK's client in memory: each tool's request, answers and refusals,
+  the scopes, the start, a redirect, `log_sets` failing part way; `createApi` with a fake signal for the 30 s),
   `server.test.ts` (`node mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe
-  made, read, logged and its ingredient archived; the start without `PUMPERNICKEL_URL`).
+  made, read, logged and its ingredient archived; a holiday made with dips kept apart and changed in its week only,
+  its dips logged (3 × 15 and 13 at body weight), "Last time" on holiday and back home; the start without
+  `PUMPERNICKEL_URL`).
 - `e2e/` — the end-to-end tests (Playwright, see Develop; type-checked with `e2e/tsconfig.json`, the server's settings
   and the browser's types): a `*.spec.ts` per journey, `app.ts` what they share, `server.ts` the server they run
   against.

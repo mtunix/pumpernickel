@@ -247,6 +247,78 @@ test('a plan entry with a field missing or of the wrong kind is refused (400), n
   expect((await request(app).get('/api/plan').expect(200)).body).toEqual([{ id: 1, ...whole, apart: false }])
 })
 
+test('an exercise made without its groups as a list (left out, one id, null) is refused (400), nothing written', async () => {
+  const app = (await testApp()).app
+  for (const groupIds of [undefined, 1, null, '1'])
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Nordic curls', groupIds })
+      .expect(400, { error: 'groupIds is a list of muscle group ids (none: an empty list).' })
+  expect((await request(app).get('/api/exercises').expect(200)).body).toEqual([])
+  await request(app).post('/api/exercises').send({ name: 'Nordic curls', groupIds: [] }).expect(201)
+})
+
+test('an exercise is made whole or not at all: a group that is none, or no id, refuses it (400), nothing written', async () => {
+  const app = (await testApp()).app
+  await request(app).post('/api/groups').send({ name: 'Hamstrings' }).expect(201)
+  await request(app)
+    .post('/api/exercises')
+    .send({ name: 'Nordic curls', groupIds: [1, 9999] })
+    .expect(400, { error: 'FOREIGN KEY constraint failed' })
+  for (const groupIds of [[{}], [1, [1]], [true]])
+    await request(app)
+      .post('/api/exercises')
+      .send({ name: 'Nordic curls', groupIds })
+      .expect(400, { error: 'groupIds is a list of muscle group ids (none: an empty list).' })
+  expect((await request(app).get('/api/exercises').expect(200)).body).toEqual([])
+  // The name is free again: made, with its group.
+  expect(
+    (
+      await request(app)
+        .post('/api/exercises')
+        .send({ name: 'Nordic curls', groupIds: [1] })
+        .expect(201)
+    ).body,
+  ).toMatchObject({ name: 'Nordic curls', groupIds: [1] })
+})
+
+test('an exercise’s name is trimmed; a blank one is refused (400), nothing written', async () => {
+  const app = (await testApp()).app
+  for (const name of ['', '   ', undefined, 7])
+    await request(app).post('/api/exercises').send({ name, groupIds: [] }).expect(400, { error: 'Give the exercise a name.' })
+  await request(app).post('/api/exercises').set('Accept-Language', 'de').send({ name: ' ', groupIds: [] }).expect(400, { error: 'Gib der Übung einen Namen.' })
+  expect((await request(app).get('/api/exercises').expect(200)).body).toEqual([])
+  expect((await request(app).post('/api/exercises').send({ name: '  Nordic curls ', groupIds: [] }).expect(201)).body.name).toBe('Nordic curls')
+})
+
+test('an exercise changed without its groups as a list is refused (400), nothing written', async () => {
+  const app = (await testApp()).app
+  await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] }).expect(201)
+  const [dips] = (await request(app).get('/api/exercises').expect(200)).body
+  for (const groupIds of [undefined, null, [{}]])
+    await request(app)
+      .put(`/api/exercises/${dips.id}`)
+      .send({ ...dips, name: 'Ring dips', groupIds })
+      .expect(400, { error: 'groupIds is a list of muscle group ids (none: an empty list).' })
+  expect((await request(app).get('/api/exercises').expect(200)).body).toEqual([dips])
+})
+
+test('changing a plan entry that is none (no entry’s id, a deleted one) is 404, nothing written; deleting one is 204, as the other deletes', async () => {
+  const app = (await testApp()).app
+  await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] }).expect(201)
+  const whole = { weekday: 1, exerciseId: 1, ...entry, minutes: null }
+  await request(app).post('/api/plan').send(whole).expect(201)
+  await request(app).delete('/api/plan/1').set('X-Pumpernickel', '1').expect(204)
+  for (const id of ['1', '2', 'x', '1.5'])
+    await request(app)
+      .put(`/api/plan/${id}`)
+      .send({ ...whole, sets: '9' })
+      .expect(404, { error: 'There is no such plan entry.' })
+  await request(app).put('/api/plan/1').set('Accept-Language', 'de').send(whole).expect(404, { error: 'Diesen Planeintrag gibt es nicht.' })
+  await request(app).delete('/api/plan/1').set('X-Pumpernickel', '1').expect(204)
+  expect((await request(app).get('/api/plan').expect(200)).body).toEqual([])
+})
+
 describe('holidays', () => {
   const lanzarote = { startsOn: '2026-12-23', endsOn: '2027-01-03', note: 'Lanzarote' }
   const ski = { startsOn: '2027-02-01', endsOn: '2027-02-07', note: '' }

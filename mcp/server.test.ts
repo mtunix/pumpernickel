@@ -1,17 +1,18 @@
-// The adapter as Claude Code starts it: `node mcp/server.ts`, over stdio. Once against the real app (a testApp
-// listening on a free port, a real token), through the recipe flow, which pins the tools' requests against the routes
-// that take them; and the start without PUMPERNICKEL_URL.
+// The adapter as Claude Code starts it: `node mcp/server.ts`, over stdio. Against the real app (a testApp listening
+// on a free port, a real token), through the recipe flow and the holiday flow, which pin the tools' requests against
+// the routes that take them; and the start without PUMPERNICKEL_URL.
 import { execFile } from 'node:child_process'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import type { Express } from 'express'
 import request from 'supertest'
 import { makeApiToken } from '../server/auth/api-tokens.ts'
 import { authSettings } from '../server/auth/settings.ts'
 import { firstUserId } from '../server/platform/users.ts'
-import { testApp } from '../server/testing/test-databases.ts'
+import { signedInCookie, testApp } from '../server/testing/test-databases.ts'
 
 const root = path.join(import.meta.dirname, '..')
 
@@ -32,18 +33,14 @@ test('without PUMPERNICKEL_URL it does not start: it says why on stderr and exit
   })
 })
 
-test('a recipe made, read, logged and its ingredient archived, by the tools against the real app', async () => {
-  const { app, orm } = await testApp({ fetch: offline }, { auth: authSettings({}) }) // AUTH=accounts: tokens work
-  const { token } = await makeApiToken(orm.em.fork(), await firstUserId(orm.em.fork()), { name: 'Claude', scope: 'write' })
-  const oats = await request(app)
-    .post('/api/your-foods')
-    .set('Authorization', `Bearer ${token}`)
-    .send({ name: 'Haferflocken', unit: 'g', nutrients: { kcal: 370, protein: 13.5, carbs: 58.7, fat: 7 } })
-    .expect(201)
+/**
+ * The adapter started over stdio against app (listening on a free port) with token; call runs a tool and answers its
+ * JSON, failing the test on a tool error; stderr is what the adapter printed.
+ */
+async function adapterFor(app: Express, token: string) {
   const server = app.listen(0, '127.0.0.1')
   await new Promise((resolve) => server.once('listening', resolve))
   onTestFinished(() => new Promise<void>((resolve) => server.close(() => resolve())))
-
   const client = new Client({ name: 'test', version: '1' })
   const transport = new StdioClientTransport({
     command: process.execPath,
@@ -52,16 +49,28 @@ test('a recipe made, read, logged and its ingredient archived, by the tools agai
     env: { PUMPERNICKEL_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, PUMPERNICKEL_TOKEN: token },
     stderr: 'pipe',
   })
-  let stderr = ''
-  transport.stderr?.on('data', (chunk) => (stderr += chunk))
+  const out = { stderr: '' }
+  transport.stderr?.on('data', (chunk) => (out.stderr += chunk))
   await client.connect(transport)
   onTestFinished(() => client.close())
-  const call = async (name: string, args: Record<string, unknown>) => {
+  const call = async (name: string, args: Record<string, unknown> = {}) => {
     const result = await client.callTool({ name, arguments: args })
     const [{ text }] = result.content as { text: string }[]
     expect(result.isError, `${name}: ${text}`).toBeFalsy()
     return JSON.parse(text)
   }
+  return { call, out }
+}
+
+test('a recipe made, read, logged and its ingredient archived, by the tools against the real app', async () => {
+  const { app, orm } = await testApp({ fetch: offline }, { auth: authSettings({}) }) // AUTH=accounts: tokens work
+  const { token } = await makeApiToken(orm.em.fork(), await firstUserId(orm.em.fork()), { name: 'Claude', scope: 'write' })
+  const oats = await request(app)
+    .post('/api/your-foods')
+    .set('Authorization', `Bearer ${token}`)
+    .send({ name: 'Haferflocken', unit: 'g', nutrients: { kcal: 370, protein: 13.5, carbs: 58.7, fat: 7 } })
+    .expect(201)
+  const { call, out } = await adapterFor(app, token)
 
   const found = await call('search_foods', { query: 'hafer' })
   expect(found.yours.map((food: { foodId: number; name: string }) => [food.foodId, food.name])).toEqual([[oats.body.foodId, 'Haferflocken']])
@@ -91,5 +100,57 @@ test('a recipe made, read, logged and its ingredient archived, by the tools agai
   expect(day.totals).toMatchObject({ kcal: 107, protein: 5.7, carbs: 12.2, fat: 3.2 })
   // The soy drink is an ingredient: archived, not deleted.
   expect(await call('archive_food', { id: soy.foodId })).toEqual({ archived: true })
-  expect(stderr).toBe('')
+  expect(out.stderr).toBe('')
+})
+
+test('a holiday planned with dips kept apart, and its dips logged, by the tools against the real app: the usual progression goes on afterwards', async () => {
+  const { app, orm } = await testApp({ fetch: offline }, { auth: authSettings({}) })
+  const person = await firstUserId(orm.em.fork())
+  const { token } = await makeApiToken(orm.em.fork(), person, { name: 'Claude', scope: 'write' })
+  // The muscle group Chest, made in the app (a token makes no groups); Dips by the tool.
+  const chest = (
+    await request(app)
+      .post('/api/groups')
+      .set('Cookie', await signedInCookie(orm, person))
+      .send({ name: 'Chest' })
+      .expect(201)
+  ).body
+  const { call, out } = await adapterFor(app, token)
+
+  const dips = await call('create_exercise', { name: 'Dips', groupIds: [chest.id] })
+  expect(await call('list_exercises')).toMatchObject([{ id: dips.id, name: 'Dips', groupIds: [chest.id], track: 'sets' }])
+  const [usual] = await call('list_plans')
+  await call('add_plan_entry', { planId: usual.id, weekday: 3, exerciseId: dips.id, sets: '3', reps: '8–12' })
+  // At home, Wednesday 16 Dec: 3 × 10 at +20 kg.
+  const weighted = [1, 2, 3].map((setNumber) => ({ setNumber, reps: 10, weightKg: 20 }))
+  await call('log_sets', { date: '2026-12-16', exerciseId: dips.id, setsDone: 3, sets: weighted })
+  // The holiday, 21–31 Dec: its week a copy of the usual plan, dips kept apart and changed there only.
+  const holiday = await call('create_holiday', { startsOn: '2026-12-21', endsOn: '2026-12-31', note: 'No harness' })
+  await call('keep_apart', { holidayId: holiday.id, exerciseId: dips.id, apart: true })
+  const [holidayDips] = await call('get_plan', { planId: holiday.id })
+  expect(holidayDips).toMatchObject({ weekday: 3, exerciseId: dips.id, sets: '3', reps: '8–12', apart: true })
+  await call('update_plan_entry', { planId: holiday.id, entryId: holidayDips.id, sets: '4', reps: '12–15' })
+  // On holiday, Wednesday 23 Dec: 3 × 15 and 13, at body weight; nothing kept apart before it is Last time.
+  const sets = [15, 15, 15, 13].map((reps, index) => ({ setNumber: index + 1, reps }))
+  const logged = await call('log_sets', { date: '2026-12-23', exerciseId: dips.id, setsDone: 4, sets })
+  expect(logged).toMatchObject({ exerciseId: dips.id, sets: '4', reps: '12–15', setsDone: 4, apart: true, previous: null })
+  expect(logged.details.map((set: { reps: number; weightKg: number | null }) => [set.reps, set.weightKg])).toEqual([
+    [15, null],
+    [15, null],
+    [15, null],
+    [13, null],
+  ])
+  // A week later on holiday it goes on from 23 Dec; back home on 6 Jan from 16 Dec, the usual plan as it was.
+  const lastTime = async (date: string) =>
+    (await call('get_training_day', { date })).entries.find((entry: { exerciseId: number }) => entry.exerciseId === dips.id)
+  expect((await lastTime('2026-12-30')).previous.date).toBe('2026-12-23')
+  expect(await lastTime('2027-01-06')).toMatchObject({ reps: '8–12', apart: false, previous: { date: '2026-12-16' } })
+  expect(await call('get_plan', { planId: usual.id })).toMatchObject([{ exerciseId: dips.id, sets: '3', reps: '8–12', apart: false }])
+  // The week of 23 Dec: Chest has the 4 sets done, and none planned still (Wednesday's 4 are done).
+  expect(await call('get_week', { date: '2026-12-23' })).toEqual({
+    start: '2026-12-21',
+    end: '2026-12-27',
+    groups: [{ id: chest.id, name: 'Chest', setsDone: 4, setsPlanned: 0 }],
+  })
+  expect(out.stderr).toBe('')
 })

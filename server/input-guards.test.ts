@@ -111,12 +111,11 @@ describe.each(testDatabases)('on $name', (database: TestDatabase) => {
       [1, 1, 1],
       [2, 2, 1],
     ])
-    expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [1.5] })).toEqual(fkFailed) // made without groups, as before
+    expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [1.5] })).toEqual(fkFailed) // not made (one transaction)
     expect(await answer('put', '/api/exercises/1', { name: 'Row', groupIds: [2.5], measure: 'reps', archived: false })).toEqual(fkFailed)
     expect((await read('/api/exercises')).map((e: { id: number; name: string; groupIds: number[] }) => [e.id, e.name, e.groupIds])).toEqual([
       [1, 'Row', [1]], // a refused edit changes nothing (one transaction: training/plan.ts)
       [2, 'Squat', [2]],
-      [3, 'Dips', []],
     ])
 
     // Digits are still that id, on both.

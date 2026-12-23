@@ -171,7 +171,9 @@ export const de: ServerMessages = {
   training: {
     noSuchExercise: 'Diese Übung gibt es nicht.',
     noSuchPlan: 'Diesen Plan gibt es nicht.',
+    noSuchEntry: 'Diesen Planeintrag gibt es nicht.',
     noSuchMilestone: 'Diesen Meilenstein gibt es nicht.',
+    exerciseName: 'Gib der Übung einen Namen.',
     copyName: 'Gib der Kopie einen Namen.',
     timer: 'Der Timer hat Sekunden zum Hängen (oder keine: hochzählen), Wiederholungen und Pausen in Sekunden.',
     setting: 'Die Einstellung hat einen Namen (bis 40 Zeichen), eine Einheit (bis 12) und „schwerer“: weniger oder mehr.',
