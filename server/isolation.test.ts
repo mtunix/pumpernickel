@@ -19,16 +19,20 @@ import { ontFixtureZip } from './import-ont/fixture-zip.ts'
 import { ownedEntities } from './entities.ts'
 import { sqliteOrm, type Orm } from './platform/orm.ts'
 import { userEm } from './platform/owner.ts'
+import { expectStatus } from './testing/requests.ts'
 import { testDatabases, type TestDatabase } from './testing/test-databases.ts'
 import { ReminderSent } from './reminders/entities.ts'
 import { SupplementSlotReminderSent } from './supplements/entities.ts'
 import { createUser, User } from './platform/users.ts'
 
 type Method = 'get' | 'put' | 'post' | 'delete'
-/** A request: method, path (with its query), body; zip: the ONT export as the body. */
-type Call = { method: Method; path: string; body?: unknown; key?: string; zip?: boolean }
+/** A request: method, path (with its query), body; zip: the ONT export as the body; status: its refusal (none: 2xx). */
+type Call = { method: Method; path: string; body?: unknown; key?: string; zip?: boolean; status?: number }
 
 const call = (method: Method, path: string, body?: unknown, key?: string): Call => ({ method, path, body, key })
+
+/** c, answered with status: a refusal the test means (two worlds that refuse alike for another reason prove nothing). */
+const refused = (status: number, c: Call): Call => ({ ...c, status })
 
 /** The ids of one person's rows, as their seed made them. */
 type Ids = Awaited<ReturnType<typeof seed>>
@@ -54,6 +58,9 @@ function client(app: Express, headers: Record<string, string>): Client {
   }
 }
 
+/** A call as the failure of a test names it: method, path, body. */
+const label = (c: Call) => `${c.method.toUpperCase()} ${c.path}${c.body === undefined ? '' : ` ${JSON.stringify(c.body).slice(0, 200)}`}`
+
 /** An answer as text: status, content type and disposition, body. */
 const shown = (c: Call, a: Awaited<ReturnType<Client>>) => `${c.method.toUpperCase()} ${c.path} -> ${a.status} [${a.type}; ${a.disposition}] ${a.text}`
 
@@ -67,7 +74,7 @@ async function seed(as: Client, who: 'A' | 'B') {
   const n = who === 'A' ? 13 : 0
   async function ok(c: Call) {
     const answer = await as(c)
-    expect(answer.status, shown(c, answer)).toBeLessThan(300)
+    expectStatus(label(c), answer)
     return answer.body
   }
   const day = (offset: number) => new Date(Date.UTC(2026, 9, 29 + offset)).toISOString().slice(0, 10) // from 2026-10-29
@@ -203,6 +210,12 @@ async function seed(as: Client, who: 'A' | 'B') {
   await ok(call('post', '/api/days/2026-12-05/diary', { meal: 'dinner', foodId: recipe, portionName: 'Portion' }))
   await ok(call('post', '/api/days/2026-12-06/diary/copy', { from: '2026-12-01' }))
   await ok(call('put', '/api/days/2026-12-01/status', { complete: true }))
+  // The 28 days to 2026-12-06 logged and complete, for an adaptive estimate (sameKeys accepts it on 2026-12-07).
+  for (let i = 11; i < 39; i++) {
+    if (day(i) < '2026-12-01')
+      await ok(call('post', `/api/days/${day(i)}/diary`, { meal: 'dinner', quick: { name: `${M} dinner`, nutrients: { kcal: 2400 + n } } }))
+    await ok(call('put', `/api/days/${day(i)}/status`, { complete: true }))
+  }
   await ok(call('put', '/api/meals', [{ key: 'breakfast', name: `${M} morning` }]))
   await ok(call('post', '/api/combos', { name: `${M} Lunch`, from: { date: '2026-12-01', meal: 'lunch' } }))
   await ok({ method: 'post', path: '/api/import/ont?markComplete=1', zip: true }) // imported_items: the same keys for both
@@ -216,6 +229,7 @@ async function seed(as: Client, who: 'A' | 'B') {
   await ok(call('put', '/api/reminders', { enabled: true, serverUrl: 'http://ntfy.test', topic: `${M}-topic`, weighInBy: '09:00' }))
 
   return {
+    who,
     groups: [back, legs],
     exercises: [pull, squat, copy],
     plans: [plan.id, plan2],
@@ -233,12 +247,12 @@ async function seed(as: Client, who: 'A' | 'B') {
   }
 }
 
-/** Every GET of the app, for the person with ids. */
-function reads(ids: Ids): Call[] {
+/** Every GET of the app, for the person with ids; afterSameKeys: B has a food with A's barcode by then (sameKeys). */
+function reads(ids: Ids, afterSameKeys = false): Call[] {
   const [pull] = ids.exercises
   const [skyr] = ids.foods
   const [creatine, omega] = ids.supplements
-  return [
+  const paths = [
     '/api/health',
     '/api/settings',
     '/api/setup',
@@ -285,10 +299,10 @@ function reads(ids: Ids): Call[] {
     '/api/foods/search?q=skyr',
     '/api/foods/search?q=skyr&meal=breakfast&date=2026-12-07',
     '/api/foods/search?q=ann',
-    '/api/foods/ref/off:8001',
+    ['/api/foods/ref/off:8001', 404], // (no foods.db here)
     `/api/foods/barcode/${ids.barcodes[0]}`,
     `/api/foods/barcode/${ids.barcodes[1]}`,
-    '/api/foods/barcode/11112222', // A's own barcode
+    ids.who === 'A' || afterSameKeys ? '/api/foods/barcode/11112222' : ['/api/foods/barcode/11112222', 404], // A's own barcode
     '/api/foods/search-other?q=skyr',
     '/api/your-foods',
     '/api/your-foods?archived=1',
@@ -317,7 +331,8 @@ function reads(ids: Ids): Call[] {
     `/api/supplements/${omega}/intake?from=2026-11-01&to=2026-12-07`,
     '/api/reminders',
     '/api/export.json',
-  ].map((path) => call('get', path))
+  ] satisfies (string | [string, number])[]
+  return paths.map((read) => (typeof read === 'string' ? call('get', read) : refused(read[1], call('get', read[0]))))
 }
 
 /**
@@ -338,75 +353,78 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     // training
     call('put', `/api/groups/${a.groups[0]}`, { name: 'Bea took it' }),
     call('delete', `/api/groups/${a.groups[1]}`),
-    call('put', `/api/exercises/${aPull}`, full),
-    call('put', `/api/exercises/${bPull}`, { ...full, groupIds: [b.groups[0], a.groups[0]] }),
+    refused(404, call('put', `/api/exercises/${aPull}`, full)),
+    refused(400, call('put', `/api/exercises/${bPull}`, { ...full, groupIds: [b.groups[0], a.groups[0]] })),
     call('delete', `/api/exercises/${aSquat}`),
-    call('post', `/api/exercises/${aPull}/copy`, { name: 'Bea copy' }),
+    refused(404, call('post', `/api/exercises/${aPull}/copy`, { name: 'Bea copy' })),
     call('get', `/api/exercises/${aPull}/sessions`),
     call('put', `/api/training-activities/${aPull}`, { activityCode: '15534', minutesPerSet: 1 }),
-    call('get', `/api/plan?plan=${a.plans[0]}`),
-    call('put', `/api/plans/${a.plans[1]}`, { note: 'Bea took it' }),
-    call('delete', `/api/plans/${a.plans[1]}`),
-    call('put', `/api/holidays/${a.holiday}`, { startsOn: '2027-03-01', endsOn: '2027-03-07', note: 'Bea took it' }),
-    call('put', `/api/holidays/${a.holiday}/apart/${bPull}`),
-    call('put', `/api/holidays/${b.holiday}/apart/${aPull}`),
-    call('delete', `/api/holidays/${a.holiday}/apart/${a.exercises[2]}`),
-    call('delete', `/api/holidays/${b.holiday}/apart/${aPull}`),
-    call('delete', `/api/holidays/${a.holiday}`),
-    call('put', `/api/plans/${a.plans[0]}/days/1/order`, { entryIds: a.entries }),
-    call('put', `/api/plans/${b.plans[0]}/days/1/order`, { entryIds: [...b.entries, a.entries[0]] }),
-    call('post', '/api/plan', { ...entry, planId: a.plans[0] }),
-    call('post', '/api/plan', entry),
+    refused(404, call('get', `/api/plan?plan=${a.plans[0]}`)),
+    refused(404, call('put', `/api/plans/${a.plans[1]}`, { note: 'Bea took it' })),
+    refused(404, call('delete', `/api/plans/${a.plans[1]}`)),
+    refused(404, call('put', `/api/holidays/${a.holiday}`, { startsOn: '2027-03-01', endsOn: '2027-03-07', note: 'Bea took it' })),
+    refused(404, call('put', `/api/holidays/${a.holiday}/apart/${bPull}`)),
+    refused(404, call('put', `/api/holidays/${b.holiday}/apart/${aPull}`)),
+    refused(404, call('delete', `/api/holidays/${a.holiday}/apart/${a.exercises[2]}`)),
+    refused(404, call('delete', `/api/holidays/${b.holiday}/apart/${aPull}`)),
+    refused(404, call('delete', `/api/holidays/${a.holiday}`)),
+    refused(404, call('put', `/api/plans/${a.plans[0]}/days/1/order`, { entryIds: a.entries })),
+    refused(400, call('put', `/api/plans/${b.plans[0]}/days/1/order`, { entryIds: [...b.entries, a.entries[0]] })),
+    refused(404, call('post', '/api/plan', { ...entry, planId: a.plans[0] })),
+    refused(400, call('post', '/api/plan', entry)),
     call('put', `/api/plan/${a.entries[0]}`, { ...entry, exerciseId: bPull }),
-    call('put', `/api/plan/${b.entries[0]}`, entry),
+    refused(400, call('put', `/api/plan/${b.entries[0]}`, entry)),
     call('delete', `/api/plan/${a.entries[1]}`),
-    call('put', `/api/days/${date}/exercises/${aPull}`, { setsDone: 3 }),
+    refused(400, call('put', `/api/days/${date}/exercises/${aPull}`, { setsDone: 3 })),
     call('put', `/api/days/${date}/exercises/${aPull}/sets/1`, { reps: 9 }),
-    call('put', `/api/days/${date}/exercises/${bPull}/sets/1`, { reps: 9, bands: [a.band] }),
-    call('put', `/api/days/${date}/exercises/${aPull}/skip`),
+    refused(400, call('put', `/api/days/${date}/exercises/${bPull}/sets/1`, { reps: 9, bands: [a.band] })),
+    refused(400, call('put', `/api/days/${date}/exercises/${aPull}/skip`)),
     call('delete', `/api/days/2026-11-30/exercises/${aSquat}/skip`),
-    call('put', `/api/days/${date}/efforts/${aPull}`, { rpe: 3 }),
+    refused(400, call('put', `/api/days/${date}/efforts/${aPull}`, { rpe: 3 })),
     call('delete', `/api/days/${date}/efforts/${aPull}`),
-    call('put', `/api/days/${date}/exercises/${aPull}/setting`, { value: 5 }),
+    refused(404, call('put', `/api/days/${date}/exercises/${aPull}/setting`, { value: 5 })),
     call('delete', `/api/days/${date}/exercises/${aPull}`),
-    call('post', '/api/milestones', { date, exerciseId: aPull, reps: 1, note: 'Bea' }),
-    call('put', `/api/milestones/${a.milestone}`, { date, note: 'Bea took it' }),
-    call('put', `/api/milestones/${b.milestone}`, { date, exerciseId: aPull, reps: 1 }),
+    refused(400, call('post', '/api/milestones', { date, exerciseId: aPull, reps: 1, note: 'Bea' })),
+    refused(404, call('put', `/api/milestones/${a.milestone}`, { date, note: 'Bea took it' })),
+    refused(400, call('put', `/api/milestones/${b.milestone}`, { date, exerciseId: aPull, reps: 1 })),
     call('delete', `/api/milestones/${a.milestone}`),
-    call('put', `/api/bands/${a.band}`, { name: 'Bea took it', colour: 'blue', minKg: 5, maxKg: 10, owned: 1, archived: true }),
+    refused(404, call('put', `/api/bands/${a.band}`, { name: 'Bea took it', colour: 'blue', minKg: 5, maxKg: 10, owned: 1, archived: true })),
     call('delete', `/api/activities/${a.activity}`),
     // food
-    call('get', `/api/your-foods/${aSkyr}`),
-    call('put', `/api/your-foods/${aSkyr}`, { favourite: true }),
+    refused(404, call('get', `/api/your-foods/${aSkyr}`)),
+    refused(404, call('put', `/api/your-foods/${aSkyr}`, { favourite: true })),
     call('delete', `/api/your-foods/${a.foods[2]}`),
-    call('post', `/api/days/${date}/diary`, { meal: 'lunch', foodId: aSkyr, amount: 100 }),
-    call('put', `/api/diary/${a.diary[0]}`, { amount: 1 }),
+    refused(404, call('post', `/api/days/${date}/diary`, { meal: 'lunch', foodId: aSkyr, amount: 100 })),
+    refused(404, call('put', `/api/diary/${a.diary[0]}`, { amount: 1 })),
     call('delete', `/api/diary/${a.diary[1]}`),
-    call('get', `/api/recipes/${a.recipe}`),
-    call('put', `/api/recipes/${a.recipe}`, { name: 'Bea took it' }),
-    call('post', '/api/recipes', { name: 'Bea soup', ingredients: [{ foodId: aOats, amount: 100 }] }),
-    call('put', `/api/recipes/${b.recipe}`, { ingredients: [{ foodId: aOats, amount: 100 }] }),
-    call('get', `/api/combos/${a.combo}`),
-    call('put', `/api/combos/${a.combo}`, { favourite: false }),
+    refused(404, call('get', `/api/recipes/${a.recipe}`)),
+    refused(404, call('put', `/api/recipes/${a.recipe}`, { name: 'Bea took it' })),
+    refused(400, call('post', '/api/recipes', { name: 'Bea soup', ingredients: [{ foodId: aOats, amount: 100 }] })),
+    refused(400, call('put', `/api/recipes/${b.recipe}`, { ingredients: [{ foodId: aOats, amount: 100 }] })),
+    refused(404, call('get', `/api/combos/${a.combo}`)),
+    refused(404, call('put', `/api/combos/${a.combo}`, { favourite: false })),
     call('delete', `/api/combos/${a.combo}`),
-    call('post', '/api/combos', { name: 'Bea combo', items: [{ foodId: aSkyr, amount: 100 }] }),
-    call('put', `/api/combos/${b.combo}`, {
-      items: [
-        { foodId: bSkyr, amount: 10 },
-        { foodId: aSkyr, amount: 100 },
-      ],
-    }),
-    call('post', `/api/days/${date}/diary/combo`, { comboId: a.combo, meal: 'lunch' }),
-    call('post', `/api/days/${date}/diary/combo`, { comboId: b.combo, meal: 'lunch', items: [{ foodId: aSkyr, amount: 100 }] }),
+    refused(400, call('post', '/api/combos', { name: 'Bea combo', items: [{ foodId: aSkyr, amount: 100 }] })),
+    refused(
+      400,
+      call('put', `/api/combos/${b.combo}`, {
+        items: [
+          { foodId: bSkyr, amount: 10 },
+          { foodId: aSkyr, amount: 100 },
+        ],
+      }),
+    ),
+    refused(404, call('post', `/api/days/${date}/diary/combo`, { comboId: a.combo, meal: 'lunch' })),
+    refused(400, call('post', `/api/days/${date}/diary/combo`, { comboId: b.combo, meal: 'lunch', items: [{ foodId: aSkyr, amount: 100 }] })),
     // supplements
-    call('put', `/api/supplements/${aCreatine}`, { name: 'Bea took it' }),
-    call('delete', `/api/supplements/${a.supplements[1]}`),
-    call('put', `/api/supplements/${aCreatine}/intake/${date}`, { amount: 3 }),
+    refused(404, call('put', `/api/supplements/${aCreatine}`, { name: 'Bea took it' })),
+    refused(404, call('delete', `/api/supplements/${a.supplements[1]}`)),
+    refused(404, call('put', `/api/supplements/${aCreatine}/intake/${date}`, { amount: 3 })),
     call('delete', `/api/supplements/${aCreatine}/intake/2026-12-01`),
-    call('post', `/api/supplements/${aCreatine}/period`, { from: '2026-11-01', to: '2026-11-05', amount: null }),
-    call('get', `/api/supplements/${aCreatine}/intake`),
+    refused(404, call('post', `/api/supplements/${aCreatine}/period`, { from: '2026-11-01', to: '2026-11-05', amount: null })),
+    refused(404, call('get', `/api/supplements/${aCreatine}/intake`)),
     // last: these may add a row of B's (the exercise is made before its groups are refused)
-    call('post', '/api/exercises', { name: 'Bea new', groupIds: [a.groups[0]] }),
+    refused(400, call('post', '/api/exercises', { name: 'Bea new', groupIds: [a.groups[0]] })),
   ]
 }
 
@@ -437,7 +455,7 @@ function sameKeys(a: Ids, b: Ids): Call[] {
     call('post', '/api/adaptive-tdee/2026-12-01/formula'),
     call('put', '/api/weights/2026-11-14', { kg: 50 }),
     call('delete', '/api/weights/2026-11-15'),
-    call('put', '/api/weights/2026-12-08', { kg: 51 }, 'weigh-in-1'), // both used it: B's own (another path: 422)
+    refused(422, call('put', '/api/weights/2026-12-08', { kg: 51 }, 'weigh-in-1')), // both used it: B's own (another path)
     call('put', '/api/weights/2026-12-08', { kg: 52 }, 'Ann-key'), // only A used it: a new key for B
     call('put', '/api/waist/2026-11-02', { cm: 70 }),
     call('delete', '/api/waist/2026-11-23'),
@@ -596,10 +614,14 @@ async function world(database: TestDatabase, people: ('A' | 'B')[], mode: 'accou
   return { orm, app, as, ids, users }
 }
 
-/** The answers to calls, in order, as text. */
+/** The answers to calls, in order, as text; each 2xx, or the refusal its call names. */
 async function answers(as: Client, calls: Call[], show = shown) {
   const texts: string[] = []
-  for (const c of calls) texts.push(show(c, await as(c)))
+  for (const c of calls) {
+    const answer = await as(c)
+    expectStatus(label(c), answer, c.status)
+    texts.push(show(c, answer))
+  }
   return texts
 }
 
@@ -631,7 +653,7 @@ async function asIfAlone(database: TestDatabase, mode: 'accounts' | 'header') {
     reads: await answers(both.as.B, reads(b)),
     foreign: await answers(both.as.B, foreignIds(a, b)),
     same: await answers(both.as.B, sameKeys(a, b), (c, answer) => shown(c, { ...answer, text: withoutIds(answer.text) })),
-    after: await answers(both.as.B, reads(b), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
+    after: await answers(both.as.B, reads(b, true), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
   }
   expect(await answers(both.as.A, readsOfA), "A's answers after B's requests").toEqual(aBefore)
   for (const text of withA.reads) expect(text, "an answer to B with A's data in it").not.toMatch(/Ann/)
@@ -643,7 +665,7 @@ async function asIfAlone(database: TestDatabase, mode: 'accounts' | 'header') {
     reads: await answers(alone.as.B, reads(b)),
     foreign: await answers(alone.as.B, foreignIds(a, b)),
     same: await answers(alone.as.B, sameKeys(a, b), (c, answer) => shown(c, { ...answer, text: withoutIds(answer.text) })),
-    after: await answers(alone.as.B, reads(b), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
+    after: await answers(alone.as.B, reads(b, true), (c, answer) => `${c.path} ${answer.status} ${withoutIds(answer.text)}`),
   }
   expect(withA.reads).toEqual(withoutA.reads)
   expect(withA.foreign).toEqual(withoutA.foreign)
@@ -720,6 +742,7 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
   onTestFinished(() => orm.close())
   const routes = routesOf(createApp(orm)) // (no query: the routes only)
   const ids: Ids = {
+    who: 'B',
     groups: [1, 2],
     exercises: [1, 2, 3],
     plans: [1, 2],

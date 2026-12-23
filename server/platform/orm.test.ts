@@ -237,20 +237,21 @@ describe.each(testDatabases.slice(1))('$name', (database) => {
   test('the answers of the weight and waist routes are the same, byte for byte, as on SQLite in memory', async () => {
     async function answers(opened: { orm: Orm }) {
       const app = appWithoutLogin(opened.orm)
-      await request(app).put('/api/profile').send({ validFrom: '2026-10-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 })
+      await request(app).put('/api/profile').send({ validFrom: '2026-10-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180 }).expect(200)
       // Numbers whose sums need the compensated mean (body/weight.ts) to come out as SQLite's avg() did.
       const kgs = [80.3, 80.2, 80.35, 80.1, 79.95, 80.05, 79.9, 80.15, 79.85, 79.8, 80.25, 79.7, 79.75, 79.65]
       for (const [i, kg] of kgs.entries())
         await request(app)
           .put(`/api/weights/2026-11-${String(i + 1).padStart(2, '0')}`)
           .send({ kg })
+          .expect(200)
       for (const [date, waist] of [
         ['2026-11-02', { cm: 90.4, neckCm: 39.1 }],
         ['2026-11-09', { cm: 89.9 }],
         ['2026-11-16', { cm: 89.3, neckCm: 38.9 }],
       ] as const)
-        await request(app).put(`/api/waist/${date}`).send(waist)
-      await request(app).delete('/api/weights/2026-11-05').set('X-Pumpernickel', '1')
+        await request(app).put(`/api/waist/${date}`).send(waist).expect(200)
+      await request(app).delete('/api/weights/2026-11-05').set('X-Pumpernickel', '1').expect(204)
       const texts = []
       for (const path of [
         '/api/weights?from=2026-10-25&to=2026-11-20',
@@ -263,7 +264,7 @@ describe.each(testDatabases.slice(1))('$name', (database) => {
         '/api/waist/2026-11-16',
         '/api/waist/2026-10-01',
       ])
-        texts.push(`${path} ${(await request(app).get(path)).text}`)
+        texts.push(`${path} ${(await request(app).get(path).expect(200)).text}`)
       return texts
     }
     const reference = await answers(await testDatabases[0].open())

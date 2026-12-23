@@ -4,6 +4,7 @@ import { addDays } from '../../shared/dates.ts'
 import type { Orm } from '../platform/orm.ts'
 import { Supplement, SupplementIntake } from './entities.ts'
 import { addSupplement, changeSupplement, dueSlotReminders, removeSupplement, supplementAdherence, type SupplementFields } from './supplements.ts'
+import { send } from '../testing/requests.ts'
 import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 import { trainingDates } from '../training/log.ts'
 
@@ -394,22 +395,20 @@ async function supplementAnswers(opened: { orm: Orm }) {
   await request(app).put('/api/supplements/slots/waking').send({ remindBy: '08:00' }).expect(200)
   const zinc = await post({ name: 'Zinc', dose: 10, unit: 'mg' })
   for (let date = '2026-11-01'; date <= '2026-11-17'; date = addDays(date, 1)) {
-    await request(app)
-      .put(`/api/supplements/${creatineId}/intake/${date}`)
-      .send({ amount: date < '2026-11-06' ? 20 : 5 })
-    if (date.endsWith('2') || date.endsWith('7')) await request(app).put(`/api/supplements/${omega}/intake/${date}`).send({ amount: 1 })
-    else if (date < '2026-11-15') await request(app).put(`/api/supplements/${omega}/intake/${date}`).send({})
+    await send(app, 'put', `/api/supplements/${creatineId}/intake/${date}`, { amount: date < '2026-11-06' ? 20 : 5 })
+    if (date.endsWith('2') || date.endsWith('7')) await send(app, 'put', `/api/supplements/${omega}/intake/${date}`, { amount: 1 })
+    else if (date < '2026-11-15') await send(app, 'put', `/api/supplements/${omega}/intake/${date}`, {})
   }
   await request(app).post(`/api/supplements/${vitaminD}/period`).send({ from: '2026-10-20', to: '2026-11-16' }).expect(200)
   await request(app).post(`/api/supplements/${vitaminD}/period`).send({ from: '2026-11-01', to: '2026-11-03', amount: null }).expect(200)
   await request(app).delete(`/api/supplements/${creatineId}/intake/2026-11-10`).set('X-Pumpernickel', '1').expect(204)
-  await request(app).put(`/api/supplements/${zinc}/intake/2026-11-05`).send({ amount: 5 })
+  await request(app).put(`/api/supplements/${zinc}/intake/2026-11-05`).send({ amount: 5 }).expect(200)
   await request(app).delete(`/api/supplements/${zinc}`).set('X-Pumpernickel', '1').expect(200, { archived: true }) // taken once: archived
   await request(app).put(`/api/supplements/${omega}`).send({ name: 'Omega-3 EPA' }).expect(200)
   const texts = []
-  for (const [method, path, body] of [
-    ['post', '/api/supplements', { name: 'Vitamin D', dose: 1, unit: 'IU' }], // the name is taken
-    ['put', `/api/supplements/${omega}`, { name: 'Creatine' }],
+  for (const [method, path, body, status] of [
+    ['post', '/api/supplements', { name: 'Vitamin D', dose: 1, unit: 'IU' }, 400], // the name is taken
+    ['put', `/api/supplements/${omega}`, { name: 'Creatine' }, 400],
     ['get', '/api/supplements?date=2026-11-17'],
     ['get', '/api/supplements?date=2026-11-03'],
     ['get', '/api/supplements?archived=1&date=2026-11-17'],
@@ -417,12 +416,12 @@ async function supplementAnswers(opened: { orm: Orm }) {
     ['get', '/api/supplements/day/2026-11-17'],
     ['get', `/api/supplements/${creatineId}/intake?from=2026-10-25&to=2026-11-20`],
     ['get', `/api/supplements/${vitaminD}/intake?from=2026-10-25&to=2026-11-20`],
-    ['get', '/api/supplements/abc/intake'],
-    ['get', '/api/supplements/99999999999/intake'],
-    ['delete', '/api/supplements/abc/intake/2026-11-01'],
+    ['get', '/api/supplements/abc/intake', undefined, 404],
+    ['get', '/api/supplements/99999999999/intake', undefined, 404],
+    ['delete', '/api/supplements/abc/intake/2026-11-01'], // (no such row: nothing to delete)
     ['delete', `/api/supplements/${creatineId}/intake/someday`],
   ] as const) {
-    const answer = await request(app)[method](path).send(body)
+    const answer = await send(app, method, path, body, { status })
     texts.push(`${method} ${path} ${answer.status} ${answer.text}`)
   }
   const em = await firstUserEm(opened.orm)
