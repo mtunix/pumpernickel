@@ -25,7 +25,9 @@
     "screenshots": "npm run build && node scripts/screenshots.ts",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "commits:check": "node scripts/check-commits.ts",
+    "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
     "@fontsource-variable/geist": "5.3.1",

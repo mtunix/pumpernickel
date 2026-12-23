@@ -1,0 +1,4 @@
+#!/bin/sh
+# Checks the message of the commit being made by the rules of CLAUDE.md, "Commits" (scripts/check-commits.ts). Not on
+# by default: npm run hooks:install turns it on for this clone (git config core.hooksPath .githooks).
+exec node "$(dirname "$0")/../scripts/check-commits.ts" --message-file "$1"
