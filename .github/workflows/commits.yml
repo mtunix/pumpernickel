@@ -1,0 +1,38 @@
+# The messages of the commits a push or pull request brings, by the rules of CLAUDE.md, "Commits" (npm run
+# commits:check -- --ci, scripts/check-commits.ts). Each commit is checked once, when it first reaches the repository:
+# one already on another branch was checked there, so a release (master moving to a commit of dev) checks nothing.
+#
+# A workflow of its own, not a job of CI, for two reasons. CI cancels its run when the branch is pushed again, and the
+# next run's range starts at that push's old tip, so the commits of the cancelled push would go unchecked: this one
+# cancels nothing. And a message can't be mended once pushed (pushed history is never rewritten), so it holds back no
+# image: the Image workflow follows CI only.
+name: Commits
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  messages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Every branch with its whole history: the range leaves out what is on the other branches.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26 # the same major as the Dockerfile's node image
+
+      # No npm ci: the check needs only Node and git.
+      - name: Check the commit messages
+        run: npm run commits:check -- --ci

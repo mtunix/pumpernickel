@@ -2252,6 +2252,8 @@ npm run lint           # ESLint (eslint.config.js)
 npm run format:check   # Prettier (prettier.config.js); npm run format rewrites
 npm run licenses:check # the licences of the npm packages the app ships
 npm run migrations -- check  # the migrations match the entities (SQLite and PostgreSQL)
+npm run commits:check  # the messages of the commits not on origin/dev yet (CLAUDE.md, "Commits")
+npm run hooks:install  # once per clone: check each commit's message as it is made
 npm run dev:server     # API on :3000 (DB in data/training.db)
 npm run dev:client     # UI on :5173, proxies /api to :3000
 npm run screenshots    # the README's screenshots (docs/screenshots/), from made-up data
@@ -2302,6 +2304,46 @@ old `+` means that version or later. A missing or unreadable licence fails. The 
 can be passed on under AGPL-3.0-or-later (permissive ones, MPL-2.0, LGPL-2.1-or-later, LGPL-3.0-only/-or-later, GPL-3.0-only/-or-later,
 AGPL-3.0, OFL-1.1 for fonts; the full list is in the script). It prints `name@version: licence` per failing package
 and a count, and exits with 1 if any fails.
+
+**Commit messages** (`scripts/check-commits.ts`; `npm run commits:check [-- <revision>…]`): the rules of CLAUDE.md,
+"Commits", on the commits `git log` lists for the revisions given, by default `origin/dev..HEAD` (what is not pushed
+yet). The subject has at most 72 characters (characters as composed, not bytes) and no period at its end; a blank line
+and a body follow it; a body line has at most 100 characters, but for a line that is one URL (alone, after a list's
+`- ` or a reference's `[1]: `), code indented by 4 spaces or a tab, and the lines of a fenced block (three backticks or
+`~~~`; a fence that never closes makes no block); no line, in a block or not, credits a tool or a co-author (a
+`Co-authored-by`, `Assisted-by` or `Generated-by` trailer, or a footer that is only "Generated with" and a link, as
+Claude Code's). Merge commits keep the same rules. A `fixup!`, `squash!` or `amend!` commit fails: it is folded into
+its commit before the push (CLAUDE.md, "Commits"). Commits by bots (an author ending in `[bot]`, as dependabot's) are
+not checked: their messages are the tool's. It prints each failing commit's short hash and subject with its problems
+under it, then a count, and exits with 1 if a commit breaks a rule (2 on a usage or git error).
+
+CI checks the commits each push and pull request brings, in a workflow of its own, Commits
+(`.github/workflows/commits.yml`, `npm run commits:check -- --ci`, on a clone with every branch's whole history: a
+shallow one is refused). Each commit is checked once, when it first reaches the repository: on a push, the new tip's
+commits that are neither in the old tip nor on another branch (a new branch has no old tip; after a force-push the
+clone may not have it, and then it is the commits on no other branch); on a pull request, the head's commits that are
+neither in the base nor on a branch of the repository, so a fork's. `origin/HEAD` counts as no branch. A commit
+already on another branch was checked there, so a release (`master` moving to a commit of `dev`) checks nothing; one
+that broke a rule stays as it is, as pushed history is never rewritten, and fails no later run. The commits from before
+the check are all on `dev`, so no range reaches them. Two gaps: a commit that is on a second branch by the time a run
+fetches (pushed to two branches at once, or to another soon after) is found there and checked by no run; and a push
+with `[skip ci]` (or `[ci skip]`, `[no ci]`, `[skip actions]`, `[actions skip]`) in a message starts no workflow, and
+the next push's range starts at its tip, so its commits are never checked. It is not a job of CI because CI cancels
+its run when the branch is pushed again, and the next run starts from that push's old tip, so the cancelled push's
+commits would go unchecked; this workflow cancels nothing. And a message can't be mended once pushed, so it holds back
+no image (the Image workflow follows CI).
+
+**The commit-msg hook** (`.githooks/commit-msg`): the same check on the message of the commit being made, as git will
+keep it, refusing the commit if it breaks a rule. When an editor wrote the message, git drops what is below the
+scissors line and the comment lines; the hook can't ask git which it was, so it goes by what git writes for an editor:
+the scissors line, or its hint, which names the comment character in quotes in every language ("Lines starting with
+'#' will be ignored"). A message given with `-m` or `-F` keeps its lines that start with `#` (an issue number), as git
+does. The comment character is the repository's (`core.commentString`, `core.commentChar`; `#` for `auto`). A
+`fixup!` or `squash!` commit goes through, as `git rebase --autosquash` folds it in; an `amend!` commit's new message
+is checked. `git rebase --autosquash` runs no commit-msg hook, so the messages it puts together are checked by
+`npm run commits:check` only. The hook is off until `npm run hooks:install` (`git config core.hooksPath .githooks`:
+for the clone and its worktrees, each of which runs its own `.githooks`; the hooks in `.git/hooks` no longer run),
+never on by itself.
 
 **Version and releases**: `version` in `package.json` is the release version. A release image is built with
 `--build-arg APP_VERSION=...` (by CI: e.g. `0.1.0` for the release `v0.1.0`, `0.1.0-edge+<commit>` for `dev`),
