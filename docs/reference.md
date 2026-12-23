@@ -10,9 +10,11 @@ pipeline and a map of the code. For installing and running it, see the [README](
   (5 sets of push-ups = 5 for Chest and 5 for Triceps).
 - Sessions such as bouldering or light hangs are planned as `1` set, so one session counts as 1.
 - The Training screen starts with
-  one line for the date, "Today" and "4 / 6", over a segment per exercise. Then one exercise on top ("Up next" in
+  one line for the date, "Today" and "4 / 6" (under it on a holiday's dates its tag, see Holidays), over a segment per
+  exercise. Then one exercise on top ("Up next" in
   the card): the first one still to do (optional ones last), or the one tapped in "Later today". Its card shows the
-  target and notes in one line, the setting, "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
+  target and notes in one line (and "Kept apart from your usual Dips" for a session kept apart), the setting,
+  "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
   "was" last time's; sets over the lower end of "5–6" dashed), the hint in one line (tap for all of it), the next set
   with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, lb by 1 below 20 lb and 5 from there, `loadStep` in `shared/units.ts`; one amount sits beside the
   button, more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; Skip at the top, Undo set and Details (the
@@ -217,6 +219,13 @@ pipeline and a map of the code. For installing and running it, see the [README](
     writes, as for ended plans), but its dates, note and what it keeps apart still change: dates picked wrong, a
     holiday added afterwards to keep last week's dips apart. Delete is gone (the server answers 409). English (US) says
     vacation.
+  - **On Training**: under the date line a tag says "Holiday 23 Dec 2026 – 3 Jan 2027" on its dates (as text, for
+    touch and screen readers too; its dates as on the Plan page), from the day's `holiday`; a session kept apart says
+    "Kept apart from your usual Dips" in the line with its target and notes (its Last time, hint, next set and timer
+    are the server's `previous`, nothing else changes). A rest day on a holiday names the next day of the holiday's
+    week ("Next: Friday, …"), from that week alone: its last day isn't checked, so a rest day near its end can name a
+    weekday after it, when the usual plan applies again; a holiday whose week has no entries plans nothing ("Nothing
+    planned.", not "No plan yet").
 - **Order within a day** (Plan page, up/down arrows on each entry of a day with more than one): Today lists a day's
   exercises in that order. `plan_entries.position` (existing entries got their old order, by id); new entries and
   entries moved to another weekday go to the end of the day; a new plan or holiday copies the order.
@@ -383,7 +392,8 @@ progress dots at the top, every step can be skipped and "Skip setup" ends it (an
 Empty screens lead the way, with or without the setup: Training without any plan entries shows **No plan yet** with
 "Pick a starter plan" (→ Plan) and "Build your own" (→ Exercises while there are none, else Plan); a day without
 entries in a plan that has some is a **Rest day** with the next planned day ("Next: Wednesday, Romanian deadlift,
-Overhead press +3"). An empty plan of today shows **Start from a template** (the five starter plans, the picked one
+Overhead press +3"; on a holiday of the holiday's week, see Holidays). An empty plan of today shows **Start from a
+template** (the five starter plans, the picked one
 with its week) instead of seven empty days, and "Add exercises first" while there are none. Exercises has **Add from
 library** (a centred sheet like "Add an extra": search, group filter, one tap adds and the sheet stays open; one you
 have already, same name in any case, shows as added) and, without groups, "Add the 12 standard groups"; its long
@@ -2056,7 +2066,8 @@ them (units, language & format, adding a theme, the tests).
   screen are sent one after another (a queue), so quick taps arrive in order; a failed save shows an error and
   reloads the day. `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone;
   `progression.ts` the next-step hint and the % of body weight; `timer.ts` + `HangTimer.tsx` the hang timer;
-  `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one);
+  `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one, of the
+  day's holiday on one);
   `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `bands.ts` (a band's
   swatch colours, its range and a set's bands as shown), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,

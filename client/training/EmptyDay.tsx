@@ -7,7 +7,7 @@ import { weekdayOf } from '../../shared/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { planOn } from './plan/plan-dates.ts'
 import { navigate } from '../app/router.ts'
-import type { Exercise, Plan, PlanEntry } from './types.ts'
+import type { Exercise, Holiday, Plan, PlanEntry } from './types.ts'
 
 /** The next planned day after weekday (1 = Monday) within a week, with its entries; undefined when nothing is planned. */
 export function nextPlannedDay(entries: PlanEntry[], weekday: number) {
@@ -27,16 +27,18 @@ function namesText(entries: PlanEntry[], exercises: Exercise[]) {
 
 /**
  * Training on a day with nothing on it. A plan without any entries: "No plan yet", with the way to a starter plan or
- * your own (exercises first when there are none). Else a rest day with the next planned one. While the plan is read
- * (or offline and never read): just "Nothing planned."
+ * your own (exercises first when there are none). Else a rest day with the next planned one: on a holiday (the day's
+ * holiday) of the holiday's week alone, its last day not checked (near its end it may name a day after it); a holiday
+ * without entries plans nothing. While the plan is read (or offline and never read): just "Nothing planned."
  */
-export function EmptyDay(props: { date: string; exercises: Exercise[] }) {
-  const plans = usePageData<Plan[]>('/api/plans').data
-  const planId = plans && planOn(plans, props.date)?.id
+export function EmptyDay(props: { date: string; holiday?: Holiday | null; exercises: Exercise[] }) {
+  const { holiday } = props
+  const plans = usePageData<Plan[]>(holiday ? null : '/api/plans').data
+  const planId = holiday ? holiday.id : plans && planOn(plans, props.date)?.id
   const plan = usePageData<PlanEntry[]>(planId !== undefined ? `/api/plan?plan=${planId}` : null).data
   const t = useT().training.empty
 
-  if (plan?.length === 0) {
+  if (plan?.length === 0 && !holiday) {
     const hasExercises = props.exercises.some((exercise) => !exercise.archived)
     return (
       <Card role="region" aria-label={t.noPlan}>

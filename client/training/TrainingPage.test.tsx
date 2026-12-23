@@ -954,3 +954,15 @@ test('a tracked exercise without a setting can get one from its card', async () 
   expect(pushUps.queryByRole('button', { name: /Add a setting/ })).not.toBeInTheDocument()
   expect((await api.get('/api/exercises')).body[0].setting).toEqual({ name: 'Feet to hands', unit: 'cm', harder: 'less', step: 5 })
 })
+
+test('on a holiday the date line says so, and a session it keeps apart says it is kept apart from the usual one', async () => {
+  const api = await seedMondayPlan()
+  const { id } = (await api.post('/api/holidays').send({ startsOn: '2026-11-02', endsOn: '2026-11-08', note: '' })).body
+  await api.put(`/api/holidays/${id}/apart/1`).set('X-Pumpernickel', '1') // push-ups done differently there
+  render(<TrainingPage today="2026-11-02" />)
+
+  const pushUps = await screen.findByRole('listitem', { name: 'Push-ups' })
+  expect(pushUps).toHaveTextContent('4 × 4–8 · Alternate with split squats · Kept apart from your usual Push-ups')
+  expect(screen.getByText('Holiday 2 Nov 2026 – 8 Nov 2026')).toBeVisible() // its dates as text, for touch and screen readers too
+  expect(screen.getByRole('listitem', { name: 'Bulgarian split squats' })).not.toHaveTextContent('Kept apart')
+})

@@ -31,6 +31,8 @@ export const training: Messages['training'] = {
   details: 'Details',
   addSetting: (unit) => `Schwerer ohne ${unit} (Füße näher, eine höhere Box)? Einstellung hinzufügen`,
   goNext: (name) => `Weiter mit ${name}`,
+  // (without the name, which is the card's title: the names typed in would need inflecting after "von")
+  keptApart: () => 'Getrennt von deinem üblichen Fortschritt',
   withLoad: (load) => `mit ${load}`,
   fields: {
     reps: 'Wiederholungen',

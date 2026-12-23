@@ -52,6 +52,9 @@ export type PlanEntry = {
 // extra: added to just this date, not part of the plan
 export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> & {
   name: string
+  // a session kept apart from the usual progression (its holiday keeps its exercise apart; missing on an extra added
+  // offline, and in a day saved on the phone before holidays)
+  apart?: boolean
   setsDone: number
   extra: boolean
   skipped: boolean // left out on purpose on this date
@@ -67,7 +70,8 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> &
 /** How hard a day felt, session RPE 1–10: exerciseId 0 is all exercises without an effort of their own. */
 export type Effort = { exerciseId: number; rpe: number }
 
-export type Day = { date: string; entries: DayEntry[]; note: string; efforts: Effort[]; bodyKg: number | null }
+// holiday: the holiday the date lies in (null: none; missing in a day saved on the phone before holidays)
+export type Day = { date: string; entries: DayEntry[]; note: string; efforts: Effort[]; bodyKg: number | null; holiday?: Holiday | null }
 
 export type Week = {
   start: string

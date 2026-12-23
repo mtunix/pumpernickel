@@ -127,6 +127,23 @@ describe('Training', () => {
     expect(screen.getByText('Next: Wednesday, Romanian deadlift, Overhead press +3')).toBeInTheDocument()
   })
 
+  test("a rest day on a holiday names the next day of the holiday's week; a holiday with nothing in it plans nothing", async () => {
+    const api = startTestApi()
+    await api.post('/api/setup/starter').send({ template: 'full-body' }) // Monday, Wednesday, Friday
+    const { id } = (await api.post('/api/holidays').send({ startsOn: '2026-12-14', endsOn: '2026-12-20', note: '' })).body
+    const entries = (await api.get(`/api/plan?plan=${id}`)).body as { id: number; weekday: number }[]
+    for (const entry of entries.filter((e) => e.weekday !== 5)) await api.delete(`/api/plan/${entry.id}`).set('X-Pumpernickel', '1') // only Friday's
+    render(<TrainingPage today="2026-12-15" />) // the Tuesday
+
+    expect(await screen.findByText('Rest day')).toBeInTheDocument()
+    expect(await screen.findByText(/^Next: Friday, /)).toBeInTheDocument()
+
+    for (const entry of entries.filter((e) => e.weekday === 5)) await api.delete(`/api/plan/${entry.id}`).set('X-Pumpernickel', '1')
+    await userEvent.click(screen.getByRole('button', { name: 'Next day' }))
+    expect(await screen.findByText('Nothing planned.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'No plan yet' })).not.toBeInTheDocument()
+  })
+
   test('with no exercises at all, the extras picker offers the library', async () => {
     const api = startTestApi()
     render(<TrainingPage today="2026-12-16" />)

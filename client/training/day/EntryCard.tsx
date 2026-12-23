@@ -213,7 +213,8 @@ export function EntryCard({
     : []
   // One amount (reps) sits beside Log without its label (Log names it); more get their own row, labelled.
   const beside = steppers.length === 1
-  const meta = [target, entry.notes].filter(Boolean).join(' · ')
+  // A session kept apart (on a holiday): its Last time and hint are of the sessions kept apart (the server's previous).
+  const meta = [target, entry.notes, entry.apart && tt.keptApart(entry.name)].filter(Boolean).join(' · ')
 
   return (
     <li aria-label={entry.name} className={cn(!focus && 'px-3.5 py-2.5')}>

@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
@@ -12,6 +13,7 @@ import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
 import { writes, type PendingWrite } from '../offline/writes.ts'
 import { EmptyDay } from './EmptyDay.tsx'
+import { planRange } from './plan/plan-dates.ts'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { useT } from '../i18n/index.ts'
 import { AddExtraForm } from './day/AddExtraForm.tsx'
@@ -256,11 +258,17 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
             <ChevronRight />
           </Button>
         </div>
+        {shownDay?.holiday && (
+          // Its dates as text (no title only a mouse reaches), written as the Plan page writes them.
+          <Badge variant="outline" className="self-center text-muted-foreground">
+            {t.plan.holiday.title(planRange(shownDay.holiday, today))}
+          </Badge>
+        )}
         {counted.length > 0 && <DaySegments entries={counted} />}
       </div>
 
       {day.failed && <NotLoaded what={t.training.thisDay} onRetry={day.reload} />}
-      {shownDay?.entries.length === 0 && <EmptyDay date={date} exercises={exercises} />}
+      {shownDay?.entries.length === 0 && <EmptyDay date={date} holiday={shownDay.holiday} exercises={exercises} />}
 
       {focus && <ul>{card(focus, 'focus')}</ul>}
 

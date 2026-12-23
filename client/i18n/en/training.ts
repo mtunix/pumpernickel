@@ -47,6 +47,8 @@ export const training = {
   addSetting: (unit: string) => `Harder without ${unit} (feet closer, a higher box)? Add a setting`,
   /** Once done: on to the next exercise */
   goNext: (name: string) => `Next: ${name}`,
+  /** A session kept apart on a holiday (done differently there): its Last time and hint are its own */
+  keptApart: (name: string) => `Kept apart from your usual ${name}`,
   /** Under the hang timer's clock: "with 25 kg" */
   withLoad: (load: string) => `with ${load}`,
   /** The fields of a set: visible labels (above the − and +) and the fields' names ("Reps of set 2"). */
