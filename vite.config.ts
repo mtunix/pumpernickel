@@ -31,6 +31,9 @@ export default defineConfig({
     env: { TZ: 'Europe/Berlin' }, // the household's time zone, so date tests mean the same everywhere
     // Test runs on this machine take turns, from any checkout or worktree (TEST_LOCK=off runs at once).
     globalSetup: ['scripts/test-lock.ts'],
+    // A change to one runs every test (vitest related, npm run test:related): vitest's own (package.json, this file),
+    // and the migrations, which the ORM loads by their path, past what imports what (server/platform/orm.ts).
+    forceRerunTriggers: ['**/package.json', '**/{vitest,vite}.config.*', '**/server/migrations/**'],
     projects: [
       {
         extends: true,

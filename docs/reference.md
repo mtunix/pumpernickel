@@ -2256,6 +2256,7 @@ them (units, language & format, adding a theme, the tests).
 ```sh
 npm install
 npm test               # all tests
+npm run test:related   # the tests that reach the files named, or the files changed since dev
 npm run e2e            # the end-to-end happy paths (Playwright; once: npx playwright install chromium)
 npm run typecheck
 npm run lint           # ESLint (eslint.config.js)
@@ -2269,6 +2270,13 @@ npm run screenshots    # the README's screenshots (docs/screenshots/), from made
 
 The server's tests run on SQLite. To run them on PostgreSQL too: `TEST_DATABASE_URL=pglite npx vitest run --project
 server` (PostgreSQL in the test process, nothing to install), or a `postgres://` URL of a throwaway database.
+
+`npm run test:related -- <file>…` (`scripts/test-related.ts`) runs the tests that reach the files named: the test
+files among them and those that import one of them, directly or through others (`vitest related --run`). With no
+files, it does so for the files changed since `dev` (`origin/dev` where there is no `dev`), committed or not, new ones
+too (`vitest run --changed dev`). A change to `package.json`, the config or a migration, which the ORM loads by its
+path where vitest can't follow it (`forceRerunTriggers` in `vite.config.ts`), runs every test; so does one to a setup
+file. It is for the inner loop; before a commit the whole suite runs (CLAUDE.md, "Tests: red before green").
 
 Two TypeScripts are installed. `tsc` (the type check) is TypeScript 7, the native compiler, as `@typescript/native` in
 `package.json`. The `typescript` package is TypeScript 6 (`@typescript/typescript6`, which has only a `tsc6`): it is
