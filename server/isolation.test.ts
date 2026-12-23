@@ -372,7 +372,7 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     refused(400, call('put', `/api/plans/${b.plans[0]}/days/1/order`, { entryIds: [...b.entries, a.entries[0]] })),
     refused(404, call('post', '/api/plan', { ...entry, planId: a.plans[0] })),
     refused(400, call('post', '/api/plan', entry)),
-    call('put', `/api/plan/${a.entries[0]}`, { ...entry, exerciseId: bPull }),
+    refused(404, call('put', `/api/plan/${a.entries[0]}`, { ...entry, exerciseId: bPull })),
     refused(400, call('put', `/api/plan/${b.entries[0]}`, entry)),
     call('delete', `/api/plan/${a.entries[1]}`),
     refused(400, call('put', `/api/days/${date}/exercises/${aPull}`, { setsDone: 3 })),
