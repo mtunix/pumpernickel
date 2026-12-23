@@ -42,7 +42,8 @@ export const tokenPrefix = 'pn_'
 
 /**
  * The routes a token may reach, as they are registered (method and path; a GET also answers HEAD). Every other route
- * answers a token 403 token-scope, so a new route is closed to tokens until it is added here (and in the spec).
+ * answers a token 403 token-scope, so a new route is closed to tokens until it is added here (and in the spec, which
+ * says why each is open, and why the training routes not here stay closed).
  */
 export const tokenRoutes = [
   'GET /api/me',
@@ -74,6 +75,36 @@ export const tokenRoutes = [
   'PUT /api/diary/:id',
   'DELETE /api/diary/:id',
   'GET /api/days/:date/status',
+  // Training: a day and what is done in it (training/log.routes.ts).
+  'GET /api/days/:date',
+  'PUT /api/days/:date/exercises/:exerciseId',
+  'PUT /api/days/:date/exercises/:exerciseId/sets/:setNumber',
+  'PUT /api/days/:date/exercises/:exerciseId/skip',
+  'DELETE /api/days/:date/exercises/:exerciseId/skip',
+  'PUT /api/days/:date/efforts/:exerciseId',
+  'DELETE /api/days/:date/efforts/:exerciseId',
+  'PUT /api/days/:date/note',
+  'DELETE /api/days/:date/exercises/:exerciseId',
+  // What a day's writes name: the exercises, their groups and sessions, the bands, the records (read only).
+  'GET /api/exercises',
+  'GET /api/exercises/:id/sessions',
+  'GET /api/groups',
+  'GET /api/bands',
+  'GET /api/records',
+  // The plans' entries and a day's order, not the plans over time (training/plan.routes.ts).
+  'GET /api/plans',
+  'GET /api/plan',
+  'POST /api/plan',
+  'PUT /api/plan/:id',
+  'DELETE /api/plan/:id',
+  'PUT /api/plans/:id/days/:weekday/order',
+  // Holidays and what they keep apart.
+  'GET /api/holidays',
+  'POST /api/holidays',
+  'PUT /api/holidays/:id',
+  'DELETE /api/holidays/:id',
+  'PUT /api/holidays/:id/apart/:exerciseId',
+  'DELETE /api/holidays/:id/apart/:exerciseId',
 ]
 
 /**

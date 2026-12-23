@@ -115,6 +115,56 @@ const requests: [string, Record<string, unknown>, string, string, unknown][] = [
   ],
   ['update_entry', { id: 3, meal: 'lunch', amount: 150 }, 'PUT', '/api/diary/3', { meal: 'lunch', amount: 150 }],
   ['delete_entry', { id: 3 }, 'DELETE', '/api/diary/3', undefined],
+  // Training.
+  ['get_training_day', { date: '2026-12-23' }, 'GET', '/api/days/2026-12-23', undefined],
+  ['skip_exercise', { date: '2026-12-23', exerciseId: 4 }, 'PUT', '/api/days/2026-12-23/exercises/4/skip', undefined],
+  ['unskip_exercise', { date: '2026-12-23', exerciseId: 4 }, 'DELETE', '/api/days/2026-12-23/exercises/4/skip', undefined],
+  ['set_effort', { date: '2026-12-23', rpe: 7 }, 'PUT', '/api/days/2026-12-23/efforts/0', { rpe: 7 }],
+  ['set_effort', { date: '2026-12-23', exerciseId: 9, rpe: 8 }, 'PUT', '/api/days/2026-12-23/efforts/9', { rpe: 8 }],
+  ['set_effort', { date: '2026-12-23', rpe: null }, 'DELETE', '/api/days/2026-12-23/efforts/0', undefined],
+  ['set_effort', { date: '2026-12-23', exerciseId: 9, rpe: null }, 'DELETE', '/api/days/2026-12-23/efforts/9', undefined],
+  [
+    'set_day_note',
+    { date: '2026-12-23', note: 'No harness: dips at body weight.' },
+    'PUT',
+    '/api/days/2026-12-23/note',
+    { note: 'No harness: dips at body weight.' },
+  ],
+  ['remove_extra', { date: '2026-12-23', exerciseId: 4 }, 'DELETE', '/api/days/2026-12-23/exercises/4', undefined],
+  ['list_exercises', {}, 'GET', '/api/exercises', undefined],
+  ['list_muscle_groups', {}, 'GET', '/api/groups', undefined],
+  ['list_bands', {}, 'GET', '/api/bands', undefined],
+  ['get_sessions', { exerciseId: 4 }, 'GET', '/api/exercises/4/sessions', undefined],
+  ['get_records', {}, 'GET', '/api/records', undefined],
+  ['list_plans', {}, 'GET', '/api/plans', undefined],
+  ['get_plan', { planId: 3 }, 'GET', '/api/plan?plan=3', undefined],
+  [
+    'add_plan_entry',
+    { planId: 3, weekday: 3, exerciseId: 4, sets: '3', reps: '12–15' },
+    'POST',
+    '/api/plan',
+    { planId: 3, weekday: 3, exerciseId: 4, sets: '3', reps: '12–15', notes: '', optional: false },
+  ],
+  [
+    'add_plan_entry',
+    { planId: 3, weekday: 2, exerciseId: 9, sets: '1', reps: '~2 h', notes: 'Gym near the beach', optional: true, minutes: 120 },
+    'POST',
+    '/api/plan',
+    { planId: 3, weekday: 2, exerciseId: 9, sets: '1', reps: '~2 h', notes: 'Gym near the beach', optional: true, minutes: 120 },
+  ],
+  ['order_plan_day', { planId: 3, weekday: 3, entryIds: [12, 10, 11] }, 'PUT', '/api/plans/3/days/3/order', { entryIds: [12, 10, 11] }],
+  ['list_holidays', {}, 'GET', '/api/holidays', undefined],
+  ['create_holiday', { startsOn: '2026-12-23', endsOn: '2026-12-31' }, 'POST', '/api/holidays', { startsOn: '2026-12-23', endsOn: '2026-12-31' }],
+  [
+    'create_holiday',
+    { startsOn: '2026-12-23', endsOn: '2026-12-31', note: 'Lanzarote' },
+    'POST',
+    '/api/holidays',
+    { startsOn: '2026-12-23', endsOn: '2026-12-31', note: 'Lanzarote' },
+  ],
+  ['delete_holiday', { holidayId: 3 }, 'DELETE', '/api/holidays/3', undefined],
+  ['keep_apart', { holidayId: 3, exerciseId: 4, apart: true }, 'PUT', '/api/holidays/3/apart/4', undefined],
+  ['keep_apart', { holidayId: 3, exerciseId: 4, apart: false }, 'DELETE', '/api/holidays/3/apart/4', undefined],
 ]
 
 test.each(requests)('%s %j sends %s %s with the token', async (name, args, method, path, body) => {
@@ -144,6 +194,196 @@ test('update_food changes only the nutrients given: the others are sent as the f
       body: { nutrients: { kcal: 380, protein: 56, carbs: 20, sugar: 2, fat: 5, saturatedFat: 1, fibre: 4, salt: null } },
     },
   ])
+})
+
+/** The requests sent, as method and URL after the base, with their bodies. */
+const sentAs = (sent: Sent[]) => sent.map(({ method, url, body }) => ({ method, path: url.slice(base.length), body }))
+
+/** Wednesday's dips on a holiday (3): its entries 10 and 11 (Saturday), and the day's entry of dips once logged. */
+const holidayWeek = [
+  { id: 10, weekday: 3, exerciseId: 4, sets: '3', reps: '12–15', notes: 'No harness', optional: false, minutes: null, apart: true },
+  { id: 11, weekday: 6, exerciseId: 4, sets: '3', reps: '12–15', notes: '', optional: false, minutes: 30, apart: true },
+]
+const dipsLogged = { exerciseId: 4, name: 'Dips', setsDone: 4, extra: false, apart: true, details: [{ setNumber: 1, reps: 15 }] }
+
+test('log_sets sets the sets done, then notes each set given (a field left out is none), and answers the day’s entry', async () => {
+  const { sent, fetch } = fakeFetch(({ method, url }) =>
+    method === 'GET' && url.endsWith('/api/days/2026-12-23') ? { body: { date: '2026-12-23', entries: [{ exerciseId: 2 }, dipsLogged] } } : { status: 204 },
+  )
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0 // the start's GET /api/me
+  const result = await client.callTool({
+    name: 'log_sets',
+    arguments: {
+      date: '2026-12-23',
+      exerciseId: 4,
+      setsDone: 4,
+      sets: [
+        { setNumber: 1, reps: 15 },
+        { setNumber: 4, reps: 13, weightKg: -10, easierReps: 2, timedReps: 5, bands: [7, 3] },
+      ],
+    },
+  })
+  expect(result.isError).toBeFalsy()
+  expect(JSON.parse(text(result))).toEqual(dipsLogged)
+  const none = { reps: null, weightKg: null, easierReps: null, timedReps: null, bands: null }
+  expect(sentAs(sent)).toEqual([
+    { method: 'PUT', path: '/api/days/2026-12-23/exercises/4', body: { setsDone: 4 } },
+    { method: 'PUT', path: '/api/days/2026-12-23/exercises/4/sets/1', body: { ...none, reps: 15 } },
+    { method: 'PUT', path: '/api/days/2026-12-23/exercises/4/sets/4', body: { reps: 13, weightKg: -10, easierReps: 2, timedReps: 5, bands: [7, 3] } },
+    { method: 'GET', path: '/api/days/2026-12-23', body: undefined },
+  ])
+  // Without sets: only the sets done (an exercise logged as a count).
+  sent.length = 0
+  await client.callTool({ name: 'log_sets', arguments: { date: '2026-12-23', exerciseId: 4, setsDone: 0 } })
+  expect(sentAs(sent).map(({ method, path }) => `${method} ${path}`)).toEqual(['PUT /api/days/2026-12-23/exercises/4', 'GET /api/days/2026-12-23'])
+})
+
+test('log_sets that fails part way says what was written and what was not, and that calling it again is safe', async () => {
+  const bandsRefused = "A set's bands are up to 3 of your bands, each at most as often as you have it."
+  const { sent, fetch } = fakeFetch(({ url }) =>
+    url.endsWith('/sets/2') ? { status: 400, body: { error: bandsRefused } } : url.endsWith('/api/me') ? undefined : { status: 204 },
+  )
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0
+  const sets = [1, 2, 3].map((setNumber) => ({ setNumber, reps: 12, bands: [3] }))
+  const failed = await client.callTool({ name: 'log_sets', arguments: { date: '2026-12-23', exerciseId: 4, setsDone: 3, sets } })
+  expect(failed.isError).toBe(true)
+  expect(text(failed)).toBe(
+    `Exercise 4 on 2026-12-23 has 3 sets done now, and set 1 was noted; set 2 was not (Pumpernickel answered 400: ${bandsRefused}), nor the sets after it. ` +
+      'Correct set 2 and call log_sets again with all the sets: repeating sets the same values, adding nothing.',
+  )
+  expect(sentAs(sent).map(({ path }) => path)).toEqual([
+    '/api/days/2026-12-23/exercises/4',
+    '/api/days/2026-12-23/exercises/4/sets/1',
+    '/api/days/2026-12-23/exercises/4/sets/2',
+  ])
+  // The sets done refused: nothing was written, and the tool error is the server's.
+  const { fetch: refusing } = fakeFetch(({ url }) => (url.endsWith('/api/me') ? undefined : { status: 400, body: { error: 'FOREIGN KEY constraint failed' } }))
+  const other = await connect({ PUMPERNICKEL_URL: base }, refusing)
+  const refused = await other.callTool({ name: 'log_sets', arguments: { date: '2026-12-23', exerciseId: 99, setsDone: 3, sets } })
+  expect(text(refused)).toBe('Pumpernickel answered 400: FOREIGN KEY constraint failed')
+  // Written, but the day not read back: it says so.
+  const { fetch: unreadable } = fakeFetch(({ method, url }) =>
+    url.endsWith('/api/me') ? undefined : method === 'GET' ? { status: 502, text: 'Bad Gateway' } : { status: 204 },
+  )
+  const late = await (
+    await connect({ PUMPERNICKEL_URL: base }, unreadable)
+  ).callTool({ name: 'log_sets', arguments: { date: '2026-12-23', exerciseId: 4, setsDone: 1 } })
+  expect(late.isError).toBe(true)
+  expect(text(late)).toBe('Exercise 4 on 2026-12-23 has 1 set done now, but the day could not be read back: Pumpernickel answered 502: Bad Gateway')
+})
+
+test('update_plan_entry reads the plan and sends the whole entry with only the fields given changed; one not in the plan is refused, nothing sent', async () => {
+  const { sent, fetch } = fakeFetch(({ method, url }) =>
+    method === 'GET' && url.endsWith('/api/plan?plan=3') ? { body: holidayWeek } : { body: { ...holidayWeek[0], reps: '15–20' } },
+  )
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0
+  const result = await client.callTool({ name: 'update_plan_entry', arguments: { planId: 3, entryId: 10, reps: '15–20', minutes: 20 } })
+  expect(JSON.parse(text(result))).toEqual({ ...holidayWeek[0], reps: '15–20' })
+  expect(sentAs(sent)).toEqual([
+    { method: 'GET', path: '/api/plan?plan=3', body: undefined },
+    { method: 'PUT', path: '/api/plan/10', body: { weekday: 3, exerciseId: 4, sets: '3', reps: '15–20', notes: 'No harness', optional: false, minutes: 20 } },
+  ])
+  sent.length = 0
+  const missing = await client.callTool({ name: 'update_plan_entry', arguments: { planId: 3, entryId: 12, sets: '4' } })
+  expect(missing.isError).toBe(true)
+  expect(text(missing)).toBe('Plan 3 has no entry 12: get_plan lists its entries, with their ids.')
+  expect(sentAs(sent).map(({ method }) => method)).toEqual(['GET'])
+})
+
+test('delete_plan_entry deletes an entry of the plan named; one not in it is refused, nothing deleted', async () => {
+  const { sent, fetch } = fakeFetch(({ method }) => (method === 'GET' ? { body: holidayWeek } : { status: 204 }))
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0
+  expect(JSON.parse(text(await client.callTool({ name: 'delete_plan_entry', arguments: { planId: 3, entryId: 11 } })))).toEqual({ deleted: true })
+  expect(sentAs(sent).map(({ method, path }) => `${method} ${path}`)).toEqual(['GET /api/plan?plan=3', 'DELETE /api/plan/11'])
+  sent.length = 0
+  const missing = await client.callTool({ name: 'delete_plan_entry', arguments: { planId: 3, entryId: 5 } })
+  expect(text(missing)).toBe('Plan 3 has no entry 5: get_plan lists its entries, with their ids.')
+  expect(sentAs(sent).map(({ method }) => method)).toEqual(['GET'])
+})
+
+test('update_holiday sends the whole holiday with only the fields given changed; an unknown one is refused, nothing sent', async () => {
+  const holiday = { id: 3, startsOn: '2026-12-23', endsOn: '2027-01-03', note: 'Lanzarote', apart: [4] }
+  const { sent, fetch } = fakeFetch(({ method }) => (method === 'GET' ? { body: [holiday] } : { body: { ...holiday, endsOn: '2026-12-31' } }))
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0
+  const result = await client.callTool({ name: 'update_holiday', arguments: { holidayId: 3, endsOn: '2026-12-31' } })
+  expect(JSON.parse(text(result))).toEqual({ ...holiday, endsOn: '2026-12-31' })
+  expect(sentAs(sent)).toEqual([
+    { method: 'GET', path: '/api/holidays', body: undefined },
+    { method: 'PUT', path: '/api/holidays/3', body: { startsOn: '2026-12-23', endsOn: '2026-12-31', note: 'Lanzarote' } },
+  ])
+  sent.length = 0
+  const missing = await client.callTool({ name: 'update_holiday', arguments: { holidayId: 4, note: 'Tenerife' } })
+  expect(text(missing)).toBe('There is no holiday 4: list_holidays lists them, with their ids.')
+  expect(sentAs(sent).map(({ method }) => method)).toEqual(['GET'])
+})
+
+test('a training tool that changes something but answers nothing says what it did', async () => {
+  const { fetch } = fakeFetch(({ url }) => (url.endsWith('/api/me') ? undefined : { status: 204 }))
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  const day = { date: '2026-12-23', exerciseId: 4 }
+  for (const [name, args, answer] of [
+    ['skip_exercise', day, { skipped: true }],
+    ['unskip_exercise', day, { skipped: false }],
+    ['set_effort', { date: '2026-12-23', rpe: 7 }, { rpe: 7 }],
+    ['set_effort', { date: '2026-12-23', rpe: null }, { rpe: null }],
+    ['set_day_note', { date: '2026-12-23', note: '' }, { note: '' }],
+    ['remove_extra', day, { removed: true }],
+    ['order_plan_day', { planId: 3, weekday: 3, entryIds: [11, 10] }, { entryIds: [11, 10] }],
+    ['delete_holiday', { holidayId: 3 }, { deleted: true }],
+    ['keep_apart', { holidayId: 3, exerciseId: 4, apart: true }, { apart: true }],
+    ['keep_apart', { holidayId: 3, exerciseId: 4, apart: false }, { apart: false }],
+  ] as const)
+    expect(JSON.parse(text(await client.callTool({ name, arguments: args }))), `${name} ${JSON.stringify(args)}`).toEqual(answer)
+})
+
+test('training arguments a route cannot take, or would take as something other than asked, are refused before anything is sent', async () => {
+  const { sent, fetch } = fakeFetch()
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  sent.length = 0
+  const day = { date: '2026-12-23', exerciseId: 4 }
+  for (const [name, args, message] of [
+    ['get_training_day', { date: '23.12.2026' }, undefined],
+    ['get_training_day', { date: '2026-12-23/diary' }, undefined],
+    ['log_sets', { ...day, setsDone: 1.5 }, undefined],
+    ['log_sets', { ...day, setsDone: -1 }, undefined],
+    ['log_sets', { ...day, setsDone: 2, sets: [{ setNumber: 3, reps: 10 }] }, 'Each set is one of the sets done: setNumber 1 to setsDone, once each.'],
+    [
+      'log_sets',
+      {
+        ...day,
+        setsDone: 2,
+        sets: [
+          { setNumber: 1, reps: 10 },
+          { setNumber: 1, reps: 9 },
+        ],
+      },
+      'Each set is one of the sets done: setNumber 1 to setsDone, once each.',
+    ],
+    ['log_sets', { ...day, setsDone: 1, sets: [{ setNumber: 1, reps: 10.5 }] }, undefined],
+    ['log_sets', { ...day, setsDone: 1, sets: [{ setNumber: 1, reps: 10000 }] }, undefined],
+    ['log_sets', { ...day, setsDone: 1, sets: [{ setNumber: 1, weightKg: 1000.5 }] }, undefined],
+    ['log_sets', { ...day, setsDone: 1, sets: [{ setNumber: 1, weightKg: -501 }] }, undefined],
+    ['log_sets', { ...day, setsDone: 1, sets: [{ setNumber: 1, bands: [1, 2, 3, 4] }] }, undefined],
+    ['log_sets', { ...day, setsDone: 1, sets: [{ setNumber: 1, kg: 20 }] }, undefined],
+    ['set_effort', { date: '2026-12-23', rpe: 7.5 }, undefined],
+    ['set_effort', { date: '2026-12-23', exerciseId: 0, rpe: 7 }, undefined],
+    ['add_plan_entry', { planId: 3, weekday: 3, exerciseId: 4, sets: 3, reps: '12' }, undefined],
+    ['add_plan_entry', { weekday: 3, exerciseId: 4, sets: '3', reps: '12' }, undefined],
+    ['add_plan_entry', { planId: 3, weekday: 3.5, exerciseId: 4, sets: '3', reps: '12' }, undefined],
+    ['update_plan_entry', { planId: 3, entryId: 10, apart: true }, undefined],
+    ['create_holiday', { startsOn: '2026-12-23', endsOn: '2026-02-30' }, undefined],
+    ['keep_apart', { holidayId: 3, exerciseId: 4 }, undefined],
+  ] as const) {
+    const result = await client.callTool({ name, arguments: args })
+    expect(result.isError, `${name} ${JSON.stringify(args)}`).toBe(true)
+    if (message) expect(text(result)).toBe(`MCP error -32602: Input validation error: Invalid arguments for tool ${name}: ${message}`)
+  }
+  expect(sent).toEqual([])
 })
 
 test('a tool answers with what the server answered; a deletion says what happened', async () => {
@@ -306,8 +546,47 @@ test('a server that does not answer within 30 s is an error that says so', async
   expect(asked).toEqual([30_000])
 })
 
-const readers = ['whoami', 'search_foods', 'get_food', 'list_recipes', 'get_recipe', 'get_day']
-const writers = ['update_food', 'archive_food', 'create_food', 'create_recipe', 'update_recipe', 'log_food', 'update_entry', 'delete_entry']
+const readers = [
+  'whoami',
+  'search_foods',
+  'get_food',
+  'list_recipes',
+  'get_recipe',
+  'get_day',
+  'get_training_day',
+  'list_exercises',
+  'list_muscle_groups',
+  'list_bands',
+  'get_sessions',
+  'get_records',
+  'list_plans',
+  'get_plan',
+  'list_holidays',
+]
+const writers = [
+  'update_food',
+  'archive_food',
+  'create_food',
+  'create_recipe',
+  'update_recipe',
+  'log_food',
+  'update_entry',
+  'delete_entry',
+  'log_sets',
+  'skip_exercise',
+  'unskip_exercise',
+  'set_effort',
+  'set_day_note',
+  'remove_extra',
+  'add_plan_entry',
+  'update_plan_entry',
+  'delete_plan_entry',
+  'order_plan_day',
+  'create_holiday',
+  'update_holiday',
+  'delete_holiday',
+  'keep_apart',
+]
 
 test('a read token gets only the reading tools; a write token, and no token, every tool', async () => {
   const toolsFor = async (scope: string | null) => {

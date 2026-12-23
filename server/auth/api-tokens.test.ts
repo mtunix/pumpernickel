@@ -8,6 +8,7 @@ import { RequestContext } from '@mikro-orm/core'
 import type { Express, Request, Response } from 'express'
 import request from 'supertest'
 import { createApp, type AppOptions } from '../app.ts'
+import { startUser } from '../db.ts'
 import { IdempotencyKey } from '../platform/idempotency.ts'
 import { userEm } from '../platform/owner.ts'
 import { appWithoutLogin, longTest, signedInCookie, testDatabase } from '../testing/test-databases.ts'
@@ -199,6 +200,130 @@ test('a read token reads (GET, HEAD) and changes nothing: 403 read-only, on the 
   expect(names((await request(app).get('/api/your-foods').set(reads).expect(200)).body)).toEqual(['Bea’s skyr'])
 })
 
+/**
+ * Training, on Wednesday 23 December: Bea's first plan, her exercise Dips (made in the app: a token can't make one)
+ * and Ann's holiday from today; Bea's write and read tokens.
+ */
+async function training() {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T12:00:00') })
+  const set = await setUp()
+  const { orm, app, ann, bea, token } = set
+  await startUser(userEm(orm, bea)) // her first plan, as accepting an invite makes it
+  const dips = (
+    await request(app)
+      .post('/api/exercises')
+      .set('Cookie', await signedInCookie(orm, bea))
+      .send({ name: 'Dips', groupIds: [] })
+      .expect(201)
+  ).body.id as number
+  const annsHoliday = (
+    await request(app)
+      .post('/api/holidays')
+      .set('Cookie', await signedInCookie(orm, ann))
+      .send({ startsOn: '2026-12-23', endsOn: '2026-12-30' })
+      .expect(201)
+  ).body.id as number
+  return { ...set, dips, annsHoliday, writes: bearer(await token(bea)), reads: bearer(await token(bea, 'read')) }
+}
+
+test('a write token logs its person’s training and plans their holiday; another’s holiday is none of its (404)', async () => {
+  const { app, dips, annsHoliday, writes } = await training()
+  const day = '/api/days/2026-12-23'
+  await request(app).put(`${day}/exercises/${dips}`).set(writes).send({ setsDone: 1 }).expect(204)
+  await request(app).put(`${day}/exercises/${dips}/sets/1`).set(writes).send({ reps: 15 }).expect(204)
+  const holiday = (await request(app).post('/api/holidays').set(writes).send({ startsOn: '2026-12-23', endsOn: '2026-12-30' }).expect(201)).body
+  await request(app).put(`/api/holidays/${holiday.id}/apart/${dips}`).set(writes).set('X-Pumpernickel', '1').expect(204)
+  expect((await request(app).get(day).set(writes).expect(200)).body).toMatchObject({
+    holiday: { id: holiday.id, apart: [dips] },
+    entries: [{ exerciseId: dips, setsDone: 1, extra: true, apart: true, details: [{ setNumber: 1, reps: 15 }] }],
+  })
+  for (const method of ['put', 'delete'] as const)
+    await request(app)[method](`/api/holidays/${annsHoliday}/apart/${dips}`).set(writes).set('X-Pumpernickel', '1').expect(404)
+  await request(app).put(`/api/holidays/${annsHoliday}`).set(writes).send({ startsOn: '2027-01-01', endsOn: '2027-01-02' }).expect(404)
+  await request(app).delete(`/api/holidays/${annsHoliday}`).set(writes).set('X-Pumpernickel', '1').expect(404)
+})
+
+test('a token reaches none of another person’s training: their plan, its entries and order, their exercise in a day', async () => {
+  const { orm, app, ann, dips, writes } = await training()
+  const anns = await signedInCookie(orm, ann)
+  const pistols = (await request(app).post('/api/exercises').set('Cookie', anns).send({ name: 'Pistols', groupIds: [] }).expect(201)).body.id
+  const [annsPlan] = (await request(app).get('/api/plans').set('Cookie', anns).expect(200)).body
+  const entry = { weekday: 3, sets: '3', reps: '5', notes: '' }
+  const annsEntry = (
+    await request(app)
+      .post('/api/plan')
+      .set('Cookie', anns)
+      .send({ ...entry, planId: annsPlan.id, exerciseId: pistols })
+      .expect(201)
+  ).body
+  const annsWeek = async () => (await request(app).get(`/api/plan?plan=${annsPlan.id}`).set('Cookie', anns).expect(200)).body
+  const before = await annsWeek()
+  const noPlan = { error: 'There is no such plan.' }
+  const foreignKey = { error: 'FOREIGN KEY constraint failed' }
+  // Her plan is none of Bea's.
+  await request(app).get(`/api/plan?plan=${annsPlan.id}`).set(writes).expect(404, noPlan)
+  await request(app)
+    .post('/api/plan')
+    .set(writes)
+    .send({ ...entry, planId: annsPlan.id, exerciseId: dips })
+    .expect(404, noPlan)
+  await request(app)
+    .put(`/api/plans/${annsPlan.id}/days/3/order`)
+    .set(writes)
+    .send({ entryIds: [annsEntry.id] })
+    .expect(404, noPlan)
+  // Her entry: changed and deleted as none (the change answers as if it were done: the route's, as for no entry).
+  await request(app)
+    .put(`/api/plan/${annsEntry.id}`)
+    .set(writes)
+    .send({ ...entry, exerciseId: dips })
+    .expect(200)
+  await request(app).delete(`/api/plan/${annsEntry.id}`).set(writes).set('X-Pumpernickel', '1').expect(204)
+  expect(await annsWeek()).toEqual(before)
+  // Her exercise in Bea's day, or in Bea's plan: no exercise of Bea's (the foreign key), or nothing written.
+  const day = '/api/days/2026-12-23'
+  await request(app).put(`${day}/exercises/${pistols}`).set(writes).send({ setsDone: 1 }).expect(400, foreignKey)
+  await request(app).put(`${day}/exercises/${pistols}/skip`).set(writes).set('X-Pumpernickel', '1').expect(400, foreignKey)
+  await request(app).put(`${day}/efforts/${pistols}`).set(writes).send({ rpe: 5 }).expect(400, { error: 'There is no such exercise.' })
+  await request(app).put(`${day}/exercises/${pistols}/sets/1`).set(writes).send({ reps: 5 }).expect(204)
+  await request(app)
+    .post('/api/plan')
+    .set(writes)
+    .send({ ...entry, exerciseId: pistols })
+    .expect(400, foreignKey)
+  const holiday = (await request(app).post('/api/holidays').set(writes).send({ startsOn: '2027-02-01', endsOn: '2027-02-07' }).expect(201)).body
+  await request(app)
+    .put(`/api/holidays/${holiday.id}/apart/${pistols}`)
+    .set(writes)
+    .set('X-Pumpernickel', '1')
+    .expect(404, { error: 'There is no such exercise.' })
+  expect((await request(app).get('/api/holidays').set(writes).expect(200)).body).toMatchObject([{ id: holiday.id, apart: [] }])
+  expect((await request(app).get(`/api/exercises/${pistols}/sessions`).set(writes).expect(200)).body).toEqual([])
+  expect((await request(app).get(day).set(writes).expect(200)).body.entries).toEqual([])
+  expect((await request(app).get(`/api/exercises/${pistols}/sessions`).set('Cookie', anns).expect(200)).body).toEqual([]) // nothing of hers written
+})
+
+test('a read token reaches every training read; a training write is read-only to it as any change is (403)', async () => {
+  const { app, dips, reads, writes } = await training()
+  const day = '/api/days/2026-12-23'
+  await request(app).put(`${day}/exercises/${dips}`).set(writes).send({ setsDone: 1 }).expect(204)
+  for (const path of [
+    day,
+    '/api/exercises',
+    `/api/exercises/${dips}/sessions`,
+    '/api/groups',
+    '/api/bands',
+    '/api/records',
+    '/api/plans',
+    '/api/plan',
+    '/api/holidays',
+  ])
+    await request(app).get(path).set(reads).expect(200)
+  // (Read-only is checked before the routes on the list: one write shows it holds for these too.)
+  await request(app).put(`${day}/exercises/${dips}`).set(reads).send({ setsDone: 3 }).expect(403, readOnly)
+  expect((await request(app).get(day).set(reads)).body.entries).toMatchObject([{ exerciseId: dips, setsDone: 1 }])
+})
+
 test('requireAdmin refuses a token’s request, its person an admin', async () => {
   const { orm, ann } = await setUp()
   const answered: { status?: number; body?: unknown } = {}
@@ -338,6 +463,32 @@ const tokenRoutes = [
   'PUT /api/diary/:id',
   'DELETE /api/diary/:id',
   'GET /api/days/:date/status',
+  'GET /api/days/:date',
+  'PUT /api/days/:date/exercises/:exerciseId',
+  'PUT /api/days/:date/exercises/:exerciseId/sets/:setNumber',
+  'PUT /api/days/:date/exercises/:exerciseId/skip',
+  'DELETE /api/days/:date/exercises/:exerciseId/skip',
+  'PUT /api/days/:date/efforts/:exerciseId',
+  'DELETE /api/days/:date/efforts/:exerciseId',
+  'PUT /api/days/:date/note',
+  'DELETE /api/days/:date/exercises/:exerciseId',
+  'GET /api/exercises',
+  'GET /api/exercises/:id/sessions',
+  'GET /api/groups',
+  'GET /api/bands',
+  'GET /api/records',
+  'GET /api/plans',
+  'GET /api/plan',
+  'POST /api/plan',
+  'PUT /api/plan/:id',
+  'DELETE /api/plan/:id',
+  'PUT /api/plans/:id/days/:weekday/order',
+  'GET /api/holidays',
+  'POST /api/holidays',
+  'PUT /api/holidays/:id',
+  'DELETE /api/holidays/:id',
+  'PUT /api/holidays/:id/apart/:exerciseId',
+  'DELETE /api/holidays/:id/apart/:exerciseId',
 ]
 
 test('a write token reaches only the routes on the allowlist, also with the path in other letters or a trailing slash: every other answers 403 token-scope', async () => {
