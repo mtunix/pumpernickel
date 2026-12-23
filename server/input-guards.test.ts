@@ -5,7 +5,7 @@
 import request from 'supertest'
 import { firstDate, isDate, lastDate } from '../shared/dates.ts'
 import { storedAlike } from './platform/orm-types.ts'
-import { appWithoutLogin, type TestDatabase, testDatabases } from './testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, type TestDatabase, testDatabases } from './testing/test-databases.ts'
 import { maxHistoryWeeks } from './training/log.routes.ts'
 
 test('a date is a real one from 0100-01-01 to 9899-12-31', () => {
@@ -80,8 +80,7 @@ function onTheSeventh() {
   afterEach(() => vi.useRealTimers())
 }
 
-describe.each(testDatabases)('on $name', (database: TestDatabase) => {
-  beforeAll(() => database.prepare(), 120_000)
+describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
   onTheSeventh()
 
   const fkFailed = [400, '{"error":"FOREIGN KEY constraint failed"}']

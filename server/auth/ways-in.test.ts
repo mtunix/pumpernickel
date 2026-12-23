@@ -2,7 +2,7 @@
 // adding a passkey or a provider's login, removing one (never the last), and what counts. SQLite in memory, times
 // passed as now; where SQLite and PostgreSQL can differ (an id that is no UUID, two removals at once) on both.
 import type { EntityManager } from '@mikro-orm/core'
-import { type TestDatabase, testDatabase, testDatabases } from '../testing/test-databases.ts'
+import { describeDatabases, type TestDatabase, testDatabase, testDatabases } from '../testing/test-databases.ts'
 import type { Orm } from '../platform/orm.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { hashPassword } from './passwords.ts'
@@ -232,9 +232,7 @@ describe('removeWayIn', () => {
   })
 })
 
-describe.each(testDatabases)('removeWayIn on $name', (database: TestDatabase) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('removeWayIn on $name', (database: TestDatabase) => {
   test('an id that is no UUID is notFound (never an error of the uuid column)', async () => {
     const { em, ann } = await setUp(database)
     for (const kind of ['passkey', 'identity'] as const)

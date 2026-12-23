@@ -5,7 +5,7 @@ import type { Orm } from '../platform/orm.ts'
 import { Supplement, SupplementIntake } from './entities.ts'
 import { addSupplement, changeSupplement, dueSlotReminders, removeSupplement, supplementAdherence, type SupplementFields } from './supplements.ts'
 import { send } from '../testing/requests.ts'
-import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 import { trainingDates } from '../training/log.ts'
 
 const newApp = async () => (await testApp()).app
@@ -431,9 +431,7 @@ async function supplementAnswers(opened: { orm: Orm }) {
   return texts
 }
 
-describe.each(testDatabases.slice(1))('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases.slice(1))('on $name', (database) => {
   test('the supplement routes answer byte for byte as on SQLite in memory', async () => {
     const reference = await supplementAnswers(await testDatabases[0].open())
     expect(await supplementAnswers(await database.open())).toEqual(reference)

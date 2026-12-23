@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { isOwned, NoUser } from '../platform/owner.ts'
 import { ownedEntities } from '../entities.ts'
-import { testDatabases } from '../testing/test-databases.ts'
+import { describeDatabases, testDatabases } from '../testing/test-databases.ts'
 import { Weight } from '../body/entities.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { ApiToken, Device, Identity, Invite, Passkey, Session, signInEntities } from './entities.ts'
@@ -24,9 +24,7 @@ test('no table of someone’s data names a sign-in table, and none of these is s
   }
 })
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('on $name', (database) => {
   test('read and written without a person (the owner filter is not on them), unlike someone’s data', async () => {
     const { orm } = await database.open()
     const em = orm.em.fork() // nobody's

@@ -1883,9 +1883,19 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - **Tests**: `server/testing/test-databases.ts` gives each test a fresh database: SQLite in memory by default, PostgreSQL with
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
   (SQLite in memory, a SQLite file, PGlite). Each test file's PGlite starts from a saved copy of a migrated one
-  (`server/testing/test-pglite.ts`, in `node_modules/.cache`, made again when the migrations change). The tests hash
-  passwords and PINs at scrypt N=2^10 instead of 2^15, and `vi.waitFor` keeps trying for 5 s, as Testing Library's
-  waits do (`server/testing/test-setup.ts`). Test runs on one machine take turns, from any checkout or worktree
+  (`server/testing/test-pglite.ts`, in `node_modules/.cache`, made again when the migrations change). A server test
+  has 15 s, room for a machine busy with other runs (`vite.config.ts`; a page test 20 s), and 4 times that on PGlite,
+  about 3 times as slow as SQLite in memory and slower still on a busy machine (`describeDatabases` gives the tests on
+  each database its time; with `TEST_DATABASE_URL=pglite` every test of a file that uses the databases has it); a long
+  test (`longTest(ms)`) 4 times its time on PGlite too, and 10 times on a PostgreSQL server, where every query is a
+  round trip. Each test has an ORM of its own, which refuses every query once the test is over: a test that ran out of
+  time goes on, but what it still sends reaches no other test (on PostgreSQL a file's tests share the tables, emptied
+  for each test). A transaction it has open then rolls back, unless the test's own code catches the refusal and goes
+  on; either way it ends before the next test empties the tables. So cleanup that touches the database goes in an
+  `afterEach` or a fixture, or in an `onTestFinished` registered after `open()` (they run last first); one registered
+  before `open()`, an `onTestFailed` or an `afterAll` is refused. The tests hash passwords and PINs at scrypt N=2^10
+  instead of 2^15, and `vi.waitFor` keeps trying for 5 s, as Testing Library's waits do
+  (`server/testing/test-setup.ts`). Test runs on one machine take turns, from any checkout or worktree
   (`scripts/test-lock.ts`, `/tmp/pumpernickel-tests.lock`): a run that finds another going says whose it is and waits
   for it; not in watch mode, nor with `TEST_LOCK=off`.
 
@@ -2365,6 +2375,7 @@ them (units, language & format, adding a theme, the tests).
 ```sh
 npm install
 npm test               # all tests
+npm run test:related   # the tests that reach the files named, or the files changed since dev
 npm run e2e            # the end-to-end happy paths (Playwright; once: npx playwright install chromium)
 npm run typecheck
 npm run lint           # ESLint (eslint.config.js)
@@ -2382,6 +2393,13 @@ node scripts/dev-instance.ts --seed  # a throwaway instance with made-up data, t
 
 The server's tests run on SQLite. To run them on PostgreSQL too: `TEST_DATABASE_URL=pglite npx vitest run --project
 server` (PostgreSQL in the test process, nothing to install), or a `postgres://` URL of a throwaway database.
+
+`npm run test:related -- <file>…` (`scripts/test-related.ts`) runs the tests that reach the files named: the test
+files among them and those that import one of them, directly or through others (`vitest related --run`). With no
+files, it does so for the files changed since `dev` (`origin/dev` where there is no `dev`), committed or not, new ones
+too (`vitest run --changed dev`). A change to `package.json`, the config or a migration, which the ORM loads by its
+path where vitest can't follow it (`forceRerunTriggers` in `vite.config.ts`), runs every test; so does one to a setup
+file. It is for the inner loop; before a commit the whole suite runs (CLAUDE.md, "Tests: red before green").
 
 Two TypeScripts are installed. `tsc` (the type check) is TypeScript 7, the native compiler, as `@typescript/native` in
 `package.json`. The `typescript` package is TypeScript 6 (`@typescript/typescript6`, which has only a `tsc6`): it is

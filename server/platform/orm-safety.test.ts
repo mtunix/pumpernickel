@@ -6,7 +6,7 @@ import request from 'supertest'
 import type { EntityManager } from '@mikro-orm/core'
 import { Food, MealName } from '../diary/entities.ts'
 import { plainRows } from './orm-types.ts'
-import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
 
 /** Quotes, backslashes, placeholders, dollar quoting, an E string, a tautology, a comment, odd unicode, identifiers. */
 const hostile = [
@@ -63,9 +63,7 @@ async function seeded(database: TestDatabase) {
   return { app, orm }
 }
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('on $name', (database) => {
   test('hostile strings go in and come out exactly through insert, insertMany and nativeUpdate', async () => {
     const { orm } = await seeded(database)
     const em = await firstUserEm(orm)
@@ -164,6 +162,6 @@ describe.each(testDatabases)('on $name', (database) => {
       // The one quick add of the seed is still there, as it was.
       expect((await request(app).get('/api/days/2026-11-02/diary')).body.meals[1].entries.map((entry: { name: string }) => entry.name)).toEqual(['Soup'])
     },
-    longTest(30_000),
+    longTest(30_000, database),
   ) // 27 strings × 8 requests: over 5 seconds on PGlite while the whole suite runs
 })

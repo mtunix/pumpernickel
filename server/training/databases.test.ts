@@ -3,7 +3,7 @@
 import { CheckConstraintViolationException, UniqueConstraintViolationException } from '@mikro-orm/core'
 import request from 'supertest'
 import { type Expected, type Method, send } from '../testing/requests.ts'
-import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
 import { Band, KeptApart, Plan, PlanEntry } from './entities.ts'
 
 beforeEach(() => {
@@ -198,22 +198,18 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   return texts
 }
 
-describe.each(testDatabases.slice(1))('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases.slice(1))('on $name', (database) => {
   test(
     'the training routes answer byte for byte as on SQLite in memory',
     async () => {
       const reference = await trainingAnswers(testDatabases[0])
       expect(await trainingAnswers(database)).toEqual(reference)
     },
-    longTest(30_000),
+    longTest(30_000, database),
   )
 })
 
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('on $name', (database) => {
   test('a new row answers with its id', async () => {
     const { app } = await newApp(database)
     expect((await request(app).post('/api/groups').send({ name: 'Chest' }).expect(201)).body).toEqual({ id: 1, name: 'Chest' })

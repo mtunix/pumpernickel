@@ -31,6 +31,9 @@ export default defineConfig({
     env: { TZ: 'Europe/Berlin' }, // the household's time zone, so date tests mean the same everywhere
     // Test runs on this machine take turns, from any checkout or worktree (TEST_LOCK=off runs at once).
     globalSetup: ['scripts/test-lock.ts'],
+    // A change to one runs every test (vitest related, npm run test:related): vitest's own (package.json, this file),
+    // and the migrations, which the ORM loads by their path, past what imports what (server/platform/orm.ts).
+    forceRerunTriggers: ['**/package.json', '**/{vitest,vite}.config.*', '**/server/migrations/**'],
     projects: [
       {
         extends: true,
@@ -39,6 +42,10 @@ export default defineConfig({
           include: ['server/**/*.test.ts', 'shared/**/*.test.ts', 'scripts/**/*.test.ts', 'mcp/**/*.test.ts', '*.test.ts'],
           environment: 'node',
           setupFiles: ['server/testing/test-setup.ts'],
+          // Room for a machine busy with other runs: at a load of 30 to 42 on 8 cores the slowest ran out of 5 s
+          // (5.0 to 5.2 s, 2026-12-23); at 60 they would take about 8. On PGlite 4 times this
+          // (server/testing/test-databases.ts).
+          testTimeout: 15_000,
         },
       },
       {

@@ -2,7 +2,7 @@ import request from 'supertest'
 import { compendium, searchCompendium } from './activities.ts'
 import { curatedCodes } from './curated.ts'
 import { Exercise } from '../training/entities.ts'
-import { appWithoutLogin, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
+import { appWithoutLogin, describeDatabases, firstUserEm, testApp, testDatabases } from '../testing/test-databases.ts'
 
 async function newApp() {
   return (await testApp()).app
@@ -151,9 +151,7 @@ describe('from training', () => {
 
 // The ORM's tables of this module on every database (test-databases.ts): manual activities and the minutes set by
 // hand ("From training"'s done sets: training/databases.test.ts).
-describe.each(testDatabases)('on $name', (database) => {
-  beforeAll(() => database.prepare(), 120_000)
-
+describeDatabases(testDatabases)('on $name', (database) => {
   async function newApp() {
     const { orm } = await database.open()
     return { app: appWithoutLogin(orm), orm }

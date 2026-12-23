@@ -11,8 +11,8 @@ import { foodCountry } from './countries.ts'
 import { readMeta } from './database.ts'
 import { fakeImports } from './fake-import.ts'
 import { importFoods } from './import.ts'
-import { createFoodImportRunner, progressOf, withoutHeapLimit, type RunnerOptions } from './import-runner.ts'
-import { testApp } from '../testing/test-databases.ts'
+import { createFoodImportRunner, progressOf, withoutHeapLimit, type FoodImportRunner, type RunnerOptions } from './import-runner.ts'
+import { longTest, testApp } from '../testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, 'fixtures')
 const blsSample = join(fixtures, 'bls-sample.zip')
@@ -26,10 +26,16 @@ beforeAll(async () => {
   germanDb = join(mkdtempSync(join(tmpdir(), 'import-runner-db-')), 'foods.db')
   await importFoods({ out: germanDb, bls: blsSample, off: offSample, minRows: { bls: 1, off: 1 }, log: () => {} })
 })
+// The runners of the test: stopped, and their children waited for, before their folder goes (on a busy machine the real
+// child can outlast its test, and would write into a folder that is gone).
+const runners: FoodImportRunner[] = []
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'import-runner-'))
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(async () => {
+  await Promise.all(runners.splice(0).map((runner) => runner.stop()))
+  rmSync(dir, { recursive: true, force: true })
+})
 
 /** A runner on a fresh directory with a fake child; logs and notifications are collected. */
 function setup(options: Partial<RunnerOptions> = {}) {
@@ -44,6 +50,7 @@ function setup(options: Partial<RunnerOptions> = {}) {
     notify: (message) => notes.push(withLocale(options.locale?.() ?? 'en-GB', message)), // as each admin's language would
     ...options,
   })
+  runners.push(runner)
   return { out, fake, runner, logs, notes, record: () => JSON.parse(readFileSync(`${out}.import.json`, 'utf8')) }
 }
 
@@ -185,6 +192,32 @@ describe('runner', () => {
     expect(runner.status()).toMatchObject({ state: 'running', country: { code: 'DE' } })
   })
 
+  test('stop(): stops the running import, and keeps its promise until the process has exited; nothing follows it', async () => {
+    const { runner, fake } = setup()
+    await runner.stop() // none running: at once
+    runner.start('manual', germany)
+    const child = fake.last()
+    child.kill = (signal) => ((child.killedWith = signal ?? 'SIGTERM'), true) // a process that takes its time to exit
+    runner.start('country', france) // would follow it
+    let stopped = false
+    const stopping = runner.stop().then(() => (stopped = true))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect([child.killedWith, stopped]).toEqual(['SIGTERM', false])
+    child.crash(null, 'SIGTERM')
+    await stopping
+    expect(runner.status()).toMatchObject({ state: 'failed', country: { code: 'DE' } })
+    expect(fake.children).toHaveLength(1)
+  })
+
+  test('its folder gone under a running import (as after a test that is over): the end is still taken in', () => {
+    const { runner, fake, logs } = setup()
+    runner.start('manual', germany)
+    rmSync(dir, { recursive: true, force: true })
+    fake.last().fail('Could not write foods.db.new')
+    expect(runner.status()).toMatchObject({ state: 'failed', error: 'Could not write foods.db.new' })
+    expect(logs.at(-1)).toBe('food import failed: Could not write foods.db.new')
+  })
+
   test('FOOD_IMPORT=off: never starts', () => {
     const { runner, fake } = setup({ mode: 'off' })
     expect(runner.start('manual', germany)).toEqual({ started: false, reason: 'off' })
@@ -229,23 +262,32 @@ describe('after a restart', () => {
   })
 })
 
-test('the real child builds foods.db from the fixtures in its own process', async () => {
-  const out = join(dir, 'foods.db')
-  const logs: string[] = []
-  const runner = createFoodImportRunner({
-    out,
-    importOptions: { bls: blsSample, off: offSample, minRows: { bls: 1, off: 1 } },
-    log: (message) => logs.push(message),
-  })
-  runner.start('manual', germany)
-  await vi.waitFor(() => expect(runner.status().state).not.toBe('running'), { timeout: 15_000, interval: 50 })
-  expect(runner.status()).toMatchObject({ state: 'idle', stage: 'done' })
-  const db = new DatabaseSync(out, { readOnly: true })
-  expect(readMeta(db)).toMatchObject({ country: 'DE', bls_rows: '11', off_rows: '10' })
-  db.close()
-  expect(runner.status().lastSuccessAt).toBeDefined()
-  expect(logs.at(-1)).toMatch(/^food import: done in \d+ s, peak memory \d+ MB$/)
-}, 20_000)
+// The real child's time, a long test's: 1.1 s at a load of 20, but it runs at nice 10, so a busy machine slows it most
+// (37.6 s pinned to a core with 5 busy loops, 2026-12-23; about 56 s at a load of 60 on 8 cores).
+const childTime = longTest(90_000)
+
+test(
+  'the real child builds foods.db from the fixtures in its own process',
+  async () => {
+    const out = join(dir, 'foods.db')
+    const logs: string[] = []
+    const runner = createFoodImportRunner({
+      out,
+      importOptions: { bls: blsSample, off: offSample, minRows: { bls: 1, off: 1 } },
+      log: (message) => logs.push(message),
+    })
+    runners.push(runner)
+    runner.start('manual', germany)
+    await vi.waitFor(() => expect(runner.status().state).not.toBe('running'), { timeout: childTime, interval: 50 })
+    expect(runner.status()).toMatchObject({ state: 'idle', stage: 'done' })
+    const db = new DatabaseSync(out, { readOnly: true })
+    expect(readMeta(db)).toMatchObject({ country: 'DE', bls_rows: '11', off_rows: '10' })
+    db.close()
+    expect(runner.status().lastSuccessAt).toBeDefined()
+    expect(logs.at(-1)).toMatch(/^food import: done in \d+ s, peak memory \d+ MB$/)
+  },
+  childTime + 15_000,
+)
 
 describe('GET/POST /api/foods/import', () => {
   async function appWith(options: Partial<RunnerOptions> = {}) {

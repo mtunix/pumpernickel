@@ -45,6 +45,9 @@ Every bug fix and every new behaviour starts with a test that goes **red**:
 screen's flow, routing, sign-in, the service worker or offline, the build or the server's start). CI runs it on every
 push.
 
+While you work, `npm run test:related` runs only the tests that reach what you changed since dev (or the files named
+after `--`); the whole suite still runs before a commit.
+
 A test that was never red proves nothing. Commit the test with the fix.
 Before committing a fix or a new behaviour, run `npm run red-check` (`-- --base dev` on a branch): it fails if a new or changed test passes on the old code.
 

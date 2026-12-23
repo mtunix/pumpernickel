@@ -138,6 +138,7 @@ export function createFoodImportRunner(options: RunnerOptions) {
   const inLocale = <T>(fn: () => T) => withLocale(options.locale?.() ?? 'en-GB', fn)
   let status: Omit<ImportStatus, 'mode' | 'lastSuccessAt'> = restore()
   let child: ImportChild | null = null
+  let exited: Promise<void> = Promise.resolve() // the running child has ended (end() took in its exit)
   let next: { trigger: ImportTrigger; country: FoodCountry } | null = null
 
   function restore(): typeof status {
@@ -169,10 +170,17 @@ export function createFoodImportRunner(options: RunnerOptions) {
   // import.ts's temporary files, left behind when its process was killed (its own clean-up didn't run)
   function removeLeftovers() {
     for (const suffix of ['.new', '.bls-download', '.bls-sheet']) rmSync(`${out}${suffix}`, { force: true })
-    // the USDA zips: foods.db.usda-download-0, -1, …
+    // the USDA zips: foods.db.usda-download-0, -1, … (none when the folder itself is gone)
     const dir = path.dirname(out)
     const prefix = `${path.basename(out)}.usda-download-`
-    for (const name of readdirSync(dir)) if (name.startsWith(prefix)) rmSync(path.join(dir, name), { force: true })
+    let names: string[]
+    try {
+      names = readdirSync(dir)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return
+      throw error
+    }
+    for (const name of names) if (name.startsWith(prefix)) rmSync(path.join(dir, name), { force: true })
   }
 
   function run(trigger: ImportTrigger, country: FoodCountry) {
@@ -187,6 +195,8 @@ export function createFoodImportRunner(options: RunnerOptions) {
     const started = Date.now()
     const current = launch({ out, country: country.code, options: options.importOptions })
     child = current
+    let taken = () => {}
+    exited = new Promise<void>((resolve) => (taken = resolve)) // by end(): its exit (or failure to start) taken in
     const timeoutMs = options.timeoutMs ?? defaultTimeoutMs
     const timer = setTimeout(() => {
       timedOut = true
@@ -212,6 +222,7 @@ export function createFoodImportRunner(options: RunnerOptions) {
     function end(error: string | null) {
       if (ended) return
       ended = true
+      taken() // (stop() goes on once this has returned)
       clearTimeout(timer)
       child = null
       const finishedAt = now().toISOString()
@@ -262,6 +273,18 @@ export function createFoodImportRunner(options: RunnerOptions) {
       }
       run(trigger, country)
       return { started: true }
+    },
+
+    /**
+     * Stops the running import, if any, and resolves once its process has exited (and its end is taken in, as a stopped
+     * one); a country change waiting for it is dropped. For a test's end: a child still running would write on.
+     */
+    async stop() {
+      next = null
+      if (!child) return
+      const stopping = exited
+      child.kill('SIGTERM')
+      await stopping
     },
 
     status(): ImportStatus {
