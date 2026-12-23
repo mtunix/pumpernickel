@@ -1884,7 +1884,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   `TEST_DATABASE_URL` (`pglite` or a `postgres://` URL). Tests that compare the databases run on all of them
   (SQLite in memory, a SQLite file, PGlite). Each test file's PGlite starts from a saved copy of a migrated one
   (`server/testing/test-pglite.ts`, in `node_modules/.cache`, made again when the migrations change). A server test
-  has 15 s, room for a machine busy with other runs (`vite.config.ts`; a page test 20 s), and 4 times that on PGlite,
+  has 15 s, room for a machine busy with other runs (`vite.config.ts`; a page test 20 s; a server hook 30 s, as a
+  file's `beforeAll` may build a foods database), and 4 times that on PGlite,
   about 3 times as slow as SQLite in memory and slower still on a busy machine (`describeDatabases` gives the tests on
   each database its time; with `TEST_DATABASE_URL=pglite` every test of a file that uses the databases has it); a long
   test (`longTest(ms)`) 4 times its time on PGlite too, and 10 times on a PostgreSQL server, where every query is a

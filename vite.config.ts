@@ -46,6 +46,10 @@ export default defineConfig({
           // (5.0 to 5.2 s, 2026-12-23); at 60 they would take about 8. On PGlite 4 times this
           // (server/testing/test-databases.ts).
           testTimeout: 15_000,
+          // A file's beforeAll may build a foods database (importFoods: diary, recipes, foods, country, usda, the
+          // import runner), the work the import child does, which took up to 34.5 s beside five busy loops (at nice
+          // 10); in-process at normal priority it needs less, but more than vitest's 10 s may be needed at that load.
+          hookTimeout: 30_000,
         },
       },
       {
