@@ -13,8 +13,8 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import request from 'supertest'
 import { importFoods } from '../food-data/import.ts'
+import { type Expected, type Method, send } from '../testing/requests.ts'
 import { appWithoutLogin, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
 
 const fixtures = join(import.meta.dirname, '..', 'food-data', 'fixtures')
@@ -58,14 +58,16 @@ const fetch = (async (url: string) =>
     ? new Response(JSON.stringify(offProduct), { status: 200 })
     : new Response('{}', { status: 404 })) as unknown as typeof globalThis.fetch
 
-/** Every answer of the scenario: method, path, body, status, content type and disposition, text. */
+/**
+ * Every answer of the scenario: method, path, body, status, content type and disposition, text. Each request as the
+ * client sends it, and 2xx unless the refusal is named (send, testing/requests.ts).
+ */
 async function diaryAnswers(database: TestDatabase) {
   const { orm } = await database.open()
   const app = appWithoutLogin(orm, { dbPath: foodsDb, fetch })
   const texts: string[] = []
-  async function call(method: 'get' | 'put' | 'post' | 'delete', path: string, body?: unknown) {
-    const r = request(app)[method](path)
-    const answer = body === undefined ? await r : await r.send(body as object)
+  async function call(method: Method, path: string, body?: unknown, expected?: Expected) {
+    const answer = await send(app, method, path, body, expected)
     const headers = ['content-type', 'content-disposition'].map((header) => answer.headers[header] ?? '').join(' ')
     texts.push(`${method.toUpperCase()} ${path} ${JSON.stringify(body) ?? ''} -> ${answer.status} ${headers} ${answer.text}`)
     return answer
@@ -112,9 +114,9 @@ async function diaryAnswers(database: TestDatabase) {
     { key: 'breakfast', name: ' Frühstück ' },
     { key: 'snacks', name: 'Snacks' },
   ])
-  await call('put', '/api/meals', [{ key: 'tea', name: 'x' }])
-  await call('put', '/api/meals', { key: 'lunch' })
-  await call('put', '/api/meals', [{ key: 'lunch', name: 5 }])
+  await call('put', '/api/meals', [{ key: 'tea', name: 'x' }], { status: 400 })
+  await call('put', '/api/meals', { key: 'lunch' }) // (a bug, reported: no list changes nothing and answers 200)
+  await call('put', '/api/meals', [{ key: 'lunch', name: 5 }], { status: 400 })
   await call('get', '/api/meals')
 
   // Your foods
@@ -169,45 +171,59 @@ async function diaryAnswers(database: TestDatabase) {
   }) // 9
   await call('post', '/api/your-foods', { name: 'Alt', unit: 'g', nutrients: { kcal: 100 }, favourite: true }) // 10
   // refused
-  await call('post', '/api/your-foods', { ...skyr, name: '' })
-  await call('post', '/api/your-foods', { ...skyr, unit: 'kg' })
-  await call('post', '/api/your-foods', { ...skyr, nutrients: { kcal: -1 } })
-  await call('post', '/api/your-foods', { ...skyr, nutrients: { protein: 1 } })
-  await call('post', '/api/your-foods', { ...skyr, portions: [{ name: 'a', amount: 0 }] })
-  await call('post', '/api/your-foods', {
-    ...skyr,
-    portions: [
-      { name: 'a', amount: 1 },
-      { name: ' a ', amount: 2 },
-    ],
-  })
-  await call('post', '/api/your-foods', { ...skyr, barcodes: ['12ab'] })
-  await call('post', '/api/your-foods', {})
+  await call('post', '/api/your-foods', { ...skyr, name: '' }, { status: 400 })
+  await call('post', '/api/your-foods', { ...skyr, unit: 'kg' }, { status: 400 })
+  await call('post', '/api/your-foods', { ...skyr, nutrients: { kcal: -1 } }, { status: 400 })
+  await call('post', '/api/your-foods', { ...skyr, nutrients: { protein: 1 } }, { status: 400 })
+  await call('post', '/api/your-foods', { ...skyr, portions: [{ name: 'a', amount: 0 }] }, { status: 400 })
+  await call(
+    'post',
+    '/api/your-foods',
+    {
+      ...skyr,
+      portions: [
+        { name: 'a', amount: 1 },
+        { name: ' a ', amount: 2 },
+      ],
+    },
+    { status: 400 },
+  )
+  await call('post', '/api/your-foods', { ...skyr, barcodes: ['12ab'] }, { status: 400 })
+  await call('post', '/api/your-foods', {}, { status: 400 })
   await call('get', '/api/your-foods')
-  for (const id of ['1', '2', '11', '99', 'abc', '1.5', '1e0']) await call('get', `/api/your-foods/${id}`)
+  for (const [id, status] of [
+    ['1', 200],
+    ['2', 200],
+    ['11', 404],
+    ['99', 404],
+    ['abc', 404],
+    ['1.5', 404],
+    ['1e0', 200], // (a bug, reported: 1e0 is food 1)
+  ] as const)
+    await call('get', `/api/your-foods/${id}`, undefined, { status })
   await call('put', '/api/your-foods/2', { favourite: true })
-  await call('put', '/api/your-foods/2', { barcodes: ['11223344', '99887766', '000011223344'] })
+  await call('put', '/api/your-foods/2', { barcodes: ['11223344', '99887766', '000011223344'] }, { status: 400 }) // (11223344 twice)
   await call('put', '/api/your-foods/3', { brand: 'Weihenstephan' })
   await call('put', '/api/your-foods/3', { brand: null, portions: [] })
-  await call('put', '/api/your-foods/11', { barcodes: ['4056489000000'] })
-  await call('put', '/api/your-foods/99', { favourite: true })
-  await call('put', '/api/your-foods/abc', { favourite: true })
-  await call('put', '/api/your-foods/1', { nutrients: { kcal: 'x' } })
+  await call('put', '/api/your-foods/11', { barcodes: ['4056489000000'] }, { status: 404 })
+  await call('put', '/api/your-foods/99', { favourite: true }, { status: 404 })
+  await call('put', '/api/your-foods/abc', { favourite: true }, { status: 404 })
+  await call('put', '/api/your-foods/1', { nutrients: { kcal: 'x' } }, { status: 400 })
   await call('get', '/api/your-foods/2')
 
   // Logging: references, live OFF, and a few weeks of a diary
   await call('post', '/api/days/2026-11-01/diary', { meal: 'breakfast', refId: 'off:20283360', portionName: '1 portion (40 g)', portionCount: 2 })
   await call('post', '/api/days/2026-11-01/diary', { meal: 'lunch', refId: 'bls:C133000', amount: 100 })
   await call('post', '/api/days/2026-11-01/diary', { meal: 'snacks', refId: 'bls:F110100', amount: 150 })
-  await call('post', '/api/days/2026-11-01/diary', { meal: 'dinner', refId: 'off:8001', portionName: '1 portion (50 g)' })
-  await call('post', '/api/days/2026-11-01/diary', { meal: 'dinner', refId: 'bls:NOPE', amount: 100 })
+  await call('post', '/api/days/2026-11-01/diary', { meal: 'dinner', refId: 'off:8001', portionName: '50 g' }) // (its serving_size)
+  await call('post', '/api/days/2026-11-01/diary', { meal: 'dinner', refId: 'bls:NOPE', amount: 100 }, { status: 404 })
   await call('get', '/api/foods/barcode/8001')
   await call('get', '/api/foods/barcode/20283360')
   await call('get', '/api/foods/barcode/4056489000000')
   await call('get', '/api/foods/barcode/04056489000000')
   await call('get', '/api/foods/barcode/0012345678905')
   await call('get', '/api/foods/barcode/12345678905')
-  await call('get', '/api/foods/barcode/99999999')
+  await call('get', '/api/foods/barcode/99999999', undefined, { status: 404 })
   const meals = ['breakfast', 'lunch', 'dinner', 'snacks']
   for (let i = 1; i < 37; i++) {
     const date = day(i)
@@ -218,11 +234,18 @@ async function diaryAnswers(database: TestDatabase) {
     })
     await call('post', `/api/days/${date}/diary`, { meal: 'breakfast', foodId: 3, amount: pick([200, 200, 250, 150.5]) })
     if (random() < 0.7) await call('post', `/api/days/${date}/diary`, { meal: 'breakfast', foodId: 5, amount: 250 })
-    await call('post', `/api/days/${date}/diary`, {
-      meal: 'lunch',
-      foodId: pick([4, 7, 9, 12]),
-      ...(random() < 0.3 ? { portionName: pick(['Scheibe', 'Drittel']), portionCount: pick([1, 2, 1.5]) } : { amount: pick([90, 120, 155.5]) }),
-    })
+    const lunch = pick([4, 7, 9, 12])
+    const portion = random() < 0.3 // (one of Brot's, 4: refused for the others)
+    await call(
+      'post',
+      `/api/days/${date}/diary`,
+      {
+        meal: 'lunch',
+        foodId: lunch,
+        ...(portion ? { portionName: pick(['Scheibe', 'Drittel']), portionCount: pick([1, 2, 1.5]) } : { amount: pick([90, 120, 155.5]) }),
+      },
+      { status: portion && lunch !== 4 ? 400 : 201 },
+    )
     if (random() < 0.4) await call('post', `/api/days/${date}/diary`, { meal: 'lunch', foodId: 8, portionName: 'EL', portionCount: pick([1, 2]) })
     if (random() < 0.8) await call('post', `/api/days/${date}/diary`, { meal: 'dinner', foodId: pick([1, 4, 6, 7, 13]), amount: pick([100, 150, 200, 333.3]) })
     if (random() < 0.5) await call('post', `/api/days/${date}/diary`, { meal: 'snacks', foodId: 6, portionName: 'Stück', portionCount: pick([1, 0.5]) })
@@ -234,24 +257,24 @@ async function diaryAnswers(database: TestDatabase) {
           nutrients: random() < 0.5 ? { kcal: pick([250, 812.5, 99.99]) } : { protein: 20, carbs: 30.3, fat: 11.1 },
         },
       })
-    if (i % 9 === 0) await call('put', `/api/days/${date}/status`, { complete: true })
-    if (i % 11 === 0) await call('put', `/api/days/${date}/status`, { complete: false })
+    if (i % 10 !== 0) await call('put', `/api/days/${date}/status`, { complete: true }) // (by the accept, 23 of the adaptive's 28 days)
+    if (i % 15 === 0) await call('put', `/api/days/${date}/status`, { complete: false })
   }
   // refused entries
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'elevenses', foodId: 1, amount: 1 })
-  await call('post', '/api/days/2026-11-31/diary', { meal: 'lunch', foodId: 1, amount: 1 })
-  await call('post', '/api/days/abc/diary', { meal: 'lunch', foodId: 1, amount: 1 })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 99, amount: 1 })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 'abc', amount: 1 })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 1, amount: 0 })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 1, amount: 'x' })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 1, portionName: 'Eimer' })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 1, portionName: '1 Becher', portionCount: -1 })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', quick: { name: 'x' } })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', quick: { name: 'x', nutrients: { kcal: -5 } } })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', quick: { name: 'x', nutrients: { kcal: 'a' } } })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: true, amount: 10 })
-  await call('post', '/api/days/2026-11-05/diary', {})
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'elevenses', foodId: 1, amount: 1 }, { status: 400 })
+  await call('post', '/api/days/2026-11-31/diary', { meal: 'lunch', foodId: 1, amount: 1 }, { status: 400 })
+  await call('post', '/api/days/abc/diary', { meal: 'lunch', foodId: 1, amount: 1 }, { status: 400 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 99, amount: 1 }, { status: 404 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 'abc', amount: 1 }, { status: 404 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 1, amount: 0 }, { status: 400 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 1, amount: 'x' }, { status: 400 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 1, portionName: 'Eimer' }, { status: 400 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: 1, portionName: '1 Becher', portionCount: -1 }, { status: 400 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', quick: { name: 'x' } }, { status: 400 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', quick: { name: 'x', nutrients: { kcal: -5 } } }, { status: 400 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', quick: { name: 'x', nutrients: { kcal: 'a' } } }, { status: 400 })
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: true, amount: 10 }) // (a bug, reported: true is food 1, logged)
+  await call('post', '/api/days/2026-11-05/diary', {}, { status: 400 })
 
   // Changing and deleting entries
   for (const date of ['2026-11-05', '2026-11-06']) await call('get', `/api/days/${date}/diary`)
@@ -260,12 +283,12 @@ async function diaryAnswers(database: TestDatabase) {
   const food5 = entries5.find((e) => !e.quick)!
   await call('put', `/api/diary/${food5.id}`, { amount: 123.4 })
   await call('put', `/api/diary/${food5.id}`, { meal: 'snacks' })
-  await call('put', `/api/diary/${food5.id}`, { meal: 'tea' })
-  await call('put', `/api/diary/${food5.id}`, { amount: 0 })
+  await call('put', `/api/diary/${food5.id}`, { meal: 'tea' }, { status: 400 })
+  await call('put', `/api/diary/${food5.id}`, { amount: 0 }, { status: 400 })
   await call('put', `/api/diary/${food5.id}`, { portionName: 'Tasse', portionCount: 2 })
   await call('put', `/api/diary/${entries5[1].id}`, { meal: 'dinner', amount: 99 })
-  await call('put', '/api/diary/99999', { amount: 1 })
-  await call('put', '/api/diary/abc', { amount: 1 })
+  await call('put', '/api/diary/99999', { amount: 1 }, { status: 404 })
+  await call('put', '/api/diary/abc', { amount: 1 }, { status: 404 })
   const quick = (await call('post', '/api/days/2026-11-05/diary', { meal: 'snacks', quick: { name: 'Riegel', nutrients: { kcal: 210, protein: 10 } } })).body
   await call('put', `/api/diary/${quick.id}`, { name: ' Proteinriegel ', nutrients: { kcal: 220, fat: null } })
   await call('put', `/api/diary/${quick.id}`, { nutrients: { kcal: null, protein: 20, carbs: 20 } })
@@ -285,8 +308,8 @@ async function diaryAnswers(database: TestDatabase) {
   await call('post', '/api/days/2026-12-08/diary/copy', { from: '2026-12-01', meal: 'breakfast', toMeal: 'snacks' })
   await call('post', '/api/days/2026-12-09/diary/copy', { from: '2026-12-02' })
   await call('post', '/api/days/2026-12-09/diary/copy', { from: '2026-10-01', meal: 'lunch' })
-  await call('post', '/api/days/2026-12-09/diary/copy', { from: 'yesterday' })
-  await call('post', '/api/days/2026-12-09/diary/copy', { from: '2026-12-02', meal: 'tea' })
+  await call('post', '/api/days/2026-12-09/diary/copy', { from: 'yesterday' }, { status: 400 })
+  await call('post', '/api/days/2026-12-09/diary/copy', { from: '2026-12-02', meal: 'tea' }, { status: 400 })
 
   // Recipes
   await call('post', '/api/recipes', {
@@ -309,21 +332,21 @@ async function diaryAnswers(database: TestDatabase) {
       { foodId: 6, amount: 90.5 },
     ],
   })
-  await call('post', '/api/recipes', { name: 'Leer', ingredients: [] })
-  await call('post', '/api/recipes', { name: '', ingredients: [{ foodId: 2, amount: 1 }] })
-  await call('post', '/api/recipes', { name: 'Bad', cookedWeight: -1, ingredients: [{ foodId: 2, amount: 1 }] })
-  await call('post', '/api/recipes', { name: 'Bad', servings: 'x', ingredients: [{ foodId: 2, amount: 1 }] })
-  await call('post', '/api/recipes', { name: 'Bad', ingredients: [{ foodId: 99, amount: 1 }] })
-  await call('post', '/api/recipes', { name: 'Bad', ingredients: [{ foodId: 2 }] })
-  await call('post', '/api/recipes', { name: 'Bad', ingredients: [{ refId: 'bls:NOPE', amount: 1 }] })
+  await call('post', '/api/recipes', { name: 'Leer', ingredients: [] }, { status: 400 })
+  await call('post', '/api/recipes', { name: '', ingredients: [{ foodId: 2, amount: 1 }] }, { status: 400 })
+  await call('post', '/api/recipes', { name: 'Bad', cookedWeight: -1, ingredients: [{ foodId: 2, amount: 1 }] }, { status: 400 })
+  await call('post', '/api/recipes', { name: 'Bad', servings: 'x', ingredients: [{ foodId: 2, amount: 1 }] }, { status: 400 })
+  await call('post', '/api/recipes', { name: 'Bad', ingredients: [{ foodId: 99, amount: 1 }] }, { status: 400 })
+  await call('post', '/api/recipes', { name: 'Bad', ingredients: [{ foodId: 2 }] }, { status: 400 })
+  await call('post', '/api/recipes', { name: 'Bad', ingredients: [{ refId: 'bls:NOPE', amount: 1 }] }, { status: 400 })
   const recipes = (await call('get', '/api/recipes')).body as { foodId: number }[]
   const [soup, porridge] = recipes.map((r) => r.foodId).sort((a, b) => a - b)
-  await call('post', '/api/recipes', { name: 'Nested', ingredients: [{ foodId: soup, amount: 100 }] })
+  await call('post', '/api/recipes', { name: 'Nested', ingredients: [{ foodId: soup, amount: 100 }] }, { status: 400 })
   await call('get', `/api/recipes/${soup}`)
-  await call('get', '/api/recipes/1')
-  await call('get', '/api/recipes/abc')
+  await call('get', '/api/recipes/1', undefined, { status: 404 })
+  await call('get', '/api/recipes/abc', undefined, { status: 404 })
   await call('put', `/api/recipes/${soup}`, { cookedWeight: null, servings: 5 })
-  await call('put', `/api/recipes/${soup}`, { ingredients: [{ foodId: soup, amount: 5 }] })
+  await call('put', `/api/recipes/${soup}`, { ingredients: [{ foodId: soup, amount: 5 }] }, { status: 400 })
   await call('put', `/api/recipes/${soup}`, {
     name: ' Rote Linsensuppe ',
     ingredients: [
@@ -332,7 +355,7 @@ async function diaryAnswers(database: TestDatabase) {
     ],
   })
   await call('put', `/api/recipes/${porridge}`, { archived: true })
-  await call('put', '/api/recipes/99', { name: 'x' })
+  await call('put', '/api/recipes/99', { name: 'x' }, { status: 404 })
   await call('put', '/api/your-foods/7', { nutrients: { kcal: 340, protein: 25, carbs: 50, fat: 1.6, fibre: 11.5 } })
   await call('get', `/api/recipes/${soup}`)
   await call('get', '/api/recipes?archived=1')
@@ -352,10 +375,10 @@ async function diaryAnswers(database: TestDatabase) {
   })
   await call('post', '/api/combos', { name: 'Brotzeit', favourite: true, from: { date: '2026-11-10', meal: 'lunch' } })
   await call('post', '/api/combos', { name: 'Abend', from: { date: '2026-11-12', meal: 'dinner' } })
-  await call('post', '/api/combos', { name: 'Leer', from: { date: '2026-10-12', meal: 'dinner' } })
-  await call('post', '/api/combos', { name: 'Bad', from: { date: 'x', meal: 'dinner' } })
-  await call('post', '/api/combos', { name: '', items: [{ foodId: 2, amount: 1 }] })
-  await call('post', '/api/combos', { name: 'Bad', items: [] })
+  await call('post', '/api/combos', { name: 'Leer', from: { date: '2026-10-12', meal: 'dinner' } }, { status: 400 })
+  await call('post', '/api/combos', { name: 'Bad', from: { date: 'x', meal: 'dinner' } }, { status: 400 })
+  await call('post', '/api/combos', { name: '', items: [{ foodId: 2, amount: 1 }] }, { status: 400 })
+  await call('post', '/api/combos', { name: 'Bad', items: [] }, { status: 400 })
   await call('post', '/api/combos', {
     name: 'Kaffee',
     items: [
@@ -367,7 +390,8 @@ async function diaryAnswers(database: TestDatabase) {
   await call('get', '/api/combos')
   await call('get', '/api/combos?q=kaffee')
   await call('get', '/api/combos?q=milch')
-  for (const id of ['1', '2', '3', '99', 'abc']) await call('get', `/api/combos/${id}`)
+  for (const id of ['1', '2', '3']) await call('get', `/api/combos/${id}`)
+  for (const id of ['99', 'abc']) await call('get', `/api/combos/${id}`, undefined, { status: 404 })
   await call('put', '/api/combos/1', { favourite: true })
   await call('put', '/api/combos/1', {
     items: [
@@ -376,8 +400,8 @@ async function diaryAnswers(database: TestDatabase) {
     ],
   })
   await call('put', '/api/combos/3', { name: ' Abendbrot ', archived: true })
-  await call('put', '/api/combos/99', { name: 'x' })
-  await call('put', '/api/combos/2', { name: '' })
+  await call('put', '/api/combos/99', { name: 'x' }, { status: 404 })
+  await call('put', '/api/combos/2', { name: '' }, { status: 400 })
   await call('post', '/api/days/2026-12-01/diary/combo', { comboId: 1, meal: 'breakfast' })
   await call('post', '/api/days/2026-12-02/diary/combo', { comboId: 1, meal: 'lunch', items: [{ foodId: 2, amount: 90 }] })
   await call('post', '/api/days/2026-12-03/diary/combo', { comboId: 4, meal: 'snacks' })
@@ -387,21 +411,24 @@ async function diaryAnswers(database: TestDatabase) {
     meal: 'lunch',
     items: [{ foodId: 4, amount: 90, portionName: 'Scheibe', portionCount: 2 }],
   })
-  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 2, meal: 'lunch', items: [{ foodId: 4, amount: 0 }] })
-  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 2, meal: 'lunch', items: [{ foodId: 99, amount: 1 }] })
-  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 2, meal: 'lunch', items: [] })
-  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 99, meal: 'lunch' })
-  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 1, meal: 'x' })
-  await call('post', '/api/days/x/diary/combo', { comboId: 1, meal: 'lunch' })
+  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 2, meal: 'lunch', items: [{ foodId: 4, amount: 0 }] }, { status: 400 })
+  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 2, meal: 'lunch', items: [{ foodId: 99, amount: 1 }] }, { status: 400 })
+  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 2, meal: 'lunch', items: [] }, { status: 400 })
+  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 99, meal: 'lunch' }, { status: 404 })
+  await call('post', '/api/days/2026-12-05/diary/combo', { comboId: 1, meal: 'x' }, { status: 400 })
+  await call('post', '/api/days/x/diary/combo', { comboId: 1, meal: 'lunch' }, { status: 400 })
   for (const [meal, date] of [
     ['breakfast', '2026-12-07'],
     ['lunch', '2026-12-07'],
     ['dinner', '2026-12-10'],
     ['snacks', '2026-11-03'],
+  ])
+    await call('get', `/api/combos/suggestions?meal=${meal}&date=${date}`)
+  for (const [meal, date] of [
     ['lunch', 'x'],
     ['tea', '2026-12-07'],
   ])
-    await call('get', `/api/combos/suggestions?meal=${meal}&date=${date}`)
+    await call('get', `/api/combos/suggestions?meal=${meal}&date=${date}`, undefined, { status: 400 })
 
   // Suggestions, search, lists
   for (const [meal, date] of [
@@ -412,10 +439,13 @@ async function diaryAnswers(database: TestDatabase) {
     ['breakfast', '2026-11-20'],
     ['dinner', '2026-12-31'],
     ['breakfast', '2027-03-01'],
+  ])
+    await call('get', `/api/diary/suggestions?meal=${meal}&date=${date}`)
+  for (const [meal, date] of [
     ['lunch', 'x'],
     ['tea', '2026-12-07'],
   ])
-    await call('get', `/api/diary/suggestions?meal=${meal}&date=${date}`)
+    await call('get', `/api/diary/suggestions?meal=${meal}&date=${date}`, undefined, { status: 400 })
   for (const q of ['br', 'brot', 'milch', 'äpfel', 'apfel', 'linsen', 'suppe', 'hafer', 'x']) await call('get', `/api/foods/search?q=${encodeURIComponent(q)}`)
   await call('get', '/api/foods/search?q=brot&meal=lunch&date=2026-12-07')
   await call('get', '/api/foods/search?q=milch&meal=breakfast&date=2026-12-07&limit=2')
@@ -446,34 +476,37 @@ async function diaryAnswers(database: TestDatabase) {
   await call('put', '/api/days/2026-12-07/status', { complete: false })
   await call('put', '/api/days/2026-12-08/status', { complete: true })
   await call('put', '/api/days/2026-11-09/status', { complete: false })
-  await call('put', '/api/days/2026-11-09/status', { complete: 'yes' })
-  await call('put', '/api/days/abc/status', { complete: true })
-  await call('get', '/api/days/abc/diary')
+  await call('put', '/api/days/2026-11-09/status', { complete: 'yes' }, { status: 400 })
+  await call('put', '/api/days/abc/status', { complete: true }, { status: 400 })
+  await call('get', '/api/days/abc/diary') // (a bug, reported: a day that is no date answers 200)
   await call('get', '/api/days/2026-13-01/diary')
 
   // Energy, adaptive, history, check-in
-  for (const date of ['2026-10-15', '2026-11-01', '2026-11-10', '2026-11-25', '2026-12-02', '2026-12-07', '2026-12-08', 'abc'])
+  for (const date of ['2026-10-15', '2026-11-01', '2026-11-10', '2026-11-25', '2026-12-02', '2026-12-07', '2026-12-08'])
     await call('get', `/api/energy/${date}`)
-  for (const date of ['2026-11-15', '2026-12-07', 'abc']) await call('get', `/api/adaptive-tdee/${date}`)
+  await call('get', '/api/energy/abc', undefined, { status: 400 })
+  for (const date of ['2026-11-15', '2026-12-07']) await call('get', `/api/adaptive-tdee/${date}`)
+  await call('get', '/api/adaptive-tdee/abc', undefined, { status: 400 })
   await call('post', '/api/adaptive-tdee/2026-12-07/accept')
   await call('get', '/api/energy/2026-12-07')
   await call('post', '/api/adaptive-tdee/2026-12-08/formula')
-  await call('post', '/api/adaptive-tdee/2026-10-01/accept')
+  await call('post', '/api/adaptive-tdee/2026-10-01/accept', undefined, { status: 400 }) // (no estimate yet)
   await call('post', '/api/adaptive-tdee/2026-10-01/formula')
-  for (const [from, to] of [
-    ['2026-11-01', '2026-12-07'],
-    ['2026-10-01', '2026-10-31'],
-    ['2026-12-01', '2026-11-01'],
-    ['2025-01-01', '2026-12-07'],
-    ['x', '2026-12-07'],
-  ])
-    await call('get', `/api/nutrition-history?from=${from}&to=${to}`)
-  for (const date of ['2026-12-07', '2026-11-25', '2026-11-03', 'abc']) await call('get', `/api/check-in/${date}`)
+  for (const [from, to, status] of [
+    ['2026-11-01', '2026-12-07', 200],
+    ['2026-10-01', '2026-10-31', 200],
+    ['2026-12-01', '2026-11-01', 400],
+    ['2025-01-01', '2026-12-07', 400], // (more than a year)
+    ['x', '2026-12-07', 400],
+  ] as const)
+    await call('get', `/api/nutrition-history?from=${from}&to=${to}`, undefined, { status })
+  for (const date of ['2026-12-07', '2026-11-25', '2026-11-03']) await call('get', `/api/check-in/${date}`)
+  await call('get', '/api/check-in/abc', undefined, { status: 400 })
   await call('get', '/api/supplements')
   await call('get', '/api/export-diary.csv')
   // Absurd numbers (JSON's 1e999 is Infinity; huge products overflow), after the export
-  async function raw(method: 'put' | 'post', path: string, body: string) {
-    const answer = await request(app)[method](path).set('Content-Type', 'application/json').send(body)
+  async function raw(method: 'put' | 'post', path: string, body: string, expected?: Expected) {
+    const answer = await send(app, method, path, body, expected)
     texts.push(`${method.toUpperCase()} ${path} ${body} -> ${answer.status} ${answer.text}`)
     return answer
   }
@@ -483,17 +516,17 @@ async function diaryAnswers(database: TestDatabase) {
     '{"name":"Huge","unit":"g","nutrients":{"kcal":1e300},"portions":[{"name":"Inf","amount":1e999},{"name":"Big","amount":1e300}]}',
   )
   await call('get', '/api/your-foods?q=huge')
-  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"amount":1e308}')
-  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"portionName":"1 Becher","portionCount":1e307}')
-  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","quick":{"name":"x","nutrients":{"kcal":1e999}}}')
+  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"amount":1e308}') // (a bug, reported: logged, its amount and kcal null)
+  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"portionName":"1 Becher","portionCount":1e307}') // (a bug, reported: logged, its amount and nutrients null)
+  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","quick":{"name":"x","nutrients":{"kcal":1e999}}}', { status: 400 })
   await call('get', '/api/days/2026-12-10/diary')
   await call('get', '/api/energy/2026-12-10')
   // Last: foods refused for a barcode another food (or the same one, without leading zeros) has. Their inserts are
   // rolled back, which gives the id back on SQLite but not on Postgres (a sequence never goes back), so the next new
   // food would get another id there.
-  await call('post', '/api/your-foods', { ...skyr, name: 'Other', barcodes: ['04056489000000'] })
-  await call('post', '/api/your-foods', { ...skyr, name: 'Barcodes twice', barcodes: ['5555', ' 5555 ', '', '00005555'] })
-  await call('get', '/api/your-foods/0012345678905')
+  await call('post', '/api/your-foods', { ...skyr, name: 'Other', barcodes: ['04056489000000'] }, { status: 400 })
+  await call('post', '/api/your-foods', { ...skyr, name: 'Barcodes twice', barcodes: ['5555', ' 5555 ', '', '00005555'] }, { status: 400 })
+  await call('get', '/api/your-foods/0012345678905', undefined, { status: 404 })
   await call('get', '/api/foods/barcode/04056489000000')
   return texts
 }

@@ -1938,7 +1938,10 @@ them (units, language & format, adding a theme, the tests).
   every answer, and `shutdown.ts` the stop on SIGTERM
   (`docker stop`) or SIGINT (Ctrl-C): no new connections, requests under way get 5 s to finish, the database is
   closed, exit 0 (a second signal, or still running after 8 s: exit 1 at once).
-- `server/testing/` — the tests' helpers: `test-databases.ts`, `test-pglite.ts`, `test-setup.ts` (see Database).
+- `server/testing/` — the tests' helpers: `test-databases.ts`, `test-pglite.ts`, `test-setup.ts` (see Database), and
+  `requests.ts` (`send`: a request as the client sends it, `Content-Type: application/json` with a body or without,
+  that fails the test on any answer but 2xx or the status it names; `expectStatus`: the same check, for a helper
+  that sends its own way).
 - `server/settings/` — key/value settings as JSON (`settings.ts`): a person's in `user_settings`, the units, the
   language and the theme; the instance's in `instance_settings`, the food country, `setup_checked`,
   `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`, `GET/PUT /api/settings` in

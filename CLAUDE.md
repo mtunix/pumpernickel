@@ -65,6 +65,9 @@ Test each behaviour once, at the closest seam that can see it, from the cheapest
 
 A behaviour already pinned at a closer seam gets no second test at a wider one; the wider test covers how the pieces join. Expected values come from the spec or a worked example, never recomputed the way the code does.
 
+A test's requests check their answers: `send` (`server/testing/requests.ts`) sends one as the client does and fails on
+any status but 2xx or the refusal the test names; a helper of a test's own does the same.
+
 ## Where code goes
 
 The server's features, in order: `settings` → `auth` → `food-data` → `diary` → `supplements` → `body` → `training`

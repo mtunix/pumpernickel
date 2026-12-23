@@ -2,6 +2,7 @@
 // SQLite in memory, ids after inserts, the order of entries without a position, and which of equal sets is a record.
 import { CheckConstraintViolationException, UniqueConstraintViolationException } from '@mikro-orm/core'
 import request from 'supertest'
+import { type Expected, type Method, send } from '../testing/requests.ts'
 import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
 import { Band, KeptApart, Plan, PlanEntry } from './entities.ts'
 
@@ -18,13 +19,14 @@ async function newApp(database: TestDatabase) {
 /**
  * Every training route once or more, with nothing refused by the database before a row is added (a refused insert
  * takes an id from Postgres's sequence) and no row deleted before more are added (SQLite gives the highest id again):
- * so the ids are the same on every database, and so is every answer.
+ * so the ids are the same on every database, and so is every answer. Each request as the client sends it, and 2xx
+ * unless the refusal is named (send, testing/requests.ts).
  */
 async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnType<typeof newApp>>) {
   const { app } = opened ?? (await newApp(database))
   const texts: string[] = []
-  async function call(method: 'get' | 'put' | 'post' | 'delete', path: string, body?: object) {
-    const answer = body === undefined ? await request(app)[method](path) : await request(app)[method](path).send(body)
+  async function call(method: Method, path: string, body?: object, expected?: Expected) {
+    const answer = await send(app, method, path, body, expected)
     texts.push(`${method} ${path} ${answer.status} ${answer.headers['content-type'] ?? ''} ${answer.text}`)
     return answer
   }
@@ -53,9 +55,9 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
     setting: { name: 'Band', unit: '', harder: 'less' },
   })
   await call('put', '/api/exercises/2', { name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'bands', archived: false })
-  await call('put', '/api/exercises/99', pullUps)
+  await call('put', '/api/exercises/99', pullUps, { status: 404 })
   await call('post', '/api/exercises/6/copy', { name: ' Hangs open hand ' })
-  await call('post', '/api/exercises/99/copy', { name: 'New' })
+  await call('post', '/api/exercises/99/copy', { name: 'New' }, { status: 404 })
   await call('get', '/api/exercises')
   await call('put', '/api/training-activities/6', { activityCode: '02022', minutesPerSet: 3.5 })
 
@@ -72,24 +74,23 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
     await call('post', '/api/plan', { weekday, exerciseId, sets: '3–4', reps: '5', notes: '', optional: exerciseId === 3 })
   await call('post', '/api/plans', { startsOn: '2026-12-07', note: ' Narrow ' })
   await call('post', '/api/plans', { startsOn: '2026-12-14' })
-  await call('post', '/api/plans', { startsOn: '2026-12-01' })
+  await call('post', '/api/plans', { startsOn: '2026-12-01' }, { status: 409 }) // (before the last one)
   await call('put', '/api/plans/2', { startsOn: '2026-12-08' })
   await call('put', '/api/plans/2', { startsOn: '2026-12-07' })
   await call('get', '/api/plans')
   const plan2 = (await call('get', '/api/plan?plan=2')).body as { id: number; weekday: number; exerciseId: number }[]
   const monday = plan2.filter((e) => e.weekday === 1).map((e) => e.id)
   await call('put', '/api/plans/2/days/1/order', { entryIds: [...monday].reverse() })
-  await call('put', '/api/plans/2/days/1/order', { entryIds: [] })
+  await call('put', '/api/plans/2/days/1/order', { entryIds: [] }, { status: 400 })
   const moved = plan2.find((e) => e.exerciseId === 2)!
   await call('put', `/api/plan/${moved.id}`, { ...moved, weekday: 3, sets: '5' })
   await call('get', '/api/plan')
   await call('get', '/api/plan?plan=1')
   await call('post', '/api/holidays', { startsOn: '2026-12-16', endsOn: '2026-12-20', note: ' Away ' }) // plan 4, a copy of plan 3
-  await call('post', '/api/holidays', { startsOn: '2026-12-20', endsOn: '2026-12-27' }) // (refused: it overlaps)
+  await call('post', '/api/holidays', { startsOn: '2026-12-20', endsOn: '2026-12-27' }, { status: 409 }) // (it overlaps)
   await call('put', '/api/holidays/4', { startsOn: '2026-12-16', endsOn: '2026-12-19', note: 'Away' })
-  // (A body, for the JSON a change needs: auth/csrf.ts.)
-  for (const exerciseId of [4, 1, 4]) await call('put', `/api/holidays/4/apart/${exerciseId}`, {}) // again: ON CONFLICT
-  await call('delete', '/api/holidays/4/apart/1', {})
+  for (const exerciseId of [4, 1, 4]) await call('put', `/api/holidays/4/apart/${exerciseId}`) // again: ON CONFLICT
+  await call('delete', '/api/holidays/4/apart/1')
   await call('get', '/api/holidays')
   await call('get', '/api/plans')
   await call('get', '/api/plan?plan=4')
@@ -134,7 +135,7 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/days/2026-12-08/exercises/2/sets/2', { reps: 9 })
   await call('put', '/api/days/2026-12-08/exercises/2', { setsDone: 1 })
   await call('put', '/api/days/2026-12-07/exercises/3/skip')
-  await call('put', '/api/days/2026-12-07/exercises/3/skip')
+  await call('put', '/api/days/2026-12-07/exercises/3/skip') // again: ON CONFLICT
   await call('put', '/api/days/2026-12-07/efforts/0', { rpe: 7 })
   await call('put', '/api/days/2026-12-07/efforts/5', { rpe: 9 })
   await call('put', '/api/days/2026-11-30/efforts/0', { rpe: 8 })
@@ -163,11 +164,11 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   ] as const)
     await call('post', '/api/bands', { name, colour, minKg, maxKg, owned })
   await call('put', '/api/bands/1', { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: true })
-  await call('put', '/api/bands/99', { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: false })
-  await call('post', '/api/bands', { name: 'Red', colour: 'orange', minKg: 1, maxKg: 2, owned: 1 }) // (refused by the database: the last band added)
+  await call('put', '/api/bands/99', { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: false }, { status: 404 })
+  await call('post', '/api/bands', { name: 'Red', colour: 'orange', minKg: 1, maxKg: 2, owned: 1 }, { status: 400 }) // (refused by the database: the last band added)
   await call('get', '/api/bands')
   await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [3, 1, 1] }) // the archived red twice
-  await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [2, 2] }) // (refused: one of it)
+  await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [2, 2] }, { status: 400 }) // (one of it)
   await call('get', '/api/days/2026-12-08')
   // (After the last insert: a level-up deleted here would give its id again on SQLite, not on Postgres.)
   await call('put', '/api/exercises/6', { ...hangs, setting: { name: 'Edge', unit: 'mm', harder: 'more' } })
@@ -184,7 +185,7 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/exercises/1', { ...pullUps, archived: true })
   await call('get', '/api/plan?plan=2')
   await call('get', '/api/plan?plan=3')
-  await call('delete', '/api/days/2026-12-07/exercises/2/skip')
+  await call('delete', '/api/days/2026-12-07/exercises/3/skip')
   await call('delete', '/api/days/2026-12-07/efforts/0')
   await call('delete', '/api/days/2026-12-07/exercises/4')
   await call('delete', `/api/plan/${moved.id}`)
