@@ -71,6 +71,10 @@ function holidayOf(body: Record<string, unknown> | undefined): HolidayDates | { 
 const pickTimer = ({ work, reps, restRep, restSet }: Timer): Timer => ({ work, reps, restRep, restSet })
 
 /** An exercise as the API sends it. */
+/** An exercise's groups as a request gives them: a list of ids (numbers, or digits as text; none: an empty list). */
+const isGroupIds = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => typeof id === 'number' || typeof id === 'string')
+const groupIdsError = 'groupIds is a list of muscle group ids (none: an empty list).'
+
 function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
   return {
     id: row.id,
@@ -171,14 +175,19 @@ export function registerPlanRoutes(app: Express) {
     )
   })
 
-  // Not in one transaction, as before: groups that can't be linked leave the exercise without them.
+  // Its name trimmed, not blank; its groups a list of ids. One transaction: a group that can't be linked (none of that
+  // id, another person's) leaves no exercise behind, so asking again with the groups put right makes it.
   app.post('/api/exercises', async (req, res) => {
-    const { name, groupIds } = req.body
-    assertBindable(name)
-    const em = requestEm()
-    const id = Number(await em.insert(Exercise, { name }))
-    await setExerciseGroups(em, id, groupIds)
-    res.status(201).json(exerciseOf((await em.findOne(Exercise, { id }))!, groupIds))
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
+    if (!name) return res.status(400).json({ error: t().training.exerciseName })
+    const { groupIds } = req.body
+    if (!isGroupIds(groupIds)) return res.status(400).json({ error: groupIdsError })
+    const id = await requestEm().transactional(async (em) => {
+      const id = Number(await em.insert(Exercise, { name }))
+      await setExerciseGroups(em, id, groupIds)
+      return id
+    })
+    res.status(201).json(exerciseOf((await requestEm().findOne(Exercise, { id }))!, groupIds))
   })
 
   // A new exercise like an existing one under another name: its groups, what Today asks per set, the easier
@@ -205,6 +214,7 @@ export function registerPlanRoutes(app: Express) {
   app.put('/api/exercises/:id', async (req, res) => {
     const id = Number(req.params.id)
     const { name, groupIds, measure, archived } = req.body
+    if (!isGroupIds(groupIds)) return res.status(400).json({ error: groupIdsError })
     if (req.body.track !== undefined && !tracks.includes(req.body.track)) return res.status(400).json({ error: `track must be one of ${tracks.join(', ')}.` })
     if (req.body.easier !== undefined && req.body.easier !== null && typeof req.body.easier !== 'string')
       return res.status(400).json({ error: 'easier must be a name or null.' })

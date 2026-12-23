@@ -80,6 +80,10 @@ pipeline and a map of the code. For installing and running it, see the [README](
   after the planned sets. Its settings start from
   the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
   (`exercises.timer`, JSON) once changed under Settings.
+- **New exercise** (More → Exercises): `POST /api/exercises` with `name` (trimmed; blank: 400 "Give the exercise a
+  name.") and `groupIds` (the muscle groups it trains, a list of ids, empty for none; anything else is 400, as `PUT
+  /api/exercises/:id` answers it). It is made in one transaction with its groups: one that can't be linked (no group
+  of that id, another person's) is 400, nothing written. It starts logged as a count of sets.
 - **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
   easier variation, activity and minutes, body weight, own effort and timer; not its plan entries, sets or milestones
   (`POST /api/exercises/:id/copy`).
