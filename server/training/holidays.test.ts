@@ -370,8 +370,10 @@ describe('"Last time" of a session kept apart', () => {
 
   test('an extra of the exercise on holiday is kept apart too', async () => {
     const em = await dipsOnHoliday()
-    await setSetsDone(em, '2026-12-31', 2, 1) // Thursday
+    await setSetsDone(em, '2026-12-31', 2, 1) // Thursday: no dips in the holiday's plan
+    await noteSet(em, '2026-12-31', 2, 1, { reps: 14, weightKg: 0 })
     expect(await lastTime(em, '2026-12-31', 2)).toBe('2026-12-30')
+    expect(await lastTime(em, '2027-01-06', 2)).toBe('2026-12-20') // back: not the extra at 0 kg
   })
 
   test("the holiday's dates and switch decide, as they are now", async () => {

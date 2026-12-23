@@ -1,0 +1,198 @@
+{
+  "testResults": [
+    {
+      "name": "/tmp/pumpernickel-red-check-Qx1y2z/client/training/HolidayCard.test.tsx",
+      "message": "",
+      "assertionResults": [
+        {
+          "ancestorTitles": [],
+          "title": "the holiday card shows",
+          "status": "failed",
+          "mode": "run",
+          "failureMessages": [
+            "Error: Element type is invalid: expected a string (for built-in components) or a class/function (for composite components) but got: undefined. You likely forgot to export your component from the file it's defined in, or you might have mixed up default and named imports.\n    at createFiberFromTypeAndProps (/home/dev/pumpernickel/node_modules/react-dom/cjs/react-dom-client.development.js:5330:28)"
+          ],
+          "location": { "line": 3, "column": 1 }
+        }
+      ]
+    },
+    {
+      "name": "/tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-databases.test.ts",
+      "message": "",
+      "assertionResults": [
+        {
+          "ancestorTitles": ["SQLite"],
+          "title": "a holiday is stored",
+          "status": "skipped",
+          "mode": "run",
+          "failureMessages": [],
+          "location": { "line": 8, "column": 3 },
+          "hookError": "Error: no such table: holidays\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-databases.test.ts:5:11"
+        },
+        {
+          "ancestorTitles": ["SQLite"],
+          "title": "a holiday is moved",
+          "status": "skipped",
+          "mode": "skip",
+          "failureMessages": [],
+          "location": { "line": 11, "column": 8 },
+          "hookError": "Error: no such table: holidays\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-databases.test.ts:5:11"
+        },
+        {
+          "ancestorTitles": ["PGlite"],
+          "title": "a holiday is stored",
+          "status": "skipped",
+          "mode": "run",
+          "failureMessages": [],
+          "location": { "line": 8, "column": 3 },
+          "hookError": "Error: no such table: holidays\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-databases.test.ts:5:11"
+        },
+        {
+          "ancestorTitles": ["PGlite"],
+          "title": "a holiday is moved",
+          "status": "skipped",
+          "mode": "skip",
+          "failureMessages": [],
+          "location": { "line": 11, "column": 8 },
+          "hookError": "Error: no such table: holidays\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-databases.test.ts:5:11"
+        },
+        {
+          "ancestorTitles": ["slow setup"],
+          "title": "waits for the database",
+          "status": "skipped",
+          "mode": "run",
+          "failureMessages": [],
+          "location": { "line": 19, "column": 3 },
+          "hookError": "HookTimeoutError: Hook timed out in 20ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with \"hookTimeout\".\n    at beforeAll (file:///home/dev/pumpernickel/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2004:42)\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-databases.test.ts:15:3"
+        },
+        {
+          "ancestorTitles": [],
+          "title": "the helper finds the holiday",
+          "status": "failed",
+          "mode": "run",
+          "failureMessages": [
+            "Error: no holiday on 2027-01-06\n    at holidayOf (/tmp/pumpernickel-red-check-Qx1y2z/server/testing/fake-holidays.ts:2:34)\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-databases.test.ts:25:10"
+          ],
+          "location": { "line": 24, "column": 1 }
+        }
+      ]
+    },
+    {
+      "name": "/tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-plans.test.ts",
+      "message": "Error: Cannot find module './holiday-plans.ts' imported from /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-plans.test.ts\n    at reviveInvokeError (file:///home/dev/pumpernickel/node_modules/vite/dist/node/module-runner.js:927:14)\n    at async /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-plans.test.ts:1:1",
+      "assertionResults": []
+    },
+    {
+      "name": "/tmp/pumpernickel-red-check-Qx1y2z/server/training/holidays.test.ts",
+      "message": "",
+      "assertionResults": [
+        {
+          "ancestorTitles": [],
+          "title": "a test file is test code",
+          "status": "passed",
+          "mode": "run",
+          "failureMessages": [],
+          "location": { "line": 4, "column": 1 }
+        },
+        {
+          "ancestorTitles": ["keeping apart"],
+          "title": "a session on a holiday is kept apart",
+          "status": "failed",
+          "mode": "run",
+          "failureMessages": [
+            "AssertionError: expected false to deeply equal true\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holidays.test.ts:10:50"
+          ],
+          "location": { "line": 9, "column": 3 }
+        },
+        {
+          "ancestorTitles": ["keeping apart"],
+          "title": "the function is there",
+          "status": "failed",
+          "mode": "run",
+          "failureMessages": [
+            "TypeError: (0 , __vite_ssr_import_0__.keptApart) is not a function\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holidays.test.ts:14:12"
+          ],
+          "location": { "line": 13, "column": 3 }
+        },
+        {
+          "ancestorTitles": ["keeping apart"],
+          "title": "the namespace has it",
+          "status": "failed",
+          "mode": "run",
+          "failureMessages": [
+            "TypeError: __vite_ssr_import_1__.Holiday is not a constructor\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holidays.test.ts:18:12"
+          ],
+          "location": { "line": 17, "column": 3 }
+        },
+        {
+          "ancestorTitles": [],
+          "title": "a.test.ts is test code",
+          "status": "passed",
+          "mode": "run",
+          "failureMessages": [],
+          "location": { "line": 22, "column": 33 }
+        },
+        {
+          "ancestorTitles": [],
+          "title": "b.ts is test code",
+          "status": "failed",
+          "mode": "run",
+          "failureMessages": [
+            "AssertionError: expected false to be true // Object.is equality\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holidays.test.ts:23:28"
+          ],
+          "location": { "line": 22, "column": 33 }
+        },
+        {
+          "ancestorTitles": [],
+          "title": "reads a property of nothing",
+          "status": "failed",
+          "mode": "run",
+          "failureMessages": [
+            "TypeError: Cannot read properties of undefined (reading 'apart')\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holidays.test.ts:28:19"
+          ],
+          "location": { "line": 26, "column": 1 }
+        },
+        {
+          "ancestorTitles": [],
+          "title": "waits for the old code",
+          "status": "failed",
+          "mode": "run",
+          "failureMessages": [
+            "TestTimeoutError: Test timed out in 20ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n    at task (file:///home/dev/pumpernickel/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2763:43)\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holidays.test.ts:31:1"
+          ],
+          "location": { "line": 31, "column": 1 }
+        },
+        { "ancestorTitles": [], "title": "not yet", "status": "skipped", "mode": "skip", "failureMessages": [], "location": { "line": 35, "column": 6 } },
+        { "ancestorTitles": [], "title": "later", "status": "skipped", "mode": "todo", "failureMessages": [], "location": { "line": 36, "column": 6 } }
+      ]
+    },
+    {
+      "name": "/tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-schema.test.ts",
+      "message": "Error: no such table: holidays\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-schema.test.ts:1:25",
+      "assertionResults": [
+        {
+          "ancestorTitles": [],
+          "title": "a holiday is stored",
+          "status": "skipped",
+          "mode": "run",
+          "failureMessages": [],
+          "location": { "line": 2, "column": 1 }
+        }
+      ]
+    },
+    {
+      "name": "/tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-list.test.ts",
+      "message": "HookTimeoutError: Hook timed out in 20ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with \"hookTimeout\".\n    at beforeAll (file:///home/dev/pumpernickel/node_modules/vitest/dist/chunks/run.zBhXlcZQ.js:2004:42)\n    at /tmp/pumpernickel-red-check-Qx1y2z/server/training/holiday-list.test.ts:1:1",
+      "assertionResults": [
+        {
+          "ancestorTitles": [],
+          "title": "a holiday is listed",
+          "status": "skipped",
+          "mode": "run",
+          "failureMessages": [],
+          "location": { "line": 5, "column": 1 }
+        }
+      ]
+    }
+  ]
+}
