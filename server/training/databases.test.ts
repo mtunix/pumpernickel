@@ -1,9 +1,9 @@
 // The training routes (training/*.ts) on every database (test-databases.ts): the same answers byte for byte as on
 // SQLite in memory, ids after inserts, the order of entries without a position, and which of equal sets is a record.
-import { CheckConstraintViolationException } from '@mikro-orm/core'
+import { CheckConstraintViolationException, UniqueConstraintViolationException } from '@mikro-orm/core'
 import request from 'supertest'
 import { appWithoutLogin, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
-import { Band, PlanEntry } from './entities.ts'
+import { Band, KeptApart, Plan, PlanEntry } from './entities.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // a Monday
@@ -84,6 +84,15 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', `/api/plan/${moved.id}`, { ...moved, weekday: 3, sets: '5' })
   await call('get', '/api/plan')
   await call('get', '/api/plan?plan=1')
+  await call('post', '/api/holidays', { startsOn: '2026-12-16', endsOn: '2026-12-20', note: ' Away ' }) // plan 4, a copy of plan 3
+  await call('post', '/api/holidays', { startsOn: '2026-12-20', endsOn: '2026-12-27' }) // (refused: it overlaps)
+  await call('put', '/api/holidays/4', { startsOn: '2026-12-16', endsOn: '2026-12-19', note: 'Away' })
+  // (A body, for the JSON a change needs: auth/csrf.ts.)
+  for (const exerciseId of [4, 1, 4]) await call('put', `/api/holidays/4/apart/${exerciseId}`, {}) // again: ON CONFLICT
+  await call('delete', '/api/holidays/4/apart/1', {})
+  await call('get', '/api/holidays')
+  await call('get', '/api/plans')
+  await call('get', '/api/plan?plan=4')
 
   for (const [date, kg] of [
     ['2026-11-01', 80.4],
@@ -131,7 +140,7 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/days/2026-11-30/efforts/0', { rpe: 8 })
   await call('put', '/api/days/2026-12-07/note', { note: 'Felt strong' })
   for (const id of [7, 8, 9, 10, 11, 12]) await call('put', `/api/days/2026-12-09/exercises/${id}`, { setsDone: 1 })
-  for (const date of ['2026-12-07', '2026-12-08', '2026-12-09', '2026-11-30', '2026-11-02', '2026-10-26']) await call('get', `/api/days/${date}`)
+  for (const date of ['2026-12-07', '2026-12-08', '2026-12-09', '2026-11-30', '2026-11-02', '2026-10-26', '2026-12-16']) await call('get', `/api/days/${date}`)
 
   await call('put', '/api/days/2026-11-02/exercises/4/setting', { value: 50 })
   await call('put', '/api/days/2026-12-07/exercises/4/setting', { value: 30 })
@@ -224,7 +233,7 @@ describe.each(testDatabases)('on $name', (database) => {
       endsOn: null,
       note: '',
     })
-    expect((await request(app).get('/api/plan?plan=2').expect(200)).body).toEqual([{ id: 2, ...entry, minutes: null }])
+    expect((await request(app).get('/api/plan?plan=2').expect(200)).body).toEqual([{ id: 2, ...entry, minutes: null, apart: false }])
     expect((await request(app).post('/api/milestones').send({ date: '2026-12-01', note: 'x' }).expect(201)).body.id).toBe(1)
   })
 
@@ -249,6 +258,47 @@ describe.each(testDatabases)('on $name', (database) => {
       expect(String(refused), JSON.stringify(change)).toContain(check)
     }
     expect((await em.fork().find(Band, {})).map((band) => band.name)).toEqual(['Fine', 'One value'])
+  })
+
+  test("a plan's checks: usual or a holiday, only a holiday has an end, not before its start; one start per kind", async () => {
+    const { orm } = await newApp(database)
+    const em = await firstUserEm(orm)
+    // Plan 1, the usual one, starts today, 7 Dec. A holiday may start that day too, and last only it.
+    await em.insert(Plan, { kind: 'holiday', startsOn: '2026-12-07', endsOn: '2026-12-07', note: '' })
+    for (const [row, check] of [
+      [{ kind: 'trip' }, 'plans_kind_check'],
+      [{ kind: 'usual', endsOn: '2026-12-27' }, 'plans_ends_on_check'],
+      [{ kind: 'holiday' }, 'plans_ends_on_check'],
+      [{ kind: 'holiday', endsOn: '2026-12-20' }, 'plans_range_check'],
+    ] as const) {
+      const refused = await em.insert(Plan, { startsOn: '2026-12-21', note: '', ...row }).catch((error: Error) => error)
+      expect(refused, JSON.stringify(row)).toBeInstanceOf(CheckConstraintViolationException)
+      expect(String(refused), JSON.stringify(row)).toContain(check)
+    }
+    for (const row of [{ kind: 'usual' }, { kind: 'holiday', endsOn: '2026-12-10' }] as const) {
+      const refused = await em.insert(Plan, { startsOn: '2026-12-07', note: '', ...row }).catch((error: Error) => error)
+      expect(refused, JSON.stringify(row)).toBeInstanceOf(UniqueConstraintViolationException)
+    }
+    const plans = await em.fork().find(Plan, {}, { orderBy: { id: 'asc' } })
+    expect(plans.map(({ kind, startsOn, endsOn }) => [kind, startsOn, endsOn ?? null])).toEqual([
+      ['usual', '2026-12-07', null],
+      ['holiday', '2026-12-07', '2026-12-07'],
+    ])
+  })
+
+  test("a holiday's kept-apart exercises go with it, and with an exercise deleted for good", async () => {
+    const { app, orm } = await newApp(database)
+    for (const name of ['Pistols', 'Dips']) await request(app).post('/api/exercises').send({ name, groupIds: [] }).expect(201)
+    const holiday = (await request(app).post('/api/holidays').send({ startsOn: '2026-12-07', endsOn: '2026-12-20' }).expect(201)).body
+    for (const id of [1, 2]) await request(app).put(`/api/holidays/${holiday.id}/apart/${id}`).set('X-Pumpernickel', '1').expect(204)
+    const keptApart = async () => (await firstUserEm(orm)).fork().count(KeptApart, {})
+    expect(await keptApart()).toBe(2)
+
+    await request(app).delete('/api/exercises/1').set('X-Pumpernickel', '1').expect(204)
+    expect((await request(app).get('/api/holidays').expect(200)).body).toEqual([{ ...holiday, apart: [2] }])
+    expect(await keptApart()).toBe(1)
+    await request(app).delete(`/api/holidays/${holiday.id}`).set('X-Pumpernickel', '1').expect(204)
+    expect(await keptApart()).toBe(0)
   })
 
   test('entries from before positions (NULL) come first, by id; a new one goes after the highest position', async () => {

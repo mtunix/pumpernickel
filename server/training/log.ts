@@ -15,7 +15,7 @@ import { csvField } from '../platform/csv.ts'
 import { addDays, weekdayOf, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../body/index.ts'
 import type { TrainingSource } from '../../shared/activities/from-training.ts'
-import { planIdIn, planIdOn, plansOf } from './plan.ts'
+import { calendarOf, planIdIn, planIdOn } from './plan.ts'
 import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, SetDetail, SetLog, SkippedExercise } from './entities.ts'
 import { recordBefore, setDetailsOf } from './records.ts'
 import { settingOn } from './setting.ts'
@@ -215,10 +215,10 @@ async function groupsByExercise(em: EntityManager) {
 /** Per muscle group: sets of required, not skipped plan entries from..end that are not done yet (each day's plan). */
 async function setsStillPlanned(em: EntityManager, from: string, end: string) {
   const groupsOf = await groupsByExercise(em)
-  const plans = await plansOf(em)
+  const calendar = await calendarOf(em)
   const planned = new Map<number, number>()
   for (let date = from; date <= end; date = addDays(date, 1)) {
-    const entries = await em.find(PlanEntry, { planId: planIdIn(plans, date), weekday: weekdayOf(date), optional: 0 })
+    const entries = await em.find(PlanEntry, { planId: planIdIn(calendar, date), weekday: weekdayOf(date), optional: 0 })
     if (!entries.length) continue
     const done = new Map((await em.find(SetLog, { date })).map((log) => [log.exerciseId, log.setsDone]))
     const skipped = new Set((await em.find(SkippedExercise, { date })).map((row) => row.exerciseId))
@@ -284,8 +284,8 @@ export async function trainingSourcesFrom(em: EntityManager, from: string, to: s
   const range = { date: { $gte: from, $lte: to } }
   const logs = groupBy(await em.find(SetLog, range), (log) => log.date)
   const skips = groupBy(await em.find(SkippedExercise, range), (row) => row.date)
-  const plans = await plansOf(em)
-  const planIds = [...new Set(datesFrom(from, to).map((date) => planIdIn(plans, date)))].filter((id) => id !== undefined)
+  const calendar = await calendarOf(em)
+  const planIds = [...new Set(datesFrom(from, to).map((date) => planIdIn(calendar, date)))].filter((id) => id !== undefined)
   // Each plan's entries by weekday, in the day's order (entries from before positions first, as SQLite sorts NULLs).
   const entries = groupBy(
     await em.find(PlanEntry, { planId: { $in: planIds } }, { orderBy: { position: 'asc nulls first', id: 'asc' } }),
@@ -296,7 +296,7 @@ export async function trainingSourcesFrom(em: EntityManager, from: string, to: s
       exercises,
       new Map((logs.get(date) ?? []).map((log) => [log.exerciseId, log.setsDone])),
       new Set((skips.get(date) ?? []).map((row) => row.exerciseId)),
-      entries.get(`${planIdIn(plans, date)} ${weekdayOf(date)}`) ?? [],
+      entries.get(`${planIdIn(calendar, date)} ${weekdayOf(date)}`) ?? [],
     )
 }
 
@@ -376,10 +376,10 @@ export async function setsCsv(em: EntityManager) {
  * sets logged (supplements taken on training days are due on them).
  */
 export async function trainingDates(em: EntityManager, from: string, to: string) {
-  const plans = await plansOf(em)
+  const calendar = await calendarOf(em)
   const required = new Set((await em.find(PlanEntry, { optional: 0 })).map((entry) => `${entry.planId} ${entry.weekday}`))
   const dates = new Set<string>()
-  for (let date = from; date <= to; date = addDays(date, 1)) if (required.has(`${planIdIn(plans, date)} ${weekdayOf(date)}`)) dates.add(date)
+  for (let date = from; date <= to; date = addDays(date, 1)) if (required.has(`${planIdIn(calendar, date)} ${weekdayOf(date)}`)) dates.add(date)
   for (const log of await em.find(SetLog, { date: { $gte: from, $lte: to }, setsDone: { $gt: 0 } })) dates.add(log.date)
   return dates
 }

@@ -97,6 +97,9 @@ async function seed(as: Client, who: 'A' | 'B') {
   await ok(call('post', '/api/plan', { weekday: 3, exerciseId: copy, sets: '2', reps: '10', notes: '', optional: false }))
   await ok(call('put', `/api/plans/${plan.id}/days/1/order`, { entryIds: [other, entry] }))
   const plan2 = (await ok(call('post', '/api/plans', { startsOn: '2026-12-14', note: `${M} next block` }))).id
+  const holiday = (await ok(call('post', '/api/holidays', { startsOn: '2026-12-21', endsOn: '2027-01-03', note: `${M} trip` }))).id
+  await ok(call('post', '/api/plan', { weekday: 3, exerciseId: copy, sets: '3', reps: '12', notes: '', optional: false, planId: holiday }))
+  await ok(call('put', `/api/holidays/${holiday}/apart/${copy}`))
   for (const [date, kg] of [
     ['2026-11-30', 10],
     ['2026-12-07', 12.5],
@@ -216,6 +219,7 @@ async function seed(as: Client, who: 'A' | 'B') {
     groups: [back, legs],
     exercises: [pull, squat, copy],
     plans: [plan.id, plan2],
+    holiday,
     entries: [entry, other],
     milestone,
     band,
@@ -244,8 +248,11 @@ function reads(ids: Ids): Call[] {
     '/api/plans',
     '/api/plan',
     `/api/plan?plan=${ids.plans[1]}`,
+    '/api/holidays',
+    `/api/plan?plan=${ids.holiday}`,
     '/api/days/2026-11-30',
     '/api/days/2026-12-07',
+    '/api/days/2026-12-23', // on holiday
     '/api/weeks/2026-12-07',
     '/api/weeks/2026-12-07?from=2026-12-09',
     '/api/history/2026-12-07?weeks=8',
@@ -340,6 +347,12 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     call('get', `/api/plan?plan=${a.plans[0]}`),
     call('put', `/api/plans/${a.plans[1]}`, { note: 'Bea took it' }),
     call('delete', `/api/plans/${a.plans[1]}`),
+    call('put', `/api/holidays/${a.holiday}`, { startsOn: '2027-03-01', endsOn: '2027-03-07', note: 'Bea took it' }),
+    call('put', `/api/holidays/${a.holiday}/apart/${bPull}`),
+    call('put', `/api/holidays/${b.holiday}/apart/${aPull}`),
+    call('delete', `/api/holidays/${a.holiday}/apart/${a.exercises[2]}`),
+    call('delete', `/api/holidays/${b.holiday}/apart/${aPull}`),
+    call('delete', `/api/holidays/${a.holiday}`),
     call('put', `/api/plans/${a.plans[0]}/days/1/order`, { entryIds: a.entries }),
     call('put', `/api/plans/${b.plans[0]}/days/1/order`, { entryIds: [...b.entries, a.entries[0]] }),
     call('post', '/api/plan', { ...entry, planId: a.plans[0] }),
@@ -409,6 +422,8 @@ function sameKeys(a: Ids, b: Ids): Call[] {
     call('post', `/api/exercises/${b.exercises[0]}/copy`, { name: 'Ann Squat' }),
     call('post', '/api/plans', { startsOn: '2026-12-21', note: 'Ann next block' }),
     call('put', `/api/plans/${b.plans[1]}`, { note: 'Ann next block' }),
+    call('post', '/api/holidays', { startsOn: '2027-02-01', endsOn: '2027-02-07', note: 'Ann ski' }),
+    call('put', `/api/holidays/${b.holiday}/apart/${b.exercises[2]}`), // B's own, kept apart already
     call('put', `/api/days/2026-11-30/exercises/${b.exercises[1]}`, { setsDone: 1 }),
     call('put', '/api/days/2026-11-30/note', { note: 'Ann felt strong' }),
     call('put', '/api/days/2026-11-30/efforts/0', { rpe: 9 }),
@@ -708,6 +723,7 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
     groups: [1, 2],
     exercises: [1, 2, 3],
     plans: [1, 2],
+    holiday: 3,
     entries: [1, 2],
     milestone: 1,
     band: 1,

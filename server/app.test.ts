@@ -185,14 +185,14 @@ describe('weekly plan', () => {
     await request(app)
       .post('/api/plan')
       .send(pushUps)
-      .expect(201, { id: 1, ...pushUps, minutes: null })
+      .expect(201, { id: 1, ...pushUps, minutes: null, apart: false })
     await request(app).post('/api/plan').send(dips).expect(201)
 
     await request(app)
       .get('/api/plan')
       .expect(200, [
-        { id: 2, ...dips, minutes: null },
-        { id: 1, ...pushUps, minutes: null },
+        { id: 2, ...dips, minutes: null, apart: false },
+        { id: 1, ...pushUps, minutes: null, apart: false },
       ])
   })
 
@@ -206,10 +206,10 @@ describe('weekly plan', () => {
     await request(app)
       .put('/api/plan/1')
       .send(changed)
-      .expect(200, { id: 1, ...changed, minutes: null })
+      .expect(200, { id: 1, ...changed, minutes: null, apart: false })
     await request(app)
       .get('/api/plan')
-      .expect(200, [{ id: 1, ...changed, minutes: null }])
+      .expect(200, [{ id: 1, ...changed, minutes: null, apart: false }])
   })
 
   test('an entry can say how many minutes it takes in all: kept when left out, none again with null, copied into a new plan', async () => {
@@ -219,22 +219,22 @@ describe('weekly plan', () => {
     await request(app)
       .post('/api/plan')
       .send({ ...entry, minutes: 165 })
-      .expect(201, { id: 1, ...entry, minutes: 165 })
+      .expect(201, { id: 1, ...entry, minutes: 165, apart: false })
     await request(app)
       .put('/api/plan/1')
       .send({ ...entry, notes: 'Gym' })
-      .expect(200, { id: 1, ...entry, notes: 'Gym', minutes: 165 })
+      .expect(200, { id: 1, ...entry, notes: 'Gym', minutes: 165, apart: false })
     await request(app).post('/api/plans').send({ startsOn: '2099-01-05' }).expect(201)
     await request(app)
       .get('/api/plan?plan=2')
-      .expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165 }])
+      .expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165, apart: false }])
     await request(app)
       .put('/api/plan/1')
       .send({ ...entry, minutes: null })
-      .expect(200, { id: 1, ...entry, minutes: null })
+      .expect(200, { id: 1, ...entry, minutes: null, apart: false })
     await request(app)
       .get('/api/plan?plan=1')
-      .expect(200, [{ id: 1, ...entry, minutes: null }])
+      .expect(200, [{ id: 1, ...entry, minutes: null, apart: false }])
 
     for (const minutes of [0, -5, 1441, '90', true])
       await request(app)
@@ -247,7 +247,7 @@ describe('weekly plan', () => {
       .expect(400)
     await request(app)
       .get('/api/plan?plan=2')
-      .expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165 }])
+      .expect(200, [{ id: 2, ...entry, notes: 'Gym', minutes: 165, apart: false }])
   })
 })
 
@@ -699,6 +699,7 @@ describe('export', () => {
       'exercise_groups',
       'plans',
       'plan_entries',
+      'kept_apart',
       'set_logs',
       'set_details',
       'skipped_exercises',

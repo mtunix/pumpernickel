@@ -244,5 +244,98 @@ test('a plan entry with a field missing or of the wrong kind is refused (400), n
     ).toBe(400)
   }
   expect((await request(app).put('/api/plan/1').send({ minutes: 120 })).status, 'PUT minutes only').toBe(400)
-  expect((await request(app).get('/api/plan').expect(200)).body).toEqual([{ id: 1, ...whole }])
+  expect((await request(app).get('/api/plan').expect(200)).body).toEqual([{ id: 1, ...whole, apart: false }])
+})
+
+describe('holidays', () => {
+  const lanzarote = { startsOn: '2026-12-23', endsOn: '2027-01-03', note: 'Lanzarote' }
+  const ski = { startsOn: '2027-02-01', endsOn: '2027-02-07', note: '' }
+
+  test('added (201) and changed with the note trimmed, none: empty; deleted (204)', async () => {
+    const app = await withTwoPlans()
+    await request(app)
+      .post('/api/holidays')
+      .send({ ...lanzarote, note: ' Lanzarote ' })
+      .expect(201, { id: 3, ...lanzarote, apart: [] })
+    await request(app)
+      .post('/api/holidays')
+      .send({ ...ski, note: undefined })
+      .expect(201, { id: 4, ...ski, apart: [] })
+    const back = { startsOn: '2026-12-20', endsOn: '2027-01-01', note: 'Back early' }
+    await request(app)
+      .put('/api/holidays/3')
+      .send({ ...back, note: ' Back early ' })
+      .expect(200, { id: 3, ...back, apart: [] })
+    await request(app).delete('/api/holidays/4').set('X-Pumpernickel', '1').expect(204)
+  })
+
+  test('dates that are none 400, an overlap 409, a holiday that is none 404, an ended one is not deleted (409)', async () => {
+    const app = await withTwoPlans()
+    await request(app).post('/api/holidays').send(lanzarote).expect(201) // 3
+    const wrong = [
+      {},
+      { startsOn: '2026-12-23' },
+      { ...lanzarote, endsOn: 'soon' },
+      { ...lanzarote, startsOn: 5 },
+      { ...lanzarote, note: 5 },
+      { ...lanzarote, endsOn: '2026-12-22' },
+    ]
+    for (const body of wrong) {
+      expect((await request(app).post('/api/holidays').send(body)).status, `POST ${JSON.stringify(body)}`).toBe(400)
+      expect((await request(app).put('/api/holidays/3').send(body)).status, `PUT ${JSON.stringify(body)}`).toBe(400)
+    }
+    const overlap = { error: 'It overlaps your holiday 2026-12-23 – 2027-01-03.' }
+    await request(app).post('/api/holidays').send({ startsOn: '2027-01-03', endsOn: '2027-01-10' }).expect(409, overlap)
+    await request(app).post('/api/holidays').send(ski).expect(201) // 4
+    await request(app)
+      .put('/api/holidays/4')
+      .send({ ...ski, startsOn: '2027-01-03' })
+      .expect(409, overlap)
+    for (const id of [1, 9]) {
+      await request(app).put(`/api/holidays/${id}`).send(ski).expect(404) // a usual plan's id is no holiday's
+      await request(app).delete(`/api/holidays/${id}`).set('X-Pumpernickel', '1').expect(404)
+    }
+    await request(app).put('/api/holidays/9').send({}).expect(404) // an unknown holiday answers first
+    await request(app).put('/api/plans/3').send({ startsOn: 'soon' }).expect(404) // as does a holiday's id among the plans
+    await request(app).post('/api/holidays').send({ startsOn: '2026-11-23', endsOn: '2026-11-29' }).expect(201) // 5
+    await request(app).delete('/api/holidays/5').set('X-Pumpernickel', '1').expect(409)
+    expect((await request(app).get('/api/holidays')).body.map((holiday: { id: number }) => holiday.id)).toEqual([5, 3, 4])
+  })
+
+  test("its entries: of today's holiday when no plan is given; apart is not taken from an entry", async () => {
+    const app = await withTwoPlans()
+    await request(app).post('/api/holidays').send({ startsOn: '2026-12-07', endsOn: '2026-12-13' }).expect(201) // 3, today
+    expect((await request(app).get('/api/plan')).body.map((e: { exerciseId: number }) => e.exerciseId)).toEqual([2, 3])
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, weekday: 5, exerciseId: 3, apart: true })
+      .expect(201, { id: 7, ...entry, weekday: 5, exerciseId: 3, apart: false, minutes: null })
+  })
+
+  test('an exercise kept apart (PUT) and no longer (DELETE): 204, again too; listed with the holiday and its entries', async () => {
+    const app = await withTwoPlans()
+    await request(app).post('/api/holidays').send(lanzarote).expect(201) // 3: entries 5 (exercise 2), 6 (3)
+    for (let i = 0; i < 2; i++) await request(app).put('/api/holidays/3/apart/3').set('X-Pumpernickel', '1').expect(204)
+    await request(app).put('/api/holidays/3/apart/2').set('X-Pumpernickel', '1').expect(204)
+    await request(app)
+      .get('/api/holidays')
+      .expect(200, [{ id: 3, ...lanzarote, apart: [2, 3] }])
+    expect((await request(app).get('/api/plan?plan=3')).body.map((e: { id: number; apart: boolean }) => [e.id, e.apart])).toEqual([
+      [5, true],
+      [6, true],
+    ])
+    for (let i = 0; i < 2; i++) await request(app).delete('/api/holidays/3/apart/2').set('X-Pumpernickel', '1').expect(204)
+    expect((await request(app).get('/api/holidays')).body[0].apart).toEqual([3])
+  })
+
+  test('kept apart: a holiday that is none (a usual plan, unknown) or an exercise that is none 404', async () => {
+    const app = await withTwoPlans()
+    await request(app).post('/api/holidays').send(lanzarote).expect(201) // 3
+    for (const method of ['put', 'delete'] as const) {
+      for (const path of ['/api/holidays/2/apart/2', '/api/holidays/9/apart/2', '/api/holidays/x/apart/2'])
+        await request(app)[method](path).set('X-Pumpernickel', '1').expect(404, { error: 'There is no such holiday.' })
+      for (const path of ['/api/holidays/3/apart/9', '/api/holidays/3/apart/x'])
+        await request(app)[method](path).set('X-Pumpernickel', '1').expect(404, { error: 'There is no such exercise.' })
+    }
+  })
 })

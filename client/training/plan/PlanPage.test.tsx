@@ -57,7 +57,7 @@ test('adds an exercise to a weekday', async () => {
 
   expect(await within(tuesday).findByRole('group', { name: 'Dips' })).toBeInTheDocument()
   const saved = await api.get('/api/plan')
-  expect(saved.body).toContainEqual({ id: 3, weekday: 2, exerciseId: 2, sets: '', reps: '', notes: '', optional: false, minutes: null })
+  expect(saved.body).toContainEqual({ id: 3, weekday: 2, exerciseId: 2, sets: '', reps: '', notes: '', optional: false, minutes: null, apart: false })
 })
 
 test('removes an entry from the plan', async () => {

@@ -232,6 +232,11 @@ export const en = {
     planAfterLast: (date: string) => `A new plan starts after the last one (${date}).`,
     planBetween: 'A plan starts after the one before it and before the one after it.',
     onlyLastPlan: 'Only the last plan can be deleted, and not the only one.',
+    noSuchHoliday: 'There is no such holiday.',
+    holidayDates: 'A holiday needs the day it starts on and the day it ends on, not before it starts.',
+    /** from, to: YYYY-MM-DD, the first and last day of the holiday it overlaps */
+    holidayOverlaps: (from: string, to: string) => `It overlaps your holiday ${from} – ${to}.`,
+    holidayEnded: 'A holiday that has ended stays: its days were planned with it.',
     order: "The order needs each of the day's entries once.",
     planMinutes: 'Minutes are a number above 0 and up to 1,440, or none.',
     /** unit: kg or lb */

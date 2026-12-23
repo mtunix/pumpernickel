@@ -7,7 +7,7 @@
 import type { EntityManager, QueryResult } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { localDate } from '../../shared/dates.ts'
-import { planIdOn } from './plan.ts'
+import { usualPlanIdOn } from './plan.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './entities.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { localStarter, type LocalStarterExercise } from '../../shared/training/starter/localized.ts'
@@ -49,8 +49,8 @@ async function insertedId(qb: { applyFilters(): Promise<void>; execute(method: '
 }
 
 /**
- * Adds what was asked for in one transaction. Plan entries only go into the plan that applies today, and only while it
- * has none: otherwise PlanNotEmpty is thrown before anything is added.
+ * Adds what was asked for in one transaction. Plan entries only go into the usual plan that applies today (also during
+ * a holiday), and only while it has none: otherwise PlanNotEmpty is thrown before anything is added.
  */
 export async function addStarter(em: EntityManager, request: StarterRequest): Promise<StarterResult> {
   const starter = localStarter()
@@ -64,7 +64,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
   const groups = allGroups ? [...starter.groups] : [...new Set([...exercises.values()].flatMap((e) => e.groups))]
 
   return em.transactional(async (em) => {
-    const planId = await planIdOn(em, localDate())
+    const planId = await usualPlanIdOn(em, localDate())
     if (template?.days.length && (await em.count(PlanEntry, { planId })) > 0) throw new PlanNotEmpty(t().setup.planNotEmpty)
 
     const result: StarterResult = { groups: 0, exercises: 0, entries: 0 }

@@ -187,9 +187,9 @@ describe("a plan's entries", () => {
 
   test('a new entry goes to the end of its day', async () => {
     const em = await twoPlans()
-    expect(await addEntry(em, { planId: 2 }, { ...fields, weekday: 1, exerciseId: 1, minutes: 30 })).toEqual({ id: 5 })
-    expect(await addEntry(em, { on: '2026-11-30' }, { ...fields, weekday: 1, exerciseId: 3, minutes: null })).toEqual({ id: 6 })
-    expect(await addEntry(em, { planId: 2 }, { ...fields, weekday: 5, exerciseId: 3, minutes: null })).toEqual({ id: 7 })
+    expect(await addEntry(em, { planId: 2 }, { ...fields, weekday: 1, exerciseId: 1, minutes: 30 })).toEqual({ id: 5, apart: false })
+    expect(await addEntry(em, { on: '2026-11-30' }, { ...fields, weekday: 1, exerciseId: 3, minutes: null })).toEqual({ id: 6, apart: false })
+    expect(await addEntry(em, { planId: 2 }, { ...fields, weekday: 5, exerciseId: 3, minutes: null })).toEqual({ id: 7, apart: false })
     expect(await places(em, 1)).toEqual([
       [1, 1, 1],
       [2, 3, 1],
@@ -213,8 +213,7 @@ describe("a plan's entries", () => {
       [3, 3, 2],
       [4, 3, 1],
     ])
-    const changed = await changeEntry(em, 3, { ...fields, weekday: 3, exerciseId: 2, sets: '5' })
-    expect([changed?.sets, changed?.position]).toEqual(['5', 2])
+    expect(await changeEntry(em, 3, { ...fields, weekday: 3, exerciseId: 2, sets: '5' })).toMatchObject({ sets: '5', position: 2 })
     expect(await places(em, 1)).toEqual([
       [1, 1, 1],
       [2, 3, 1],
@@ -223,9 +222,9 @@ describe("a plan's entries", () => {
 
   test('minutes left out stay', async () => {
     const em = await twoPlans()
-    expect((await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, minutes: 45 }))?.minutes).toBe(45)
-    expect((await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, notes: 'slow' }))?.minutes).toBe(45)
-    expect((await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, minutes: null }))?.minutes ?? null).toBe(null)
+    expect(await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, minutes: 45 })).toMatchObject({ minutes: 45 })
+    expect(await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, notes: 'slow' })).toMatchObject({ minutes: 45 })
+    expect(await changeEntry(em, 3, { ...fields, weekday: 1, exerciseId: 2, minutes: null })).toMatchObject({ minutes: null })
   })
 
   test('an id no entry has changes and deletes nothing', async () => {

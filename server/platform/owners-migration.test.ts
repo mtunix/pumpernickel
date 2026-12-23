@@ -71,9 +71,9 @@ const notData = ['users', 'user_settings', 'instance_settings', ...signInEntitie
 const dataTables = entities.map((entity) => entity.meta.tableName).filter((table) => !notData.includes(table))
 /**
  * The tables before people: the reminders per time of day (supplement_slot_reminders) replaced the ones sent per
- * supplement; the bands came later.
+ * supplement; the bands and the exercises kept apart on holidays came later.
  */
-const laterTables = ['supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands']
+const laterTables = ['supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands', 'kept_apart']
 const tablesBefore = [...dataTables.filter((table) => !laterTables.includes(table)), 'supplement_reminders_sent']
 
 /** The keys of tables no entity has any more. */
@@ -141,15 +141,18 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     // A plan entry's minutes came after people (planned_minutes), a supplement's time of day and how often too
     // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before. The supplement's
     // reminder at 08:00 became its time's (any time), and the reminder sent that day the time's (supplement_slot_reminders).
-    // A set's bands came later too (band_sets): none.
+    // A set's bands came later too (band_sets): none. So did holidays: every plan from before is a usual one, without an
+    // end.
     expect(withoutOwner).toEqual({
       ...data,
+      plans: data.plans.map((row) => ({ ...row, kind: 'usual', ends_on: null })),
       plan_entries: data.plan_entries.map((row) => ({ ...row, minutes: null })),
       set_details: data.set_details.map((row) => ({ ...row, bands: null })),
       supplements: data.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null })),
       supplement_slot_reminders: [{ slot: 'any', remind_by: '08:00' }],
       supplement_slot_reminders_sent: [{ date: sent.date, slot: 'any', sent_at: '2026-01-05T08:00:00.000Z' }],
       bands: [], // (new since)
+      kept_apart: [],
     })
     // The settings: the instance's, the rest the first user's.
     expect(await connection.execute('select key, value from instance_settings order by key')).toEqual([

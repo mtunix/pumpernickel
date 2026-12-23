@@ -1,6 +1,7 @@
-// The training's tables: muscle groups, exercises, the plans and their entries (plan.ts reads and writes them); the
-// sets done, their details, skips, day notes and efforts (log.ts); milestones (records.ts); the setting changes
-// (setting.ts); and the bands (bands.ts). The …Tables lists say which of them the export holds (export.ts).
+// The training's tables: muscle groups, exercises, the plans (usual ones and holidays), their entries and the exercises
+// a holiday keeps apart (plan.ts reads and writes them); the sets done, their details, skips, day notes and efforts
+// (log.ts); milestones (records.ts); the setting changes (setting.ts); and the bands (bands.ts). The …Tables lists say
+// which of them the export holds (export.ts).
 import { defineEntity, p } from '@mikro-orm/core'
 import { DayType, FlagType, RealType } from '../platform/orm-types.ts'
 import { owner } from '../platform/owner.ts'
@@ -64,17 +65,28 @@ export const ExerciseGroup = defineEntity({
   },
 })
 
-/** A plan applies from startsOn until the day before the next plan starts; the first one also to the days before it. */
+/**
+ * A usual plan applies from startsOn until the day before the next usual plan starts; the first one also to the days
+ * before it. A holiday's plan applies from startsOn to endsOn, both included, instead of the usual one (plan.ts).
+ */
 export const Plan = defineEntity({
   name: 'Plan',
   tableName: 'plans',
   properties: {
     id: p.integer().primary().autoincrement(),
+    kind: p.text().default('usual'), // 'usual' (the plans over time) or 'holiday'
     startsOn: p.type(DayType), // YYYY-MM-DD
+    endsOn: p.type(DayType).nullable(), // a holiday's last day (YYYY-MM-DD); NULL for a usual plan, which has no end stored
     note: p.text().default(''), // why it changed, optional
     userId: owner, // the person's (owner.ts)
   },
-  uniques: [{ name: 'plans_starts_on_unique', properties: ['userId', 'startsOn'] }],
+  // A holiday may start the day a usual plan starts. Two holidays never share a day: plan.ts refuses an overlap.
+  uniques: [{ name: 'plans_starts_on_unique', properties: ['userId', 'kind', 'startsOn'] }],
+  checks: [
+    { name: 'plans_kind_check', expression: "kind IN ('usual', 'holiday')" },
+    { name: 'plans_ends_on_check', expression: "(kind = 'holiday' AND ends_on IS NOT NULL) OR (kind <> 'holiday' AND ends_on IS NULL)" },
+    { name: 'plans_range_check', expression: 'ends_on >= starts_on' },
+  ],
 })
 
 /** A plan repeats every week. sets and reps are free text such as "5–6" or "~10 min". */
@@ -108,7 +120,22 @@ export const PlanEntry = defineEntity({
   ],
 })
 
-export const planTables = ['muscle_groups', 'exercises', 'exercise_groups', 'plans', 'plan_entries']
+/**
+ * An exercise a holiday keeps apart from the usual progression, done differently there (dips without kg): its sessions
+ * on the holiday's dates have a "Last time" of their own (plan.ts). Kept when the holiday's entries of it go (deleted,
+ * archived), so the sessions logged stay apart; only a holiday's plan has rows (plan.ts checks).
+ */
+export const KeptApart = defineEntity({
+  name: 'KeptApart',
+  tableName: 'kept_apart',
+  properties: {
+    userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
+    planId: () => p.manyToOne(Plan).mapToPk().fieldName('plan_id').primary().deleteRule('cascade').updateRule('no action'),
+    exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+  },
+})
+
+export const planTables = ['muscle_groups', 'exercises', 'exercise_groups', 'plans', 'plan_entries', 'kept_apart']
 
 /** The sets done of an exercise on a date. */
 export const SetLog = defineEntity({

@@ -89,6 +89,7 @@ const afterBaseline = [
   'api_tokens',
   'bands',
   'band_sets',
+  'holidays',
 ]
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
@@ -152,8 +153,9 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   const before = rowsOf(old)
   old.close()
   // Really every table (but users, the settings in app_settings then, and the sign-in tables; the supplement reminders
-  // sent then are now two tables, the reminder times per time of day and the ones sent; the bands came later).
-  expect(Object.keys(before)).toHaveLength(entities.length - 4 - signInEntities.length)
+  // sent then are now two tables, the reminder times per time of day and the ones sent; the bands and the exercises
+  // kept apart on holidays came later).
+  expect(Object.keys(before)).toHaveLength(entities.length - 5 - signInEntities.length)
   for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
   const log: string[] = []
@@ -174,26 +176,28 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   expect([devices, sessions, invites, identities, passkeys, known_devices, api_tokens]).toEqual([[], [], [], [], [], [], []]) // nobody signed in yet
   // Every row of every table, with its rowid and its columns as they were, and now the first user's.
   const first = users[0].id
-  expect(Object.keys(after).sort()).toEqual([...Object.keys(kept), 'supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands'].sort())
+  expect(Object.keys(after).sort()).toEqual([...Object.keys(kept), 'supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands', 'kept_apart'].sort())
   const owners = Object.entries(after).flatMap(([table, rows]) => rows.map((row) => [table, row.user_id]))
   expect(owners.filter(([, owner]) => owner !== first)).toEqual([])
   const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
   // A plan entry's minutes came later (planned_minutes), a supplement's time of day and how often too
   // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before. Its reminder at
   // 08:00 became its time's (any time), the reminder sent that day the time's (supplement_slot_reminders). A set's
-  // bands came later too (band_sets): none.
+  // bands came later too (band_sets): none. So did holidays: every plan from before is a usual one, without an end.
   const planEntries = kept.plan_entries.map((row) => ({ ...row, minutes: null }))
   const supplements = kept.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null }))
   expect(sent).toMatchObject({ date: '2026-01-05', supplement_id: 1, sent_at: '2026-01-05T08:00:00.000Z' })
   expect(withoutOwner).toEqual({
     ...kept,
     imported_items: [importedWeight],
+    plans: kept.plans.map((row) => ({ ...row, kind: 'usual', ends_on: null })),
     plan_entries: planEntries,
     set_details: kept.set_details.map((row) => ({ ...row, bands: null })),
     supplements,
     supplement_slot_reminders: [{ row_id_: 1, slot: 'any', remind_by: '08:00' }],
     supplement_slot_reminders_sent: [{ row_id_: 1, date: '2026-01-05', slot: 'any', sent_at: '2026-01-05T08:00:00.000Z' }],
     bands: [], // (new since)
+    kept_apart: [],
   })
   // The settings split: the instance's, and the rest the first user's, each in the order they were stored.
   expect(app_settings.map((row) => row.key)).toEqual(['setup_checked', 'units', 'food_country', 'language'])

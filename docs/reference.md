@@ -153,12 +153,43 @@ pipeline and a map of the code. For installing and running it, see the [README](
   `exerciseId`, `sets`, `reps` and `notes` as text, `optional` true or false or left out): a field missing or of
   another kind is 400, nothing written. On first start the existing plan became
   plan 1, starting on the first logged day.
+- **Holidays** (`plans` rows of `kind` `holiday`, `server/training/plan.ts`): a few weeks away with other kit (no harness,
+  no weights) that leave the usual plans alone. A holiday has a first and a last day (`starts_on`, `ends_on`, both
+  included; a usual plan has `kind` `usual` and no `ends_on`) and a week of its own. On its dates it is the plan of the
+  date everywhere a usual plan would be (Today, past days, the week's "+N planned", the planned activity and From
+  training, the training days that supplements and reminders go by); outside them the usual plans go on as if it
+  weren't there, from the day after it ends by themselves. A usual plan that starts within a holiday applies from the
+  day after it (holiday 23 Dec – 3 Jan, a new plan from 1 Jan: 1–3 Jan are the holiday's, 4 Jan the new plan's). A new
+  holiday starts as a copy of the usual plan in force on its first day (entries, order, minutes in all, optional); edit
+  only what differs. Holidays never overlap: 409 "It overlaps your holiday 2026-12-23 – 2027-01-03." (checked in the
+  write's transaction: on PostgreSQL two added or moved at the same moment could still both pass). Their dates can
+  change at any time, to past days too (a holiday noted late applies to the days already logged; back early: move the
+  end). One is deleted only while it has not ended (its last day included; after: 409): its days then follow the usual
+  plan again; an ended one stays, as ended plans do. The plans over time leave holidays out: `GET /api/plans` lists only
+  the usual plans, "New plan" starts after the last usual one as a copy of it, a holiday's id in
+  `PUT/DELETE /api/plans/:id` is 404, and a starter template goes into the usual plan of today, also during a holiday.
+  `GET /api/holidays` (by start), `POST /api/holidays` and `PUT /api/holidays/:id` (the whole holiday) take
+  `{ startsOn, endsOn, note }` (`note` left out: none; trimmed) and answer `{ id, startsOn, endsOn, note, apart }`
+  (`apart`: the ids of the exercises it keeps apart, ascending): a day missing or no date, an end before the start or
+  a note that isn't text is 400, nothing written; `DELETE /api/holidays/:id` answers 204; another person's or no
+  holiday's id is 404. Its entries are a plan's, with its id as `planId` (`GET /api/plan?plan=`, `POST /api/plan`,
+  `PUT`/`DELETE /api/plan/:id`, a day's order); without one, `GET` and `POST /api/plan` use the holiday while one is on
+  today. Holiday writes need a connection (not queued offline).
+  - **Done differently here** (`kept_apart`: a holiday's plan and an exercise): an exercise done another way on a
+    holiday (dips without kg) is kept apart from the usual progression there, its sessions on the holiday's dates. One
+    switch per exercise and holiday, not per entry: `PUT /api/holidays/:id/apart/:exerciseId` keeps it apart,
+    `DELETE` no longer; both answer 204, asked again too; another person's or no holiday's id (a usual plan's too) or
+    exercise's is 404; an archived exercise may be. The holiday's entries say it (`apart`, true on every entry of an
+    exercise it keeps apart, dips on Wednesday and Saturday; a usual plan's entries: false); entry writes don't take
+    it. It is the holiday's, not its entries': with the exercise's entries deleted, changed to another exercise or gone
+    when it is archived, the sessions logged stay apart. A new holiday starts with none kept apart; deleting it or the
+    exercise (for good) deletes the switch.
 - **Order within a day** (Plan page, up/down arrows on each entry of a day with more than one): Today lists a day's
   exercises in that order. `plan_entries.position` (existing entries got their old order, by id); new entries and
-  entries moved to another weekday go to the end of the day; a new plan copies the order.
+  entries moved to another weekday go to the end of the day; a new plan or holiday copies the order.
   `PUT /api/plans/:id/days/:weekday/order` with `entryIds` (each of the day's entries once, first to last).
-- Exercises are archived instead of deleted: an archived exercise leaves the plan of today and later ones (earlier
-  plans keep it) and the pickers, its logged sets
+- Exercises are archived instead of deleted: an archived exercise leaves the plan of today and later ones, and the
+  holidays not ended yet (earlier plans and ended holidays keep it), and the pickers, its logged sets
   stay (and count). The plan of today holds its earlier days too: they lose the entry as well (its planned sets, and
   its minutes in all, so their done sets count with the exercise's minutes per set again); start a new plan first to
   keep those days as they were. It can be restored; only archived exercises can be deleted for good. More → Exercises lists
@@ -1912,15 +1943,20 @@ them (units, language & format, adding a theme, the tests).
   sets count as for From training), `records.ts` (personal records), `setting.ts` (an exercise's setting over time
   and its level-ups), `bands.ts` (the bands you own), `starter.ts` (adds the starter content as ordinary rows); their
   rules are `shared/training/rules.ts` and `shared/training/bands.ts`. Each topic's routes are in its `.routes.ts`:
-  `plan.routes.ts` (`/api/groups`, `/api/exercises`, `/api/plans`, `/api/plan`), `log.routes.ts` (the Training day
+  `plan.routes.ts` (`/api/groups`, `/api/exercises`, `/api/plans`, `/api/holidays`, `/api/plan`), `log.routes.ts` (the Training day
   `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`),
   `records.routes.ts` (`/api/milestones`, `/api/records`), `setting.routes.ts` (a day's setting) and
   `bands.routes.ts` (`/api/bands`). The plans over time are `plan.ts`'s,
   on the em they are given, and the routes keep the parsing: `addPlan` (after the last plan, as a copy of its
   entries), `changePlan` (a start date between its neighbours, a note) and `deletePlan` (the last plan, never the only
-  one), each in one transaction; a plan's entries, of the plan given or of the plan of a date (`entriesOf`, `addEntry`
-  at the end of its day, `changeEntry`, to the end of another weekday, `deleteEntry`), a day's order (`orderDay`),
-  and an archived exercise taken out of the plan of a date and the later ones (`takeOutOfPlansFrom`, in the
+  one), each in one transaction; the holidays (`holidaysOf`, each with the exercises it keeps apart, `addHoliday` as a
+  copy of the usual plan of its first day, `changeHoliday`, `deleteHoliday` while it has not ended, `keepApart`), each
+  in one transaction; the plan of a date
+  (`planIdIn`, a pure function of the calendar, the usual plans and the holidays, which `calendarOf` reads once for a
+  range of dates; `planIdOn`; `usualPlanIdOn` for the starter template); a plan's entries, of the plan given or of the
+  plan of a date (`entriesOf`, `addEntry` at the end of its day, `changeEntry`, to the end of another weekday, each
+  with whether its plan keeps its exercise apart, `deleteEntry`), a day's order (`orderDay`), and an archived
+  exercise taken out of the plan of a date, the later ones and the holidays not ended (`takeOutOfPlansFrom`, in the
   exercise's update); `hasPlan`, which the routes ask first where an unknown plan answers before what was sent. What
   a change refuses it answers as an outcome (`Refused`), nothing written, which `plan.routes.ts` turns into a status.
 - `server/activities/` — `activities.ts`: Compendium data, search, manual activities (`insertActivity`,

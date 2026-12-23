@@ -1,6 +1,6 @@
 // The plan's routes (plan.ts reads and writes it): the muscle groups (/api/groups), the exercises (/api/exercises, and
-// copying one), the plans (/api/plans) and their entries (/api/plan, and a day's order); with the checks of what they
-// are sent and the shapes they answer with.
+// copying one), the plans (/api/plans), the holidays (/api/holidays) and their entries (/api/plan, and a day's order);
+// with the checks of what they are sent and the shapes they answer with.
 import type { Express, Response } from 'express'
 import type { InferEntity } from '@mikro-orm/core'
 import { isDate, localDate } from '../../shared/dates.ts'
@@ -20,8 +20,14 @@ import {
   entriesOf,
   groupIdsOf,
   hasPlan,
+  type HolidayDates,
+  holidaysOf,
+  addHoliday,
+  changeHoliday,
+  deleteHoliday,
+  keepApart,
+  type PlanEntryApart,
   orderDay,
-  type PlanEntryRow,
   plansOf,
   type Refused,
   setExerciseGroups,
@@ -50,6 +56,17 @@ function entryProblem(body: Record<string, unknown> | undefined) {
   return undefined
 }
 
+/**
+ * A holiday as sent (POST, and PUT: the whole holiday), or why it is none (400): its first and last day as dates, the
+ * last not before the first, and a note as text (left out: none; trimmed).
+ */
+function holidayOf(body: Record<string, unknown> | undefined): HolidayDates | { problem: string } {
+  const { startsOn, endsOn, note = '' } = body ?? {}
+  if (!isDate(startsOn) || !isDate(endsOn) || endsOn < startsOn) return { problem: t().training.holidayDates }
+  if (typeof note !== 'string') return { problem: 'note is text.' }
+  return { startsOn, endsOn, note: note.trim() }
+}
+
 /** Only the timer's own fields are stored. */
 const pickTimer = ({ work, reps, restRep, restSet }: Timer): Timer => ({ work, reps, restRep, restSet })
 
@@ -71,8 +88,8 @@ function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
   }
 }
 
-/** A plan entry as the API sends it (optional as true or false). */
-const entryOf = (row: PlanEntryRow) => ({
+/** A plan entry as the API sends it (optional as true or false; apart: whether its plan keeps its exercise apart). */
+const entryOf = (row: PlanEntryApart) => ({
   id: row.id,
   weekday: row.weekday,
   exerciseId: row.exerciseId,
@@ -81,6 +98,7 @@ const entryOf = (row: PlanEntryRow) => ({
   notes: row.notes,
   optional: row.optional === 1,
   minutes: row.minutes ?? null,
+  apart: row.apart,
 })
 
 /** The answer to a change of the plans that plan.ts refused. */
@@ -97,6 +115,16 @@ function refuse(res: Response, refusal: Refused) {
       return res.status(409).json({ error: t().training.onlyLastPlan })
     case "not the day's entries":
       return res.status(400).json({ error: t().training.order })
+    case 'no such holiday':
+      return res.status(404).json({ error: t().training.noSuchHoliday })
+    case 'dates':
+      return res.status(400).json({ error: t().training.holidayDates })
+    case 'overlaps':
+      return res.status(409).json({ error: t().training.holidayOverlaps(refusal.holiday.startsOn, refusal.holiday.endsOn) })
+    case 'ended':
+      return res.status(409).json({ error: t().training.holidayEnded })
+    case 'no such exercise':
+      return res.status(404).json({ error: t().training.noSuchExercise })
   }
 }
 
@@ -247,12 +275,12 @@ export function registerPlanRoutes(app: Express) {
     res.status(201).json(plan)
   })
 
-  // Its start date (between the plans before and after it) and note; each left out stays. An unknown plan answers
-  // before a start date that is no date.
+  // Its start date (between the plans before and after it) and note; each left out stays. An unknown plan (a holiday's
+  // too) answers before a start date that is no date.
   app.put('/api/plans/:id', async (req, res) => {
     const em = requestEm()
     const id = Number(req.params.id)
-    if (!(await hasPlan(em, id))) return res.status(404).json({ error: t().training.noSuchPlan })
+    if (!(await plansOf(em)).some((plan) => plan.id === id)) return res.status(404).json({ error: t().training.noSuchPlan })
     const startsOn: unknown = req.body?.startsOn ?? undefined
     if (startsOn !== undefined && !isDate(startsOn)) return res.status(400).json({ error: t().training.planStart })
     const note = typeof req.body?.note === 'string' ? req.body.note.trim() : undefined
@@ -268,15 +296,59 @@ export function registerPlanRoutes(app: Express) {
     res.status(204).end()
   })
 
-  // The entries of ?plan, else of the plan that applies today; by weekday, then their order (entries from before
-  // positions, NULL, first, as SQLite sorted them), then id.
+  app.get('/api/holidays', async (_req, res) => {
+    res.json(await holidaysOf(requestEm()))
+  })
+
+  // A new holiday, overlapping no other, as a copy of the usual plan of its first day.
+  app.post('/api/holidays', async (req, res) => {
+    const holiday = holidayOf(req.body)
+    if ('problem' in holiday) return res.status(400).json({ error: holiday.problem })
+    const added = await addHoliday(requestEm(), holiday)
+    if ('refused' in added) return refuse(res, added)
+    res.status(201).json(added)
+  })
+
+  // The whole holiday: its dates (any, past ones too) and note. An unknown holiday answers before dates that are none.
+  app.put('/api/holidays/:id', async (req, res) => {
+    const em = requestEm()
+    const id = Number(req.params.id)
+    if (!(await holidaysOf(em)).some((holiday) => holiday.id === id)) return res.status(404).json({ error: t().training.noSuchHoliday })
+    const holiday = holidayOf(req.body)
+    if ('problem' in holiday) return res.status(400).json({ error: holiday.problem })
+    const changed = await changeHoliday(em, id, holiday)
+    if ('refused' in changed) return refuse(res, changed)
+    res.json(changed)
+  })
+
+  // Only while it has not ended (its last day included): its days then follow the usual plan again.
+  app.delete('/api/holidays/:id', async (req, res) => {
+    const deleted = await deleteHoliday(requestEm(), Number(req.params.id), localDate())
+    if (deleted !== 'deleted') return refuse(res, deleted)
+    res.status(204).end()
+  })
+
+  // An exercise the holiday keeps apart (PUT) or no longer (DELETE); asked again, nothing changes. Archived ones too.
+  for (const [method, apart] of [
+    ['put', true],
+    ['delete', false],
+  ] as const)
+    app[method]('/api/holidays/:id/apart/:exerciseId', async (req, res) => {
+      const kept = await keepApart(requestEm(), Number(req.params.id), Number(req.params.exerciseId), apart)
+      if (kept !== 'kept') return refuse(res, kept)
+      res.status(204).end()
+    })
+
+  // The entries of ?plan, else of the plan that applies today (a holiday's while one is on); by weekday, then their
+  // order (entries from before positions, NULL, first, as SQLite sorted them), then id.
   app.get('/api/plan', async (req, res) => {
     const entries = await entriesOf(requestEm(), req.query.plan !== undefined ? { planId: Number(req.query.plan) } : { on: localDate() })
     if ('refused' in entries) return refuse(res, entries)
     res.json(entries.map(entryOf))
   })
 
-  // Into planId (else the plan that applies today), at the end of its day. minutes left out: none.
+  // Into planId (else the plan that applies today, a holiday's while one is on), at the end of its day. minutes left
+  // out: none. apart is not taken: a holiday keeps an exercise apart, not an entry (/api/holidays/:id/apart).
   app.post('/api/plan', async (req, res) => {
     const problem = entryProblem(req.body)
     if (problem) return res.status(400).json({ error: problem })
@@ -291,9 +363,8 @@ export function registerPlanRoutes(app: Express) {
     const fields = { weekday: Number(weekday), exerciseId: Number(exerciseId), sets, reps, notes, optional: !!optional, minutes }
     const added = await addEntry(em, planId !== undefined ? { planId: Number(planId) } : { on: localDate() }, fields)
     if ('refused' in added) return refuse(res, added)
-    const { id } = added
     res.status(201).json({
-      id,
+      id: added.id,
       weekday,
       exerciseId,
       sets,
@@ -301,10 +372,11 @@ export function registerPlanRoutes(app: Express) {
       notes,
       optional,
       minutes,
+      apart: added.apart,
     })
   })
 
-  // Moved to another weekday, it goes to the end of that day. minutes left out: stay as they are.
+  // Moved to another weekday, it goes to the end of that day. minutes left out: stay as they are. apart is not taken.
   app.put('/api/plan/:id', async (req, res) => {
     const problem = entryProblem(req.body)
     if (problem) return res.status(400).json({ error: problem })
@@ -315,7 +387,7 @@ export function registerPlanRoutes(app: Express) {
     if (rowId(id) !== undefined) assertForeignIds(exerciseId) // one no row can have changes nothing, as SQLite found nothing
     const fields = { weekday: Number(weekday), exerciseId: Number(exerciseId), sets, reps, notes, optional: !!optional, minutes }
     const after = await changeEntry(requestEm(), id, fields)
-    res.json({ id, weekday, exerciseId, sets, reps, notes, optional, minutes: after?.minutes ?? minutes ?? null })
+    res.json({ id, weekday, exerciseId, sets, reps, notes, optional, minutes: after?.minutes ?? minutes ?? null, apart: after?.apart ?? false })
   })
 
   // The order of a day's entries: entryIds are all of them, first to last.

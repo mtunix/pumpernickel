@@ -3843,6 +3843,118 @@
       "comment": null
     },
     {
+      "name": "kept_apart",
+      "schema": "public",
+      "columns": {
+        "exercise_id": {
+          "name": "exercise_id",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "plan_id": {
+          "name": "plan_id",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "uuid"
+        }
+      },
+      "indexes": [
+        {
+          "columnNames": [
+            "user_id",
+            "plan_id",
+            "exercise_id"
+          ],
+          "composite": true,
+          "constraint": true,
+          "keyName": "kept_apart_pkey",
+          "primary": true,
+          "unique": true
+        }
+      ],
+      "checks": [],
+      "triggers": [],
+      "foreignKeys": {
+        "kept_apart_exercise_id_foreign": {
+          "columnNames": [
+            "exercise_id"
+          ],
+          "constraintName": "kept_apart_exercise_id_foreign",
+          "localTableName": "public.kept_apart",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.exercises",
+          "deleteRule": "cascade"
+        },
+        "kept_apart_plan_id_foreign": {
+          "columnNames": [
+            "plan_id"
+          ],
+          "constraintName": "kept_apart_plan_id_foreign",
+          "localTableName": "public.kept_apart",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.plans",
+          "deleteRule": "cascade"
+        },
+        "kept_apart_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "kept_apart_user_id_foreign",
+          "localTableName": "public.kept_apart",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "public.users",
+          "deleteRule": "cascade"
+        }
+      },
+      "comment": null
+    },
+    {
       "name": "known_devices",
       "schema": "public",
       "columns": {
@@ -4913,6 +5025,23 @@
       "name": "plans",
       "schema": "public",
       "columns": {
+        "ends_on": {
+          "name": "ends_on",
+          "type": "date",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "date"
+        },
         "id": {
           "name": "id",
           "type": "int",
@@ -4929,6 +5058,23 @@
           "collation": null,
           "enumItems": [],
           "mappedType": "integer"
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "'usual'",
+          "comment": null,
+          "collation": "C",
+          "enumItems": [],
+          "mappedType": "text"
         },
         "note": {
           "name": "note",
@@ -4996,6 +5142,7 @@
         {
           "columnNames": [
             "user_id",
+            "kind",
             "starts_on"
           ],
           "composite": true,
@@ -5005,7 +5152,23 @@
           "unique": true
         }
       ],
-      "checks": [],
+      "checks": [
+        {
+          "name": "plans_ends_on_check",
+          "expression": "(kind = 'holiday' AND ends_on IS NOT NULL) OR (kind <> 'holiday' AND ends_on IS NULL)",
+          "definition": "check ((kind = 'holiday' AND ends_on IS NOT NULL) OR (kind <> 'holiday' AND ends_on IS NULL))"
+        },
+        {
+          "name": "plans_kind_check",
+          "expression": "kind IN ('usual', 'holiday')",
+          "definition": "check (kind IN ('usual', 'holiday'))"
+        },
+        {
+          "name": "plans_range_check",
+          "expression": "ends_on >= starts_on",
+          "definition": "check (ends_on >= starts_on)"
+        }
+      ],
       "triggers": [],
       "foreignKeys": {
         "plans_user_id_foreign": {

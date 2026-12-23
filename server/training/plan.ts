@@ -1,24 +1,46 @@
 // The training plan: muscle groups, exercises (which groups they train, what Today asks per set, archived), the plans
-// (each from a start date until the next one starts, with an optional note) and their weekly entries (sets and reps as
-// free text like "5–6"). What was done is in log.ts. The tables are in entities.ts, the routes in plan.routes.ts.
-// Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate, nativeDelete) and read with find.
+// (each from a start date until the next one starts, with an optional note), the holidays (a plan of their own from
+// their first to their last day instead, and the exercises each keeps apart) and the plans' weekly entries (sets and
+// reps as free text like "5–6"). What was done is in log.ts. The tables are in entities.ts, the routes in
+// plan.routes.ts. Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate, nativeDelete) and
+// read with find.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
+import type { SqlEntityManager } from '@mikro-orm/sql'
 import { addDays, localDate } from '../../shared/dates.ts'
-import { Exercise, ExerciseGroup, Plan, PlanEntry, SetLog } from './entities.ts'
+import { Exercise, ExerciseGroup, KeptApart, Plan, PlanEntry, SetLog } from './entities.ts'
 import { assertBindable, assertForeignIds, compareText, rowId } from '../platform/orm-types.ts'
 
 type PlanRow = { id: number; startsOn: string; note: string }
 
-/** All plans, by start date. Read again each time (refresh): a plan changed in this request is shown as it is now. */
+/** A holiday: the id of its plan, its first and last day (YYYY-MM-DD), a note and the exercises it keeps apart (ids). */
+export type Holiday = { id: number; startsOn: string; endsOn: string; note: string; apart: number[] }
+
+/** A holiday's dates and note, as added or changed. */
+export type HolidayDates = Pick<Holiday, 'startsOn' | 'endsOn' | 'note'>
+
+/** The usual plans, by start date. Read again each time (refresh): a plan changed in this request is shown as it is now. */
 const plansByStart = async (em: EntityManager): Promise<PlanRow[]> =>
-  (await em.find(Plan, {}, { orderBy: { startsOn: 'asc' }, refresh: true })).map(({ id, startsOn, note }) => ({ id, startsOn, note }))
+  (await em.find(Plan, { kind: 'usual' }, { orderBy: { startsOn: 'asc' }, refresh: true })).map(({ id, startsOn, note }) => ({ id, startsOn, note }))
+
+/** The holidays, by start date (they never overlap), each with the exercises it keeps apart, by id. Read again each time. */
+export async function holidaysOf(em: EntityManager): Promise<Holiday[]> {
+  const plans = await em.find(Plan, { kind: 'holiday' }, { orderBy: { startsOn: 'asc' }, refresh: true })
+  const apart = await em.find(KeptApart, { planId: { $in: plans.map((plan) => plan.id) } }, { orderBy: { exerciseId: 'asc' }, refresh: true })
+  return plans.map(({ id, startsOn, endsOn, note }) => ({
+    id,
+    startsOn,
+    endsOn: endsOn!, // a holiday has one (plans_ends_on_check)
+    note,
+    apart: apart.filter((row) => row.planId === id).map((row) => row.exerciseId),
+  }))
+}
 
 /**
  * On every start: there is always a plan, and every entry belongs to one. The first plan of an existing log starts
  * on its first logged day (it applies to the days before it anyway); of a new one today.
  */
 export async function ensurePlan(em: EntityManager) {
-  if (!(await em.find(Plan, {}, { limit: 1 })).length) {
+  if (!(await em.find(Plan, { kind: 'usual' }, { limit: 1 })).length) {
     const [first] = await em.find(SetLog, {}, { orderBy: { date: 'asc' }, limit: 1 }) // min(date)
     await em.insert(Plan, { startsOn: first ? String(first.date) : localDate(), note: '' })
   }
@@ -26,15 +48,29 @@ export async function ensurePlan(em: EntityManager) {
   await em.nativeUpdate(PlanEntry, { planId: null }, { planId: firstPlan.id })
 }
 
-/**
- * The plan that applies on date among plans (by start date): the last one started by then, else the first one.
- * Compared in TypeScript as SQLite compared the text (date may be any text from a request's path).
- */
-export const planIdIn = (plans: PlanRow[], date: string) => (plans.findLast((plan) => compareText(plan.startsOn, date) <= 0) ?? plans[0])?.id
+/** What decides the plan of a date: the usual plans over time and the holidays, each by start date. */
+export type Calendar = { plans: PlanRow[]; holidays: Holiday[] }
 
-/** The plan that applies on date: the last one started by then, else the first one. */
+/** The calendar as it is now (read again each time, as plansByStart). */
+export const calendarOf = async (em: EntityManager): Promise<Calendar> => ({ plans: await plansByStart(em), holidays: await holidaysOf(em) })
+
+/**
+ * The plan that applies on date in the calendar: the holiday's it lies in (first and last day included), else the
+ * usual one, the last one started by then, else the first one. Compared in TypeScript as SQLite compared the text (date
+ * may be any text from a request's path).
+ */
+export const planIdIn = ({ plans, holidays }: Calendar, date: string) =>
+  holidays.find((holiday) => compareText(holiday.startsOn, date) <= 0 && compareText(date, holiday.endsOn) <= 0)?.id ??
+  (plans.findLast((plan) => compareText(plan.startsOn, date) <= 0) ?? plans[0])?.id
+
+/** The plan that applies on date: a holiday's, else the usual plan, the last one started by then, else the first. */
 export async function planIdOn(em: EntityManager, date: string): Promise<number> {
-  return Number(planIdIn(await plansByStart(em), date))
+  return Number(planIdIn(await calendarOf(em), date))
+}
+
+/** The usual plan that applies on date, whatever holiday is on then: the last one started by then, else the first. */
+export async function usualPlanIdOn(em: EntityManager, date: string): Promise<number> {
+  return Number(planIdIn({ plans: await plansByStart(em), holidays: [] }, date))
 }
 
 /** A plan as plansOf lists it. */
@@ -42,7 +78,8 @@ export type PlanSummary = { id: number; startsOn: string; endsOn: string | null;
 
 /**
  * Why a change to the plans was refused; nothing was written. plan.routes.ts turns each into a status. 'out of order':
- * a start date not after the plan before it and before the plan after it.
+ * a start date not after the plan before it and before the plan after it. Holidays: 'dates', an end before the start;
+ * 'overlaps', a day of another holiday (the holiday); 'ended', deleting one that has ended.
  */
 export type Refused =
   | { refused: 'no such plan' }
@@ -51,6 +88,11 @@ export type Refused =
   | { refused: 'not the last' }
   | { refused: 'the only one' }
   | { refused: "not the day's entries" }
+  | { refused: 'no such holiday' }
+  | { refused: 'dates' }
+  | { refused: 'overlaps'; holiday: Holiday }
+  | { refused: 'ended' }
+  | { refused: 'no such exercise' }
 type Refusal<Why extends Refused['refused']> = Extract<Refused, { refused: Why }>
 
 /** The plans oldest first, each with the day it ends (the day before the next one starts; null: still going). */
@@ -72,6 +114,9 @@ export type PlanChoice = { planId: number } | { on: string }
 
 /** A plan entry's fields, as the routes checked and converted what was sent. */
 export type EntryFields = { weekday: number; exerciseId: number; sets: string; reps: string; notes: string; optional: boolean }
+
+/** A plan entry as stored, and whether its plan (a holiday's) keeps its exercise apart. */
+export type PlanEntryApart = PlanEntryRow & { apart: boolean }
 
 /** Whether a plan has this id (Number() of what was sent; one no row can have, NaN or 1.5: none, as SQLite found none). */
 export async function hasPlan(em: EntityManager, id: number) {
@@ -131,12 +176,18 @@ export async function changePlan(
 }
 
 /**
- * An archived exercise leaves the plan that applies on date and the later ones; earlier plans keep it. With the em it
- * is given: the exercise's update calls it in its transaction.
+ * An archived exercise leaves the usual plan that applies on date and the later ones, and the holidays not ended by
+ * then; earlier plans and ended holidays keep it. With the em it is given: the exercise's update calls it in its
+ * transaction.
  */
 export async function takeOutOfPlansFrom(em: EntityManager, exerciseId: number, date: string) {
   const plans = await plansByStart(em)
-  const from = [planIdIn(plans, date), ...plans.filter((plan) => compareText(plan.startsOn, date) > 0).map((plan) => plan.id)]
+  const holidays = (await holidaysOf(em)).filter((holiday) => compareText(holiday.endsOn, date) >= 0)
+  const from = [
+    planIdIn({ plans, holidays: [] }, date),
+    ...plans.filter((plan) => compareText(plan.startsOn, date) > 0).map((plan) => plan.id),
+    ...holidays.map((holiday) => holiday.id),
+  ]
   await em.nativeDelete(PlanEntry, { exerciseId, planId: { $in: from } })
 }
 
@@ -157,6 +208,107 @@ export async function deletePlan(em: EntityManager, id: number): Promise<'delete
     await em.nativeDelete(PlanEntry, { planId: last.id })
     await em.nativeDelete(Plan, { id: last.id })
     return 'deleted' as const
+  })
+}
+
+/**
+ * Why a holiday's dates can't be: an end before the start, or a day of another holiday (but the one given). Read, then
+ * written, in one transaction: on SQLite one at a time; on PostgreSQL (READ COMMITTED) two holidays added or moved at
+ * the same moment could still both pass and overlap.
+ */
+function datesProblem(holidays: Holiday[], holiday: HolidayDates, id?: number): Refusal<'dates' | 'overlaps'> | undefined {
+  if (compareText(holiday.endsOn, holiday.startsOn) < 0) return { refused: 'dates' }
+  const other = holidays.find((h) => h.id !== id && compareText(h.startsOn, holiday.endsOn) <= 0 && compareText(holiday.startsOn, h.endsOn) <= 0)
+  return other && { refused: 'overlaps', holiday: other }
+}
+
+/**
+ * A new holiday, as a copy of the entries of the usual plan in force on its first day (in id order, each with its
+ * day, place, minutes and optional), so only what differs needs editing; it keeps no exercise apart yet. One
+ * transaction.
+ */
+export async function addHoliday(em: EntityManager, holiday: HolidayDates): Promise<Holiday | Refusal<'dates' | 'overlaps'>> {
+  return em.transactional(async (em) => {
+    const problem = datesProblem(await holidaysOf(em), holiday)
+    if (problem) return problem
+    const usual = await usualPlanIdOn(em, holiday.startsOn)
+    const id = Number(await em.insert(Plan, { kind: 'holiday', ...holiday }))
+    const entries = await em.find(PlanEntry, { planId: usual }, { orderBy: { id: 'asc' } }) // copied in this order
+    await em.insertMany(
+      PlanEntry,
+      entries.map(({ weekday, position, exerciseId, sets, reps, notes, optional, minutes }) => ({
+        planId: id,
+        weekday,
+        position: position ?? null,
+        exerciseId,
+        sets,
+        reps,
+        notes,
+        optional,
+        minutes: minutes ?? null,
+      })),
+    )
+    return { id, ...holiday, apart: [] }
+  })
+}
+
+/** A holiday's dates and note, any days (past ones too: its days, logged or not, follow it). One transaction. */
+export async function changeHoliday(
+  em: EntityManager,
+  id: number,
+  holiday: HolidayDates,
+): Promise<Holiday | Refusal<'no such holiday' | 'dates' | 'overlaps'>> {
+  return em.transactional(async (em) => {
+    const holidays = await holidaysOf(em)
+    const before = holidays.find((h) => h.id === id)
+    if (!before) return { refused: 'no such holiday' } as const
+    const problem = datesProblem(holidays, holiday, id)
+    if (problem) return problem
+    await em.nativeUpdate(Plan, { id }, holiday)
+    return { ...before, ...holiday }
+  })
+}
+
+/**
+ * Deletes a holiday, its entries and the exercises it keeps apart while it has not ended by today (its last day
+ * included): its days follow the usual plan again. One that has ended stays, as ended plans do: its days were planned
+ * with it.
+ */
+export async function deleteHoliday(em: EntityManager, id: number, today: string): Promise<'deleted' | Refusal<'no such holiday' | 'ended'>> {
+  return em.transactional(async (em) => {
+    const holiday = (await holidaysOf(em)).find((h) => h.id === id)
+    if (!holiday) return { refused: 'no such holiday' } as const
+    if (compareText(holiday.endsOn, today) < 0) return { refused: 'ended' } as const
+    await em.nativeDelete(PlanEntry, { planId: id })
+    await em.nativeDelete(Plan, { id }) // (its kept_apart rows: ON DELETE CASCADE)
+    return 'deleted' as const
+  })
+}
+
+/**
+ * Keeps an exercise apart on a holiday, or no longer (apart false): its sessions on the holiday's dates, logged or to
+ * come, whether the holiday's plan has entries of it or not (deleted, archived: they stay apart). Archived exercises
+ * too. Asked again, it changes nothing. One transaction.
+ */
+export async function keepApart(
+  em: EntityManager,
+  holidayId: number,
+  exerciseId: number,
+  apart: boolean,
+): Promise<'kept' | Refusal<'no such holiday' | 'no such exercise'>> {
+  return em.transactional(async (em) => {
+    if (!(await holidaysOf(em)).some((holiday) => holiday.id === holidayId)) return { refused: 'no such holiday' } as const
+    const exercise = rowId(exerciseId)
+    if (exercise === undefined || !(await em.findOne(Exercise, { id: exercise }))) return { refused: 'no such exercise' } as const
+    const row = { planId: holidayId, exerciseId: exercise }
+    if (!apart) await em.nativeDelete(KeptApart, row)
+    else {
+      // INSERT … ON CONFLICT DO NOTHING (the query builder: em.insert has none), so asking twice at once is no error.
+      const qb = (em as SqlEntityManager).createQueryBuilder(KeptApart).insert(row).onConflict().ignore()
+      await qb.applyFilters()
+      await qb.execute('run')
+    }
+    return 'kept' as const
   })
 }
 
@@ -200,33 +352,43 @@ function entriesOfDay(em: EntityManager, planId: unknown, weekday: unknown) {
 const endOfDay = async (em: EntityManager, planId: unknown, weekday: unknown) =>
   Math.max(0, ...(await entriesOfDay(em, planId, weekday)).map((entry) => entry.position ?? 0)) + 1
 
-/**
- * A plan's entries: by weekday, then their order (entries from before positions, NULL, first, as SQLite sorted them),
- * then id.
- */
-export async function entriesOf(em: EntityManager, plan: PlanChoice): Promise<PlanEntryRow[] | Refusal<'no such plan'>> {
-  const planId = await planIdOf(em, plan)
-  if (planId === undefined) return { refused: 'no such plan' }
-  return em.find(PlanEntry, { planId }, { orderBy: { weekday: 'asc', position: 'asc nulls first', id: 'asc' } })
+/** The exercises a plan keeps apart (a holiday's; a usual plan's: none). */
+async function apartIn(em: EntityManager, planId: unknown) {
+  const plan = rowId(planId)
+  return new Set(plan === undefined ? [] : (await em.find(KeptApart, { planId: plan })).map((row) => row.exerciseId))
 }
 
-/** A new entry of a plan, at the end of its day. */
+/**
+ * A plan's entries: by weekday, then their order (entries from before positions, NULL, first, as SQLite sorted them),
+ * then id. Each says whether the plan keeps its exercise apart.
+ */
+export async function entriesOf(em: EntityManager, plan: PlanChoice): Promise<PlanEntryApart[] | Refusal<'no such plan'>> {
+  const planId = await planIdOf(em, plan)
+  if (planId === undefined) return { refused: 'no such plan' }
+  const apart = await apartIn(em, planId)
+  const entries = await em.find(PlanEntry, { planId }, { orderBy: { weekday: 'asc', position: 'asc nulls first', id: 'asc' } })
+  return entries.map((entry) => ({ ...entry, apart: apart.has(entry.exerciseId) }))
+}
+
+/** A new entry of a plan, at the end of its day; and whether the plan keeps its exercise apart. */
 export async function addEntry(
   em: EntityManager,
   plan: PlanChoice,
   entry: EntryFields & { minutes: number | null },
-): Promise<{ id: number } | Refusal<'no such plan'>> {
+): Promise<{ id: number; apart: boolean } | Refusal<'no such plan'>> {
   const planId = await planIdOf(em, plan)
   if (planId === undefined) return { refused: 'no such plan' }
   const position = await endOfDay(em, planId, entry.weekday)
-  return { id: Number(await em.insert(PlanEntry, { planId, position, ...entry, optional: entry.optional ? 1 : 0 })) }
+  const id = Number(await em.insert(PlanEntry, { planId, position, ...entry, optional: entry.optional ? 1 : 0 }))
+  return { id, apart: (await apartIn(em, planId)).has(entry.exerciseId) }
 }
 
 /**
- * Changes a plan entry, as it is then (undefined: no such entry; an id no row can have changes nothing, as SQLite
- * found nothing). Moved to another weekday, it goes to the end of that day. minutes left out stay as they are.
+ * Changes a plan entry, as it is then, with whether its plan keeps its exercise apart (undefined: no such entry; an id
+ * no row can have changes nothing, as SQLite found nothing). Moved to another weekday, it goes to the end of that day.
+ * minutes left out stay as they are.
  */
-export async function changeEntry(em: EntityManager, id: number, entry: EntryFields & { minutes?: number | null }): Promise<PlanEntryRow | undefined> {
+export async function changeEntry(em: EntityManager, id: number, entry: EntryFields & { minutes?: number | null }): Promise<PlanEntryApart | undefined> {
   const row = rowId(id)
   if (row === undefined) return undefined
   const before = await em.findOne(PlanEntry, { id: row })
@@ -238,7 +400,8 @@ export async function changeEntry(em: EntityManager, id: number, entry: EntryFie
     { id: row },
     { ...fields, optional: optional ? 1 : 0, ...(minutes !== undefined ? { minutes } : {}), ...(moved ? { position } : {}) },
   )
-  return (await em.findOne(PlanEntry, { id: row }, { refresh: true })) ?? undefined
+  const after = await em.findOne(PlanEntry, { id: row }, { refresh: true })
+  return after ? { ...after, apart: (await apartIn(em, after.planId)).has(after.exerciseId) } : undefined
 }
 
 /** Deletes a plan entry (an id no row can have deletes nothing, as SQLite found nothing). */
