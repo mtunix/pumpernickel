@@ -1934,8 +1934,10 @@ them (units, language & format, adding a theme, the tests).
   installed first thing in `app.ts`, see Rate limits), `csv.ts` CSV quoting for both exports, `backup.ts` the copy of
   a SQLite file, `legacy-schema.ts` the adoption of old files, `version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
-  `client.ts` the built app (after the API, behind its general rate limit), `headers.ts` the security headers of
-  every answer, and `shutdown.ts` the stop on SIGTERM
+  `client.ts` the built app (after the API, behind its general rate limit; from `dist/`, or the folder `CLIENT_DIR`
+  names, which must hold a build), `listen.ts` the address to listen on (`LISTEN_ADDRESS`: an IP address, or unset
+  for every interface) and the listening (an address not this machine's or a port in use stops the start, saying
+  where), `headers.ts` the security headers of every answer, and `shutdown.ts` the stop on SIGTERM
   (`docker stop`) or SIGINT (Ctrl-C): no new connections, requests under way get 5 s to finish, the database is
   closed, exit 0 (a second signal, or still running after 8 s: exit 1 at once).
 - `server/testing/` — the tests' helpers: `test-databases.ts`, `test-pglite.ts`, `test-setup.ts` (see Database).

@@ -3,7 +3,7 @@ import { prepareAdmin } from './auth/setup.ts'
 import { startPurgingDeletedAccounts } from './auth/purge.ts'
 import { startPruningSignIns } from './auth/sessions.ts'
 import { authSettings, passkeysOffNote } from './auth/settings.ts'
-import { serveClient } from './platform/client.ts'
+import { clientDir, serveClient } from './platform/client.ts'
 import { openDatabase } from './db.ts'
 import { startCompletingPastDays } from './diary/diary.ts'
 import { currentFoodCountry, envFoodCountry } from './food-data/country.ts'
@@ -11,6 +11,7 @@ import { createFoodImportRunner } from './food-data/import-runner.ts'
 import { foodImportMode, startFoodImportSchedule } from './food-data/import-schedule.ts'
 import { startPruningIdempotencyKeys } from './platform/idempotency.ts'
 import { defaultFoodsDbPath } from './food-data/store.ts'
+import { listen, listenAddress } from './platform/listen.ts'
 import { databaseConfig, type Orm } from './platform/orm.ts'
 import { rateLimitScale, trustProxySetting } from './platform/rate-limit.ts'
 import { notifyAdmins, ntfyServers, startReminders } from './reminders/reminders.ts'
@@ -22,13 +23,17 @@ import { firstUserId } from './platform/users.ts'
 // FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference.md, "Food data").
 // RATE_LIMIT: off or a scale of the rate limits; TRUST_PROXY: the reverse proxy in front (docs/reference.md, "Rate limits").
 // AUTH, PASSWORD_LOGIN, COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, PASSKEYS, ADMIN_USERNAME/ADMIN_PASSWORD, AUTH_HEADER,
-// AUTH_TRUSTED_PROXIES, AUTH_ADMINS: signing in (docs/reference.md, "Accounts and sign-in"). A typo stops the start, with what to pick from.
+// AUTH_TRUSTED_PROXIES, AUTH_ADMINS: signing in (docs/reference.md, "Accounts and sign-in"). LISTEN_ADDRESS: the
+// address to listen on (platform/listen.ts); CLIENT_DIR: the built app (platform/client.ts). A typo stops the start,
+// with what to pick from.
 let countryFallback: ReturnType<typeof envFoodCountry>
 let importMode: ReturnType<typeof foodImportMode>
 let limitScale: number
 let trustProxy: ReturnType<typeof trustProxySetting>
 let database: ReturnType<typeof databaseConfig>
 let auth: ReturnType<typeof authSettings>
+let host: string | undefined
+let client: string
 try {
   database = databaseConfig(process.env) // DATABASE_URL, else DB_PATH (orm.ts)
   countryFallback = envFoodCountry(process.env.FOOD_COUNTRY)
@@ -37,6 +42,8 @@ try {
   trustProxy = trustProxySetting(process.env.TRUST_PROXY)
   ntfyServers(process.env) // (a typo in NTFY_SERVERS stops the start)
   auth = authSettings(process.env)
+  host = listenAddress(process.env.LISTEN_ADDRESS)
+  client = clientDir(process.env.CLIENT_DIR)
 } catch (error) {
   console.error((error as Error).message)
   process.exit(1)
@@ -104,8 +111,9 @@ const app = createApp(
   { dbPath: foodsDbPath, envCountry: process.env.FOOD_COUNTRY, importRunner },
   { rateLimit: { scale: limitScale }, trustProxy, languageChanged, auth },
 )
-// The built React app (npm run build), index.html for its pages' addresses; behind createApp's general rate limit.
-serveClient(app, 'dist')
+// The built React app (npm run build, or CLIENT_DIR's), index.html for its pages' addresses; behind createApp's general
+// rate limit.
+serveClient(app, client)
 startReminders(orm) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
 startPruningIdempotencyKeys(orm) // answers kept for replayed offline writes go after 7 days, once an hour
 startPruningSignIns(orm, auth) // ended sessions, devices nobody uses and old links, once an hour
@@ -116,6 +124,13 @@ startFoodImportSchedule(importRunner, {
   mode: importMode,
   country: async () => (await currentFoodCountry(orm.em.fork(), countryFallback)).country,
 })
-const server = app.listen(port, () => console.log(`pumpernickel listening on port ${port}`))
+let server: Awaited<ReturnType<typeof listen>>
+try {
+  server = await listen(app, port, host)
+} catch (error) {
+  console.error((error as Error).message)
+  process.exit(1)
+}
+console.log(`pumpernickel listening on port ${port}${host ? ` of ${host}` : ''}`)
 // docker stop (SIGTERM) and Ctrl-C (SIGINT): requests under way finish, the database is closed, then the process ends.
 stopOnSignals({ server, closeDatabase: () => orm.close() })
