@@ -222,6 +222,7 @@ export const en = {
   training: {
     noSuchExercise: 'There is no such exercise.',
     noSuchPlan: 'There is no such plan.',
+    noSuchEntry: 'There is no such plan entry.',
     noSuchMilestone: 'There is no such milestone.',
     copyName: 'Give the copy a name.',
     timer: 'The timer has hang seconds (or none: count up), reps, and rests in seconds.',

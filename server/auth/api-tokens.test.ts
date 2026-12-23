@@ -272,12 +272,12 @@ test('a token reaches none of another person’s training: their plan, its entri
     .set(writes)
     .send({ entryIds: [annsEntry.id] })
     .expect(404, noPlan)
-  // Her entry: changed and deleted as none (the change answers as if it were done: the route's, as for no entry).
+  // Her entry: changed and deleted as none (404; a delete is 204 either way).
   await request(app)
     .put(`/api/plan/${annsEntry.id}`)
     .set(writes)
     .send({ ...entry, exerciseId: dips })
-    .expect(200)
+    .expect(404, { error: 'There is no such plan entry.' })
   await request(app).delete(`/api/plan/${annsEntry.id}`).set(writes).set('X-Pumpernickel', '1').expect(204)
   expect(await annsWeek()).toEqual(before)
   // Her exercise in Bea's day, or in Bea's plan: no exercise of Bea's (the foreign key), or nothing written.

@@ -424,7 +424,8 @@ const trainingTools: Tool[] = [
     }),
     annotations: overwrites,
     async run({ planId, entryId, ...changed }, api) {
-      // The route takes the whole entry (its minutes left out stay): the rest as the entry has them now.
+      // The route takes the whole entry (its minutes left out stay): the rest as the entry has them now, read from the
+      // plan named, so a holiday's entry is never the usual plan's. One deleted since the read: the route's 404.
       const { weekday, exerciseId, sets, reps, notes, optional } = await entryIn(api, planId, entryId)
       return api.put(`/api/plan/${entryId}`, { weekday, exerciseId, sets, reps, notes, optional, ...changed })
     },

@@ -377,6 +377,7 @@ export function registerPlanRoutes(app: Express) {
   })
 
   // Moved to another weekday, it goes to the end of that day. minutes left out: stay as they are. apart is not taken.
+  // No entry of the person's (another's, a deleted one, no entry's id): 404, nothing written.
   app.put('/api/plan/:id', async (req, res) => {
     const problem = entryProblem(req.body)
     if (problem) return res.status(400).json({ error: problem })
@@ -387,7 +388,8 @@ export function registerPlanRoutes(app: Express) {
     if (rowId(id) !== undefined) assertForeignIds(exerciseId) // one no row can have changes nothing, as SQLite found nothing
     const fields = { weekday: Number(weekday), exerciseId: Number(exerciseId), sets, reps, notes, optional: !!optional, minutes }
     const after = await changeEntry(requestEm(), id, fields)
-    res.json({ id, weekday, exerciseId, sets, reps, notes, optional, minutes: after?.minutes ?? minutes ?? null, apart: after?.apart ?? false })
+    if (!after) return res.status(404).json({ error: t().training.noSuchEntry })
+    res.json({ id, weekday, exerciseId, sets, reps, notes, optional, minutes: after.minutes ?? null, apart: after.apart })
   })
 
   // The order of a day's entries: entryIds are all of them, first to last.
@@ -403,6 +405,7 @@ export function registerPlanRoutes(app: Express) {
     res.status(204).end()
   })
 
+  // 204 also for no entry of the person's, as the training's other deletes: asked again, it is gone all the same.
   app.delete('/api/plan/:id', async (req, res) => {
     await deleteEntry(requestEm(), Number(req.params.id))
     res.status(204).end()

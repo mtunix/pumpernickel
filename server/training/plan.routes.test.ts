@@ -247,6 +247,22 @@ test('a plan entry with a field missing or of the wrong kind is refused (400), n
   expect((await request(app).get('/api/plan').expect(200)).body).toEqual([{ id: 1, ...whole, apart: false }])
 })
 
+test('changing a plan entry that is none (no entry’s id, a deleted one) is 404, nothing written; deleting one is 204, as the other deletes', async () => {
+  const app = (await testApp()).app
+  await request(app).post('/api/exercises').send({ name: 'Push-ups', groupIds: [] }).expect(201)
+  const whole = { weekday: 1, exerciseId: 1, ...entry, minutes: null }
+  await request(app).post('/api/plan').send(whole).expect(201)
+  await request(app).delete('/api/plan/1').set('X-Pumpernickel', '1').expect(204)
+  for (const id of ['1', '2', 'x', '1.5'])
+    await request(app)
+      .put(`/api/plan/${id}`)
+      .send({ ...whole, sets: '9' })
+      .expect(404, { error: 'There is no such plan entry.' })
+  await request(app).put('/api/plan/1').set('Accept-Language', 'de').send(whole).expect(404, { error: 'Diesen Planeintrag gibt es nicht.' })
+  await request(app).delete('/api/plan/1').set('X-Pumpernickel', '1').expect(204)
+  expect((await request(app).get('/api/plan').expect(200)).body).toEqual([])
+})
+
 describe('holidays', () => {
   const lanzarote = { startsOn: '2026-12-23', endsOn: '2027-01-03', note: 'Lanzarote' }
   const ski = { startsOn: '2027-02-01', endsOn: '2027-02-07', note: '' }

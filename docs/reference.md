@@ -153,8 +153,10 @@ pipeline and a map of the code. For installing and running it, see the [README](
   Minutes in all under Body & energy): `POST` without it is none, `PUT` without it keeps them, 400 for anything but
   null or a number above 0 up to 1,440. `POST` and `PUT /api/plan/:id` take the whole entry (`weekday` 1–7,
   `exerciseId`, `sets`, `reps` and `notes` as text, `optional` true or false or left out): a field missing or of
-  another kind is 400, nothing written. On first start the existing plan became
-  plan 1, starting on the first logged day.
+  another kind is 400, nothing written. `PUT /api/plan/:id` of no entry of yours (another person's, a deleted one,
+  no entry's id) is 404 "There is no such plan entry.", nothing written; `DELETE /api/plan/:id` answers 204 either
+  way, as the other deletes of the training do (asked again, it is gone all the same). On first start the existing
+  plan became plan 1, starting on the first logged day.
 - **Holidays** (`plans` rows of `kind` `holiday`, `server/training/plan.ts`): a few weeks away with other kit (no harness,
   no weights) that leave the usual plans alone. A holiday has a first and a last day (`starts_on`, `ends_on`, both
   included; a usual plan has `kind` `usual` and no `ends_on`) and a week of its own. On its dates it is the plan of the
