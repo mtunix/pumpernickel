@@ -1786,6 +1786,36 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   Choose a new name.`); a copy that fails is removed. Without a database there: `There is no database at <path>.`
   With PostgreSQL it copies nothing: `DATABASE_URL is PostgreSQL: back it up with pg_dump (README.md, "Data and
   backups").` Prints `Backed up <database> to <file>.`; exit codes 0, 1 (refused), 2 (usage).
+- **Dry run of the migrations**: `node server/cli.ts migrate-dry-run <file>` runs the migrations of the version it
+  ships with on a copy of a SQLite file, never on the file itself (`server/platform/dry-run.ts`), e.g. a new image's
+  on a backup before the server is restarted on it: `docker run --rm --network none -v <data>:/data <new image> node
+  server/cli.ts migrate-dry-run /data/backup.db`. The copy is made with the backup's API (so the file may be the
+  server's, while it runs) in a folder of its own in the system's temporary folder (`TMPDIR`), and is removed at the
+  end, also when something fails. It is brought up to date as the server's start does it (`openDatabase`: the
+  migrations, an old file adopted first, then what every start makes, such as each person's first plan), its rows
+  counted and checked with SQLite's `pragma integrity_check` and `pragma foreign_key_check`, before the migrations and
+  after: a problem the file had before them already is no problem of the migrations, and fails nothing. It prints what
+  was applied (`- applied migration <name>`, or `- no migration to apply: the file is up to date`), each table whose
+  rows changed (`- plans: 2 → 3`; `- kept_apart: a new table, 0 rows`; `- weights: 5 → 4 (fewer)`; a table gone with
+  rows in it is fewer too), the checks after the migrations (`ok`, or each problem, at most 20 of each, with how many
+  were there before them: `foreign_key_check: 2 rows whose parent row is not there, 1 of them there before the
+  migrations already`; `integrity_check: ok (before the migrations: 1 problem)`; rows without their parent compared by
+  table and parent, as a rebuilt table may number its rows anew), and then `No table lost rows, and both checks pass.`
+  (exit code 0; when the file had problems, `No table lost rows, and the migrations made no new problem (the file had
+  some before them: above).`) or `Failed: …` with what failed (`rows were lost (<tables>)`, `integrity_check found new
+  problems`, `foreign_key_check found new rows without their parent`; 1). Migrations that throw: `The dry
+  run failed on the copy of <file>: <error>` (1); no file there: `There is no database at <file>.` (1); 2 for the
+  usage. Images older than the command don't have it (the usage, exit code 2).
+- **Row counts**: `node server/cli.ts row-counts [file]` prints the rows of each table of a SQLite file (by default
+  the server's, `DATABASE_URL` or `DB_PATH`), SQLite's own tables left out, as JSON by table name, e.g.
+  `{ "plans": 3, "weights": 120 }` (`server/platform/row-counts.ts`). It reads in one transaction, so it may run while
+  the server runs and sees the file as of one commit, and it never writes the file: with a `-wal` next to it (the
+  server has it open, or stopped without closing it) on a read-only connection, as one that may write would, closing
+  last, write the log into the file; else on a connection that may not write (`PRAGMA query_only`), as a read-only one
+  would leave `-wal` and `-shm` files next to a file nobody else has open. No file there:
+  `There is no database at <file>.`, one that isn't SQLite: `<file> is not a SQLite database.`, PostgreSQL:
+  `DATABASE_URL is PostgreSQL: row-counts counts the rows of a SQLite file.` (exit code 1). The deploy compares them
+  before and after (Develop, "Deploy").
 - **Migrations**: the tables are made and changed only by migrations, one set per database
   (`server/migrations/sqlite`, `server/migrations/postgres`, each starting with a baseline). They run on every start,
   before the server listens. After changing an entity, `npm run migrations -- create <name>` writes the migration for
@@ -2347,6 +2377,60 @@ is checked. `git rebase --autosquash` runs no commit-msg hook, so the messages i
 `npm run commits:check` only. The hook is off until `npm run hooks:install` (`git config core.hooksPath .githooks`:
 for the clone and its worktrees, each of which runs its own `.githooks`; the hooks in `.git/hooks` no longer run),
 never on by itself.
+
+**Deploy** (`scripts/deploy.ts`): `node scripts/deploy.ts <commit> [--yes]` deploys the image of a commit on `dev`
+(`sha-<commit>`, the first 7 hex digits; Version and releases) to a host that runs the app with Docker Compose and
+pins that tag in its `docker-compose.override.yml`. It runs each command on the host over ssh (`BatchMode`: a key
+signs in, never a password), prints it before it runs it, and stops at the first that fails. Its settings are
+environment variables, so no host is named in the repository: `DEPLOY_SSH` (the ssh destination), `DEPLOY_STACK` (the
+folder with the compose files), `DEPLOY_DATA` (the host's folder the service has at `/data`), `DEPLOY_SERVICE`
+(`pumpernickel`), `DEPLOY_IMAGE` (`ghcr.io/mtunix/pumpernickel`), `DEPLOY_SUDO` (`1`: docker through `sudo -n`, which
+must not ask for a password; `0`: without) and `DEPLOY_HEALTH_TIMEOUT` (seconds, 300). The steps:
+
+1. the pin: exactly one `image:` line of the override names the image, as `image: <image>:sha-<7 hex digits>` (a
+   comment after it may stay); none, several, a tag, a digest or quotes are refused, and so is the commit already
+   pinned;
+2. `docker pull` of the new image (so it is there);
+3. a backup by the running server: `server/cli.ts backup /data/training.db.bak-<label>`, where the label is
+   `deploy-<commit>-<the start in UTC>` (e.g. `deploy-abc1234-20261223T150405Z`), so a run never overwrites an
+   earlier one's backups;
+4. `migrate-dry-run` of that backup in a container of the new image, without a network, with `DB_PATH` leading
+   nowhere and `DATABASE_URL` empty (so nothing in it opens the live database unless given it) and `/tmp` in memory,
+   at most 512 MB (Database); it stops unless the exit code is 0. An image without the command (older than the
+   script) is refused: the script deploys only images that have it. Its report says whether migrations will run: only
+   `- no migration to apply: the file is up to date` means none, anything else counts as migrations;
+5. a question before the override is touched (`Restart <service> on sha-<commit> (it runs sha-<old> now)? [y/N]`),
+   unless `--yes`; without a terminal to ask on, `--yes` is needed;
+6. the override, unchanged since step 1, kept as `docker-compose.override.yml.bak-<label>`; its pin changed and
+   nothing else (written whole next to it, then moved into place) and read back. A comment after the pin is kept as
+   it was, which the script says (it may tell of the old pin);
+7. `docker compose pull -q <service>`;
+8. a second backup by the running server, `/data/training.db.bak-<label>-restart`, just before
+   `docker compose up -d <service>`: the database to go back to, and the rows step 11 compares;
+9. the service's container healthy (Docker's healthcheck, a look every 5 s, up to the timeout), on the new image;
+   one that exited, restarted or is unhealthy stops it at once (`docker compose ps -a`), and so do two containers;
+10. `/api/health`, asked inside the container (within 10 s), answers `ok` and a version that ends in `+<commit>`;
+11. `row-counts` of the backup at the restart and of the database, both by the new server (the old image may have no
+    `row-counts`): no table may have fewer rows now, but those the server prunes at its start (`sessions`,
+    `devices`, `invites`, `known_devices`, `api_tokens`, `idempotency_keys`). Fewer rows elsewhere may also be what
+    someone deleted meanwhile, or accounts deleted 30 days before that the server removed as it started, with all
+    their data; the message says both, and how to tell the second (`docker compose logs <service> | grep 'deleted
+    account'`).
+
+A command on the host that runs longer than 10 minutes is stopped (ssh; on the host it may go on), and stops the
+deploy. A stop before step 6 leaves the host as it was, but for the backup. From step 6 on, the script prints how to
+go back, and never runs it itself: at once, again when it stops, and at the end. Until `up -d` (step 8) that is the
+override's backup put back, then `up -d`: the old version still runs on its database. From `up -d` on it says which
+case applies. Without migrations the same command goes back, the database staying as it is. With migrations the new
+version migrates the database as it starts, and the old one may not work with it: the way back stops the service,
+puts the backup at the restart in place of `training.db` (its `-wal` and `-shm` removed), puts the override's backup
+back and runs `up -d`, and everything written since the restart is lost; it is printed just before `up -d` too. At the
+end of a deploy that migrated, it is headed: only right after the deploy, before anything is written; later, fix
+forward instead. `DEPLOY_DATA` may not be `/`.
+Each run leaves its three backups (two of the database in `DEPLOY_DATA`, the override's in `DEPLOY_STACK`) until they
+are removed (docs/self-hosting.md, "To update"). The override's content is never printed (it may hold secrets). Exit
+codes: 0 deployed, 1 stopped, 2 the usage or a setting. It works for SQLite only (the backups and the counts). Its
+tests run it against a fake host (`scripts/deploy.test.ts`).
 
 **Version and releases**: `version` in `package.json` is the release version. A release image is built with
 `--build-arg APP_VERSION=...` (by CI: e.g. `0.1.0` for the release `v0.1.0`, `0.1.0-edge+<commit>` for `dev`),

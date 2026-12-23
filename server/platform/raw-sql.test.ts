@@ -44,6 +44,11 @@ const allowed: Record<string, { kinds: Kind[]; reason: string }> = {
     reason: 'adopts a file from before the ORM, before any migration: there are no people yet (the users migration gives every row to the first)',
   },
   'server/platform/backup.ts': { kinds: ['sql'], reason: 'copies the SQLite file page by page (node:sqlite backup()): no SQL, reads no rows' },
+  'server/platform/row-counts.ts': {
+    kinds: ['sql'],
+    reason:
+      "counts each table's rows of a file and runs SQLite's checks (the deploy's comparison): reads no row, writes nothing (query_only, or read-only beside a -wal)",
+  },
   'server/food-data/database.ts': { kinds: ['sql'], reason: "foods.db, the reference foods: a file of its own, nobody's data" },
   'server/food-data/store.ts': { kinds: ['sql'], reason: "opens foods.db (reference foods, nobody's)" },
   'server/food-data/import.ts': { kinds: ['sql'], reason: "builds foods.db (reference foods, nobody's)" },

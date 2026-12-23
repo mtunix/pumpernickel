@@ -58,6 +58,34 @@ services:
 To update: `docker compose pull && docker compose up -d`, or `git pull && docker compose up -d --build` when you
 build from source. The database schema is updated on start.
 
+To see first what a new version does to your data, run its migrations on a backup (images newer than 0.3.1; nothing
+but a temporary copy of the backup is changed):
+
+```sh
+docker compose exec pumpernickel node server/cli.ts backup /data/before-update.db
+docker run --rm --network none -v "$PWD/data:/data" ghcr.io/mtunix/pumpernickel:<new tag> \
+  node server/cli.ts migrate-dry-run /data/before-update.db
+```
+
+It lists the migrations it ran and every table whose number of rows changed, runs SQLite's checks before and after
+them, and ends with `No table lost rows, and both checks pass.` (exit code 0) or what failed; a problem the file had
+before the migrations is said as such, and fails nothing. `node server/cli.ts row-counts [file]` prints each table's
+rows as JSON, to compare before and after the update.
+
+To go back to the version before: put its tag back and `docker compose up -d`. If the new version applied migrations
+(the dry run lists them), the old one may not work with the database it migrated: stop the service, restore the backup
+from before the update (see [Data and backups](#data-and-backups)), then start the old version. What was written since
+the backup is lost.
+
+The deploy script of the repository (`node scripts/deploy.ts <commit>`, from a checkout, over ssh: its settings in
+docs/reference.md, "Develop") does these steps for an image pinned to a commit in `docker-compose.override.yml`, and
+prints the way back that applies. Each run leaves its backups: two database files in the data folder,
+`training.db.bak-deploy-<commit>-<time>` (the dry run's) and the same with `-restart` (the database just before the
+restart, the one to go back to), and `docker-compose.override.yml.bak-deploy-<commit>-<time>` next to the override.
+Nothing removes them: once the new version runs well, remove the older ones, e.g. all but the last deploy's with
+`ls data/training.db.bak-deploy-* docker-compose.override.yml.bak-deploy-*` and `rm` (with `sudo` if the data folder is
+the container's user's).
+
 Since 0.2.1 the image has Node and nothing else: no shell or other tools, so `docker exec … sh` doesn't work, but
 `docker exec … node …` (e.g. `server/cli.ts`) does. To look at the data, use the folder mounted at `/data`.
 
