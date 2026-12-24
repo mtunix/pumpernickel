@@ -5,6 +5,7 @@ import { UniqueConstraintViolationException, type EntityManager } from '@mikro-o
 import { testDatabase } from '../testing/test-databases.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { makeApiToken } from './api-tokens.ts'
+import { me } from './auth.routes.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
 import { checkRedemption, redeemLink, type Names, type Redemption } from './redeem.ts'
 import { authSettings } from './settings.ts'
@@ -252,6 +253,18 @@ describe('reset', () => {
     expect(await em().count(Invite, { tokenHash: hashToken(login) })).toBe(0)
     expect(await em().findOneOrFail(User, { id: bea })).toMatchObject({ passwordHash: 'scrypt$bea' })
     expect(await em().count(Passkey, { personId: bea })).toBe(1)
+  })
+
+  test('a first password: the caller’s EntityManager reads the person with it afterwards, as the answer does (hasPassword)', async () => {
+    const { em, admin, cid, deps } = await setUp()
+    // (cid resets their own: the link's maker is read too, to check they are an admin still.)
+    for (const personId of [admin, cid]) {
+      const token = await createLink(em(), 'reset', personId, made, cid)
+      const request = em()
+      expect(await checkRedemption(request, settings, { kind: 'reset', token }, made)).toMatchObject({ ok: true })
+      expect(await redeemLink(request, deps, { kind: 'reset', token, wayIn: password }, made)).toMatchObject({ ok: true, personId })
+      expect((await me(request, personId, settings)).hasPassword).toBe(true)
+    }
   })
 
   test('revokes every API token of theirs, completed with a password or with a passkey; another person’s stay', async () => {
