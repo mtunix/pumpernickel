@@ -241,7 +241,8 @@ describe('diary entries', () => {
     const log = () => request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: 50 }).expect(201)
     await log()
     const queries = captureQueries(orm)
-    const updates = () => queries.filter((query) => /update [`"]foods[`"]/.test(query)).length
+    // (on a Postgres server the table is named with its schema: "pumpernickel_test_…"."foods")
+    const updates = () => queries.filter((query) => /update (?:[`"]\w+[`"]\.)?[`"]foods[`"]/.test(query)).length
     await log()
     expect(updates()).toBe(0)
     await request(app).put('/api/your-foods/1').send({ archived: true }).expect(200)
