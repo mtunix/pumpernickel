@@ -1,9 +1,8 @@
 // An exercise's muscle groups on Exercises (ExercisesPage.tsx): the primary ones, which it is done for, and the
 // secondary ones, which only help; and what the library says of one linked to it.
 import type { LocalStarterExercise } from '../../../shared/training/starter/localized.ts'
-import { everyStarter } from '../../../shared/training/starter/localized.ts'
+import { everyStarter, standardGroup } from '../../../shared/training/starter/localized.ts'
 import type { Exercise, Group } from '../types.ts'
-import { sameName } from './library.ts'
 
 /** All its groups, and those of them that only help (missing in a list saved on the phone before there were any). */
 export type Muscles = Pick<Exercise, 'groupIds' | 'secondaryGroupIds'>
@@ -21,9 +20,6 @@ export function tapGroup({ groupIds, secondaryGroupIds }: Muscles, groupId: numb
   const onlyPrimary = groupIds.length === helping.length + 1
   return onlyPrimary ? null : { groupIds, secondaryGroupIds: [...helping, groupId] }
 }
-
-/** The place of the standard group (starter/groups.ts) of this name in any of the app's languages; -1 for one of your own. */
-const standardGroup = (name: string) => Math.max(...everyStarter().map(({ groups }) => groups.findIndex((group) => sameName(group, name))))
 
 /** The library's groups among yours, and an exercise's muscles with them: its groups with a name of your own stay. */
 export type LibraryMuscles = { primary: number[]; secondary: number[]; muscles: Muscles }

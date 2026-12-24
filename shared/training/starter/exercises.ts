@@ -58,6 +58,8 @@ export type StarterExercise = {
   perSide?: boolean
   /** One of the common ones, which the setup offers to add at once. */
   common?: boolean
+  /** Hard on joints or tendons, or a feat to work up to: no swap offers it to someone who does nothing like it. */
+  demanding?: boolean
   /**
    * An easier variation each set can end with: its reps are noted too. A text copied to the person's exercise, theirs to
    * change, and not the order of the variations, which is library/families.ts's.
@@ -304,6 +306,7 @@ const exercises = library([
     ...bodyweight,
     easier: 'Box pistols',
     perSide: true,
+    demanding: true,
   },
   {
     id: 'box-pistol',
@@ -316,7 +319,7 @@ const exercises = library([
     ...bodyweight,
     perSide: true,
   },
-  { id: 'sissy-squat', name: 'Sissy squat', primary: ['Quads'], secondary: [], needs: [], pattern: 'squat', ...bodyweight },
+  { id: 'sissy-squat', name: 'Sissy squat', primary: ['Quads'], secondary: [], needs: [], pattern: 'squat', ...bodyweight, demanding: true },
   { id: 'wall-sit', name: 'Wall sit', aliases: ['Wall squat hold'], primary: ['Quads'], secondary: ['Glutes'], needs: [], pattern: 'squat', ...hold },
   // Legs: lunges
   {
@@ -501,6 +504,7 @@ const exercises = library([
     pattern: 'knee-flexion',
     ...bodyweight,
     easier: 'Negative Nordic curls',
+    demanding: true,
   },
   {
     id: 'negative-nordic-curl',
@@ -848,6 +852,7 @@ const exercises = library([
     ...bodyweight,
     easier: 'Push-ups',
     perSide: true,
+    demanding: true,
   },
   {
     id: 'one-arm-push-up',
@@ -859,6 +864,7 @@ const exercises = library([
     pattern: 'horizontal-push',
     ...bodyweight,
     perSide: true,
+    demanding: true,
   },
   {
     id: 'band-push-up',
@@ -870,7 +876,16 @@ const exercises = library([
     pattern: 'horizontal-push',
     ...bands,
   },
-  { id: 'ring-dip', name: 'Ring dip', primary: ['Chest'], secondary: ['Triceps', 'Shoulders'], needs: ['rings'], pattern: 'horizontal-push', ...bodyweight },
+  {
+    id: 'ring-dip',
+    name: 'Ring dip',
+    primary: ['Chest'],
+    secondary: ['Triceps', 'Shoulders'],
+    needs: ['rings'],
+    pattern: 'horizontal-push',
+    ...bodyweight,
+    demanding: true,
+  },
   {
     id: 'negative-dip',
     name: 'Negative dip',
@@ -943,6 +958,7 @@ const exercises = library([
     pattern: 'vertical-push',
     ...bodyweight,
     easier: 'Pike push-ups',
+    demanding: true,
   },
   {
     id: 'dumbbell-front-raise',
@@ -1324,6 +1340,7 @@ const exercises = library([
     ...weights,
     bodyweight: true,
     activityCode: '02022',
+    demanding: true,
   },
   {
     id: 'archer-pull-up',
@@ -1335,6 +1352,7 @@ const exercises = library([
     ...bodyweight,
     easier: 'Pull-ups',
     perSide: true,
+    demanding: true,
   },
   {
     id: 'scapular-pull-up',
@@ -1356,6 +1374,7 @@ const exercises = library([
     pattern: 'vertical-pull',
     ...hold,
     activityCode: '02022',
+    demanding: true,
   },
   {
     id: 'straight-arm-pulldown',
@@ -1721,6 +1740,7 @@ const exercises = library([
     pattern: 'core-side',
     ...hold,
     perSide: true,
+    demanding: true,
   },
   { id: 'russian-twist', name: 'Russian twist', primary: ['Core'], secondary: [], needs: [], pattern: 'core-side', ...bodyweight },
   {
@@ -1794,6 +1814,7 @@ const exercises = library([
     activityCode: '02022',
     minutesPerSet: 3.5,
     common: true,
+    demanding: true,
   },
   {
     id: 'farmers-carry',
@@ -1856,6 +1877,7 @@ const exercises = library([
     bodyweight: true,
     activityCode: '02022',
     minutesPerSet: 3.5,
+    demanding: true,
   },
   {
     id: 'pinch-block-lift',

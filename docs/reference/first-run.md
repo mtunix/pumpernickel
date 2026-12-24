@@ -31,7 +31,8 @@ hand:
   pull-up → negative pull-ups), % of body weight (dips, max hangs), whether its number is for one side (`perSide`: 10 pistols are 10 with each leg; the library says
   "per side") and the activity a set counts as: weights `02054` (3–4 min a set) and bands (2.5 min), bodyweight `02022`
   (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set = a 90 min session, own effort). 46 of
-  them are the common ones (`common`), which the setup offers to add at once.
+  them are the common ones (`common`), which the setup offers to add at once, and 13 are marked `demanding` (see Swaps
+  in How it counts).
 - Five starter plans: **Full body** (Mon, Wed, Fri, gym), **Upper / lower** (Mon, Tue, Thu, Fri, gym),
   **Bodyweight at home** (Mon, Wed, Fri, a pull-up bar), **Climber** (bouldering Mon and Fri, fingers and push on Wed,
   legs, push and core on Sat) and **Build my own** (only the groups). Mostly 2–3 sets in a range of reps.

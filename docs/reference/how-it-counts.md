@@ -265,6 +265,27 @@
     later version is among it.
   - **What there is on a holiday** (`plans.equipment`, `equipment` of a holiday): null is your usual kit. Usual plans have
     none (`plans_equipment_check`).
+- **Swaps** (`swapsFor` in `shared/training/swaps.ts`, a pure function): what can stand in for an exercise where some of
+  its equipment is missing.
+  - **Who can**: an exercise of yours, or one of the library you don't have (none of yours, archived ones too, is linked
+    to it or called like it), that shares a **main** muscle with it, isn't archived, isn't on that day already and needs
+    only what is there. Muscles are compared as standard groups, whatever the language of the name, and a group of your own
+    as itself. An exercise linked before helping muscles were told apart (none of its groups helps) doesn't count
+    those the library says only help; one without groups counts the library's.
+  - **The best first**: one of yours that doesn't say what it needs comes last (it may not fit). Then the same family
+    (the library's easier and harder variations of one exercise, given from easy to hard), the nearest first and the
+    easier of two; the same movement pattern; more main muscles shared; yours before the library's; the library's common
+    ones; by name. An unlinked exercise called like a library one (by any of its names: the match that hides the
+    library's) ranks as that one, and while it doesn't say what it needs it counts as needing what that one does:
+    unlinked "Pike push-ups" are among the first three for a military press. Only here: Exercises still lists it as not
+    said.
+  - **Nothing risky first**: the library's demanding exercises (`demanding`: max hangs and repeaters, Nordic curls,
+    handstand, archer and one-arm push-ups, archer and weighted pull-ups, lock-offs, ring dips, pistol and sissy squats,
+    Copenhagen planks) are only offered for one that is demanding itself; one of yours always is. And of a family's
+    equals the easiest is the first choice: sliding leg curls before Nordic curl negatives.
+  - Example, a holiday with bands, a pull-up bar and a 20 mm edge (a hangboard): for a military press (barbell) Pike
+    push-up, Band overhead press, Elevated pike push-up; for single-leg Romanian deadlifts (dumbbells) Band Romanian
+    deadlift, Band leg curl, Nordic curl negatives, which come second when they are yours.
 - **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
   `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
   Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,

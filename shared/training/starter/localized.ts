@@ -82,6 +82,11 @@ export const localStarter = () => starterIn(languageOf(currentLocale()))
 /** The starter content in every language, English first. */
 export const everyStarter = () => [english, ...(Object.keys(translations) as Language[]).map(starterIn)]
 
+const names = new Intl.Collator('en', { sensitivity: 'base' }) // any case, with or without accents
+
+/** The place of the standard group (groups.ts) of this name in any of the app's languages; -1 for one of your own. */
+export const standardGroup = (name: string) => Math.max(...everyStarter().map(({ groups }) => groups.findIndex((group) => names.compare(group, name) === 0)))
+
 function starterIn(language: Language): LocalStarter {
   const translation = translations[language]
   if (!translation) return english

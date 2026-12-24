@@ -19,6 +19,7 @@ them (units, language & format, adding a theme, the tests).
     lighter week after it and to go back to then (`lighterWeek`);
   - `training/week.ts`: what a set counts for a muscle group (`shareOf`) and a week's sets per group, done and still
     planned (`weekTotals`), also run offline by the client;
+  - `training/swaps.ts`: what can stand in for an exercise with the equipment there is, the best first;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library (its ids are permanent), `equipment.ts` the equipment there is to need, `match.ts` finding one of
     them by its names, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the server's
