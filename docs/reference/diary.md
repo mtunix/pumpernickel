@@ -12,6 +12,11 @@
 - **Entries** (`diary_entries`): date, meal, food (none for a quick add), name, amount in g/ml or a count of a portion,
   and a snapshot of the nutrients of that amount. Changing the food later never changes a logged day; changing an
   entry's amount scales its own snapshot. Unknown nutrients count as 0 in the totals.
+- An **amount** is more than 0 and at most 100,000 g or ml (`maxAmount`, `shared/diary/rules.ts`), also one worked out
+  from portions (portion × count): of an entry and of a recipe's or combo's items. The app's amount fields say so and
+  send nothing more, the server refuses it (400). An entry stored above it before is still shown, moved to another
+  meal (the app sends an amount only when it was changed), copied with its meal or day (the copy is the snapshot) and
+  deleted; it can't become part of a combo.
 - Search group **Yours**: your foods whose name or brand contain all query words (folded like the food search), most
   logged first, then most recently logged. From the add sheet (`?meal=&date=`) they are ranked for that meal first,
   like the suggestions (foods not logged in the last 60 days after the others, by use). A recipe there is marked as

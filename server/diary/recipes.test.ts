@@ -281,6 +281,24 @@ describe('combos', () => {
   })
 })
 
+test('an item of a recipe or combo is at most 100,000 g or ml, by amount or by portions', async () => {
+  const app = await newApp()
+  await request(app).post('/api/your-foods').send(oats).expect(201)
+  const post = (path: string, body: object) => request(app).post(path).send(body)
+  const most = { foodId: 1, amount: 100_000 }
+  await post('/api/recipes', { name: 'Most', ingredients: [most] }).expect(201)
+  await post('/api/combos', { name: 'Most', items: [most] }).expect(201)
+  const limit = { error: 'An amount is at most 100,000 g or ml.' }
+  for (const item of [
+    { foodId: 1, amount: 100_001 },
+    { foodId: 1, portionName: 'Tasse', portionCount: 1251 }, // × 80 g
+  ]) {
+    await post('/api/recipes', { name: 'More', ingredients: [item] }).expect(400, limit)
+    await post('/api/combos', { name: 'More', items: [item] }).expect(400, limit)
+  }
+  await post('/api/days/2026-11-10/diary/combo', { comboId: 1, meal: 'lunch', items: [{ foodId: 1, amount: 100_001 }] }).expect(400, limit)
+})
+
 test('a refused recipe or combo leaves no copies of its reference foods', async () => {
   const app = await newApp()
   await request(app).post('/api/your-foods').send(oats).expect(201)

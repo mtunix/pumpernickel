@@ -341,6 +341,20 @@ describe('diary entries', () => {
   })
 })
 
+test('an entry stored above the limit of an amount before there was one: shown, moved and deleted, but no part of a combo', async () => {
+  const { app, em } = await newApp()
+  await request(app).post('/api/your-foods').send(skyr).expect(201)
+  const { id } = (await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 100 }).expect(201)).body
+  await em.nativeUpdate(DiaryEntry, { id }, { amount: 1e9, kcal: 630_000_000 })
+  await request(app)
+    .post('/api/combos')
+    .send({ name: 'Zu viel', from: { date: '2026-11-10', meal: 'breakfast' } })
+    .expect(400, { error: 'An amount is at most 100,000 g or ml.' })
+  expect((await request(app).put(`/api/diary/${id}`).send({ meal: 'lunch' }).expect(200)).body).toMatchObject({ meal: 'lunch', amount: 1e9 })
+  expect((await request(app).get('/api/days/2026-11-10/diary').expect(200)).body.meals[1].entries).toMatchObject([{ id, amount: 1e9 }])
+  await request(app).delete(`/api/diary/${id}`).set('X-Pumpernickel', '1').expect(204)
+})
+
 describe('copying, day complete, suggestions', () => {
   test('copies a meal (also into another meal) or a whole day', async () => {
     const { app } = await newApp()

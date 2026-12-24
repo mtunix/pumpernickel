@@ -5,7 +5,7 @@ import { round, type FoodItem, type Nutrients } from '../../shared/food-data/ite
 import { plainRows } from '../platform/orm-types.ts'
 import { ComboItem, RecipeIngredient } from './entities.ts'
 import { copyOfRef, foodById, foodsByIds, type YourFood } from './your-foods.ts'
-import { InputError, positive, scale } from '../../shared/diary/rules.ts'
+import { checkedAmount, InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 
 /** One item as stored: amount in the food's unit; a portion name + count only says how it was entered. */
@@ -59,13 +59,13 @@ export async function checkItems(em: EntityManager, items: unknown, refs: RefFoo
 function itemAmount(item: Record<string, unknown>, food: YourFood) {
   const label = typeof item.portionName === 'string' && item.portionName && positive(item.portionCount ?? 1)
   if (item.amount !== undefined) {
-    if (!positive(item.amount)) throw new InputError(t().diary.amountOf(food.name))
-    return { amount: item.amount, portionName: label ? String(item.portionName) : null, portionCount: label ? Number(item.portionCount ?? 1) : null }
+    const amount = checkedAmount(item.amount, t().diary.amountOf(food.name))
+    return { amount, portionName: label ? String(item.portionName) : null, portionCount: label ? Number(item.portionCount ?? 1) : null }
   }
   const portion = food.portions.find((p) => p.name === item.portionName)
   if (!portion || !label) throw new InputError(t().diary.amountOf(food.name))
   const count = Number(item.portionCount ?? 1)
-  return { amount: portion.amount * count, portionName: portion.name, portionCount: count }
+  return { amount: checkedAmount(portion.amount * count, t().diary.amountOf(food.name)), portionName: portion.name, portionCount: count }
 }
 
 /** Replaces the items of a recipe or combo (call inside a transaction). */

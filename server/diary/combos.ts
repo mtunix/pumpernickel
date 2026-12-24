@@ -8,7 +8,7 @@ import { nutrientKeys, round, type Nutrients } from '../../shared/food-data/item
 import { isDate } from './diary.ts'
 import { itemsOf, type Item, type ItemInput } from './items.ts'
 import { isMeal } from './meals.ts'
-import { findCombos, InputError } from '../../shared/diary/rules.ts'
+import { checkedAmount, findCombos, InputError } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
 import { Combo, DiaryEntry } from './entities.ts'
@@ -82,7 +82,7 @@ export async function itemsFromMeal(em: EntityManager, from: { date?: unknown; m
   if (!rows.length) throw new InputError(t().diary.comboNoFoods)
   return rows.map((row) => ({
     foodId: row.foodId!,
-    amount: Number(row.amount),
+    amount: checkedAmount(row.amount, t().diary.amountOf(row.name)),
     portionName: row.portionName ?? null,
     portionCount: row.portionCount ?? null,
   }))

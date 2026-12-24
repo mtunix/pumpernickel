@@ -15,7 +15,7 @@ import { ScanFoodButton } from './barcode/BarcodeScanner.tsx'
 import { addDays, localToday } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
 import { getT, useT } from '../i18n/index.ts'
-import type { DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
+import type { AmountChoice, DiaryDay, DiaryEntry, FoodNutrients, Meal, MealKey, Portion } from './diary-types.ts'
 
 /**
  * The date's meals on the Today screen: each meal's kcal and macros, entries with amount, kcal and macros, "+" to add, tap to change,
@@ -203,6 +203,12 @@ function entryPortions(entry: DiaryEntry): Portion[] {
   return [...entry.portions, { name: entry.portionName, amount: entry.amount! / (entry.portionCount ?? 1) }]
 }
 
+/** The amount or portions to send for an entry: none when they are as it has them, so it keeps exactly its own. */
+function changedAmount(entry: DiaryEntry, { amount, portionName, portionCount }: AmountChoice) {
+  if (amount === entry.amount && portionName === entry.portionName && portionCount === entry.portionCount) return {}
+  return portionName ? { portionName, portionCount } : { amount }
+}
+
 /** Change an entry's amount, portion or meal (a quick add: its values), or delete it. */
 function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () => void; onSave: (request: Promise<unknown>) => Promise<void> }) {
   const { entry } = props
@@ -242,20 +248,9 @@ function EditEntrySheet(props: { entry?: DiaryEntry; meals: Meal[]; onClose: () 
                 food={{ name: entry.name, brand: entry.brand, unit: entry.unit ?? 'g', nutrients: per100(entry), portions: entryPortions(entry) }}
                 meals={props.meals}
                 initial={{ meal: entry.meal, amount: entry.amount!, portionName: entry.portionName, portionCount: entry.portionCount }}
+                logged
                 submitLabel={t.common.save}
-                onSubmit={(choice) =>
-                  props.onSave(
-                    api.send(
-                      writes.changeEntry(
-                        { id: entry.id },
-                        {
-                          meal: choice.meal,
-                          ...(choice.portionName ? { portionName: choice.portionName, portionCount: choice.portionCount } : { amount: choice.amount }),
-                        },
-                      ),
-                    ),
-                  )
-                }
+                onSubmit={(choice) => props.onSave(api.send(writes.changeEntry({ id: entry.id }, { meal: choice.meal, ...changedAmount(entry, choice) })))}
               >
                 {deleteButton}
               </AmountStep>

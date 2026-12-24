@@ -7,7 +7,7 @@ import { foodById } from './your-foods.ts'
 import { sendInputError } from './your-foods.routes.ts'
 import { checkItems, refFoodsOf, saveItems, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
-import { InputError, positive, scale } from '../../shared/diary/rules.ts'
+import { checkedAmount, InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { rowId } from '../platform/orm-types.ts'
 import { Combo } from './entities.ts'
@@ -113,7 +113,7 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
       for (const item of items) {
         const food = await foodById(em, Number(item.foodId))
         if (!food) throw new InputError(t().diary.comboFoodNotFound)
-        if (!positive(item.amount)) throw new InputError(t().diary.amountOf(food.name))
+        const amount = checkedAmount(item.amount, t().diary.amountOf(food.name))
         const portion = typeof item.portionName === 'string' && item.portionName && positive(item.portionCount)
         entries.push({
           date,
@@ -122,10 +122,10 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
           name: food.name,
           brand: food.brand,
           unit: food.unit,
-          amount: item.amount,
+          amount,
           portionName: portion ? String(item.portionName) : null,
           portionCount: portion ? Number(item.portionCount) : null,
-          nutrients: scale(food.nutrients, item.amount / 100),
+          nutrients: scale(food.nutrients, amount / 100),
           comboId: combo.id,
         })
       }

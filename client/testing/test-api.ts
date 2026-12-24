@@ -21,10 +21,11 @@ const offline = (async () => {
  * Lets the components under test talk to the real API (with an empty in-memory database)
  * by routing fetch() to it. Returns a supertest agent to fill the database.
  * foods: e.g. { dbPath } of a test foods.db, or a fake fetch for the live OFF calls. options: e.g. lower rate limits
- * (the real ones apply by default; the page tests stay well below them).
+ * (the real ones apply by default; the page tests stay well below them). orm: the database, for a test that stores
+ * what the API refuses by now.
  */
-export function startTestApi(foods: FoodOptions = {}, options: AppOptions = {}) {
-  const app = appWithoutLogin(newSqliteDatabase(), { fetch: offline, ...foods }, options)
+export function startTestApi(foods: FoodOptions = {}, options: AppOptions = {}, orm = newSqliteDatabase()) {
+  const app = appWithoutLogin(orm, { fetch: offline, ...foods }, options)
   routeFetchTo(app)
   return request(app)
 }

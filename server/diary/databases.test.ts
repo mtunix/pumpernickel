@@ -516,8 +516,8 @@ async function diaryAnswers(database: TestDatabase) {
     '{"name":"Huge","unit":"g","nutrients":{"kcal":1e300},"portions":[{"name":"Inf","amount":1e999},{"name":"Big","amount":1e300}]}',
   )
   await call('get', '/api/your-foods?q=huge')
-  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"amount":1e308}') // (a bug, reported: logged, its amount and kcal null)
-  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"portionName":"1 Becher","portionCount":1e307}') // (a bug, reported: logged, its amount and nutrients null)
+  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"amount":1e308}', { status: 400 })
+  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"portionName":"1 Becher","portionCount":1e307}', { status: 400 })
   await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","quick":{"name":"x","nutrients":{"kcal":1e999}}}', { status: 400 })
   await call('get', '/api/days/2026-12-10/diary')
   await call('get', '/api/energy/2026-12-10')

@@ -35,6 +35,20 @@ test('an amount, or a number of portions of the food (one by default)', () => {
   expect(() => amountFrom({ portionName: 'Glas' }, food().portions)).toThrow(InputError)
 })
 
+test('an amount is at most 100,000 g or ml, also one worked out from portions', () => {
+  const limit = 'An amount is at most 100,000 g or ml.'
+  expect(amountFrom({ amount: 100_000 }, []).amount).toBe(100_000)
+  for (const amount of [100_000.1, 1e9, 1e308, Infinity]) expect(() => amountFrom({ amount }, []), String(amount)).toThrow(limit)
+  expect(amountFrom({ portionName: 'Becher', portionCount: 600 }, food().portions).amount).toBe(90_000)
+  for (const portionCount of [667, 1e308])
+    expect(() => amountFrom({ portionName: 'Becher', portionCount }, food().portions), String(portionCount)).toThrow(limit)
+  expect(() => changedEntry(food(), { amount: 100_001 })).toThrow(limit)
+  // One stored above it before: unchanged with its meal, and changed to less.
+  const before = food({ amount: 1e9, nutrients: nutrients({ kcal: 1e9 }) })
+  expect(changedEntry(before, { meal: 'lunch' }).amount).toBe(1e9)
+  expect(changedEntry(before, { amount: 100 })).toMatchObject({ amount: 100, nutrients: { kcal: 100 } })
+})
+
 test('a quick add without kcal counts them from the macros (4/4/9); given kcal win', () => {
   expect(quickFrom({ nutrients: { protein: 30, carbs: 80, fat: 25.3 } }).nutrients.kcal).toBe(668)
   expect(quickFrom({ nutrients: { fat: 10 } }).nutrients).toMatchObject({ kcal: 90, protein: null, carbs: null })

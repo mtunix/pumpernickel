@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MealPicker, NutrientPreview } from './AmountStep.tsx'
+import { isAmount } from '../../shared/diary/rules.ts'
 import type { Combo, Meal, MealKey } from './diary-types.ts'
 import { useT } from '../i18n/index.ts'
 import { useBusy } from '../common/use-busy.ts'
@@ -18,7 +19,7 @@ export function ComboStep(props: { combo: Combo; meals: Meal[]; meal: MealKey; o
   const [left, setLeft] = useState<Set<number>>(new Set()) // keys left out
   const [meal, setMeal] = useState(props.meal)
   const chosen = drafts.filter((draft) => !left.has(draft.key))
-  const valid = chosen.length > 0 && chosen.every((draft) => amountOf(draft) > 0)
+  const valid = chosen.length > 0 && chosen.every((draft) => isAmount(amountOf(draft)))
 
   const change = (changed: ItemDraft) => setDrafts(drafts.map((draft) => (draft.key === changed.key ? changed : draft)))
   function tick(key: number, on: boolean) {

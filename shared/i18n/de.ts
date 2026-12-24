@@ -210,6 +210,7 @@ export const de: ServerMessages = {
     portions: 'Gib ein, wie viele Portionen.',
     noPortion: (portion) => `Das Lebensmittel hat keine Portion „${portion}“.`,
     amount: 'Gib die Menge ein.',
+    amountLimit: (most) => `Eine Menge ist höchstens ${most} g oder ml.`,
     amountOf: (food) => `Gib die Menge von ${food} ein.`,
     kcalOrMacros: 'Gib die kcal oder die Makros ein.',
     enterName: 'Gib einen Namen ein.',

@@ -28,7 +28,7 @@ export class DayType extends DateType {
  * A number with a fraction (kg, cm): REAL in SQLite, double precision in Postgres (its real would lose digits).
  * Written as node:sqlite bound it: NaN as NULL, ±Infinity as infinity (both databases have it; JSON shows it as null).
  * MikroORM writes values into the SQL text, where NaN and Infinity would be names of columns ("no such column:
- * Infinity"); they come from absurd input (JSON's 1e999, a portion of 1e300 eaten 1e300 times), which the diary stored.
+ * Infinity"); they come from absurd input (a food's portion of 1e999), and from the diary before amounts had a limit.
  */
 export class RealType extends Type<number, number> {
   override getColumnType(_prop: EntityProperty, platform: Platform) {

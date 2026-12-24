@@ -267,6 +267,7 @@ export const en = {
     portions: 'Enter how many portions.',
     noPortion: (portion: string) => `The food has no portion "${portion}".`,
     amount: 'Enter the amount.',
+    amountLimit: (most: string) => `An amount is at most ${most} g or ml.`,
     amountOf: (food: string) => `Enter the amount of ${food}.`,
     kcalOrMacros: 'Enter the kcal or the macros.',
     enterName: 'Enter a name.',
