@@ -22,6 +22,7 @@ import { nutrientKeys } from '../shared/food-data/item.ts'
 import { bandLimits } from '../shared/training/bands.ts'
 import { maxClimbs } from '../shared/training/climbs.ts'
 import { maxExerciseName, setLimits } from '../shared/training/rules.ts'
+import { equipment } from '../shared/training/starter/equipment.ts'
 import { ApiError, type Api } from './api.ts'
 
 export type Tool = {
@@ -215,6 +216,9 @@ async function entryIn(api: Api, planId: number, entryId: number) {
   return entry
 }
 
+/** Equipment as the app knows it, by its ids. */
+const equipmentList = z.array(z.enum(equipment))
+
 const trainingTools: Tool[] = [
   tool({
     name: 'get_training_day',
@@ -396,7 +400,7 @@ const trainingTools: Tool[] = [
     description:
       'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (all the muscle groups it trains, list_muscle_groups), secondaryGroupIds (those of them that only help; the others are its primary ones; get_week says what a set counts for them), measure (what a set’s reps count: reps or seconds), ' +
       'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands; weighted_bands kg and bands; climbs the boulders of a bouldering session, one set, per colour of the gym: log_climbs), assisted (with track bands: they help, as in assisted pull-ups, so less band is harder and a set without any the hardest; false: they resist, stronger is harder), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
-      'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height), restSeconds (the app’s rest timer after a set; null: the plan’s “3 min rest”, else 120), countsReps (reps counted within a held set’s seconds: timedReps), libraryId (the exercise of the app’s own library it is, e.g. pull-up, whatever its name; null: none). ' +
+      'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height), restSeconds (the app’s rest timer after a set; null: the plan’s “3 min rest”, else 120), countsReps (reps counted within a held set’s seconds: timedReps), libraryId (the exercise of the app’s own library it is, e.g. pull-up, whatever its name; null: none), equipment (all it needs; an empty list: nothing; null: not said, then a libraryId’s usual equipment). ' +
       'create_exercise and copy_exercise make one; they are changed, archived and deleted in the app (More → Exercises).',
     inputSchema: z.strictObject({}),
     annotations: reads,
@@ -423,9 +427,13 @@ const trainingTools: Tool[] = [
         .describe(
           'Those of groupIds that only help (triceps in a bench press); at least one of groupIds is not in it. Their sets count fully or as half, as the person chose (get_week). Left out: all are primary.',
         ),
+      equipment: equipmentList
+        .nullable()
+        .optional()
+        .describe('All the equipment it needs; an empty list: none. Left out or null: not said (ask, rather than guess).'),
     }),
     annotations: adds,
-    run: ({ name, groupIds = [], secondaryGroupIds }, api) => api.post('/api/exercises', { name, groupIds, secondaryGroupIds }),
+    run: ({ name, groupIds = [], secondaryGroupIds, equipment }, api) => api.post('/api/exercises', { name, groupIds, secondaryGroupIds, equipment }),
   }),
   tool({
     name: 'copy_exercise',
@@ -584,7 +592,7 @@ const trainingTools: Tool[] = [
   }),
   tool({
     name: 'list_holidays',
-    description: `Your holidays, by start: id (its plan’s id: get_plan shows its week), startsOn, endsOn (both included), note and apart (the ids of the exercises it keeps apart). ${holidayRules}`,
+    description: `Your holidays, by start: id (its plan’s id: get_plan shows its week), startsOn, endsOn (both included), note, apart (the ids of the exercises it keeps apart) and equipment (what there is; null: what the person usually has, which a token can’t read). ${holidayRules}`,
     inputSchema: z.strictObject({}),
     annotations: reads,
     run: (_input, api) => api.get('/api/holidays'),
@@ -593,12 +601,13 @@ const trainingTools: Tool[] = [
     name: 'create_holiday',
     description:
       `Plans a holiday (a time away with other kit) from startsOn to endsOn, with an optional note (where). ${holidayRules} ` +
-      'Its week starts as a copy of the usual plan in force on its first day: change only what differs with add_plan_entry, update_plan_entry and delete_plan_entry (planId: the holiday’s id), and keep_apart what is done differently there. ' +
+      'Its week starts as a copy of the usual plan in force on its first day: change only what differs with add_plan_entry, update_plan_entry and delete_plan_entry (planId: the holiday’s id), and keep_apart what is done differently there. An exercise that needs equipment missing there (list_exercises) is swapped with update_plan_entry (its exerciseId, with minutes null, and other reps when one counts reps and the other seconds): for one with the same primary muscles that needs only what is there. ' +
       'Its days may be past ones (the days already logged then follow it). One overlapping another is refused, so asking again changes nothing. Answers the holiday.',
     inputSchema: z.strictObject({
       startsOn: date.describe('Its first day, YYYY-MM-DD.'),
       endsOn: date.describe('Its last day, YYYY-MM-DD (included).'),
       note: z.string().optional().describe('Where, or why; left out: none.'),
+      equipment: equipmentList.nullable().optional().describe('What there is there; an empty list: nothing. Left out or null: what the person usually has.'),
     }),
     annotations: adds,
     run: (input, api) => api.post('/api/holidays', input),
@@ -606,13 +615,14 @@ const trainingTools: Tool[] = [
   tool({
     name: 'update_holiday',
     description:
-      'Changes a holiday’s dates or note: only the fields given change. Any days, past ones too, also of a holiday that has ended (back early: move its end; noted late: move its start back). ' +
+      'Changes a holiday’s dates, note or equipment: only the fields given change. Any days, past ones too, also of a holiday that has ended (back early: move its end; noted late: move its start back). ' +
       'Moving its dates re-plans those days: the days it leaves follow the usual plan again, and its kept-apart sessions there count as usual again (in the usual progression). Move an ended holiday’s dates only when the person asks for it. Answers the holiday.',
     inputSchema: z.strictObject({
       holidayId,
       startsOn: date.optional().describe('Its first day, YYYY-MM-DD.'),
       endsOn: date.optional().describe('Its last day, YYYY-MM-DD (included).'),
       note: z.string().optional(),
+      equipment: equipmentList.nullable().optional().describe('What there is there, the whole list; null: what the person usually has.'),
     }),
     annotations: overwrites,
     async run({ holidayId, ...changed }, api) {

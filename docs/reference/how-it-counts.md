@@ -302,6 +302,16 @@
     week's "+N planned" is less until its sets are done. The rest timer goes on. The activity kcal count those sets too
     (From training in [Body & energy](body-and-energy.md)), a session cut short like that is none without progress (see
     Stall), and the day counts as planned in the weekly check-in.
+  - **For a holiday** (`client/training/plan/HolidayEquipment.tsx`, on the holiday's card while it has not ended):
+    "Equipment there: Pull-up bar, Bands" opens to the kinds to tick, from what you usually have until one is changed;
+    "As usual" goes back to that. Under it the entries of its week that need something else ("Monday · Military press",
+    "Missing: Barbell", "Instead: Pike push-up"), each with **Swap**: the same sheet, and the exercise picked takes the
+    entry's place (`PUT /api/plan/:id`) with its sets, reps and notes. Its reps are cleared when one of the two counts
+    reps and the other seconds (10–12 reps are no 10–12 s); the sheet says so beside each such exercise. Its minutes in
+    all are always cleared: they were the old exercise's (165 min of bouldering are none of dead hangs), the new one counts
+    its own per set. Each is confirmed by itself; there is no
+    "swap all". The usual plan stays, and so does what the holiday keeps apart (by exercise: the new one isn't, until
+    it is switched on). Exercises that don't say what they need are named below. A refused change says why and goes back.
 - **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
   `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
   Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,

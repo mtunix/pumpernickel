@@ -33,6 +33,8 @@ export const training = {
     instead: 'Instead',
     noEquipment: 'No equipment',
     notSaid: 'Equipment not said',
+    /** seconds: the exercise counts seconds, the planned one reps; else the other way round */
+    clearsReps: (seconds: boolean): string => (seconds ? 'Counts seconds: the reps are cleared' : 'Counts reps: the seconds are cleared'),
     fromLibrary: 'from the library',
     libraryNote: 'From the library: added to your exercises first, which needs a connection.',
     none: 'Nothing else for its main muscles works with what is there.',

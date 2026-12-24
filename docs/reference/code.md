@@ -220,7 +220,8 @@ them (units, language & format, adding a theme, the tests).
   swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look, the gym a session starts with, its boulders in short), `Swatch` (a band's or a
   gym's colour as a dot), `EquipmentChips` (equipment to tick), `SwapSheet` (what to do instead of an exercise), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,
-    `PlanEntryFields`, `VolumeCard`), `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
+    `HolidayEquipment` what there is there and what to swap, `PlanEntryFields`, `VolumeCard`),
+    `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
   - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which; `muscles.ts` what a tap on
     one does and the library's for a linked exercise), `ExerciseActivityFields` (each exercise's activity, for From
@@ -338,7 +339,8 @@ them (units, language & format, adding a theme, the tests).
   `log_food`, `update_entry`, `delete_entry`. Training: `get_training_day` (`GET /api/days/:date`), `list_exercises`,
   `list_muscle_groups`, `list_bands`, `list_gyms`, `get_sessions` (an exercise's), `get_records`, `get_week` (`GET
   /api/weeks/:date`), `list_plans`, `get_plan` (by its id, a holiday's too), `list_holidays` (reading);
-  `create_exercise` (`POST /api/exercises`, `groupIds` left out: none) and `copy_exercise` (`POST
+  `create_exercise` (`POST /api/exercises`, `groupIds` left out: none, `equipment` left out: not said) and
+  `copy_exercise` (`POST
   /api/exercises/:id/copy`); `log_sets` (the sets done, `PUT /api/days/:date/exercises/:exerciseId`, then each set
   given, `PUT …/sets/:setNumber`, whole: a field left out is none; then the day read back, answering the exercise's
   entry), `log_climbs` (the boulders of a session, each colour given whole, `PUT …/climbs/:colourId`: a count left out is 0;
@@ -347,7 +349,8 @@ them (units, language & format, adding a theme, the tests).
   `add_plan_entry`, `update_plan_entry` and `delete_plan_entry` (each names its plan, `planId`, needed: the usual one
   and a holiday's are told apart; the change and the delete read the plan first and refuse an entry not in it, nothing
   sent; the change sends the whole entry with only the fields given changed), `order_plan_day`, `create_holiday`,
-  `update_holiday` (only the fields given: it reads the holidays first; an unknown one refused, nothing sent),
+  `update_holiday` (only the fields given: it reads the holidays first; an unknown one refused, nothing sent; no tool
+  swaps: `update_plan_entry` takes another `exerciseId`, and what you usually have is a setting, which no token reads),
   `delete_holiday` and `keep_apart` (`apart` true: `PUT /api/holidays/:id/apart/:exerciseId`, false: `DELETE`). A
   change that answers nothing (204) answers what it did (`{ skipped: true }`, `{ rpe }`, `{ deleted: true }`, …).
   Their input schemas (zod) are those of the routes (names, types, a real date (`isDate`), the meal keys, no unknown

@@ -114,15 +114,16 @@ test('a holiday planned with dips kept apart, and its dips logged, by the tools 
   const triceps = await makeGroup('Triceps')
   const { call, out } = await adapterFor(app, token)
 
-  const dips = await call('create_exercise', { name: 'Dips', groupIds: [chest.id, triceps.id], secondaryGroupIds: [triceps.id] })
-  expect(await call('list_exercises')).toMatchObject([{ id: dips.id, name: 'Dips', secondaryGroupIds: [triceps.id], track: 'sets' }])
+  const dips = await call('create_exercise', { name: 'Dips', groupIds: [chest.id, triceps.id], secondaryGroupIds: [triceps.id], equipment: ['dip-bars'] })
+  expect(await call('list_exercises')).toMatchObject([{ id: dips.id, name: 'Dips', secondaryGroupIds: [triceps.id], track: 'sets', equipment: ['dip-bars'] }])
   const [usual] = await call('list_plans')
   await call('add_plan_entry', { planId: usual.id, weekday: 3, exerciseId: dips.id, sets: '3', reps: '8–12' })
   // At home, Wednesday 16 Dec: 3 × 10 at +20 kg.
   const weighted = [1, 2, 3].map((setNumber) => ({ setNumber, reps: 10, weightKg: 20 }))
   await call('log_sets', { date: '2026-12-16', exerciseId: dips.id, setsDone: 3, sets: weighted })
   // The holiday, 21–31 Dec: its week a copy of the usual plan, dips kept apart and changed there only.
-  const holiday = await call('create_holiday', { startsOn: '2026-12-21', endsOn: '2026-12-31', note: 'No harness' })
+  const holiday = await call('create_holiday', { startsOn: '2026-12-21', endsOn: '2026-12-31', note: 'No harness', equipment: ['bands'] })
+  expect(await call('list_holidays')).toMatchObject([{ id: holiday.id, equipment: ['bands'] }])
   await call('keep_apart', { holidayId: holiday.id, exerciseId: dips.id, apart: true })
   const [holidayDips] = await call('get_plan', { planId: holiday.id })
   expect(holidayDips).toMatchObject({ weekday: 3, exerciseId: dips.id, sets: '3', reps: '8–12', apart: true })

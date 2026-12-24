@@ -44,6 +44,26 @@ export function holidayTexts(holiday: 'holiday' | 'vacation') {
       apartNote: `Its sets aren’t “Last time” for your usual plan; the hint follows earlier ${holiday} sessions.`,
       /** The tag of such an entry, by its name */
       apartTag: 'kept apart',
+      /** What there is, and what of its week doesn't work with it (plan/HolidayEquipment.tsx) */
+      equipment: {
+        label: 'Equipment there',
+        asUsual: 'Equipment there: what you usually have',
+        /** list: "Pull-up bar, Bands" or "none" */
+        there: (list: string) => `Equipment there: ${list}`,
+        backToUsual: 'As usual',
+        missing: (n: number) => (n === 1 ? '1 exercise doesn’t work there' : `${n} exercises don’t work there`),
+        /** list: the equipment missing */
+        lacks: (list: string) => `Missing: ${list}`,
+        /** The best swap */
+        instead: (name: string) => `Instead: ${name}`,
+        swap: 'Swap',
+        swapOn: (name: string, weekday: string) => `Swap ${name} on ${weekday}`,
+        forEntry: (weekday: string) =>
+          `On ${weekday} in this ${holiday}’s week. The new one takes over the sets, and the reps unless it says otherwise. Your usual plan doesn’t change.`,
+        allFit: 'Everything in its week works with it.',
+        /** names: the exercises that don't say what they need */
+        unsaid: (names: string) => `Not said what they need: ${names}. Fill it in on Exercises.`,
+      },
       /** Over it, the usual plan of today, folded (plans.showPlan shows it) */
       usualPlan: `Your usual plan of today. A ${holiday}'s days leave it as it is.`,
     },

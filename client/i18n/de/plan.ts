@@ -75,6 +75,21 @@ export const plan: Messages['plan'] = {
     apart: 'Hier anders ausgeführt',
     apartNote: 'Seine Sätze sind nicht „Letztes Mal“ für deinen üblichen Plan; der Hinweis richtet sich nach früheren Urlaubstrainings.',
     apartTag: 'getrennt geführt',
+    equipment: {
+      label: 'Ausrüstung dort',
+      asUsual: 'Ausrüstung dort: was du sonst hast',
+      there: (list) => `Ausrüstung dort: ${list}`,
+      backToUsual: 'Wie sonst',
+      missing: (n) => (n === 1 ? '1 Übung geht dort nicht' : `${n} Übungen gehen dort nicht`),
+      lacks: (list) => `Es fehlt: ${list}`,
+      instead: (name) => `Stattdessen: ${name}`,
+      swap: 'Tauschen',
+      swapOn: (name, weekday) => `${name} am ${weekday} tauschen`,
+      forEntry: (weekday) =>
+        `Am ${weekday} in dieser Urlaubswoche. Die neue Übung übernimmt die Sätze, und die Wiederholungen, wenn nichts anderes dabeisteht. Dein üblicher Plan ändert sich nicht.`,
+      allFit: 'Mit dem, was dort ist, geht alles aus dieser Woche.',
+      unsaid: (names) => `Nicht angegeben, was sie brauchen: ${names}. Trag es unter Übungen ein.`,
+    },
     usualPlan: 'Dein üblicher Plan von heute. Die Tage eines Urlaubs lassen ihn, wie er ist.',
   },
   entry: {

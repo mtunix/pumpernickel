@@ -119,8 +119,8 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     not the routes. The plans' entries and a day's order change a plan's week, never a set logged, and can be
     written back. The server takes entry writes to an ended plan too (the app shows it read-only), so a token can
     change what earlier days were planned with (their planned sets, and the minutes in all that their activity kcal
-    go by): nothing logged changes, and the entry can be written back. A holiday's dates and note can change at any
-    time, an ended holiday's too (as the app allows), and be changed back. `DELETE /api/holidays/:id` refuses an
+    go by): nothing logged changes, and the entry can be written back. A holiday's dates, note and equipment can change at
+    any time, an ended holiday's too (as the app allows), and be changed back. `DELETE /api/holidays/:id` refuses an
     ended one (409), but that is no bound: a token that first moves its dates into the future can then delete it, and
     its days follow the usual plan again and its kept-apart sessions count as usual again. Keeping an exercise apart
     changes which session is "Last time", and with it the next-step hint and the next set filled in; nothing logged

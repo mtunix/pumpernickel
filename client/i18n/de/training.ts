@@ -23,6 +23,7 @@ export const training: Messages['training'] = {
     instead: 'Stattdessen',
     noEquipment: 'Keine Ausrüstung',
     notSaid: 'Ausrüstung nicht angegeben',
+    clearsReps: (seconds) => (seconds ? 'Zählt Sekunden: Die Wdh. werden geleert' : 'Zählt Wdh.: Die Sekunden werden geleert'),
     fromLibrary: 'aus der Bibliothek',
     libraryNote: 'Aus der Bibliothek: kommt zuerst zu deinen Übungen, das braucht eine Verbindung.',
     none: 'Für ihre Hauptmuskeln geht mit dem, was da ist, nichts anderes.',

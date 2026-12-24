@@ -12,6 +12,7 @@ import { type Swap, swapsFor } from '../../shared/training/swaps.ts'
 import { api } from '../common/api.ts'
 import { useT } from '../i18n/index.ts'
 import { EquipmentChips, useEquipmentText } from './EquipmentChips.tsx'
+import { libraryExercise } from './exercises/library.ts'
 import type { Exercise, Group } from './types.ts'
 
 /** What a swap is picked from: each list the same one as long as it says the same, as the choice is worked out anew with a new one. */
@@ -50,6 +51,7 @@ export function SwapSheet(
   props: SwapChoices & {
     exercise: Exercise | undefined // undefined: closed
     text: string
+    clearsReps?: boolean // the pick loses the planned reps when it counts something else (reps, seconds): said beside it
     onPick: (exercise: Exercise) => void
     onClose: () => void
     focusAfter?: () => void // after a pick, when the button that opened the sheet is gone
@@ -87,7 +89,7 @@ export function SwapSheet(
   )
 }
 
-function SwapList(props: SwapChoices & { exercise: Exercise; text: string; onPick: (exercise: Exercise) => void }) {
+function SwapList(props: SwapChoices & { exercise: Exercise; text: string; clearsReps?: boolean; onPick: (exercise: Exercise) => void }) {
   const { exercise, exercises, groups, have, onDay } = props
   const all = useT()
   const t = all.training.swap
@@ -102,6 +104,13 @@ function SwapList(props: SwapChoices & { exercise: Exercise; text: string; onPic
     const kit = equipment.filter((one) => (needs?.includes(one) ? there.includes(one) : !have || have.includes(one)))
     return swapsOf(exercise, { exercises, groups, have: kit, onDay })
   }, [exercise, exercises, groups, have, onDay, needs, there])
+
+  /** What a swap's set counts, when that isn't what the exercise's does. */
+  function otherMeasure({ id, libraryId }: Swap) {
+    const other = id === undefined ? libraryExercise(libraryId) : exercises.find((one) => one.id === id)
+    const measure = other?.measure ?? 'reps'
+    return measure === exercise.measure ? undefined : measure
+  }
 
   async function pick(swap: Swap) {
     if (adding) return
@@ -135,23 +144,27 @@ function SwapList(props: SwapChoices & { exercise: Exercise; text: string; onPic
       <div className="min-h-0 flex-1 overflow-y-auto">
         {swaps.length > 0 ? (
           <ul aria-label={t.instead} className="divide-y">
-            {swaps.slice(0, shown).map((swap) => (
-              <li key={swap.id ?? swap.libraryId}>
-                <button
-                  type="button"
-                  className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
-                  onClick={() => void pick(swap)}
-                >
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span>{swap.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {swap.needs?.length ? equipmentText(swap.needs) : swap.needs ? t.noEquipment : t.notSaid}
+            {swaps.slice(0, shown).map((swap) => {
+              const counts = props.clearsReps && otherMeasure(swap)
+              return (
+                <li key={swap.id ?? swap.libraryId}>
+                  <button
+                    type="button"
+                    className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted"
+                    onClick={() => void pick(swap)}
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span>{swap.name}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {swap.needs?.length ? equipmentText(swap.needs) : swap.needs ? t.noEquipment : t.notSaid}
+                      </span>
+                      {counts && <span className="text-xs text-muted-foreground">{t.clearsReps(counts === 'seconds')}</span>}
                     </span>
-                  </span>
-                  {swap.id === undefined && <Library role="img" aria-label={t.fromLibrary} className="size-4 shrink-0 text-muted-foreground" />}
-                </button>
-              </li>
-            ))}
+                    {swap.id === undefined && <Library role="img" aria-label={t.fromLibrary} className="size-4 shrink-0 text-muted-foreground" />}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         ) : (
           <p className="px-4 py-6 text-center text-muted-foreground">{t.none}</p>

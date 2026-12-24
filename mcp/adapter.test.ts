@@ -141,6 +141,7 @@ const requests: [string, Record<string, unknown>, string, string, unknown][] = [
     '/api/exercises',
     { name: 'Dips', groupIds: [1, 2], secondaryGroupIds: [2] },
   ],
+  ['create_exercise', { name: 'Dips', equipment: ['dip-bars'] }, 'POST', '/api/exercises', { name: 'Dips', groupIds: [], equipment: ['dip-bars'] }],
   ['copy_exercise', { exerciseId: 4, name: 'Ring dips' }, 'POST', '/api/exercises/4/copy', { name: 'Ring dips' }],
   ['get_week', { date: '2026-12-23' }, 'GET', '/api/weeks/2026-12-23', undefined],
   ['list_muscle_groups', {}, 'GET', '/api/groups', undefined],
@@ -356,6 +357,9 @@ test('update_holiday sends the whole holiday with only the fields given changed;
     { method: 'PUT', path: '/api/holidays/3', body: { startsOn: '2026-12-23', endsOn: '2026-12-31', note: 'Lanzarote' } },
   ])
   sent.length = 0
+  await client.callTool({ name: 'update_holiday', arguments: { holidayId: 3, equipment: ['bands', 'pull-up-bar'] } })
+  expect(sentAs(sent)[1].body).toEqual({ startsOn: '2026-12-23', endsOn: '2027-01-03', note: 'Lanzarote', equipment: ['bands', 'pull-up-bar'] })
+  sent.length = 0
   const missing = await client.callTool({ name: 'update_holiday', arguments: { holidayId: 4, note: 'Tenerife' } })
   expect(text(missing)).toBe('There is no holiday 4: list_holidays lists them, with their ids.')
   expect(sentAs(sent).map(({ method }) => method)).toEqual(['GET'])
@@ -434,6 +438,7 @@ test('training arguments a route cannot take, or would take as something other t
     ['keep_apart', { holidayId: 3, exerciseId: 4 }, undefined],
     ['create_exercise', { name: 'Nordic curls', track: 'amount' }, undefined],
     ['create_exercise', { name: '   ' }, undefined],
+    ['create_exercise', { name: 'Dips', equipment: ['trampoline'] }, undefined],
     ['copy_exercise', { exerciseId: 4 }, undefined],
     ['get_week', { date: '2026-W52' }, undefined],
   ] as const) {

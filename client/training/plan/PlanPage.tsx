@@ -1,7 +1,7 @@
 // More → Plan: the plans (which is shown, starting a new one), the holidays (HolidayCards.tsx: each a week of its own,
 // shown in the same editor), an empty plan's starter plans, the volume card (VolumeCard.tsx) and a card per weekday
 // with its entries (PlanEntryFields.tsx).
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import type { AppSettings } from '../../app/app-settings.ts'
 import { api } from '../../common/api.ts'
 import { usePageData } from '../../common/page-data.ts'
 import type { Exercise, Group, Holiday, Plan, PlanEntry } from '../types.ts'
@@ -32,6 +33,7 @@ import { StarterPlans } from '../../setup/StarterPlans.tsx'
 import { AddEntryForm, PlanEntryFields } from './PlanEntryFields.tsx'
 import { VolumeCard, weekdays } from './VolumeCard.tsx'
 import { HolidayCard, HolidaysCard } from './HolidayCards.tsx'
+import { HolidayEquipment } from './HolidayEquipment.tsx'
 import { holidayOn } from '../../../shared/training/holidays.ts'
 import { planOn, planRange } from './plan-dates.ts'
 
@@ -44,6 +46,9 @@ const noHolidays: Holiday[] = []
 const noExercises: Exercise[] = []
 const noGroups: Group[] = []
 const noActivities: TrainingActivity[] = []
+
+/** Your exercises with those just added that they don't have yet. */
+const withAdded = (exercises: Exercise[], added: Exercise[]) => [...exercises, ...added.filter(({ id }) => !exercises.some((exercise) => exercise.id === id))]
 
 export function PlanPage() {
   const t = useT()
@@ -68,12 +73,14 @@ export function PlanPage() {
   // Per entry: its fields start again from what is saved after a refusal (the others keep what is typed in them).
   const [refused, setRefused] = useState<Record<number, number>>({})
   const exercisesRead = usePageData<Exercise[]>('/api/exercises')
-  const exercises = exercisesRead.data ?? noExercises
+  const [added, setAdded] = useState<Exercise[]>([]) // by a swap, from the library: until they are read again
+  const exercises = useMemo(() => withAdded(exercisesRead.data ?? noExercises, added), [exercisesRead.data, added])
   const groupsRead = usePageData<Group[]>('/api/groups')
   const groups = groupsRead.data ?? noGroups
   // How each exercise counts as activity: entries of those that count get "Minutes in all".
   const activitiesRead = usePageData<TrainingActivity[]>('/api/training-activities')
   const activities = activitiesRead.data ?? noActivities
+  const usualKit = usePageData<Partial<AppSettings>>('/api/settings').data?.equipment ?? null // (not loaded: everything)
   // The keep-apart switches on their way, by holiday and exercise ("3/2"): the state switched to, laid over what the
   // holidays say until they are read after the server has it (through: the answer then shown); a refused one goes at
   // once. Numbered, so only the latest switch of an exercise counts.
@@ -130,6 +137,18 @@ export function PlanPage() {
       () => api.put(`/api/plan/${fields.id}`, fields),
       { ...fields, apart },
     )
+  }
+
+  /**
+   * Another exercise in an entry's place: its sets and notes stay, and its reps when both count the same (10–12 reps are
+   * no 10–12 seconds). Its minutes in all were the old one's. One just added from the library is known here first.
+   */
+  function swapEntry(entry: PlanEntry, instead: Exercise) {
+    if (!exercises.some(({ id }) => id === instead.id)) setAdded((last) => [...last, instead])
+    const before = exercises.find(({ id }) => id === entry.exerciseId)
+    saveEntry({ ...entry, exerciseId: instead.id, reps: before?.measure === instead.measure ? entry.reps : '', minutes: null })
+    exercisesRead.reload()
+    activitiesRead.reload()
   }
 
   /** What a holiday keeps apart as shown: what the holidays say, with the switches on their way laid over it. */
@@ -243,7 +262,22 @@ export function PlanPage() {
           onSave={(changed) => changePlans(() => api.put(`/api/holidays/${shownHoliday.id}`, changed), shownHoliday.id)}
           onKeepApart={(exerciseId, apart) => void keepApart(exerciseId, apart)}
           onDelete={() => changePlans(() => api.delete(`/api/holidays/${shownHoliday.id}`), null)}
-        />
+        >
+          {planShown && !readOnly && (
+            <HolidayEquipment
+              holiday={shownHoliday}
+              plan={planShown} // (plan is a new list each time)
+              exercises={exercises}
+              groups={groups}
+              usual={usualKit}
+              onSave={(equipment) => {
+                const { startsOn, endsOn, note } = shownHoliday
+                return changePlans(() => api.put(`/api/holidays/${shownHoliday.id}`, { startsOn, endsOn, note, equipment }), shownHoliday.id)
+              }}
+              onSwap={swapEntry}
+            />
+          )}
+        </HolidayCard>
       )}
       {/* An empty plan of today: a starter plan instead of seven empty days (which need exercises first). */}
       {plan?.length === 0 && !shownHoliday && shown?.id === usualToday?.id && (
@@ -273,7 +307,7 @@ export function PlanPage() {
                 <CardContent className="flex flex-col gap-3">
                   {entries.map((entry, place) => (
                     <PlanEntryFields
-                      key={`${entry.id}/${refused[entry.id] ?? 0}`}
+                      key={`${entry.id}/${entry.exerciseId}/${refused[entry.id] ?? 0}`} // (another exercise: a draft of its own)
                       entry={entry}
                       name={exerciseName(entry.exerciseId)}
                       activity={activities.find((a) => a.exerciseId === entry.exerciseId && a.activityCode !== null)}

@@ -1,5 +1,5 @@
 // The Plan page's holidays (PlanPage.tsx): the list of them with "New holiday" (HolidaysCard), and the one shown over
-// its week (HolidayCard: its dates, note and the exercises it keeps apart).
+// its week (HolidayCard: its dates, note, what there is (HolidayEquipment.tsx) and the exercises it keeps apart).
 import { useId, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import {
@@ -25,7 +25,7 @@ import { getLocale, useT } from '../../i18n/index.ts'
 import { holidayOn } from '../../../shared/training/holidays.ts'
 import { planRange } from './plan-dates.ts'
 
-/** A holiday's dates and note, as sent (POST, and PUT: the whole holiday). */
+/** A holiday's dates and note, as sent (POST, and PUT: the whole holiday but its equipment, which stays). */
 export type HolidayDates = { startsOn: string; endsOn: string; note: string }
 
 /**
@@ -204,6 +204,8 @@ export function HolidayCard(props: {
   onSave: (changed: HolidayDates) => Promise<boolean> // false: refused
   onKeepApart: (exerciseId: number, apart: boolean) => void
   onDelete: () => void
+  /** What there is and what of its week to swap (HolidayEquipment), once its week is read; not on one that has ended */
+  children?: React.ReactNode
 }) {
   const { holiday, today } = props
   const t = useT()
@@ -257,6 +259,7 @@ export function HolidayCard(props: {
           onEndsOn={(value) => saveDates({ startsOn, endsOn: value })}
         />
         <Input aria-label={th.note} placeholder={t.plan.holidays.notePlaceholder} value={note} onChange={(e) => setNote(e.target.value)} onBlur={saveNote} />
+        {props.children}
         {(listed.length > 0 || toKeepApart.length > 0) && (
           <div className="flex flex-col gap-2">
             <h3 id={keptApartId} className="text-sm font-medium">
