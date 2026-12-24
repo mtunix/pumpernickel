@@ -378,7 +378,10 @@ const trainingTools: Tool[] = [
       'The aim is 8–12 sets a group a week. Give today’s date for what is still to come this week: the days before the date given count as over (their planned sets are not counted).',
     inputSchema: z.strictObject({ date }),
     annotations: reads,
-    run: ({ date }, api) => api.get(`/api/weeks/${encodeURIComponent(date)}`),
+    async run({ date }, api) {
+      const week = (await api.get(`/api/weeks/${encodeURIComponent(date)}`)) as { start: string; end: string; groups: unknown }
+      return { start: week.start, end: week.end, groups: week.groups } // (without what the app counts them from)
+    },
   }),
   tool({
     name: 'list_muscle_groups',

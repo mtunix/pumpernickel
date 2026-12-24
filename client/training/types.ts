@@ -1,5 +1,6 @@
 // Shapes of the API's JSON (see server/training/).
 import type { SetDetail, Setting, SetValues, Timer } from '../../shared/training/rules.ts'
+import type { GroupWeek, WeekSources } from '../../shared/training/week.ts'
 
 export type { SetDetail, Setting, SetValues, Timer }
 
@@ -76,7 +77,8 @@ export type Day = { date: string; entries: DayEntry[]; note: string; efforts: Ef
 export type Week = {
   start: string
   end: string
-  groups: (Group & { setsDone: number; setsPlanned: number })[] // setsPlanned: still to come this week
+  groups: GroupWeek[]
+  sources?: WeekSources // what groups is counted from (missing in a week saved on the phone before it had them)
 }
 
 export type History = {

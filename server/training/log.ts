@@ -21,6 +21,7 @@ import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, Se
 import { recordBefore, setDetailsOf } from './records.ts'
 import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
+import { weekTotals, type WeekDay, type WeekSources } from '../../shared/training/week.ts'
 import { bandIdsOf, fitsBands, isBandIds } from '../../shared/training/bands.ts'
 import { bandsIn, bandsOf, bandsText } from './bands.ts'
 import { asParameter, assertBindable, assertForeignIds, compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
@@ -228,23 +229,34 @@ async function groupsByExercise(em: EntityManager) {
   return groups
 }
 
-/** Per muscle group: sets of required, not skipped plan entries from..end that are not done yet (each day's plan). */
-async function setsStillPlanned(em: EntityManager, from: string, end: string) {
-  const groupsOf = await groupsByExercise(em)
+/**
+ * What the week start..end is counted from: each exercise's muscle groups, and per day the sets done of each exercise
+ * and those its required plan entries ask for from `from` on (each day's plan), by date, then exercise.
+ */
+async function weekSources(em: EntityManager, start: string, end: string, from: string): Promise<WeekSources> {
+  const exercises = [...(await groupsByExercise(em))].map(([id, groupIds]) => ({ id, groupIds }))
   const calendar = await calendarOf(em)
-  const planned = new Map<number, number>()
-  for (let date = from; date <= end; date = addDays(date, 1)) {
-    const entries = await em.find(PlanEntry, { planId: planIdIn(calendar, date), weekday: weekdayOf(date), optional: 0 })
-    if (!entries.length) continue
-    const done = new Map((await em.find(SetLog, { date })).map((log) => [log.exerciseId, log.setsDone]))
-    const skipped = new Set((await em.find(SkippedExercise, { date })).map((row) => row.exerciseId))
-    for (const entry of entries) {
-      if (skipped.has(entry.exerciseId)) continue
-      const left = Math.max(0, setRange(String(entry.sets)).min - Number(done.get(entry.exerciseId) ?? 0))
-      for (const groupId of groupsOf.get(entry.exerciseId) ?? []) planned.set(groupId, (planned.get(groupId) ?? 0) + left)
-    }
+  const days = new Map<string, WeekDay>()
+  const dayOf = (date: string, exerciseId: number) => {
+    const key = `${date} ${exerciseId}`
+    if (!days.has(key)) days.set(key, { date, exerciseId, planned: [], setsDone: 0, skipped: false })
+    return days.get(key)!
   }
-  return planned
+  const range = { date: { $gte: start, $lte: end } }
+  for (const log of await plainRows(em, SetLog, range, { fields: ['date', 'exerciseId', 'setsDone'] })) dayOf(log.date, log.exerciseId).setsDone = log.setsDone
+  for (let date = from; date <= end; date = addDays(date, 1)) {
+    const where = { planId: planIdIn(calendar, date), weekday: weekdayOf(date), optional: 0 }
+    for (const entry of await em.find(PlanEntry, where, { orderBy: { id: 'asc' } }))
+      dayOf(date, entry.exerciseId).planned.push(setRange(String(entry.sets)).min)
+  }
+  for (const skip of await plainRows(em, SkippedExercise, range, { fields: ['date', 'exerciseId'] })) {
+    const day = days.get(`${skip.date} ${skip.exerciseId}`)
+    if (day) day.skipped = true // (one with nothing done or planned to come counts nothing)
+  }
+  return {
+    exercises: exercises.sort((a, b) => a.id - b.id),
+    days: [...days.values()].sort((a, b) => compareText(a.date, b.date) || a.exerciseId - b.exerciseId),
+  }
 }
 
 /** Sets done per muscle group start..end (every group, by id; 0 without any). */
@@ -257,11 +269,15 @@ async function groupTotals(em: EntityManager, start: string, end: string) {
   return groups.map(({ id, name }) => ({ id, name, setsDone: totals.get(id) ?? 0 }))
 }
 
-/** The week of date: sets per muscle group, and those still planned from `from` (the viewer's today) on. */
+/**
+ * The week of date: sets per muscle group, and those still planned from `from` (the viewer's today) on; with what it is
+ * counted from, so the app counts sets and skips not sent yet the same way (weekTotals).
+ */
 export async function trainingWeek(em: EntityManager, date: string, from: string) {
   const { start, end } = weekOf(date)
-  const planned = await setsStillPlanned(em, from > start ? from : start, end)
-  return { start, end, groups: (await groupTotals(em, start, end)).map((g) => ({ ...g, setsPlanned: planned.get(g.id) ?? 0 })) }
+  const groups = (await em.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })).map(({ id, name }) => ({ id, name }))
+  const sources = await weekSources(em, start, end, from > start ? from : start)
+  return { start, end, groups: weekTotals(groups, sources), sources }
 }
 
 /** The given number of weeks up to the one containing date (oldest first) and the training days in them. */

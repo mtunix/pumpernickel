@@ -14,6 +14,8 @@ them (units, language & format, adding a theme, the tests).
     hold); `training/bands.ts`: what a band may hold (its colours, its range, how many), what a set's bands may be
     and a combination's range and strength (`rules.ts` imports it, so it imports nothing of `rules.ts`);
     `training/holidays.ts`: the holiday a date lies in (`holidayOn`, compared as the databases compare text);
+  - `training/week.ts`: a week's sets per muscle group, done and still planned (`weekTotals`), also run offline by the
+    client;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the
     server's `training/starter.ts` adds them as ordinary rows;

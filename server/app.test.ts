@@ -630,6 +630,16 @@ describe('weekly totals', () => {
           { id: 2, name: 'Triceps', setsDone: 7, setsPlanned: 0 },
           { id: 3, name: 'Calves', setsDone: 0, setsPlanned: 0 },
         ],
+        sources: {
+          exercises: [
+            { id: 1, groupIds: [1, 2] },
+            { id: 2, groupIds: [2] },
+          ],
+          days: [
+            { date: '2026-11-02', exerciseId: 1, planned: [], setsDone: 4, skipped: false },
+            { date: '2026-11-08', exerciseId: 2, planned: [], setsDone: 3, skipped: false },
+          ],
+        },
       })
   })
 })

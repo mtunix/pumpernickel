@@ -9,13 +9,14 @@ import { changedEntry as changeOf, InputError, snapshot, totals } from '../../sh
 import { activityKcal, roundEaten } from '../../shared/energy.ts'
 import { round } from '../../shared/food-data/item.ts'
 import { detailsWithin, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
+import { weekTotals, type WeekSources } from '../../shared/training/week.ts'
 import { bandIdsOf, isBandIds } from '../../shared/training/bands.ts'
 import type { Waist, WaistRow } from '../body/body-types.ts'
 import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import { getT, type Messages } from '../i18n/index.ts'
 import type { DayActivity, Energy, Weights } from '../energy/nutrition-types.ts'
 import type { SupplementDay } from '../supplements/supplement-types.ts'
-import type { Day, DayEntry } from '../training/types.ts'
+import type { Day, DayEntry, Week } from '../training/types.ts'
 
 export type Method = 'POST' | 'PUT' | 'DELETE'
 
@@ -41,6 +42,7 @@ type Range = { from: string; to: string }
 type Effects = {
   diary?: (day: DiaryDay, write: Write, date: string, context: OverlayContext) => void // GET /api/days/:date/diary
   training?: (day: Day, write: Write, date: string) => void // GET /api/days/:date
+  week?: (sources: WeekSources, write: Write, range: Range) => void // GET /api/weeks/:date (what it is counted from)
   energy?: (energy: Energy, write: Write, date: string, context: OverlayContext) => void // GET /api/energy/:date (eaten: from the diary)
   weights?: (weights: Weights, write: Write, range: Range) => void // GET /api/weights?from&to
   waist?: (waist: Waist, write: Write, date: string) => void // GET /api/waist/:date
@@ -237,6 +239,15 @@ const kinds = {
         } else if (entry?.extra) day.entries = day.entries.filter((e) => e !== entry)
         else if (entry) Object.assign(entry, { setsDone: 0, details: [] })
       },
+      week(sources, write, { from, to }) {
+        const { date } = write.params
+        if (date < from || date > to) return
+        const exerciseId = Number(write.params.exerciseId)
+        const setsDone = write.method === 'PUT' ? Number(write.body.setsDone) : 0
+        const day = sources.days.find((d) => d.date === date && d.exerciseId === exerciseId)
+        if (day) day.setsDone = setsDone
+        else sources.days.push({ date, exerciseId, planned: [], setsDone, skipped: false }) // an extra
+      },
       energy(energy, write, date) {
         const source = write.params.date === date && energy.training?.sources.find((s) => s.exerciseId === Number(write.params.exerciseId))
         if (source) source.setsDone = write.method === 'PUT' ? Number(write.body.setsDone) : 0
@@ -251,6 +262,10 @@ const kinds = {
       training(day, write, date) {
         const entry = write.params.date === date && day.entries.find((e) => e.exerciseId === Number(write.params.exerciseId))
         if (entry) entry.skipped = write.method === 'PUT'
+      },
+      week(sources, write) {
+        const day = sources.days.find((d) => d.date === write.params.date && d.exerciseId === Number(write.params.exerciseId))
+        if (day) day.skipped = write.method === 'PUT'
       },
       energy(energy, write, date) {
         const source = write.params.date === date && energy.training?.sources.find((s) => s.exerciseId === Number(write.params.exerciseId))
@@ -417,6 +432,17 @@ const answerList: Answer[] = [
     apply(data, { date }, _query, writes) {
       each(writes, 'training', (effect, write) => effect(data as Day, write, date))
       return data
+    },
+  },
+  {
+    path: 'weeks/:date',
+    apply(data, _params, _query, writes) {
+      const week = data as Week
+      const { sources } = week
+      if (!sources) return week // a copy of an older version: it stays as it was
+      each(writes, 'week', (effect, write) => effect(sources, write, { from: week.start, to: week.end }))
+      week.groups = weekTotals(week.groups, sources)
+      return week
     },
   },
   {
