@@ -4,7 +4,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
 
 - **Service worker** (`client/sw.js`, hand-written, ~100 lines; the build fills in a version and the file lists via
   `sw-plugin.ts`, so no workbox). On install it caches the app shell: `index.html`, the JS/CSS bundles (every page's
-  chunk and the German texts too, so a page never opened before opens offline as well), fonts, icons and the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
+  chunk, the German texts and the library's how-to texts too, so a page never opened before opens offline as well), fonts, icons and the manifest. The barcode reader (zxing chunk + 950 kB wasm) is cached the first time it is used and kept as long as a
   new build still uses the same file.
 - **Each person's own**: with sign-in, everything below is kept per person on the device (the saved answers, the
   queue, the saved foods): see Accounts and sign-in, "The app".

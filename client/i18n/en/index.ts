@@ -9,7 +9,7 @@
 //   sets       sets shown and parsed, the next-step hint               (training/sets.ts, training/progression.ts, training/day/EntryCard.tsx)
 //   records    records and milestones                                  (training/RecordsCard.tsx)
 //   plan       More → Plan                                             (training/plan/)
-//   exercises  More → Exercises                                        (training/exercises/ExercisesPage.tsx, training/exercises/ExerciseActivityFields.tsx, training/exercises/BandsCard.tsx, training/exercises/GymsCard.tsx, common/ArchivedToggle.tsx)
+//   exercises  More → Exercises                                        (training/exercises/ExercisesPage.tsx, training/exercises/ExerciseActivityFields.tsx, training/exercises/ExerciseInfo.tsx, training/exercises/BandsCard.tsx, training/exercises/GymsCard.tsx, common/ArchivedToggle.tsx)
 //   today      the Today screen's cards                                (today/TodayOverview.tsx, body/WeightCard.tsx, activities/ActivitiesCard.tsx, body/WaistEntry.tsx, energy/CheckInCard.tsx)
 //   diary      meals, adding food, amounts                             (diary/DiaryMeals.tsx, diary/AddFoodSheet.tsx, diary/FoodSearch.tsx, diary/AmountStep.tsx, diary/ComboStep.tsx, diary/UsualCard.tsx)
 //   barcode    scanning                                                (diary/barcode/BarcodeScanner.tsx, diary/barcode/barcode.ts)

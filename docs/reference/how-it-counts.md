@@ -170,6 +170,18 @@
     language (of two for the same muscle, Chest and Brust, the one it has already, else the first); those with a name of
     your own stay as they are (the line names only the library's), and the library's you don't have are left out. With no
     group for one of its primary muscles nothing is offered. The focus then is on the exercise's first group.
+  - **Info** (`client/training/exercises/ExerciseInfo.tsx`): a centred sheet with how the exercise is done, its main and
+    other muscles and its equipment, all as the library has them, and "Counted: per side" where its number is for one
+    side. It opens from the i of each exercise in Add from library, from **How to do it** of a linked exercise on
+    Exercises, and from a linked exercise's name on its Training card (the name, with an i behind it, as a button of its
+    own would crowd the card on a small phone). It lies over the page: a set being typed stays. Exercises linked to
+    none have no info.
+  - **How-to texts** (`shared/training/library/how-to.en.ts`, `how-to.de.ts`): for each library exercise two or three
+    short sentences, the set-up, the movement and the usual mistake, or how to begin safely (Nordic curls, max hangs);
+    counted per side, a last one says so. A set of hangboard repeaters is logged as its whole hanging time (6 × 7 s: 42).
+    Written for the app, from no site or dataset. Each language is a chunk of its own, loaded when an info is opened
+    (`client/training/exercises/how-to.ts`) and cached by the service worker on install. When it can't be loaded (no connection before that, or a chunk gone after an update), the sheet says so,
+    to check the connection or reload the app, with **Try again**, and shows the rest.
 - **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
   `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
   Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,

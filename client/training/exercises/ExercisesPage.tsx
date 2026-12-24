@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { Archive, ArchiveRestore, CircleAlert, Copy, Library, Plus, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, CircleAlert, Copy, Info, Library, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -23,6 +23,7 @@ import { api } from '../../common/api.ts'
 import { usePageData, type PageData } from '../../common/page-data.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import { BandsCard } from './BandsCard.tsx'
+import { ExerciseInfo } from './ExerciseInfo.tsx'
 import { GymsCard } from './GymsCard.tsx'
 import { isNamedAsLibrary, libraryName } from './library.ts'
 import { libraryMuscles, type Muscles, tapGroup } from './muscles.ts'
@@ -371,21 +372,31 @@ function Suggestions(props: {
 }
 
 /**
- * The library exercise one of yours is linked to under another name, and the way to undo a link made by mistake. Nothing
- * for one called as in the library, in any language: a German sees no "Kniebeuge" under a "Back squat".
+ * How a linked exercise is done (ExerciseInfo); and the library exercise it is linked to under another name, with the way
+ * to undo a link made by mistake. Not that for one called as in the library, in any language: a German sees no
+ * "Kniebeuge" under a "Back squat".
  */
 function LibraryLink(props: { exercise: Exercise; onUnlink: () => void }) {
-  const t = useT().exercises.library
+  const { info, library: t } = useT().exercises
+  const [infoOpen, setInfoOpen] = useState(false)
   const { libraryId } = props.exercise
   const name = libraryName(libraryId)
-  if (!name || isNamedAsLibrary(libraryId!, props.exercise.name)) return null
+  if (!name) return null
   return (
-    <p className="flex items-center gap-1 text-xs text-muted-foreground">
-      {t.in(name)}
-      <Button variant="ghost" size="sm" aria-label={t.unlinkName(props.exercise.name, name)} onClick={props.onUnlink}>
-        {t.unlink}
+    <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+      <Button variant="ghost" size="sm" className="-ml-2" aria-label={`${info.open}: ${props.exercise.name}`} onClick={() => setInfoOpen(true)}>
+        <Info /> {info.open}
       </Button>
-    </p>
+      {!isNamedAsLibrary(libraryId!, props.exercise.name) && (
+        <span className="flex items-center gap-1">
+          {t.in(name)}
+          <Button variant="ghost" size="sm" aria-label={t.unlinkName(props.exercise.name, name)} onClick={props.onUnlink}>
+            {t.unlink}
+          </Button>
+        </span>
+      )}
+      <ExerciseInfo libraryId={libraryId!} name={props.exercise.name} open={infoOpen} onOpenChange={setInfoOpen} />
+    </div>
   )
 }
 

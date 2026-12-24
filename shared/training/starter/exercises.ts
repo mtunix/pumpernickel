@@ -1919,6 +1919,7 @@ const exercises = library([
     needs: [],
     pattern: 'wrist',
     ...light,
+    perSide: true,
   },
 ])
 

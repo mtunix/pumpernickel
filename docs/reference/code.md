@@ -21,6 +21,9 @@ them (units, language & format, adding a theme, the tests).
     the exercise library (its ids are permanent), `equipment.ts` what its exercises can need, `match.ts` finding one of
     them by its names, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the server's
     `training/starter.ts` adds them as ordinary rows;
+  - `training/library/`: `how-to.en.ts` and `how-to.de.ts`, how each library exercise is done, by its id (`tsc` fails
+    when one is missing); only the client's `training/exercises/how-to.ts` loads them, with `import()`
+    (`scripts/architecture.test.ts` checks it);
   - `diary/rules.ts`: scaling an entry's nutrients and how the API rounds them, a changed amount or portion (also the
     portion an entry was logged with), a quick add's name and nutrients, meal and day totals, and how your foods and
     combos are matched and ordered in a search;
@@ -216,7 +219,9 @@ them (units, language & format, adding a theme, the tests).
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
   - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which; `muscles.ts` what a tap on
     one does and the library's for a linked exercise), `ExerciseActivityFields` (each exercise's activity, for From
-    training), `BandsCard` (the bands you own), `GymsCard` (the gyms you boulder in and their colours).
+    training), `BandsCard` (the bands you own), `GymsCard` (the gyms you boulder in and
+    their colours), `ExerciseInfo` (how a library exercise is done, its muscles and
+    equipment; its texts through `how-to.ts`), `library.ts` (the library's names in the language shown).
 - `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;
   its `toolbar` holds the Scan button), `FoodSearch`, `UsualCard`, `AmountStep` (amount, portion, meal, preview),
   `ComboStep` (logging a combo), `FoodForm` (own food / correction), `FoodsPage` (tabs) with `RecipesPanel` and
@@ -386,8 +391,8 @@ them (units, language & format, adding a theme, the tests).
   `localeFromLanguages`, `languageOf` and `Language`), copy `client/i18n/en/` to `client/i18n/<xx>/` (each file
   typed `Messages['<namespace>']` as in `de/`), add it to `loaders` in `client/i18n/index.ts` and to `localeNames`,
   copy `shared/i18n/en.ts` to `<xx>.ts` (typed `ServerMessages`) and add it to `serverMessages`, translate the
-  starter content (`shared/training/starter/de.ts` as the model), then run `npm run typecheck`: every missing text
-  is an error.
+  starter content (`shared/training/starter/de.ts` as the model) and the how-to texts (`shared/training/library/`, a
+  loader in `client/training/exercises/how-to.ts`), then run `npm run typecheck`: every missing text is an error.
 - **Adding a theme**: copy `client/themes/rye-field.theme.ts` to `client/themes/<id>.theme.ts`, set `id` to `<id>`
   and a `name`, change the colours, then run `npm run typecheck` (a missing colour is an error) and `npm test` (the
   contrast checks). It shows in More → Settings without any other change.

@@ -2,7 +2,7 @@
 // opened in its row. Its fields are in set-inputs.tsx and BandPicker.tsx, the hang timer in HangTimer.tsx.
 import { useState } from 'react'
 import { Slot } from 'radix-ui'
-import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, Info, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -21,6 +21,8 @@ import { formatShortDay, formatWeekdayShort } from '../../common/dates.ts'
 import { HangTimer } from '../HangTimer.tsx'
 import { getT, useT } from '../../i18n/index.ts'
 import { SettingInputs } from '../SettingInputs.tsx'
+import { ExerciseInfo } from '../exercises/ExerciseInfo.tsx'
+import { libraryName } from '../exercises/library.ts'
 import { percentOfBody, progressionHint } from '../progression.ts'
 import { offersTimer, timerFor } from '../timer.ts'
 import { setRange, type SetValues } from '../../../shared/training/rules.ts'
@@ -117,6 +119,7 @@ export function EntryCard({
   const [pickedBands, setPickedBands] = useState<number[] | null>() // unset: the suggestion
   const [timerOpen, setTimerOpen] = useState(false)
   const [addingSetting, setAddingSetting] = useState(false)
+  const [infoOpen, setInfoOpen] = useState(false)
   const [hintOpen, setHintOpen] = useState(false) // the hint in full, not cut to one line
   const units = useUnits()
   const unit = weightUnit(units)
@@ -124,6 +127,7 @@ export function EntryCard({
   const tt = t.training
   const names = tt.fields
 
+  const linked = libraryName(exercise?.libraryId) !== undefined // to a library exercise, whose info the card opens
   const measure = exercise?.measure ?? 'reps'
   const track: Track = exercise?.track ?? 'sets'
   const fields = setFields(exercise)
@@ -259,7 +263,19 @@ export function EntryCard({
                   {done ? tt.justDone : tt.upNext}
                 </h3>
               )}
-              <span className="text-base leading-snug font-semibold">{entry.name}</span>
+              {linked ? (
+                // The name itself opens it: a button of its own would take the room of a long name on a small phone.
+                <button
+                  type="button"
+                  className="-my-1.5 py-1.5 text-left text-base leading-snug font-semibold outline-none focus-visible:underline"
+                  aria-label={t.exercises.info.about(entry.name)}
+                  onClick={() => setInfoOpen(true)}
+                >
+                  {entry.name} <Info className="mb-0.5 inline size-4 text-muted-foreground" aria-hidden />
+                </button>
+              ) : (
+                <span className="text-base leading-snug font-semibold">{entry.name}</span>
+              )}
               <NameBadges entry={entry} record={newBest} />
             </div>
             {hasTimer && (
@@ -492,6 +508,7 @@ export function EntryCard({
           )}
         </CardContent>
       </Card>
+      {linked && <ExerciseInfo libraryId={exercise!.libraryId!} name={entry.name} open={infoOpen} onOpenChange={setInfoOpen} />}
       {hasTimer && (
         <HangTimer
           open={timerOpen}

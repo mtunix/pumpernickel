@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Check, Plus } from 'lucide-react'
+import { Check, Info, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
@@ -9,6 +9,7 @@ import { useT } from '../i18n/index.ts'
 import { groupsOf } from '../../shared/training/starter/exercises.ts'
 import { localStarter, type LocalStarterExercise } from '../../shared/training/starter/localized.ts'
 import { libraryFinds, librarySuggestions } from '../../shared/training/starter/match.ts'
+import { ExerciseInfo } from '../training/exercises/ExerciseInfo.tsx'
 import { sameName } from '../training/exercises/library.ts'
 import type { Exercise } from '../training/types.ts'
 
@@ -16,7 +17,7 @@ import type { Exercise } from '../training/types.ts'
  * Common exercises to add with one tap, found by name or muscle group (shared/training/starter/exercises.ts). One you
  * have already (added from here, whatever its name is now, or of the same name) shows as added; one that one of yours
  * looks like ("You have it as Dips") can be linked to it, or added anyway. The sheet stays open, so several can be added
- * in a row; onAdded follows each.
+ * in a row; onAdded follows each. The i of each opens how it is done (ExerciseInfo).
  */
 export function LibrarySheet(props: {
   open: boolean
@@ -44,12 +45,14 @@ export function LibrarySheet(props: {
 
 /** What is in the sheet: only there while it is open, so a closed one compares no names and forgets what was typed. */
 function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; have: Exercise[]; onAdded: () => void }) {
-  const t = useT().setup.library
+  const { setup, exercises: texts } = useT()
+  const t = setup.library
   const starter = localStarter() // in the language shown: the groups are names in it
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<string | null>(null)
   const [added, setAdded] = useState<string[]>([]) // (ids) added while open, before the list of yours has reloaded
   const [error, setError] = useState('')
+  const [info, setInfo] = useState<{ libraryId: string; open: boolean }>()
   const shown = starter.exercises.filter((exercise) => libraryFinds(exercise, query) && (!group || groupsOf(exercise).includes(group)))
   // (One of the same name linked to another library exercise is that other one, as the server sees it: addStarter.)
   const isYours = ({ id, name }: LocalStarterExercise) =>
@@ -76,6 +79,18 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
       setError((e as Error).message)
     }
   }
+
+  const infoButton = ({ id, name }: LocalStarterExercise) => (
+    <Button
+      variant="ghost"
+      size="icon-lg"
+      className="size-11 text-muted-foreground"
+      aria-label={texts.info.about(name)}
+      onClick={() => setInfo({ libraryId: id, open: true })}
+    >
+      <Info />
+    </Button>
+  )
 
   return (
     <>
@@ -109,10 +124,13 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
               const like = yours ? undefined : similar.get(exercise.id)
               if (like)
                 return (
-                  <li key={exercise.id} className="flex flex-col gap-2 px-4 py-2">
-                    <span className="flex min-w-0 flex-col">
-                      <span>{exercise.name}</span>
-                      <span className="text-xs text-muted-foreground">{t.yours(like.name, like.archived)}</span>
+                  <li key={exercise.id} className="flex flex-col gap-2 py-2 pr-1 pl-4">
+                    <span className="flex items-center gap-1">
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span>{exercise.name}</span>
+                        <span className="text-xs text-muted-foreground">{t.yours(like.name, like.archived)}</span>
+                      </span>
+                      {infoButton(exercise)}
                     </span>
                     <span className="flex flex-wrap gap-2">
                       <Button size="sm" aria-label={t.linkName(like.name, exercise.name)} onClick={() => link(exercise.id, like)}>
@@ -125,12 +143,12 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
                   </li>
                 )
               return (
-                <li key={exercise.id}>
+                <li key={exercise.id} className="flex items-center gap-1 pr-1">
                   <button
                     type="button"
                     disabled={yours}
                     aria-label={yours ? t.added(exercise.name) : t.add(exercise.name)}
-                    className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:hover:bg-transparent"
+                    className="flex min-h-12 min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:hover:bg-transparent"
                     onClick={() => add(exercise.id)}
                   >
                     <span className="flex min-w-0 flex-1 flex-col">
@@ -146,6 +164,7 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
                       <Plus className="size-5 shrink-0 rounded-full border border-dashed p-0.5 text-muted-foreground" aria-hidden />
                     )}
                   </button>
+                  {infoButton(exercise)}
                 </li>
               )
             })}
@@ -154,6 +173,7 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
           <p className="px-4 py-6 text-center text-muted-foreground">{t.none}</p>
         )}
       </div>
+      {info && <ExerciseInfo {...info} onOpenChange={(open) => setInfo({ ...info, open })} />}
     </>
   )
 }

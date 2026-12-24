@@ -202,7 +202,7 @@ export const de: StarterTranslation = {
     'Side plank hip dip': 'Hüftheben im Seitstütz',
     'Copenhagen plank': 'Copenhagen Plank',
     'Russian twist': 'Russian Twist',
-    'Suitcase carry': 'Koffertragen',
+    'Suitcase carry': 'Suitcase Carry',
     'Dumbbell side bend': 'Seitbeugen mit Kurzhantel',
     'Cable wood chop': 'Holzhacker am Kabel',
     'Band wood chop': 'Holzhacker mit Band',
@@ -369,7 +369,7 @@ export const de: StarterTranslation = {
     'l-sit': ['Winkelstütz'],
     'side-plank-hip-dip': ['Seitstütz mit Hip Dips', 'Seitstütz-Hip-Dips'],
     'copenhagen-plank': ['Kopenhagener Seitstütz', 'Adduktoren-Seitstütz'],
-    'suitcase-carry': ['Kofferlauf', "Einarmiger Farmer's Walk"],
+    'suitcase-carry': ['Koffertragen', 'Kofferlauf', "Einarmiger Farmer's Walk"],
     'dumbbell-side-bend': ['Seitbeugen'],
     'cable-wood-chop': ['Holzhacker'],
     // Grip and climbing

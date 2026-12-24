@@ -80,8 +80,8 @@ with its week) instead of seven empty days, and "Add exercises first" while ther
 library** (a centred sheet like "Add an extra": search (by the other names too, "military" finds the overhead press),
 group filter, one tap adds and the sheet stays open; one that looks like one of yours says "You have it as Dips", with
 **Link** and **Add anyway**, see How it counts; one you have already, added from here under whatever name or of the same
-name in any case, shows as added) and, without groups, "Add the 12 standard groups"; its long explanation is folded
-behind "How exercises work". The "Add an extra" picker offers the library while there are no exercises at all. Without
+name in any case, shows as added; the i of each opens how it is done, see How it counts, Info) and, without groups,
+"Add the 12 standard groups"; its long explanation is folded behind "How exercises work". The "Add an extra" picker offers the library while there are no exercises at all. Without
 `foods.db` the food search says where food data comes from and that your own foods, barcodes (looked up online) and
 quick add work meanwhile. A new profile has no sex and goal picked; Save waits for both (an existing profile keeps its
 values).

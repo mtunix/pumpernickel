@@ -1,5 +1,28 @@
 // More → Exercises (training/exercises/ExercisesPage.tsx, training/exercises/ExerciseActivityFields.tsx,
-// training/exercises/BandsCard.tsx, training/exercises/GymsCard.tsx).
+// training/exercises/ExerciseInfo.tsx, training/exercises/BandsCard.tsx,
+// training/exercises/GymsCard.tsx).
+import type { Equipment } from '../../../shared/training/starter/equipment.ts'
+
+/** What an exercise of the library needs. */
+const equipment: Record<Equipment, string> = {
+  barbell: 'barbell',
+  'trap-bar': 'trap bar',
+  dumbbells: 'dumbbells',
+  'added-weight': 'added weight (belt, vest, plates)',
+  kettlebell: 'kettlebell',
+  cable: 'cable machine',
+  machine: 'machine',
+  bench: 'bench',
+  'pull-up-bar': 'pull-up bar',
+  'dip-bars': 'dip bars',
+  rings: 'rings',
+  bands: 'bands',
+  hangboard: 'hangboard',
+  'pinch-block': 'pinch block',
+  box: 'box',
+  'ab-wheel': 'ab wheel',
+  'climbing-wall': 'climbing wall',
+}
 
 export const exercises = {
   title: 'Exercises',
@@ -23,6 +46,20 @@ export const exercises = {
     library: (main: string, helping: string) => `Library muscles: ${main}${helping && `, helped by ${helping}`}`,
     useLibrary: "Use the library's",
     useLibraryName: (name: string) => `Use the library's muscles for ${name}`,
+  },
+  /** What the library knows of an exercise (training/exercises/ExerciseInfo.tsx), and the buttons that open it. */
+  info: {
+    about: (name: string) => `About ${name}`,
+    open: 'How to do it',
+    description: 'How the exercise is done, the muscles it trains and what it needs.',
+    primary: 'Main muscles',
+    secondary: 'Also trains',
+    needs: 'Equipment',
+    noEquipment: 'none',
+    /** Before "per side": what its number (reps or seconds) is for. */
+    counted: 'Counted',
+    notLoaded: "How it is done couldn't be loaded. Check your connection, or reload the app.",
+    equipment,
   },
   /** The "How exercises work" fold-out; unit: kg or lb. Names in quotes are the labels below each exercise. */
   howTitle: 'How exercises work',

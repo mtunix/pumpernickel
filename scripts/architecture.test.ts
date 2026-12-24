@@ -134,6 +134,13 @@ test('shared/ imports only shared/: no server or client code, no package, no bui
   expect(outside.map(({ from, to }) => `${from} → ${to}`)).toEqual([])
 })
 
+test("the library's how-to texts are only loaded when an info is opened, a chunk per language", () => {
+  // (Type imports are no import at run time: how-to.de.ts takes its type from how-to.en.ts.)
+  const loads = imports.filter(({ from, to }) => /^shared\/training\/library\/how-to\.\w+\.ts$/.test(to) && !isTestCode(from))
+  expect(loads.filter(({ runtime }) => runtime).map(({ from, to }) => `${from} → ${to}`)).toEqual([])
+  expect(new Set(loads.map(({ to }) => to)).size).toBe(2)
+})
+
 test('mcp/ imports only mcp/, shared/ and packages', () => {
   // Type imports count too. The MCP adapter reaches the server through its HTTP API only, as any program with a token
   // does, so the API keeps one definition of each rule (what the routes check). Its tests are exempt, as everywhere:
