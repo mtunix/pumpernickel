@@ -6,7 +6,7 @@ import type { Energy } from '../energy/nutrition-types.ts'
 import { optimisticQuick } from './optimistic.ts'
 import { userEvent } from '@testing-library/user-event'
 import { discard, flush, resetQueue } from './queue.ts'
-import { resetLocalData } from './local-data.ts'
+import { forgetKept } from '../common/person.ts'
 import { getStatus, setStatus } from './status.ts'
 import { SyncStatus } from '../app/SyncStatus.tsx'
 import { startTestApi } from '../testing/test-api.ts'
@@ -20,7 +20,7 @@ const noNetwork = (async () => {
 
 beforeEach(async () => {
   await resetQueue()
-  resetLocalData()
+  forgetKept()
   setStatus({ online: true, stale: false })
 })
 

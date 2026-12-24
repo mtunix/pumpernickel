@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
-import { forgetSeen } from '../common/api.ts'
+import { forgetKept } from '../common/person.ts'
 import { paceHint, ProfilePage } from './ProfilePage.tsx'
 import { notifySynced } from '../offline/status.ts'
 import { startTestApi } from '../testing/test-api.ts'
@@ -156,7 +156,7 @@ test('saved for a date before a later version: the page goes back to the version
 test('offline and never loaded: says so, instead of an empty page', async () => {
   startTestApi()
   vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
-  forgetSeen()
+  forgetKept()
   render(<ProfilePage today="2026-11-17" />)
   expect(await screen.findByText(/hasn't been loaded on this phone yet/)).toBeInTheDocument()
 })

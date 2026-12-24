@@ -176,9 +176,11 @@ them (units, language & format, adding a theme, the tests).
   latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
   shown.
   `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
-  `person.ts` (the active person, each person's localStorage keys), `theme.ts` (see `client/themes/`),
-  `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time), `NotLoaded` (a page or
-  card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More → Foods), `LineChart`.
+  `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
+  module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
+  `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time),
+  `NotLoaded` (a page or card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More →
+  Foods), `LineChart`.
 - `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
   `test-foods.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
 - `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).

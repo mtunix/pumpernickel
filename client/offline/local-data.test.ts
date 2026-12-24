@@ -1,7 +1,8 @@
 import { api } from '../common/api.ts'
+import { forgetKept } from '../common/person.ts'
 import type { Combo, FoodSearch, Suggestions, YourFood } from '../diary/diary-types.ts'
 import { startTestApi } from '../testing/test-api.ts'
-import { offlineAnswer, refreshOfflineData, resetLocalData, searchFoods } from './local-data.ts'
+import { offlineAnswer, refreshOfflineData, searchFoods } from './local-data.ts'
 import { resetQueue } from './queue.ts'
 
 const noNetwork = (async () => {
@@ -10,7 +11,7 @@ const noNetwork = (async () => {
 
 beforeEach(async () => {
   await resetQueue()
-  resetLocalData()
+  forgetKept()
 })
 
 async function seed() {

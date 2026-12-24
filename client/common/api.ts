@@ -4,14 +4,13 @@ import { keepForOffline, offlineAnswer } from '../offline/local-data.ts'
 import { pendingWrites, queueLoaded, realId, write } from '../offline/queue.ts'
 import { setStatus } from '../offline/status.ts'
 import { applyPending, isQueueable, needsBefore, type Method, type OverlayContext, type PendingWrite } from '../offline/writes.ts'
-import { activePerson } from './person.ts'
+import { activePerson, keptOfPerson } from './person.ts'
 
 // The raw answers of this session: the energy overlay reads the day's diary from here, and they are the last
 // resort when there is no network and the service worker has no saved copy either.
 const seen = new Map<string, unknown>()
 
-/** Forgets the answers of this session (another person's data is shown: offline/person-data.ts). */
-export const forgetSeen = () => seen.clear()
+keptOfPerson(() => seen.clear())
 
 const overlay: OverlayContext = { realId, seen: (url) => seen.get(url) }
 

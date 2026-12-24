@@ -4,7 +4,7 @@ import { writes } from './writes.ts'
 // admin; signing out deleting a person's.
 import { api } from '../common/api.ts'
 import { getLanguageSetting } from '../i18n/index.ts'
-import { personalKey, putLegacyAside, type Me } from '../common/person.ts'
+import { activePerson, keptOfPerson, personalKey, putLegacyAside, type Me } from '../common/person.ts'
 import { fakeCaches } from '../testing/test-caches.ts'
 import { getThemeId } from '../common/theme.ts'
 import { getUnits, setUnits } from '../common/units.ts'
@@ -242,4 +242,15 @@ test("signing out deletes the person's data on the device, nobody else's", async
   await showDataOf(bea)
   await queueLoaded()
   expect(pendingWrites()).toHaveLength(1)
+})
+
+test('what a module keeps of the person shown is forgotten before someone else is active, or nobody; not when the same person is shown again', async () => {
+  const forgottenOf: (string | undefined)[] = []
+  onTestFinished(keptOfPerson(() => void forgottenOf.push(activePerson()?.id)))
+  await showDataOf(ann)
+  await showDataOf({ ...ann, displayName: 'Ann A.' })
+  expect(forgottenOf).toEqual([undefined])
+  await showDataOf(bea)
+  await showDataOf(null)
+  expect(forgottenOf).toEqual([undefined, ann.id, bea.id])
 })

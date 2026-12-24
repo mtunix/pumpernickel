@@ -112,6 +112,23 @@ export function setActivePerson(me: Me | null) {
   storage.set(activeKey, me && JSON.stringify(me))
 }
 
+const kept = new Set<() => void>()
+
+/**
+ * For a module that keeps something of the person shown in memory (their answers, their foods): registers forget, which
+ * drops it. Run whenever someone else is shown, or nobody (forgetKept), so nothing of one person reaches the next; the
+ * tests' reset runs it too. Answers how to take it back.
+ */
+export function keptOfPerson(forget: () => void) {
+  kept.add(forget)
+  return () => void kept.delete(forget)
+}
+
+/** Forgets what the modules keep in memory of the person shown (offline/person-data.ts, before the next is active). */
+export function forgetKept() {
+  for (const forget of kept) forget()
+}
+
 /** The localStorage key of a person's own `key`. */
 export const personalKey = (personId: string, key: string) => `person:${personId}:${key}`
 

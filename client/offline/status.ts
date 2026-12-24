@@ -1,5 +1,6 @@
 // What the status bar shows: offline / saved data, writes waiting to sync, a failed one, a new version.
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { keptOfPerson } from '../common/person.ts'
 
 export type FailedWrite = { seq: number; label: string; error: string }
 
@@ -32,6 +33,8 @@ export function setStatus(patch: Partial<Status>) {
   status = { ...status, ...patch }
   for (const listener of listeners) listener()
 }
+
+keptOfPerson(() => setStatus({ stale: false })) // (whether the last answer shown was a saved one)
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
