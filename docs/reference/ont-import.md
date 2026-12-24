@@ -3,6 +3,10 @@
 More → Data → Import from OpenNutriTracker. In ONT: Settings → Export / Import App Data → Export, JSON or CSV. Choose
 the zip; the **dry run** shows the counts per type, the date range, the dates that clash with your data (per type:
 skip those dates or replace yours), activities matched only approximately, and ONT's goals (shown, never applied).
+What an import does is worked out once (`actionsOf` in `server/import-ont/import.ts`): the dry run counts it, the import
+carries it out. The dry run comes before the choice per type, so its counts are those of an import that replaces every
+clash (a weigh-in in place of yours counts as a clash, not as new); skipping leaves out the clashing dates' items, and
+a deleted food only they need.
 "Mark imported days complete" is off by default (then the imported days without a mark are marked incomplete, so
 they aren't completed automatically). Then **Import** (one transaction). It is written against ONT's source and `docs/export-format.md` (repository state of 9 Nov 2026) and tested
 with a fixture built from them (`server/import-ont/fixtures/`).

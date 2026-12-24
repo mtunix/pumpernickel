@@ -122,11 +122,6 @@ export async function insertActivity(em: EntityManager, activity: NewActivity) {
 /** Every manual activity's id and date. */
 export const activityIdsAndDates = (em: EntityManager) => plainRows(em, Activity, {}, { fields: ['id', 'date'] })
 
-/** The ids of date's manual activities, in their order. */
-export async function activityIdsOn(em: EntityManager, date: string) {
-  return (await plainRows(em, Activity, { date }, { fields: ['id'], orderBy: { id: 'asc' } })).map((row) => row.id)
-}
-
 /** Deletes a manual activity; an id no activity has deletes nothing. */
 export async function deleteActivity(em: EntityManager, id: number) {
   const key = rowId(id)

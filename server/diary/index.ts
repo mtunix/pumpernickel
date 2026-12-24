@@ -9,7 +9,6 @@ export {
   deleteEntry,
   diaryTotals,
   entryIdsAndDates,
-  entryIdsOn,
   firstLoggedDate,
   hasEntries,
   insertEntry,
