@@ -44,6 +44,7 @@ describe('copying an exercise', () => {
       groupIds: [1],
       measure: 'seconds',
       track: 'weighted',
+      assisted: false,
       easier: 'Box hangs',
       archived: false,
       bodyweight: true,

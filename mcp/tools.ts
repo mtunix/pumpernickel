@@ -20,7 +20,7 @@ import * as z from 'zod'
 import { isDate } from '../shared/dates.ts'
 import { nutrientKeys } from '../shared/food-data/item.ts'
 import { bandLimits } from '../shared/training/bands.ts'
-import { setLimits } from '../shared/training/rules.ts'
+import { maxExerciseName, setLimits } from '../shared/training/rules.ts'
 import { ApiError, type Api } from './api.ts'
 
 export type Tool = {
@@ -186,7 +186,7 @@ const oneSet = z.strictObject({
     .nullable()
     .optional()
     .describe(
-      `The resistance bands used (their ids, list_bands), up to ${bandLimits.perSet}; one used twice is in it twice ([3, 3]), each at most as often as you have it. Instead of kg, for an exercise with bands.`,
+      `The resistance bands used (their ids, list_bands), up to ${bandLimits.perSet}; one used twice is in it twice ([3, 3]), each at most as often as you have it. For an exercise with bands (track bands: instead of kg; weighted_bands: with them).`,
     ),
 })
 
@@ -218,7 +218,7 @@ const trainingTools: Tool[] = [
     description:
       'Logs an exercise’s sets on a day: setsDone is how many sets are done now, in all (3 after the third set; 0 takes them back), and sets notes what each set given held, by its setNumber (1 to setsDone). ' +
       'A set given is noted whole: a field left out is none (so give each set all it held). Sets not given keep what they had; sets taken back (above setsDone) lose theirs. An exercise not planned that day becomes an extra of it. ' +
-      'What a set holds goes by the exercise (list_exercises): reps (or seconds), and weightKg or bands. ' +
+      'What a set holds goes by the exercise (list_exercises): reps (or seconds), and weightKg, bands or both (track weighted_bands). An assisted exercise’s bands are the help it had: a set without any (and no negative weightKg, which is help too) was done unassisted and counts as its hardest, so ask when nobody said which bands helped. ' +
       'Safe to repeat: the same call again sets the same values. Answers the exercise’s entry of the day, as get_training_day shows it.',
     inputSchema: z
       .strictObject({
@@ -332,7 +332,7 @@ const trainingTools: Tool[] = [
     name: 'list_exercises',
     description:
       'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (list_muscle_groups), measure (what a set’s reps count: reps or seconds), ' +
-      'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
+      'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands; weighted_bands kg and bands), assisted (with track bands: they help, as in assisted pull-ups, so less band is harder and a set without any the hardest; false: they resist, stronger is harder), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
       'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height) and countsReps (reps counted within a held set’s seconds: timedReps). ' +
       'create_exercise and copy_exercise make one; they are changed, archived and deleted in the app (More → Exercises).',
     inputSchema: z.strictObject({}),
@@ -349,7 +349,7 @@ const trainingTools: Tool[] = [
       'On an error nothing was made (a group that is none or not yours, a name you have already): put it right and ask again. ' +
       'A name you have already is refused, so asking again adds no second one. Answers the exercise, as list_exercises shows it.',
     inputSchema: z.strictObject({
-      name: z.string().trim().min(1).describe('Its name, e.g. "Nordic curl negatives" (trimmed, not blank).'),
+      name: z.string().trim().min(1).describe(`Its name, e.g. "Nordic curl negatives" (trimmed, 1–${maxExerciseName} characters).`),
       groupIds: z
         .array(z.number().int().positive())
         .optional()
@@ -361,12 +361,12 @@ const trainingTools: Tool[] = [
   tool({
     name: 'copy_exercise',
     description:
-      'Makes a new exercise like one of yours under another name: its muscle groups, how a set is logged (track, measure: reps, seconds, kg, bands), the easier variation, the activity and its minutes a set, whether its sets show as % of body weight, its own effort, the timer, what its setting is called and whether it counts reps in the time. ' +
+      'Makes a new exercise like one of yours under another name: its muscle groups, how a set is logged (track, measure: reps, seconds, kg, bands; assisted: whether the bands help), the easier variation, the activity and its minutes a set, whether its sets show as % of body weight, its own effort, the timer, what its setting is called and whether it counts reps in the time. ' +
       'Not its plan entries, sets, setting values or milestones. Pick one logged the way the new one is (Pistols for one-legged squats with reps); what differs (its groups, an easier variation it lacks) the person changes in the app. ' +
       'A name you have already is refused, so asking again adds no second one. Answers the new exercise.',
     inputSchema: z.strictObject({
       exerciseId: exerciseId.describe('The exercise to copy (list_exercises).'),
-      name: z.string().describe('The new exercise’s name (unique among yours).'),
+      name: z.string().describe(`The new exercise’s name (trimmed, 1–${maxExerciseName} characters, unique among yours).`),
     }),
     annotations: adds,
     run: ({ exerciseId, name }, api) => api.post(`/api/exercises/${exerciseId}/copy`, { name }),
@@ -378,7 +378,10 @@ const trainingTools: Tool[] = [
       'The aim is 8–12 sets a group a week. Give today’s date for what is still to come this week: the days before the date given count as over (their planned sets are not counted).',
     inputSchema: z.strictObject({ date }),
     annotations: reads,
-    run: ({ date }, api) => api.get(`/api/weeks/${encodeURIComponent(date)}`),
+    async run({ date }, api) {
+      const week = (await api.get(`/api/weeks/${encodeURIComponent(date)}`)) as { start: string; end: string; groups: unknown }
+      return { start: week.start, end: week.end, groups: week.groups } // (without what the app counts them from)
+    },
   }),
   tool({
     name: 'list_muscle_groups',
@@ -408,7 +411,7 @@ const trainingTools: Tool[] = [
     name: 'get_records',
     description:
       'Your personal records, per exercise with anything noted (exerciseId, name, steps): the steps its record went up by, oldest first, the last one the record (date, reps, weightKg, bands, …, bodyKg); the newest record first. ' +
-      'A set beats another by a harder setting first, then stronger bands, then more kg, then more reps (or seconds). Sessions on holiday count too, kept apart or not; so do milestones entered in the app.',
+      'A set beats another by a harder setting first, then stronger bands (assisted exercises: less help from bands or a negative weightKg, none the best; a weightKg above 0 counts for nothing), then more kg (exercises that don’t log bands alone: more kg before stronger bands), then more reps (or seconds). Sessions on holiday count too, kept apart or not; so do milestones entered in the app.',
     inputSchema: z.strictObject({}),
     annotations: reads,
     run: (_input, api) => api.get('/api/records'),

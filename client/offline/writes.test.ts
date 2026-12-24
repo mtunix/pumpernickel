@@ -1,6 +1,6 @@
 import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import type { Energy } from '../energy/nutrition-types.ts'
-import type { Day } from '../training/types.ts'
+import type { Day, Week } from '../training/types.ts'
 import { applyPending, labelOf, type OverlayContext, type PendingWrite, writes as build } from './writes.ts'
 
 const none = { kcal: 0, protein: 0, carbs: 0, sugar: 0, fat: 0, saturatedFat: 0, fibre: 0, salt: 0 }
@@ -307,6 +307,62 @@ test('training: sets, details, skip, note, an extra added and one removed', () =
   expect(result.entries[2].extra).toBe(true)
   expect(result.note).toBe('Tired')
   expect(result.efforts).toEqual([{ exerciseId: 0, rpe: 7 }])
+})
+
+test('the Training week: sets and skips waiting count as the server will count them, in the week they are of only', () => {
+  const week: Week = {
+    start: '2026-11-09',
+    end: '2026-11-15',
+    groups: [
+      { id: 1, name: 'Chest', setsDone: 2, setsPlanned: 5 },
+      { id: 2, name: 'Back', setsDone: 2, setsPlanned: 3 },
+    ],
+    sources: {
+      exercises: [
+        { id: 1, groupIds: [1] }, // push-ups
+        { id: 2, groupIds: [1, 2] }, // rows
+        { id: 3, groupIds: [2] }, // pull-ups
+      ],
+      days: [
+        { date: '2026-11-09', exerciseId: 2, planned: [], setsDone: 2, skipped: false }, // Monday, over
+        { date: '2026-11-10', exerciseId: 1, planned: [3], setsDone: 0, skipped: false },
+        { date: '2026-11-11', exerciseId: 2, planned: [2], setsDone: 0, skipped: false },
+        { date: '2026-11-12', exerciseId: 3, planned: [1], setsDone: 0, skipped: false },
+      ],
+    },
+  }
+  const at = (date: string, exerciseId: number) => ({ date, exerciseId })
+  const count = (...writes: PendingWrite[]) =>
+    (applyPending('/api/weeks/2026-11-09?from=2026-11-10', structuredClone(week), writes, context()) as Week).groups.map((g) => [g.setsDone, g.setsPlanned])
+  const tuesday = '2026-11-10'
+
+  expect(count(build.sets(at(tuesday, 1), 1), build.sets(at(tuesday, 1), 2))).toEqual([
+    [4, 3],
+    [2, 3],
+  ])
+  expect(count(build.skip(at('2026-11-11', 2), true))).toEqual([
+    [2, 3],
+    [2, 1],
+  ])
+  expect(count(build.skip(at('2026-11-11', 2), true), build.skip(at('2026-11-11', 2), false))).toEqual([
+    [2, 5],
+    [2, 3],
+  ])
+  expect(count(build.sets(at(tuesday, 3), 4, 'Pull-ups'))).toEqual([
+    [2, 5],
+    [6, 3], // an extra that day: Thursday's stay planned
+  ])
+  expect(count(build.sets(at('2026-11-09', 2), null))).toEqual([
+    [0, 5],
+    [0, 3],
+  ])
+  expect(count(build.sets(at('2026-11-08', 1), 5), build.sets(at('2026-11-16', 1), 5))).toEqual([
+    [2, 5],
+    [2, 3],
+  ])
+
+  const { sources: _, ...before } = week // saved on the phone before it came with them: stays as it was
+  expect(applyPending('/api/weeks/2026-11-09', structuredClone(before), [build.sets(at(tuesday, 1), 1)], context())).toEqual(before)
 })
 
 test("training: a set's bands, sorted; bands alone keep a set, an empty list (or what no bands are) is none", () => {

@@ -21,6 +21,8 @@ export const sets = {
   bandsJoin: ' + ',
   /** A band of a set that is not (yet) known on this phone: "Band 9" (its id). */
   unknownBand: (id: number) => `Band ${id}`,
+  /** What a set of an assisted exercise (its bands help) was done with when it had none: "5 × no band", "Use no band". */
+  noBand: 'no band',
   /** What a record gained: "+2 reps", "+5 s", "+1 easier rep". */
   gain: {
     reps: (n: number) => `+${n} ${n === 1 ? 'rep' : 'reps'}`,
@@ -50,6 +52,13 @@ export const sets = {
     harderVariation: (planned: string, far: string) => `Every set reached ${planned} last time: add weight or a harder variation${far}.`,
     /** Bands, and no stronger combination of them than last time's. */
     strongestBands: (planned: string, far: string) => `Every set reached ${planned} last time with your strongest bands: try a harder variation${far}.`,
+    /** Exercises with kg and bands: the kg to go up to or stay at, the bands as last time ("62.5 kg with the same bands"). */
+    sameBands: (load: string) => `${load} with the same bands`,
+    /** Assisted exercises (the bands help): the next weaker bands ("Red (7–16 kg)"), then none. */
+    lessHelp: (planned: string, load: string) => `Every set reached ${planned} last time: less help, go down to ${load}.`,
+    withoutBand: (planned: string) => `Every set reached ${planned} last time: less help, do it without a band.`,
+    /** … and none last time already. */
+    unassisted: (planned: string, far: string) => `Every set reached ${planned} last time without a band: try a harder variation${far}.`,
     more: (planned: string, seconds: boolean) => `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
   },
 }

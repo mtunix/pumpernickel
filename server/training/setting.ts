@@ -25,13 +25,17 @@ export function settingIn(changes: { date: string; value: number }[], date: stri
   return changes.findLast((change) => compareText(change.date, date) <= 0)?.value ?? null
 }
 
-/** The setting an exercise has (what it is called, which way is harder); null for none. */
-export async function settingOf(em: EntityManager, exerciseId: number): Promise<Setting | null> {
-  const id = rowId(exerciseId)
-  const text = id === undefined ? undefined : (await em.findOne(Exercise, { id }))?.setting
+/** The setting stored with an exercise (exercises.setting); null for none. */
+export function settingFrom(text: unknown): Setting | null {
   if (typeof text !== 'string') return null
   const setting = JSON.parse(text)
   return isSetting(setting) ? setting : null
+}
+
+/** The setting an exercise has (what it is called, which way is harder); null for none. */
+export async function settingOf(em: EntityManager, exerciseId: number): Promise<Setting | null> {
+  const id = rowId(exerciseId)
+  return id === undefined ? null : settingFrom((await em.findOne(Exercise, { id }))?.setting)
 }
 
 /** A setting as stored: name and unit trimmed, the step only when there is one, nothing else kept. */

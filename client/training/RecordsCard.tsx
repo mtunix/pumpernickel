@@ -24,7 +24,7 @@ import { formatShortDayOrDate } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { formatNumber, useUnits, weightUnit } from '../common/units.ts'
 import type { Exercise, ExerciseRecord, Milestone } from './types.ts'
-import type { Band } from '../../shared/training/bands.ts'
+import { type Band, bandOrderOf } from '../../shared/training/bands.ts'
 
 /** Records shown before "Show all". */
 const shownRecords = 6
@@ -104,6 +104,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
               const measure = measureOf(record.exerciseId)
               const percent = exercise(record.exerciseId)?.bodyweight ? percentOfBody(best.weightKg, best.bodyKg) : null
               const setting = exercise(record.exerciseId)?.setting ?? null
+              const order = bandOrderOf(exercise(record.exerciseId))
               return (
                 <li key={record.exerciseId} aria-label={record.name} className="flex items-start gap-2 border-t py-2 first:border-t-0 first:pt-0">
                   <Trophy aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-success" />
@@ -111,11 +112,11 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
                     <div className="font-medium">{record.name}</div>
                     <div className="text-xs text-muted-foreground">
                       {formatDate(best.date, today)}
-                      {before && ` · ${t.records.since(recordGain(best, before, measure, setting, units, bands), formatDate(before.date, today))}`}
+                      {before && ` · ${t.records.since(recordGain(best, before, measure, setting, units, bands, order), formatDate(before.date, today))}`}
                     </div>
                   </div>
                   <span className="flex shrink-0 flex-col items-end">
-                    <span className="font-semibold tabular-nums">{setLabel(best, measure, units, bands)}</span>
+                    <span className="font-semibold tabular-nums">{setLabel(best, measure, units, bands, order === 'least help first')}</span>
                     {percent !== null && (
                       <span className="text-xs text-muted-foreground tabular-nums">{t.records.percentOfBody(formatNumber(percent, { digits: 0 }))}</span>
                     )}

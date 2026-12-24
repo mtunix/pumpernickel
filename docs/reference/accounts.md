@@ -127,8 +127,10 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     (`POST /api/exercises/:id/copy`) only adds a row, which a holiday's week may need (Nordic curls instead of
     weighted deadlifts): a leaked token can add exercises and take names, never change or delete one. The rest only
     read, and with the training they read the body weight: `bodyKg` (the 7-day average of the date) in the day, its
-    `previous` and `best`, the sessions and the records. The week (`GET /api/weeks/:date`: its start and end, and per
-    muscle group the sets done and still planned) carries nothing more than the days do.
+    `previous` and `best`, the sessions and the records. The week (`GET /api/weeks/:date`: its start and end, per
+    muscle group the sets done and still planned, and as `sources` what these are counted from: each exercise's muscle
+    groups, and per day its sets planned and done and whether it is skipped) carries nothing more than the days and
+    the exercises do.
   - **Training routes a token doesn't reach, and why** (they are done in the app): deleting an exercise
     (`DELETE /api/exercises/:id`: its sets, plan entries and milestones go, for good); changing one (`PUT
     /api/exercises/:id`), rare and wide: how every set of it is logged and read (`track`, `measure`, the setting), or,

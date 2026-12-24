@@ -169,6 +169,7 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('get', '/api/bands')
   await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [3, 1, 1] }) // the archived red twice
   await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [2, 2] }, { status: 400 }) // (one of it)
+  await call('put', '/api/exercises/2', { name: 'Push-ups', groupIds: [1], measure: 'reps', assisted: true, archived: false })
   await call('get', '/api/days/2026-12-08')
   // (After the last insert: a level-up deleted here would give its id again on SQLite, not on Postgres.)
   await call('put', '/api/exercises/6', { ...hangs, setting: { name: 'Edge', unit: 'mm', harder: 'more' } })

@@ -46,6 +46,8 @@ export const history = {
     heaviest: (unit: string) => `Heaviest set per session (${unit})`,
     /** Exercises with bands: the strongest bands of each session, their middle as the line and their range shaded. */
     strongestBands: (unit: string) => `Strongest bands per session (${unit})`,
+    /** Assisted exercises, where the bands help: the chart is upside down, no band (0) at the top. */
+    leastHelp: (unit: string) => `Least help from bands per session (${unit}, less is higher up)`,
     bandsRange: 'Range of the bands',
     mostTimedReps: 'Most reps within a held set',
     longestHold: 'Longest hold (s)',

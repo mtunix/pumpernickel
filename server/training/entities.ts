@@ -31,7 +31,7 @@ export const Exercise = defineEntity({
     activityCode: p.text().nullable().default('02054'), // Compendium code its sets count as; NULL = not counted
     minutesPerSet: p.type(RealType).default(3), // incl. rest
     // What Today asks for per done set: just the count ('sets'), its reps (or seconds, see measure: 'amount'), or those
-    // and the kg ('weighted') or the bands used ('bands').
+    // and the kg ('weighted'), the bands used ('bands') or both ('weighted_bands').
     track: p.text().default('sets'),
     // An easier variation each set ends with (pistols, then box pistols): its reps are noted per set too. NULL = none.
     easier: p.text().nullable(),
@@ -42,6 +42,9 @@ export const Exercise = defineEntity({
     ownEffort: p.type(FlagType).default(0), // its own effort (RPE) per day, apart from the rest of the day's training
     timer: p.text().nullable(), // the hang timer's settings as JSON (shared/training/rules.ts Timer); NULL = from the plan's reps
     setting: p.text().nullable(), // what makes it harder without kg, as JSON (shared/training/rules.ts Setting); NULL = none
+    // With track 'bands': the bands help (band-assisted pull-ups), so less band is harder and none the hardest. 0: they
+    // resist, the stronger the harder.
+    assisted: p.type(FlagType).default(0),
     userId: owner, // the person's (owner.ts)
   },
   uniques: [{ name: 'exercises_name_unique', properties: ['userId', 'name'] }],
@@ -49,7 +52,7 @@ export const Exercise = defineEntity({
     { name: 'exercises_name_check', expression: "name <> ''" },
     { name: 'exercises_measure_check', expression: "measure IN ('reps', 'seconds')" },
     { name: 'exercises_minutes_per_set_check', expression: 'minutes_per_set >= 0' },
-    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted', 'bands')" },
+    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands')" },
     { name: 'exercises_easier_check', expression: "easier <> ''" },
   ],
 })

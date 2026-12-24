@@ -117,7 +117,7 @@ describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
     expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [1.5] })).toEqual(noGroup) // not made (one transaction)
     expect(await answer('put', '/api/exercises/1', { name: 'Row', groupIds: [2.5], measure: 'reps', archived: false })).toEqual(noGroup)
     expect((await read('/api/exercises')).map((e: { id: number; name: string; groupIds: number[] }) => [e.id, e.name, e.groupIds])).toEqual([
-      [1, 'Row', [1]], // a refused edit changes nothing (one transaction: training/plan.ts)
+      [1, 'Row', [1]], // a refused edit changes nothing (one transaction: training/exercises.ts)
       [2, 'Squat', [2]],
     ])
 

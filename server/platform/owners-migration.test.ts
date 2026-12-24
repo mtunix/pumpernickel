@@ -142,10 +142,11 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before. The supplement's
     // reminder at 08:00 became its time's (any time), and the reminder sent that day the time's (supplement_slot_reminders).
     // A set's bands came later too (band_sets): none. So did holidays: every plan from before is a usual one, without an
-    // end.
+    // end; and assisted exercises: none is.
     expect(withoutOwner).toEqual({
       ...data,
       plans: data.plans.map((row) => ({ ...row, kind: 'usual', ends_on: null })),
+      exercises: data.exercises.map((row) => ({ ...row, assisted: 0 })),
       plan_entries: data.plan_entries.map((row) => ({ ...row, minutes: null })),
       set_details: data.set_details.map((row) => ({ ...row, bands: null })),
       supplements: data.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null })),

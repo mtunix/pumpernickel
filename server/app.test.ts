@@ -53,6 +53,7 @@ describe('exercises', () => {
         groupIds: [1, 2],
         measure: 'reps',
         track: 'sets',
+        assisted: false,
         easier: null,
         archived: false,
         bodyweight: false,
@@ -71,6 +72,7 @@ describe('exercises', () => {
           groupIds: [1, 2],
           measure: 'reps',
           track: 'sets',
+          assisted: false,
           easier: null,
           archived: false,
           bodyweight: false,
@@ -126,6 +128,7 @@ describe('exercises', () => {
         groupIds: [2],
         measure: 'reps',
         track: 'sets',
+        assisted: false,
         easier: null,
         archived: false,
         bodyweight: false,
@@ -144,6 +147,7 @@ describe('exercises', () => {
           groupIds: [2],
           measure: 'reps',
           track: 'sets',
+          assisted: false,
           easier: null,
           archived: false,
           bodyweight: false,
@@ -460,7 +464,18 @@ describe('set details', () => {
   test('what to ask for per set is set per exercise, and stays when left out', async () => {
     const app = await appWithLoggedPullUps()
     const exercise = { name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: false }
-    const saved = { id: 1, ...exercise, track: 'weighted', easier: null, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }
+    const saved = {
+      id: 1,
+      ...exercise,
+      track: 'weighted',
+      assisted: false,
+      easier: null,
+      bodyweight: false,
+      ownEffort: false,
+      timer: null,
+      setting: null,
+      countsReps: false,
+    }
     await request(app)
       .put('/api/exercises/1')
       .send({ ...exercise, track: 'weighted' })
@@ -480,7 +495,7 @@ describe('set details', () => {
     await request(app)
       .put('/api/exercises/1')
       .send({ ...plank, countsReps: true })
-      .expect(200, { id: 1, ...plank, easier: null, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: true })
+      .expect(200, { id: 1, ...plank, assisted: false, easier: null, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: true })
     await request(app).put('/api/exercises/1').send(plank).expect(200) // left out: stays
     expect((await request(app).get('/api/exercises')).body[0].countsReps).toBe(true)
     await request(app)
@@ -519,7 +534,7 @@ describe('set details', () => {
   test('an easier variation per exercise; each set notes its reps too, in the CSV as well', async () => {
     const app = await appWithLoggedPullUps()
     const exercise = { name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: false }
-    const flags = { bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }
+    const flags = { assisted: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }
     await request(app)
       .put('/api/exercises/1')
       .send({ ...exercise, track: 'amount', easier: ' Band pull-ups ' })
@@ -630,6 +645,16 @@ describe('weekly totals', () => {
           { id: 2, name: 'Triceps', setsDone: 7, setsPlanned: 0 },
           { id: 3, name: 'Calves', setsDone: 0, setsPlanned: 0 },
         ],
+        sources: {
+          exercises: [
+            { id: 1, groupIds: [1, 2] },
+            { id: 2, groupIds: [2] },
+          ],
+          days: [
+            { date: '2026-11-02', exerciseId: 1, planned: [], setsDone: 4, skipped: false },
+            { date: '2026-11-08', exerciseId: 2, planned: [], setsDone: 3, skipped: false },
+          ],
+        },
       })
   })
 })

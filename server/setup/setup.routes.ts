@@ -4,7 +4,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import type { Express } from 'express'
 import { requestEm } from '../platform/request-em.ts'
 import { getSetting, setInstanceSetting, setSetting } from '../settings/index.ts'
-import { addStarter, isLibraryExercise, PlanNotEmpty, type StarterRequest } from '../training/index.ts'
+import { addStarter, isLibraryExercise, type StarterRequest } from '../training/index.ts'
 import { isTemplateId } from '../../shared/training/starter/templates.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { instanceSteps, isAdmin, type Uses } from './setup.ts'
@@ -46,11 +46,8 @@ export function registerSetupRoutes(app: Express, options: { foodsStatus: () => 
     if (groups !== undefined && typeof groups !== 'boolean') return res.status(400).json({ error: 'groups is true or false.' })
     if (exercises !== undefined && !(Array.isArray(exercises) && exercises.every(isLibraryExercise)))
       return res.status(400).json({ error: 'exercises are names from the library.' })
-    try {
-      res.json(await addStarter(requestEm(), { template, library, exercises, groups } as StarterRequest))
-    } catch (error) {
-      if (error instanceof PlanNotEmpty) return res.status(409).json({ error: error.message })
-      throw error
-    }
+    const added = await addStarter(requestEm(), { template, library, exercises, groups } as StarterRequest)
+    if ('refused' in added) return res.status(409).json({ error: t().setup.planNotEmpty })
+    res.json(added)
   })
 }

@@ -9,7 +9,6 @@ import type { SqlEntityManager } from '@mikro-orm/sql'
 import { localDate } from '../../shared/dates.ts'
 import { usualPlanIdOn } from './plan.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from './entities.ts'
-import { t } from '../../shared/i18n/index.ts'
 import { localStarter, type LocalStarterExercise } from '../../shared/training/starter/localized.ts'
 import type { TemplateId } from '../../shared/training/starter/templates.ts'
 
@@ -22,7 +21,8 @@ export type StarterRequest = {
 
 export type StarterResult = { groups: number; exercises: number; entries: number } // how many rows were added
 
-export class PlanNotEmpty extends Error {}
+/** Why nothing was added: a template's days would go into a plan that has entries. setup.routes.ts makes it a 409. */
+export type StarterRefused = { refused: 'plan not empty' }
 
 /** The library in the language now, by name. */
 const libraryByName = () => new Map(localStarter().exercises.map((exercise) => [exercise.name, exercise]))
@@ -50,9 +50,9 @@ async function insertedId(qb: { applyFilters(): Promise<void>; execute(method: '
 
 /**
  * Adds what was asked for in one transaction. Plan entries only go into the usual plan that applies today (also during
- * a holiday), and only while it has none: otherwise PlanNotEmpty is thrown before anything is added.
+ * a holiday), and only while it has none: otherwise refused, before anything is added.
  */
-export async function addStarter(em: EntityManager, request: StarterRequest): Promise<StarterResult> {
+export async function addStarter(em: EntityManager, request: StarterRequest): Promise<StarterResult | StarterRefused> {
   const starter = localStarter()
   const library = libraryByName()
   const template = request.template ? starter.templates.find((t) => t.id === request.template)! : undefined
@@ -65,7 +65,7 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
 
   return em.transactional(async (em) => {
     const planId = await usualPlanIdOn(em, localDate())
-    if (template?.days.length && (await em.count(PlanEntry, { planId })) > 0) throw new PlanNotEmpty(t().setup.planNotEmpty)
+    if (template?.days.length && (await em.count(PlanEntry, { planId })) > 0) return { refused: 'plan not empty' } as const
 
     const result: StarterResult = { groups: 0, exercises: 0, entries: 0 }
     const sql = em as SqlEntityManager // the EntityManager of a SQL database: it has the query builder

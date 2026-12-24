@@ -75,6 +75,9 @@ export const training = {
     /** A set's bands (exercises that track them): picked as chips, "Bands of next set"; "Red + Blue · 18–39 kg" */
     bands: 'Bands',
     noBands: 'No bands',
+    /** Assisted exercises (the bands help): a chip for a set without one, and what to do before anything is picked. */
+    noBand: 'No band',
+    pickBands: 'Pick the bands that help, or No band',
     noBandsYet: 'No bands yet: add yours under More → Exercises.',
   },
   /** A setting on the card (feet to hands: 55 cm) */

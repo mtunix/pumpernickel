@@ -25,9 +25,13 @@ The app keeps working without a connection to the server (no network, VPN down, 
   in `client/offline/writes.ts`: its url (one pattern, which its builder fills in and by which a queued one is
   recognised: a page names the change, `writes.sets(…)`, and sends it with `api.send`; `api.put`, `post` and `delete`
   refuse a queueable url), its label in the status bar and what it changes in each answer (entries,
-  meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, From training). Where the server has
+  meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, the Training week's sets per muscle
+  group, From training). Where the server has
   the rule it is imported, not copied: activity kcal and the rounding (`shared/energy.ts`), which set details are kept
-  (`shared/training/rules.ts`; a set's bands sorted, `shared/training/bands.ts`), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
+  (`shared/training/rules.ts`; a set's bands sorted, `shared/training/bands.ts`), the Training week
+  (`shared/training/week.ts`; `/api/weeks/:date` sends what it is counted from as `sources`: each exercise's muscle
+  groups, and per day its sets planned and done and whether it is skipped, so sets and skips logged offline
+  count), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
   sends their inputs as `training`, with each exercise's plan entry of the day and whether the date is today, so sets
   and training minutes logged offline move kcal left too, and a planned session done offline leaves Planned) and the diary's
   (`shared/diary/rules.ts`: a changed amount or portion, quick adds, rounding, meal and day totals, the search of your

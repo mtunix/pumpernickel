@@ -159,9 +159,10 @@ test('a queued change the server refuses shows its error and can be discarded', 
   expect(screen.queryByText(/waiting to sync/)).not.toBeInTheDocument()
 })
 
-test('training offline: set taps keep their order and are sent later', async () => {
+test('training offline: set taps keep their order, count in the week and are sent later', async () => {
   const { server, goOffline, goOnline } = await seed()
-  await server.post('/api/exercises').send({ name: 'Push-ups', groupIds: [] })
+  await server.post('/api/groups').send({ name: 'Chest' })
+  await server.post('/api/exercises').send({ name: 'Push-ups', groupIds: [1] })
   await server.post('/api/plan').send({ weekday: 2, exerciseId: 1, sets: '3', reps: '10', notes: '', optional: false })
   render(
     <>
@@ -170,12 +171,14 @@ test('training offline: set taps keep their order and are sent later', async () 
     </>,
   )
   const card = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+  expect(await screen.findByRole('row', { name: 'Chest 0 / 8 +3 planned' })).toBeInTheDocument()
   goOffline()
   await userEvent.click(card.getByRole('button', { name: 'Log set 1' }))
   await userEvent.click(card.getByRole('button', { name: 'Log set 2' }))
   await userEvent.click(card.getByRole('button', { name: 'Log set 3' }))
   expect(await screen.findByText('3 changes waiting to sync')).toBeInTheDocument()
   expect(card.getByRole('img', { name: 'Done' })).toBeInTheDocument()
+  expect(await screen.findByRole('row', { name: 'Chest 3 / 8' })).toBeInTheDocument()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
   goOnline()

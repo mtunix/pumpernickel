@@ -8,7 +8,7 @@ import { sqliteConnection } from '../platform/orm.ts'
 import { getSetting } from '../settings/settings.ts'
 import { markSetupDoneIfUsed } from './setup.ts'
 import { userEm, userOf } from '../platform/owner.ts'
-import { addStarter, PlanNotEmpty } from '../training/starter.ts'
+import { addStarter } from '../training/starter.ts'
 import { appWithoutLogin, describeDatabases, firstUserEm, legacyDatabase, testApp, testDatabases } from '../testing/test-databases.ts'
 import { Exercise, ExerciseGroup, MuscleGroup, PlanEntry } from '../training/entities.ts'
 import { Weight } from '../body/entities.ts'
@@ -275,7 +275,7 @@ describeDatabases(testDatabases)('on $name', (database) => {
 
     const counts = async () => [await read.count(MuscleGroup), await read.count(Exercise), await read.count(ExerciseGroup), await read.count(PlanEntry)]
     const before = await counts()
-    await expect(addStarter(em, { template: 'full-body', library: true })).rejects.toThrow(PlanNotEmpty)
+    expect(await addStarter(em, { template: 'full-body', library: true })).toEqual({ refused: 'plan not empty' })
     expect(await counts()).toEqual(before)
     expect(await addStarter(em, { exercises: ['Back squat', 'Bench press'] })).toEqual({ groups: 0, exercises: 0, entries: 0 })
     expect(await counts()).toEqual(before)

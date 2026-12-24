@@ -1,5 +1,6 @@
 // Shapes of the API's JSON (see server/training/).
 import type { SetDetail, Setting, SetValues, Timer } from '../../shared/training/rules.ts'
+import type { GroupWeek, WeekSources } from '../../shared/training/week.ts'
 
 export type { SetDetail, Setting, SetValues, Timer }
 
@@ -11,6 +12,7 @@ export type Exercise = {
   groupIds: number[]
   measure: 'reps' | 'seconds' // what the reps field of set details counts
   track: Track
+  assisted?: boolean // with track bands: they help, less is harder (missing in a list saved on the phone before)
   easier: string | null // the easier variation each set ends with ("Box pistols"), its reps noted too; null = none
   archived: boolean // hidden from plan and pickers, history kept
   bodyweight: boolean // its kg are added to body weight (pull-ups, hangs): sets also show as % of body weight
@@ -21,7 +23,7 @@ export type Exercise = {
 }
 
 /** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg or bands. */
-export type Track = 'sets' | 'amount' | 'weighted' | 'bands'
+export type Track = 'sets' | 'amount' | 'weighted' | 'bands' | 'weighted_bands'
 
 /** A plan applies from startsOn until endsOn (the day before the next one starts; null: still going). */
 export type Plan = {
@@ -76,7 +78,8 @@ export type Day = { date: string; entries: DayEntry[]; note: string; efforts: Ef
 export type Week = {
   start: string
   end: string
-  groups: (Group & { setsDone: number; setsPlanned: number })[] // setsPlanned: still to come this week
+  groups: GroupWeek[]
+  sources?: WeekSources // what groups is counted from (missing in a week saved on the phone before it had them)
 }
 
 export type History = {

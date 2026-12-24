@@ -75,15 +75,60 @@ export function combinationRange(ids: readonly number[], bands: readonly Pick<Ba
  */
 export function combinationStrength(ids: readonly number[] | null | undefined, bands: readonly Pick<Band, 'id' | 'minKg' | 'maxKg'>[]) {
   const range = combinationRange(ids ?? [], bands)
-  // To the mg: kg typed in lb are kept exact, and their sums differ in the last bits (5 + 5–20 lb vs 10–25 lb).
+  return range ? strengthOf(range) : { strength: 0, maxKg: 0 }
+}
+
+/** The strength of a range of kg. To the mg: kg typed in lb are kept exact, and their sums differ in the last bits (5 + 5–20 lb vs 10–25 lb). */
+function strengthOf({ minKg, maxKg }: { minKg: number; maxKg: number }) {
   const mg = (kg: number) => Math.round(kg * 1e6) / 1e6
-  return range ? { strength: mg((range.minKg + range.maxKg) / 2), maxKg: mg(range.maxKg) } : { strength: 0, maxKg: 0 }
+  return { strength: mg((minKg + maxKg) / 2), maxKg: mg(maxKg) }
 }
 
 /** Which of two combinations is stronger (> 0: a): by strength, then by upper ends (combinationStrength); 0 for a tie. */
 export function compareStrength(a: readonly number[], b: readonly number[], bands: readonly Band[]) {
   const [strengthA, strengthB] = [combinationStrength(a, bands), combinationStrength(b, bands)]
   return strengthA.strength - strengthB.strength || strengthA.maxKg - strengthB.maxKg
+}
+
+/** What helped a set of an assisted exercise: its bands, and a negative kg. */
+type Helped = { bands?: readonly number[] | null; weightKg: number | null }
+
+/**
+ * How much an assisted set was helped, in kg, as a range: its bands' (combinationRange), and the amount of a negative
+ * kg on both ends (−20 kg is 20 kg of help, as it is noted without bands). 0–0: not at all; kg added change nothing.
+ * Null with a band not known.
+ */
+export function helpOf({ bands: ids, weightKg }: Helped, bands: readonly Pick<Band, 'id' | 'minKg' | 'maxKg'>[]) {
+  const range = ids?.length ? combinationRange(ids, bands) : { minKg: 0, maxKg: 0 }
+  const taken = Math.max(0, -(weightKg ?? 0))
+  return range && { minKg: range.minKg + taken, maxKg: range.maxKg + taken }
+}
+
+/**
+ * Which of two assisted sets was helped more (> 0: a): by the middle of the help, then by its upper end; 0 for a tie. A
+ * band not known is no less help than any other, so it never passes for none.
+ */
+export function compareHelp(a: Helped, b: Helped, bands: readonly Pick<Band, 'id' | 'minKg' | 'maxKg'>[]) {
+  const [helpA, helpB] = [helpOf(a, bands), helpOf(b, bands)]
+  if (!helpA || !helpB) return Number(!helpA) - Number(!helpB)
+  const [strengthA, strengthB] = [strengthOf(helpA), strengthOf(helpB)]
+  return strengthA.strength - strengthB.strength || strengthA.maxKg - strengthB.maxKg
+}
+
+/**
+ * How an exercise's bands rank its sets (rules.ts beats): resisted, the stronger the harder; assisted (band-assisted
+ * pull-ups), the bands help, so the less of them the harder, and none is the hardest. With kg too, the kg come first.
+ */
+export type BandOrder = 'strongest first' | 'least help first' | 'kg first'
+
+/**
+ * The order of an exercise's bands: they help only where it notes bands and no kg (assisted, left as it was, counts
+ * there alone). Any other goes by its kg first, also when it notes no bands or no kg (any more): its older sets may
+ * have both.
+ */
+export function bandOrderOf(exercise: { track: string; assisted?: boolean } | undefined): BandOrder {
+  if (exercise?.track !== 'bands') return 'kg first'
+  return exercise.assisted ? 'least help first' : 'strongest first'
 }
 
 /** Two lists of ids in order: by their ids one by one, the shorter first. */
@@ -119,4 +164,15 @@ export function bandLadder(bands: readonly Band[], maxBands = bandLimits.perSet)
  */
 export function nextCombination(current: readonly number[], bands: readonly Band[]): number[] | null {
   return bandLadder(bands).find((rung) => compareStrength(rung, current, bands) > 0) ?? null
+}
+
+/**
+ * With less help than a set had (helpOf), for assisted exercises: the next combination down the ladder, the strongest
+ * one that helps less (a tie is no step; of equally strong ones the one of fewest bands), and below the weakest no band
+ * (an empty list); null when nothing helped the set. It may hold archived bands, as for nextCombination.
+ */
+export function nextLessHelp(set: Helped, bands: readonly Band[]): number[] | null {
+  if (compareHelp(set, { weightKg: null }, bands) <= 0) return null
+  const weaker = bandLadder(bands).filter((rung) => compareHelp({ bands: rung, weightKg: null }, set, bands) < 0)
+  return weaker.find((rung) => compareStrength(rung, weaker.at(-1)!, bands) === 0) ?? []
 }

@@ -16,6 +16,18 @@ describe('ticksFor', () => {
 })
 
 describe('LineChart', () => {
+  it('upside down, less is higher up: 0 at the top, the labels with it', () => {
+    const points = [
+      { date: '2026-11-01', value: 30 },
+      { date: '2026-11-08', value: 0 },
+    ]
+    render(createElement(LineChart, { label: 'Help (kg)', unit: 'kg', points, upsideDown: true }))
+    const chart = screen.getByRole('img', { name: 'Help (kg)' })
+    const heights = [...chart.querySelectorAll('circle')].map((dot) => Number(dot.getAttribute('cy')))
+    expect(heights[1]).toBeLessThan(heights[0]) // (down the page is more)
+    expect(Number(screen.getByText('0').getAttribute('y'))).toBe(heights[1])
+  })
+
   it('can be held with a finger to read the tooltip: no text selection, no context menu', () => {
     const points = [
       { date: '2026-11-01', value: 12 },

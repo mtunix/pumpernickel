@@ -14,6 +14,7 @@ import { formatNumber } from './units.ts'
 // to the tooltip per date (e.g. the setting of that session).
 // `range` shades from low to high around each dot (e.g. the range of the bands a set was done with, the dot their
 // middle), with a legend; the axis includes it.
+// `upsideDown` puts low values at the top, where less is better (e.g. the help of the bands in assisted pull-ups).
 // A finger held on the chart reads the tooltip: a long press selects no axis text and opens no callout or context menu.
 
 const width = 340
@@ -58,6 +59,7 @@ export function LineChart(props: {
   markers?: { date: string; label: string }[]
   notes?: Record<string, string>
   range?: { points: { date: string; low: number; high: number }[]; label: string }
+  upsideDown?: boolean
 }) {
   const t = useT().history.chart
   const [hovered, setHovered] = useState<string>()
@@ -80,7 +82,10 @@ export function LineChart(props: {
   const plotWidth = width - margin.left - margin.right
   const plotHeight = height - margin.top - margin.bottom
   const x = (date: string) => (dates.length === 1 ? margin.left + plotWidth / 2 : margin.left + ((Date.parse(date) - firstTime) / span) * plotWidth)
-  const y = (value: number) => margin.top + plotHeight - ((value - bottom) / (top - bottom)) * plotHeight
+  const y = (value: number) => {
+    const share = (value - bottom) / (top - bottom)
+    return margin.top + (props.upsideDown ? share : 1 - share) * plotHeight
+  }
 
   function nearest(event: React.PointerEvent<SVGSVGElement>) {
     const box = event.currentTarget.getBoundingClientRect()
@@ -96,7 +101,7 @@ export function LineChart(props: {
   const hoveredExtra = extra.find((point) => point.date === hovered)
   const hoveredRange = range.find((point) => point.date === hovered)
   const format = (value: number) => `${formatNumber(value)} ${props.unit}`
-  const rangeText = (point: { low: number; high: number }) => `${formatNumber(point.low)}–${formatNumber(point.high)} ${props.unit}`
+  const rangeText = (point: { low: number; high: number }) => `${[...new Set([point.low, point.high].map((end) => formatNumber(end)))].join('–')} ${props.unit}`
   const exact = (value: number) => formatNumber(value, { digits: 2 }) // a dot as measured (converted ones to 2 decimals)
   return (
     <figure className="relative m-0 select-none [-webkit-touch-callout:none]">

@@ -205,9 +205,8 @@ describe('holidays', () => {
   test("a starter template fills the usual plan of today, not the holiday's", async () => {
     const em = await firstUserEm((await testDatabase()).orm) // plan 1 from today, empty
     await addHoliday(em, lanzarote) // 2, empty as well
-    const { entries } = await addStarter(em, { template: 'full-body' })
-    expect(entries).toBeGreaterThan(0)
-    expect(await em.fork().count(PlanEntry, { planId: 1 })).toBe(entries)
+    expect(await addStarter(em, { template: 'full-body' })).toMatchObject({ entries: 16 })
+    expect(await em.fork().count(PlanEntry, { planId: 1 })).toBe(16)
     expect(await em.fork().count(PlanEntry, { planId: 2 })).toBe(0)
   })
 })

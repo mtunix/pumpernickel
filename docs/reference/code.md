@@ -12,8 +12,10 @@ them (units, language & format, adding a theme, the tests).
   the server's words, which shared code says too (see Language & format). And the features' rules the client runs too:
   - `training/rules.ts`: what a set means (done at the lower end of "5–6", which details are kept, what a set may
     hold); `training/bands.ts`: what a band may hold (its colours, its range, how many), what a set's bands may be
-    and a combination's range and strength (`rules.ts` imports it, so it imports nothing of `rules.ts`);
+    and a combination's range and strength, and whether an exercise's bands resist or help (`rules.ts` imports it, so it imports nothing of `rules.ts`);
     `training/holidays.ts`: the holiday a date lies in (`holidayOn`, compared as the databases compare text);
+  - `training/week.ts`: a week's sets per muscle group, done and still planned (`weekTotals`), also run offline by the
+    client;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the
     server's `training/starter.ts` adds them as ordinary rows;
@@ -107,12 +109,14 @@ them (units, language & format, adding a theme, the tests).
   range, current weight, 7-day averages, trend). `profile.ts`: the profile versions (`saveProfile` stores one).
   `waist.ts`: the waist and neck measurements and the Navy body fat. Their routes are in `body.routes.ts`
   (`/api/profile`, `/api/weights`, `/api/weight/:date`) and `waist.routes.ts` (`/api/waist`).
-- `server/training/` — `plan.ts` (muscle groups, exercises, the weekly plan), `log.ts` (the training log: sets done,
+- `server/training/` — `plan.ts` (the weekly plan), `exercises.ts` (the exercises and the groups they train),
+  `log.ts` (the training log: sets done,
   set details, skips, day notes; the Training day, the week, the history, the CSV of the sets, and the minutes done
   sets count as for From training), `records.ts` (personal records), `setting.ts` (an exercise's setting over time
   and its level-ups), `bands.ts` (the bands you own), `starter.ts` (adds the starter content as ordinary rows); their
   rules are `shared/training/rules.ts` and `shared/training/bands.ts`. Each topic's routes are in its `.routes.ts`:
-  `plan.routes.ts` (`/api/groups`, `/api/exercises`, `/api/plans`, `/api/holidays`, `/api/plan`), `log.routes.ts` (the Training day
+  `plan.routes.ts` (`/api/groups`, `/api/plans`, `/api/holidays`, `/api/plan`), `exercises.routes.ts`
+  (`/api/exercises`), `log.routes.ts` (the Training day
   `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`),
   `records.routes.ts` (`/api/milestones`, `/api/records`), `setting.routes.ts` (a day's setting) and
   `bands.routes.ts` (`/api/bands`). The plans over time are `plan.ts`'s,
@@ -129,7 +133,9 @@ them (units, language & format, adding a theme, the tests).
   (`orderDay`), and an archived
   exercise taken out of the plan of a date, the later ones and the holidays not ended (`takeOutOfPlansFrom`, in the
   exercise's update); `hasPlan`, which the routes ask first where an unknown plan answers before what was sent. What
-  a change refuses it answers as an outcome (`Refused`), nothing written, which `plan.routes.ts` turns into a status.
+  a change refuses it answers as an outcome (`Refused`), nothing written, which the routes turn into a status;
+  `exercises.ts` does the same (`addExercise`, `copyExercise`, `changeExercise` with its level-ups and the plans an
+  archived one leaves, `deleteExercise`, each in one transaction), and so does `starter.ts` (`addStarter`).
 - `server/activities/` — `activities.ts`: Compendium data, search, manual activities (`insertActivity`,
   `deleteActivity`), From training (`shared/activities/from-training.ts`) and minutes overrides; their routes in
   `activities.routes.ts` (`/api/activities/search`, `/api/days/:date/activities`,
@@ -193,6 +199,7 @@ them (units, language & format, adding a theme, the tests).
   the lines, `AddExtraForm.tsx`, `FinishCard.tsx` with `DayNote.tsx`, `WeekTotals.tsx`). Set changes on the Training
   screen are sent one after another (a queue), so quick taps arrive in order; a failed save shows an error and
   reloads the day. `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone;
+  `set-fields.ts` which fields a set of an exercise has, their text and the values of what is typed;
   `progression.ts` the next-step hint and the % of body weight; `timer.ts` + `HangTimer.tsx` the hang timer;
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one, of the
   day's holiday on one);

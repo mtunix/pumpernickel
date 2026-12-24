@@ -2065,6 +2065,23 @@
           "enumItems": [],
           "mappedType": "smallint"
         },
+        "assisted": {
+          "name": "assisted",
+          "type": "smallint",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "smallint"
+        },
         "bodyweight": {
           "name": "bodyweight",
           "type": "smallint",
@@ -2316,8 +2333,8 @@
         },
         {
           "name": "exercises_track_check",
-          "expression": "track IN ('sets', 'amount', 'weighted', 'bands')",
-          "definition": "check (track IN ('sets', 'amount', 'weighted', 'bands'))"
+          "expression": "track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands')",
+          "definition": "check (track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands'))"
         }
       ],
       "triggers": [],

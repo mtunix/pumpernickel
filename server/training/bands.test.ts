@@ -251,6 +251,88 @@ describe('bands per set', () => {
     expect((await day()).best).toMatchObject({ date: '2026-12-07', reps: 12, bands: [1, 1] })
   })
 
+  test('an exercise its bands help with (assisted): off until set, stays when left out, copied with it; true or false', async () => {
+    const app = await appWithBandRows()
+    const exercise = { name: 'Band rows', groupIds: [], measure: 'reps', archived: false }
+    expect((await request(app).get('/api/exercises').expect(200)).body[0].assisted).toBe(false)
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...exercise, track: 'bands', assisted: true })
+      .expect(200)
+    const { body: changed } = await request(app).put('/api/exercises/1').send(exercise).expect(200)
+    expect(changed).toMatchObject({ track: 'bands', assisted: true })
+    const { body: copy } = await request(app).post('/api/exercises/1/copy').send({ name: 'Assisted pull-ups' }).expect(201)
+    expect(copy).toMatchObject({ track: 'bands', assisted: true })
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...exercise, assisted: 1 })
+      .expect(400, { error: 'assisted is true or false.' })
+  })
+
+  test('records of an assisted exercise go by the least help, no band last; turned to resisted, by the strongest again', async () => {
+    const app = await appWithBandRows()
+    const exercise = { name: 'Band rows', groupIds: [], measure: 'reps', archived: false, track: 'bands' }
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...exercise, assisted: true })
+      .expect(200)
+    for (const [date, set] of [
+      ['2026-12-07', { reps: 8, bands: [1, 2] }],
+      ['2026-12-08', { reps: 5, bands: [2] }],
+      ['2026-12-09', { reps: 12, bands: [1, 2] }],
+      ['2026-12-10', { reps: 1 }],
+    ] as const) {
+      await request(app).put(`/api/days/${date}/exercises/1`).send({ setsDone: 1 }).expect(204)
+      await request(app).put(`/api/days/${date}/exercises/1/sets/1`).send(set).expect(204)
+    }
+    await request(app).put('/api/days/2026-12-14/exercises/1').send({ setsDone: 1 }).expect(204)
+    const best = async () => (await request(app).get('/api/days/2026-12-14').expect(200)).body.entries[0].best
+    const steps = async () =>
+      (await request(app).get('/api/records').expect(200)).body[0].steps.map((step: { reps: number; bands: number[] }) => [step.reps, step.bands])
+    expect(await steps()).toEqual([
+      [8, [1, 2]],
+      [5, [2]],
+      [1, null],
+    ])
+    expect(await best()).toMatchObject({ date: '2026-12-10', reps: 1, bands: null })
+
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...exercise, assisted: false })
+      .expect(200)
+    expect(await steps()).toEqual([
+      [8, [1, 2]],
+      [12, [1, 2]],
+    ])
+    expect(await best()).toMatchObject({ date: '2026-12-09', reps: 12, bands: [1, 2] })
+  })
+
+  test('an exercise with kg and bands: both are noted per set, ranked by kg, then the bands, and named in the CSV', async () => {
+    const app = await appWithBandRows()
+    const { body: changed } = await request(app)
+      .put('/api/exercises/1')
+      .send({ name: 'Band rows', groupIds: [], measure: 'reps', archived: false, track: 'weighted_bands' })
+      .expect(200)
+    expect(changed.track).toBe('weighted_bands')
+    for (const [date, set] of [
+      ['2026-12-08', { reps: 5, weightKg: 60, bands: [1, 2] }],
+      ['2026-12-09', { reps: 3, weightKg: 62.5, bands: [1] }],
+      ['2026-12-10', { reps: 9, weightKg: 60, bands: [1, 1, 2] }],
+      ['2026-12-11', { reps: 2, weightKg: 62.5, bands: [2] }],
+    ] as const) {
+      await request(app).put(`/api/days/${date}/exercises/1`).send({ setsDone: 1 }).expect(204)
+      await request(app).put(`/api/days/${date}/exercises/1/sets/1`).send(set).expect(204)
+    }
+    const { steps } = (await request(app).get('/api/records').expect(200)).body[0]
+    expect(steps.map((step: { weightKg: number; bands: number[] }) => [step.weightKg, step.bands])).toEqual([
+      [60, [1, 2]],
+      [62.5, [1]],
+      [62.5, [2]],
+    ])
+    const csv = (await request(app).get('/api/export.csv')).text
+    expect(csv).toContain('2026-12-08,Band rows,,1,5,60,,,,,,Red + Blue\n')
+  })
+
   test("the CSV names a set's bands in its last column, archived ones too", async () => {
     const app = await appWithBandRows()
     await request(app)

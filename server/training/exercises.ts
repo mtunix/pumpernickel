@@ -1,0 +1,178 @@
+// The exercises: which groups they train, what Today asks per set, their timer and setting, the activity they count
+// as, archived or not. When they are planned is in plan.ts, what was done in log.ts. The tables are in entities.ts, the
+// routes in exercises.routes.ts. Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate,
+// nativeDelete) and read with find.
+import type { EntityManager, InferEntity } from '@mikro-orm/core'
+import { exerciseNameProblem, type Setting, type Timer } from '../../shared/training/rules.ts'
+import { plainRows, rowId } from '../platform/orm-types.ts'
+import { DayEffort, Exercise, ExerciseGroup, SetLog } from './entities.ts'
+import { type Refusal, takeOutOfPlansFrom } from './plan.ts'
+import { pickSetting, syncLevelUps } from './setting.ts'
+
+/** What Today asks per set (exercises.track): nothing, reps, reps and kg, reps and bands. */
+export const tracks = ['sets', 'amount', 'weighted', 'bands', 'weighted_bands'] as const
+export type Track = (typeof tracks)[number]
+
+/** An exercise's fields as the routes checked and converted what was sent; one left out stays as it is. */
+export type ExerciseChange = {
+  name: string // trimmed when it is a new one
+  groupIds: number[]
+  measure: string
+  archived: boolean
+  track?: Track
+  assisted?: boolean // its bands help (with track bands)
+  easier?: string | null // a blank one is none
+  bodyweight?: boolean
+  ownEffort?: boolean
+  timer?: Timer | null
+  setting?: Setting | null
+  countsReps?: boolean
+}
+
+/** Only the timer's own fields are stored. */
+const pickTimer = ({ work, reps, restRep, restSet }: Timer): Timer => ({ work, reps, restRep, restSet })
+
+/** An exercise as the API sends it. */
+function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
+  return {
+    id: row.id,
+    name: row.name,
+    groupIds,
+    measure: row.measure,
+    track: row.track,
+    assisted: row.assisted === 1,
+    easier: row.easier ?? null,
+    archived: row.archived === 1,
+    bodyweight: row.bodyweight === 1,
+    ownEffort: row.ownEffort === 1,
+    timer: row.timer === null || row.timer === undefined ? null : (JSON.parse(String(row.timer)) as Timer),
+    setting: row.setting === null || row.setting === undefined ? null : (JSON.parse(String(row.setting)) as Setting),
+    countsReps: row.countsReps === 1,
+  }
+}
+export type ExerciseSummary = ReturnType<typeof exerciseOf>
+
+/** The links of an exercise to its groups, as given, each once (the old ones go first). */
+async function setExerciseGroups(em: EntityManager, exerciseId: number, groupIds: number[]) {
+  await em.nativeDelete(ExerciseGroup, { exerciseId })
+  for (const groupId of new Map(groupIds.map((id) => [String(id), id])).values()) await em.insert(ExerciseGroup, { exerciseId, groupId })
+}
+
+const groupIdsOf = async (em: EntityManager, exerciseId: number) =>
+  (await em.find(ExerciseGroup, { exerciseId }, { orderBy: { groupId: 'asc' } })).map((link) => link.groupId)
+
+/** Every exercise, archived ones too, by id; its groups by id. */
+export async function exercisesOf(em: EntityManager): Promise<ExerciseSummary[]> {
+  const exercises = await em.find(Exercise, {}, { orderBy: { id: 'asc' } })
+  const links = await em.find(ExerciseGroup, {}, { orderBy: { groupId: 'asc', exerciseId: 'asc' } })
+  return exercises.map((exercise) =>
+    exerciseOf(
+      exercise,
+      links.filter((link) => link.exerciseId === exercise.id).map((link) => link.groupId),
+    ),
+  )
+}
+
+/**
+ * A new exercise of this name with its groups. One transaction: a group that can't be linked (none of that id, another
+ * person's) leaves no exercise behind, so asking again with the groups put right makes it.
+ */
+export async function addExercise(em: EntityManager, { name, groupIds }: Pick<ExerciseChange, 'name' | 'groupIds'>): Promise<ExerciseSummary> {
+  const id = await em.transactional(async (em) => {
+    const id = Number(await em.insert(Exercise, { name }))
+    await setExerciseGroups(em, id, groupIds)
+    return id
+  })
+  return exerciseOf((await em.findOne(Exercise, { id }))!, groupIds)
+}
+
+/**
+ * A new exercise like the one of id, under another name: its groups, what Today asks per set, the easier variation, the
+ * activity it counts as and its minutes, % of body weight, own effort, timer, what its setting is called and whether it
+ * counts reps in the time. Not its plan entries, logged sets, setting values or milestones. One transaction.
+ */
+export async function copyExercise(em: EntityManager, id: unknown, name: string): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
+  const from = rowId(id)
+  const original = from === undefined ? null : await em.findOne(Exercise, { id: from })
+  if (!original) return { refused: 'no such exercise' }
+  const copy = await em.transactional(async (em) => {
+    const { measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps } = original
+    const id = Number(
+      await em.insert(Exercise, { name, measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps }),
+    )
+    await setExerciseGroups(em, id, await groupIdsOf(em, original.id))
+    return id
+  })
+  return exerciseOf((await em.findOne(Exercise, { id: copy }))!, await groupIdsOf(em, copy))
+}
+
+/** The columns a change writes: those of the fields left out are not in it. */
+const columnsOf = ({ name, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, countsReps }: ExerciseChange) => ({
+  name,
+  measure,
+  archived: archived ? 1 : 0,
+  ...(track !== undefined ? { track } : {}),
+  ...(assisted !== undefined ? { assisted: assisted ? 1 : 0 } : {}),
+  ...(easier !== undefined ? { easier: easier?.trim() || null } : {}),
+  ...(bodyweight !== undefined ? { bodyweight: bodyweight ? 1 : 0 } : {}),
+  ...(ownEffort !== undefined ? { ownEffort: ownEffort ? 1 : 0 } : {}),
+  ...(timer !== undefined ? { timer: timer && JSON.stringify(pickTimer(timer)) } : {}),
+  ...(setting !== undefined ? { setting: setting && JSON.stringify(pickSetting(setting)) } : {}),
+  ...(countsReps !== undefined ? { countsReps: countsReps ? 1 : 0 } : {}),
+})
+
+/**
+ * Changes an exercise and its groups; its level-ups follow a setting renamed, turned around or removed, and an archived
+ * one leaves the plan of today and later ones (earlier plans and its logged sets keep it). One transaction: a refused
+ * part (a group deleted meanwhile) leaves the exercise as it was, name and groups. A new name is trimmed and keeps to
+ * the limit (exerciseNameProblem); the name it has may stay, also one stored before there was a limit.
+ */
+export async function changeExercise(
+  em: EntityManager,
+  id: unknown,
+  change: ExerciseChange,
+  today: string,
+): Promise<ExerciseSummary | Refusal<'no such exercise'> | { refused: 'name'; problem: 'blank' | 'long' }> {
+  return em.transactional(async (em) => {
+    const row = rowId(id)
+    // (its name alone, as a plain row: read as an entity it would hide what the update changes)
+    const [before] = row === undefined ? [] : await plainRows(em, Exercise, { id: row }, { fields: ['name'] })
+    if (row === undefined || !before) return { refused: 'no such exercise' } as const
+    const renamed = change.name !== before.name
+    const problem = renamed && exerciseNameProblem(change.name)
+    if (problem) return { refused: 'name', problem } as const
+    const changed = await em.nativeUpdate(Exercise, { id: row }, columnsOf(renamed ? { ...change, name: change.name.trim() } : change))
+    if (!changed) return { refused: 'no such exercise' } as const // (deleted since it was read, on Postgres)
+    const exercise = exerciseOf((await em.findOne(Exercise, { id: row }))!, change.groupIds) // as it is now: first read here
+    await setExerciseGroups(em, row, change.groupIds)
+    if (change.setting !== undefined) await syncLevelUps(em, row)
+    if (change.archived) await takeOutOfPlansFrom(em, row, today)
+    return exercise
+  })
+}
+
+/** Deletes an exercise; its groups, plan entries and logged sets go with it (ON DELETE CASCADE). One transaction. */
+export async function deleteExercise(em: EntityManager, id: unknown) {
+  const row = rowId(id) // one no row can have deletes nothing, as SQLite found nothing
+  if (row === undefined) return
+  await em.transactional(async (em) => {
+    await em.nativeDelete(DayEffort, { exerciseId: row }) // its own effort (0 is the rest's)
+    await em.nativeDelete(Exercise, { id: row })
+  })
+}
+
+/** Each exercise's activity, by id: the code its sets count as (null: not counted) and the minutes per set. */
+export async function exerciseActivities(em: EntityManager) {
+  const exercises = await em.find(Exercise, {}, { orderBy: { id: 'asc' } })
+  return exercises.map(({ id, activityCode, minutesPerSet }) => ({ id, activityCode, minutesPerSet }))
+}
+
+/** Sets the activity an exercise's sets count as and its minutes per set; an id no exercise has changes nothing. */
+export async function setExerciseActivity(em: EntityManager, id: number, activityCode: string | null, minutesPerSet: number) {
+  await em.nativeUpdate(Exercise, { id }, { activityCode, minutesPerSet })
+}
+
+/** Whether an exercise or a logged set is stored. */
+export async function hasExercisesOrSets(em: EntityManager) {
+  return (await em.find(Exercise, {}, { limit: 1 })).length > 0 || (await em.find(SetLog, {}, { limit: 1 })).length > 0
+}

@@ -2,6 +2,7 @@ import {
   beats,
   bestOf,
   detailsWithin,
+  exerciseNameProblem,
   isDone,
   isKg,
   isReps,
@@ -79,6 +80,59 @@ test('records with bands: the stronger combination wins, then the higher upper e
   ]
   expect(newRecord(day, banded(15, [1, 2]), null, bands)).toEqual(day[1]) // stronger than the record before
   expect(newRecord(day, banded(15, [1, 2]))).toBeNull() // without the bands: 10 reps don't beat 15
+})
+
+test('records of an assisted exercise: the least help wins, no band beats every combination, then reps', () => {
+  const bands = [
+    { id: 1, minKg: 7, maxKg: 16 }, // red: middle 11.5
+    { id: 2, minKg: 11, maxKg: 23 }, // blue: middle 17
+    { id: 3, minKg: 13, maxKg: 21 }, // green: middle 17, as blue, but a lower upper end
+  ]
+  const banded = (reps: number, ids: number[] | null, setting?: number) => ({ ...set(1, reps), bands: ids, setting })
+  const better = (a: ReturnType<typeof banded>, b: ReturnType<typeof banded>) => beats(a, b, null, bands, 'least help first')
+  expect(better(banded(4, [1]), banded(12, [2]))).toBe(true) // red helps less than blue
+  expect(better(banded(12, [2]), banded(4, [1]))).toBe(false)
+  expect(better(banded(1, null), banded(20, [1]))).toBe(true) // without a band
+  expect(better(banded(1, []), banded(20, [1]))).toBe(true)
+  expect(better(banded(20, [1]), banded(1, null))).toBe(false)
+  expect(better(banded(4, [3]), banded(9, [2]))).toBe(true) // both 17: the lower upper end helps less
+  expect(better(banded(9, [1]), banded(8, [1]))).toBe(true) // the same help: more reps
+  expect(better(banded(9, null), banded(8, null))).toBe(true)
+  expect(better(banded(9, [9]), banded(1, [1, 2]))).toBe(false) // a band not known never counts as no band
+  expect(beats(banded(4, [2], 40), banded(4, null, 50), 'less', bands, 'least help first')).toBe(true) // the harder setting first
+  expect(bestOf([banded(12, [2]), banded(5, [1]), banded(7, [1])], null, bands, 'least help first')).toEqual(banded(7, [1]))
+  const day = [banded(3, [1]), { ...banded(2, null), setNumber: 2 }]
+  expect(newRecord(day, banded(15, [1]), null, bands, 'least help first')).toEqual(day[1])
+})
+
+test('records of an assisted exercise: a negative kg is help, ranked among the bands by its amount; kg added change nothing', () => {
+  const bands = [
+    { id: 1, minKg: 7, maxKg: 16 }, // red: middle 11.5
+    { id: 2, minKg: 11, maxKg: 23 }, // blue: middle 17
+  ]
+  const helped = (reps: number, ids: number[] | null, weightKg: number | null = null) => ({ ...set(1, reps, weightKg), bands: ids })
+  const better = (a: ReturnType<typeof helped>, b: ReturnType<typeof helped>) => beats(a, b, null, bands, 'least help first')
+  expect(better(helped(3, [2]), helped(8, null, -20))).toBe(true) // blue 17 helps less than 20 kg
+  expect(better(helped(8, null, -20), helped(3, [2]))).toBe(false)
+  expect(better(helped(1, null, -10), helped(8, [1]))).toBe(true)
+  expect(better(helped(1, null), helped(8, null, -10))).toBe(true)
+  expect(better(helped(1, null, 5), helped(2, null))).toBe(false) // without help both: more reps
+  expect(better(helped(3, [1], 5), helped(2, [1]))).toBe(true)
+  expect(better(helped(3, [1], -5), helped(2, [1]))).toBe(false)
+})
+
+test('records of an exercise with kg and bands: heavier wins, then the stronger bands, then more reps', () => {
+  const bands = [
+    { id: 1, minKg: 7, maxKg: 16 }, // red: middle 11.5
+    { id: 2, minKg: 11, maxKg: 23 }, // blue: middle 17
+  ]
+  const both = (reps: number, weightKg: number | null, ids: number[] | null) => ({ ...set(1, reps, weightKg), bands: ids })
+  const better = (a: ReturnType<typeof both>, b: ReturnType<typeof both>) => beats(a, b, null, bands, 'kg first')
+  expect(better(both(3, 62.5, null), both(5, 60, [1, 2]))).toBe(true)
+  expect(better(both(5, 60, [1, 2]), both(3, 62.5, null))).toBe(false)
+  expect(better(both(3, 60, [2]), both(8, 60, [1]))).toBe(true)
+  expect(better(both(6, 60, [1]), both(5, 60, [1]))).toBe(true)
+  expect(bestOf([both(5, 60, [1]), both(4, 60, [2]), both(9, 40, [1, 2])], null, bands, 'kg first')).toEqual(both(4, 60, [2]))
 })
 
 test('records: heavier beats more reps, no kg is bodyweight, the first of equals stays best', () => {
@@ -163,4 +217,16 @@ test('a timer: whole seconds, a hang 1–3,600 (or none: counting up), 1–100 h
   for (const change of invalid) expect(isTimer({ ...repeaters, ...change }), JSON.stringify(change)).toBe(false)
   expect(isTimer(null)).toBe(false)
   expect(isTimer('fast')).toBe(false)
+})
+
+test.each([
+  ['Dips', undefined],
+  [` ${'N'.repeat(80)} `, undefined], // trimmed first
+  ['N'.repeat(81), 'long'],
+  ['', 'blank'],
+  ['  ', 'blank'],
+  [7, 'blank'], // no text
+  [undefined, 'blank'],
+])("an exercise's name %j: %s", (name, problem) => {
+  expect(exerciseNameProblem(name)).toBe(problem)
 })

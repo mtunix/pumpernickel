@@ -450,6 +450,28 @@ describe('an exercise that tracks reps and kg', () => {
     })
   })
 
+  test('a set is not logged while a field holds no number: the field is marked, Log waits until it is one or empty', async () => {
+    const api = await seedPullUps()
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const kg = pushUps.getByRole('textbox', { name: 'kg of next set' })
+    await pushUps.findByRole('button', { name: 'Log set 1 · 8 × 20 kg' })
+    await userEvent.type(kg, ',')
+    expect(kg).toHaveAttribute('aria-invalid', 'true')
+    const log = pushUps.getByRole('button', { name: 'Log set 1' })
+    expect(log).toBeDisabled()
+
+    await userEvent.type(kg, '5')
+    expect(pushUps.getByRole('button', { name: 'Log set 1 · 8 × 20.5 kg' })).toBeEnabled()
+    await userEvent.clear(kg) // empty: noted without kg, on purpose
+    await userEvent.click(pushUps.getByRole('button', { name: 'Log set 1 · 8 reps' }))
+    await vi.waitFor(async () =>
+      expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([
+        { setNumber: 1, reps: 8, weightKg: null, easierReps: null, timedReps: null, bands: null },
+      ]),
+    )
+  })
+
   test('a done set can be corrected, and − takes the last one back with its reps', async () => {
     const api = await seedPullUps()
     render(<TrainingPage today="2026-11-02" />)
@@ -617,6 +639,32 @@ describe('an exercise that tracks reps and bands', () => {
     )
   })
 
+  test('bands picked for a done set while its reps are no number are sent at once with the reps it has; the reps once they are one', async () => {
+    const api = await seedBandPushUps()
+    await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 1 })
+    await api.put('/api/days/2026-11-02/exercises/1/sets/1').send({ reps: 12, bands: [1] })
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    await userEvent.click(await pushUps.findByRole('button', { name: 'Details' }))
+    const reps = pushUps.getByRole('textbox', { name: 'Reps of set 1' })
+    const set1 = within(pushUps.getByRole('group', { name: 'Bands of set 1' }))
+    await set1.findByText('Red · 7–16 kg')
+
+    await userEvent.type(reps, 'x')
+    await userEvent.click(set1.getByRole('button', { name: 'Blue' }))
+    expect(set1.getByText('Red + Blue · 18–39 kg')).toBeInTheDocument()
+    await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toMatchObject([{ reps: 12, bands: [1, 2] }]))
+    expect(reps).toHaveValue('12x') // still theirs to correct
+    expect(reps).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.clear(reps)
+    await userEvent.type(reps, '9')
+    await vi.waitFor(async () =>
+      expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([
+        { setNumber: 1, reps: 9, weightKg: null, easierReps: null, timedReps: null, bands: [1, 2] },
+      ]),
+    )
+  })
+
   test('done, its line under Done shows the sets with their bands', async () => {
     const api = await seedBandPushUps()
     await api.put('/api/plan/1').send({ weekday: 1, exerciseId: 1, sets: '2', reps: '4–8', notes: '', optional: false })
@@ -669,6 +717,100 @@ describe('an exercise that tracks reps and bands', () => {
       expect(entry.details).toEqual([{ setNumber: 1, reps: 0, weightKg: null, easierReps: null, timedReps: null, bands: [2] }])
     })
   })
+})
+
+describe('an exercise the bands help with (assisted)', () => {
+  /** Assisted push-ups with red and blue, planned 4–8; `last`: what the sets of last Monday held. */
+  async function seedAssisted(last: { reps: number; bands?: number[] }[]) {
+    const api = await seedMondayPlan()
+    const exercise = { name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'bands', assisted: true, archived: false }
+    await api.put('/api/exercises/1').send(exercise)
+    await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1 })
+    await api.post('/api/bands').send({ name: 'Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1 })
+    if (last.length) await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: last.length })
+    for (const [i, set] of last.entries()) await api.put(`/api/days/2026-10-26/exercises/1/sets/${i + 1}`).send(set)
+    return api
+  }
+  const detailsToday = async (api: Awaited<ReturnType<typeof seedAssisted>>) => (await api.get('/api/days/2026-11-02')).body.entries[0].details
+
+  test('every set at the top: less help, at last none; Use picks it, and the set without a band is a new best', async () => {
+    const api = await seedAssisted([{ reps: 8, bands: [1] }])
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const hint = await pushUps.findByLabelText('Next step')
+    expect(hint).toHaveTextContent('Every set reached 4–8 reps last time: less help, do it without a band.')
+    const next = within(pushUps.getByRole('group', { name: 'Bands of next set' }))
+    expect(next.getByRole('button', { name: 'No band' })).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(within(hint).getByRole('button', { name: 'Use no band' }))
+    expect(next.getByRole('button', { name: 'No band' })).toHaveAttribute('aria-pressed', 'true')
+    expect(next.getByRole('button', { name: 'Red' })).toHaveAttribute('aria-pressed', 'false')
+
+    await userEvent.click(pushUps.getByRole('button', { name: 'Log set 1 · 8 × no band' }))
+    expect(await pushUps.findByText('New best')).toBeInTheDocument()
+    expect(next.getByRole('button', { name: 'No band' })).toHaveAttribute('aria-pressed', 'true') // like set 1 again
+    await vi.waitFor(async () =>
+      expect(await detailsToday(api)).toEqual([{ setNumber: 1, reps: 8, weightKg: null, easierReps: null, timedReps: null, bands: null }]),
+    )
+  })
+
+  test('the first time nothing says how much help: Log waits until bands, or No band, are picked', async () => {
+    const api = await seedAssisted([])
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const next = within(await pushUps.findByRole('group', { name: 'Bands of next set' }))
+    expect(next.getByText('Pick the bands that help, or No band')).toBeInTheDocument()
+    await userEvent.type(pushUps.getByRole('textbox', { name: 'Reps of next set' }), '5')
+    expect(pushUps.getByRole('button', { name: 'Log set 1' })).toBeDisabled()
+    await userEvent.click(await next.findByRole('button', { name: 'Blue' }))
+    await userEvent.click(pushUps.getByRole('button', { name: 'Log set 1 · 5 × Blue' }))
+
+    // Under Details the band can go: a set done without help.
+    await userEvent.click(await pushUps.findByRole('button', { name: 'Details' }))
+    await userEvent.click(within(pushUps.getByRole('group', { name: 'Bands of set 1' })).getByRole('button', { name: 'No band' }))
+    await vi.waitFor(async () => expect(await detailsToday(api)).toMatchObject([{ setNumber: 1, reps: 5, bands: null }]))
+  })
+})
+
+test('an exercise with kg and bands: both are logged, more kg is suggested, and the bands stay as last time until changed', async () => {
+  const api = await seedMondayPlan()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted_bands', archived: false })
+  await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2 })
+  await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: 1 })
+  await api.put('/api/days/2026-10-26/exercises/1/sets/1').send({ reps: 8, weightKg: 60, bands: [1] })
+  render(<TrainingPage today="2026-11-02" />)
+  const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+  expect(await pushUps.findByText('8 × 60 kg + Red')).toBeInTheDocument() // Last time
+
+  await userEvent.click(pushUps.getByRole('button', { name: 'Use 62.5 kg' }))
+  const next = within(pushUps.getByRole('group', { name: 'Bands of next set' }))
+  expect(next.getByRole('button', { name: 'Red' })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(next.getByRole('button', { name: 'Red' })) // their choice: one more
+  await userEvent.click(pushUps.getByRole('button', { name: 'Log set 1 · 8 × 62.5 kg + Red + Red' }))
+  expect(await pushUps.findByText('New best')).toBeInTheDocument()
+  expect(pushUps.getByText('8 × 62.5')).toBeInTheDocument() // the tile, the bands after it as swatches
+  await vi.waitFor(async () =>
+    expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([
+      { setNumber: 1, reps: 8, weightKg: 62.5, easierReps: null, timedReps: null, bands: [1, 1] },
+    ]),
+  )
+})
+
+test('a band picked for a done set with kg and bands while its kg are still being typed is sent with the kg it has', async () => {
+  const api = await seedMondayPlan()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted_bands', archived: false })
+  await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1 })
+  await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 1 })
+  await api.put('/api/days/2026-11-02/exercises/1/sets/1').send({ reps: 8, weightKg: 60 })
+  render(<TrainingPage today="2026-11-02" />)
+  const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+  await userEvent.click(await pushUps.findByRole('button', { name: 'Details' }))
+  const kg = pushUps.getByRole('textbox', { name: 'kg of set 1' })
+  await userEvent.type(kg, ',')
+  expect(kg).toHaveValue('60,')
+  await userEvent.click(await within(pushUps.getByRole('group', { name: 'Bands of set 1' })).findByRole('button', { name: 'Red' }))
+  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toMatchObject([{ reps: 8, weightKg: 60, bands: [1] }]))
+  await userEvent.type(kg, '5')
+  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toMatchObject([{ reps: 8, weightKg: 60.5, bands: [1] }]))
 })
 
 test("a planned exercise can be skipped on purpose, which takes it out of the day's count", async () => {
@@ -826,6 +968,30 @@ describe('hang timer', () => {
       const entry = (await api.get('/api/days/2026-11-02')).body.entries.find((e: { exerciseId: number }) => e.exerciseId === 3)
       expect(entry.setsDone).toBe(1)
       expect(entry.details).toEqual([{ setNumber: 1, reps: 0, weightKg: null, easierReps: null, timedReps: null, bands: null }])
+    })
+  })
+
+  test('a hang is logged with what the other fields of the next set hold, and not started while one holds no number', async () => {
+    const api = await seedMondayPlan()
+    const dips = { name: 'Dips', groupIds: [1], measure: 'seconds', track: 'weighted', easier: 'Knees up', archived: false }
+    await api.put('/api/exercises/3').send(dips)
+    await api.post('/api/plan').send({ weekday: 1, exerciseId: 3, sets: '2', reps: 'hold', notes: '', optional: false })
+    render(<TrainingPage today="2026-11-02" />)
+    const holds = await bringUp('Dips')
+    const kg = await holds.findByRole('textbox', { name: 'kg of next set' })
+    await userEvent.type(holds.getByRole('textbox', { name: 'Knees up seconds of next set' }), '15')
+    await userEvent.type(kg, '7.')
+    expect(holds.getByRole('button', { name: 'Timer' })).toBeDisabled()
+    await userEvent.type(kg, '5')
+
+    await userEvent.click(holds.getByRole('button', { name: 'Timer' }))
+    const sheet = within(await screen.findByRole('dialog'))
+    await userEvent.click(sheet.getByRole('button', { name: 'Start' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Start now' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(async () => {
+      const entry = (await api.get('/api/days/2026-11-02')).body.entries.find((e: { exerciseId: number }) => e.exerciseId === 3)
+      expect(entry.details).toEqual([{ setNumber: 1, reps: 0, weightKg: 7.5, easierReps: 15, timedReps: null, bands: null }])
     })
   })
 

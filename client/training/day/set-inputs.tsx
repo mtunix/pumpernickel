@@ -10,7 +10,8 @@ import { useT } from '../../i18n/index.ts'
 import type { SetValues } from '../../../shared/training/rules.ts'
 import type { Band } from '../../../shared/training/bands.ts'
 import { BandPicker } from './BandPicker.tsx'
-import { fieldText, loadText, parseAmount, parseKg, parseSetting } from '../sets.ts'
+import { followed, noValues, sameValues, type SetFields, type TypedSet, typedOf, valuesOf } from '../set-fields.ts'
+import { fieldText, parseAmount, parseKg, parseSetting } from '../sets.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 import type { Exercise, SetDetail } from '../types.ts'
 
@@ -158,109 +159,66 @@ export function SettingField({
   )
 }
 
-export type SetText = { reps: string; kg: string; easier: string; timed: string } // as typed
-
 /**
- * The reps (or seconds) and kg of one done set, both optional; for exercises that track bands, its bands instead of kg.
- * Shows what is typed; passes numbers on once both fields hold one (or nothing), so "22," waits for its decimal. A
- * band tapped is passed on at once, with the numbers the fields held last.
+ * One done set to correct: its numbers, and its bands for exercises that track them. Shows what is typed and picked, and
+ * passes the set's values on once every field holds a number or nothing (valuesOf), so "22," waits for its decimal. The
+ * bands don't wait for the fields: a tap is whole, and would be lost when Details is closed; they go with the numbers
+ * the set has.
  */
 export function DoneSetRow({
   setNumber,
   detail,
-  measure,
-  weighted,
-  banded,
+  fields,
   bands,
-  easier,
-  countsReps,
   onChange,
   onLeave,
 }: {
   setNumber: number
   detail: SetDetail | undefined
-  measure: Exercise['measure']
-  weighted: boolean
-  banded: boolean
+  fields: SetFields
   bands: readonly Band[]
-  easier: Exercise['easier']
-  countsReps: boolean
   onChange: (values: SetValues) => void
   onLeave: () => void
 }) {
   const units = useUnits()
-  const reps = detail?.reps ?? null
-  const weightKg = detail?.weightKg ?? null
-  const easierReps = detail?.easierReps ?? null
-  const timedReps = detail?.timedReps ?? null
-  const bandIds = detail?.bands ?? null
-  const bandsKey = bandIds?.join(',') ?? '' // (a new list with each answer: compared as text)
-  const [text, setText] = useState<SetText>({
-    reps: fieldText(reps),
-    kg: loadText(weightKg, units),
-    easier: fieldText(easierReps),
-    timed: fieldText(timedReps),
-  })
-  const typed = useRef<SetValues>({ reps, weightKg, easierReps, timedReps, bands: bandIds }) // the values the fields hold
-  const fields = useT().training.fields
+  const { reps, weightKg, easierReps, timedReps, bands: bandIds } = detail ?? noValues
+  // (null, not undefined, in days cached before reps in the time or bands)
+  const stored: SetValues = { reps, weightKg, easierReps, timedReps: timedReps ?? null, bands: bandIds ?? null }
+  const [typed, setTyped] = useState(() => typedOf(stored, units))
+  const held = useRef(stored) // the values the fields hold, or held last
+  const names = useT().training.fields
 
-  // Values that come from elsewhere (a reload, another phone) replace the fields; the user's own typing comes back
-  // here as the same numbers and is left alone.
+  // Values that come from elsewhere (a reload, another phone) replace the fields; the user's own come back here as
+  // the same and are left alone.
   useEffect(() => {
-    if (reps !== typed.current.reps) setText((text) => ({ ...text, reps: fieldText(reps) }))
-    if (weightKg !== typed.current.weightKg) setText((text) => ({ ...text, kg: loadText(weightKg, units) }))
-    if (easierReps !== typed.current.easierReps) setText((text) => ({ ...text, easier: fieldText(easierReps) }))
-    if (timedReps !== typed.current.timedReps) setText((text) => ({ ...text, timed: fieldText(timedReps) }))
-    typed.current = { reps, weightKg, easierReps, timedReps, bands: bandIds }
-  }, [reps, weightKg, easierReps, timedReps, bandsKey]) // (bandIds by its text)
+    const before = held.current
+    held.current = stored
+    if (!sameValues(before, stored)) setTyped((typed) => followed(typed, before, stored, units))
+  }, [reps, weightKg, easierReps, timedReps, bandIds?.join()]) // (a new list with each answer: compared as text)
 
-  /** Passes the set's values on when they differ from what it has. */
-  function save(values: SetValues) {
-    typed.current = values
-    const changed =
-      values.reps !== reps ||
-      values.weightKg !== weightKg ||
-      values.easierReps !== easierReps ||
-      values.timedReps !== timedReps ||
-      (values.bands?.join(',') ?? '') !== bandsKey
-    if (changed) onChange(values)
+  function change(changed: Partial<TypedSet>) {
+    const now = { ...typed, ...changed }
+    setTyped(now)
+    const values = valuesOf(now, fields, units, stored) ?? (changed.bands === undefined ? undefined : { ...stored, bands: changed.bands })
+    if (!values) return
+    held.current = values
+    if (!sameValues(values, stored)) onChange(values)
   }
 
-  function change(changed: SetText) {
-    setText(changed)
-    const values = {
-      reps: parseAmount(changed.reps),
-      weightKg: parseKg(changed.kg, units),
-      easierReps: parseAmount(changed.easier),
-      timedReps: parseAmount(changed.timed),
-    }
-    if (Object.values(values).includes(undefined)) return
-    save({ ...(values as Omit<SetValues, 'bands'>), bands: typed.current.bands ?? null })
-  }
-
-  const setFields = (
-    <SetFields
-      label={fields.setLabel(setNumber)}
-      name={fields.set(setNumber)}
-      measure={measure}
-      weighted={weighted}
-      easier={easier}
-      countsReps={countsReps}
-      text={text}
-      onChange={change}
-      onLeave={onLeave}
-    />
+  const numbers = (
+    <NumberFields label={names.setLabel(setNumber)} name={names.set(setNumber)} fields={fields} typed={typed} onChange={change} onLeave={onLeave} />
   )
-  if (!banded) return setFields
+  if (!fields.bands) return numbers
   return (
     <div className="flex flex-col gap-1.5">
-      {setFields}
+      {numbers}
       <div className="pl-14">
         <BandPicker
-          name={fields.of(fields.bands, fields.set(setNumber))}
-          ids={bandIds}
+          name={names.of(names.bands, names.set(setNumber))}
+          ids={typed.bands}
           bands={bands}
-          onChange={(ids) => save({ ...typed.current, bands: ids })}
+          assisted={fields.assisted}
+          onChange={(bands) => change({ bands })}
         />
       </div>
     </div>
@@ -268,35 +226,28 @@ export function DoneSetRow({
 }
 
 /**
- * The fields of one set: reps (or seconds), "+" the easier variation's reps for exercises with one, the reps within
- * the seconds for held exercises that count them, and, for weighted exercises, kg. Comma or point both work.
+ * The number fields of one set: reps (or seconds), "+" the easier variation's reps for exercises with one, the reps
+ * within the seconds for held exercises that count them, and, for weighted exercises, kg. Comma or point both work.
  */
-function SetFields({
+function NumberFields({
   label,
   name,
-  measure,
-  weighted,
-  easier,
-  countsReps,
-  text,
+  fields: { seconds, easier, timed, kg },
+  typed,
   onChange,
   onLeave,
 }: {
   label: string
   name: string // in the field names: "Reps of set 2"
-  measure: Exercise['measure']
-  weighted: boolean
-  easier: Exercise['easier']
-  countsReps: boolean
-  text: SetText
-  onChange: (text: SetText) => void
+  fields: SetFields
+  typed: TypedSet
+  onChange: (changed: Partial<TypedSet>) => void
   onLeave?: () => void
 }) {
   // Opaque, so they show on a done card's green too; narrower when a set has two amounts, so a row still fits a phone.
-  const field = cn('h-9 bg-background text-center tabular-nums', easier || countsReps ? 'w-12' : 'w-16')
+  const field = cn('h-9 bg-background text-center tabular-nums', easier || timed ? 'w-12' : 'w-16')
   const units = useUnits()
   const t = useT().training.fields
-  const seconds = measure === 'seconds'
   const unit = seconds ? t.secondsUnit : t.repsUnit
   return (
     <div className="flex items-center gap-2 text-sm">
@@ -307,9 +258,9 @@ function SetFields({
         autoComplete="off"
         className={field}
         aria-label={t.of(seconds ? t.seconds : t.reps, name)}
-        aria-invalid={parseAmount(text.reps) === undefined}
-        value={text.reps}
-        onChange={(e) => onChange({ ...text, reps: e.target.value })}
+        aria-invalid={parseAmount(typed.reps) === undefined}
+        value={typed.reps}
+        onChange={(e) => onChange({ reps: e.target.value })}
         onBlur={onLeave}
       />
       {easier && (
@@ -321,15 +272,15 @@ function SetFields({
             autoComplete="off"
             className={field}
             aria-label={t.of(t.easier(easier, seconds), name)}
-            aria-invalid={parseAmount(text.easier) === undefined}
-            value={text.easier}
-            onChange={(e) => onChange({ ...text, easier: e.target.value })}
+            aria-invalid={parseAmount(typed.easier) === undefined}
+            value={typed.easier}
+            onChange={(e) => onChange({ easier: e.target.value })}
             onBlur={onLeave}
           />
         </>
       )}
       <span className="w-7 shrink-0 text-xs text-muted-foreground">{unit}</span>
-      {countsReps && (
+      {timed && (
         <>
           <Input
             inputMode="numeric"
@@ -337,15 +288,15 @@ function SetFields({
             autoComplete="off"
             className={field}
             aria-label={t.of(t.timed, name)}
-            aria-invalid={parseAmount(text.timed) === undefined}
-            value={text.timed}
-            onChange={(e) => onChange({ ...text, timed: e.target.value })}
+            aria-invalid={parseAmount(typed.timed) === undefined}
+            value={typed.timed}
+            onChange={(e) => onChange({ timed: e.target.value })}
             onBlur={onLeave}
           />
           <span className="w-7 shrink-0 text-xs text-muted-foreground">{t.repsUnit}</span>
         </>
       )}
-      {weighted && (
+      {kg && (
         <>
           <Input
             inputMode="decimal"
@@ -353,9 +304,9 @@ function SetFields({
             autoComplete="off"
             className={field}
             aria-label={t.of(weightUnit(units), name)}
-            aria-invalid={parseKg(text.kg, units) === undefined}
-            value={text.kg}
-            onChange={(e) => onChange({ ...text, kg: e.target.value })}
+            aria-invalid={parseKg(typed.kg, units) === undefined}
+            value={typed.kg}
+            onChange={(e) => onChange({ kg: e.target.value })}
             onBlur={onLeave}
           />
           <span className="shrink-0 text-xs text-muted-foreground">{weightUnit(units)}</span>

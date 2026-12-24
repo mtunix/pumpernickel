@@ -96,6 +96,25 @@ test('a record with bands shows them, and the bands it went up from', async () =
   expect(record).toHaveTextContent('24 Nov · Red + Red → Red + Blue since 20 Nov')
 })
 
+test('a record of an assisted exercise is the least help: at last no band', async () => {
+  const api = startTestApi()
+  await api.post('/api/exercises').send({ name: 'Pull-ups', groupIds: [] })
+  await api.put('/api/exercises/1').send({ name: 'Pull-ups', groupIds: [], measure: 'reps', track: 'bands', assisted: true, archived: false })
+  await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1 })
+  for (const [date, set] of [
+    ['2026-11-20', { reps: 9, bands: [1] }],
+    ['2026-11-24', { reps: 2 }],
+  ] as const) {
+    await api.put(`/api/days/${date}/exercises/1`).send({ setsDone: 1 })
+    await api.put(`/api/days/${date}/exercises/1/sets/1`).send(set)
+  }
+  render(<RecordsCard exercises={[{ ...pullUps, name: 'Pull-ups', track: 'bands', assisted: true }]} today="2026-11-24" />)
+
+  const record = await within(await screen.findByRole('list', { name: 'Personal records' })).findByRole('listitem', { name: 'Pull-ups' })
+  await vi.waitFor(() => expect(record).toHaveTextContent('24 Nov · Red → no band since 20 Nov'))
+  expect(record).toHaveTextContent('2 × no band')
+})
+
 test('a milestone without an exercise needs a note; milestones can be edited and deleted', async () => {
   const api = await seed()
   render(<RecordsCard exercises={[pullUps, lSit]} today="2026-11-24" />)

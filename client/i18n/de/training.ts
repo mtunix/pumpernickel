@@ -51,6 +51,8 @@ export const training: Messages['training'] = {
     more: (label) => `Mehr ${label}`,
     bands: 'Bänder',
     noBands: 'Keine Bänder',
+    noBand: 'Kein Band',
+    pickBands: 'Wähle die Bänder, die helfen, oder „Kein Band“',
     noBandsYet: 'Noch keine Bänder: füge deine unter Mehr → Übungen hinzu.',
   },
   setting: {
