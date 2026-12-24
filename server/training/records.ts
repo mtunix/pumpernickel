@@ -120,13 +120,8 @@ export async function recordOf(em: EntityManager, exerciseId: number, sets: Reco
  */
 export function recordSteps(sets: RecordSet[], harder: Setting['harder'] | null = null, bands: readonly BandEnds[] = [], order?: BandOrder) {
   const steps: RecordSet[] = []
-  for (const date of new Set(sets.map((set) => set.date))) {
-    const dayBest = bestOf(
-      sets.filter((set) => set.date === date),
-      harder,
-      bands,
-      order,
-    )
+  for (const daySets of groupBy(sets, (set) => set.date).values()) {
+    const dayBest = bestOf(daySets, harder, bands, order)
     if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!, harder, bands, order))) steps.push(dayBest)
   }
   return steps

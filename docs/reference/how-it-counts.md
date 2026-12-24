@@ -464,7 +464,8 @@
     other session skips them. Dips at 20 kg on 20 Dec, on holiday at 0 kg on 23 Dec: Last time on 30 Dec (holiday) is
     23 Dec, on 23 Dec none, back home on 6 Jan 20 Dec, also once the holiday's dips entries are deleted, changed or
     archived away; pistols done as at home on 23 Dec are Last time on 6 Jan. Everything else counts them as any
-    session: weekly sets, activity kcal, training days, History and records. `GET /api/days/:date` sends `holiday`
+    session: weekly sets, activity kcal, training days, History and records (but for whether a lift got weaker, in the
+    weekly check-in's training). `GET /api/days/:date` sends `holiday`
     (`{ id, startsOn, endsOn, note, apart }` of the holiday the date lies in, or null) and with each entry `apart` (true
     for a session kept apart).
   - **On the Plan page** (More → Plan, `client/training/plan/PlanPage.tsx`, the holidays' cards `HolidayCards.tsx`): a

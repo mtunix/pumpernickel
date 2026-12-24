@@ -6,7 +6,7 @@
 // With kg and bands the kg go up, and the bands stay theirs to change. Assisted exercises, whose bands help, go down the ladder instead, at last to no band.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
 import { combinationRange, compareHelp, compareStrength, helpOf, nextCombination, nextLessHelp, type Band } from '../../shared/training/bands.ts'
-import { isHarder, isRanked, nextHarder, repRange } from '../../shared/training/rules.ts'
+import { hintRange, isHarder, nextHarder } from '../../shared/training/rules.ts'
 import { hardEffort } from '../../shared/training/stall.ts'
 import { getT } from '../i18n/index.ts'
 import { bandRangeText, combinationText } from './bands.ts'
@@ -48,9 +48,9 @@ export function progressionHint(
   harder?: string,
   body: { kg: number | null } | null = null,
 ): Hint | null {
-  const range = repRange(entry.reps)
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
-  if (!range || !isRanked(track) || !last.length) return null
+  const range = hintRange(entry.reps, track, last)
+  if (!range) return null
   const t = getT().sets.hint
   const seconds = measure === 'seconds'
   const planned = t.planned(range.min, range.max, seconds)

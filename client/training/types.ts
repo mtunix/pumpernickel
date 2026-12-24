@@ -118,6 +118,15 @@ export type Session = {
   climbs?: Climbs[] // the boulders of the session, by colour id (missing without any)
 }
 
+/** Last week's training in Monday's check-in (server/training/review.ts). */
+export type TrainingReview = {
+  days: { done: number; planned: number } // with sets done; planned (a required exercise, not skipped)
+  groups: GroupWeek[]
+  bests: (SetValues & { exerciseId: number; name: string; setting: number | null })[] // the records that went up
+  stalled: { exerciseId: number; name: string; sessions: number; since: string }[]
+  weaker: boolean // a best set below that of the four weeks before
+}
+
 /** Something reached, entered by hand: a set of an exercise (e.g. a max from before the app) or just a note. */
 export type Milestone = { id: number; date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }
 

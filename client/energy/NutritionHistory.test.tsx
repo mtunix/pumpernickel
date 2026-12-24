@@ -3,6 +3,8 @@ import { userEvent } from '@testing-library/user-event'
 import { addDays } from '../common/dates.ts'
 import { HistoryPage } from '../history/HistoryPage.tsx'
 import { ProfilePage } from '../body/ProfilePage.tsx'
+import { WeekReview } from '../training/WeekReview.tsx'
+import { CheckInCard } from './CheckInCard.tsx'
 import { personalKey } from '../common/person.ts'
 import { showTestPerson, startTestApi } from '../testing/test-api.ts'
 import { TodayOverview } from '../today/TodayOverview.tsx'
@@ -146,4 +148,74 @@ test('a new user (no profile, nothing logged) gets a kcal axis in kcal, not 0–
   render(<HistoryPage today="2026-11-16" />)
   const chart = await screen.findByRole('img', { name: 'kcal eaten per day against the target' })
   expect([...chart.querySelectorAll('text')].map((text) => text.textContent).slice(0, 4)).toEqual(['0', '500', '1k', '1.5k'])
+})
+
+describe("the check-in's training", () => {
+  /** Dips (1, Chest, with kg) and squats (2, Legs, reps): a profile with this goal, and 5 squats on six Mondays to 9 Nov. */
+  async function trained(goal: 'cut' | 'maintain') {
+    const api = startTestApi()
+    await api.put('/api/profile').send({ ...person, goal })
+    await api.put('/api/weights/2026-11-09').send({ kg: 80 })
+    for (const name of ['Chest', 'Legs']) await api.post('/api/groups').send({ name })
+    await api.post('/api/exercises').send({ name: 'Dips', groupIds: [1] })
+    await api.post('/api/exercises').send({ name: 'Squats', groupIds: [2] })
+    await api.put('/api/exercises/1').send({ name: 'Dips', groupIds: [1], measure: 'reps', track: 'weighted', archived: false })
+    await api.put('/api/exercises/2').send({ name: 'Squats', groupIds: [2], measure: 'reps', track: 'amount', archived: false })
+    const log = async (date: string, id: number, setsDone: number, set: object) => {
+      await api.put(`/api/days/${date}/exercises/${id}`).send({ setsDone })
+      await api.put(`/api/days/${date}/exercises/${id}/sets/1`).send(set)
+    }
+    await api.post('/api/plan').send({ weekday: 1, exerciseId: 2, sets: '4', reps: '4–8', notes: '', optional: false })
+    for (let date = '2026-10-05'; date <= '2026-11-09'; date = addDays(date, 7)) await log(date, 2, 4, { reps: 5 })
+    await log('2026-11-02', 1, 4, { reps: 10, weightKg: 20 })
+    await log('2026-11-11', 1, 9, { reps: 10, weightKg: 22.5 })
+    return log
+  }
+  const row = async () => {
+    render(<CheckInCard today="2026-11-16" />)
+    return screen.findByLabelText('Training last week')
+  }
+
+  test('the days, the groups below the zone, new bests; a stall is holding while losing weight', async () => {
+    await trained('cut')
+    const training = await row()
+    expect(training).toHaveTextContent('2 days, 1 planned')
+    expect(training).toHaveTextContent('Below 8 sets: Legs 4')
+    expect(training).not.toHaveTextContent('Chest')
+    await vi.waitFor(() => expect(training).toHaveTextContent('New bests: Dips 10 × 22.5 kg'))
+    expect(training).toHaveTextContent('Held while losing weight: Squats, 5 sessions')
+  })
+
+  test('no progress, with another goal', async () => {
+    await trained('maintain')
+    expect(await row()).toHaveTextContent('No progress: Squats, 5 sessions')
+  })
+
+  test('no progress, with a lift that got weaker while losing weight', async () => {
+    const log = await trained('cut')
+    await log('2026-11-04', 1, 4, { reps: 5, weightKg: 23 })
+    expect(await row()).toHaveTextContent('No progress: Squats, 5 sessions')
+  })
+
+  test('of many groups, new bests and stalls the first three, the others counted', async () => {
+    startTestApi()
+    const groups = [5, 0, 7, 2.5].map((setsDone, i) => ({ id: i, name: `Group ${i}`, setsDone, setsPlanned: 0 }))
+    const set = { reps: 5, weightKg: null, easierReps: null, timedReps: null, bands: null, setting: null }
+    const bests = ['Curls', 'Dips', 'Rows', 'Squats', 'Thrusts'].map((name, i) => ({ ...set, exerciseId: 90 + i, name }))
+    const stalled = [4, 6, 4, 5].map((sessions, i) => ({ exerciseId: 95 + i, name: `Lift ${i}`, sessions, since: '2026-10-05' }))
+    render(<WeekReview review={{ days: { done: 5, planned: 4 }, groups, bests, stalled, weaker: false }} losing={false} />)
+    const training = screen.getByLabelText('Training last week')
+    expect(training).toHaveTextContent('5 days, 4 planned')
+    expect(training).toHaveTextContent('Below 8 sets: Group 1 0, Group 3 2.5, Group 0 5 and 1 more')
+    expect(training).toHaveTextContent('No progress: Lift 1, 6 sessions; Lift 3, 5 sessions; Lift 0, 4 sessions and 1 more')
+    await vi.waitFor(() => expect(training).toHaveTextContent('New bests: Curls, Dips, Rows and 2 more'))
+  })
+
+  test('no row without sets or a plan that week', async () => {
+    const api = startTestApi()
+    await api.put('/api/profile').send(person)
+    render(<CheckInCard today="2026-11-16" />)
+    expect(await screen.findByText('Logging')).toBeInTheDocument()
+    expect(screen.queryByText('Training')).not.toBeInTheDocument()
+  })
 })

@@ -43,6 +43,13 @@ export function repRange(reps: string) {
   return max >= min && min > 0 ? { min, max } : null
 }
 
+/**
+ * The range the next-step hint (client/training/progression.ts) holds the last session's sets against, for an exercise
+ * planned with these reps; null when it gives none. The check-in names no stall then either.
+ */
+export const hintRange = (plannedReps: string, track: string, last: readonly Pick<SetDetail, 'reps'>[]) =>
+  isRanked(track) && last.some((set) => set.reps !== null) ? repRange(plannedReps) : null
+
 /** Done: at least the lower end of the planned sets. */
 export const isDone = (setsDone: number, sets: string) => setsDone >= setRange(sets).min
 

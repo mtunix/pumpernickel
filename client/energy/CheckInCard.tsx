@@ -9,6 +9,7 @@ import { useT } from '../i18n/index.ts'
 import { getPersonal, setPersonal } from '../common/person.ts'
 import { formatWeight, useUnits } from '../common/units.ts'
 import { goalLines } from '../body/WeightCard.tsx'
+import { WeekReview } from '../training/WeekReview.tsx'
 
 const dismissedKey = 'check-in-dismissed' // the Monday whose check-in was closed (this device only; the person's own)
 
@@ -37,7 +38,7 @@ export function reopenCheckIn() {
   writeDismissed(null)
 }
 
-/** Last week (Mon–Sun before today's week): weight vs goal, intake vs target, protein, logging, adaptive suggestion. */
+/** Last week (Mon–Sun before today's week): weight vs goal, intake vs target, protein, logging, training, adaptive suggestion. */
 export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: () => void }) {
   const read = usePageData<CheckIn>(`/api/check-in/${today}`)
   // The suggestion as the server answered a tap on it, until the check-in is read again.
@@ -116,6 +117,7 @@ export function CheckInCard({ today, onDismiss }: { today: string; onDismiss?: (
           </dd>
           <dt className="text-muted-foreground">{c.logging}</dt>
           <dd>{c.loggedDays(week.loggedDays, week.days, week.completeDays)}</dd>
+          {checkIn.training && <WeekReview review={checkIn.training} losing={goal?.goal === 'cut'} />}
           {checkIn.supplements && checkIn.supplements.length > 0 && (
             <>
               <dt className="text-muted-foreground">{c.supplements}</dt>

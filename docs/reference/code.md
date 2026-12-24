@@ -120,7 +120,7 @@ them (units, language & format, adding a theme, the tests).
   `log.ts` (the training log: sets done,
   set details, skips, day notes; the Training day, the week, the history, the CSV of the sets, and the minutes done
   sets count as for From training), `records.ts` (personal records), `stall.ts` (an exercise's sessions, for
-  whether it is in a stall), `setting.ts` (an exercise's setting over time
+  whether it is in a stall), `review.ts` (a week in short, for the check-in), `setting.ts` (an exercise's setting over time
   and its level-ups), `bands.ts` (the bands you own), `gyms.ts` (the gyms you boulder in and their colours), `climbs.ts` (the boulders of a session), `starter.ts` (adds the starter content as ordinary rows); their
   rules are `shared/training/rules.ts`, `bands.ts`, `climbs.ts` and `stall.ts` there. Each topic's routes are in its `.routes.ts`:
   `plan.routes.ts` (`/api/groups`, `/api/plans`, `/api/holidays`, `/api/plan`), `exercises.routes.ts`
@@ -214,7 +214,8 @@ them (units, language & format, adding a theme, the tests).
   under way and its setting;
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one, of the
   day's holiday on one);
-  `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `ClimbHistory` (the bouldering pyramid, in History), `bands.ts` (a band's
+  `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `ClimbHistory` (the bouldering pyramid, in History), `WeekReview` (last week's
+  training in the check-in), `bands.ts` (a band's
   swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look, the gym a session starts with, its boulders in short), `Swatch` (a band's or a
   gym's colour as a dot), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,

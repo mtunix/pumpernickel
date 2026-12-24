@@ -10,7 +10,7 @@ import { energyDay, energyDays } from './day-energy.ts'
 import { noNutrients, type Eaten as Nutrients } from '../../shared/diary/rules.ts'
 import { firstLoggedDate } from '../diary/index.ts'
 import { supplementAdherence } from '../supplements/index.ts'
-import { trainingDates } from '../training/index.ts'
+import { trainingDates, trainingReview } from '../training/index.ts'
 
 const nutrientKeys = Object.keys(noNutrients) as (keyof Nutrients)[]
 const round = (value: number) => Math.round(value)
@@ -150,7 +150,7 @@ export async function nutritionHistory(em: EntityManager, from: string, to: stri
   return { from, to, days, weeks, phases: await dietPhases(em) }
 }
 
-/** Last week (Mon–Sun before the week of date): weight change vs goal, intake vs target, protein days, adaptive estimate. */
+/** Last week (Mon–Sun before the week of date): weight change vs goal, intake vs target, protein days, adaptive estimate, training. */
 export async function checkIn(em: EntityManager, date: string) {
   const end = addDays(weekOf(date).start, -1)
   const start = addDays(end, -6)
@@ -177,5 +177,6 @@ export async function checkIn(em: EntityManager, date: string) {
     goalWeight: day.ready ? day.goalWeight : null,
     adaptive: await adaptiveSummary(em, date),
     supplements: await supplementAdherence(em, start, end, trainingDates), // days complete and partial last week
+    training: await trainingReview(em, start, end), // null: neither sets nor a plan last week
   }
 }

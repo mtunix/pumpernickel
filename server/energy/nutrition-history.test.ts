@@ -1,6 +1,7 @@
 import request from 'supertest'
 import { estimateEnding, type AdaptiveInput } from './adaptive.ts'
 import { createApp } from '../app.ts'
+import { send } from '../testing/requests.ts'
 import { addDays } from '../../shared/dates.ts'
 import { testApp } from '../testing/test-databases.ts'
 
@@ -226,4 +227,16 @@ test('the weekly check-in sums up last week', async () => {
   expect(body.goal).toMatchObject({ goal: 'cut', pctPerWeek: -0.5 })
   expect(body.goal.kgPerWeek).toBeCloseTo(-0.41, 2)
   expect(body.adaptive.estimate).toMatchObject({ to: '2026-11-15', reason: 'tooFewDays', days: 7 })
+  expect(body.training).toBeNull() // neither sets nor a plan
+})
+
+test("the check-in has last week's training", async () => {
+  const { app } = await testApp()
+  await send(app, 'post', '/api/groups', { name: 'Chest' })
+  await send(app, 'post', '/api/exercises', { name: 'Dips', groupIds: [1] })
+  await send(app, 'put', '/api/days/2026-11-09/exercises/1', { setsDone: 4 }) // its Monday
+  await send(app, 'put', '/api/days/2026-11-15/exercises/1', { setsDone: 3 }) // its Sunday
+  for (const date of ['2026-11-08', '2026-11-16']) await send(app, 'put', `/api/days/${date}/exercises/1`, { setsDone: 5 }) // the weeks around it
+  const { body } = await send(app, 'get', '/api/check-in/2026-11-16')
+  expect(body.training).toMatchObject({ days: { done: 2, planned: 0 }, groups: [{ name: 'Chest', setsDone: 7 }], bests: [], stalled: [] })
 })

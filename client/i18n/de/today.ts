@@ -127,6 +127,20 @@ export const today: Messages['today'] = {
     supplementsLastWeek: 'Supplements letzte Woche',
     partial: (n) => ` + ${n} teilweise`,
     days: (n) => `${n} ${n === 1 ? 'Tag' : 'Tage'}`,
+    training: {
+      title: 'Training',
+      lastWeek: 'Training letzte Woche',
+      days: (done, planned) =>
+        planned >= Math.max(done, 1)
+          ? `${done} von ${planned} ${planned === 1 ? 'Tag' : 'Tagen'}`
+          : `${done} ${done === 1 ? 'Tag' : 'Tage'}${planned ? `, ${planned} geplant` : ''}`,
+      andMore: (items, more) => (more ? `${items} und ${more} weitere` : items),
+      below: (min, groups) => `Unter ${min} Sätzen: ${groups}`,
+      newBests: (bests) => `Neue Bestleistungen: ${bests}`,
+      stalled: (name, sessions) => `${name}, ${sessions} Trainings`,
+      noProgress: (exercises) => `Kein Fortschritt: ${exercises}`,
+      held: (exercises) => `Beim Abnehmen gehalten: ${exercises}`,
+    },
     differs: 'Deine adaptive Schätzung weicht um mehr als 100 kcal von deiner Basis ab.',
     adaptive: 'Adaptive Schätzung:',
     closeToBase: (kcal) => `${kcal} kcal als Basis, nah an der aktuellen.`,

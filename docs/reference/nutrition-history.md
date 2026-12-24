@@ -16,6 +16,27 @@
   again): last week Mon–Sun — the 7-day weight on Sunday vs a week earlier (kg and %) against the goal pace (rate, or
   fixed kcal ÷ 7,700 × 7) and the goal weight forecast, mean intake vs mean target per logged day, protein days, logged and complete days, and the
   adaptive estimate with "Use this estimate" when the base it would give is more than 100 kcal away from the one in use.
+  - **Training** (`trainingReview` in `server/training/review.ts`, `client/training/WeekReview.tsx`), sent as `training`:
+    `{ days: { done, planned }, groups, bests, stalled, weaker }`, or null, and no row, without sets or a plan that week:
+    - "4 of 5 days": `done` the days with sets, `planned` those with a planned exercise by the plan in force on each day
+      (a holiday's, a new plan's), counted as Training counts "x of y done": a skipped one is left out, an optional one
+      counts once it is done. A session moved to a free day counts as a day done, so more can be done than planned ("5
+      days, 4 planned"); without any planned "3 days". A week before the first plan started has no plan here until it has sets.
+    - "Below 8 sets: Calves 0, Hamstrings 4 and 2 more": the 3 muscle groups furthest behind, below the weekly zone
+      (`weeklyZone`), from `groups`, the week's sets as `/api/weeks/:date` counts them from its Monday on (`setsPlanned`:
+      left undone). Not in a week without sets.
+    - "New bests: Dips 10 × 22.5 kg" (`bests`): the exercises whose personal record went up that week, with the record (the
+      first 3, "… and 2 more"), milestones too; the first set ever of an exercise is none, as on Training.
+    - "No progress: Military press, 4 sessions" (`stalled`): the exercises done that week that were in a stall at its end
+      (see Stall in [How it counts](how-it-counts.md)), the 3 longest, "… and 2 more"; done both as usual and kept apart,
+      the longer of the two. Only those Training has a next step for (`hintRange` in `shared/training/rules.ts`): planned
+      on a day of that week with a range of reps, not "hold" or "~10 min". While the goal was to lose weight and no lift
+      got weaker (`weaker`), it reads "Held while losing weight: …", holding being the aim then.
+    - Weaker: an exercise's best set of the week is below that of the four weeks before, as records rank them, but not when
+      it is 5 % lighter or more, as a lighter week on purpose is (with kg added to body weight, 5 % of both); sessions
+      kept apart on a holiday are held against each other only, and sets from before the exercise logged what it does now
+      are left out, as for a stall.
+    - An exercise that logs only its sets, or boulders, has no new best and no stall, and gets no weaker (`isRanked`, same file).
 - API: `GET /api/nutrition-history?from&to` (days, weeks, phases; at most a year; 12 weeks take ~40 ms on a laptop),
   `GET /api/check-in/:date` (the week before the week of :date), `GET /api/adaptive-tdee/:date`,
   `POST /api/adaptive-tdee/:date/accept`, `POST /api/adaptive-tdee/:date/formula`.

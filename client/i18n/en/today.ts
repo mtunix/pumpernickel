@@ -146,6 +146,25 @@ export const today = {
     partial: (n: number) => ` + ${n} partial`,
     /** A supplement taken as needed: on how many days. */
     days: (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`,
+    /** Last week's training (training/WeekReview.tsx) */
+    training: {
+      title: 'Training',
+      lastWeek: 'Training last week',
+      /** "4 of 5 days"; "3 days" without any planned, "5 days, 4 planned" with more than planned. */
+      days: (done: number, planned: number) =>
+        planned >= Math.max(done, 1)
+          ? `${done} of ${planned} ${planned === 1 ? 'day' : 'days'}`
+          : `${done} ${done === 1 ? 'day' : 'days'}${planned ? `, ${planned} planned` : ''}`,
+      /** The first few by name, more: how many others there are. */
+      andMore: (items: string, more: number) => (more ? `${items} and ${more} more` : items),
+      /** groups: "Calves 0, Hamstrings 4" */
+      below: (min: number, groups: string) => `Below ${min} sets: ${groups}`,
+      newBests: (bests: string) => `New bests: ${bests}`,
+      /** An exercise in a stall, in the next two */
+      stalled: (name: string, sessions: number) => `${name}, ${sessions} sessions`,
+      noProgress: (exercises: string) => `No progress: ${exercises}`,
+      held: (exercises: string) => `Held while losing weight: ${exercises}`,
+    },
     differs: 'Your adaptive estimate differs from your base by more than 100 kcal.',
     adaptive: 'Adaptive estimate:',
     closeToBase: (kcal: string) => `${kcal} kcal as your base, close to the one in use.`,

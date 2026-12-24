@@ -4,6 +4,7 @@ import { formatDayRange } from '../common/dates.ts'
 import { getT } from '../i18n/index.ts'
 import { formatKcal, formatNumber } from '../common/units.ts'
 import type { GoalForecast, Nutrients } from './nutrition-types.ts'
+import type { TrainingReview } from '../training/types.ts'
 
 export type Estimate = {
   from: string | null
@@ -92,6 +93,7 @@ export type CheckIn = {
   adaptive: AdaptiveSummary
   // last week: among the days due (due: missing in answers from before it, 7), as needed (due null) among all days
   supplements?: { id: number; name: string; dose: number; unit: string; full: number; partial: number; due?: number | null }[]
+  training?: TrainingReview | null // last week's; null without sets or a plan in it, missing in answers from before it
 }
 
 type Choice = 'skip' | 'replace'
