@@ -124,7 +124,8 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
   entry's exercise, a logged exercise, …) is checked against the person's own rows, by every way of writing
   (`insert`, `upsert`, `nativeUpdate`, the query builder, flushing an entity). Another person's id is refused as an id
   no row has (`NoSuchRow`, a foreign-key error: 400 in a route, "There is no such exercise."), so an answer doesn't tell
-  whether it exists. The database's foreign keys are on the id alone and would let it through.
+  whether it exists; so is a value no row can have as its id (1.5, `abc`, beyond Postgres's integer), which the two
+  databases would store differently. The database's foreign keys are on the id alone and would let it through.
 - **What a constraint refuses** and no route checked before is a 400 with a message in the request's language, the same
   on both databases and never the database's words (`server/platform/refusals.ts`): a name taken (UNIQUE), a row that
   isn't there (a foreign key), `"goal" is missing.` (NOT NULL), `The value of "sex" is not allowed.` (CHECK), the field

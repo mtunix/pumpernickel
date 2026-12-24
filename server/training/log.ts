@@ -23,7 +23,7 @@ import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
 import { bandIdsOf, fitsBands, isBandIds } from '../../shared/training/bands.ts'
 import { bandsIn, bandsOf, bandsText } from './bands.ts'
-import { asParameter, assertBindable, assertForeignIds, compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
+import { assertBindable, compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { userOf } from '../platform/owner.ts'
 
 export type Effort = { exerciseId: number; rpe: number }
@@ -188,9 +188,8 @@ export async function trainingDay(em: EntityManager, date: string) {
 
 /** Sets done of an exercise on a date (an extra when it isn't planned then); details of sets taken back go. */
 export async function setSetsDone(em: EntityManager, date: string, exerciseId: number, setsDone: number) {
-  assertBindable(date, exerciseId, setsDone)
-  assertForeignIds(exerciseId)
-  await em.upsert(SetLog, { date, exerciseId: asParameter(exerciseId)!, setsDone }) // NaN: refused by the NOT NULL, as before
+  assertBindable(setsDone)
+  await em.upsert(SetLog, { date, exerciseId, setsDone })
   const before = await setDetails(em, date, exerciseId)
   await storeDetails(em, date, exerciseId, before, detailsWithin(before, setsDone))
 }

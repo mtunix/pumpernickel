@@ -247,6 +247,18 @@ test('a plan entry with a field missing or of the wrong kind is refused (400), n
   expect((await request(app).get('/api/plan').expect(200)).body).toEqual([{ id: 1, ...whole, apart: false }])
 })
 
+test('a planId that is no id (true, a list) is no plan (404), nothing written', async () => {
+  const app = (await testApp()).app
+  await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] }).expect(201)
+  const entry = { weekday: 1, exerciseId: 1, sets: '3', reps: '5', notes: '' }
+  for (const planId of [true, [1], null, 1.5])
+    await request(app)
+      .post('/api/plan')
+      .send({ ...entry, planId })
+      .expect(404, { error: 'There is no such plan.' })
+  expect((await request(app).get('/api/plan').expect(200)).body).toEqual([])
+})
+
 test('an exercise made without its groups as a list (left out, one id, null) is refused (400), nothing written', async () => {
   const app = (await testApp()).app
   for (const groupIds of [undefined, 1, null, '1'])

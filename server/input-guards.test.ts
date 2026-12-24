@@ -1,5 +1,5 @@
 // What a request may send as a date or as a whole number (an id, a weekday, a count) before it reaches the database
-// (dates.ts isDate, orm-types.ts storedAlike and assertForeignIds): refused alike on every database (test-databases.ts),
+// (dates.ts isDate, orm-types.ts storedAlike; ids of other rows: owner.ts): refused alike on every database (test-databases.ts),
 // where SQLite stored what Postgres would round (1.5 → another row) or refuse, and where days before the year 1 or
 // after 9999 made loops that never ended.
 import request from 'supertest'
@@ -83,32 +83,39 @@ function onTheSeventh() {
 describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
   onTheSeventh()
 
-  const fkFailed = [400, '{"error":"Something this refers to does not exist (any more)."}']
+  const noExercise = [400, '{"error":"There is no such exercise."}']
+  const noGroup = [400, '{"error":"There is no such muscle group."}']
 
   test('an id Postgres would round or refuse is refused before anything is written', async () => {
     const { answer, read, day, plan } = await setup(database)
     // Postgres would have stored 1.5 as exercise 2, and refused 2147483648 with a 500.
     for (const id of ['1.5', '2.5', '2147483648', '99999999999']) {
-      expect(await answer('put', `/api/days/2026-12-01/exercises/${id}`, { setsDone: 1 }), id).toEqual(fkFailed)
-      expect(await answer('put', `/api/days/2026-12-01/exercises/${id}/skip`, {}), id).toEqual(fkFailed)
+      expect(await answer('put', `/api/days/2026-12-01/exercises/${id}`, { setsDone: 1 }), id).toEqual(noExercise)
+      expect(await answer('put', `/api/days/2026-12-01/exercises/${id}/skip`, {}), id).toEqual(noExercise)
     }
     expect(await day()).toEqual([[2, 3, false, [[2, 5]]]])
-    // As before: one that is no number is NULL (refused by the NOT NULL), or for a skip nothing at all.
-    expect(await answer('put', '/api/days/2026-12-01/exercises/abc', { setsDone: 1 })).toEqual([400, '{"error":"\\"exerciseId\\" is missing."}'])
+    // One that is no number is no exercise either; for a skip nothing at all, as before.
+    expect(await answer('put', '/api/days/2026-12-01/exercises/abc', { setsDone: 1 })).toEqual(noExercise)
     expect(await answer('put', '/api/days/2026-12-01/exercises/abc/skip', {})).toEqual([204, ''])
 
     // In bodies: a plan entry's exercise, an exercise's groups.
     for (const exerciseId of [1.5, 2.5, 2147483648, '1.5', 'abc'])
       expect(await answer('post', '/api/plan', { weekday: 2, exerciseId, sets: '1', reps: '1', notes: '', optional: false }), String(exerciseId)).toEqual(
-        fkFailed,
+        noExercise,
       )
-    expect(await answer('put', '/api/plan/1', { weekday: 1, exerciseId: 1.5, sets: '3', reps: '5', notes: '', optional: false })).toEqual(fkFailed)
+    expect(await answer('put', '/api/plan/1', { weekday: 1, exerciseId: 1.5, sets: '3', reps: '5', notes: '', optional: false })).toEqual(noExercise)
+    // Text that Number() takes for 1 but that is no id in digits.
+    for (const exerciseId of ['0x1', '1e0', ' 1', '1.0', '']) {
+      const entry = { weekday: 1, exerciseId, sets: '1', reps: '1', notes: '', optional: false }
+      expect(await answer('post', '/api/plan', entry), exerciseId).toEqual(noExercise)
+      expect(await answer('put', '/api/plan/2', entry), exerciseId).toEqual(noExercise)
+    }
     expect(await plan()).toEqual([
       [1, 1, 1],
       [2, 2, 1],
     ])
-    expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [1.5] })).toEqual(fkFailed) // not made (one transaction)
-    expect(await answer('put', '/api/exercises/1', { name: 'Row', groupIds: [2.5], measure: 'reps', archived: false })).toEqual(fkFailed)
+    expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [1.5] })).toEqual(noGroup) // not made (one transaction)
+    expect(await answer('put', '/api/exercises/1', { name: 'Row', groupIds: [2.5], measure: 'reps', archived: false })).toEqual(noGroup)
     expect((await read('/api/exercises')).map((e: { id: number; name: string; groupIds: number[] }) => [e.id, e.name, e.groupIds])).toEqual([
       [1, 'Row', [1]], // a refused edit changes nothing (one transaction: training/plan.ts)
       [2, 'Squat', [2]],

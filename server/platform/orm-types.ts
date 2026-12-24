@@ -3,7 +3,6 @@
 import {
   CheckConstraintViolationException,
   DateType,
-  ForeignKeyConstraintViolationException,
   raw,
   Type,
   type EntityManager,
@@ -104,36 +103,19 @@ export function storedAlike(value: unknown) {
   return true
 }
 
-/**
- * Refuses ids from a request that are to be written as another row's (exercise_id, group_id, …) but would not be
- * stored alike (storedAlike) as no row has them: with the error SQLite's foreign key gave for them, so a 400 on both
- * databases (refusals.ts), before anything is written.
- */
-export function assertForeignIds(...values: unknown[]) {
-  if (!values.every(storedAlike)) throw new ForeignKeyConstraintViolationException(new Error('FOREIGN KEY constraint failed'))
-}
-
 /** A value node:sqlite binds to a statement's parameter: null, a number, a bigint, text or bytes. */
 export const isBindable = (value: unknown) => value === null || ['number', 'bigint', 'string'].includes(typeof value) || ArrayBuffer.isView(value)
 
 /**
- * Throws what node:sqlite threw for a value from a request it could not bind (undefined, true, an object): a TypeError,
- * so a 500 as before the ORM, before anything is written. values: the parameters of the statement the module ran
- * before, in their order. (The ORM would leave an undefined out, so the column's default or its NOT NULL would answer
- * instead; for an object node:sqlite's message was another one, still a 500.) An infinite number
- * (JSON's 1e999) is refused as a CHECK would (400): written into the SQL text, it was no value at all.
+ * Throws a TypeError (a 500, as node:sqlite's before the ORM) when a value from a request can't be stored (undefined,
+ * true, an object), before anything is written: the ORM would leave an undefined out, so the column's default or its
+ * NOT NULL would answer instead. In any order; only for values no check before it has refused. An infinite number (JSON's
+ * 1e999) is refused as a CHECK would (400): written into the SQL text, it was no value at all.
  */
 export function assertBindable(...values: unknown[]) {
-  const unbound = values.findIndex((value) => !isBindable(value))
-  if (unbound >= 0) throw new TypeError(`Provided value cannot be bound to SQLite parameter ${unbound + 1}.`)
+  if (!values.every(isBindable)) throw new TypeError("A value sent can't be stored: it is neither text nor a number.")
   if (values.some((value) => value === Infinity || value === -Infinity)) throw new CheckConstraintViolationException(new Error('An infinite number'))
 }
-
-/**
- * A number from a request (Number(req.params.id)) as node:sqlite bound it: NaN as NULL. MikroORM writes the values
- * into the SQL text rather than binding them, and NaN there is no value at all ("no such column: NaN").
- */
-export const asParameter = (value: number) => (Number.isNaN(value) ? null : value)
 
 // Text in the order both databases sort it: shared/, for the client too; here as the server's code has it.
 export { compareText } from '../../shared/text.ts'

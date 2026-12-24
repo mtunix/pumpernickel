@@ -27,7 +27,7 @@ import {
 } from '@mikro-orm/core'
 import { QueryType, SqlEntityManager, type QueryBuilder } from '@mikro-orm/sql'
 import { p } from '@mikro-orm/core'
-import { rowId } from './orm-types.ts'
+import { rowId, storedAlike } from './orm-types.ts'
 import { NoSuchRow } from './refusals.ts'
 import { User } from './users.ts'
 import type { Orm } from './orm.ts'
@@ -155,18 +155,22 @@ const referencesOf = (meta: EntityMetadata): EntityProperty[] =>
  * Refuses rows that name another person's row: every id in a relation of referencesOf(meta) is looked up through em,
  * whose owner filter finds only the person's rows (one query per relation, for all rows at once). One that isn't
  * found is refused as an id no row has is (NoSuchRow: 400, "There is no such exercise."), so the answer doesn't tell
- * whether it is someone else's, before anything is written. Values that are no id (NaN, 1.5, 'abc', null)
- * name no row: left to what refuses them already (the NOT NULL, the foreign key, assertForeignIds).
+ * whether it is someone else's, before anything is written. A value no row can have as its id (NaN, 1.5,
+ * 'abc', beyond Postgres's integer) is refused alike, so no database rounds it to another row's (storedAlike); null
+ * names none: the NOT NULL's.
  */
 async function checkReferences(em: EntityManager, meta: EntityMetadata, rows: Data[]) {
   for (const prop of referencesOf(meta)) {
     const ids = new Set<number>()
+    const target = prop.targetMeta!
     for (const row of rows) {
-      const id = row[prop.name] === null || row[prop.name] === undefined ? undefined : rowId(row[prop.name])
-      if (id !== undefined) ids.add(id)
+      const value = row[prop.name]
+      if (value === null || value === undefined) continue
+      const id = storedAlike(value) ? rowId(value) : undefined
+      if (id === undefined) throw new NoSuchRow(target.className)
+      ids.add(id)
     }
     if (!ids.size) continue
-    const target = prop.targetMeta!
     const found = await em.count(target.class, { [target.primaryKeys[0]]: { $in: [...ids] } })
     if (found < ids.size) throw new NoSuchRow(target.className)
   }
