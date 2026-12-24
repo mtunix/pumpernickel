@@ -8,11 +8,10 @@ import { useT } from '../i18n/index.ts'
 import { LineChart } from '../common/LineChart.tsx'
 import { NutritionHistory } from '../energy/NutritionHistory.tsx'
 import { percentOfBody } from '../training/progression.ts'
-import { detailsLabel, settingText, weeklyZone } from '../training/sets.ts'
+import { detailsLabel, loadOf, settingText, weeklyZone } from '../training/sets.ts'
 import type { Exercise, History, Session } from '../training/types.ts'
-import { combinationRange, type Band } from '../../shared/training/bands.ts'
+import { type Band, bandOrderOf, combinationRange, helpOf } from '../../shared/training/bands.ts'
 import { bestOf } from '../../shared/training/rules.ts'
-import { combinationText } from '../training/bands.ts'
 import { kgToShown, useUnits, weightUnit } from '../common/units.ts'
 import { WaistHistory } from '../body/WaistHistory.tsx'
 import { WeightHistory } from '../body/WeightHistory.tsx'
@@ -204,6 +203,7 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
   const bands = usePageData<Band[]>('/api/bands').data ?? noBands // archived ones too: the sets done with them name them
   const chosen = exercises.find((exercise) => String(exercise.id) === exerciseId)
   const measure = chosen?.measure ?? 'reps'
+  const assisted = bandOrderOf(chosen) === 'least help first'
 
   return (
     <Card>
@@ -227,10 +227,13 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
             bodyweight={chosen?.bodyweight ?? false}
             setting={chosen?.setting ?? null}
             banded={chosen?.track === 'bands'}
+            assisted={assisted}
             bands={bands}
           />
         )}
-        {sessions && sessions.length > 0 && <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} bands={bands} />}
+        {sessions && sessions.length > 0 && (
+          <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} bands={bands} assisted={assisted} />
+        )}
       </CardContent>
     </Card>
   )
@@ -259,7 +262,8 @@ export function settingMarks(oldestFirst: Session[], setting: Exercise['setting'
 
 /**
  * Charts the most telling measure that was logged: for exercises with bands the strongest bands of each session (its
- * best set's: their middle as the line, their range shaded), else weight if any, else reps within held sets (hip dips),
+ * best set's: their middle as the line, their range shaded; those of an assisted one help, so the least of them, with
+ * less higher up and a set without any as 0), else weight if any, else reps within held sets (hip dips),
  * else reps (or seconds), else sets. Exercises whose kg are added to body weight can show the heaviest set as % of body
  * weight instead. Changes of the setting are marked.
  */
@@ -269,6 +273,7 @@ function SessionChart({
   bodyweight,
   setting,
   banded,
+  assisted,
   bands,
 }: {
   sessions: Session[]
@@ -276,6 +281,7 @@ function SessionChart({
   bodyweight: boolean
   setting: Exercise['setting']
   banded: boolean
+  assisted: boolean
   bands: readonly Band[]
 }) {
   const t = useT().history.progress
@@ -287,20 +293,21 @@ function SessionChart({
   if (banded) {
     // Each session's best set (one setting a session: by its bands, then reps), with its bands' range when known.
     const strongest = oldestFirst.flatMap((session) => {
-      const best = bestOf(session.details, null, bands)
-      const range = best?.bands && combinationRange(best.bands, bands)
-      return best?.bands && range ? [{ date: session.date, ids: best.bands, low: kgToShown(range.minKg, units), high: kgToShown(range.maxKg, units) }] : []
+      const best = bestOf(session.details, null, bands, assisted ? 'least help first' : 'strongest first')
+      const range = best && (assisted ? helpOf(best, bands) : combinationRange(best.bands ?? [], bands))
+      return best && range
+        ? [{ date: session.date, load: loadOf(best, units, bands, assisted), low: kgToShown(range.minKg, units), high: kgToShown(range.maxKg, units) }]
+        : []
     })
     if (strongest.length) {
-      const notes = Object.fromEntries(
-        strongest.map((point) => [point.date, [combinationText(point.ids, bands), marks.notes[point.date]].filter(Boolean).join(' · ')]),
-      )
+      const notes = Object.fromEntries(strongest.map((point) => [point.date, [point.load, marks.notes[point.date]].filter(Boolean).join(' · ')]))
       return (
         <LineChart
-          label={t.strongestBands(unit)}
+          label={assisted ? t.leastHelp(unit) : t.strongestBands(unit)}
           unit={unit}
           points={strongest.map((point) => ({ date: point.date, value: (point.low + point.high) / 2 }))}
           range={{ points: strongest, label: t.bandsRange }}
+          upsideDown={assisted}
           markers={marks.markers}
           notes={notes}
         />
@@ -329,7 +336,7 @@ function SessionChart({
         {ofBody ? (
           <LineChart label={t.heaviestPercent(unit)} unit="%" points={percents} fromZero={false} {...marks} />
         ) : (
-          <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} banded={banded} bands={bands} />
+          <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} banded={banded} assisted={assisted} bands={bands} />
         )}
       </div>
     )
@@ -353,11 +360,13 @@ function SessionTable({
   measure,
   setting,
   bands,
+  assisted,
 }: {
   sessions: Session[]
   measure: Exercise['measure']
   setting: Exercise['setting']
   bands: readonly Band[]
+  assisted: boolean
 }) {
   const {
     common,
@@ -379,7 +388,7 @@ function SessionTable({
             <td className="py-1.5 pr-3 whitespace-nowrap">{formatWeekdayShort(session.date)}</td>
             <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">{common.sets(session.setsDone)}</td>
             <td className="py-1.5 text-muted-foreground">
-              {[detailsLabel(session.details, measure, units, bands), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
+              {[detailsLabel(session.details, measure, units, bands, assisted), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
                 .filter(Boolean)
                 .join(' · ')}
             </td>

@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { useT } from '../../i18n/index.ts'
 import { isDone as setsAreDone, newRecord, setRange } from '../../../shared/training/rules.ts'
 import { detailsLabel, setsLabel, settingText } from '../sets.ts'
-import type { Band } from '../../../shared/training/bands.ts'
+import { type Band, bandOrderOf } from '../../../shared/training/bands.ts'
 import type { DayEntry, Exercise } from '../types.ts'
 
 export const isDone = (entry: DayEntry) => setsAreDone(entry.setsDone, entry.sets)
@@ -36,11 +36,11 @@ export function DaySegments({ entries }: { entries: DayEntry[] }) {
 /** "4 × 4–8", "1 × session", "" (an extra). */
 export const targetOf = (entry: DayEntry) => [entry.sets, entry.reps].filter(Boolean).join(' × ')
 
-/** Today's set that beat the record before today, at today's setting (null: none); sets with bands rank by bands. */
+/** Today's set that beat the record before today, at today's setting (null: none); sets with bands rank by them, as the exercise takes them. */
 export function recordOf(entry: DayEntry, exercise: Exercise | undefined, bands: readonly Band[]) {
   if ((exercise?.track ?? 'sets') === 'sets') return null
   const todaysSets = entry.details.map((detail) => ({ ...detail, setting: entry.setting?.value ?? null }))
-  return newRecord(todaysSets, entry.best ?? null, exercise?.setting?.harder ?? null, bands)
+  return newRecord(todaysSets, entry.best ?? null, exercise?.setting?.harder ?? null, bands, bandOrderOf(exercise))
 }
 
 /** How far an exercise is: a check when done, an arc for the sets done so far, a dashed ring before the first. */
@@ -130,7 +130,7 @@ export function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntr
 export function DoneRow({ entry, exercise, bands, onOpen }: { entry: DayEntry; exercise?: Exercise; bands: readonly Band[]; onOpen: () => void }) {
   const measure = exercise?.measure ?? 'reps'
   const t = useT()
-  const sets = detailsLabel(entry.details, measure, undefined, bands) || setsLabel(entry.setsDone, entry.sets)
+  const sets = detailsLabel(entry.details, measure, undefined, bands, bandOrderOf(exercise) === 'least help first') || setsLabel(entry.setsDone, entry.sets)
   const summary = [sets, settingText(entry.setting?.value, exercise?.setting)].filter(Boolean).join(' · ')
   return (
     <li aria-label={entry.name} className="flex items-center gap-2.5 pr-3 pl-3.5">

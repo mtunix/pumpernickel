@@ -4,7 +4,7 @@ import { isKg, isReps, setRange } from '../../shared/training/rules.ts'
 import { getT } from '../i18n/index.ts'
 import type { DayEntry, Exercise, SetDetail, Setting } from './types.ts'
 import { formatWeight, getUnits, inputNumber, kgToShown, shownToKg, type UnitSystem, weightUnit } from '../common/units.ts'
-import type { Band } from '../../shared/training/bands.ts'
+import { type Band, type BandOrder, compareHelp, fitsBands } from '../../shared/training/bands.ts'
 import { combinationText } from './bands.ts'
 
 /** Sets per muscle group and week that count as enough: the 8–12 "goldilocks" zone. */
@@ -77,13 +77,20 @@ function timedText(detail: Pick<SetDetail, 'reps' | 'easierReps' | 'timedReps'>)
   return time ? t.inTime(String(detail.timedReps), time) : `${detail.timedReps} ${t.repsUnit}`
 }
 
+/** What a set was done with: its bands (with the bands), else its kg, else null; "no band" when they would have helped. */
+export function loadOf(set: SetShown, units: UnitSystem, bands: readonly Band[] | undefined, assisted: boolean) {
+  if (bands !== undefined && set.bands?.length) return combinationText(set.bands, bands)
+  if (set.weightKg !== null) return formatWeight(set.weightKg, units, { digits: 2 })
+  return assisted && !set.bands?.length ? getT().sets.noBand : null
+}
+
 /**
  * The noted sets in short: "12, 12, 10 × 25 kg", "8 × 20, 6 × 22.5 kg", "12, 10 reps", "30, 25 s", "4 + 4, 4 + 3 reps"
  * (then the easier variation), "12 in 45 s, 10 in 40 s" (reps within held sets); with the bands (all of them, archived
  * ones too) the bands used where kg would be: "12, 10 × Red + Blue", "12 × Red, 10 × Red + Red". Sets with nothing
- * noted are left out; "–" stands for reps not noted.
+ * noted are left out; "–" stands for reps not noted. assisted (the bands help): a set without says so, "5 × no band".
  */
-export function detailsLabel(details: SetDetail[], measure: Exercise['measure'], units: UnitSystem = getUnits(), bands?: readonly Band[]) {
+export function detailsLabel(details: SetDetail[], measure: Exercise['measure'], units: UnitSystem = getUnits(), bands?: readonly Band[], assisted = false) {
   const withBands = (detail: SetDetail) => bands !== undefined && !!detail.bands?.length
   const noted = details.filter(
     (detail) => detail.reps !== null || detail.weightKg !== null || detail.easierReps !== null || detail.timedReps != null || withBands(detail),
@@ -94,10 +101,9 @@ export function detailsLabel(details: SetDetail[], measure: Exercise['measure'],
   const timed = noted.some((detail) => detail.timedReps != null)
   const amount = (detail: SetDetail) =>
     timed ? timedText(detail) : detail.reps === null && detail.easierReps === null ? '–' : seconds ? `${repsText(detail)} ${t.secondsUnit}` : repsText(detail)
-  if (noted.some(withBands)) {
+  if (assisted || noted.some(withBands)) {
     // What each set was done with: its bands, else its kg (an exercise has one or the other), else nothing.
-    const load = (detail: SetDetail) =>
-      withBands(detail) ? combinationText(detail.bands!, bands!) : detail.weightKg === null ? '' : formatWeight(detail.weightKg, units, { digits: 2 })
+    const load = (detail: SetDetail) => loadOf(detail, units, bands, assisted) ?? ''
     const loads = new Set(noted.map(load))
     if (loads.size === 1) return `${noted.map(amount).join(t.separator)} × ${load(noted[0])}`
     return noted.map((detail) => (load(detail) ? `${amount(detail)} × ${load(detail)}` : amount(detail))).join(t.separatorMixed)
@@ -112,19 +118,36 @@ export function detailsLabel(details: SetDetail[], measure: Exercise['measure'],
   return `${noted.map((detail) => (detail.weightKg === null ? amount(detail) : `${amount(detail)} × ${loadNumber(detail.weightKg, units)}`)).join(t.separatorMixed)} ${weightUnit(units)}`
 }
 
-/**
- * What the next set probably is: like the set before it today, else like the same set last time (or its last set),
- * else the planned reps when they are a single number.
- */
-export function suggestedSet(entry: Pick<DayEntry, 'setsDone' | 'details' | 'previous' | 'reps'>) {
-  const values = ({ reps, weightKg, easierReps, timedReps, bands }: SetDetail) => ({ reps, weightKg, easierReps, timedReps, bands: bands ?? null })
-  const before = entry.details.find((detail) => detail.setNumber === entry.setsDone)
-  if (before) return values(before)
+/** The set the next one is probably like: the set before it today, else the same set last time (or its last set). */
+function setLikeNext(entry: Pick<DayEntry, 'setsDone' | 'details' | 'previous'>) {
   const last = entry.previous?.details ?? []
-  const same = last.find((detail) => detail.setNumber === entry.setsDone + 1) ?? last.at(-1)
-  if (same) return values(same)
+  return entry.details.find((detail) => detail.setNumber === entry.setsDone) ?? last.find((detail) => detail.setNumber === entry.setsDone + 1) ?? last.at(-1)
+}
+
+/** What the next set probably is: like the set before it (setLikeNext), else the planned reps when they are a single number. */
+export function suggestedSet(entry: Pick<DayEntry, 'setsDone' | 'details' | 'previous' | 'reps'>) {
+  const like = setLikeNext(entry)
+  if (like) {
+    const { reps, weightKg, easierReps, timedReps, bands } = like
+    return { reps, weightKg, easierReps, timedReps, bands: bands ?? null }
+  }
   const planned = entry.reps.match(/^\s*(\d+)\s*$/)?.[1]
   return { reps: planned ? Number(planned) : null, weightKg: null, easierReps: null, timedReps: null, bands: null }
+}
+
+/**
+ * The bands of the next set before any are picked: those of the set it is like (suggestedSet), while they can still be
+ * picked (none archived since, no more than owned), else none. An assisted set is without a band only after one done
+ * without any help today; else undefined asks for them (set-fields.ts valuesOf), so once a session: last time's sets
+ * may be from before the bands helped, and one without is the best there is.
+ */
+export function suggestedBands(entry: Pick<DayEntry, 'setsDone' | 'details' | 'previous'>, bands: readonly Band[], assisted: boolean) {
+  const like = setLikeNext(entry)
+  const inUse = bands.filter((band) => !band.archived)
+  if (like?.bands?.length && fitsBands(like.bands, inUse)) return like.bands
+  const today = entry.details.find((detail) => detail.setNumber === entry.setsDone)
+  const unassistedToday = !!today && !today.bands?.length && (today.weightKg ?? 0) >= 0
+  return assisted && !unassistedToday ? undefined : null
 }
 
 // milestones have no easier reps, reps in the time or bands
@@ -132,17 +155,12 @@ type SetShown = { reps: number | null; weightKg: number | null; easierReps?: num
 
 /**
  * One set in short: "1 × 45 kg", "10 s × 15 kg", "45 kg" (reps not noted), "15 reps", "30 s", "4 + 4 reps",
- * "12 reps in 45 s"; with the bands (all of them, archived ones too) the bands used where kg would be: "12 × Red + Blue".
+ * "12 reps in 45 s"; with the bands (all of them, archived ones too) the bands used where kg would be: "12 × Red + Blue";
+ * assisted (the bands help) without one: "8 × no band".
  */
-export function setLabel(set: SetShown, measure: Exercise['measure'], units: UnitSystem = getUnits(), bands?: readonly Band[]) {
+export function setLabel(set: SetShown, measure: Exercise['measure'], units: UnitSystem = getUnits(), bands?: readonly Band[], assisted = false) {
   const t = getT().sets
-  // what it was done with: its bands, else its kg
-  const load =
-    bands !== undefined && set.bands?.length
-      ? combinationText(set.bands, bands)
-      : set.weightKg === null
-        ? null
-        : formatWeight(set.weightKg, units, { digits: 2 })
+  const load = loadOf(set, units, bands, assisted)
   const easierReps = set.easierReps ?? null
   const timedReps = set.timedReps ?? null
   if (timedReps !== null) {
@@ -159,8 +177,8 @@ export function setLabel(set: SetShown, measure: Exercise['measure'], units: Uni
 
 /**
  * What a record gained on the one before: "60 → 55 cm" (a harder setting), "Red + Red → Red + Blue" (other bands, with
- * the bands given), "+9 kg", "+2 reps" (more reps within a held set), "+3 reps", "+5 s" (more reps at the same kg),
- * "+1 easier rep" (same reps, more of the easier variation).
+ * the bands given; when they help, at last "Red → no band"), "+9 kg", "+2 reps" (more reps within a held set),
+ * "+3 reps", "+5 s" (more reps at the same kg), "+1 easier rep" (same reps, more of the easier variation).
  */
 export function recordGain(
   record: SetShown & { setting?: number | null },
@@ -169,13 +187,19 @@ export function recordGain(
   setting: Setting | null = null,
   units: UnitSystem = getUnits(),
   bands?: readonly Band[],
+  order: BandOrder = 'strongest first',
 ) {
   const [now, then] = [record.setting ?? null, before.setting ?? null]
   if (setting && now !== null && now !== then) return then === null ? settingText(now, setting) : `${kgText(then)} → ${settingText(now, setting)}`
-  const [bandsNow, bandsThen] = [record.bands ?? [], before.bands ?? []].map((ids) => (bands !== undefined && ids.length ? combinationText(ids, bands) : ''))
-  if (bandsNow && bandsNow !== bandsThen) return bandsThen ? `${bandsThen} → ${bandsNow}` : bandsNow
-  const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
-  if (kg) return formatWeight(kg, units, { digits: 2, signed: true })
+  if (order === 'least help first') {
+    const [loadNow, loadThen] = [record, before].map((set) => loadOf(set, units, bands, true))
+    if (compareHelp(record, before, bands ?? [])) return `${loadThen} → ${loadNow}`
+  } else {
+    const [bandsNow, bandsThen] = [record.bands ?? [], before.bands ?? []].map((ids) => (bands !== undefined && ids.length ? combinationText(ids, bands) : ''))
+    if (bandsNow && bandsNow !== bandsThen) return bandsThen ? `${bandsThen} → ${bandsNow}` : bandsNow
+    const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
+    if (kg) return formatWeight(kg, units, { digits: 2, signed: true })
+  }
   const t = getT().sets.gain
   const timed = (record.timedReps ?? 0) - (before.timedReps ?? 0)
   if (timed) return t.reps(timed)

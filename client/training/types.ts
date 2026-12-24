@@ -12,6 +12,7 @@ export type Exercise = {
   groupIds: number[]
   measure: 'reps' | 'seconds' // what the reps field of set details counts
   track: Track
+  assisted?: boolean // with track bands: they help, less is harder (missing in a list saved on the phone before)
   easier: string | null // the easier variation each set ends with ("Box pistols"), its reps noted too; null = none
   archived: boolean // hidden from plan and pickers, history kept
   bodyweight: boolean // its kg are added to body weight (pull-ups, hangs): sets also show as % of body weight

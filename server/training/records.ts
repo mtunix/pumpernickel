@@ -5,10 +5,11 @@
 // Through the ORM, as log.ts says: rows are written natively and read with find; the sets that count are put in order
 // in TypeScript, as SQL ordered them. The table is in entities.ts, the routes in records.routes.ts.
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
-import { Milestone, SetDetail } from './entities.ts'
+import { Exercise, Milestone, SetDetail } from './entities.ts'
+import { bandOrderOf, type BandOrder } from '../../shared/training/bands.ts'
 import { beats, bestOf, type BandEnds, type Setting, type SetValues } from '../../shared/training/rules.ts'
-import { settingChanges, settingIn, settingOf } from './setting.ts'
-import { compareText, plainRows } from '../platform/orm-types.ts'
+import { settingChanges, settingFrom, settingIn } from './setting.ts'
+import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
 import { bandsIn, bandsOf } from './bands.ts'
 
 /** A set that counts for records: a logged set or a milestone (milestoneId). */
@@ -73,12 +74,21 @@ export async function recordSets(em: EntityManager, exerciseId: number, before =
     .map(({ set }) => set)
 }
 
+/** How the sets of an exercise rank, besides by kg and reps: which way its setting is harder, and its bands' order. */
+export async function rankingOf(em: EntityManager, exerciseId: number): Promise<{ harder: Setting['harder'] | null; order: BandOrder }> {
+  const id = rowId(exerciseId)
+  const exercise = id === undefined ? null : await em.findOne(Exercise, { id })
+  if (!exercise) return { harder: null, order: 'strongest first' }
+  return { harder: settingFrom(exercise.setting)?.harder ?? null, order: bandOrderOf({ track: exercise.track, assisted: exercise.assisted === 1 }) }
+}
+
 /**
  * The personal record of an exercise before date (logged sets and milestones), to beat on that date. Sets with bands
  * rank by the bands as they are now (archived ones too).
  */
 export async function recordBefore(em: EntityManager, exerciseId: number, date: string) {
-  const best = bestOf(await recordSets(em, exerciseId, date), (await settingOf(em, exerciseId))?.harder ?? null, await bandsOf(em))
+  const { harder, order } = await rankingOf(em, exerciseId)
+  const best = bestOf(await recordSets(em, exerciseId, date), harder, await bandsOf(em), order)
   return (
     best && {
       date: best.date,
@@ -94,17 +104,18 @@ export async function recordBefore(em: EntityManager, exerciseId: number, date: 
 
 /**
  * Each day's best that beat everything before it, oldest first: how the record of an exercise went up. bands: the
- * person's, to rank sets with bands by (beats in shared/training/rules.ts).
+ * person's, to rank sets with bands by, in the exercise's order (beats in shared/training/rules.ts).
  */
-export function recordSteps(sets: RecordSet[], harder: Setting['harder'] | null = null, bands: readonly BandEnds[] = []) {
+export function recordSteps(sets: RecordSet[], harder: Setting['harder'] | null = null, bands: readonly BandEnds[] = [], order?: BandOrder) {
   const steps: RecordSet[] = []
   for (const date of new Set(sets.map((set) => set.date))) {
     const dayBest = bestOf(
       sets.filter((set) => set.date === date),
       harder,
       bands,
+      order,
     )
-    if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!, harder, bands))) steps.push(dayBest)
+    if (dayBest && (!steps.length || beats(dayBest, steps.at(-1)!, harder, bands, order))) steps.push(dayBest)
   }
   return steps
 }

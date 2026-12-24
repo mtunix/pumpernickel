@@ -20,6 +20,7 @@ export type ExerciseChange = {
   measure: string
   archived: boolean
   track?: Track
+  assisted?: boolean // its bands help (with track bands)
   easier?: string | null // a blank one is none
   bodyweight?: boolean
   ownEffort?: boolean
@@ -39,6 +40,7 @@ function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
     groupIds,
     measure: row.measure,
     track: row.track,
+    assisted: row.assisted === 1,
     easier: row.easier ?? null,
     archived: row.archived === 1,
     bodyweight: row.bodyweight === 1,
@@ -98,9 +100,9 @@ export async function copyExercise(em: EntityManager, id: unknown, name: string)
   const original = from === undefined ? null : await em.findOne(Exercise, { id: from })
   if (!original) return { refused: 'no such exercise' }
   const copy = await em.transactional(async (em) => {
-    const { measure, track, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps } = original
+    const { measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps } = original
     const id = Number(
-      await em.insert(Exercise, { name, measure, track, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps }),
+      await em.insert(Exercise, { name, measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps }),
     )
     await setExerciseGroups(em, id, await groupIdsOf(em, original.id))
     return id
@@ -109,11 +111,12 @@ export async function copyExercise(em: EntityManager, id: unknown, name: string)
 }
 
 /** The columns a change writes: those of the fields left out are not in it. */
-const columnsOf = ({ name, measure, archived, track, easier, bodyweight, ownEffort, timer, setting, countsReps }: ExerciseChange) => ({
+const columnsOf = ({ name, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, countsReps }: ExerciseChange) => ({
   name,
   measure,
   archived: archived ? 1 : 0,
   ...(track !== undefined ? { track } : {}),
+  ...(assisted !== undefined ? { assisted: assisted ? 1 : 0 } : {}),
   ...(easier !== undefined ? { easier: easier?.trim() || null } : {}),
   ...(bodyweight !== undefined ? { bodyweight: bodyweight ? 1 : 0 } : {}),
   ...(ownEffort !== undefined ? { ownEffort: ownEffort ? 1 : 0 } : {}),

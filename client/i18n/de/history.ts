@@ -36,6 +36,7 @@ export const history: Messages['history'] = {
     heaviestPercent: (unit) => `Schwerster Satz, Körper + ${unit} in % des Körpergewichts`,
     heaviest: (unit) => `Schwerster Satz pro Training (${unit})`,
     strongestBands: (unit) => `Stärkste Bänder pro Training (${unit})`,
+    leastHelp: (unit) => `Geringste Hilfe durch Bänder pro Training (${unit}, weniger steht höher)`,
     bandsRange: 'Bereich der Bänder',
     mostTimedReps: 'Meiste Wdh. in einem gehaltenen Satz',
     longestHold: 'Längstes Halten (s)',

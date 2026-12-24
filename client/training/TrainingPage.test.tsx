@@ -719,6 +719,58 @@ describe('an exercise that tracks reps and bands', () => {
   })
 })
 
+describe('an exercise the bands help with (assisted)', () => {
+  /** Assisted push-ups with red and blue, planned 4–8; `last`: what the sets of last Monday held. */
+  async function seedAssisted(last: { reps: number; bands?: number[] }[]) {
+    const api = await seedMondayPlan()
+    const exercise = { name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'bands', assisted: true, archived: false }
+    await api.put('/api/exercises/1').send(exercise)
+    await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1 })
+    await api.post('/api/bands').send({ name: 'Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1 })
+    if (last.length) await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: last.length })
+    for (const [i, set] of last.entries()) await api.put(`/api/days/2026-10-26/exercises/1/sets/${i + 1}`).send(set)
+    return api
+  }
+  const detailsToday = async (api: Awaited<ReturnType<typeof seedAssisted>>) => (await api.get('/api/days/2026-11-02')).body.entries[0].details
+
+  test('every set at the top: less help, at last none; Use picks it, and the set without a band is a new best', async () => {
+    const api = await seedAssisted([{ reps: 8, bands: [1] }])
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const hint = await pushUps.findByLabelText('Next step')
+    expect(hint).toHaveTextContent('Every set reached 4–8 reps last time: less help, do it without a band.')
+    const next = within(pushUps.getByRole('group', { name: 'Bands of next set' }))
+    expect(next.getByRole('button', { name: 'No band' })).toHaveAttribute('aria-pressed', 'false')
+    await userEvent.click(within(hint).getByRole('button', { name: 'Use no band' }))
+    expect(next.getByRole('button', { name: 'No band' })).toHaveAttribute('aria-pressed', 'true')
+    expect(next.getByRole('button', { name: 'Red' })).toHaveAttribute('aria-pressed', 'false')
+
+    await userEvent.click(pushUps.getByRole('button', { name: 'Log set 1 · 8 × no band' }))
+    expect(await pushUps.findByText('New best')).toBeInTheDocument()
+    expect(next.getByRole('button', { name: 'No band' })).toHaveAttribute('aria-pressed', 'true') // like set 1 again
+    await vi.waitFor(async () =>
+      expect(await detailsToday(api)).toEqual([{ setNumber: 1, reps: 8, weightKg: null, easierReps: null, timedReps: null, bands: null }]),
+    )
+  })
+
+  test('the first time nothing says how much help: Log waits until bands, or No band, are picked', async () => {
+    const api = await seedAssisted([])
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const next = within(await pushUps.findByRole('group', { name: 'Bands of next set' }))
+    expect(next.getByText('Pick the bands that help, or No band')).toBeInTheDocument()
+    await userEvent.type(pushUps.getByRole('textbox', { name: 'Reps of next set' }), '5')
+    expect(pushUps.getByRole('button', { name: 'Log set 1' })).toBeDisabled()
+    await userEvent.click(await next.findByRole('button', { name: 'Blue' }))
+    await userEvent.click(pushUps.getByRole('button', { name: 'Log set 1 · 5 × Blue' }))
+
+    // Under Details the band can go: a set done without help.
+    await userEvent.click(await pushUps.findByRole('button', { name: 'Details' }))
+    await userEvent.click(within(pushUps.getByRole('group', { name: 'Bands of set 1' })).getByRole('button', { name: 'No band' }))
+    await vi.waitFor(async () => expect(await detailsToday(api)).toMatchObject([{ setNumber: 1, reps: 5, bands: null }]))
+  })
+})
+
 test("a planned exercise can be skipped on purpose, which takes it out of the day's count", async () => {
   const api = await seedMondayPlan()
   render(<TrainingPage today="2026-11-02" />)

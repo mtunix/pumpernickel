@@ -12,7 +12,7 @@ them (units, language & format, adding a theme, the tests).
   the server's words, which shared code says too (see Language & format). And the features' rules the client runs too:
   - `training/rules.ts`: what a set means (done at the lower end of "5–6", which details are kept, what a set may
     hold); `training/bands.ts`: what a band may hold (its colours, its range, how many), what a set's bands may be
-    and a combination's range and strength (`rules.ts` imports it, so it imports nothing of `rules.ts`);
+    and a combination's range and strength, and whether an exercise's bands resist or help (`rules.ts` imports it, so it imports nothing of `rules.ts`);
     `training/holidays.ts`: the holiday a date lies in (`holidayOn`, compared as the databases compare text);
   - `training/week.ts`: a week's sets per muscle group, done and still planned (`weekTotals`), also run offline by the
     client;

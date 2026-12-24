@@ -1,7 +1,7 @@
 // The rules of the training log as pure functions, used by the server (training/log.ts) and the client (the Today
 // page and the offline overlay), so a set means the same thing on both sides.
 import { formatNumber } from '../units.ts'
-import { combinationStrength, type Band } from './bands.ts'
+import { type BandOrder, combinationStrength, compareHelp, type Band } from './bands.ts'
 
 /**
  * Reps (or seconds) and kg of one done set, the reps of the easier variation it ended with (exercises with one, like
@@ -109,35 +109,50 @@ export const isHarder = (a: number | null | undefined, b: number | null | undefi
 /** The bands records rank sets with (shared/training/bands.ts): their ends, by id. */
 export type BandEnds = Pick<Band, 'id' | 'minKg' | 'maxKg'>
 
+/** How much harder a (> 0) was than b by its bands and kg, in the order of the exercise's bands; 0 when equally hard. */
+function compareLoad(a: SetValues, b: SetValues, bands: readonly BandEnds[], order: BandOrder) {
+  if (order === 'least help first') return -compareHelp(a, b, bands)
+  const [bandsA, bandsB] = [combinationStrength(a.bands, bands), combinationStrength(b.bands, bands)]
+  return bandsA.strength - bandsB.strength || bandsA.maxKg - bandsB.maxKg || (a.weightKg ?? 0) - (b.weightKg ?? 0)
+}
+
 /**
  * Whether set a is a better record than set b: for exercises with a setting (harder: which way is harder) the harder
  * setting wins, then the stronger bands (with the person's bands: combinationStrength, then the higher upper ends),
  * then heavier, then more reps within the time (held exercises that count them), then more reps (or seconds), then more
  * reps of the easier variation. No kg noted counts as bodyweight (0 kg), so bodyweight exercises go by reps alone; no
- * bands (or a band not known, or no bands given) count as 0 too, so exercises with kg go as before.
+ * bands (or a band not known, or no bands given) count as 0 too, so exercises with kg go as before. With the order
+ * 'least help first' (assisted exercises, bandOrderOf) less help wins in place of bands and kg (helpOf: weaker
+ * bands, less of a negative kg), and none beats every combination.
  */
-export function beats(a: SetValues & Leveled, b: SetValues & Leveled, harder: Setting['harder'] | null = null, bands: readonly BandEnds[] = []) {
+export function beats(
+  a: SetValues & Leveled,
+  b: SetValues & Leveled,
+  harder: Setting['harder'] | null = null,
+  bands: readonly BandEnds[] = [],
+  order: BandOrder = 'strongest first',
+) {
   if (harder) {
     const settingA = hardness(a.setting, harder)
     const settingB = hardness(b.setting, harder)
     if (settingA !== settingB) return settingA > settingB
   }
-  const bandsA = combinationStrength(a.bands, bands)
-  const bandsB = combinationStrength(b.bands, bands)
-  if (bandsA.strength !== bandsB.strength) return bandsA.strength > bandsB.strength
-  if (bandsA.maxKg !== bandsB.maxKg) return bandsA.maxKg > bandsB.maxKg
-  const kgA = a.weightKg ?? 0
-  const kgB = b.weightKg ?? 0
-  if (kgA !== kgB) return kgA > kgB
+  const byLoad = compareLoad(a, b, bands, order)
+  if (byLoad) return byLoad > 0
   if ((a.timedReps ?? 0) !== (b.timedReps ?? 0)) return (a.timedReps ?? 0) > (b.timedReps ?? 0)
   if ((a.reps ?? 0) !== (b.reps ?? 0)) return (a.reps ?? 0) > (b.reps ?? 0)
   return (a.easierReps ?? 0) > (b.easierReps ?? 0)
 }
 
 /** The best of the given sets with something noted (the first of equals); null when none has. */
-export function bestOf<T extends SetValues & Leveled>(sets: T[], harder: Setting['harder'] | null = null, bands: readonly BandEnds[] = []): T | null {
+export function bestOf<T extends SetValues & Leveled>(
+  sets: T[],
+  harder: Setting['harder'] | null = null,
+  bands: readonly BandEnds[] = [],
+  order?: BandOrder,
+): T | null {
   let best: T | null = null
-  for (const set of sets) if (noted(set) && (best === null || beats(set, best, harder, bands))) best = set
+  for (const set of sets) if (noted(set) && (best === null || beats(set, best, harder, bands, order))) best = set
   return best
 }
 
@@ -150,9 +165,10 @@ export function newRecord<T extends SetDetail & Leveled>(
   bestBefore: (SetValues & Leveled) | null,
   harder: Setting['harder'] | null = null,
   bands: readonly BandEnds[] = [],
+  order?: BandOrder,
 ): T | null {
-  const dayBest = bestOf(details, harder, bands)
-  return dayBest && bestBefore && beats(dayBest, bestBefore, harder, bands) ? dayBest : null
+  const dayBest = bestOf(details, harder, bands, order)
+  return dayBest && bestBefore && beats(dayBest, bestBefore, harder, bands, order) ? dayBest : null
 }
 
 /**

@@ -4,6 +4,7 @@ import {
   bandIdsOf,
   bandLadder,
   bandLimits,
+  bandOrderOf,
   combinationRange,
   combinationStrength,
   compareStrength,
@@ -11,6 +12,8 @@ import {
   isBand,
   isBandIds,
   nextCombination,
+  helpOf,
+  nextLessHelp,
 } from './bands.ts'
 
 const red = { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1 }
@@ -158,6 +161,42 @@ test('the next combination is the first one stronger; a tie is no step up; none 
   expect(nextCombination([4], bands)).toEqual([1, 2, 3]) // black (archived) 30: ranked, never stepped onto
   expect(nextCombination([1, 1], [band(1, 10, 10, 2), band(2, 20, 20)])).toEqual([1, 2]) // 20 → 30, not the single 20
   expect(nextCombination([2], [])).toBeNull()
+})
+
+const helped = (bands: number[] | null, weightKg: number | null = null) => ({ bands, weightKg })
+
+test('assisted, the next combination is the strongest one weaker, down to no band; none after that', () => {
+  const bands = [yellow, red2, blue, black]
+  expect(nextLessHelp(helped([2, 3]), bands)).toEqual([1, 2, 2]) // red + blue 28.5 → yellow + red + red 28
+  expect(nextLessHelp(helped([3]), bands)).toEqual([1, 2]) // blue 17 → yellow + red 16.5
+  expect(nextLessHelp(helped([2]), bands)).toEqual([1]) // red 11.5 → yellow 5
+  expect(nextLessHelp(helped([1]), bands)).toEqual([]) // the weakest band: then without one
+  expect(nextLessHelp(helped([]), bands)).toBeNull()
+  expect(nextLessHelp(helped([4]), bands)).toEqual([2, 3]) // black (archived) 30: ranked, never stepped onto
+  expect(nextLessHelp(helped([1, 2]), [band(1, 10, 10, 2), band(2, 20, 20)])).toEqual([2]) // 30 → 20: one band rather than two of 10
+  expect(nextLessHelp(helped([1, 1]), [band(1, 10, 10, 2), band(2, 20, 20)])).toEqual([1]) // a tie (20) is no step
+  expect(nextLessHelp(helped([4]), [black])).toEqual([])
+})
+
+test('the help of a set: its bands and the amount of a negative kg, which is how help was noted without them', () => {
+  const bands = [yellow, red2, blue]
+  expect(helpOf(helped([2]), bands)).toEqual({ minKg: 7, maxKg: 16 })
+  expect(helpOf(helped(null, -20), bands)).toEqual({ minKg: 20, maxKg: 20 })
+  expect(helpOf(helped([2], -5), bands)).toEqual({ minKg: 12, maxKg: 21 })
+  expect(helpOf(helped(null, 5), bands)).toEqual({ minKg: 0, maxKg: 0 }) // kg added help nothing
+  expect(helpOf(helped([]), bands)).toEqual({ minKg: 0, maxKg: 0 })
+  expect(helpOf(helped([9]), bands)).toBeNull() // a band not known
+  expect(nextLessHelp(helped(null, -20), bands)).toEqual([3]) // blue 17, below 20
+  expect(nextLessHelp(helped(null, -4), bands)).toEqual([]) // none helps less: without one
+  expect(nextLessHelp(helped(null, 5), bands)).toBeNull()
+})
+
+test("how an exercise's bands rank its sets: they help only where it tracks bands and is assisted", () => {
+  expect(bandOrderOf({ track: 'bands', assisted: true })).toBe('least help first')
+  expect(bandOrderOf({ track: 'bands', assisted: false })).toBe('strongest first')
+  expect(bandOrderOf({ track: 'bands' })).toBe('strongest first') // an exercise saved on the phone before
+  expect(bandOrderOf({ track: 'amount', assisted: true })).toBe('strongest first')
+  expect(bandOrderOf(undefined)).toBe('strongest first')
 })
 
 test('a tie stays a tie with ranges typed in lb (kept as the exact kg)', () => {

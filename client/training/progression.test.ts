@@ -183,4 +183,39 @@ describe('an exercise with bands', () => {
     expect(hint('8–12', banded([12, null]))?.text).toBe('Every set reached 8–12 reps last time: add weight or a harder variation.')
     expect(progressionHint(entry('8–12', banded([12, [1]])), 'reps', 'bands')?.kind).toBe('harder') // bands not loaded: not known
   })
+
+  const assisted = (details: SetDetail[], rpe: number | null = null, setting: Parameters<typeof progressionHint>[3] = null) =>
+    progressionHint(entry('4–8', details, rpe), 'reps', 'bands', setting, 'metric', bands, true)
+
+  test('assisted, every set at the top: go down to the next weaker bands from the least help last time, at last to none', () => {
+    expect(assisted(banded([8, [1, 2]], [8, [1, 1]]))).toEqual({
+      kind: 'bands',
+      bands: [2],
+      text: 'Every set reached 4–8 reps last time: less help, go down to Blue (11–23 kg).',
+    })
+    expect(assisted(banded([8, [1]]))).toEqual({ kind: 'bands', bands: [], text: 'Every set reached 4–8 reps last time: less help, do it without a band.' })
+  })
+
+  test('assisted, without a band at the top: a harder variation, or the setting when the exercise has one', () => {
+    expect(assisted(banded([8, [1]], [8, null]))).toEqual({
+      kind: 'harder',
+      text: 'Every set reached 4–8 reps last time without a band: try a harder variation.',
+    })
+    const box = { name: 'Box', unit: 'cm', harder: 'less' as const }
+    expect(assisted(banded([8, null]), null, box)?.text).toBe('Every set reached 4–8 reps last time: make it harder (box: less is harder).')
+  })
+
+  test('assisted, from a set helped by a negative kg: the strongest bands with less help; without any, no band', () => {
+    const noted = (reps: number, weightKg: number) => [{ ...banded([reps, null])[0], weightKg }]
+    expect(assisted(noted(8, -20))).toMatchObject({ kind: 'bands', bands: [2] }) // blue 17, below 20
+    expect(assisted(noted(8, -5))).toMatchObject({ kind: 'bands', bands: [] })
+    expect(assisted(noted(3, -20))?.text).toBe('Below 4–8 reps last time (3 reps): stay at −20 kg until every set gets 4.')
+  })
+
+  test('assisted, below the range: stay at those bands; in the range: one more rep; RPE 9+: repeat', () => {
+    expect(assisted(banded([6, [1, 2]], [3, [1]]))?.text).toBe('Below 4–8 reps last time (3 reps): stay at Red until every set gets 4.')
+    expect(assisted(banded([3, null]))?.text).toBe('Below 4–8 reps last time (3 reps): stay until every set gets 4.')
+    expect(assisted(banded([6, [1]]))).toMatchObject({ kind: 'more' })
+    expect(assisted(banded([8, [1]]), 9)).toMatchObject({ kind: 'repeat' })
+  })
 })

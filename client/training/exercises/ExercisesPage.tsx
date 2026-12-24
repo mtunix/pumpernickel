@@ -189,6 +189,9 @@ export function ExercisesPage() {
                 {exercise.track === 'weighted' && (
                   <Toggle label={t.bodyweight(unit)} checked={exercise.bodyweight} onChange={(bodyweight) => saveExercise({ ...exercise, bodyweight })} />
                 )}
+                {exercise.track === 'bands' && (
+                  <Toggle label={t.assisted} checked={!!exercise.assisted} onChange={(assisted) => saveExercise({ ...exercise, assisted })} />
+                )}
                 <Toggle label={t.ownEffort} checked={exercise.ownEffort} onChange={(ownEffort) => saveExercise({ ...exercise, ownEffort })} />
               </div>
             </fieldset>

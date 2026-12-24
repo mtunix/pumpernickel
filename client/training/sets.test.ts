@@ -1,6 +1,7 @@
 import type { Band } from '../../shared/training/bands.ts'
 import { setRange } from '../../shared/training/rules.ts'
-import { detailsLabel, parseAmount, parseKg, recordGain, setLabel, suggestedSet } from './sets.ts'
+import { detailsLabel, parseAmount, parseKg, recordGain, setLabel, suggestedBands, suggestedSet } from './sets.ts'
+import type { SetDetail } from './types.ts'
 
 test.each([
   ['4', { min: 4, max: 4 }],
@@ -124,6 +125,37 @@ test('the next set takes the bands of the set before it, else of last time', () 
   const previous = { date: '2026-11-10', details: [banded(1, 12, [1]), banded(2, 10, [1, 2])] }
   expect(suggestedSet({ setsDone: 1, details: [banded(1, 11, [1, 1])], previous, reps: '8' })).toMatchObject({ reps: 11, bands: [1, 1] })
   expect(suggestedSet({ setsDone: 1, details: [], previous, reps: '8' })).toMatchObject({ reps: 10, bands: [1, 2] })
+})
+
+test('sets of an assisted exercise without a band say so, and a record that needed none', () => {
+  const label = (...sets: ReturnType<typeof banded>[]) => detailsLabel(sets, 'reps', 'metric', bands, true)
+  expect(label(banded(1, 8, [1]), banded(2, 5, null))).toBe('8 × Red, 5 × no band')
+  expect(label(banded(1, 8, null), banded(2, 5, null))).toBe('8, 5 × no band')
+  expect(setLabel(banded(1, 8, null), 'reps', 'metric', bands, true)).toBe('8 × no band')
+  expect(setLabel(banded(1, 8, [1]), 'reps', 'metric', bands, true)).toBe('8 × Red')
+  const gain = (now: SetDetail, then: SetDetail) => recordGain(now, then, 'reps', null, 'metric', bands, 'least help first')
+  expect(gain(banded(1, 2, null), banded(1, 9, [1]))).toBe('Red → no band')
+  expect(gain(banded(1, 4, null), banded(1, 2, null))).toBe('+2 reps')
+  expect(gain(banded(1, 4, [1]), { ...banded(1, 8, null), weightKg: -20 })).toBe('−20 kg → Red')
+  expect(gain({ ...banded(1, 4, null), weightKg: 5 }, banded(1, 2, null))).toBe('+2 reps') // (kg added count for nothing)
+})
+
+test("the bands of the next set before any are picked: the set's it is suggested from, while they can be; an assisted one has none only after one today did", () => {
+  const [red, blue] = bands // blue is archived
+  const from = (ids: number[] | null) => ({ setsDone: 0, details: [], previous: { date: '2026-11-10', details: [banded(1, 8, ids)] }, reps: '8' })
+  const nothing = { setsDone: 0, details: [], previous: null, reps: '8' }
+  expect([suggestedBands(from([1, 1]), [red], false), suggestedBands(from([1, 1]), [red], true)]).toEqual([
+    [1, 1],
+    [1, 1],
+  ])
+  // No longer to be picked, or no set before: resisted no bands, assisted not known, so it is asked for.
+  for (const entry of [from([2]), nothing])
+    expect([suggestedBands(entry, [red, blue], false), suggestedBands(entry, [red, blue], true)]).toEqual([null, undefined])
+  // Last time without bands: noted before they helped, maybe, so an assisted set asks. After one today it doesn't.
+  expect([suggestedBands(from(null), [red], false), suggestedBands(from(null), [red], true)]).toEqual([null, undefined])
+  const today = (weightKg: number | null) => ({ ...from([1]), setsDone: 1, details: [{ ...banded(1, 5, null), weightKg }] })
+  expect(suggestedBands(today(null), [red], true)).toBeNull()
+  expect(suggestedBands(today(-20), [red], true)).toBeUndefined() // helped, though not by a band
 })
 
 test('a set with an easier variation reads "4 + 4"; its record gain counts pistols first', () => {

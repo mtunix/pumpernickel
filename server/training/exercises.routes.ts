@@ -24,7 +24,7 @@ function changeProblem(body: Record<string, unknown>) {
   if (typeof body.name !== 'string') return t().training.exerciseName
   if (body.track !== undefined && !(tracks as readonly unknown[]).includes(body.track)) return `track must be one of ${tracks.join(', ')}.`
   if (body.easier !== undefined && body.easier !== null && typeof body.easier !== 'string') return 'easier must be a name or null.'
-  for (const flag of ['bodyweight', 'ownEffort', 'countsReps'])
+  for (const flag of ['assisted', 'bodyweight', 'ownEffort', 'countsReps'])
     if (body[flag] !== undefined && typeof body[flag] !== 'boolean') return `${flag} is true or false.`
   if (body.timer !== undefined && body.timer !== null && !isTimer(body.timer)) return t().training.timer
   if (body.setting !== undefined && body.setting !== null && !isSetting(body.setting)) return t().training.setting
@@ -57,9 +57,9 @@ export function registerExerciseRoutes(app: Express) {
   app.put('/api/exercises/:id', async (req, res) => {
     const problem = changeProblem(req.body)
     if (problem) return res.status(400).json({ error: problem })
-    const { name, groupIds, measure, archived, track, easier, bodyweight, ownEffort, timer, setting, countsReps } = req.body
+    const { name, groupIds, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, countsReps } = req.body
     assertBindable(measure) // (the rest are checked above, or made here)
-    const change: ExerciseChange = { name, groupIds, measure, archived: !!archived, track, easier, bodyweight, ownEffort, timer, setting, countsReps }
+    const change: ExerciseChange = { name, groupIds, measure, archived: !!archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, countsReps }
     const exercise = await changeExercise(requestEm(), req.params.id, change, localDate())
     if ('refused' in exercise) {
       if (exercise.refused === 'name') return res.status(400).json({ error: nameError(exercise.problem, t().training.exerciseName) })

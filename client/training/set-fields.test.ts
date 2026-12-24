@@ -3,13 +3,15 @@ import { followed, sameValues, setFields, type SetFields, typedOf, valuesOf } fr
 
 const set = (values: Partial<SetValues> = {}): SetValues => ({ reps: null, weightKg: null, easierReps: null, timedReps: null, bands: null, ...values })
 const typed = { reps: '', easier: '', timed: '', kg: '', bands: null }
-const none: SetFields = { seconds: false, easier: null, timed: false, kg: false, bands: false }
+const none: SetFields = { seconds: false, easier: null, timed: false, kg: false, bands: false, assisted: false }
 
 test.each([
   ['nothing per set (Details offer reps and kg)', { track: 'sets' }, { kg: true }],
   ['reps', { track: 'amount' }, {}],
   ['reps + kg', { track: 'weighted' }, { kg: true }],
   ['reps + bands', { track: 'bands' }, { bands: true }],
+  ['reps + bands that help', { track: 'bands', assisted: true }, { bands: true, assisted: true }],
+  ['reps + kg, though it was assisted before', { track: 'weighted', assisted: true }, { kg: true }],
   ['reps, then an easier variation', { track: 'amount', easier: 'Box pistols' }, { easier: 'Box pistols' }],
   ['seconds + reps in that time', { track: 'amount', measure: 'seconds', countsReps: true }, { seconds: true, timed: true }],
   ['reps, though it counted reps in the time before', { track: 'amount', measure: 'reps', countsReps: true }, {}],
@@ -21,7 +23,7 @@ test('an exercise not loaded yet has reps and kg', () => {
   expect(setFields(undefined)).toEqual({ ...none, kg: true })
 })
 
-const all: SetFields = { seconds: true, easier: 'Box pistols', timed: true, kg: true, bands: true }
+const all: SetFields = { seconds: true, easier: 'Box pistols', timed: true, kg: true, bands: true, assisted: false }
 
 test('the fields show the values of a set and give them back', () => {
   const values = set({ reps: 12, easierReps: 4, timedReps: 9, weightKg: 22.5, bands: [1, 2] })
@@ -49,6 +51,13 @@ test.each([
   ['kg no set can hold', { kg: '1200' }],
 ])('%s that are no number: the set has no values, whatever the other fields hold', (_name, wrong) => {
   expect(valuesOf({ ...typed, reps: '12', bands: [1], ...wrong }, all, 'metric')).toBeUndefined()
+})
+
+test('an assisted set has values once its bands, or none, are picked', () => {
+  const pullUps: SetFields = { ...none, bands: true, assisted: true }
+  expect(valuesOf({ ...typed, reps: '5', bands: undefined }, pullUps, 'metric')).toBeUndefined()
+  expect(valuesOf({ ...typed, reps: '5', bands: null }, pullUps, 'metric')).toEqual(set({ reps: 5 }))
+  expect(valuesOf({ ...typed, reps: '5', bands: [1] }, pullUps, 'metric')).toEqual(set({ reps: 5, bands: [1] }))
 })
 
 test('what the exercise has no field for is not read: nothing for a new set, as it was for one stored', () => {

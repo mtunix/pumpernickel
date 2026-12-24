@@ -213,7 +213,13 @@ export function DoneSetRow({
     <div className="flex flex-col gap-1.5">
       {numbers}
       <div className="pl-14">
-        <BandPicker name={names.of(names.bands, names.set(setNumber))} ids={typed.bands} bands={bands} onChange={(bands) => change({ bands })} />
+        <BandPicker
+          name={names.of(names.bands, names.set(setNumber))}
+          ids={typed.bands}
+          bands={bands}
+          assisted={fields.assisted}
+          onChange={(bands) => change({ bands })}
+        />
       </div>
     </div>
   )

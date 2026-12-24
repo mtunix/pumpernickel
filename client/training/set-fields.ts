@@ -3,6 +3,7 @@
 // that is no number a set can hold ("12x", "22," still being typed) is never dropped. The set has no values then, so
 // nothing of it is sent until the field holds a number or is empty; meanwhile the field is marked. (Only the bands
 // tapped for a done set are sent before, with the numbers it has: set-inputs.tsx DoneSetRow.)
+import { bandOrderOf } from '../../shared/training/bands.ts'
 import type { SetValues } from '../../shared/training/rules.ts'
 import { getUnits, type UnitSystem } from '../common/units.ts'
 import { fieldText, loadText, parseAmount, parseKg } from './sets.ts'
@@ -15,10 +16,11 @@ export type SetFields = {
   timed: boolean // the reps done within the seconds (held exercises that count them)
   kg: boolean
   bands: boolean
+  assisted: boolean // the bands help: a set says which, or that it had none (undefined in TypedSet: not said yet)
 }
 
 /** The fields of an exercise's sets. One that tracks nothing per set has reps and kg, for its done sets' Details. */
-export function setFields(exercise: Pick<Exercise, 'measure' | 'track' | 'easier' | 'countsReps'> | undefined): SetFields {
+export function setFields(exercise: Pick<Exercise, 'measure' | 'track' | 'assisted' | 'easier' | 'countsReps'> | undefined): SetFields {
   const track = exercise?.track ?? 'sets'
   const seconds = exercise?.measure === 'seconds'
   return {
@@ -27,11 +29,12 @@ export function setFields(exercise: Pick<Exercise, 'measure' | 'track' | 'easier
     timed: seconds && !!exercise?.countsReps,
     kg: track === 'sets' || track === 'weighted',
     bands: track === 'bands',
+    assisted: bandOrderOf(exercise) === 'least help first',
   }
 }
 
-/** A set as its fields hold it: the numbers as typed, the bands as picked (null: none). */
-export type TypedSet = { reps: string; easier: string; timed: string; kg: string; bands: number[] | null }
+/** A set as its fields hold it: the numbers as typed, the bands as picked (null: none; undefined: not picked yet). */
+export type TypedSet = { reps: string; easier: string; timed: string; kg: string; bands: number[] | null | undefined }
 
 /** Nothing noted. */
 export const noValues: SetValues = { reps: null, weightKg: null, easierReps: null, timedReps: null, bands: null }
@@ -46,7 +49,8 @@ export const typedOf = (values: SetValues, units: UnitSystem = getUnits()): Type
 })
 
 /**
- * The values of a set as typed, an empty field's null; undefined while one of its fields holds no number (yet). What
+ * The values of a set as typed, an empty field's null; undefined while one of its fields holds no number (yet), or an
+ * assisted set says neither its bands nor that it had none (logged without, it would be the best there is). What
  * the exercise has no field for is not read: it stays as in `stored` (kg noted before the exercise changed to bands).
  */
 export function valuesOf(typed: TypedSet, fields: SetFields, units: UnitSystem = getUnits(), stored: SetValues = noValues): SetValues | undefined {
@@ -54,6 +58,7 @@ export function valuesOf(typed: TypedSet, fields: SetFields, units: UnitSystem =
   const easierReps = fields.easier ? parseAmount(typed.easier) : stored.easierReps
   const timedReps = fields.timed ? parseAmount(typed.timed) : stored.timedReps
   const weightKg = fields.kg ? parseKg(typed.kg, units) : stored.weightKg
+  if (fields.assisted && typed.bands === undefined) return undefined
   if (reps === undefined || easierReps === undefined || timedReps === undefined || weightKg === undefined) return undefined
   return { reps, weightKg, easierReps, timedReps, bands: (fields.bands ? typed.bands : stored.bands) ?? null }
 }

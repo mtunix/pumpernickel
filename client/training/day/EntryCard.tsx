@@ -12,11 +12,11 @@ import { SettingInputs } from '../SettingInputs.tsx'
 import { percentOfBody, progressionHint } from '../progression.ts'
 import { offersTimer, timerFor } from '../timer.ts'
 import { setRange, type SetValues } from '../../../shared/training/rules.ts'
-import { fitsBands, type Band } from '../../../shared/training/bands.ts'
+import { bandIdsOf, type Band } from '../../../shared/training/bands.ts'
 import { combinationText } from '../bands.ts'
 import { BandDots, BandPicker } from './BandPicker.tsx'
 import { setFields, type TypedSet, typedOf, valuesOf } from '../set-fields.ts'
-import { detailsLabel, loadText, parseAmount, parseLoad, setLabel, setsLabel, settingText, suggestedSet } from '../sets.ts'
+import { detailsLabel, loadText, parseAmount, parseLoad, setLabel, setsLabel, settingText, suggestedBands, suggestedSet } from '../sets.ts'
 import { formatNumber, loadStep, type UnitSystem, useUnits, weightUnit } from '../../common/units.ts'
 import { NameBadges, isDone, recordOf, targetOf } from './rows.tsx'
 import { DoneSetRow, SettingField, Stepper } from './set-inputs.tsx'
@@ -104,29 +104,30 @@ export function EntryCard({
   const measure = exercise?.measure ?? 'reps'
   const track: Track = exercise?.track ?? 'sets'
   const fields = setFields(exercise)
-  const { easier, seconds } = fields
+  const { easier, seconds, assisted } = fields
   const target = targetOf(entry)
   const { min, max } = setRange(entry.sets)
   const done = isDone(entry)
   const focus = variant === 'focus'
   const tracked = track !== 'sets'
   const suggestion = suggestedSet(entry)
-  // The bands suggested: as the set they come from, while they can still be picked (none archived, as many owned).
-  const inUse = bands.filter((band) => !band.archived)
-  const suggestedBands = suggestion.bands && fitsBands(suggestion.bands, inUse) ? suggestion.bands : null
-  const nextTyped: TypedSet = { ...(typedNext ?? typedOf(suggestion, units)), bands: pickedBands === undefined ? suggestedBands : pickedBands }
-  const nextValues = valuesOf(nextTyped, fields, units) // undefined: a field holds no number (yet), so nothing is logged
+  const nextTyped: TypedSet = {
+    ...(typedNext ?? typedOf(suggestion, units)),
+    bands: pickedBands === undefined ? suggestedBands(entry, bands, assisted) : pickedBands,
+  }
+  // undefined: a field holds no number (yet), or an assisted set's bands are not picked, so nothing is logged
+  const nextValues = valuesOf(nextTyped, fields, units)
   const canLog = !tracked || nextValues !== undefined
   const canSkip = entry.setsDone === 0 && !entry.extra
   const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
   // done sets to correct, or a setting to add (kept open while it is filled in: its name alone already saves it)
   const hasDetails = entry.setsDone > 0 || (tracked && !!exercise && (!setting || addingSetting))
   const withSetting = (text: string, value: number | null | undefined) => [text, settingText(value, setting)].filter(Boolean).join(' · ')
-  const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure, units, bands), entry.previous.setting) : ''
+  const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure, units, bands, assisted), entry.previous.setting) : ''
   // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
   const record = recordOf(entry, exercise, bands)
-  const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands)
+  const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands, assisted)
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
@@ -137,7 +138,7 @@ export function EntryCard({
   const timer = timerFor(exercise, entry.reps)
   const hasTimer = offersTimer(exercise, entry.reps)
   const nextSet = entry.setsDone + 1
-  const nextLabel = tracked && nextValues ? setLabel(nextValues, measure, units, bands) : ''
+  const nextLabel = tracked && nextValues ? setLabel(nextValues, measure, units, bands, assisted) : ''
   const typeNext = (typed: Partial<TypedSet>) => setTypedNext({ ...nextTyped, ...typed })
   // A tile per planned set (the ones over the lower end dashed), more once more are done; an extra shows the next too.
   const tiles = Array.from({ length: entry.sets ? Math.max(max, entry.setsDone) : nextSet }, (_, i) => i + 1)
@@ -282,7 +283,7 @@ export function EntryCard({
                 <span>
                   {' · '}
                   {tt.best(formatShortDay(best.date))}
-                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure, units, bands), best.setting)}</span>
+                  <span className="font-medium text-foreground tabular-nums">{withSetting(setLabel(best, measure, units, bands, assisted), best.setting)}</span>
                   {ofBody(best.weightKg, best.bodyKg)}
                 </span>
               )}
@@ -356,8 +357,8 @@ export function EntryCard({
                 </Button>
               )}
               {hint.kind === 'bands' && (
-                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => setPickedBands(hint.bands)}>
-                  {tt.use(combinationText(hint.bands, bands))}
+                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => setPickedBands(bandIdsOf(hint.bands))}>
+                  {tt.use(hint.bands.length ? combinationText(hint.bands, bands) : t.sets.noBand)}
                 </Button>
               )}
             </div>
@@ -366,7 +367,9 @@ export function EntryCard({
           {easier && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetEasier(entry.name, easier)}</div>}
           {fields.timed && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetTimed}</div>}
           {!beside && steppers.length > 0 && <div className="grid grid-cols-2 gap-2">{steppers}</div>}
-          {fields.bands && <BandPicker name={names.of(names.bands, names.nextSet)} ids={nextTyped.bands} bands={bands} onChange={setPickedBands} />}
+          {fields.bands && (
+            <BandPicker name={names.of(names.bands, names.nextSet)} ids={nextTyped.bands} bands={bands} assisted={assisted} onChange={setPickedBands} />
+          )}
           <div className="flex items-center gap-2">
             {beside && <div className="[&_.stepper-label]:sr-only">{steppers}</div>}
             <Button size="lg" variant={done ? 'outline' : 'default'} className="h-11 min-w-0 flex-1 text-[15px]" disabled={!canLog} onClick={addSet}>

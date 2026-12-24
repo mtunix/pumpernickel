@@ -42,6 +42,9 @@ export const Exercise = defineEntity({
     ownEffort: p.type(FlagType).default(0), // its own effort (RPE) per day, apart from the rest of the day's training
     timer: p.text().nullable(), // the hang timer's settings as JSON (shared/training/rules.ts Timer); NULL = from the plan's reps
     setting: p.text().nullable(), // what makes it harder without kg, as JSON (shared/training/rules.ts Setting); NULL = none
+    // With track 'bands': the bands help (band-assisted pull-ups), so less band is harder and none the hardest. 0: they
+    // resist, the stronger the harder.
+    assisted: p.type(FlagType).default(0),
     userId: owner, // the person's (owner.ts)
   },
   uniques: [{ name: 'exercises_name_unique', properties: ['userId', 'name'] }],
