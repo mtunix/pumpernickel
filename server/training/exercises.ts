@@ -3,8 +3,8 @@
 // routes in exercises.routes.ts. Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate,
 // nativeDelete) and read with find.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
-import type { Setting, Timer } from '../../shared/training/rules.ts'
-import { assertBindable, assertForeignIds, rowId } from '../platform/orm-types.ts'
+import { exerciseNameProblem, type Setting, type Timer } from '../../shared/training/rules.ts'
+import { assertBindable, assertForeignIds, plainRows, rowId } from '../platform/orm-types.ts'
 import { DayEffort, Exercise, ExerciseGroup, SetLog } from './entities.ts'
 import { type Refusal, takeOutOfPlansFrom } from './plan.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
@@ -15,7 +15,7 @@ export type Track = (typeof tracks)[number]
 
 /** An exercise's fields as the routes checked and converted what was sent; one left out stays as it is. */
 export type ExerciseChange = {
-  name: string
+  name: string // trimmed when it is a new one
   groupIds: number[]
   measure: string
   archived: boolean
@@ -125,17 +125,25 @@ const columnsOf = ({ name, measure, archived, track, easier, bodyweight, ownEffo
 /**
  * Changes an exercise and its groups; its level-ups follow a setting renamed, turned around or removed, and an archived
  * one leaves the plan of today and later ones (earlier plans and its logged sets keep it). One transaction: a refused
- * part (a group deleted meanwhile) leaves the exercise as it was, name and groups.
+ * part (a group deleted meanwhile) leaves the exercise as it was, name and groups. A new name is trimmed and keeps to
+ * the limit (exerciseNameProblem); the name it has may stay, also one stored before there was a limit.
  */
 export async function changeExercise(
   em: EntityManager,
   id: unknown,
   change: ExerciseChange,
   today: string,
-): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
+): Promise<ExerciseSummary | Refusal<'no such exercise'> | { refused: 'name'; problem: 'blank' | 'long' }> {
   return em.transactional(async (em) => {
     const row = rowId(id)
-    if (row === undefined || !(await em.nativeUpdate(Exercise, { id: row }, columnsOf(change)))) return { refused: 'no such exercise' } as const
+    // (its name alone, as a plain row: read as an entity it would hide what the update changes)
+    const [before] = row === undefined ? [] : await plainRows(em, Exercise, { id: row }, { fields: ['name'] })
+    if (row === undefined || !before) return { refused: 'no such exercise' } as const
+    const renamed = change.name !== before.name
+    const problem = renamed && exerciseNameProblem(change.name)
+    if (problem) return { refused: 'name', problem } as const
+    const changed = await em.nativeUpdate(Exercise, { id: row }, columnsOf(renamed ? { ...change, name: change.name.trim() } : change))
+    if (!changed) return { refused: 'no such exercise' } as const // (deleted since it was read, on Postgres)
     const exercise = exerciseOf((await em.findOne(Exercise, { id: row }))!, change.groupIds) // as it is now: first read here
     await setExerciseGroups(em, row, change.groupIds)
     if (change.setting !== undefined) await syncLevelUps(em, row)

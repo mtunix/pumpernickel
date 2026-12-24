@@ -3,7 +3,7 @@
 import type { Express } from 'express'
 import { localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { isSetting, isTimer } from '../../shared/training/rules.ts'
+import { exerciseNameProblem, isSetting, isTimer, maxExerciseName } from '../../shared/training/rules.ts'
 import { assertBindable } from '../platform/orm-types.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { addExercise, changeExercise, copyExercise, deleteExercise, type ExerciseChange, exercisesOf, tracks } from './exercises.ts'
@@ -12,9 +12,16 @@ import { addExercise, changeExercise, copyExercise, deleteExercise, type Exercis
 const isGroupIds = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => typeof id === 'number' || typeof id === 'string')
 const groupIdsError = 'groupIds is a list of muscle group ids (none: an empty list).'
 
-/** Why a changed exercise's body is none (400), or undefined: its groups as a list; the rest may be left out. */
+/** What a name that can't be answers (400): `blank` for a blank one or no text, else the limit. */
+const nameError = (problem: 'blank' | 'long', blank: string) => (problem === 'blank' ? blank : t().training.exerciseNameLong(maxExerciseName))
+
+/**
+ * Why a changed exercise's body is none (400), or undefined: its groups as a list, its name as text (changeExercise
+ * says whether it may have it); the rest may be left out.
+ */
 function changeProblem(body: Record<string, unknown>) {
   if (!isGroupIds(body.groupIds)) return groupIdsError
+  if (typeof body.name !== 'string') return t().training.exerciseName
   if (body.track !== undefined && !(tracks as readonly unknown[]).includes(body.track)) return `track must be one of ${tracks.join(', ')}.`
   if (body.easier !== undefined && body.easier !== null && typeof body.easier !== 'string') return 'easier must be a name or null.'
   for (const flag of ['bodyweight', 'ownEffort', 'countsReps'])
@@ -29,19 +36,19 @@ export function registerExerciseRoutes(app: Express) {
     res.json(await exercisesOf(requestEm()))
   })
 
-  // Its name trimmed, not blank; its groups a list of ids.
+  // Its name trimmed, 1–80 characters; its groups a list of ids.
   app.post('/api/exercises', async (req, res) => {
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
-    if (!name) return res.status(400).json({ error: t().training.exerciseName })
-    const { groupIds } = req.body
+    const problem = exerciseNameProblem(req.body?.name)
+    if (problem) return res.status(400).json({ error: nameError(problem, t().training.exerciseName) })
+    const { name, groupIds } = req.body
     if (!isGroupIds(groupIds)) return res.status(400).json({ error: groupIdsError })
-    res.status(201).json(await addExercise(requestEm(), { name, groupIds }))
+    res.status(201).json(await addExercise(requestEm(), { name: name.trim(), groupIds }))
   })
 
   app.post('/api/exercises/:id/copy', async (req, res) => {
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
-    if (!name) return res.status(400).json({ error: t().training.copyName })
-    const copy = await copyExercise(requestEm(), req.params.id, name)
+    const problem = exerciseNameProblem(req.body?.name)
+    if (problem) return res.status(400).json({ error: nameError(problem, t().training.copyName) })
+    const copy = await copyExercise(requestEm(), req.params.id, req.body.name.trim())
     if ('refused' in copy) return res.status(404).json({ error: t().training.noSuchExercise })
     res.status(201).json(copy)
   })
@@ -51,10 +58,13 @@ export function registerExerciseRoutes(app: Express) {
     const problem = changeProblem(req.body)
     if (problem) return res.status(400).json({ error: problem })
     const { name, groupIds, measure, archived, track, easier, bodyweight, ownEffort, timer, setting, countsReps } = req.body
-    assertBindable(name, measure) // (the rest are checked above, or made here)
+    assertBindable(measure) // (the rest are checked above, or made here)
     const change: ExerciseChange = { name, groupIds, measure, archived: !!archived, track, easier, bodyweight, ownEffort, timer, setting, countsReps }
     const exercise = await changeExercise(requestEm(), req.params.id, change, localDate())
-    if ('refused' in exercise) return res.status(404).json({ error: t().training.noSuchExercise })
+    if ('refused' in exercise) {
+      if (exercise.refused === 'name') return res.status(400).json({ error: nameError(exercise.problem, t().training.exerciseName) })
+      return res.status(404).json({ error: t().training.noSuchExercise })
+    }
     res.json(exercise)
   })
 

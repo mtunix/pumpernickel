@@ -20,7 +20,7 @@ import * as z from 'zod'
 import { isDate } from '../shared/dates.ts'
 import { nutrientKeys } from '../shared/food-data/item.ts'
 import { bandLimits } from '../shared/training/bands.ts'
-import { setLimits } from '../shared/training/rules.ts'
+import { maxExerciseName, setLimits } from '../shared/training/rules.ts'
 import { ApiError, type Api } from './api.ts'
 
 export type Tool = {
@@ -349,7 +349,7 @@ const trainingTools: Tool[] = [
       'On an error nothing was made (a group that is none or not yours, a name you have already): put it right and ask again. ' +
       'A name you have already is refused, so asking again adds no second one. Answers the exercise, as list_exercises shows it.',
     inputSchema: z.strictObject({
-      name: z.string().trim().min(1).describe('Its name, e.g. "Nordic curl negatives" (trimmed, not blank).'),
+      name: z.string().trim().min(1).describe(`Its name, e.g. "Nordic curl negatives" (trimmed, 1–${maxExerciseName} characters).`),
       groupIds: z
         .array(z.number().int().positive())
         .optional()
@@ -366,7 +366,7 @@ const trainingTools: Tool[] = [
       'A name you have already is refused, so asking again adds no second one. Answers the new exercise.',
     inputSchema: z.strictObject({
       exerciseId: exerciseId.describe('The exercise to copy (list_exercises).'),
-      name: z.string().describe('The new exercise’s name (unique among yours).'),
+      name: z.string().describe(`The new exercise’s name (trimmed, 1–${maxExerciseName} characters, unique among yours).`),
     }),
     annotations: adds,
     run: ({ exerciseId, name }, api) => api.post(`/api/exercises/${exerciseId}/copy`, { name }),

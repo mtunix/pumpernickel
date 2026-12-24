@@ -168,3 +168,12 @@ export function isTimer(value: unknown): value is Timer {
   const { work, reps, restRep, restSet } = value as Record<string, unknown>
   return (work === null || seconds(work, 1)) && Number.isInteger(reps) && Number(reps) >= 1 && Number(reps) <= 100 && seconds(restRep, 0) && seconds(restSet, 0)
 }
+
+/** An exercise's name: up to 80 characters once trimmed (a band's and a setting's: 40). */
+export const maxExerciseName = 80
+
+/** Why a value is no name for an exercise: nothing in it once trimmed (or no text), or too long; undefined: it is one. */
+export function exerciseNameProblem(value: unknown): 'blank' | 'long' | undefined {
+  const { length } = typeof value === 'string' ? value.trim() : ''
+  return length === 0 ? 'blank' : length > maxExerciseName ? 'long' : undefined
+}

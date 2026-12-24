@@ -2,6 +2,7 @@ import {
   beats,
   bestOf,
   detailsWithin,
+  exerciseNameProblem,
   isDone,
   isKg,
   isReps,
@@ -163,4 +164,16 @@ test('a timer: whole seconds, a hang 1–3,600 (or none: counting up), 1–100 h
   for (const change of invalid) expect(isTimer({ ...repeaters, ...change }), JSON.stringify(change)).toBe(false)
   expect(isTimer(null)).toBe(false)
   expect(isTimer('fast')).toBe(false)
+})
+
+test.each([
+  ['Dips', undefined],
+  [` ${'N'.repeat(80)} `, undefined], // trimmed first
+  ['N'.repeat(81), 'long'],
+  ['', 'blank'],
+  ['  ', 'blank'],
+  [7, 'blank'], // no text
+  [undefined, 'blank'],
+])("an exercise's name %j: %s", (name, problem) => {
+  expect(exerciseNameProblem(name)).toBe(problem)
 })

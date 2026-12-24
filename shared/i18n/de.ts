@@ -175,6 +175,7 @@ export const de: ServerMessages = {
     noSuchMilestone: 'Diesen Meilenstein gibt es nicht.',
     exerciseName: 'Gib der Übung einen Namen.',
     copyName: 'Gib der Kopie einen Namen.',
+    exerciseNameLong: (max) => `Der Name einer Übung hat höchstens ${max} Zeichen.`,
     timer: 'Der Timer hat Sekunden zum Hängen (oder keine: hochzählen), Wiederholungen und Pausen in Sekunden.',
     setting: 'Die Einstellung hat einen Namen (bis 40 Zeichen), eine Einheit (bis 12) und „schwerer“: weniger oder mehr.',
     settingValue: 'Die Einstellung ist eine Zahl.',

@@ -23,6 +23,7 @@ import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivit
 import { BandsCard } from './BandsCard.tsx'
 import { SettingInputs } from '../SettingInputs.tsx'
 import { LibrarySheet } from '../../setup/LibrarySheet.tsx'
+import { exerciseNameProblem, maxExerciseName } from '../../../shared/training/rules.ts'
 import { localStarter } from '../../../shared/training/starter/localized.ts'
 import { getLocale, type Messages, useT } from '../../i18n/index.ts'
 import type { Exercise, Group } from '../types.ts'
@@ -150,7 +151,7 @@ export function ExercisesPage() {
           {active.map((exercise) => (
             <fieldset key={exercise.id} aria-label={exercise.name} className="flex flex-col gap-2 rounded-lg border p-3">
               <div className="flex items-center gap-2">
-                <NameInput label={t.name} name={exercise.name} onSave={(name) => saveExercise({ ...exercise, name })} />
+                <NameInput label={t.name} name={exercise.name} maxLength={maxExerciseName} onSave={(name) => saveExercise({ ...exercise, name })} />
                 <CopyButton name={exercise.name} onCopy={(name) => saveAndReload(api.post(`/api/exercises/${exercise.id}/copy`, { name }))} />
                 <ConfirmButton
                   icon={<Archive />}
@@ -194,7 +195,12 @@ export function ExercisesPage() {
           ))}
         </CardContent>
         <CardFooter className="border-t bg-muted/50 py-3">
-          <AddForm label={t.newExercise} buttonLabel={t.addExercise} onAdd={(name) => saveAndReload(api.post('/api/exercises', { name, groupIds: [] }))} />
+          <AddForm
+            label={t.newExercise}
+            buttonLabel={t.addExercise}
+            maxLength={maxExerciseName}
+            onAdd={(name) => saveAndReload(api.post('/api/exercises', { name, groupIds: [] }))}
+          />
         </CardFooter>
       </Card>
 
@@ -296,6 +302,12 @@ function Toggle(props: { label: string; checked: boolean; onChange: (checked: bo
   )
 }
 
+/** The name a copy is offered, "Dips (copy)": of a long name as much as fits with "(copy)". */
+function copyNameOf(name: string, copyOf: (name: string) => string) {
+  const over = copyOf(name).length - maxExerciseName
+  return copyOf(over > 0 ? name.slice(0, -over).trimEnd() : name)
+}
+
 /** Copies an exercise under a new name (asked for first): same groups and settings, no plan entries or logged sets. */
 function CopyButton(props: { name: string; onCopy: (name: string) => Promise<boolean> }) {
   const all = useT()
@@ -313,7 +325,7 @@ function CopyButton(props: { name: string; onCopy: (name: string) => Promise<boo
       open={open}
       onOpenChange={(open) => {
         setOpen(open)
-        if (open) setName(t.name(props.name))
+        if (open) setName(copyNameOf(props.name, t.name))
       }}
     >
       <AlertDialogTrigger asChild>
@@ -327,10 +339,18 @@ function CopyButton(props: { name: string; onCopy: (name: string) => Promise<boo
             <AlertDialogTitle>{t.title(props.name)}</AlertDialogTitle>
             <AlertDialogDescription>{t.text}</AlertDialogDescription>
           </AlertDialogHeader>
-          <Input aria-label={t.nameLabel} value={name} autoFocus onFocus={(e) => e.target.select()} onChange={(e) => setName(e.target.value)} required />
+          <Input
+            aria-label={t.nameLabel}
+            value={name}
+            maxLength={maxExerciseName}
+            autoFocus
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => setName(e.target.value)}
+            required
+          />
           <AlertDialogFooter>
             <AlertDialogCancel type="button">{all.common.cancel}</AlertDialogCancel>
-            <Button type="submit" disabled={!name.trim()}>
+            <Button type="submit" disabled={!!exerciseNameProblem(name)}>
               <Copy /> {t.copy}
             </Button>
           </AlertDialogFooter>
@@ -375,7 +395,7 @@ function ConfirmButton(props: {
 }
 
 /** A name that is saved when the field loses focus, and put back if saving is refused. */
-function NameInput(props: { label: string; name: string; onSave: (name: string) => Promise<boolean> }) {
+function NameInput(props: { label: string; name: string; maxLength?: number; onSave: (name: string) => Promise<boolean> }) {
   const [value, setValue] = useState(props.name)
 
   async function save() {
@@ -387,6 +407,7 @@ function NameInput(props: { label: string; name: string; onSave: (name: string) 
       aria-label={props.label}
       className="-ml-2.5 flex-1 border-transparent bg-transparent font-medium shadow-none hover:border-input focus-visible:border-ring dark:bg-transparent"
       value={value}
+      maxLength={props.maxLength}
       onChange={(e) => setValue(e.target.value)}
       onBlur={save}
     />
@@ -423,7 +444,7 @@ function EasierInput(props: { easier: string | null; onSave: (easier: string | n
 }
 
 /** A field plus button that adds something by name; the field is emptied once it was added. */
-function AddForm(props: { label: string; buttonLabel: string; onAdd: (name: string) => Promise<boolean> }) {
+function AddForm(props: { label: string; buttonLabel: string; maxLength?: number; onAdd: (name: string) => Promise<boolean> }) {
   const [name, setName] = useState('')
 
   async function submit(event: React.FormEvent) {
@@ -437,6 +458,7 @@ function AddForm(props: { label: string; buttonLabel: string; onAdd: (name: stri
         aria-label={props.label}
         placeholder={props.label}
         className="flex-1 bg-background"
+        maxLength={props.maxLength}
         value={name}
         onChange={(e) => setName(e.target.value)}
         required

@@ -318,6 +318,16 @@ test('Copy makes a new exercise with the same groups and settings under the name
   expect((await api.get('/api/exercises')).body.map((e: { name: string }) => e.name)).toEqual(['Push-ups', 'Dips', 'Ring dips'])
 })
 
+test('the copy of an exercise with a long name is offered a name that fits the 80 characters', async () => {
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'N'.repeat(80), groupIds: [] })
+  render(<ExercisesPage />)
+  await userEvent.click(await screen.findByRole('button', { name: `Copy ${'N'.repeat(80)}` }))
+  expect(await screen.findByRole('textbox', { name: 'Name of the copy' })).toHaveValue(`${'N'.repeat(73)} (copy)`)
+  await userEvent.click(screen.getByRole('button', { name: 'Copy' }))
+  expect(await screen.findByRole('group', { name: `${'N'.repeat(73)} (copy)` })).toBeInTheDocument()
+})
+
 test('"kg added to body weight" (weighted only) and "Own effort" are switched per exercise', async () => {
   const api = await seed()
   await api.put('/api/exercises/2').send({ name: 'Dips', groupIds: [2], measure: 'reps', track: 'weighted', archived: false })
