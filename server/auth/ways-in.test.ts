@@ -3,6 +3,7 @@
 // passed as now; where SQLite and PostgreSQL can differ (an id that is no UUID, two removals at once) on both.
 import type { EntityManager } from '@mikro-orm/core'
 import { describeDatabases, type TestDatabase, testDatabase, testDatabases } from '../testing/test-databases.ts'
+import { meeting, readsMeet } from '../testing/overlap.ts'
 import type { Orm } from '../platform/orm.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { hashPassword } from './passwords.ts'
@@ -245,10 +246,27 @@ describeDatabases(testDatabases)('removeWayIn on $name', (database: TestDatabase
     const [one, two] = [passkey(), passkey()]
     await addWayIn(em(), settings, bea, one)
     await addWayIn(em(), settings, bea, two)
-    const answers = await Promise.all([
-      removeWayIn(em(), settings, bea, { kind: 'passkey', id: one.passkey.id }),
-      removeWayIn(em(), settings, bea, { kind: 'passkey', id: two.passkey.id }),
-    ])
+    // Both have found their passkey before either goes on, and the first keeps its transaction open until the second, had
+    // it been let through, would have asked for its own: with both open each sees the other's passkey still there (a
+    // Postgres server lets them run side by side).
+    const found = meeting(2)
+    const transactions: string[] = []
+    const remove = (id: string) => {
+      const own = readsMeet(em(), found)
+      const transactional = own.transactional.bind(own)
+      own.transactional = async (work, options) => {
+        transactions.push('begins')
+        const working: typeof work = async (tx) => {
+          const done = await work(tx)
+          await new Promise((resolve) => setImmediate(resolve))
+          return done
+        }
+        return transactional(working, options).finally(() => transactions.push('ended'))
+      }
+      return removeWayIn(own, settings, bea, { kind: 'passkey', id })
+    }
+    const answers = await Promise.all([remove(one.passkey.id), remove(two.passkey.id)])
+    expect(transactions).toEqual(['begins', 'ended', 'begins', 'ended'])
     expect(answers.sort()).toEqual(['lastWayIn', 'removed'])
     expect(await orm.em.fork().count(Passkey, { personId: bea })).toBe(1)
   })

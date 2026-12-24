@@ -46,6 +46,20 @@ test('several invites are open at once; a reset link replaces the person’s ear
   expect(await checkInvite(orm.em.fork(), reset, made)).toEqual({ ok: false, problem: 'unknown' })
 })
 
+test('a sign-in link replaces the person’s earlier unused one; their reset link and another person’s sign-in link stay', async () => {
+  const { orm } = await testDatabase()
+  const ann = await firstUserId(orm.em.fork())
+  const bea = await createUser(orm.em.fork(), { username: 'bea', displayName: 'Bea', role: 'member' })
+  const reset = await createLink(orm.em.fork(), 'reset', bea, made, ann)
+  const anns = await createLink(orm.em.fork(), 'login', ann, made)
+  const old = await createLink(orm.em.fork(), 'login', bea, made)
+  const login = await createLink(orm.em.fork(), 'login', bea, made)
+  expect(await checkLink(orm.em.fork(), 'login', old, made)).toEqual({ ok: false, problem: 'unknown' })
+  expect(await checkLink(orm.em.fork(), 'login', login, made)).toEqual({ ok: true, personId: bea })
+  expect(await checkLink(orm.em.fork(), 'login', anns, made)).toEqual({ ok: true, personId: ann })
+  expect(await checkLink(orm.em.fork(), 'reset', reset, made)).toEqual({ ok: true, personId: bea })
+})
+
 test('an invite or a reset link works only while its maker is an admin who can sign in; a link without a maker (CLI) stays', async () => {
   const { orm } = await testDatabase()
   const em = () => orm.em.fork()

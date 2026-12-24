@@ -3,11 +3,12 @@
 // startUser at the edge; times passed as now.
 import { UniqueConstraintViolationException, type EntityManager } from '@mikro-orm/core'
 import { testDatabase } from '../testing/test-databases.ts'
+import { meeting, readsMeet } from '../testing/overlap.ts'
 import { createUser, firstUserId, User } from '../platform/users.ts'
 import { makeApiToken } from './api-tokens.ts'
 import { me } from './auth.routes.ts'
 import { createInvite, createLink, linkLifetimeMs } from './links.ts'
-import { checkRedemption, redeemLink, type Names, type Redemption } from './redeem.ts'
+import { checkRedemption, redeemLink, useInvite, useLink, type Names, type Redemption } from './redeem.ts'
 import { authSettings } from './settings.ts'
 import { ApiToken, Device, Identity, Invite, Passkey, Session } from './entities.ts'
 import { hashToken } from './tokens.ts'
@@ -106,6 +107,20 @@ describe('every kind of link', () => {
     )
     expect(invites.map((answer) => answer.ok).sort()).toEqual([false, true])
     expect(await em().count(User, { username: { $in: ['dan', 'eve'] } })).toBe(1)
+  })
+
+  test('two at once that both found the link unused: one spends it, the other hears it is used', async () => {
+    const { em, bea, cid } = await setUp()
+    const login = await createLink(em(), 'login', bea, made)
+    const { token } = await createInvite(em(), { role: 'member', note: null, createdBy: cid }, made)
+    // Without a transaction, so that both can read before either writes on the one connection of SQLite too: as on a
+    // Postgres server, where each statement of a transaction sees what others have committed by then.
+    for (const use of [(em: EntityManager) => useLink(em, 'login', login, made), (em: EntityManager) => useInvite(em, token, made)]) {
+      const checked = meeting(2)
+      const answers = await Promise.all([use(readsMeet(em(), checked)), use(readsMeet(em(), checked))])
+      expect(answers.filter((answer) => answer.ok)).toHaveLength(1)
+      expect(answers.filter((answer) => !answer.ok)).toEqual([{ ok: false, problem: 'used' }])
+    }
   })
 
   test('the username is asked only once the link checked out: a link that does not work says so, whatever the name', async () => {

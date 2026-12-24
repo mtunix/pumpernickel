@@ -559,7 +559,8 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   listing and revoking (only one's own)),
   `api-tokens-cli.test.ts` (the command line's `api-token`, `api-tokens`, `revoke-token` on the file the server has
   open, their refusals and usage),
-  `links.test.ts` (making and checking links: lifetimes, a reset link replacing the one before, the maker an admin),
+  `links.test.ts` (making and checking links: lifetimes, a reset or sign-in link replacing the one before,
+  the maker an admin),
   `redeem.test.ts` (at the module: using a link of each kind once, unknown, used, expired, two at once; the setup
   closed, before and as it is used; the invited person, their role and start; a reset ending every session and
   revoking every API token, with a password or a passkey; each way in stored, a username or a way in taken), `ways-in.test.ts` (at the module: re-authentication
