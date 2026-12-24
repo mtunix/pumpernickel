@@ -23,17 +23,17 @@ import { DoneSetRow, SettingField, Stepper } from './set-inputs.tsx'
 import type { DayEntry, Exercise, SetDetail, Setting, Timer, Track } from '../types.ts'
 
 /**
- * A set in a tile: "12 × 20", "4+4", "45 s", "12 in 45 s"; "" for nothing noted. With bands: the amount ("12 ×"), and
- * the bands to show after it as swatches (BandDots).
+ * A set in a tile: "12 × 20", "4+4", "45 s", "12 in 45 s"; "" for nothing noted. With bands: the amount ("12 ×", with
+ * kg too "5 × 60"), and the bands to show after it as swatches (BandDots).
  */
 function tileOf(detail: SetDetail | undefined, measure: Exercise['measure'], units: UnitSystem): { text: string; bands: number[] | null } {
   const bands = detail?.bands?.length ? detail.bands : null
-  const text = tileText(detail, measure, units, !!bands)
-  return { text: bands && text ? `${text} ×` : text, bands }
+  const text = tileText(detail, measure, units)
+  return { text: bands && text && detail?.weightKg === null ? `${text} ×` : text, bands }
 }
 
-/** A set's amount and kg in a tile (with bands: the amount alone). */
-function tileText(detail: SetDetail | undefined, measure: Exercise['measure'], units: UnitSystem, banded: boolean) {
+/** A set's amount and kg in a tile. */
+function tileText(detail: SetDetail | undefined, measure: Exercise['measure'], units: UnitSystem) {
   if (!detail) return ''
   const t = getT().sets
   const reps = detail.reps === null ? '' : detail.easierReps === null ? String(detail.reps) : `${detail.reps}+${detail.easierReps}`
@@ -45,7 +45,7 @@ function tileText(detail: SetDetail | undefined, measure: Exercise['measure'], u
       : reps && measure === 'seconds'
         ? `${reps} ${t.secondsUnit}`
         : reps
-  if (detail.weightKg === null || banded) return amount
+  if (detail.weightKg === null) return amount
   return amount ? `${amount} × ${loadText(detail.weightKg, units)}` : `${loadText(detail.weightKg, units)} ${weightUnit(units)}`
 }
 
@@ -139,6 +139,13 @@ export function EntryCard({
   const hasTimer = offersTimer(exercise, entry.reps)
   const nextSet = entry.setsDone + 1
   const nextLabel = tracked && nextValues ? setLabel(nextValues, measure, units, bands, assisted) : ''
+  // What the hang timer says the set is done with: its kg as typed, its bands.
+  const timerLoad = [
+    tracked && nextValues?.weightKg && `${nextTyped.kg.trim()} ${unit}`,
+    tracked && nextValues?.bands && combinationText(nextValues.bands, bands),
+  ]
+    .filter(Boolean)
+    .join(t.sets.bandsJoin)
   const typeNext = (typed: Partial<TypedSet>) => setTypedNext({ ...nextTyped, ...typed })
   // A tile per planned set (the ones over the lower end dashed), more once more are done; an extra shows the next too.
   const tiles = Array.from({ length: entry.sets ? Math.max(max, entry.setsDone) : nextSet }, (_, i) => i + 1)
@@ -308,19 +315,25 @@ export function EntryCard({
                   <div
                     key={n}
                     className={cn(
-                      'flex h-10 min-w-0 flex-col items-center justify-center rounded-lg border px-1 text-center leading-tight',
+                      // (taller when kg, bands and the trophy don't fit beside each other: they go on a line below)
+                      'flex min-h-10 min-w-0 flex-col items-center justify-center rounded-lg border px-1 py-0.5 text-center leading-tight',
                       doneSet ? 'border-success/30 bg-success/10' : n === nextSet ? 'border-primary bg-background' : 'bg-background',
                       !doneSet && n > min && 'border-dashed',
                     )}
                   >
-                    <span className={cn('flex items-center gap-1 text-[13px] font-semibold tabular-nums', !doneSet && 'font-medium text-muted-foreground')}>
-                      {today}
+                    <span
+                      className={cn(
+                        'flex max-w-full flex-wrap items-center justify-center gap-x-1 text-[13px] font-semibold tabular-nums',
+                        !doneSet && 'font-medium text-muted-foreground',
+                      )}
+                    >
+                      <span className="whitespace-nowrap">{today}</span>
                       {doneSet && doneTile.bands && <BandDots ids={doneTile.bands} bands={bands} />}
                       {doneSet && record?.setNumber === n && <Trophy role="img" aria-label={tt.badges.newBest} className="size-3 text-success" />}
                     </span>
                     {was?.bands ? (
-                      <span className="flex max-w-full items-center gap-1 overflow-hidden text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">
-                        {tt.tileWas(was.text)}
+                      <span className="flex max-w-full flex-wrap items-center justify-center gap-x-1 text-[11px] text-muted-foreground tabular-nums">
+                        <span className="whitespace-nowrap">{tt.tileWas(was.text)}</span>
                         <BandDots ids={was.bands} bands={bands} />
                       </span>
                     ) : (
@@ -441,13 +454,7 @@ export function EntryCard({
           onSaveTimer={onSaveTimer}
           setsDone={entry.setsDone}
           setsPlanned={entry.sets ? max : null}
-          load={
-            tracked && nextValues?.bands
-              ? tt.withLoad(combinationText(nextValues.bands, bands))
-              : tracked && nextValues?.weightKg
-                ? tt.withLoad(`${nextTyped.kg.trim()} ${unit}`)
-                : ''
-          }
+          load={timerLoad ? tt.withLoad(timerLoad) : ''}
           // (not open while a field holds no number) The seconds held, when it says them, instead of the ones typed.
           onSetDone={(held) => onChange(nextSet, tracked && nextValues ? { ...nextValues, reps: held ?? nextValues.reps } : undefined)}
         />

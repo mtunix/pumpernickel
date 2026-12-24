@@ -307,6 +307,32 @@ describe('bands per set', () => {
     expect(await best()).toMatchObject({ date: '2026-12-09', reps: 12, bands: [1, 2] })
   })
 
+  test('an exercise with kg and bands: both are noted per set, ranked by kg, then the bands, and named in the CSV', async () => {
+    const app = await appWithBandRows()
+    const { body: changed } = await request(app)
+      .put('/api/exercises/1')
+      .send({ name: 'Band rows', groupIds: [], measure: 'reps', archived: false, track: 'weighted_bands' })
+      .expect(200)
+    expect(changed.track).toBe('weighted_bands')
+    for (const [date, set] of [
+      ['2026-12-08', { reps: 5, weightKg: 60, bands: [1, 2] }],
+      ['2026-12-09', { reps: 3, weightKg: 62.5, bands: [1] }],
+      ['2026-12-10', { reps: 9, weightKg: 60, bands: [1, 1, 2] }],
+      ['2026-12-11', { reps: 2, weightKg: 62.5, bands: [2] }],
+    ] as const) {
+      await request(app).put(`/api/days/${date}/exercises/1`).send({ setsDone: 1 }).expect(204)
+      await request(app).put(`/api/days/${date}/exercises/1/sets/1`).send(set).expect(204)
+    }
+    const { steps } = (await request(app).get('/api/records').expect(200)).body[0]
+    expect(steps.map((step: { weightKg: number; bands: number[] }) => [step.weightKg, step.bands])).toEqual([
+      [60, [1, 2]],
+      [62.5, [1]],
+      [62.5, [2]],
+    ])
+    const csv = (await request(app).get('/api/export.csv')).text
+    expect(csv).toContain('2026-12-08,Band rows,,1,5,60,,,,,,Red + Blue\n')
+  })
+
   test("the CSV names a set's bands in its last column, archived ones too", async () => {
     const app = await appWithBandRows()
     await request(app)

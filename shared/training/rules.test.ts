@@ -121,6 +121,20 @@ test('records of an assisted exercise: a negative kg is help, ranked among the b
   expect(better(helped(3, [1], -5), helped(2, [1]))).toBe(false)
 })
 
+test('records of an exercise with kg and bands: heavier wins, then the stronger bands, then more reps', () => {
+  const bands = [
+    { id: 1, minKg: 7, maxKg: 16 }, // red: middle 11.5
+    { id: 2, minKg: 11, maxKg: 23 }, // blue: middle 17
+  ]
+  const both = (reps: number, weightKg: number | null, ids: number[] | null) => ({ ...set(1, reps, weightKg), bands: ids })
+  const better = (a: ReturnType<typeof both>, b: ReturnType<typeof both>) => beats(a, b, null, bands, 'kg first')
+  expect(better(both(3, 62.5, null), both(5, 60, [1, 2]))).toBe(true)
+  expect(better(both(5, 60, [1, 2]), both(3, 62.5, null))).toBe(false)
+  expect(better(both(3, 60, [2]), both(8, 60, [1]))).toBe(true)
+  expect(better(both(6, 60, [1]), both(5, 60, [1]))).toBe(true)
+  expect(bestOf([both(5, 60, [1]), both(4, 60, [2]), both(9, 40, [1, 2])], null, bands, 'kg first')).toEqual(both(4, 60, [2]))
+})
+
 test('records: heavier beats more reps, no kg is bodyweight, the first of equals stays best', () => {
   expect(beats({ reps: 1, weightKg: 45, easierReps: null, timedReps: null }, { reps: 5, weightKg: 36, easierReps: null, timedReps: null })).toBe(true)
   expect(beats({ reps: 3, weightKg: 45, easierReps: null, timedReps: null }, { reps: 1, weightKg: 45, easierReps: null, timedReps: null })).toBe(true)

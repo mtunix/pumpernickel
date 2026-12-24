@@ -113,7 +113,9 @@ export type BandEnds = Pick<Band, 'id' | 'minKg' | 'maxKg'>
 function compareLoad(a: SetValues, b: SetValues, bands: readonly BandEnds[], order: BandOrder) {
   if (order === 'least help first') return -compareHelp(a, b, bands)
   const [bandsA, bandsB] = [combinationStrength(a.bands, bands), combinationStrength(b.bands, bands)]
-  return bandsA.strength - bandsB.strength || bandsA.maxKg - bandsB.maxKg || (a.weightKg ?? 0) - (b.weightKg ?? 0)
+  const byBands = bandsA.strength - bandsB.strength || bandsA.maxKg - bandsB.maxKg
+  const byKg = (a.weightKg ?? 0) - (b.weightKg ?? 0)
+  return order === 'kg first' ? byKg || byBands : byBands || byKg
 }
 
 /**
@@ -123,7 +125,7 @@ function compareLoad(a: SetValues, b: SetValues, bands: readonly BandEnds[], ord
  * reps of the easier variation. No kg noted counts as bodyweight (0 kg), so bodyweight exercises go by reps alone; no
  * bands (or a band not known, or no bands given) count as 0 too, so exercises with kg go as before. With the order
  * 'least help first' (assisted exercises, bandOrderOf) less help wins in place of bands and kg (helpOf: weaker
- * bands, less of a negative kg), and none beats every combination.
+ * bands, less of a negative kg), and none beats every combination; with 'kg first' heavier wins before the bands do.
  */
 export function beats(
   a: SetValues & Leveled,

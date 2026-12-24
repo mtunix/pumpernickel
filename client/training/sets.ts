@@ -77,17 +77,21 @@ function timedText(detail: Pick<SetDetail, 'reps' | 'easierReps' | 'timedReps'>)
   return time ? t.inTime(String(detail.timedReps), time) : `${detail.timedReps} ${t.repsUnit}`
 }
 
-/** What a set was done with: its bands (with the bands), else its kg, else null; "no band" when they would have helped. */
+/** What a set was done with: "60 kg + Red", its kg or its bands (with the bands) alone; neither: null, or "no band" when they would have helped. */
 export function loadOf(set: SetShown, units: UnitSystem, bands: readonly Band[] | undefined, assisted: boolean) {
-  if (bands !== undefined && set.bands?.length) return combinationText(set.bands, bands)
-  if (set.weightKg !== null) return formatWeight(set.weightKg, units, { digits: 2 })
-  return assisted && !set.bands?.length ? getT().sets.noBand : null
+  const t = getT().sets
+  const load = [
+    set.weightKg === null ? '' : formatWeight(set.weightKg, units, { digits: 2 }),
+    bands !== undefined && set.bands?.length ? combinationText(set.bands, bands) : '',
+  ].filter(Boolean)
+  return load.length ? load.join(t.bandsJoin) : assisted && !set.bands?.length ? t.noBand : null
 }
 
 /**
  * The noted sets in short: "12, 12, 10 × 25 kg", "8 × 20, 6 × 22.5 kg", "12, 10 reps", "30, 25 s", "4 + 4, 4 + 3 reps"
  * (then the easier variation), "12 in 45 s, 10 in 40 s" (reps within held sets); with the bands (all of them, archived
- * ones too) the bands used where kg would be: "12, 10 × Red + Blue", "12 × Red, 10 × Red + Red". Sets with nothing
+ * ones too) the bands used where kg would be: "12, 10 × Red + Blue", "12 × Red, 10 × Red + Red", after the kg of a set
+ * with both: "5, 5 × 60 kg + Red". Sets with nothing
  * noted are left out; "–" stands for reps not noted. assisted (the bands help): a set without says so, "5 × no band".
  */
 export function detailsLabel(details: SetDetail[], measure: Exercise['measure'], units: UnitSystem = getUnits(), bands?: readonly Band[], assisted = false) {
@@ -102,7 +106,7 @@ export function detailsLabel(details: SetDetail[], measure: Exercise['measure'],
   const amount = (detail: SetDetail) =>
     timed ? timedText(detail) : detail.reps === null && detail.easierReps === null ? '–' : seconds ? `${repsText(detail)} ${t.secondsUnit}` : repsText(detail)
   if (assisted || noted.some(withBands)) {
-    // What each set was done with: its bands, else its kg (an exercise has one or the other), else nothing.
+    // What each set was done with: its kg and its bands, whichever it has.
     const load = (detail: SetDetail) => loadOf(detail, units, bands, assisted) ?? ''
     const loads = new Set(noted.map(load))
     if (loads.size === 1) return `${noted.map(amount).join(t.separator)} × ${load(noted[0])}`
@@ -155,8 +159,8 @@ type SetShown = { reps: number | null; weightKg: number | null; easierReps?: num
 
 /**
  * One set in short: "1 × 45 kg", "10 s × 15 kg", "45 kg" (reps not noted), "15 reps", "30 s", "4 + 4 reps",
- * "12 reps in 45 s"; with the bands (all of them, archived ones too) the bands used where kg would be: "12 × Red + Blue";
- * assisted (the bands help) without one: "8 × no band".
+ * "12 reps in 45 s"; with the bands (all of them, archived ones too) the bands used where kg would be: "12 × Red + Blue",
+ * or after them: "5 × 60 kg + Red"; assisted (the bands help) without one: "8 × no band".
  */
 export function setLabel(set: SetShown, measure: Exercise['measure'], units: UnitSystem = getUnits(), bands?: readonly Band[], assisted = false) {
   const t = getT().sets
@@ -191,13 +195,13 @@ export function recordGain(
 ) {
   const [now, then] = [record.setting ?? null, before.setting ?? null]
   if (setting && now !== null && now !== then) return then === null ? settingText(now, setting) : `${kgText(then)} → ${settingText(now, setting)}`
+  const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
   if (order === 'least help first') {
     const [loadNow, loadThen] = [record, before].map((set) => loadOf(set, units, bands, true))
     if (compareHelp(record, before, bands ?? [])) return `${loadThen} → ${loadNow}`
   } else {
     const [bandsNow, bandsThen] = [record.bands ?? [], before.bands ?? []].map((ids) => (bands !== undefined && ids.length ? combinationText(ids, bands) : ''))
-    if (bandsNow && bandsNow !== bandsThen) return bandsThen ? `${bandsThen} → ${bandsNow}` : bandsNow
-    const kg = (record.weightKg ?? 0) - (before.weightKg ?? 0)
+    if (bandsNow && bandsNow !== bandsThen && !(kg && order === 'kg first')) return bandsThen ? `${bandsThen} → ${bandsNow}` : bandsNow
     if (kg) return formatWeight(kg, units, { digits: 2, signed: true })
   }
   const t = getT().sets.gain

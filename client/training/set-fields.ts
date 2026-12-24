@@ -27,8 +27,8 @@ export function setFields(exercise: Pick<Exercise, 'measure' | 'track' | 'assist
     seconds,
     easier: exercise?.easier ?? null,
     timed: seconds && !!exercise?.countsReps,
-    kg: track === 'sets' || track === 'weighted',
-    bands: track === 'bands',
+    kg: track === 'sets' || track === 'weighted' || track === 'weighted_bands',
+    bands: track === 'bands' || track === 'weighted_bands',
     assisted: bandOrderOf(exercise) === 'least help first',
   }
 }

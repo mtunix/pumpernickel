@@ -27,6 +27,10 @@ export const exercises = {
     bandsReps: 'reps + bands',
     bandsSeconds: 'seconds + bands',
     bandsSecondsReps: 'seconds + reps in that time + bands',
+    /** kg and bands together (a deadlift with a band over the bar) */
+    weightedBandsReps: (unit: string) => `reps + ${unit} + bands`,
+    weightedBandsSeconds: (unit: string) => `seconds + ${unit} + bands`,
+    weightedBandsSecondsReps: (unit: string) => `seconds + reps in that time + ${unit} + bands`,
   },
   bodyweight: (unit: string) => `${unit} added to body weight`,
   /** Exercises with bands: they help instead of making it harder. */

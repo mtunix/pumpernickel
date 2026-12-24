@@ -2318,8 +2318,8 @@
         },
         {
           "name": "exercises_track_check",
-          "expression": "track IN ('sets', 'amount', 'weighted', 'bands')",
-          "definition": "check (track IN ('sets', 'amount', 'weighted', 'bands'))"
+          "expression": "track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands')",
+          "definition": "check (track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands'))"
         }
       ],
       "triggers": [],

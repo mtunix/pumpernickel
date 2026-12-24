@@ -29,7 +29,7 @@ import { getLocale, type Messages, useT } from '../../i18n/index.ts'
 import type { Exercise, Group } from '../types.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 
-// What Today asks for per set, as one choice: track (kg or bands with the number), for the tracked ones what the
+// What Today asks for per set, as one choice: track (kg, bands or both with the number), for the tracked ones what the
 // number counts, and for held ones whether the reps done in that time are counted too (side plank hip dips).
 const perSetChoices = (unit: string, t: Messages['exercises']['perSet']) => [
   { value: 'sets', label: t.sets },
@@ -42,6 +42,9 @@ const perSetChoices = (unit: string, t: Messages['exercises']['perSet']) => [
   { value: 'bands reps', label: t.bandsReps },
   { value: 'bands seconds', label: t.bandsSeconds },
   { value: 'bands seconds reps', label: t.bandsSecondsReps },
+  { value: 'weighted_bands reps', label: t.weightedBandsReps(unit) },
+  { value: 'weighted_bands seconds', label: t.weightedBandsSeconds(unit) },
+  { value: 'weighted_bands seconds reps', label: t.weightedBandsSecondsReps(unit) },
 ]
 const perSetOf = (exercise: Exercise) =>
   exercise.track === 'sets' ? 'sets' : `${exercise.track} ${exercise.measure}${exercise.measure === 'seconds' && exercise.countsReps ? ' reps' : ''}`
@@ -186,7 +189,7 @@ export function ExercisesPage() {
               {exercise.track !== 'sets' && <SettingInputs setting={exercise.setting} onSave={(setting) => saveExercise({ ...exercise, setting })} />}
               <ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />
               <div className="flex flex-wrap gap-x-4 gap-y-2">
-                {exercise.track === 'weighted' && (
+                {(exercise.track === 'weighted' || exercise.track === 'weighted_bands') && (
                   <Toggle label={t.bodyweight(unit)} checked={exercise.bodyweight} onChange={(bodyweight) => saveExercise({ ...exercise, bodyweight })} />
                 )}
                 {exercise.track === 'bands' && (

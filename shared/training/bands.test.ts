@@ -195,8 +195,14 @@ test("how an exercise's bands rank its sets: they help only where it tracks band
   expect(bandOrderOf({ track: 'bands', assisted: true })).toBe('least help first')
   expect(bandOrderOf({ track: 'bands', assisted: false })).toBe('strongest first')
   expect(bandOrderOf({ track: 'bands' })).toBe('strongest first') // an exercise saved on the phone before
-  expect(bandOrderOf({ track: 'amount', assisted: true })).toBe('strongest first')
-  expect(bandOrderOf(undefined)).toBe('strongest first')
+})
+
+test('with kg and bands the kg rank first, and the bands never help; so with neither or kg alone, whose sets may have both from before', () => {
+  expect(bandOrderOf({ track: 'weighted_bands' })).toBe('kg first')
+  expect(bandOrderOf({ track: 'weighted_bands', assisted: true })).toBe('kg first')
+  expect(bandOrderOf({ track: 'weighted' })).toBe('kg first')
+  expect(bandOrderOf({ track: 'amount', assisted: true })).toBe('kg first')
+  expect(bandOrderOf({ track: 'sets' })).toBe('kg first')
 })
 
 test('a tie stays a tie with ranges typed in lb (kept as the exact kg)', () => {

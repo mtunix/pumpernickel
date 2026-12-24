@@ -771,6 +771,48 @@ describe('an exercise the bands help with (assisted)', () => {
   })
 })
 
+test('an exercise with kg and bands: both are logged, more kg is suggested, and the bands stay as last time until changed', async () => {
+  const api = await seedMondayPlan()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted_bands', archived: false })
+  await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2 })
+  await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: 1 })
+  await api.put('/api/days/2026-10-26/exercises/1/sets/1').send({ reps: 8, weightKg: 60, bands: [1] })
+  render(<TrainingPage today="2026-11-02" />)
+  const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+  expect(await pushUps.findByText('8 × 60 kg + Red')).toBeInTheDocument() // Last time
+
+  await userEvent.click(pushUps.getByRole('button', { name: 'Use 62.5 kg' }))
+  const next = within(pushUps.getByRole('group', { name: 'Bands of next set' }))
+  expect(next.getByRole('button', { name: 'Red' })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(next.getByRole('button', { name: 'Red' })) // their choice: one more
+  await userEvent.click(pushUps.getByRole('button', { name: 'Log set 1 · 8 × 62.5 kg + Red + Red' }))
+  expect(await pushUps.findByText('New best')).toBeInTheDocument()
+  expect(pushUps.getByText('8 × 62.5')).toBeInTheDocument() // the tile, the bands after it as swatches
+  await vi.waitFor(async () =>
+    expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([
+      { setNumber: 1, reps: 8, weightKg: 62.5, easierReps: null, timedReps: null, bands: [1, 1] },
+    ]),
+  )
+})
+
+test('a band picked for a done set with kg and bands while its kg are still being typed is sent with the kg it has', async () => {
+  const api = await seedMondayPlan()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted_bands', archived: false })
+  await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1 })
+  await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 1 })
+  await api.put('/api/days/2026-11-02/exercises/1/sets/1').send({ reps: 8, weightKg: 60 })
+  render(<TrainingPage today="2026-11-02" />)
+  const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+  await userEvent.click(await pushUps.findByRole('button', { name: 'Details' }))
+  const kg = pushUps.getByRole('textbox', { name: 'kg of set 1' })
+  await userEvent.type(kg, ',')
+  expect(kg).toHaveValue('60,')
+  await userEvent.click(await within(pushUps.getByRole('group', { name: 'Bands of set 1' })).findByRole('button', { name: 'Red' }))
+  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toMatchObject([{ reps: 8, weightKg: 60, bands: [1] }]))
+  await userEvent.type(kg, '5')
+  await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toMatchObject([{ reps: 8, weightKg: 60.5, bands: [1] }]))
+})
+
 test("a planned exercise can be skipped on purpose, which takes it out of the day's count", async () => {
   const api = await seedMondayPlan()
   render(<TrainingPage today="2026-11-02" />)

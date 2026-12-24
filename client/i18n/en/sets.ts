@@ -52,6 +52,8 @@ export const sets = {
     harderVariation: (planned: string, far: string) => `Every set reached ${planned} last time: add weight or a harder variation${far}.`,
     /** Bands, and no stronger combination of them than last time's. */
     strongestBands: (planned: string, far: string) => `Every set reached ${planned} last time with your strongest bands: try a harder variation${far}.`,
+    /** Exercises with kg and bands: the kg to go up to or stay at, the bands as last time ("62.5 kg with the same bands"). */
+    sameBands: (load: string) => `${load} with the same bands`,
     /** Assisted exercises (the bands help): the next weaker bands ("Red (7–16 kg)"), then none. */
     lessHelp: (planned: string, load: string) => `Every set reached ${planned} last time: less help, go down to ${load}.`,
     withoutBand: (planned: string) => `Every set reached ${planned} last time: less help, do it without a band.`,

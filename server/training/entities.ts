@@ -31,7 +31,7 @@ export const Exercise = defineEntity({
     activityCode: p.text().nullable().default('02054'), // Compendium code its sets count as; NULL = not counted
     minutesPerSet: p.type(RealType).default(3), // incl. rest
     // What Today asks for per done set: just the count ('sets'), its reps (or seconds, see measure: 'amount'), or those
-    // and the kg ('weighted') or the bands used ('bands').
+    // and the kg ('weighted'), the bands used ('bands') or both ('weighted_bands').
     track: p.text().default('sets'),
     // An easier variation each set ends with (pistols, then box pistols): its reps are noted per set too. NULL = none.
     easier: p.text().nullable(),
@@ -52,7 +52,7 @@ export const Exercise = defineEntity({
     { name: 'exercises_name_check', expression: "name <> ''" },
     { name: 'exercises_measure_check', expression: "measure IN ('reps', 'seconds')" },
     { name: 'exercises_minutes_per_set_check', expression: 'minutes_per_set >= 0' },
-    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted', 'bands')" },
+    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands')" },
     { name: 'exercises_easier_check', expression: "easier <> ''" },
   ],
 })

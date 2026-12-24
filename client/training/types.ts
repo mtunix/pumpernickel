@@ -23,7 +23,7 @@ export type Exercise = {
 }
 
 /** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg or bands. */
-export type Track = 'sets' | 'amount' | 'weighted' | 'bands'
+export type Track = 'sets' | 'amount' | 'weighted' | 'bands' | 'weighted_bands'
 
 /** A plan applies from startsOn until endsOn (the day before the next one starts; null: still going). */
 export type Plan = {

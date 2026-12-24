@@ -12,6 +12,8 @@ test.each([
   ['reps + bands', { track: 'bands' }, { bands: true }],
   ['reps + bands that help', { track: 'bands', assisted: true }, { bands: true, assisted: true }],
   ['reps + kg, though it was assisted before', { track: 'weighted', assisted: true }, { kg: true }],
+  ['reps + kg + bands', { track: 'weighted_bands' }, { kg: true, bands: true }],
+  ['reps + kg + bands, though they helped before', { track: 'weighted_bands', assisted: true }, { kg: true, bands: true }],
   ['reps, then an easier variation', { track: 'amount', easier: 'Box pistols' }, { easier: 'Box pistols' }],
   ['seconds + reps in that time', { track: 'amount', measure: 'seconds', countsReps: true }, { seconds: true, timed: true }],
   ['reps, though it counted reps in the time before', { track: 'amount', measure: 'reps', countsReps: true }, {}],

@@ -91,6 +91,7 @@ const afterBaseline = [
   'band_sets',
   'holidays',
   'assisted',
+  'weighted_bands',
 ]
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>

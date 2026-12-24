@@ -219,3 +219,24 @@ describe('an exercise with bands', () => {
     expect(assisted(banded([8, [1]]), 9)).toMatchObject({ kind: 'repeat' })
   })
 })
+
+describe('an exercise with kg and bands', () => {
+  const red: Band = { id: 1, name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: false }
+  const both = (...list: [number, number | null, number[] | null][]): SetDetail[] =>
+    list.map(([reps, weightKg, bands], i) => ({ setNumber: i + 1, reps, weightKg, easierReps: null, timedReps: null, bands }))
+  const hint = (details: SetDetail[]) => progressionHint(entry('4–6', details), 'reps', 'weighted_bands', null, 'metric', [red])
+
+  test('every set at the top: more kg with the same bands, never other bands', () => {
+    expect(hint(both([6, 57.5, [1]], [6, 60, [1]]))).toEqual({
+      kind: 'heavier',
+      kg: 62.5,
+      text: 'Every set reached 4–6 reps last time: go up to 62.5 kg with the same bands.',
+    })
+    expect(hint(both([6, 60, null]))?.text).toBe('Every set reached 4–6 reps last time: go up to 62.5 kg.')
+    expect(hint(both([6, null, [1]]))).toMatchObject({ kind: 'harder' }) // no kg to go up from
+  })
+
+  test('below the range: stay at the kg, with the same bands', () => {
+    expect(hint(both([5, 60, [1]], [3, 60, [1]]))?.text).toBe('Below 4–6 reps last time (3 reps): stay at 60 kg with the same bands until every set gets 4.')
+  })
+})

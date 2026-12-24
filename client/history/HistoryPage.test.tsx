@@ -95,6 +95,30 @@ test('charts an assisted exercise by the least help of each session, less higher
   expect(rows[1]).toHaveTextContent('Mon 2 Nov3 sets6 × Red, 2 × no band')
 })
 
+test('charts an exercise with kg and bands by its kg; the bands of the best set in the tooltip, those of the sets as chips', async () => {
+  const api = await seed()
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted_bands', archived: false })
+  await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2 })
+  await api.put('/api/days/2026-10-28/exercises/1').send({ setsDone: 2 }) // ticked off, nothing noted per set
+  await api.put('/api/days/2026-10-28/efforts/0').send({ rpe: 8 })
+  await api.put('/api/days/2026-11-02/exercises/1/sets/1').send({ reps: 5, weightKg: 60, bands: [1] })
+  await api.put('/api/days/2026-11-02/exercises/1/sets/2').send({ reps: 4, weightKg: 62.5, bands: [1, 1] })
+  await api.put('/api/days/2026-11-02/exercises/1/sets/3').send({ reps: 3, weightKg: 62.5, bands: [1, 1] })
+  render(<HistoryPage today="2026-11-06" />)
+
+  await screen.findByRole('option', { name: 'Push-ups' })
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Exercise' }), 'Push-ups')
+  const chart = await screen.findByRole('img', { name: 'Heaviest set per session (kg)' })
+  await userEvent.hover(chart)
+  expect(await screen.findByText('Red + Red', { selector: 'div' })).toBeInTheDocument()
+  const rows = within(screen.getByRole('table', { name: 'Sessions' })).getAllByRole('row')
+  const [, row] = rows
+  expect(row).toHaveTextContent('5 × 60 kgRed4, 3 × 62.5 kgRed + Red')
+  const ticked = rows.find((other) => other.textContent.includes('28 Oct'))!
+  expect(ticked.lastElementChild!.textContent).toBe('RPE 8')
+  expect([...row.querySelectorAll('[data-band-colour]')]).toHaveLength(3)
+})
+
 test('a late answer for an exercise no longer chosen does not show under the one chosen', async () => {
   await seed()
   const toApi = globalThis.fetch

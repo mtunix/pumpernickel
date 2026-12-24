@@ -206,6 +206,22 @@ test('an exercise with bands says whether they help (assisted pull-ups); others 
   expect(dips.queryByRole('switch', { name: /^Bands help/ })).not.toBeInTheDocument()
 })
 
+test('per set, kg and bands together: % of body weight is offered as with kg, the bands never help', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const perSet = dips.getByRole('combobox', { name: 'Per set, log' })
+  await userEvent.selectOptions(perSet, 'reps + kg + bands')
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ track: 'weighted_bands', measure: 'reps' }))
+  expect(dips.getByRole('switch', { name: 'kg added to body weight' })).toBeInTheDocument()
+  expect(dips.queryByRole('switch', { name: /^Bands help/ })).not.toBeInTheDocument()
+  await userEvent.selectOptions(perSet, 'seconds + reps in that time + kg + bands')
+  await vi.waitFor(async () =>
+    expect((await api.get('/api/exercises')).body[1]).toMatchObject({ track: 'weighted_bands', measure: 'seconds', countsReps: true }),
+  )
+  expect(perSet).toHaveDisplayValue('seconds + reps in that time + kg + bands')
+})
+
 test('an exercise that logs reps can end each set with an easier variation; empty is none', async () => {
   const api = await seed()
   render(<ExercisesPage />)

@@ -29,8 +29,8 @@
 - The week card also shows "+N planned": sets of required, not skipped plan entries from today to Sunday that are
   not done yet (from the lower end of "5–6").
 - Reps and kg per set: each exercise says what Today asks for per set (More → Exercises → "Per set, log": just the
-  set, reps, seconds, reps + kg, seconds + kg, reps + bands, seconds + bands; `exercises.track` =
-  `sets`/`amount`/`weighted`/`bands` plus `measure`; bands per set: see Bands). Tracked
+  set, reps, seconds, reps + kg, seconds + kg, reps + bands, seconds + bands, reps + kg + bands, seconds + kg + bands;
+  `exercises.track` = `sets`/`amount`/`weighted`/`bands`/`weighted_bands` plus `measure`; bands per set: see Bands). Tracked
   exercises list their done sets with fields and a next set filled in from the set before it today, else the same set
   last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/training/sets.ts`); +
   "Log set" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
@@ -124,7 +124,8 @@
     of your bands, each at most as often as you have it.", nothing written) anything but 0–3 whole ids above 0, an id
     that is not one of your bands, and a band used more often than you have it; archived bands are taken (a set noted
     offline before one was archived is not lost). Today asks an exercise with kg for no bands and one with bands for no
-    kg; what a set already holds stays (the API takes both in one set). The day, "last time", the record (`best`), the
+    kg, unless it logs both (see Kg and bands); what a set already holds stays (the API takes both in one set). The day,
+    "last time", the record (`best`), the
     sessions and `/api/records` carry `bands` like `weightKg` (milestones: null, they have no bands). Changing `track`
     changes no set (kg and bands noted stay).
   - **Strength**: a combination's strength is the sum of its bands' middles ((min + max) / 2; red 7–16 + blue 11–23 =
@@ -171,6 +172,18 @@
       counts as done without a band.
     - History charts each session's least help, upside down ("Least help from bands per session (kg, less is higher
       up)"): 0, a session with a set without a band, is at the top.
+  - **Kg and bands** (`track` `weighted_bands`, "reps + kg + bands" and with seconds; a deadlift with a band over the
+    bar): each set asks for both and shows both ("5, 5 × 60 kg + Red"; tiles "5 × 60" and the swatches; the hang timer
+    "with 60 kg + Red"). The kg are what progresses: every set at the top → "go up to 62.5 kg with the same bands", a
+    set below the bottom → "stay at 60 kg with the same bands"; the bands are filled in as last time and change only
+    when you change them, no others are suggested. No kg last time → as without kg. "kg added to body weight" is
+    offered as with kg alone, "Bands help" is not (`assisted` stays stored and counts for nothing here).
+    - Records go by kg, then the stronger bands (strength, then upper ends), then reps ("+2.5 kg since 20 Nov", at the
+      same kg "Red → Red + Blue"). So do those of an exercise with kg alone, reps alone or sets alone (`bandOrderOf`:
+      "kg first" for all but `bands`), whose sets may hold kg and bands from before it changed.
+    - History charts the heaviest set (or % of body weight), the best set's bands by name in the tooltip; the sessions
+      show the reps and kg of the sets with the same bands together, then those bands as a chip. The CSV fills both
+      columns.
 - **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
   at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
   them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
@@ -280,7 +293,8 @@
   else most reps, else sets).
 - **Records & milestones** (History, `server/training/records.ts`, `client/training/RecordsCard.tsx`): an exercise's personal
   record is its best set from logged sets and milestones together — the harder setting first (exercises with one), then
-  the stronger bands (their strength, then their upper ends; the weaker ones where they help; see Bands), then heavier, then more reps (or seconds); no
+  the stronger bands (their strength, then their upper ends; the weaker ones where they help; see Bands), then heavier
+  (for exercises with kg heavier comes before the bands), then more reps (or seconds); no
   kg counts as bodyweight (0 kg), so bodyweight exercises go by reps (`beats`/`bestOf`/`newRecord` in
   `shared/training/rules.ts`, given the person's bands). Milestones have no bands: for an exercise with bands they
   count as none. `GET /api/records` lists per exercise the steps its record went up by (each day's best

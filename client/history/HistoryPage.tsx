@@ -9,9 +9,11 @@ import { LineChart } from '../common/LineChart.tsx'
 import { NutritionHistory } from '../energy/NutritionHistory.tsx'
 import { percentOfBody } from '../training/progression.ts'
 import { detailsLabel, loadOf, settingText, weeklyZone } from '../training/sets.ts'
-import type { Exercise, History, Session } from '../training/types.ts'
-import { type Band, bandOrderOf, combinationRange, helpOf } from '../../shared/training/bands.ts'
+import type { Exercise, History, Session, SetDetail } from '../training/types.ts'
+import { type Band, type BandOrder, bandOrderOf, combinationRange, helpOf } from '../../shared/training/bands.ts'
 import { bestOf } from '../../shared/training/rules.ts'
+import { combinationText } from '../training/bands.ts'
+import { BandSwatch } from '../training/exercises/BandsCard.tsx'
 import { kgToShown, useUnits, weightUnit } from '../common/units.ts'
 import { WaistHistory } from '../body/WaistHistory.tsx'
 import { WeightHistory } from '../body/WeightHistory.tsx'
@@ -203,7 +205,7 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
   const bands = usePageData<Band[]>('/api/bands').data ?? noBands // archived ones too: the sets done with them name them
   const chosen = exercises.find((exercise) => String(exercise.id) === exerciseId)
   const measure = chosen?.measure ?? 'reps'
-  const assisted = bandOrderOf(chosen) === 'least help first'
+  const order = bandOrderOf(chosen)
 
   return (
     <Card>
@@ -227,12 +229,12 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
             bodyweight={chosen?.bodyweight ?? false}
             setting={chosen?.setting ?? null}
             banded={chosen?.track === 'bands'}
-            assisted={assisted}
+            order={order}
             bands={bands}
           />
         )}
         {sessions && sessions.length > 0 && (
-          <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} bands={bands} assisted={assisted} />
+          <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} bands={bands} order={order} />
         )}
       </CardContent>
     </Card>
@@ -264,7 +266,8 @@ export function settingMarks(oldestFirst: Session[], setting: Exercise['setting'
  * Charts the most telling measure that was logged: for exercises with bands the strongest bands of each session (its
  * best set's: their middle as the line, their range shaded; those of an assisted one help, so the least of them, with
  * less higher up and a set without any as 0), else weight if any, else reps within held sets (hip dips),
- * else reps (or seconds), else sets. Exercises whose kg are added to body weight can show the heaviest set as % of body
+ * else reps (or seconds), else sets. The bands of an exercise with kg too are in the tooltip. Exercises whose kg are
+ * added to body weight can show the heaviest set as % of body
  * weight instead. Changes of the setting are marked.
  */
 function SessionChart({
@@ -273,7 +276,7 @@ function SessionChart({
   bodyweight,
   setting,
   banded,
-  assisted,
+  order,
   bands,
 }: {
   sessions: Session[]
@@ -281,7 +284,7 @@ function SessionChart({
   bodyweight: boolean
   setting: Exercise['setting']
   banded: boolean
-  assisted: boolean
+  order: BandOrder
   bands: readonly Band[]
 }) {
   const t = useT().history.progress
@@ -290,10 +293,11 @@ function SessionChart({
   const unit = weightUnit(units)
   const oldestFirst = [...sessions].reverse()
   const marks = settingMarks(oldestFirst, setting)
+  const assisted = order === 'least help first'
   if (banded) {
     // Each session's best set (one setting a session: by its bands, then reps), with its bands' range when known.
     const strongest = oldestFirst.flatMap((session) => {
-      const best = bestOf(session.details, null, bands, assisted ? 'least help first' : 'strongest first')
+      const best = bestOf(session.details, null, bands, order)
       const range = best && (assisted ? helpOf(best, bands) : combinationRange(best.bands ?? [], bands))
       return best && range
         ? [{ date: session.date, load: loadOf(best, units, bands, assisted), low: kgToShown(range.minKg, units), high: kgToShown(range.maxKg, units) }]
@@ -314,6 +318,11 @@ function SessionChart({
       )
     }
   }
+  if (order === 'kg first')
+    for (const session of oldestFirst) {
+      const ids = bestOf(session.details, null, bands, order)?.bands
+      if (ids?.length) marks.notes[session.date] = [combinationText(ids, bands), marks.notes[session.date]].filter(Boolean).join(' · ')
+    }
   const percents = oldestFirst
     .map((s) => ({ date: s.date, value: percentOfBody(maxOf(s.details.map((d) => d.weightKg)), s.bodyKg) }))
     .filter((point): point is { date: string; value: number } => point.value !== null)
@@ -336,7 +345,7 @@ function SessionChart({
         {ofBody ? (
           <LineChart label={t.heaviestPercent(unit)} unit="%" points={percents} fromZero={false} {...marks} />
         ) : (
-          <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} banded={banded} assisted={assisted} bands={bands} />
+          <SessionChart sessions={sessions} measure={measure} bodyweight={false} setting={setting} banded={banded} order={order} bands={bands} />
         )}
       </div>
     )
@@ -360,13 +369,13 @@ function SessionTable({
   measure,
   setting,
   bands,
-  assisted,
+  order,
 }: {
   sessions: Session[]
   measure: Exercise['measure']
   setting: Exercise['setting']
   bands: readonly Band[]
-  assisted: boolean
+  order: BandOrder
 }) {
   const {
     common,
@@ -383,18 +392,52 @@ function SessionTable({
         </tr>
       </thead>
       <tbody>
-        {sessions.map((session) => (
-          <tr key={session.date} className="border-t">
-            <td className="py-1.5 pr-3 whitespace-nowrap">{formatWeekdayShort(session.date)}</td>
-            <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">{common.sets(session.setsDone)}</td>
-            <td className="py-1.5 text-muted-foreground">
-              {[detailsLabel(session.details, measure, units, bands, assisted), settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
-                .filter(Boolean)
-                .join(' · ')}
-            </td>
-          </tr>
-        ))}
+        {sessions.map((session) => {
+          const chips = order === 'kg first' && session.details.some((detail) => detail.bands?.length)
+          const sets = chips ? '' : detailsLabel(session.details, measure, units, bands, order === 'least help first')
+          const more = [sets, settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : ''].filter(Boolean).join(' · ')
+          return (
+            <tr key={session.date} className="border-t">
+              <td className="py-1.5 pr-3 whitespace-nowrap">{formatWeekdayShort(session.date)}</td>
+              <td className="py-1.5 pr-3 whitespace-nowrap tabular-nums">{common.sets(session.setsDone)}</td>
+              <td className="py-1.5 text-muted-foreground">
+                {chips && <KgAndBands details={session.details} measure={measure} bands={bands} />}
+                {chips && more && ' · '}
+                {more}
+              </td>
+            </tr>
+          )
+        })}
       </tbody>
     </table>
+  )
+}
+
+/** The sets of a session with kg and bands: the sets with the same bands together, their reps and kg, then the bands as a chip. */
+function KgAndBands({ details, measure, bands }: { details: SetDetail[]; measure: Exercise['measure']; bands: readonly Band[] }) {
+  const units = useUnits()
+  const groups: SetDetail[][] = []
+  for (const detail of details) {
+    if (!detail.bands?.length && !detailsLabel([detail], measure, units)) continue // nothing noted
+    const group = groups.at(-1)
+    if (group && String(group[0].bands ?? []) === String(detail.bands ?? [])) group.push(detail)
+    else groups.push([detail])
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      {groups.map((group) => (
+        <span key={group[0].setNumber} className="inline-flex flex-wrap items-center gap-1">
+          {detailsLabel(group, measure, units)}
+          {!!group[0].bands?.length && (
+            <span className="inline-flex items-center gap-1 rounded-full border px-1.5 text-xs">
+              {group[0].bands.map((id, i) => (
+                <BandSwatch key={i} colour={bands.find((band) => band.id === id)?.colour} className="size-3" />
+              ))}
+              {combinationText(group[0].bands, bands)}
+            </span>
+          )}
+        </span>
+      ))}
+    </span>
   )
 }

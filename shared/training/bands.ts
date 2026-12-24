@@ -117,13 +117,19 @@ export function compareHelp(a: Helped, b: Helped, bands: readonly Pick<Band, 'id
 
 /**
  * How an exercise's bands rank its sets (rules.ts beats): resisted, the stronger the harder; assisted (band-assisted
- * pull-ups), the bands help, so the less of them the harder, and none is the hardest.
+ * pull-ups), the bands help, so the less of them the harder, and none is the hardest. With kg too, the kg come first.
  */
-export type BandOrder = 'strongest first' | 'least help first'
+export type BandOrder = 'strongest first' | 'least help first' | 'kg first'
 
-/** The order of an exercise's bands: they help only where it notes bands (assisted, left as it was, counts there alone). */
-export const bandOrderOf = (exercise: { track: string; assisted?: boolean } | undefined): BandOrder =>
-  exercise?.track === 'bands' && exercise.assisted ? 'least help first' : 'strongest first'
+/**
+ * The order of an exercise's bands: they help only where it notes bands and no kg (assisted, left as it was, counts
+ * there alone). Any other goes by its kg first, also when it notes no bands or no kg (any more): its older sets may
+ * have both.
+ */
+export function bandOrderOf(exercise: { track: string; assisted?: boolean } | undefined): BandOrder {
+  if (exercise?.track !== 'bands') return 'kg first'
+  return exercise.assisted ? 'least help first' : 'strongest first'
+}
 
 /** Two lists of ids in order: by their ids one by one, the shorter first. */
 function compareIds(a: readonly number[], b: readonly number[]) {

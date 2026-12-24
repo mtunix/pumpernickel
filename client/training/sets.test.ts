@@ -127,6 +127,19 @@ test('the next set takes the bands of the set before it, else of last time', () 
   expect(suggestedSet({ setsDone: 1, details: [], previous, reps: '8' })).toMatchObject({ reps: 10, bands: [1, 2] })
 })
 
+test('sets with kg and bands show both; a record gained kg before it gained bands', () => {
+  const both = (setNumber: number, reps: number | null, weightKg: number | null, ids: number[] | null) => ({ ...banded(setNumber, reps, ids), weightKg })
+  const label = (...sets: ReturnType<typeof both>[]) => detailsLabel(sets, 'reps', 'metric', bands)
+  expect(label(both(1, 5, 60, [1]), both(2, 5, 60, [1]))).toBe('5, 5 × 60 kg + Red')
+  expect(label(both(1, 5, 60, [1]), both(2, 4, 62.5, [1]), both(3, 5, 60, null))).toBe('5 × 60 kg + Red, 4 × 62.5 kg + Red, 5 × 60 kg')
+  expect(setLabel(both(1, 5, 60, [1, 2]), 'reps', 'metric', bands)).toBe('5 × 60 kg + Red + Blue')
+  expect(setLabel(both(1, null, 60, [1]), 'reps', 'metric', bands)).toBe('60 kg + Red')
+  const gain = (now: ReturnType<typeof both>, then: ReturnType<typeof both>) => recordGain(now, then, 'reps', null, 'metric', bands, 'kg first')
+  expect(gain(both(1, 3, 62.5, [1]), both(1, 5, 60, [1, 2]))).toBe('+2.5 kg')
+  expect(gain(both(1, 3, 60, [1, 2]), both(1, 5, 60, [1]))).toBe('Red → Red + Blue')
+  expect(gain(both(1, 6, 60, [1]), both(1, 5, 60, [1]))).toBe('+1 rep')
+})
+
 test('sets of an assisted exercise without a band say so, and a record that needed none', () => {
   const label = (...sets: ReturnType<typeof banded>[]) => detailsLabel(sets, 'reps', 'metric', bands, true)
   expect(label(banded(1, 8, [1]), banded(2, 5, null))).toBe('8 × Red, 5 × no band')

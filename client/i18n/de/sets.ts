@@ -36,6 +36,7 @@ export const sets: Messages['sets'] = {
     settingBeyond: (planned, name, harder, value, far) => `${reached(planned)}: ${name} ${harder === 'less' ? 'unter' : 'über'} ${value}${far}.`,
     harderVariation: (planned, far) => `Letztes Mal hat jeder Satz ${planned} geschafft: mehr Gewicht oder eine schwerere Variante${far}.`,
     strongestBands: (planned, far) => `Letztes Mal hat jeder Satz ${planned} mit deinen stärksten Bändern geschafft: probiere eine schwerere Variante${far}.`,
+    sameBands: (load) => `${load} mit denselben Bändern`,
     lessHelp: (planned, load) => `Letztes Mal hat jeder Satz ${planned} geschafft: weniger Hilfe, geh runter auf ${load}.`,
     withoutBand: (planned) => `Letztes Mal hat jeder Satz ${planned} geschafft: weniger Hilfe, mach es ohne Band.`,
     unassisted: (planned, far) => `Letztes Mal hat jeder Satz ${planned} ohne Band geschafft: probiere eine schwerere Variante${far}.`,
