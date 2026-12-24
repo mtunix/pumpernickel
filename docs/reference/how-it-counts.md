@@ -37,7 +37,11 @@
   details, `previous` in `GET /api/days/:date`; on holiday, see Holidays). Done sets are corrected under "Details"; untracked exercises can still
   note them there.
   Fields are text with a numeric keyboard and take a decimal comma; they save while typing (0.8 s after the last key,
-  at once when a field is left, the day changes or the page closes) and what is no number is marked, not saved.
+  at once when a field is left, the day changes or the page closes). A field that holds no number ("12x",
+  "22,") is marked, and nothing of the set is sent until each of its fields holds a number or is empty: Log and Timer
+  wait for it. Only a band picked for a done set doesn't wait: it is sent at once, with the numbers the set has, and
+  the field stays marked. What the exercise has no field for (any more) stays as the
+  done set had it (`client/training/set-fields.ts`, one rule for the next set, the hang timer and Details).
   The server keeps details only for done sets (later writes for a set taken back are dropped), removes a set's
   details when both are emptied, and refuses non-whole reps (0–9,999) and kg outside −500–1,000; the fields mark
   those too. Taking a set back drops its details. These rules are `shared/training/rules.ts`, used by the server, the
@@ -73,8 +77,8 @@
   `client/training/HangTimer.tsx`, `client/training/timer.ts`): get ready 5 s, hang (counting down, or up until "Done" when the hang is
   empty), off between the hangs of a set, rest between sets; beeps for the last 3 s before a hang and at its start and
   end, vibrates, keeps the screen on (Wake Lock). "Let go" ends a hang early. Each finished set is logged (with the
-  seconds held when a set is one hang, and the next set's kg or bands, "with Red + Blue" under the clock); it stops
-  after the planned sets. Its settings start from
+  seconds held when a set is one hang, and what the next set's other fields hold: its kg or bands, "with Red + Blue"
+  under the clock); it stops after the planned sets. Its settings start from
   the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
   (`exercises.timer`, JSON) once changed under Settings.
 - **New exercise** (More → Exercises): `POST /api/exercises` with `name` (trimmed, 1–80 characters,

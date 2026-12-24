@@ -190,6 +190,7 @@ them (units, language & format, adding a theme, the tests).
   the lines, `AddExtraForm.tsx`, `FinishCard.tsx` with `DayNote.tsx`, `WeekTotals.tsx`). Set changes on the Training
   screen are sent one after another (a queue), so quick taps arrive in order; a failed save shows an error and
   reloads the day. `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone;
+  `set-fields.ts` which fields a set of an exercise has, their text and the values of what is typed;
   `progression.ts` the next-step hint and the % of body weight; `timer.ts` + `HangTimer.tsx` the hang timer;
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one, of the
   day's holiday on one);

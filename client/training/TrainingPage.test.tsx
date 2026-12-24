@@ -450,6 +450,28 @@ describe('an exercise that tracks reps and kg', () => {
     })
   })
 
+  test('a set is not logged while a field holds no number: the field is marked, Log waits until it is one or empty', async () => {
+    const api = await seedPullUps()
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const kg = pushUps.getByRole('textbox', { name: 'kg of next set' })
+    await pushUps.findByRole('button', { name: 'Log set 1 · 8 × 20 kg' })
+    await userEvent.type(kg, ',')
+    expect(kg).toHaveAttribute('aria-invalid', 'true')
+    const log = pushUps.getByRole('button', { name: 'Log set 1' })
+    expect(log).toBeDisabled()
+
+    await userEvent.type(kg, '5')
+    expect(pushUps.getByRole('button', { name: 'Log set 1 · 8 × 20.5 kg' })).toBeEnabled()
+    await userEvent.clear(kg) // empty: noted without kg, on purpose
+    await userEvent.click(pushUps.getByRole('button', { name: 'Log set 1 · 8 reps' }))
+    await vi.waitFor(async () =>
+      expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([
+        { setNumber: 1, reps: 8, weightKg: null, easierReps: null, timedReps: null, bands: null },
+      ]),
+    )
+  })
+
   test('a done set can be corrected, and − takes the last one back with its reps', async () => {
     const api = await seedPullUps()
     render(<TrainingPage today="2026-11-02" />)
@@ -613,6 +635,32 @@ describe('an exercise that tracks reps and bands', () => {
     await vi.waitFor(async () =>
       expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([
         { setNumber: 1, reps: 12, weightKg: null, easierReps: null, timedReps: null, bands: [1, 1] },
+      ]),
+    )
+  })
+
+  test('bands picked for a done set while its reps are no number are sent at once with the reps it has; the reps once they are one', async () => {
+    const api = await seedBandPushUps()
+    await api.put('/api/days/2026-11-02/exercises/1').send({ setsDone: 1 })
+    await api.put('/api/days/2026-11-02/exercises/1/sets/1').send({ reps: 12, bands: [1] })
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    await userEvent.click(await pushUps.findByRole('button', { name: 'Details' }))
+    const reps = pushUps.getByRole('textbox', { name: 'Reps of set 1' })
+    const set1 = within(pushUps.getByRole('group', { name: 'Bands of set 1' }))
+    await set1.findByText('Red · 7–16 kg')
+
+    await userEvent.type(reps, 'x')
+    await userEvent.click(set1.getByRole('button', { name: 'Blue' }))
+    expect(set1.getByText('Red + Blue · 18–39 kg')).toBeInTheDocument()
+    await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toMatchObject([{ reps: 12, bands: [1, 2] }]))
+    expect(reps).toHaveValue('12x') // still theirs to correct
+    expect(reps).toHaveAttribute('aria-invalid', 'true')
+    await userEvent.clear(reps)
+    await userEvent.type(reps, '9')
+    await vi.waitFor(async () =>
+      expect((await api.get('/api/days/2026-11-02')).body.entries[0].details).toEqual([
+        { setNumber: 1, reps: 9, weightKg: null, easierReps: null, timedReps: null, bands: [1, 2] },
       ]),
     )
   })
@@ -826,6 +874,30 @@ describe('hang timer', () => {
       const entry = (await api.get('/api/days/2026-11-02')).body.entries.find((e: { exerciseId: number }) => e.exerciseId === 3)
       expect(entry.setsDone).toBe(1)
       expect(entry.details).toEqual([{ setNumber: 1, reps: 0, weightKg: null, easierReps: null, timedReps: null, bands: null }])
+    })
+  })
+
+  test('a hang is logged with what the other fields of the next set hold, and not started while one holds no number', async () => {
+    const api = await seedMondayPlan()
+    const dips = { name: 'Dips', groupIds: [1], measure: 'seconds', track: 'weighted', easier: 'Knees up', archived: false }
+    await api.put('/api/exercises/3').send(dips)
+    await api.post('/api/plan').send({ weekday: 1, exerciseId: 3, sets: '2', reps: 'hold', notes: '', optional: false })
+    render(<TrainingPage today="2026-11-02" />)
+    const holds = await bringUp('Dips')
+    const kg = await holds.findByRole('textbox', { name: 'kg of next set' })
+    await userEvent.type(holds.getByRole('textbox', { name: 'Knees up seconds of next set' }), '15')
+    await userEvent.type(kg, '7.')
+    expect(holds.getByRole('button', { name: 'Timer' })).toBeDisabled()
+    await userEvent.type(kg, '5')
+
+    await userEvent.click(holds.getByRole('button', { name: 'Timer' }))
+    const sheet = within(await screen.findByRole('dialog'))
+    await userEvent.click(sheet.getByRole('button', { name: 'Start' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Start now' }))
+    await userEvent.click(sheet.getByRole('button', { name: 'Done' }))
+    await vi.waitFor(async () => {
+      const entry = (await api.get('/api/days/2026-11-02')).body.entries.find((e: { exerciseId: number }) => e.exerciseId === 3)
+      expect(entry.details).toEqual([{ setNumber: 1, reps: 0, weightKg: 7.5, easierReps: 15, timedReps: null, bands: null }])
     })
   })
 

@@ -15,10 +15,11 @@ import { setRange, type SetValues } from '../../../shared/training/rules.ts'
 import { fitsBands, type Band } from '../../../shared/training/bands.ts'
 import { combinationText } from '../bands.ts'
 import { BandDots, BandPicker } from './BandPicker.tsx'
-import { detailsLabel, fieldText, loadText, parseAmount, parseKg, parseLoad, setLabel, setsLabel, settingText, suggestedSet } from '../sets.ts'
+import { setFields, type TypedSet, typedOf, valuesOf } from '../set-fields.ts'
+import { detailsLabel, loadText, parseAmount, parseLoad, setLabel, setsLabel, settingText, suggestedSet } from '../sets.ts'
 import { formatNumber, loadStep, type UnitSystem, useUnits, weightUnit } from '../../common/units.ts'
 import { NameBadges, isDone, recordOf, targetOf } from './rows.tsx'
-import { DoneSetRow, SettingField, Stepper, type SetText } from './set-inputs.tsx'
+import { DoneSetRow, SettingField, Stepper } from './set-inputs.tsx'
 import type { DayEntry, Exercise, SetDetail, Setting, Timer, Track } from '../types.ts'
 
 /**
@@ -89,7 +90,7 @@ export function EntryCard({
   next?: { name: string; onGo: () => void } // once done on top: the exercise to go on to
 }) {
   const [showDetails, setShowDetails] = useState(false)
-  const [typedNext, setTypedNext] = useState<SetText>() // unset: the suggestion
+  const [typedNext, setTypedNext] = useState<Omit<TypedSet, 'bands'>>() // unset: the suggestion
   const [pickedBands, setPickedBands] = useState<number[] | null>() // unset: the suggestion
   const [timerOpen, setTimerOpen] = useState(false)
   const [addingSetting, setAddingSetting] = useState(false)
@@ -98,38 +99,24 @@ export function EntryCard({
   const unit = weightUnit(units)
   const t = useT()
   const tt = t.training
-  const fields = tt.fields
+  const names = tt.fields
 
   const measure = exercise?.measure ?? 'reps'
   const track: Track = exercise?.track ?? 'sets'
-  const easier = exercise?.easier ?? null
+  const fields = setFields(exercise)
+  const { easier, seconds } = fields
   const target = targetOf(entry)
   const { min, max } = setRange(entry.sets)
   const done = isDone(entry)
   const focus = variant === 'focus'
   const tracked = track !== 'sets'
-  const banded = track === 'bands' // bands per set instead of kg
-  const weighted = track !== 'amount' && !banded // Details of untracked exercises offer reps and kg
-  const countsReps = measure === 'seconds' && !!exercise?.countsReps // reps within each held set too (hip dips)
-  const seconds = measure === 'seconds'
   const suggestion = suggestedSet(entry)
-  const nextText = typedNext ?? {
-    reps: fieldText(suggestion.reps),
-    kg: loadText(suggestion.weightKg, units),
-    easier: fieldText(suggestion.easierReps),
-    timed: fieldText(suggestion.timedReps ?? null),
-  }
   // The bands suggested: as the set they come from, while they can still be picked (none archived, as many owned).
   const inUse = bands.filter((band) => !band.archived)
   const suggestedBands = suggestion.bands && fitsBands(suggestion.bands, inUse) ? suggestion.bands : null
-  const nextBands = banded ? (pickedBands === undefined ? suggestedBands : pickedBands) : null
-  const nextValues: SetValues = {
-    reps: parseAmount(nextText.reps) ?? null,
-    weightKg: weighted ? (parseKg(nextText.kg, units) ?? null) : null,
-    easierReps: easier ? (parseAmount(nextText.easier) ?? null) : null,
-    timedReps: countsReps ? (parseAmount(nextText.timed) ?? null) : null,
-    bands: nextBands,
-  }
+  const nextTyped: TypedSet = { ...(typedNext ?? typedOf(suggestion, units)), bands: pickedBands === undefined ? suggestedBands : pickedBands }
+  const nextValues = valuesOf(nextTyped, fields, units) // undefined: a field holds no number (yet), so nothing is logged
+  const canLog = !tracked || nextValues !== undefined
   const canSkip = entry.setsDone === 0 && !entry.extra
   const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
   // done sets to correct, or a setting to add (kept open while it is filled in: its name alone already saves it)
@@ -150,7 +137,8 @@ export function EntryCard({
   const timer = timerFor(exercise, entry.reps)
   const hasTimer = offersTimer(exercise, entry.reps)
   const nextSet = entry.setsDone + 1
-  const nextLabel = tracked ? setLabel(nextValues, measure, units, bands) : ''
+  const nextLabel = tracked && nextValues ? setLabel(nextValues, measure, units, bands) : ''
+  const typeNext = (typed: Partial<TypedSet>) => setTypedNext({ ...nextTyped, ...typed })
   // A tile per planned set (the ones over the lower end dashed), more once more are done; an extra shows the next too.
   const tiles = Array.from({ length: entry.sets ? Math.max(max, entry.setsDone) : nextSet }, (_, i) => i + 1)
 
@@ -165,48 +153,48 @@ export function EntryCard({
     ? [
         <Stepper
           key="reps"
-          label={seconds ? fields.seconds : fields.repsShort}
-          field={fields.of(seconds ? fields.seconds : fields.reps, fields.nextSet)}
-          text={nextText.reps}
+          label={seconds ? names.seconds : names.repsShort}
+          field={names.of(seconds ? names.seconds : names.reps, names.nextSet)}
+          text={nextTyped.reps}
           step={seconds ? 5 : 1}
           min={0}
           parse={parseAmount}
-          onChange={(reps) => setTypedNext({ ...nextText, reps })}
+          onChange={(reps) => typeNext({ reps })}
         />,
         easier && (
           <Stepper
             key="easier"
             label={easier}
-            field={fields.of(fields.easier(easier, seconds), fields.nextSet)}
-            text={nextText.easier}
+            field={names.of(names.easier(easier, seconds), names.nextSet)}
+            text={nextTyped.easier}
             step={seconds ? 5 : 1}
             min={0}
             parse={parseAmount}
-            onChange={(text) => setTypedNext({ ...nextText, easier: text })}
+            onChange={(easier) => typeNext({ easier })}
           />
         ),
-        countsReps && (
+        fields.timed && (
           <Stepper
             key="timed"
-            label={fields.timedShort}
-            field={fields.of(fields.timed, fields.nextSet)}
-            text={nextText.timed}
+            label={names.timedShort}
+            field={names.of(names.timed, names.nextSet)}
+            text={nextTyped.timed}
             step={1}
             min={0}
             parse={parseAmount}
-            onChange={(timed) => setTypedNext({ ...nextText, timed })}
+            onChange={(timed) => typeNext({ timed })}
           />
         ),
-        weighted && (
+        fields.kg && (
           <Stepper
             key="kg"
             label={unit}
-            field={fields.of(unit, fields.nextSet)}
-            text={nextText.kg}
-            step={loadStep(parseLoad(nextText.kg, units) ?? 0, units)}
+            field={names.of(unit, names.nextSet)}
+            text={nextTyped.kg}
+            step={loadStep(parseLoad(nextTyped.kg, units) ?? 0, units)}
             parse={(text) => parseLoad(text, units)}
             decimal
-            onChange={(kg) => setTypedNext({ ...nextText, kg })}
+            onChange={(kg) => typeNext({ kg })}
           />
         ),
       ].filter(Boolean)
@@ -238,7 +226,7 @@ export function EntryCard({
               <NameBadges entry={entry} record={!!record} />
             </div>
             {hasTimer && (
-              <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setTimerOpen(true)}>
+              <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={!canLog} onClick={() => setTimerOpen(true)}>
                 <TimerIcon /> {tt.timer}
               </Button>
             )}
@@ -363,12 +351,7 @@ export function EntryCard({
                 </Button>
               )}
               {hint.kind === 'heavier' && (
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto shrink-0 p-0 font-semibold"
-                  onClick={() => setTypedNext({ ...nextText, kg: loadText(hint.kg, units) })}
-                >
+                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => typeNext({ kg: loadText(hint.kg, units) })}>
                   {tt.use(`${loadText(hint.kg, units)} ${unit}`)}
                 </Button>
               )}
@@ -381,12 +364,12 @@ export function EntryCard({
           )}
 
           {easier && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetEasier(entry.name, easier)}</div>}
-          {countsReps && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetTimed}</div>}
+          {fields.timed && <div className="-mb-1 text-center text-xs text-muted-foreground">{tt.eachSetTimed}</div>}
           {!beside && steppers.length > 0 && <div className="grid grid-cols-2 gap-2">{steppers}</div>}
-          {banded && <BandPicker name={fields.of(fields.bands, fields.nextSet)} ids={nextBands} bands={bands} onChange={setPickedBands} />}
+          {fields.bands && <BandPicker name={names.of(names.bands, names.nextSet)} ids={nextTyped.bands} bands={bands} onChange={setPickedBands} />}
           <div className="flex items-center gap-2">
             {beside && <div className="[&_.stepper-label]:sr-only">{steppers}</div>}
-            <Button size="lg" variant={done ? 'outline' : 'default'} className="h-11 min-w-0 flex-1 text-[15px]" onClick={addSet}>
+            <Button size="lg" variant={done ? 'outline' : 'default'} className="h-11 min-w-0 flex-1 text-[15px]" disabled={!canLog} onClick={addSet}>
               <Check />
               <span className="truncate">{tt.logSet(nextSet, nextLabel)}</span>
             </Button>
@@ -413,12 +396,8 @@ export function EntryCard({
                 <DoneSetRow
                   key={setNumber}
                   setNumber={setNumber}
-                  measure={measure}
-                  weighted={weighted}
-                  banded={banded}
+                  fields={fields}
                   bands={bands}
-                  easier={easier}
-                  countsReps={countsReps}
                   detail={entry.details.find((detail) => detail.setNumber === setNumber)}
                   onChange={(values) => onChangeDetail({ setNumber, ...values })}
                   onLeave={onLeaveField}
@@ -460,22 +439,14 @@ export function EntryCard({
           setsDone={entry.setsDone}
           setsPlanned={entry.sets ? max : null}
           load={
-            nextBands
-              ? tt.withLoad(combinationText(nextBands, bands))
-              : weighted && tracked && parseKg(nextText.kg, units)
-                ? tt.withLoad(`${nextText.kg.trim()} ${unit}`)
+            tracked && nextValues?.bands
+              ? tt.withLoad(combinationText(nextValues.bands, bands))
+              : tracked && nextValues?.weightKg
+                ? tt.withLoad(`${nextTyped.kg.trim()} ${unit}`)
                 : ''
           }
-          onSetDone={(seconds) => {
-            if (!tracked) return onChange(entry.setsDone + 1)
-            onChange(entry.setsDone + 1, {
-              reps: seconds ?? parseAmount(nextText.reps) ?? null,
-              weightKg: weighted ? (parseKg(nextText.kg, units) ?? null) : null,
-              easierReps: null,
-              timedReps: countsReps ? (parseAmount(nextText.timed) ?? null) : null,
-              bands: nextBands,
-            })
-          }}
+          // (not open while a field holds no number) The seconds held, when it says them, instead of the ones typed.
+          onSetDone={(held) => onChange(nextSet, tracked && nextValues ? { ...nextValues, reps: held ?? nextValues.reps } : undefined)}
         />
       )}
     </li>
