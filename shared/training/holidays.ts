@@ -1,4 +1,4 @@
-// Holidays (see Holidays in docs/reference.md): a week of their own on their dates, over the usual plan.
+// Holidays (see docs/reference/how-it-counts.md, "Holidays"): a week of their own on their dates, over the usual plan.
 import { compareText } from '../text.ts'
 
 /**

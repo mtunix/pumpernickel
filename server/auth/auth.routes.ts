@@ -1,4 +1,4 @@
-// The routes of signing in (docs/reference.md, "Accounts and sign-in", has their requests and answers):
+// The routes of signing in (docs/reference/accounts.md, "Accounts and sign-in", has their requests and answers):
 // - for anyone (registerSignInRoutes, before requirePerson; the OIDC provider's: oidc.ts; passkeys': passkeys.ts; the
 //   account switcher's: switch.ts): GET /api/auth/config, POST /api/auth/login,
 //   POST /api/auth/logout, GET + POST /api/auth/setup (the admin's setup link), POST /api/auth/link (a sign-in link

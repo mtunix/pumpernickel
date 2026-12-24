@@ -1,6 +1,7 @@
-// Personal API tokens (docs/reference.md, "Accounts and sign-in", "API tokens"): a way into one person's data for a
-// program (Claude's MCP adapter, a script), with AUTH=accounts only. A token is `pn_` and 32 random bytes (base64url,
-// tokens.ts); the table keeps its SHA-256, never the token, and the token is never logged or answered again.
+// Personal API tokens (docs/reference/accounts.md, "Accounts and sign-in", "API tokens"): a way into one person's data
+// for a program (Claude's MCP adapter, a script), with AUTH=accounts only. A token is `pn_` and 32 random bytes
+// (base64url, tokens.ts); the table keeps its SHA-256, never the token, and the token is never logged or answered
+// again.
 // - Presented as `Authorization: Bearer pn_…`: the request is the token's person's, or nobody's (refused: wrong,
 //   revoked, expired, or its person disabled or deleted). It is never the device cookie's: the cookie is not looked at
 //   (sessions.ts deviceSessions). Found first of all, as a session is (the rate limits count per person); a refused one

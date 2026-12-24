@@ -1,6 +1,6 @@
 # Pumpernickel
 
-The spec is `docs/reference.md`: code that disagrees with it is a bug, or the spec changes in the same commit.
+The spec is `docs/reference/` (its index: `docs/reference.md`): code that disagrees with it is a bug, or the spec changes in the same commit.
 
 ## Commits
 
@@ -108,4 +108,4 @@ To run the app and look at a page (a screenshot, its console), follow the `run-a
 
 ## Deploy
 
-Deploy with `node scripts/deploy.ts <commit>` (docs/reference.md, "Develop", "Deploy"), not step by step by hand.
+Deploy with `node scripts/deploy.ts <commit>` (docs/reference/develop.md, "Develop", "Deploy"), not step by step by hand.

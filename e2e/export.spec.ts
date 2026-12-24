@@ -1,5 +1,5 @@
-// Export (docs/reference.md, "Database" and More → Data): a meal logged, then the downloads of More → Data hold it.
-// Two days ago, a day the other journeys log no food on.
+// Export (docs/reference/database.md, "Database" and More → Data): a meal logged, then the downloads of More → Data
+// hold it. Two days ago, a day the other journeys log no food on.
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { day } from './app.ts'

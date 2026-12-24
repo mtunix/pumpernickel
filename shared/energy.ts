@@ -1,4 +1,5 @@
-// The energy math (docs/reference.md, "Body & energy") as pure functions (no database), so each step is easy to test.
+// The energy math (docs/reference/body-and-energy.md, "Body & energy") as pure functions (no database), so each step is
+// easy to test.
 
 /** kcal in one kg of body weight change. */
 export const kcalPerKg = 7700

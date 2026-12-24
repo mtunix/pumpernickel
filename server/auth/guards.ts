@@ -37,7 +37,7 @@ export function requirePerson(req: Request, res: Response, next: NextFunction) {
 /**
  * Before a route that changes the instance rather than someone's data (instance_settings, foods.db: the food country,
  * starting the food import): only an admin's request goes on; anyone else's is answered 403, and so is an API token's,
- * its person an admin or not (api-tokens.ts). (docs/reference.md, "Users and ownership", lists the routes.)
+ * its person an admin or not (api-tokens.ts). (docs/reference/database.md, "Users and ownership", lists the routes.)
  */
 export const requireAdmin = adminOnly(() => t().adminOnly)
 

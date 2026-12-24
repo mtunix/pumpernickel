@@ -1,5 +1,5 @@
-// Supplements (docs/reference.md, "Supplements & creatine"): one added from a preset under More → Supplements, then
-// ticked off on Today.
+// Supplements (docs/reference/supplements.md, "Supplements & creatine"): one added from a preset under More →
+// Supplements, then ticked off on Today.
 import { expect, test } from '@playwright/test'
 
 test('add a supplement and mark it taken on Today', async ({ page }) => {

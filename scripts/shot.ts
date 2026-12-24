@@ -1,5 +1,5 @@
-// A page of a running instance, photographed on a phone, and what its console said (docs/reference.md, "Develop"; the
-// run-app skill, .claude/skills/run-app/):
+// A page of a running instance, photographed on a phone, and what its console said (docs/reference/develop.md,
+// "Develop"; the run-app skill, .claude/skills/run-app/):
 //   node scripts/shot.ts <url> <out.png> [--full-page] [--signed-out]
 // signs in as the demo person (demo-data.ts: a dev instance's admin, scripts/dev-instance.ts) unless --signed-out,
 // opens url in demo-data.ts's phone-sized Chromium (its service worker allowed, as on a phone), waits until the network

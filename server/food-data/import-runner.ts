@@ -1,6 +1,6 @@
-// The food import run by the server (docs/reference.md, "Food data"): one at a time, in a child process (import-child.ts) with
-// its own heap limit and a low priority, so the server's memory stays small and the app keeps answering from the old
-// foods.db until import.ts renames the new one into place (the store picks it up by its stat()).
+// The food import run by the server (docs/reference/food-data.md, "Food data"): one at a time, in a child process
+// (import-child.ts) with its own heap limit and a low priority, so the server's memory stays small and the app keeps
+// answering from the old foods.db until import.ts renames the new one into place (the store picks it up by its stat()).
 // GET/POST /api/foods/import are in import-runner.routes.ts; the triggers (first start, monthly) in import-schedule.ts.
 import { fork } from 'node:child_process'
 import { readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -60,8 +60,8 @@ export type FoodsDbInfo = { country: string; importedAt: string | null }
 
 const childScript = join(import.meta.dirname, 'import-child.ts')
 
-// The child's V8 heap: the import peaks at ~170 MB RSS for the OFF part (docs/reference.md), plus the FTS index build; the
-// server keeps its own, smaller limit (NODE_OPTIONS), which the child must not inherit.
+// The child's V8 heap: the import peaks at ~170 MB RSS for the OFF part (docs/reference/food-data.md), plus the FTS
+// index build; the server keeps its own, smaller limit (NODE_OPTIONS), which the child must not inherit.
 const childHeapMb = 384
 
 /** NODE_OPTIONS without --max-old-space-size (the server's limit), keeping anything else. */

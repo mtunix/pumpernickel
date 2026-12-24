@@ -1,4 +1,4 @@
-// The import structure of the code (docs/reference.md, "Code"): read from the source files themselves, the way
+// The import structure of the code (docs/reference/code.md, "Code"): read from the source files themselves, the way
 // server/platform/raw-sql.test.ts reads them for SQL. Each check expects no violation and lists what it finds. A
 // lasting exception is written into the check itself, with its reason (platform/'s list of tables; express in auth/
 // and settings/request-locale.ts). There are no temporary ones: code that breaks a rule is changed until it holds.
@@ -12,8 +12,8 @@ const root = path.join(import.meta.dirname, '..')
 const sourceFolders = ['server', 'shared', 'client', 'scripts', 'mcp', 'e2e']
 
 /**
- * The server's features, in their order (docs/reference.md, "Code", names it): each builds on those to its left and
- * never imports one to its right.
+ * The server's features, in their order (docs/reference/code.md, "Code", names it): each builds on those to its left
+ * and never imports one to its right.
  */
 const featureOrder = [
   'settings',

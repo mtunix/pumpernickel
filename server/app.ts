@@ -92,7 +92,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   if (auth.mode === 'header') app.use(headerSignIn(orm, signIn))
 
   // Rate limits first, before anything reads a body or the database but the device's session above, one look-up by
-  // the cookie (or the API token's, by the token) (docs/reference.md, "Rate limits"). The general
+  // the cookie (or the API token's, by the token) (docs/reference/rate-limits.md, "Rate limits"). The general
   // one covers every request, also the built app that main.ts adds after the API (client.ts); the stricter ones
   // count only their routes, on top. A 429 is in the request's language like the other errors.
   // (Before the request's own EntityManager exists, ormContext below: so the 429 reads the person's language on a fork

@@ -1,6 +1,6 @@
 // npm run red-check: proves that the new and changed tests fail on the code of before the change, as CLAUDE.md's
 // first rule asks. Usage: node scripts/red-check.ts [--base <ref> | --base-exact <ref>] [--allow-green <name>]… [files…]
-// (docs/reference.md, "Develop", says what it does and how it counts.)
+// (docs/reference/develop.md, "Develop", says what it does and how it counts.)
 //
 // The base's code in a temporary git worktree, with today's test files and test helpers copied in and this checkout's
 // node_modules linked; vitest run there by the base's own config, so its global setup takes the test lock as every

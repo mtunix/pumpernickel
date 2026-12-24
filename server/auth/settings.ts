@@ -1,4 +1,4 @@
-// How people sign in (docs/reference.md, "Accounts and sign-in"), from the environment: AUTH, PASSWORD_LOGIN,
+// How people sign in (docs/reference/accounts.md, "Accounts and sign-in"), from the environment: AUTH, PASSWORD_LOGIN,
 // COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, ADMIN_USERNAME + ADMIN_PASSWORD, OIDC_ISSUER + OIDC_CLIENT_ID +
 // OIDC_CLIENT_SECRET (+ OIDC_NAME), PASSKEYS; with AUTH=header AUTH_HEADER, AUTH_TRUSTED_PROXIES, AUTH_ADMINS. A typo, or a
 // setting that leaves no way to sign in, stops the start with what to write (as FOOD_IMPORT and RATE_LIMIT do).

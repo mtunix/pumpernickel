@@ -1,4 +1,4 @@
-// Passwords (docs/reference.md, "Accounts and sign-in"); the rules of usernames are platform/users.ts's.
+// Passwords (docs/reference/accounts.md, "Accounts and sign-in"); the rules of usernames are platform/users.ts's.
 // A password is stored as scrypt$N$r$p$salt$hash (salt and hash base64): node:crypto's scrypt with N=2^15, r=8, p=1,
 // which takes 32 MB and ~80 ms on a laptop per hash (more on a Raspberry Pi). Checking one does the same work whether
 // the person exists or not (a dummy hash), so the time of an answer doesn't tell. A stored hash of a lower cost is

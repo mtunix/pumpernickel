@@ -1,4 +1,5 @@
-// A throwaway instance of the app, to look at (docs/reference.md, "Develop"; the run-app skill in .claude/skills/):
+// A throwaway instance of the app, to look at (docs/reference/develop.md, "Develop"; the run-app skill in
+// .claude/skills/):
 //   node scripts/dev-instance.ts [--port N] [--seed] [--no-build] [--keep]
 // builds the app into a fresh temporary data folder (not with --no-build: then the checkout's dist/) and serves it with
 // server/main.ts as in production, on 127.0.0.1 only, on a free port (or N), with a made-up admin (demo-data.ts's

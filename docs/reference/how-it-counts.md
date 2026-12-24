@@ -1,0 +1,264 @@
+# How it counts
+
+- An exercise can belong to several muscle groups. Every done set counts fully for each of its groups
+  (5 sets of push-ups = 5 for Chest and 5 for Triceps).
+- Sessions such as bouldering or light hangs are planned as `1` set, so one session counts as 1.
+- The Training screen starts with
+  one line for the date, "Today" and "4 / 6" (under it on a holiday's dates its tag, see Holidays), over a segment per
+  exercise. Then one exercise on top ("Up next" in
+  the card): the first one still to do (optional ones last), or the one tapped in "Later today". Its card shows the
+  target and notes in one line (and "Kept apart from your usual Dips" for a session kept apart), the setting,
+  "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
+  "was" last time's; sets over the lower end of "5–6" dashed), the hint in one line (tap for all of it), the next set
+  with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, lb by 1 below 20 lb and 5 from there, `loadStep` in `shared/units.ts`; one amount sits beside the
+  button, more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; Skip at the top, Undo set and Details (the
+  done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
+  "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
+  to note log a set with +), "Done · 4" (sets on the right; tap to open it in place, Fold closes it; skipped ones with
+  Undo skip) and "Add an extra" (a sheet from the bottom: filter, one tap adds it). Then effort (rows without a header, a one-line note) and "This week" (one row per
+  group with its bar, the 3 furthest behind; "All 12" shows all with scale and legend).
+- A week runs Monday to Sunday. The weekly aim per muscle group is 8–12 sets (the "goldilocks" zone,
+  `weeklyZone` in `client/training/sets.ts`): the week card shows "6 / 8" and marks 8–12 as in the zone, 13+ as above it.
+  It lists the three groups furthest behind ("1 of 12 groups at 8+ sets"); "All 12 muscle groups" shows the rest.
+  Its bars run 0–14 with a scale on top: done sets solid, planned ones striped, the 8–12 zone shaded and a line at 8.
+  Planned are the sets still to do of each day's required, not skipped entries from today to Sunday (the lower end of
+  "5–6", less the sets done that day), by the plan of each date, a holiday's on its dates (`GET /api/weeks/:date`,
+  from `?from`, else the date).
+- The day's "x of y done" leaves out optional exercises until they are done, and skipped ones. A planned exercise
+  without done sets can be skipped on purpose for that date (and the skip undone).
+- The week card also shows "+N planned": sets of required, not skipped plan entries from today to Sunday that are
+  not done yet (from the lower end of "5–6").
+- Reps and kg per set: each exercise says what Today asks for per set (More → Exercises → "Per set, log": just the
+  set, reps, seconds, reps + kg, seconds + kg, reps + bands, seconds + bands; `exercises.track` =
+  `sets`/`amount`/`weighted`/`bands` plus `measure`; bands per set: see Bands). Tracked
+  exercises list their done sets with fields and a next set filled in from the set before it today, else the same set
+  last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/training/sets.ts`); +
+  "Log set" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
+  details, `previous` in `GET /api/days/:date`; on holiday, see Holidays). Done sets are corrected under "Details"; untracked exercises can still
+  note them there.
+  Fields are text with a numeric keyboard and take a decimal comma; they save while typing (0.8 s after the last key,
+  at once when a field is left, the day changes or the page closes) and what is no number is marked, not saved.
+  The server keeps details only for done sets (later writes for a set taken back are dropped), removes a set's
+  details when both are emptied, and refuses non-whole reps (0–9,999) and kg outside −500–1,000; the fields mark
+  those too. Taking a set back drops its details. These rules are `shared/training/rules.ts`, used by the server, the
+  Training screen and the offline writes (`client/offline/writes.ts`) alike. Seconds (holds)
+  are stored in the reps field. When `track` was added, exercises with reps or kg noted before got `amount`/`weighted`.
+- Easier variation: a tracked exercise can name one each set ends with (More → Exercises → "then easier", e.g. pistol
+  squats then "Box pistols"; `exercises.easier`, NULL = none). Today then asks per set for both, "4 + 4"
+  (`set_details.easier_reps`, sent as `easierReps`), suggests both, and shows "4 + 4, 4 + 3 reps". It is still one set
+  for the muscle groups. In records more reps of the exercise itself win; the easier reps only break a tie ("+1 easier
+  rep"). The CSV has the variation and its reps as two extra columns; milestones have no easier reps.
+- Reps in the time: a held exercise can count the reps done within each set's seconds (side plank hip dips; More →
+  Exercises → "seconds + reps in that time", `exercises.counts_reps`). Today asks per set for seconds and reps
+  (`set_details.timed_reps`, sent as `timedReps`), suggests both and shows "12 in 45 s, 10 in 40 s". In records more
+  reps win, the seconds break a tie; History charts the most reps within a set. CSV: the column "reps in the time"
+  (before "bands").
+- Each day can have a note.
+- **Effort (RPE)**: once sets are done, Training asks how hard the day felt, session RPE 1–10 (tapping the chosen
+  number again clears it). Exercises with "Own effort" (More → Exercises; bouldering is marked when the column is
+  added) get a row of their own, all others share one (`day_efforts`, `exercise_id` 0 = the rest; PUT/DELETE
+  `/api/days/:date/efforts/:exerciseId`, queued offline). "Last time" shows the effort that applied to the exercise,
+  the History's training days show the day's highest effort in their square, an exercise's sessions list theirs.
+- **Next step** (`client/training/progression.ts`, double progression): for tracked exercises the planned reps' range ("4–8",
+  "10 s") is held against last time's sets. Every set at the top → "go up to 40.5 kg" (+2.5 kg, +1 kg under 10 kg;
+  "Use 40.5 kg" fills the next set), with bands → the next bands up ("go up to Red + Blue (18–39 kg)", "Use Red +
+  Blue" picks them for the next set; see Bands), or a harder variation without kg (with a nudge when 4+ above the
+  plan); a set below the bottom → stay at that weight (or those bands); in the range → one more rep. Top reached at
+  RPE 9+ → repeat once more. No hint for reps text without a leading number ("hold", "~10 min").
+- **% of body weight**: exercises with "kg added to body weight" (weighted ones; pull-ups, hangs, lock-offs, dips are
+  marked when the column is added, `exercises.bodyweight`) show sets as (body + kg) / body, with the 7-day average
+  weight of the set's date (`bodyKg` in the day, last time, the record, sessions and records): on Today's "Last time"
+  and "Best" lines and the next-step hint, in Records, and as a "% body weight" switch of the History chart.
+- **Hang timer** (Timer on cards of holds, of exercises with a saved timer, or with "10 s on / 20 s off" in the plan;
+  `client/training/HangTimer.tsx`, `client/training/timer.ts`): get ready 5 s, hang (counting down, or up until "Done" when the hang is
+  empty), off between the hangs of a set, rest between sets; beeps for the last 3 s before a hang and at its start and
+  end, vibrates, keeps the screen on (Wake Lock). "Let go" ends a hang early. Each finished set is logged (with the
+  seconds held when a set is one hang, and the next set's kg or bands, "with Red + Blue" under the clock); it stops
+  after the planned sets. Its settings start from
+  the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
+  (`exercises.timer`, JSON) once changed under Settings.
+- **New exercise** (More → Exercises): `POST /api/exercises` with `name` (trimmed; blank: 400 "Give the exercise a
+  name.") and `groupIds` (the muscle groups it trains, a list of ids, empty for none; anything else is 400, as `PUT
+  /api/exercises/:id` answers it). It is made in one transaction with its groups: one that can't be linked (no group
+  of that id, another person's) is 400, nothing written. It starts logged as a count of sets.
+- **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
+  easier variation, activity and minutes, body weight, own effort and timer; not its plan entries, sets or milestones
+  (`POST /api/exercises/:id/copy`).
+- **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
+  `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
+  Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,
+  green, blue, purple, black or grey), the range printed on it (`min_kg`–`max_kg`: the pull grows as it stretches;
+  above 0 and up to 1,000 kg, the lower end not above the upper; one value printed: both the same, "To" left empty)
+  and how many of it you have (`owned`, 1–4). The list shows a swatch, the name, the range in the units shown
+  ("7–16 kg", "15–35 lb"; typed in lb it is stored as the exact kg) and "× 2" for more than one, by the middle of the
+  range ((min + max) / 2), then by name. The swatch is the band's own colour in every theme and mode, outlined in the text
+  colour at 60 % so it stands off the card at least 3:1 (a black band in dark mode, a yellow one in light mode;
+  `client/themes/themes.test.ts`). Choosing a colour names a band still unnamed after it. Added and changed in a
+  form in place; Save stays off until it is a band (`isBand` in `shared/training/bands.ts`, which the server checks
+  too, as the table's checks do). Bands are never deleted: one is archived (and restored), so the sets done with it
+  keep it. `GET /api/bands` (archived ones too, `archived: true`), `POST /api/bands` (`archived` left out: no) and
+  `PUT /api/bands/:id` (the whole band, `archived` included: false restores it) send and answer
+  `{ id, name, colour, minKg, maxKg, owned, archived }` (kg); a band that is none (a field missing or of another kind)
+  is 400, nothing written, a name another of your bands has is 400 "This name is already taken.", and a band that
+  isn't yours or no band's id is 404. Band writes need a connection (not queued offline).
+  - **Bands per set**: an exercise whose "Per set, log" is "reps + bands" or "seconds (+ reps in that time) + bands"
+    (`track` `bands`) is done with bands instead of kg: Today asks per set for the reps (or seconds) and the bands
+    used, picked as chips (swatch and name) of the bands not archived (`client/training/day/BandPicker.tsx`). A tap adds
+    one more of a band while you have more of it (`owned`) and the set has fewer than 3, else takes that band off; the
+    combination shows with its range, the sums of its bands' ends ("Red + Blue · 18–39 kg": red 7–16 + blue 11–23; two
+    reds 14–32; `combinationRange` in `shared/training/bands.ts`), in the units shown. The next set is filled in as kg
+    are (`suggestedSet`), its bands only while they can still be picked (none archived since, no more than owned). Done
+    sets, "Last time", Best and the Done line show the bands where kg would be, by name ("12, 10 × Red + Blue",
+    "12 × Red, 10 × Red + Red"; tiles: the swatches); a band this phone doesn't know is "Band 3". Training loads
+    `GET /api/bands` (archived ones too), so it shows them offline once loaded; done sets' bands are corrected under
+    "Details". A detail carries `bands`: the band ids, sorted ascending, a band used twice twice (`[3, 3, 5]`), null for
+    none (stored as `set_details.bands` text `'3,3,5'`, NULL). Sent in any order, they are stored sorted; an empty list
+    is none; a detail with only bands is kept, like one with only kg. The server refuses (400 "A set's bands are up to 3
+    of your bands, each at most as often as you have it.", nothing written) anything but 0–3 whole ids above 0, an id
+    that is not one of your bands, and a band used more often than you have it; archived bands are taken (a set noted
+    offline before one was archived is not lost). Today asks an exercise with kg for no bands and one with bands for no
+    kg; what a set already holds stays (the API takes both in one set). The day, "last time", the record (`best`), the
+    sessions and `/api/records` carry `bands` like `weightKg` (milestones: null, they have no bands). Changing `track`
+    changes no set (kg and bands noted stay).
+  - **Strength**: a combination's strength is the sum of its bands' middles ((min + max) / 2; red 7–16 + blue 11–23 =
+    11.5 + 17 = 28.5, two reds 23), ties broken by the sum of their upper ends (39 against 32), both rounded to the mg
+    so ranges typed in lb tie as they do on paper (5 + 5–20 lb and 10–25 lb), never shown as one value
+    (`combinationStrength` in `shared/training/bands.ts`). No bands, or a band the list doesn't know, count as 0,
+    like no kg. Records rank sets by it (see Records & milestones), from the bands as they are now, archived ones too:
+    changing a band's range ranks the sets done with it anew. Records show the bands ("6 × Red + Blue", "Red + Red →
+    Red + Blue since 20 Nov"); Today's trophy and "New best" rank with the bands Training loaded. History charts an
+    exercise with bands by each session's best set: the middle of its bands' range as the line and dots, the range
+    shaded ("Strongest bands per session (kg)", "Range of the bands: 18–39 kg"), the bands by name in the tooltip;
+    its sessions list them ("12 × Red, 8 × Red + Blue"). The CSV names them in its last column ("Red + Blue").
+  - **Going up** (`bandLadder`, `nextCombination` in `shared/training/bands.ts`): the ladder is every combination of 1
+    to 3 of the bands not archived, each at most as often as owned, by strength (then upper ends, then fewer bands).
+    With yellow 3–7 (one), red 7–16 (two) and blue 11–23 (one): yellow 5, red 11.5, yellow + red 16.5, blue 17, yellow
+    + blue 22, red + red 23, … red + red + blue 40. The next step's bands are those of last time's strongest set, as
+    kg take the heaviest; every set at the top → the first rung stronger than those ("go up to Red + Blue (18–39
+    kg)", a tie is no step up; archived bands of last time count, the step is onto bands not archived); a set below
+    the bottom → "stay at Red + Blue"; at the strongest bands you have → a harder setting when the exercise has one,
+    else "with your strongest bands: try a harder variation". No bands last time (or none the list knows) → as
+    without kg.
+- **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
+  at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
+  them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
+  sets (at most 4) and the reps it is planned with elsewhere; groups above list where their sets come from.
+- **Plans over time** (top of More → Plan, `plans` table, `server/training/plan.ts`): a plan applies from its start
+  date until the day before the next one starts (no end date stored, so no gaps or overlaps); the first plan also
+  covers the days before it. "New plan" starts one after the last, as a copy of it, with an optional note (why it
+  changed); edit only what differs. Each day (Today, past days, the week's "+N planned", next-step hints, the timer)
+  uses the plan of its date, so earlier days keep what they were planned with. Ended plans are shown read-only;
+  the current and later ones can be edited (start date between its neighbours, note). Only the last plan can be
+  deleted (the one before then goes on). `GET /api/plans`, `POST/PUT/DELETE /api/plans/:id`; `GET /api/plan?plan=`
+  and `POST /api/plan` with `planId` (both default to the plan of today). Entries have `minutes` (in all, or null; see
+  Minutes in all under Body & energy): `POST` without it is none, `PUT` without it keeps them, 400 for anything but
+  null or a number above 0 up to 1,440. `POST` and `PUT /api/plan/:id` take the whole entry (`weekday` 1–7,
+  `exerciseId`, `sets`, `reps` and `notes` as text, `optional` true or false or left out): a field missing or of
+  another kind is 400, nothing written. `PUT /api/plan/:id` of no entry of yours (another person's, a deleted one,
+  no entry's id) is 404 "There is no such plan entry.", nothing written; `DELETE /api/plan/:id` answers 204 either
+  way, as the other deletes of the training do (asked again, it is gone all the same). On first start the existing
+  plan became plan 1, starting on the first logged day.
+- **Holidays** (`plans` rows of `kind` `holiday`, `server/training/plan.ts`): a few weeks away with other kit (no harness,
+  no weights) that leave the usual plans alone. A holiday has a first and a last day (`starts_on`, `ends_on`, both
+  included; a usual plan has `kind` `usual` and no `ends_on`) and a week of its own. On its dates it is the plan of the
+  date everywhere a usual plan would be (Today, past days, the week's "+N planned", the planned activity and From
+  training, the training days that supplements and reminders go by); outside them the usual plans go on as if it
+  weren't there, from the day after it ends by themselves. A usual plan that starts within a holiday applies from the
+  day after it (holiday 23 Dec – 3 Jan, a new plan from 1 Jan: 1–3 Jan are the holiday's, 4 Jan the new plan's). A new
+  holiday starts as a copy of the usual plan in force on its first day (entries, order, minutes in all, optional); edit
+  only what differs. Holidays never overlap: 409 "It overlaps your holiday 2026-12-23 – 2027-01-03." (checked in the
+  write's transaction: on PostgreSQL two added or moved at the same moment could still both pass). Their dates can
+  change at any time, to past days too (a holiday noted late applies to the days already logged; back early: move the
+  end). One is deleted only while it has not ended (its last day included; after: 409): its days then follow the usual
+  plan again; an ended one stays, as ended plans do. The plans over time leave holidays out: `GET /api/plans` lists only
+  the usual plans, "New plan" starts after the last usual one as a copy of it, a holiday's id in
+  `PUT/DELETE /api/plans/:id` is 404, and a starter template goes into the usual plan of today, also during a holiday.
+  `GET /api/holidays` (by start), `POST /api/holidays` and `PUT /api/holidays/:id` (the whole holiday) take
+  `{ startsOn, endsOn, note }` (`note` left out: none; trimmed) and answer `{ id, startsOn, endsOn, note, apart }`
+  (`apart`: the ids of the exercises it keeps apart, ascending): a day missing or no date, an end before the start or
+  a note that isn't text is 400, nothing written; `DELETE /api/holidays/:id` answers 204; another person's or no
+  holiday's id is 404. Its entries are a plan's, with its id as `planId` (`GET /api/plan?plan=`, `POST /api/plan`,
+  `PUT`/`DELETE /api/plan/:id`, a day's order); without one, `GET` and `POST /api/plan` use the holiday while one is on
+  today. Holiday writes need a connection (not queued offline).
+  - **Done differently here** (`kept_apart`: a holiday's plan and an exercise): an exercise done another way on a
+    holiday (dips without kg) is kept apart from the usual progression there, its sessions on the holiday's dates. One
+    switch per exercise and holiday, not per entry: `PUT /api/holidays/:id/apart/:exerciseId` keeps it apart,
+    `DELETE` no longer; both answer 204, asked again too; another person's or no holiday's id (a usual plan's too) or
+    exercise's is 404; an archived exercise may be. The holiday's entries say it (`apart`, true on every entry of an
+    exercise it keeps apart, dips on Wednesday and Saturday; a usual plan's entries: false); entry writes don't take
+    it. It is the holiday's, not its entries': with the exercise's entries deleted, changed to another exercise or gone
+    when it is archived, the sessions logged stay apart. A new holiday starts with none kept apart; deleting it or the
+    exercise (for good) deletes the switch.
+  - **Last time of a session kept apart**: a session (an exercise on a date) is kept apart when the date lies in a
+    holiday that keeps that exercise apart, whatever the weekday and whether the holiday still plans it (an extra of
+    dips on holiday too; an exercise it doesn't keep apart counts as usual). Worked out each time from the holiday's
+    dates and switches, never stored per session: when they change, its sessions follow (dips logged on 23 Dec before
+    the holiday from 23 Dec was noted are kept apart once it is). It changes one thing: which earlier session is "Last
+    time" (`previous` in `GET /api/days/:date`), and with it the next-step hint, the next set filled in and the hang
+    timer's start. A session kept apart goes on from the last one kept apart, of this holiday or an earlier one; every
+    other session skips them. Dips at 20 kg on 20 Dec, on holiday at 0 kg on 23 Dec: Last time on 30 Dec (holiday) is
+    23 Dec, on 23 Dec none, back home on 6 Jan 20 Dec, also once the holiday's dips entries are deleted, changed or
+    archived away; pistols done as at home on 23 Dec are Last time on 6 Jan. Everything else counts them as any
+    session: weekly sets, activity kcal, training days, History and records. `GET /api/days/:date` sends `holiday`
+    (`{ id, startsOn, endsOn, note, apart }` of the holiday the date lies in, or null) and with each entry `apart` (true
+    for a session kept apart).
+  - **On the Plan page** (More → Plan, `client/training/plan/PlanPage.tsx`, the holidays' cards `HolidayCards.tsx`): a
+    **Holidays** card under the plans lists them, the latest first, as "23 Dec 2026 – 3 Jan 2027 · Lanzarote", the one
+    on today marked Now. "New holiday" asks for the first and last day (from today, to 13 days later; the end follows
+    the start until the end is changed itself, and stays while the start is cleared) and an optional note: "Starts as a
+    copy of your plan of 23 Dec 2026". A tap shows a holiday: its week in the editor of a plan (entries, order, the
+    weekly volume; an empty week has no starter plans, those are for an empty usual plan of today), under a card
+    "Holiday 23 Dec 2026 – 3 Jan 2027" with its dates and note (each change sent as the whole holiday; a refused one
+    says why and goes back), the exercises it keeps apart ("Kept apart", by name, archived ones and ones no longer in
+    its week too, each the label of its switch; "Keep apart" adds one of its week's not apart yet) and Delete while it
+    has not ended ("Its days follow your usual plan again, and its kept-apart sessions count as usual again."). The
+    plans card folds meanwhile to the plan of today, with "Show plan". The page opens on the holiday on today while one
+    is on, else on the plan of today. Each entry of a holiday has the switch **Done differently here** (described by
+    "Its sets aren't 'Last time' for your usual plan; the hint follows earlier holiday sessions."), which keeps its
+    exercise apart (`PUT`) or no longer (`DELETE`); those entries are tagged "kept apart". A switch's change (here or
+    in the list) shows at once on every entry of it and in the list, and goes back when refused or offline, saying
+    why. A usual plan's entries have no switch, and an entry's own writes never send `apart`. An ended holiday keeps
+    its week as it was, read-only (its entries, their switches, order, adding and removing; the server would take the
+    writes, as for ended plans), but its dates, note and what it keeps apart still change: dates picked wrong, a
+    holiday added afterwards to keep last week's dips apart. Delete is gone (the server answers 409). English (US) says
+    vacation.
+  - **On Training**: under the date line a tag says "Holiday 23 Dec 2026 – 3 Jan 2027" on its dates (as text, for
+    touch and screen readers too; its dates as on the Plan page), from the day's `holiday`; a session kept apart says
+    "Kept apart from your usual Dips" in the line with its target and notes (its Last time, hint, next set and timer
+    are the server's `previous`, nothing else changes). A rest day on a holiday names the next day of the holiday's
+    week ("Next: Friday, …"), from that week alone: its last day isn't checked, so a rest day near its end can name a
+    weekday after it, when the usual plan applies again; a holiday whose week has no entries plans nothing ("Nothing
+    planned.", not "No plan yet").
+- **Order within a day** (Plan page, up/down arrows on each entry of a day with more than one): Today lists a day's
+  exercises in that order. `plan_entries.position` (existing entries got their old order, by id); new entries and
+  entries moved to another weekday go to the end of the day; a new plan or holiday copies the order.
+  `PUT /api/plans/:id/days/:weekday/order` with `entryIds` (each of the day's entries once, first to last).
+- Exercises are archived instead of deleted: an archived exercise leaves the plan of today and later ones, and the
+  holidays not ended yet (earlier plans and ended holidays keep it), and the pickers, its logged sets
+  stay (and count). The plan of today holds its earlier days too: they lose the entry as well (its planned sets, and
+  its minutes in all, so their done sets count with the exercise's minutes per set again); start a new plan first to
+  keep those days as they were. It can be restored; only archived exercises can be deleted for good. More → Exercises lists
+  both A–Z (case-insensitive), like the extras picker.
+- More → Data: `/api/export.json` (your data, every table of it: training and nutrition, waist, supplements and their days, reminder
+  settings and sent reminders, your settings as `app_settings`, `imported_items`; without `user_id`; not the `idempotency_keys`
+  cache, the users or the instance's settings), `/api/export.csv` (one row per done set; its last column "bands"
+  names the set's bands, "Red + Blue", empty for none) and `/api/export-diary.csv` (one row per diary entry).
+- History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
+  (for an exercise with bands the strongest bands with their range, see Bands; else heaviest set if any kg was noted,
+  else most reps, else sets).
+- **Records & milestones** (History, `server/training/records.ts`, `client/training/RecordsCard.tsx`): an exercise's personal
+  record is its best set from logged sets and milestones together — the harder setting first (exercises with one), then
+  the stronger bands (their strength, then their upper ends; see Bands), then heavier, then more reps (or seconds); no
+  kg counts as bodyweight (0 kg), so bodyweight exercises go by reps (`beats`/`bestOf`/`newRecord` in
+  `shared/training/rules.ts`, given the person's bands). Milestones have no bands: for an exercise with bands they
+  count as none. `GET /api/records` lists per exercise the steps its record went up by (each day's best
+  that beat everything before; the card shows the last and "+9 kg since 28 May"). Milestones are entered by hand
+  (`/api/milestones` CRUD): a date and an exercise with reps/seconds and kg (e.g. a max from before the app), or just a
+  note ("First 7A boulder"); they go with their exercise when it is deleted. Today: tracked cards show "Best, 28 May:
+  1 × 36 kg" (`best` in `GET /api/days/:date` = the record before that date; hidden when it was set last time) and the
+  day's set that beats it gets a trophy and a "New best" badge. Milestone writes need a connection (not queued offline).
+- An exercise shows as done (✓) once the lower end of its planned sets is reached ("5–6" → 5).
+- Extras: on the Training screen any exercise can be added to just that date ("Add extra"). It is stored only as that
+  day's log entry, never in the plan, and its sets count like any other. The picker lists the exercises A–Z.
+- The plan repeats every week. Changing it does not change what was logged: sets logged on a day
+  still show on that day after the exercise was moved or removed from the plan.

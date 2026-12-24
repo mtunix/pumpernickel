@@ -1,5 +1,5 @@
 // Made-up data for a made-up person, Anna, on a fresh instance of the built app, shared by the README's screenshots
-// (screenshots.ts) and a throwaway instance to look at (dev-instance.ts --seed; docs/reference.md, "Develop").
+// (screenshots.ts) and a throwaway instance to look at (dev-instance.ts --seed; docs/reference/develop.md, "Develop").
 // seedDemoData signs her in and walks the first run (English (UK), metric, a profile, the Full body starter plan), then
 // adds six weeks through the API: weigh-ins, the plan's sets with a step up each week, four weeks of meals of her own
 // foods, creatine and vitamin D. The same numbers every run: only today's date moves them. Never anyone's real data.

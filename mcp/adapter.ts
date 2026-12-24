@@ -1,4 +1,4 @@
-// The MCP adapter (docs/reference.md, "Code", mcp/): an MCP server whose tools (tools.ts) reach one person's data
+// The MCP adapter (docs/reference/code.md, "Code", mcp/): an MCP server whose tools (tools.ts) reach one person's data
 // through the server's API (api.ts), configured from the environment:
 // - PUMPERNICKEL_URL (needed): the address the app is opened at, http or https.
 // - PUMPERNICKEL_TOKEN (optional): a personal API token. With one, the start asks GET /api/me/token what it may do: a

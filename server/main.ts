@@ -20,12 +20,12 @@ import { stopOnSignals } from './platform/shutdown.ts'
 import { userEm } from './platform/owner.ts'
 import { firstUserId } from './platform/users.ts'
 
-// FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference.md, "Food data").
-// RATE_LIMIT: off or a scale of the rate limits; TRUST_PROXY: the reverse proxy in front (docs/reference.md, "Rate limits").
+// FOOD_COUNTRY: the food country until one is picked in the app; FOOD_IMPORT: auto, manual or off (docs/reference/food-data.md, "Food data").
+// RATE_LIMIT: off or a scale of the rate limits; TRUST_PROXY: the reverse proxy in front (docs/reference/rate-limits.md, "Rate limits").
 // AUTH, PASSWORD_LOGIN, COOKIE_SECURE, SESSION_DAYS, PUBLIC_URL, PASSKEYS, ADMIN_USERNAME/ADMIN_PASSWORD, AUTH_HEADER,
-// AUTH_TRUSTED_PROXIES, AUTH_ADMINS: signing in (docs/reference.md, "Accounts and sign-in"). LISTEN_ADDRESS: the
-// address to listen on (platform/listen.ts); CLIENT_DIR: the built app (platform/client.ts). A typo stops the start,
-// with what to pick from.
+// AUTH_TRUSTED_PROXIES, AUTH_ADMINS: signing in (docs/reference/accounts.md, "Accounts and sign-in"). LISTEN_ADDRESS:
+// the address to listen on (platform/listen.ts); CLIENT_DIR: the built app (platform/client.ts). A typo stops the
+// start, with what to pick from.
 let countryFallback: ReturnType<typeof envFoodCountry>
 let importMode: ReturnType<typeof foodImportMode>
 let limitScale: number
@@ -114,7 +114,7 @@ const app = createApp(
 // The built React app (npm run build, or CLIENT_DIR's), index.html for its pages' addresses; behind createApp's general
 // rate limit.
 serveClient(app, client)
-startReminders(orm) // ntfy reminders, if switched on (docs/reference.md, "Reminders")
+startReminders(orm) // ntfy reminders, if switched on (docs/reference/reminders.md, "Reminders")
 startPruningIdempotencyKeys(orm) // answers kept for replayed offline writes go after 7 days, once an hour
 startPruningSignIns(orm, auth) // ended sessions, devices nobody uses and old links, once an hour
 startPurgingDeletedAccounts(orm) // accounts deleted 30 days ago, with all their data: at start, then once a day

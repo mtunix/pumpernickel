@@ -1,6 +1,6 @@
-// Training (docs/reference.md, "How it counts" and "Screens"): the day's exercises from the starter plan, sets logged
-// one after another, how hard it was, and the day in History. On this week's Monday, a Full body A day whatever
-// today is.
+// Training (docs/reference/how-it-counts.md, "How it counts", and docs/reference/screens.md, "Screens"): the day's
+// exercises from the starter plan, sets logged one after another, how hard it was, and the day in History. On this
+// week's Monday, a Full body A day whatever today is.
 import { expect, test } from '@playwright/test'
 import { shortDate, thisWeeks } from './app.ts'
 

@@ -1,5 +1,5 @@
-// Changes from other sites (cross-site request forgery; docs/reference.md, "Accounts and sign-in"). The device cookie
-// is SameSite=Lax, so a browser doesn't send it with another site's POST. On top of that, for every request but
+// Changes from other sites (cross-site request forgery; docs/reference/accounts.md, "Accounts and sign-in"). The device
+// cookie is SameSite=Lax, so a browser doesn't send it with another site's POST. On top of that, for every request but
 // GET, HEAD and OPTIONS, with or without a login (AUTH=none is open to the web pages its users visit as well):
 // - its Content-Type is application/json, or it has the header X-Pumpernickel: 1. A form of another site can send
 //   neither (only text/plain, form-urlencoded and multipart), and fetch() can't without the browser asking the server

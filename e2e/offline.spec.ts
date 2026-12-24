@@ -1,6 +1,6 @@
-// Offline (docs/reference.md, "Offline"): with the service worker in charge, the app opens without a connection from
-// what it saved, a meal logged then waits in the queue (IndexedDB), and goes to the server once the connection is back.
-// On yesterday, a day the other journeys log no food on.
+// Offline (docs/reference/offline.md, "Offline"): with the service worker in charge, the app opens without a connection
+// from what it saved, a meal logged then waits in the queue (IndexedDB), and goes to the server once the connection is
+// back. On yesterday, a day the other journeys log no food on.
 import { expect, test } from '@playwright/test'
 import { day } from './app.ts'
 

@@ -1,5 +1,5 @@
-// Body (docs/reference.md, "Body & energy"): a weigh-in on Today and in History's list, a waist measurement, and a goal
-// weight in Profile & targets that Today then counts down to.
+// Body (docs/reference/body-and-energy.md, "Body & energy"): a weigh-in on Today and in History's list, a waist
+// measurement, and a goal weight in Profile & targets that Today then counts down to.
 import { expect, test } from '@playwright/test'
 import { day, shortDate } from './app.ts'
 

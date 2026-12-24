@@ -1,6 +1,7 @@
-// First run (docs/reference.md, "First run" and "The first admin"): a fresh instance, the setup link from the log, the
-// admin's account, then the setup: language, what it is for and the units, the profile with the first weigh-in, a
-// starter plan, the food data's state, and Today. The journeys after it use the browser signed in here (admin.json).
+// First run (docs/reference/first-run.md, "First run", and docs/reference/accounts.md, "The first admin"): a fresh
+// instance, the setup link from the log, the admin's account, then the setup: language, what it is for and the units,
+// the profile with the first weigh-in, a starter plan, the food data's state, and Today. The journeys after it use the
+// browser signed in here (admin.json).
 import { expect, test } from '@playwright/test'
 import { admin, adminState, day, setupLink } from './app.ts'
 

@@ -1,7 +1,7 @@
-// Passkeys (WebAuthn; docs/reference.md, "Accounts and sign-in"), with @simplewebauthn/server: signing in with one,
-// adding one to one's account, and an invite, the admin's setup link or a reset link completed with one. On only with
-// AUTH=accounts and a PUBLIC_URL WebAuthn works at (settings.ts): its hostname is the RP ID, its origin the one page
-// address the answers must come from; never the request's Host or X-Forwarded-*.
+// Passkeys (WebAuthn; docs/reference/accounts.md, "Accounts and sign-in"), with @simplewebauthn/server: signing in with
+// one, adding one to one's account, and an invite, the admin's setup link or a reset link completed with one. On only
+// with AUTH=accounts and a PUBLIC_URL WebAuthn works at (settings.ts): its hostname is the RP ID, its origin the one
+// page address the answers must come from; never the request's Host or X-Forwarded-*.
 //
 // A flow, shaped like an OIDC provider's (oidc.ts): POST /api/auth/passkeys/start (a JSON request of this app's page:
 // CSRF-checked) with what it is for (intent) answers the options for the browser (navigator.credentials.create or

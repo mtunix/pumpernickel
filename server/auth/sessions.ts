@@ -1,7 +1,7 @@
-// Devices and sessions (docs/reference.md, "Accounts and sign-in"). A browser is a device: the cookie pn_device holds
-// a random token (tokens.ts), the devices table its SHA-256. A device holds one session per person signed in on it;
-// the device's active person's session answers its requests. Who a request is for is decided here, once, before the
-// rate limits (which count per person after signing in) and the routes (request-em.ts).
+// Devices and sessions (docs/reference/accounts.md, "Accounts and sign-in"). A browser is a device: the cookie
+// pn_device holds a random token (tokens.ts), the devices table its SHA-256. A device holds one session per person
+// signed in on it; the device's active person's session answers its requests. Who a request is for is decided here,
+// once, before the rate limits (which count per person after signing in) and the routes (request-em.ts).
 // - A session ends SESSION_DAYS after it was last used, and a year after signing in at the latest; last use is written
 //   at most once a minute per session, not on every request. An ended session is deleted when it is next presented
 //   (and by pruneSignIns).

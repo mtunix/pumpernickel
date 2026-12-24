@@ -1,7 +1,7 @@
-// Accounts (docs/reference.md, "Accounts and sign-in"): signing out and in with the password, an invite for a second
-// person who signs up and sees only their own data, the switcher between the two on one device, and a passkey made
-// and used with Chromium's virtual authenticator. Each test starts on a device of its own (no saved sign-in), so the
-// device the other journeys share (admin.json) keeps the admin active.
+// Accounts (docs/reference/accounts.md, "Accounts and sign-in"): signing out and in with the password, an invite for a
+// second person who signs up and sees only their own data, the switcher between the two on one device, and a passkey
+// made and used with Chromium's virtual authenticator. Each test starts on a device of its own (no saved sign-in), so
+// the device the other journeys share (admin.json) keeps the admin active.
 import { expect, test, type Page } from '@playwright/test'
 import { admin, signIn } from './app.ts'
 

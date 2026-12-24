@@ -1,4 +1,4 @@
-// AUTH=header (docs/reference.md, "Accounts and sign-in"): a proxy in front (an auth proxy such as Authelia or
+// AUTH=header (docs/reference/accounts.md, "Accounts and sign-in"): a proxy in front (an auth proxy such as Authelia or
 // oauth2-proxy, or `tailscale serve`) signs people in and names them in a header (AUTH_HEADER). The header is believed
 // only when the request's TCP peer (the connection itself: never X-Forwarded-For, which anyone can write) is one of
 // AUTH_TRUSTED_PROXIES; from anywhere else it is ignored, and so nobody is signed in (401), with one log line per

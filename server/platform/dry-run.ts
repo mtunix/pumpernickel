@@ -1,5 +1,5 @@
-// The migrations' dry run: node server/cli.ts migrate-dry-run <file> (docs/reference.md, "Database"). It runs a
-// version's migrations on a copy of a SQLite file, never on the file itself, and says what they did: which ran, the
+// The migrations' dry run: node server/cli.ts migrate-dry-run <file> (docs/reference/database.md, "Database"). It runs
+// a version's migrations on a copy of a SQLite file, never on the file itself, and says what they did: which ran, the
 // tables whose number of rows changed, and SQLite's checks of the result. A deploy runs it with the new image on a
 // backup of the server's database before it restarts the server on that image (scripts/deploy.ts).
 import { mkdtempSync, rmSync } from 'node:fs'

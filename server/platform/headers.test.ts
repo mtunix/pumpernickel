@@ -1,5 +1,5 @@
-// The headers every answer has (docs/reference.md, "Offline", "Security headers"): the API's, the built app's files
-// (served after createApp, as main.ts does), a refusal and a download alike.
+// The headers every answer has (docs/reference/offline.md, "Offline"; docs/reference/accounts.md, "Security headers"):
+// the API's, the built app's files (served after createApp, as main.ts does), a refusal and a download alike.
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

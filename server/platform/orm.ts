@@ -18,7 +18,8 @@
 // - The person comes from the EntityManager, never from a request's body or query. A new table of someone's data:
 //   `userId: () => owner()` first, first in its primary key and unique keys (an upsert's conflict target includes
 //   it), listed in server/entities.ts; the migration gets the column, its foreign key and ON DELETE CASCADE from it.
-//   isolation.test.ts fails for a route of it until the route is in its lists (docs/reference.md, "Users and ownership").
+// isolation.test.ts fails for a route of it until the route is in its lists (docs/reference/database.md, "Users and
+// ownership").
 // - Transactions: em.transactional(async (em) => …), and use the em it hands in (or requestEm(), which inside it is
 //   that em), never a new orm.em.fork(): on SQLite that fork waits for the one connection the transaction holds, so
 //   it would wait forever. Nested ones are savepoints: a caught inner failure keeps the outer work. Writes elsewhere

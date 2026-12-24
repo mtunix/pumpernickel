@@ -1,5 +1,5 @@
 // Builds foods.db for the food country: the Open Food Facts products sold there, plus its generic foods: BLS 4.0 for
-// Germany, USDA FoodData Central for the English-speaking countries (see docs/reference.md, "Food data").
+// Germany, USDA FoodData Central for the English-speaking countries (see docs/reference/food-data.md, "Food data").
 //   node server/food-data/import.ts [--country XX] [--bls path|url|keep] [--usda path|url|keep …] [--off path|url|keep]
 //                               [--out path] [--force]
 // The country: --country, else the one picked in the app (training.db at DB_PATH), else FOOD_COUNTRY, else DE.

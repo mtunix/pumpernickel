@@ -7,3 +7,5 @@ docker-compose.override.yml
 test-results
 playwright-report
 blob-report
+.claude/worktrees
+.scratch
