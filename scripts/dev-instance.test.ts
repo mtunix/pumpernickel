@@ -126,13 +126,25 @@ function setUp() {
       let output = ''
       child.stdout.on('data', (chunk) => (output += chunk))
       child.stderr.on('data', (chunk) => (output += chunk))
-      const exited = new Promise<number | null>((resolve) => child.once('close', (code) => resolve(code)))
+      // 'close': it ended and its output is all in.
+      let ended: { code: number | null } | undefined
+      const exited = new Promise<number | null>((resolve) =>
+        child.once('close', (code) => {
+          ended = { code }
+          resolve(code)
+        }),
+      )
       return {
         pid: child.pid!,
         exited,
         output: () => output,
-        /** The first match of pattern in its output, once there. */
-        printed: (pattern: RegExp) => until(() => output.match(pattern)?.[0]),
+        /** The first match of pattern in its output, once there; fails with its output if it ended without one. */
+        printed: (pattern: RegExp) =>
+          until(() => {
+            const found = output.match(pattern)?.[0]
+            if (found === undefined && ended) throw new Error(`It ended (exit code ${ended.code}) without printing ${pattern}:\n${output}`)
+            return found
+          }),
       }
     },
   }
