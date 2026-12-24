@@ -20,6 +20,7 @@ them (units, language & format, adding a theme, the tests).
   - `diary/rules.ts`: scaling an entry's nutrients and how the API rounds them, a changed amount or portion (also the
     portion an entry was logged with), a quick add's name and nutrients, meal and day totals, and how your foods and
     combos are matched and ordered in a search;
+  - `supplements.ts`: whether a day's amount of a supplement is complete, partial or above its dose;
   - `food-data/`: `item.ts`, a food item and its nutrients; `normalize.ts`, the folding for search;
   - `activities/from-training.ts`: From training (done sets → minutes → kcal), also run offline by the client.
 - `server/` — the Express API; `training.db` through the ORM (see Database). Node runs the `.ts` files directly.

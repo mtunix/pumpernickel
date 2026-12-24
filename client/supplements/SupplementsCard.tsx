@@ -9,19 +9,9 @@ import { formatTime } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
 import { writes } from '../offline/writes.ts'
 import { getT, useT } from '../i18n/index.ts'
-import {
-  amountText,
-  creatineText,
-  numberText,
-  parseNumber,
-  scheduleText,
-  statusOf,
-  tapped,
-  unitText,
-  untapped,
-  type SupplementDay,
-} from './supplement-types.ts'
+import { amountText, creatineText, numberText, parseNumber, scheduleText, tapped, unitText, untapped, type SupplementDay } from './supplement-types.ts'
 import { inputNumber } from '../common/units.ts'
+import { doseStatus, isAboveDose } from '../../shared/supplements.ts'
 
 type Item = SupplementDay['items'][number]
 
@@ -74,17 +64,17 @@ export function SupplementsCard(props: { date: string; save: (request: Promise<u
   if (!shown) return null
   // Counted: those due today and those taken anyway.
   const counted = shown.items.filter((item) => isDue(item) || item.amount !== null)
-  const complete = counted.filter((item) => statusOf(item.amount, item.dose) === 'complete').length
-  const partial = counted.filter((item) => statusOf(item.amount, item.dose) === 'partial').length
+  const complete = counted.filter((item) => doseStatus(item.amount, item.dose) === 'complete').length
+  const partial = counted.filter((item) => doseStatus(item.amount, item.dose) === 'partial').length
   const allDone = counted.length > 0 && complete === counted.length
   const folded = allDone && !open
-  const pending = shown.items.filter((item) => statusOf(item.amount, item.dose) !== 'complete')
+  const pending = shown.items.filter((item) => doseStatus(item.amount, item.dose) !== 'complete')
   // By time of day, those not complete under the time's name; none named while everything is at any time.
   const timed = shown.items.some((item) => (item.slot ?? 'any') !== 'any')
   const groups = (shown.slots ?? [])
     .map((slot) => ({ slot, items: pending.filter((item) => (item.slot ?? 'any') === slot.key) }))
     .filter((group) => group.items.length > 0)
-  const taken = shown.items.filter((item) => statusOf(item.amount, item.dose) === 'complete')
+  const taken = shown.items.filter((item) => doseStatus(item.amount, item.dose) === 'complete')
   const openedItem = taken.find((item) => item.id === opened)
   const creatineOf = (item: Item) => shown.creatine.find((state) => state.supplementId === item.id)
   const row = (item: Item, onFold?: () => void) => (
@@ -214,7 +204,7 @@ function SupplementRow(props: {
 }) {
   const { item } = props
   const t = useT()
-  const status = statusOf(item.amount, item.dose)
+  const status = doseStatus(item.amount, item.dose)
   const stepped = item.step != null && item.step < item.dose
   return (
     <li className="flex flex-col gap-1.5">
@@ -279,9 +269,9 @@ function amountLine(item: Item, stepped: boolean) {
 
 function doseLine(item: Item, stepped: boolean) {
   const t = getT().supplements.card
-  const status = statusOf(item.amount, item.dose)
+  const status = doseStatus(item.amount, item.dose)
   if (status === 'partial') return t.partly(numberText(item.amount!), amountText(item.dose, item.unit))
-  if (status === 'complete' && item.amount! > item.dose + 1e-9) return t.more(amountText(item.amount!, item.unit), amountText(item.dose, item.unit))
+  if (status === 'complete' && isAboveDose(item.amount!, item.dose)) return t.more(amountText(item.amount!, item.unit), amountText(item.dose, item.unit))
   if (status === 'none' && stepped) return t.stepped(amountText(item.dose, item.unit), amountText(item.step!, item.unit))
   return amountText(item.dose, item.unit)
 }

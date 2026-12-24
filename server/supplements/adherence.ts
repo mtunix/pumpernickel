@@ -1,8 +1,9 @@
 // How well a supplement was taken over a range: the days taken among the days due (schedule.ts), and of those the
-// days complete, where the amount reached the dose (today's: a changed dose grades the past again). As needed, no day is
+// days complete (shared/supplements.ts) at the dose (today's: a changed dose grades the past again). As needed, no day is
 // due and every day taken counts. Pure; supplements.ts reads the supplements, their intakes and the training days for
 // the Supplements list (28 days) and the weekly check-in (last week).
 import { addDays } from '../../shared/dates.ts'
+import { doseStatus } from '../../shared/supplements.ts'
 import { isDue, type Schedule } from './schedule.ts'
 
 export type Intake = { supplementId: number; date: string; amount: number }
@@ -26,5 +27,5 @@ export function adherence(
   const taken = intakes.filter((i) => i.supplementId === s.id && i.date >= from && i.date <= to && (asNeeded || dueOn(i.date)))
   let due = 0
   for (let date = from; date <= to; date = addDays(date, 1)) if (dueOn(date)) due++
-  return { taken: taken.length, complete: taken.filter((i) => i.amount >= s.dose).length, due: asNeeded ? null : due }
+  return { taken: taken.length, complete: taken.filter((i) => doseStatus(i.amount, s.dose) === 'complete').length, due: asNeeded ? null : due }
 }

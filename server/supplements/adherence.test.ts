@@ -26,6 +26,11 @@ test('a day is complete at the dose or above, partial below it', () => {
   expect(adherence(daily, intakes, '2026-11-09', '2026-11-11', none)).toEqual({ taken: 3, complete: 2, due: 3 })
 })
 
+test('a day at the dose but for a rounding error is complete', () => {
+  const amount = 0.7 + 0.1 // 0.7999999999999999
+  expect(adherence({ ...daily, dose: 0.8 }, taken(1, [[monday, amount]]), monday, monday, none)).toEqual({ taken: 1, complete: 1, due: 1 })
+})
+
 test('as needed no day is due and every day taken counts: "Magnesium 3 days"', () => {
   const magnesium = { id: 2, dose: 300, schedule: 'optional', weekdays: null } as const
   const intakes = taken(2, [
