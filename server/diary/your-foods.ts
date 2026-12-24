@@ -355,11 +355,14 @@ export async function updateFood(em: EntityManager, id: number, food: FoodInput)
   })
 }
 
-/** Your copy of a reference food, made now if there is none yet (an archived copy is restored). */
+/**
+ * Your copy of a reference food, made now if there is none yet (an archived copy is restored). One that is there is
+ * only read: a row written stays locked until the caller's transaction ends, and two saves could wait for each other.
+ */
 export async function copyOfRef(em: EntityManager, item: FoodItem) {
-  const [existing] = await plainRows(em, Food, { refId: item.id }, { fields: ['id'] })
+  const [existing] = await plainRows(em, Food, { refId: item.id }, { fields: ['id', 'archived'] })
   if (existing) {
-    await em.nativeUpdate(Food, { id: existing.id }, { archived: 0 })
+    if (existing.archived) await em.nativeUpdate(Food, { id: existing.id }, { archived: 0 })
     return existing.id
   }
   const portions = item.portions.filter((portion, i) => item.portions.findIndex((p) => p.name === portion.name) === i)

@@ -19,17 +19,31 @@ export type ItemTable = 'ingredients' | 'comboItems'
 
 export type RefFood = (id: string) => Promise<FoodItem | null>
 
+/** The reference foods the items of a body name, by refId (null: not found). */
+export type RefFoods = Map<string, FoodItem | null>
+
+/** Looks them up for checkItems, before its transaction: one may be asked live, which must not hold it open. */
+export async function refFoodsOf(items: unknown, refFood: RefFood) {
+  const found: RefFoods = new Map()
+  for (const item of Array.isArray(items) ? items : []) {
+    const id: unknown = item?.refId
+    if (typeof id === 'string' && !found.has(id)) found.set(id, await refFood(id))
+  }
+  return found
+}
+
 /**
- * Checks the items of a body: [{ foodId | refId, amount | portionName + portionCount }]. A reference food is copied
- * into your foods (as when logging it). noRecipes: for recipe ingredients (a recipe can't contain a recipe).
+ * Checks the items of a body: [{ foodId | refId, amount | portionName + portionCount }]. A reference food (refs:
+ * refFoodsOf) is copied into your foods (as when logging it), so call it inside the transaction that saves the items:
+ * refused ones leave no copy. noRecipes: for recipe ingredients (a recipe can't contain a recipe).
  */
-export async function checkItems(em: EntityManager, items: unknown, refFood: RefFood, options: { noRecipes?: boolean } = {}) {
+export async function checkItems(em: EntityManager, items: unknown, refs: RefFoods, options: { noRecipes?: boolean } = {}) {
   if (!Array.isArray(items) || !items.length) throw new InputError(options.noRecipes ? t().diary.addIngredient : t().diary.addFood)
   const checked: ItemInput[] = []
   for (const item of items as Record<string, unknown>[]) {
     let foodId = Number(item.foodId)
     if (typeof item.refId === 'string') {
-      const ref = await refFood(item.refId)
+      const ref = refs.get(item.refId)
       if (!ref) throw new InputError(t().diary.aFoodNotFound)
       foodId = await copyOfRef(em, ref)
     }

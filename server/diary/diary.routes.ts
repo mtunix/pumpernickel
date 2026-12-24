@@ -14,19 +14,7 @@ import { amountFrom, changedEntry, quickFrom, scale } from '../../shared/diary/r
 import { t } from '../../shared/i18n/index.ts'
 import { plainRows } from '../platform/orm-types.ts'
 import { DiaryEntry } from './entities.ts'
-import {
-  deleteEntry,
-  diaryDay,
-  entryById,
-  entryRow,
-  insertEntry,
-  isComplete,
-  nextSort,
-  nutrientsOf,
-  setDayComplete,
-  toEntries,
-  type NewEntry,
-} from './diary.ts'
+import { deleteEntry, diaryDay, entryById, entryRow, insertEntry, isComplete, nextSort, nutrientsOf, setDayComplete, toEntries } from './diary.ts'
 
 export type DiaryOptions = {
   refFood: (id: string) => Promise<FoodItem | null> // a reference food from foods.db (or live OFF)
@@ -52,24 +40,24 @@ export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
     if (!isMeal(body.meal)) return res.status(400).json({ error: t().diary.chooseMeal })
     const em = requestEm()
     try {
-      let entry: NewEntry
       if (body.quick) {
         const { name, nutrients } = quickFrom(body.quick)
-        entry = { date, meal: body.meal, foodId: null, name, brand: null, amount: null, unit: null, portionName: null, portionCount: null, nutrients }
-      } else {
-        let foodId = Number(body.foodId)
-        if (typeof body.refId === 'string') {
-          const ref = await options.refFood(body.refId)
-          if (!ref) return res.status(404).json({ error: t().diary.thisFoodNotFound })
-          foodId = await copyOfRef(em, ref)
-        }
-        const food = await foodById(em, foodId)
-        if (!food) return res.status(404).json({ error: t().diary.noSuchFood })
+        const quick = { foodId: null, name, brand: null, amount: null, unit: null, portionName: null, portionCount: null, nutrients }
+        return res.status(201).json(await entryById(em, await insertEntry(em, { date, meal: body.meal, ...quick })))
+      }
+      const ref = typeof body.refId === 'string' ? await options.refFood(body.refId) : undefined
+      if (ref === null) return res.status(404).json({ error: t().diary.thisFoodNotFound })
+      // The copy and the entry in one transaction: a refused amount leaves your foods as they were.
+      const id = await em.transactional(async (em) => {
+        const food = await foodById(em, ref ? await copyOfRef(em, ref) : Number(body.foodId))
+        if (!food) return undefined
+        const { foodId, name, brand, unit } = food
         const amount = amountFrom(body, food.portions)
         const nutrients = scale(food.nutrients, amount.amount / 100)
-        entry = { date, meal: body.meal, foodId, name: food.name, brand: food.brand, unit: food.unit, ...amount, nutrients }
-      }
-      res.status(201).json(await entryById(em, await insertEntry(em, entry)))
+        return insertEntry(em, { date, meal: body.meal, foodId, name, brand, unit, ...amount, nutrients })
+      })
+      if (id === undefined) return res.status(404).json({ error: t().diary.noSuchFood })
+      res.status(201).json(await entryById(em, id))
     } catch (error) {
       sendInputError(res, error)
     }

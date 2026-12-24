@@ -4,10 +4,11 @@
   Profile & targets → Meals (`meal_names`, not part of the profile versions, so renaming changes no day).
 - **Your foods** (`foods`): own foods (from a label, per 100 g or ml, kcal needed, the rest optional = unknown), and
   copies of reference foods. Logging a BLS/USDA/OFF food the first time copies it (name, brand, unit, nutrients, its
-  USDA household measures and OFF serving and package as portions, its barcode); later logs use the copy. Editing a copy is your correction; imports
-  never touch it. Foods have portions ("1 Scheibe = 40 g") and barcodes (with or without leading zeros is the same
-  code; a barcode belongs to one food). A food that was logged is archived instead of deleted; archived foods are left
-  out of the search and the barcode lookup and can be restored.
+  USDA household measures and OFF serving and package as portions, its barcode); later logs use the copy, taken out of
+  the archive if it is in it. A log, recipe or combo that is refused makes no copy and restores none. Editing a copy
+  is your correction; imports never touch it. Foods have portions ("1 Scheibe = 40 g") and barcodes (with or without
+  leading zeros is the same code; a barcode belongs to one food). A food that was logged is archived instead of
+  deleted; archived foods are left out of the search and the barcode lookup and can be restored.
 - **Entries** (`diary_entries`): date, meal, food (none for a quick add), name, amount in g/ml or a count of a portion,
   and a snapshot of the nutrients of that amount. Changing the food later never changes a logged day; changing an
   entry's amount scales its own snapshot. Unknown nutrients count as 0 in the totals.

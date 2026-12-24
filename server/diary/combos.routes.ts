@@ -5,7 +5,7 @@ import { requestEm } from '../platform/request-em.ts'
 import { diaryDay, entryById, insertEntry, isDate, type NewEntry } from './diary.ts'
 import { foodById } from './your-foods.ts'
 import { sendInputError } from './your-foods.routes.ts'
-import { checkItems, saveItems, type RefFood } from './items.ts'
+import { checkItems, refFoodsOf, saveItems, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
 import { InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
@@ -48,8 +48,9 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
     try {
       const name = typeof body.name === 'string' ? body.name.trim() : ''
       if (!name) throw new InputError(t().diary.enterName)
-      const items = body.from ? await itemsFromMeal(em, body.from) : await checkItems(em, body.items, options.refFood)
+      const refs = await refFoodsOf(body.from ? [] : body.items, options.refFood)
       const id = await em.transactional(async (em) => {
+        const items = body.from ? await itemsFromMeal(em, body.from) : await checkItems(em, body.items, refs)
         const id = await em.insert(Combo, { name, favourite: body.favourite === true ? 1 : 0, archived: 0, createdAt: now(), updatedAt: now() })
         await saveItems(em, 'comboItems', id, items)
         return id
@@ -70,7 +71,7 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
     try {
       const name = body.name === undefined ? current.name : typeof body.name === 'string' ? body.name.trim() : ''
       if (!name) throw new InputError(t().diary.enterName)
-      const items = body.items === undefined ? undefined : await checkItems(em, body.items, options.refFood)
+      const refs = await refFoodsOf(body.items, options.refFood)
       await em.transactional(async (em) => {
         const flag = (value: unknown, old: boolean) => ((value === undefined ? old : value === true) ? 1 : 0)
         await em.nativeUpdate(
@@ -78,7 +79,7 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
           { id },
           { name, favourite: flag(body.favourite, current.favourite), archived: flag(body.archived, current.archived), updatedAt: now() },
         )
-        if (items) await saveItems(em, 'comboItems', id, items)
+        if (body.items !== undefined) await saveItems(em, 'comboItems', id, await checkItems(em, body.items, refs))
       })
       res.json(await comboById(em, id))
     } catch (error) {

@@ -204,6 +204,37 @@ describe('diary entries', () => {
     await request(app).post('/api/days/10.11.2026/diary').send({ meal: 'lunch', foodId: 1, amount: 1 }).expect(400)
   })
 
+  test('a refused log leaves your foods as they were: no copy made, an archived one not restored', async () => {
+    const { app } = await newApp()
+    const refused = () => request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: -1 }).expect(400)
+    const names = async (query = '') => (await request(app).get(`/api/your-foods${query}`).expect(200)).body.map((food: { name: string }) => food.name)
+    await refused()
+    expect(await names()).toEqual([])
+
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: 50 }).expect(201)
+    await request(app).put('/api/your-foods/1').send({ archived: true }).expect(200)
+    await refused()
+    expect(await names()).toEqual([])
+    expect(await names('?archived=1')).toEqual(['Kernige Haferflocken'])
+  })
+
+  // A row written stays locked until its transaction ends: on Postgres two saves naming the same two foods in opposite
+  // order would wait for each other.
+  test('a reference food copied before is only read when it is logged again, unless its copy is archived', async () => {
+    const { app, orm } = await testApp({ dbPath: foodsDb, fetch: offline })
+    const log = () => request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: 50 }).expect(201)
+    await log()
+    const queries = captureQueries(orm)
+    const updates = () => queries.filter((query) => /update [`"]foods[`"]/.test(query)).length
+    await log()
+    expect(updates()).toBe(0)
+    await request(app).put('/api/your-foods/1').send({ archived: true }).expect(200)
+    const before = updates()
+    await log()
+    expect(updates()).toBe(before + 1)
+    expect((await request(app).get('/api/your-foods').expect(200)).body).toMatchObject([{ foodId: 1, archived: false }])
+  })
+
   test('a live OFF product is copied too', async () => {
     const product = {
       code: '8001',
