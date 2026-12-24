@@ -3,6 +3,8 @@ import type { Messages } from '../en/index.ts'
 const unit = (seconds: boolean) => (seconds ? 's' : 'Wdh.')
 const reached = (planned: string) => `Letztes Mal hat jeder Satz ${planned} geschafft: mach es schwerer`
 
+const such = (name?: string) => (name ? `, etwa ${name}` : '')
+
 export const sets: Messages['sets'] = {
   done: (done) => `${done} ${done === 1 ? 'Satz' : 'Sätze'}`,
   ofPlanned: (done, planned, max) => `${done} / ${planned} ${max === 1 ? 'Satz' : 'Sätze'}`,
@@ -34,12 +36,13 @@ export const sets: Messages['sets'] = {
     trySetting: (planned, setting, far) => `${reached(planned)}, versuch ${setting}${far}.`,
     settingWay: (planned, name, harder, far) => `${reached(planned)} (${name}: ${harder === 'less' ? 'weniger' : 'mehr'} ist schwerer)${far}.`,
     settingBeyond: (planned, name, harder, value, far) => `${reached(planned)}: ${name} ${harder === 'less' ? 'unter' : 'über'} ${value}${far}.`,
-    harderVariation: (planned, far) => `Letztes Mal hat jeder Satz ${planned} geschafft: mehr Gewicht oder eine schwerere Variante${far}.`,
-    strongestBands: (planned, far) => `Letztes Mal hat jeder Satz ${planned} mit deinen stärksten Bändern geschafft: probiere eine schwerere Variante${far}.`,
+    harderVariation: (planned, far, name) => `Letztes Mal hat jeder Satz ${planned} geschafft: mehr Gewicht oder eine schwerere Variante${such(name)}${far}.`,
+    strongestBands: (planned, far, name) =>
+      `Letztes Mal hat jeder Satz ${planned} mit deinen stärksten Bändern geschafft: probiere eine schwerere Variante${such(name)}${far}.`,
     sameBands: (load) => `${load} mit denselben Bändern`,
     lessHelp: (planned, load) => `Letztes Mal hat jeder Satz ${planned} geschafft: weniger Hilfe, geh runter auf ${load}.`,
     withoutBand: (planned) => `Letztes Mal hat jeder Satz ${planned} geschafft: weniger Hilfe, mach es ohne Band.`,
-    unassisted: (planned, far) => `Letztes Mal hat jeder Satz ${planned} ohne Band geschafft: probiere eine schwerere Variante${far}.`,
+    unassisted: (planned, far, name) => `Letztes Mal hat jeder Satz ${planned} ohne Band geschafft: probiere eine schwerere Variante${such(name)}${far}.`,
     more: (planned, seconds) => `Bei ${planned}: versuch pro Satz eine ${seconds ? 'Sekunde' : 'Wiederholung'} mehr als letztes Mal.`,
   },
 }

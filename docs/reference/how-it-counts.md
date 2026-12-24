@@ -92,9 +92,11 @@
 - **Next step** (`client/training/progression.ts`, double progression): for tracked exercises the planned reps' range ("4–8",
   "10 s") is held against last time's sets. Every set at the top → "go up to 40.5 kg" (+2.5 kg, +1 kg under 10 kg;
   "Use 40.5 kg" fills the next set), with bands → the next bands up ("go up to Red + Blue (18–39 kg)", "Use Red +
-  Blue" picks them for the next set; see Bands), or down when they help (see Assisted), or a harder variation without kg (with a nudge when 4+ above the
-  plan); a set below the bottom → stay at that weight (or those bands); in the range → one more rep. Top reached at
-  RPE 9+ → repeat once more. No hint for reps text without a leading number ("hold", "~10 min").
+  Blue" picks them for the next set; see Bands), or down when they help (see Assisted), or a harder variation without kg
+  (with a nudge when 4+ above the plan). For an exercise linked to the library whose family has a harder one, that one is
+  named, by your name for it if you have it: "add weight or a harder variation, such as Archer push-up" (see
+  Variations). A set below the bottom → stay at that weight (or those bands); in the range → one more rep. Top reached
+  at RPE 9+ → repeat once more. No hint for reps text without a leading number ("hold", "~10 min").
 - **% of body weight**: exercises with "kg added to body weight" (weighted ones; pull-ups, hangs, lock-offs, dips are
   marked when the column is added, `exercises.bodyweight`) show sets as (body + kg) / body, with the 7-day average
   weight of the set's date (`bodyKg` in the day, last time, the record, sessions and records): on Today's "Last time"
@@ -171,11 +173,19 @@
     your own stay as they are (the line names only the library's), and the library's you don't have are left out. With no
     group for one of its primary muscles nothing is offered. The focus then is on the exercise's first group.
   - **Info** (`client/training/exercises/ExerciseInfo.tsx`): a centred sheet with how the exercise is done, its main and
-    other muscles and its equipment, all as the library has them, and "Counted: per side" where its number is for one
-    side. It opens from the i of each exercise in Add from library, from **How to do it** of a linked exercise on
-    Exercises, and from a linked exercise's name on its Training card (the name, with an i behind it, as a button of its
-    own would crowd the card on a small phone). It lies over the page: a set being typed stays. Exercises linked to
-    none have no info.
+    other muscles, its equipment and its variations, all as the library has them, and "Counted: per side" where its
+    number is for one side. It opens from the i of each exercise in Add from library, from **How to do it** of a linked
+    exercise on Exercises, and from a linked exercise's name on its Training card (the name, with an i behind it, as a
+    button of its own would crowd the card on a small phone). It lies over the page: a set being typed stays. Exercises
+    linked to none have no info.
+  - **Variations** (`shared/training/library/families.ts`): families of library exercises, each from easy to hard (knee
+    push-up, push-up, decline, archer, one-arm push-up; scapular pull-up, negative pull-up, pull-up, weighted pull-up;
+    13 in all), an exercise in one at most and only where the order is not in dispute: how hard an incline push-up is
+    depends on the height, so it is in none. Nor is one that trains something else (narrow push-ups, for the triceps) or
+    has a risk of its own (Copenhagen planks, max hangs). The info shows the next one as **Easier** and **Harder**, with **Add** (one tap, as from the
+    library). One you have already is shown instead: linked to it, of its name, or looking like it ("You have it as
+    Dips", ", archived"), and the hint on Training calls it so too. The easier variation a set ends with (`exercises.easier`) is another thing: a text of yours,
+    copied from the library when added, whose reps are logged; it is never the harder of two in a family.
   - **How-to texts** (`shared/training/library/how-to.en.ts`, `how-to.de.ts`): for each library exercise two or three
     short sentences, the set-up, the movement and the usual mistake, or how to begin safely (Nordic curls, max hangs);
     counted per side, a last one says so. A set of hangboard repeaters is logged as its whole hanging time (6 × 7 s: 42).

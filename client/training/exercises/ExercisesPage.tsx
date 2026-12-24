@@ -189,7 +189,7 @@ export function ExercisesPage() {
                   onConfirm={() => saveExercise({ ...exercise, archived: true })}
                 />
               </div>
-              <LibraryLink exercise={exercise} onUnlink={() => link(exercise, null)} />
+              <LibraryLink exercise={exercise} onUnlink={() => link(exercise, null)} have={exercises} onAdded={reload} />
               <GroupChips exercise={exercise} groups={groups} onSave={(muscles) => saveExercise({ ...exercise, ...muscles })} />
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
                 {t.perSet.label}
@@ -376,7 +376,7 @@ function Suggestions(props: {
  * to undo a link made by mistake. Not that for one called as in the library, in any language: a German sees no
  * "Kniebeuge" under a "Back squat".
  */
-function LibraryLink(props: { exercise: Exercise; onUnlink: () => void }) {
+function LibraryLink(props: { exercise: Exercise; onUnlink: () => void; have: Exercise[]; onAdded: () => void }) {
   const { info, library: t } = useT().exercises
   const [infoOpen, setInfoOpen] = useState(false)
   const { libraryId } = props.exercise
@@ -395,7 +395,7 @@ function LibraryLink(props: { exercise: Exercise; onUnlink: () => void }) {
           </Button>
         </span>
       )}
-      <ExerciseInfo libraryId={libraryId!} name={props.exercise.name} open={infoOpen} onOpenChange={setInfoOpen} />
+      <ExerciseInfo libraryId={libraryId!} name={props.exercise.name} have={props.have} onAdded={props.onAdded} open={infoOpen} onOpenChange={setInfoOpen} />
     </div>
   )
 }

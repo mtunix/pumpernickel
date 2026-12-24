@@ -75,6 +75,8 @@ export function EntryCard({
   variant,
   entry,
   exercise,
+  exercises,
+  harder,
   bands,
   gyms,
   climbedBefore,
@@ -87,6 +89,7 @@ export function EntryCard({
   onAddSetting,
   onRemove,
   onSkip,
+  onExerciseAdded,
   onChangeDetail,
   onChangeClimbs,
   onLeaveField,
@@ -96,6 +99,8 @@ export function EntryCard({
   variant: 'focus' | 'inline'
   entry: DayEntry
   exercise?: Exercise
+  exercises: Exercise[] // all of yours, archived ones too
+  harder?: string // the next harder variation, for the hint to name
   bands: readonly Band[] // the person's, archived ones too (the sets done with them name them)
   gyms: readonly Gym[] | undefined // the person's, archived ones too; undefined: not loaded
   climbedBefore: ClimbedBefore | undefined // before this date
@@ -108,6 +113,7 @@ export function EntryCard({
   onAddSetting: (setting: Setting | null) => Promise<boolean>
   onRemove: () => void
   onSkip: (skipped: boolean) => void
+  onExerciseAdded: () => void // a variation, from the exercise's info
   onChangeDetail: (detail: SetDetail) => void
   onChangeClimbs: (row: Climbs) => void
   onLeaveField: () => void
@@ -160,7 +166,7 @@ export function EntryCard({
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
   const record = recordOf(entry, exercise, bands)
   const newBest = !!record || !!newBestOf(gyms ?? [], climbs, climbedBefore)
-  const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands, assisted)
+  const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands, assisted, harder)
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
@@ -508,7 +514,16 @@ export function EntryCard({
           )}
         </CardContent>
       </Card>
-      {linked && <ExerciseInfo libraryId={exercise!.libraryId!} name={entry.name} open={infoOpen} onOpenChange={setInfoOpen} />}
+      {linked && (
+        <ExerciseInfo
+          libraryId={exercise!.libraryId!}
+          name={entry.name}
+          have={exercises}
+          onAdded={onExerciseAdded}
+          open={infoOpen}
+          onOpenChange={setInfoOpen}
+        />
+      )}
       {hasTimer && (
         <HangTimer
           open={timerOpen}

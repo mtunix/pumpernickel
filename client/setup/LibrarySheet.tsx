@@ -10,7 +10,7 @@ import { groupsOf } from '../../shared/training/starter/exercises.ts'
 import { localStarter, type LocalStarterExercise } from '../../shared/training/starter/localized.ts'
 import { libraryFinds, librarySuggestions } from '../../shared/training/starter/match.ts'
 import { ExerciseInfo } from '../training/exercises/ExerciseInfo.tsx'
-import { sameName } from '../training/exercises/library.ts'
+import { ownOf } from '../training/exercises/library.ts'
 import type { Exercise } from '../training/types.ts'
 
 /**
@@ -54,9 +54,7 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
   const [error, setError] = useState('')
   const [info, setInfo] = useState<{ libraryId: string; open: boolean }>()
   const shown = starter.exercises.filter((exercise) => libraryFinds(exercise, query) && (!group || groupsOf(exercise).includes(group)))
-  // (One of the same name linked to another library exercise is that other one, as the server sees it: addStarter.)
-  const isYours = ({ id, name }: LocalStarterExercise) =>
-    added.includes(id) || props.have.some((have) => have.libraryId === id || (!have.libraryId && sameName(have.name, name)))
+  const isYours = (exercise: LocalStarterExercise) => added.includes(exercise.id) || !!ownOf(props.have, exercise)
 
   const similar = new Map(
     librarySuggestions(props.have)
@@ -173,7 +171,7 @@ function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; 
           <p className="px-4 py-6 text-center text-muted-foreground">{t.none}</p>
         )}
       </div>
-      {info && <ExerciseInfo {...info} onOpenChange={(open) => setInfo({ ...info, open })} />}
+      {info && <ExerciseInfo {...info} have={props.have} onAdded={props.onAdded} onOpenChange={(open) => setInfo({ ...info, open })} />}
     </>
   )
 }

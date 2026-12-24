@@ -17,6 +17,7 @@ import { writes, type PendingWrite } from '../offline/writes.ts'
 import { EmptyDay } from './EmptyDay.tsx'
 import { planRange } from './plan/plan-dates.ts'
 import { NotLoaded } from '../common/NotLoaded.tsx'
+import { harderName } from './exercises/library.ts'
 import { useT } from '../i18n/index.ts'
 import { AddExtraForm } from './day/AddExtraForm.tsx'
 import { EntryCard } from './day/EntryCard.tsx'
@@ -311,6 +312,8 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         variant={variant}
         entry={entry}
         exercise={exerciseOf(entry.exerciseId)}
+        exercises={exercises}
+        harder={harderName(exerciseOf(entry.exerciseId)?.libraryId, exercises)}
         bands={bands}
         gyms={gyms}
         climbedBefore={shownDay?.climbedBefore}
@@ -327,6 +330,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         onAddSetting={(setting) => saveExerciseSetting(entry.exerciseId, setting)}
         onRemove={() => removeExtra(entry.exerciseId)}
         onSkip={(skipped) => setSkipped(entry.exerciseId, skipped)}
+        onExerciseAdded={exercisesRead.reload}
         onChangeDetail={(detail) => changeDetail(entry.exerciseId, detail)}
         onChangeClimbs={(row) => {
           if (variant === 'focus') setFocusId(entry.exerciseId) // logged on top, it stays there

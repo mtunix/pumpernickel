@@ -29,6 +29,10 @@ export const exercises: Messages['exercises'] = {
     needs: 'Ausrüstung',
     noEquipment: 'keine',
     counted: 'Gezählt',
+    variations: 'Varianten',
+    easier: 'Leichter',
+    harder: 'Schwerer',
+    yours: (archived) => `Du hast sie${archived ? ', archiviert' : ' schon'}`,
     notLoaded: 'Die Anleitung konnte nicht geladen werden. Prüf deine Verbindung oder lade die App neu.',
     equipment: {
       barbell: 'Langhantel',

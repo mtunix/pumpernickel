@@ -58,6 +58,11 @@ export const exercises = {
     noEquipment: 'none',
     /** Before "per side": what its number (reps or seconds) is for. */
     counted: 'Counted',
+    /** The next easier and harder exercise of its family. */
+    variations: 'Variations',
+    easier: 'Easier',
+    harder: 'Harder',
+    yours: (archived: boolean) => `You have it${archived ? ', archived' : ''}`,
     notLoaded: "How it is done couldn't be loaded. Check your connection, or reload the app.",
     equipment,
   },

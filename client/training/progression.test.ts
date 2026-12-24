@@ -59,6 +59,17 @@ test('in the range: one more rep', () => {
   })
 })
 
+test('the harder variation is named when there is one to name', () => {
+  const hint = (reps: number, track: 'amount' | 'bands', assisted = false) =>
+    progressionHint(entry('4–8', sets([reps, null])), 'reps', track, null, 'metric', [], assisted, 'Archer push-up')?.text
+  expect(hint(8, 'amount')).toBe('Every set reached 4–8 reps last time: add weight or a harder variation, such as Archer push-up.')
+  expect(hint(12, 'amount')).toBe(
+    'Every set reached 4–8 reps last time: add weight or a harder variation, such as Archer push-up (12+ reps, well above the plan: or update the plan).',
+  )
+  expect(hint(8, 'bands', true)).toBe('Every set reached 4–8 reps last time without a band: try a harder variation, such as Archer push-up.')
+  expect(hint(6, 'amount')).toBe('In 4–8 reps: aim for one more rep per set than last time.')
+})
+
 test('without kg: a harder variation, and a nudge when far above the plan', () => {
   expect(progressionHint(entry('4–8', sets([8, null], [9, null])), 'reps', 'amount')?.text).toBe(
     'Every set reached 4–8 reps last time: add weight or a harder variation.',

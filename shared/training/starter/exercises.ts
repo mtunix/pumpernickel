@@ -58,7 +58,10 @@ export type StarterExercise = {
   perSide?: boolean
   /** One of the common ones, which the setup offers to add at once. */
   common?: boolean
-  /** An easier variation each set can end with: its reps are noted too. */
+  /**
+   * An easier variation each set can end with: its reps are noted too. A text copied to the person's exercise, theirs to
+   * change, and not the order of the variations, which is library/families.ts's.
+   */
   easier?: string
   /** Its own effort (RPE) per day, apart from the rest of the day's training. */
   ownEffort?: boolean

@@ -31,6 +31,15 @@ function keysOf(name: string) {
   return [words.map(singular).toSorted().join(' '), singular(words.join(''))]
 }
 
+const keysOfNames = new Map<string, string[]>()
+
+/** keysOf, each name worked out once: those of your exercises are asked for with every change on Training. */
+function keptKeysOf(name: string) {
+  let keys = keysOfNames.get(name)
+  if (!keys) keysOfNames.set(name, (keys = keysOf(name)))
+  return keys
+}
+
 /** Whether a search finds a library exercise: one of its names holds every word typed, or all of them run together. */
 export function libraryFinds(exercise: { name: string; aliases?: string[] }, query: string) {
   const typed = wordsOf(query)
@@ -61,6 +70,22 @@ export function libraryMatch(name: string): string | undefined {
   return keysOf(name)
     .map((key) => keys.get(key))
     .find((id) => id !== undefined)
+}
+
+const keysOfOne = new Map<string, Set<string>>()
+
+/**
+ * Whether a name means this library exercise, as libraryMatch says, but held against this one's names only: cheap enough
+ * for each card on Training, where the index of every name isn't.
+ */
+export function libraryMeans(libraryId: string, name: string) {
+  let keys = keysOfOne.get(libraryId)
+  if (!keys) {
+    const inEach = everyStarter().flatMap(({ exercises }) => exercises.filter(({ id }) => id === libraryId))
+    keys = new Set(inEach.flatMap((exercise) => [exercise.name, ...(exercise.aliases ?? [])]).flatMap(keysOf))
+    keysOfOne.set(libraryId, keys)
+  }
+  return keptKeysOf(name).some((key) => keys.has(key))
 }
 
 /** What a suggestion needs to know of a person's exercise. */

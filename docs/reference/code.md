@@ -23,7 +23,7 @@ them (units, language & format, adding a theme, the tests).
     `training/starter.ts` adds them as ordinary rows;
   - `training/library/`: `how-to.en.ts` and `how-to.de.ts`, how each library exercise is done, by its id (`tsc` fails
     when one is missing); only the client's `training/exercises/how-to.ts` loads them, with `import()`
-    (`scripts/architecture.test.ts` checks it);
+    (`scripts/architecture.test.ts` checks it); `families.ts`, which one is the next easier or harder;
   - `diary/rules.ts`: scaling an entry's nutrients and how the API rounds them, a changed amount or portion (also the
     portion an entry was logged with), a quick add's name and nutrients, meal and day totals, and how your foods and
     combos are matched and ordered in a search;
@@ -219,9 +219,9 @@ them (units, language & format, adding a theme, the tests).
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
   - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which; `muscles.ts` what a tap on
     one does and the library's for a linked exercise), `ExerciseActivityFields` (each exercise's activity, for From
-    training), `BandsCard` (the bands you own), `GymsCard` (the gyms you boulder in and
-    their colours), `ExerciseInfo` (how a library exercise is done, its muscles and
-    equipment; its texts through `how-to.ts`), `library.ts` (the library's names in the language shown).
+    training), `BandsCard` (the bands you own), `GymsCard` (the gyms you boulder in and their colours), `ExerciseInfo`
+    (how a library exercise is done, its muscles, equipment and variations; its texts through `how-to.ts`),
+    `library.ts` (the library's names in the language shown, and which of yours a library exercise is).
 - `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;
   its `toolbar` holds the Scan button), `FoodSearch`, `UsualCard`, `AmountStep` (amount, portion, meal, preview),
   `ComboStep` (logging a combo), `FoodForm` (own food / correction), `FoodsPage` (tabs) with `RecipesPanel` and

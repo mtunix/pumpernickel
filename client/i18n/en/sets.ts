@@ -1,6 +1,9 @@
 // Sets as shown and the next-step hint (training/sets.ts, training/progression.ts): used on Training, History, Records
 // and Plan. Numbers come in already formatted (strings); counts as numbers where the plural needs them.
 
+/** The library's next harder variation, where there is one: ", such as Archer push-up". */
+const such = (name?: string) => (name ? `, such as ${name}` : '')
+
 export const sets = {
   /** "1 set", "3 sets" (no plan) */
   done: (done: number) => `${done} ${done === 1 ? 'set' : 'sets'}`,
@@ -49,16 +52,20 @@ export const sets = {
       `Every set reached ${planned} last time: make it harder (${name.toLowerCase()}: ${harder} is harder)${far}.`,
     settingBeyond: (planned: string, name: string, harder: 'less' | 'more', value: string, far: string) =>
       `Every set reached ${planned} last time: make it harder: ${name.toLowerCase()} ${harder === 'less' ? 'below' : 'above'} ${value}${far}.`,
-    harderVariation: (planned: string, far: string) => `Every set reached ${planned} last time: add weight or a harder variation${far}.`,
+    /** name, here and in the next ones: the harder variation, if the library knows one. */
+    harderVariation: (planned: string, far: string, name?: string) =>
+      `Every set reached ${planned} last time: add weight or a harder variation${such(name)}${far}.`,
     /** Bands, and no stronger combination of them than last time's. */
-    strongestBands: (planned: string, far: string) => `Every set reached ${planned} last time with your strongest bands: try a harder variation${far}.`,
+    strongestBands: (planned: string, far: string, name?: string) =>
+      `Every set reached ${planned} last time with your strongest bands: try a harder variation${such(name)}${far}.`,
     /** Exercises with kg and bands: the kg to go up to or stay at, the bands as last time ("62.5 kg with the same bands"). */
     sameBands: (load: string) => `${load} with the same bands`,
     /** Assisted exercises (the bands help): the next weaker bands ("Red (7–16 kg)"), then none. */
     lessHelp: (planned: string, load: string) => `Every set reached ${planned} last time: less help, go down to ${load}.`,
     withoutBand: (planned: string) => `Every set reached ${planned} last time: less help, do it without a band.`,
     /** … and none last time already. */
-    unassisted: (planned: string, far: string) => `Every set reached ${planned} last time without a band: try a harder variation${far}.`,
+    unassisted: (planned: string, far: string, name?: string) =>
+      `Every set reached ${planned} last time without a band: try a harder variation${such(name)}${far}.`,
     more: (planned: string, seconds: boolean) => `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
   },
 }

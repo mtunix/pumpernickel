@@ -39,7 +39,7 @@ const loadText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { di
  * either. Weighted exercises go up in kg; banded ones to the next combination of bands (bandLadder), and at the
  * strongest they have, like the others: ones with a setting ask for a harder setting; others for a harder variation
  * (or more weight). assisted: its bands help, so the next step is the next weaker combination, then no band, and only
- * then the harder variation or setting.
+ * then the harder variation or setting. harder: the variation to name there (harderName, exercises/library.ts), if any.
  */
 export function progressionHint(
   entry: Pick<DayEntry, 'reps' | 'previous' | 'setting'>,
@@ -49,6 +49,7 @@ export function progressionHint(
   units: UnitSystem = getUnits(),
   bands: readonly Band[] = [],
   assisted = false,
+  harder?: string,
 ): Hint | null {
   const range = repRange(entry.reps)
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
@@ -100,7 +101,10 @@ export function progressionHint(
           : t.settingBeyond(planned, setting.name, setting.harder, settingText(base, setting), far)
       return { kind: 'harder', text }
     }
-    return { kind: 'harder', text: helped ? t.unassisted(planned, far) : banded ? t.strongestBands(planned, far) : t.harderVariation(planned, far) }
+    return {
+      kind: 'harder',
+      text: helped ? t.unassisted(planned, far, harder) : banded ? t.strongestBands(planned, far, harder) : t.harderVariation(planned, far, harder),
+    }
   }
   return { kind: 'more', text: t.more(planned, seconds) }
 }

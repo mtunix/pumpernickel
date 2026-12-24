@@ -1,4 +1,4 @@
-// The info of a library exercise (how it is done, its muscles, its equipment), from each place that opens it.
+// The info of a library exercise (how it is done, its muscles, its equipment, its variations), from each place that opens it.
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { howTo as german } from '../../../shared/training/library/how-to.de.ts'
@@ -92,4 +92,98 @@ test("Training: the name on a linked exercise's card opens its info, and a set b
   const own = within(screen.getByRole('listitem', { name: 'Garden work' }))
   expect(own.getByRole('button', { name: /^Log set 1/ })).toBeInTheDocument()
   expect(own.queryByRole('button', { name: /^About/ })).not.toBeInTheDocument()
+})
+
+describe('variations', () => {
+  /** The info of an exercise of yours on Exercises, opened. */
+  async function openInfo(name: string) {
+    await userEvent.click(within(await screen.findByRole('group', { name })).getByRole('button', { name: `How to do it: ${name}` }))
+    return within(await screen.findByRole('dialog', { name }))
+  }
+
+  test('the next easier and harder one are added with a tap; then you have them', async () => {
+    const api = startTestApi()
+    await api.post('/api/setup/starter').send({ exercises: ['archer-push-up'] })
+    render(<ExercisesPage />)
+    const info = await openInfo('Archer push-up')
+    const [easier, harder] = within(info.getByRole('list', { name: 'Variations' })).getAllByRole('listitem')
+    expect(easier).toHaveTextContent('EasierDecline push-up')
+    expect(harder).toHaveTextContent('HarderOne-arm push-up')
+
+    await userEvent.click(within(harder).getByRole('button', { name: 'Add One-arm push-up' }))
+    await waitFor(() => expect(harder).toHaveTextContent('You have it'))
+    expect(within(harder).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(easier).getByRole('button', { name: 'Add Decline push-up' })).toBeInTheDocument()
+    const all = (await api.get('/api/exercises')).body as { libraryId: string }[]
+    expect(all.map(({ libraryId }) => libraryId).sort()).toEqual(['archer-push-up', 'one-arm-push-up'])
+  })
+
+  test('one you have is shown under your name instead: linked, archived, or only looking like it', async () => {
+    const api = startTestApi()
+    await api.post('/api/setup/starter').send({ exercises: ['dip', 'negative-dip', 'pull-up', 'negative-pull-up'] })
+    const [dip, , pullUp, negative] = (await api.get('/api/exercises')).body
+    await api.put(`/api/exercises/${negative.id}`).send({ ...negative, name: 'Slow pull-ups', archived: true })
+    await api.put(`/api/exercises/${dip.id}/library`).send({ libraryId: null })
+    await api.put(`/api/exercises/${dip.id}`).send({ ...dip, name: 'Dips' })
+    expect(pullUp.name).toBe('Pull-up')
+    render(<ExercisesPage />)
+
+    const pull = (await openInfo('Pull-up')).getByRole('list', { name: 'Variations' })
+    expect(pull).toHaveTextContent('EasierNegative pull-upYou have it as Slow pull-ups, archived')
+    expect(within(pull).queryByRole('img', { name: 'You have it' })).not.toBeInTheDocument() // (its tick says no more than that)
+    expect(
+      within(pull)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Add Weighted pull-up'])
+    await userEvent.keyboard('{Escape}')
+
+    const negativeDip = (await openInfo('Negative dip')).getByRole('list', { name: 'Variations' })
+    expect(negativeDip).toHaveTextContent('HarderDipYou have it as Dips')
+    expect(within(negativeDip).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  test('one the server refuses is not shown as yours; an exercise without a family has none', async () => {
+    startTestApi()
+    const api = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      init?.method === 'POST' ? new Response(JSON.stringify({ error: 'No POST' }), { status: 500 }) : api(url, init),
+    )
+    render(<LibrarySheet open onOpenChange={() => {}} have={[]} onAdded={() => {}} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'About Tuck L-sit' }))
+    const info = within(await screen.findByRole('dialog', { name: 'Tuck L-sit' }))
+    await userEvent.click(info.getByRole('button', { name: 'Add L-sit' }))
+    expect(await info.findByRole('alert')).toHaveTextContent('No POST')
+    expect(info.getByRole('button', { name: 'Add L-sit' })).toBeInTheDocument()
+    await userEvent.click(info.getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tuck L-sit' })).not.toBeInTheDocument())
+
+    await userEvent.click(screen.getByRole('button', { name: 'About Max hangs' }))
+    await screen.findByRole('dialog', { name: 'Max hangs' })
+    expect(screen.queryByRole('list', { name: 'Variations' })).not.toBeInTheDocument()
+  })
+
+  test("Training: the next step names a linked exercise's harder variation, by your name for it; adding one keeps the set being typed", async () => {
+    const api = startTestApi()
+    await api.post('/api/setup/starter').send({ exercises: ['push-up', 'decline-push-up'] })
+    await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '1', reps: '4–8', notes: '', optional: false })
+    await api.put('/api/days/2026-10-26/exercises/1').send({ setsDone: 1 })
+    await api.put('/api/days/2026-10-26/exercises/1/sets/1').send({ reps: 8, weightKg: null, easierReps: null, timedReps: null })
+    const decline = (await api.get('/api/exercises')).body.find((e: { libraryId: string }) => e.libraryId === 'decline-push-up')
+    await api.put(`/api/exercises/${decline.id}`).send({ ...decline, name: 'Feet on a chair' })
+    render(<TrainingPage today="2026-11-02" />)
+
+    const card = within(await screen.findByRole('listitem', { name: 'Push-up' }))
+    expect(await card.findByText('Every set reached 4–8 reps last time: add weight or a harder variation, such as Feet on a chair.')).toBeInTheDocument()
+    const reps = card.getByRole('textbox', { name: 'Reps of next set' })
+    await userEvent.clear(reps)
+    await userEvent.type(reps, '11')
+    await userEvent.click(card.getByRole('button', { name: 'About Push-up' }))
+    const info = within(await screen.findByRole('dialog', { name: 'Push-up' }))
+    await userEvent.click(info.getByRole('button', { name: 'Add Knee push-up' }))
+    expect(await info.findByText('You have it')).toBeInTheDocument() // the page has read your exercises again
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(repsOfNextSet('Push-up')).toHaveValue('11')
+  })
 })
