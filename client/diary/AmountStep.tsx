@@ -3,7 +3,7 @@ import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
-import { scale } from '../../shared/diary/rules.ts'
+import { amountLimit, isAmount, maxAmount, scale } from '../../shared/diary/rules.ts'
 import { amountUnits, foodAmountUnit, formatFoodAmount, formatNumber, getUnits, inputNumber, parseNumber, type UnitSystem, useUnits } from '../common/units.ts'
 import { useT } from '../i18n/index.ts'
 import { useBusy } from '../common/use-busy.ts'
@@ -108,12 +108,14 @@ export type AmountFood = {
 /**
  * How much of a food and in which meal, with a live preview: grams/ml, or a count of a portion (OFF serving,
  * your portions). With imperial units an amount is typed in oz (fl oz for a food in ml) unless g/ml is picked, and
- * logged as the exact grams (3 oz = 85.05 g). Used to add a food and to change an entry.
+ * logged as the exact grams (3 oz = 85.05 g). Used to add a food and to change an entry (logged: its amount left as
+ * shown stays exactly the one it has, also one over the limit from before there was one).
  */
 export function AmountStep(props: {
   food: AmountFood
   meals: Meal[] // none: no meal picker (an ingredient)
   initial: AmountChoice & { meal: MealKey }
+  logged?: boolean // initial is an entry's
   submitLabel: string
   onSubmit: (choice: AmountChoice & { meal: MealKey }) => unknown // a promise: no second submit until it is done
   children?: React.ReactNode // more buttons next to submit
@@ -131,11 +133,13 @@ export function AmountStep(props: {
   const [text, setText] = useState(() =>
     inputNumber(props.initial.portionName ? (props.initial.portionCount ?? 1) : props.initial.amount / foodAmountUnit(food.unit, system).per, 2),
   )
+  const [shown] = useState({ text, unitLabel })
   const unit = units.find((u) => u.label === unitLabel) ?? units[0]
   const portion = food.portions.find((p) => p.name === portionName)
   const typed = parseNumber(text)
-  const amount = portion ? portion.amount * typed : typed * unit.per
-  const valid = Number.isFinite(amount) && amount > 0
+  const kept = props.logged && text === shown.text && unitLabel === shown.unitLabel && portionName === props.initial.portionName
+  const amount = kept ? props.initial.amount : portion ? portion.amount * typed : typed * unit.per
+  const valid = kept || isAmount(amount)
 
   /** A portion by name, or (name null) an amount in one of the units. */
   function choose(name: string | null, label = food.unit as string) {
@@ -152,6 +156,7 @@ export function AmountStep(props: {
   function submit(event: React.FormEvent) {
     event.preventDefault()
     if (!valid) return
+    if (kept) return void run(() => props.onSubmit({ ...props.initial, meal }))
     void run(() => props.onSubmit({ meal, amount, portionName: portion ? portion.name : null, portionCount: portion ? typed : null }))
   }
 
@@ -185,6 +190,11 @@ export function AmountStep(props: {
             {portion ? `× ${portion.name}${valid ? ` = ${formatFoodAmount(amount, food.unit, system)}` : ''}` : unit.label}
           </span>
         </div>
+        {!valid && amount > maxAmount && (
+          <p role="alert" className="text-sm text-destructive">
+            {amountLimit()}
+          </p>
+        )}
         {food.portions.length + units.length > 1 && (
           <div role="radiogroup" aria-label={texts.unit} className="flex flex-wrap gap-1.5">
             {[

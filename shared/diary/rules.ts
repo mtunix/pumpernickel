@@ -4,6 +4,7 @@
 import { nutrientKeys, round, type Nutrients, type Portion } from '../food-data/item.ts'
 import { queryWords, searchText } from '../food-data/normalize.ts'
 import { t } from '../i18n/index.ts'
+import { formatCount } from '../units.ts'
 
 /** Input the user has to fix; the server answers 400 with the message. */
 export class InputError extends Error {}
@@ -23,6 +24,22 @@ export type Eaten = {
 export const noNutrients: Eaten = { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, saturatedFat: 0, salt: 0 }
 
 export const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0
+
+/** The largest amount of a food, in g or ml, typed or worked out from portions: 100 kg or 100 l. */
+export const maxAmount = 100_000
+
+/** Whether a food can be logged, or be in a recipe or combo, with this amount: more than 0 and at most maxAmount. */
+export const isAmount = (value: unknown): value is number => positive(value) && value <= maxAmount
+
+/** What is wrong with an amount over maxAmount, in words. */
+export const amountLimit = () => t().diary.amountLimit(formatCount(maxAmount))
+
+/** An amount, typed or worked out from portions; throws an InputError when it is over the limit, or (missing) is none. */
+export function checkedAmount(value: unknown, missing: string): number {
+  if (typeof value === 'number' && value > maxAmount) throw new InputError(amountLimit())
+  if (!positive(value)) throw new InputError(missing)
+  return value
+}
 
 /** Nutrients scaled by factor (per 100 → an amount: amount / 100); unknown stays unknown. */
 export function scale(nutrients: Nutrients, factor: number): Nutrients {
@@ -51,10 +68,9 @@ export function amountFrom(body: Record<string, unknown>, portions: Portion[], l
     if (!positive(count)) throw new InputError(t().diary.portions)
     const portion = portions.find((p) => p.name === body.portionName) ?? (logged?.name === body.portionName ? logged : undefined)
     if (!portion) throw new InputError(t().diary.noPortion(body.portionName))
-    return { amount: portion.amount * count, portionName: portion.name, portionCount: count }
+    return { amount: checkedAmount(portion.amount * count, t().diary.portions), portionName: portion.name, portionCount: count }
   }
-  if (!positive(body.amount)) throw new InputError(t().diary.amount)
-  return { amount: body.amount, portionName: null, portionCount: null }
+  return { amount: checkedAmount(body.amount, t().diary.amount), portionName: null, portionCount: null }
 }
 
 /** kcal from protein, carbs and fat (4/4/9 per g); null when none of them is given. */

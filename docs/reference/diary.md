@@ -4,13 +4,19 @@
   Profile & targets → Meals (`meal_names`, not part of the profile versions, so renaming changes no day).
 - **Your foods** (`foods`): own foods (from a label, per 100 g or ml, kcal needed, the rest optional = unknown), and
   copies of reference foods. Logging a BLS/USDA/OFF food the first time copies it (name, brand, unit, nutrients, its
-  USDA household measures and OFF serving and package as portions, its barcode); later logs use the copy. Editing a copy is your correction; imports
-  never touch it. Foods have portions ("1 Scheibe = 40 g") and barcodes (with or without leading zeros is the same
-  code; a barcode belongs to one food). A food that was logged is archived instead of deleted; archived foods are left
-  out of the search and the barcode lookup and can be restored.
+  USDA household measures and OFF serving and package as portions, its barcode); later logs use the copy, taken out of
+  the archive if it is in it. A log, recipe or combo that is refused makes no copy and restores none. Editing a copy
+  is your correction; imports never touch it. Foods have portions ("1 Scheibe = 40 g") and barcodes (with or without
+  leading zeros is the same code; a barcode belongs to one food). A food that was logged is archived instead of
+  deleted; archived foods are left out of the search and the barcode lookup and can be restored.
 - **Entries** (`diary_entries`): date, meal, food (none for a quick add), name, amount in g/ml or a count of a portion,
   and a snapshot of the nutrients of that amount. Changing the food later never changes a logged day; changing an
   entry's amount scales its own snapshot. Unknown nutrients count as 0 in the totals.
+- An **amount** is more than 0 and at most 100,000 g or ml (`maxAmount`, `shared/diary/rules.ts`), also one worked out
+  from portions (portion × count): of an entry and of a recipe's or combo's items. The app's amount fields say so and
+  send nothing more, the server refuses it (400). An entry stored above it before is still shown, moved to another
+  meal (the app sends an amount only when it was changed), copied with its meal or day (the copy is the snapshot) and
+  deleted; it can't become part of a combo.
 - Search group **Yours**: your foods whose name or brand contain all query words (folded like the food search), most
   logged first, then most recently logged. From the add sheet (`?meal=&date=`) they are ranked for that meal first,
   like the suggestions (foods not logged in the last 60 days after the others, by use). A recipe there is marked as
@@ -73,6 +79,8 @@ API: `GET /api/days/:date/diary` (meals with entries and totals, day totals, com
 `GET/PUT /api/days/:date/status`, `GET /api/diary/suggestions?meal=&date=`, `GET/PUT /api/meals`,
 `GET/POST /api/your-foods` (`?q=`, `?archived=1`), `GET/PUT/DELETE /api/your-foods/:id` (PUT takes only the fields to
 change; DELETE answers `{ archived: true }` for a food that was logged or is in a recipe or combo), `GET /api/export-diary.csv`.
+A `:date` that is no date (`isDate`) is 400 on all of them, also to read; a `foodId` or `comboId` that is not a number
+(or its digits) is no food's or combo's; `PUT /api/meals` takes a list (`[{ key, name }]`), anything else is 400.
 Recipes: `GET/POST /api/recipes` (`{ name, cookedWeight?, servings?, favourite?, ingredients: [{ foodId | refId, amount |
 portionName + portionCount }] }`), `GET/PUT /api/recipes/:id` (archive and delete via `/api/your-foods/:id`).
 Combos: `GET/POST /api/combos` (`{ name, items }` or `{ name, from: { date, meal } }`), `GET /api/combos/suggestions?meal=&date=`,

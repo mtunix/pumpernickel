@@ -110,6 +110,7 @@ export async function saveProfile(em: EntityManager, settings: Record<string, un
   const outside = ranges.find(({ field, min, max }) => !((profile[field] as number) >= min && (profile[field] as number) <= max))
   if (outside) return { error: outside.error(await unitsOf(em)) }
   if (Math.abs((profile.proteinPct as number) + (profile.carbsPct as number) + (profile.fatPct as number) - 100) >= 0.01) return { error: t().body.macrosSum }
+  if ((profile.proteinPerKg as number) < 0 || (profile.fatPerKg as number) < 0) return { error: t().body.perKg }
   if (profile.adaptiveBaseKcal !== null && typeof profile.adaptiveBaseKcal !== 'number') return { error: 'adaptiveBaseKcal must be a number or null.' }
   const meanActivity = profile.adaptiveActivityKcal
   if (meanActivity !== null && (typeof meanActivity !== 'number' || !(meanActivity >= 0)))

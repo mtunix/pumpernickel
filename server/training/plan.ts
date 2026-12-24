@@ -9,7 +9,7 @@ import type { SqlEntityManager } from '@mikro-orm/sql'
 import { addDays, localDate } from '../../shared/dates.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
 import { Exercise, ExerciseGroup, KeptApart, Plan, PlanEntry, SetLog } from './entities.ts'
-import { assertBindable, assertForeignIds, compareText, rowId } from '../platform/orm-types.ts'
+import { compareText, rowId } from '../platform/orm-types.ts'
 
 type PlanRow = { id: number; startsOn: string; note: string }
 
@@ -125,8 +125,8 @@ export type EntryFields = { weekday: number; exerciseId: number; sets: string; r
 /** A plan entry as stored, and whether its plan (a holiday's) keeps its exercise apart. */
 export type PlanEntryApart = PlanEntryRow & { apart: boolean }
 
-/** Whether a plan has this id (Number() of what was sent; one no row can have, NaN or 1.5: none, as SQLite found none). */
-export async function hasPlan(em: EntityManager, id: number) {
+/** Whether a plan has this id, as sent (one no row can have, 1.5 or true: none). */
+export async function hasPlan(em: EntityManager, id: unknown) {
   const plan = rowId(id)
   return plan !== undefined && !!(await em.findOne(Plan, { id: plan }))
 }
@@ -319,14 +319,10 @@ export async function keepApart(
   })
 }
 
-/** The links of an exercise to its groups, as given (the old ones go first). */
+/** The links of an exercise to its groups, as given, each once (the old ones go first). */
 export async function setExerciseGroups(em: EntityManager, exerciseId: number, groupIds: number[]) {
   await em.nativeDelete(ExerciseGroup, { exerciseId })
-  for (const groupId of groupIds) {
-    assertBindable(exerciseId, groupId)
-    assertForeignIds(groupId)
-    await em.insert(ExerciseGroup, { exerciseId, groupId })
-  }
+  for (const groupId of new Map(groupIds.map((id) => [String(id), id])).values()) await em.insert(ExerciseGroup, { exerciseId, groupId })
 }
 
 export const groupIdsOf = async (em: EntityManager, exerciseId: number) =>

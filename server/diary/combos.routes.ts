@@ -5,9 +5,9 @@ import { requestEm } from '../platform/request-em.ts'
 import { diaryDay, entryById, insertEntry, isDate, type NewEntry } from './diary.ts'
 import { foodById } from './your-foods.ts'
 import { sendInputError } from './your-foods.routes.ts'
-import { checkItems, saveItems, type RefFood } from './items.ts'
+import { checkItems, refFoodsOf, saveItems, type RefFood } from './items.ts'
 import { isMeal } from './meals.ts'
-import { InputError, positive, scale } from '../../shared/diary/rules.ts'
+import { checkedAmount, InputError, positive, scale } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { rowId } from '../platform/orm-types.ts'
 import { Combo } from './entities.ts'
@@ -48,8 +48,9 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
     try {
       const name = typeof body.name === 'string' ? body.name.trim() : ''
       if (!name) throw new InputError(t().diary.enterName)
-      const items = body.from ? await itemsFromMeal(em, body.from) : await checkItems(em, body.items, options.refFood)
+      const refs = await refFoodsOf(body.from ? [] : body.items, options.refFood)
       const id = await em.transactional(async (em) => {
+        const items = body.from ? await itemsFromMeal(em, body.from) : await checkItems(em, body.items, refs)
         const id = await em.insert(Combo, { name, favourite: body.favourite === true ? 1 : 0, archived: 0, createdAt: now(), updatedAt: now() })
         await saveItems(em, 'comboItems', id, items)
         return id
@@ -70,7 +71,7 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
     try {
       const name = body.name === undefined ? current.name : typeof body.name === 'string' ? body.name.trim() : ''
       if (!name) throw new InputError(t().diary.enterName)
-      const items = body.items === undefined ? undefined : await checkItems(em, body.items, options.refFood)
+      const refs = await refFoodsOf(body.items, options.refFood)
       await em.transactional(async (em) => {
         const flag = (value: unknown, old: boolean) => ((value === undefined ? old : value === true) ? 1 : 0)
         await em.nativeUpdate(
@@ -78,7 +79,7 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
           { id },
           { name, favourite: flag(body.favourite, current.favourite), archived: flag(body.archived, current.archived), updatedAt: now() },
         )
-        if (items) await saveItems(em, 'comboItems', id, items)
+        if (body.items !== undefined) await saveItems(em, 'comboItems', id, await checkItems(em, body.items, refs))
       })
       res.json(await comboById(em, id))
     } catch (error) {
@@ -103,16 +104,16 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     if (!isMeal(body.meal)) return res.status(400).json({ error: t().diary.chooseMeal })
     const em = requestEm()
-    const combo = await comboById(em, Number(body.comboId))
+    const combo = await comboById(em, body.comboId)
     if (!combo) return res.status(404).json({ error: t().diary.noSuchCombo })
     try {
       const items: Record<string, unknown>[] = body.items ?? combo.items
       if (!Array.isArray(items) || !items.length) throw new InputError(t().diary.chooseFood)
       const entries: NewEntry[] = []
       for (const item of items) {
-        const food = await foodById(em, Number(item.foodId))
+        const food = await foodById(em, item.foodId)
         if (!food) throw new InputError(t().diary.comboFoodNotFound)
-        if (!positive(item.amount)) throw new InputError(t().diary.amountOf(food.name))
+        const amount = checkedAmount(item.amount, t().diary.amountOf(food.name))
         const portion = typeof item.portionName === 'string' && item.portionName && positive(item.portionCount)
         entries.push({
           date,
@@ -121,10 +122,10 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
           name: food.name,
           brand: food.brand,
           unit: food.unit,
-          amount: item.amount,
+          amount,
           portionName: portion ? String(item.portionName) : null,
           portionCount: portion ? Number(item.portionCount) : null,
-          nutrients: scale(food.nutrients, item.amount / 100),
+          nutrients: scale(food.nutrients, amount / 100),
           comboId: combo.id,
         })
       }

@@ -1,5 +1,5 @@
 // What a request may send as a date or as a whole number (an id, a weekday, a count) before it reaches the database
-// (dates.ts isDate, orm-types.ts storedAlike and assertForeignIds): refused alike on every database (test-databases.ts),
+// (dates.ts isDate, orm-types.ts storedAlike; ids of other rows: owner.ts): refused alike on every database (test-databases.ts),
 // where SQLite stored what Postgres would round (1.5 → another row) or refuse, and where days before the year 1 or
 // after 9999 made loops that never ended.
 import request from 'supertest'
@@ -69,7 +69,7 @@ async function setup(database: TestDatabase) {
     )
   const plan = async () =>
     (await read('/api/plan')).map((entry: { id: number; exerciseId: number; weekday: number }) => [entry.id, entry.exerciseId, entry.weekday])
-  return { answer, read, day, plan }
+  return { app, answer, read, day, plan }
 }
 
 /** The date of every test here. */
@@ -83,35 +83,39 @@ function onTheSeventh() {
 describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
   onTheSeventh()
 
-  const fkFailed = [400, '{"error":"FOREIGN KEY constraint failed"}']
+  const noExercise = [400, '{"error":"There is no such exercise."}']
+  const noGroup = [400, '{"error":"There is no such muscle group."}']
 
   test('an id Postgres would round or refuse is refused before anything is written', async () => {
     const { answer, read, day, plan } = await setup(database)
     // Postgres would have stored 1.5 as exercise 2, and refused 2147483648 with a 500.
     for (const id of ['1.5', '2.5', '2147483648', '99999999999']) {
-      expect(await answer('put', `/api/days/2026-12-01/exercises/${id}`, { setsDone: 1 }), id).toEqual(fkFailed)
-      expect(await answer('put', `/api/days/2026-12-01/exercises/${id}/skip`, {}), id).toEqual(fkFailed)
+      expect(await answer('put', `/api/days/2026-12-01/exercises/${id}`, { setsDone: 1 }), id).toEqual(noExercise)
+      expect(await answer('put', `/api/days/2026-12-01/exercises/${id}/skip`, {}), id).toEqual(noExercise)
     }
     expect(await day()).toEqual([[2, 3, false, [[2, 5]]]])
-    // As before: one that is no number is NULL (refused by the NOT NULL), or for a skip nothing at all.
-    expect(await answer('put', '/api/days/2026-12-01/exercises/abc', { setsDone: 1 })).toEqual([
-      400,
-      '{"error":"NOT NULL constraint failed: set_logs.exercise_id"}',
-    ])
+    // One that is no number is no exercise either; for a skip nothing at all, as before.
+    expect(await answer('put', '/api/days/2026-12-01/exercises/abc', { setsDone: 1 })).toEqual(noExercise)
     expect(await answer('put', '/api/days/2026-12-01/exercises/abc/skip', {})).toEqual([204, ''])
 
     // In bodies: a plan entry's exercise, an exercise's groups.
     for (const exerciseId of [1.5, 2.5, 2147483648, '1.5', 'abc'])
       expect(await answer('post', '/api/plan', { weekday: 2, exerciseId, sets: '1', reps: '1', notes: '', optional: false }), String(exerciseId)).toEqual(
-        fkFailed,
+        noExercise,
       )
-    expect(await answer('put', '/api/plan/1', { weekday: 1, exerciseId: 1.5, sets: '3', reps: '5', notes: '', optional: false })).toEqual(fkFailed)
+    expect(await answer('put', '/api/plan/1', { weekday: 1, exerciseId: 1.5, sets: '3', reps: '5', notes: '', optional: false })).toEqual(noExercise)
+    // Text that Number() takes for 1 but that is no id in digits.
+    for (const exerciseId of ['0x1', '1e0', ' 1', '1.0', '']) {
+      const entry = { weekday: 1, exerciseId, sets: '1', reps: '1', notes: '', optional: false }
+      expect(await answer('post', '/api/plan', entry), exerciseId).toEqual(noExercise)
+      expect(await answer('put', '/api/plan/2', entry), exerciseId).toEqual(noExercise)
+    }
     expect(await plan()).toEqual([
       [1, 1, 1],
       [2, 2, 1],
     ])
-    expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [1.5] })).toEqual(fkFailed) // not made (one transaction)
-    expect(await answer('put', '/api/exercises/1', { name: 'Row', groupIds: [2.5], measure: 'reps', archived: false })).toEqual(fkFailed)
+    expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [1.5] })).toEqual(noGroup) // not made (one transaction)
+    expect(await answer('put', '/api/exercises/1', { name: 'Row', groupIds: [2.5], measure: 'reps', archived: false })).toEqual(noGroup)
     expect((await read('/api/exercises')).map((e: { id: number; name: string; groupIds: number[] }) => [e.id, e.name, e.groupIds])).toEqual([
       [1, 'Row', [1]], // a refused edit changes nothing (one transaction: training/plan.ts)
       [2, 'Squat', [2]],
@@ -120,6 +124,40 @@ describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
     // Digits are still that id, on both.
     const [status, text] = await answer('post', '/api/plan', { weekday: 2, exerciseId: '2', sets: '1', reps: '1', notes: '', optional: false })
     expect([status, JSON.parse(text).exerciseId]).toEqual([201, '2'])
+  })
+
+  test("what a constraint refuses is said in words, in the request's language, never the database's", async () => {
+    const { answer, app } = await setup(database)
+    const refused = (error: string) => [400, JSON.stringify({ error })]
+    const entry = { weekday: 2, sets: '1', reps: '1', notes: '', optional: false }
+    expect(await answer('post', '/api/plan', { ...entry, exerciseId: 99 })).toEqual(refused('There is no such exercise.'))
+    expect(await answer('put', '/api/days/2026-12-01/exercises/99', { setsDone: 1 })).toEqual(refused('There is no such exercise.'))
+    expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [99] })).toEqual(refused('There is no such muscle group.'))
+    expect(await answer('post', '/api/groups', { name: '' })).toEqual(refused('The value of "name" is not allowed.')) // a CHECK
+    expect(await answer('post', '/api/groups', { name: null })).toEqual(refused('"name" is missing.')) // a NOT NULL
+    expect(await answer('post', '/api/groups', { name: 'Back' })).toEqual(refused('This name is already taken.')) // a UNIQUE
+    const german = async (path: string, body: object) => (await request(app).post(path).set('Accept-Language', 'de-DE').send(body).expect(400)).body.error
+    expect(await german('/api/exercises', { name: 'Dips', groupIds: [99] })).toBe('Diese Muskelgruppe gibt es nicht.')
+    expect(await german('/api/groups', { name: '' })).toBe('Der Wert von „name“ ist nicht erlaubt.')
+    expect(await german('/api/groups', { name: null })).toBe('„name“ fehlt.')
+  })
+
+  test('a number too large for any (1e999 in JSON) is refused where text is stored, in the same words', async () => {
+    const { app, read } = await setup(database)
+    for (const [method, path, body] of [
+      ['post', '/api/groups', '{"name":1e999}'],
+      ['put', '/api/groups/1', '{"name":-1e999}'],
+      ['put', '/api/exercises/1', '{"name":1e999,"groupIds":[1],"measure":"reps","archived":false}'],
+      ['put', '/api/exercises/1', '{"name":"Row","groupIds":[1],"measure":1e999,"archived":false}'],
+      ['put', '/api/days/2026-12-01/note', '{"note":1e999}'],
+    ] as const) {
+      const response = await request(app)[method](path).set('Content-Type', 'application/json').send(body)
+      expect([response.status, response.body], `${path} ${body}`).toEqual([400, { error: 'A value is not allowed.' }])
+    }
+    expect(await read('/api/groups')).toEqual([
+      { id: 1, name: 'Back' },
+      { id: 2, name: 'Legs' },
+    ])
   })
 
   test('a weekday, sets done or a set number that is no whole number is refused, or no set', async () => {
@@ -150,11 +188,14 @@ describe('on SQLite', () => {
     const { answer } = await setup(testDatabases[0])
     const mustBe = [400, '{"error":"The date must be YYYY-MM-DD."}']
     expect((await answer('post', '/api/supplements', { name: 'Zinc', dose: 1, unit: 'mg' }))[0]).toBe(201)
-    for (const date of ['0000-01-01', '0001-01-01', '9999-12-31']) {
+    for (const date of ['0000-01-01', '0001-01-01', '9999-12-31', 'abc']) {
       expect(await answer('get', `/api/adaptive-tdee/${date}`), date).toEqual(mustBe)
       expect(await answer('get', `/api/check-in/${date}`), date).toEqual(mustBe)
       expect(await answer('get', `/api/energy/${date}`), date).toEqual(mustBe)
       expect(await answer('post', `/api/days/${date}/diary`, { meal: 'snacks', quick: { name: 'q', nutrients: { kcal: 1 } } }), date).toEqual(mustBe)
+      expect(await answer('get', `/api/days/${date}/diary`), date).toEqual(mustBe)
+      expect(await answer('get', `/api/days/${date}/status`), date).toEqual(mustBe)
+      expect(await answer('put', `/api/days/${date}/status`, { complete: true }), date).toEqual(mustBe)
       expect((await answer('get', `/api/weights?from=${date}&to=${date}`))[0], date).toBe(400)
       expect((await answer('get', `/api/nutrition-history?from=${date}&to=${date}`))[0], date).toBe(400)
       expect((await answer('post', '/api/supplements/1/period', { from: date, to: date, taken: true }))[0], date).toBe(400)
@@ -177,5 +218,5 @@ describe('on SQLite', () => {
       expect(await answer('get', `/api/history/2026-12-07?weeks=${weeks}`), weeks).toEqual([400, '{"error":"Send ?weeks= from 1 to 520."}'])
     expect(JSON.parse((await answer('get', '/api/history/2026-12-07?weeks=1'))[1]).weeks).toHaveLength(1)
     expect(JSON.parse((await answer('get', '/api/history/2026-12-07'))[1]).weeks).toHaveLength(8)
-  }, 30_000) // about 80 requests
+  }, 30_000) // about 100 requests
 })

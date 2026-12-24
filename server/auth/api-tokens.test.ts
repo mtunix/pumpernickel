@@ -259,7 +259,7 @@ test('a token reaches none of another person’s training: their plan, its entri
   const annsWeek = async () => (await request(app).get(`/api/plan?plan=${annsPlan.id}`).set('Cookie', anns).expect(200)).body
   const before = await annsWeek()
   const noPlan = { error: 'There is no such plan.' }
-  const foreignKey = { error: 'FOREIGN KEY constraint failed' }
+  const noExercise = { error: 'There is no such exercise.' }
   // Her plan is none of Bea's.
   await request(app).get(`/api/plan?plan=${annsPlan.id}`).set(writes).expect(404, noPlan)
   await request(app)
@@ -287,19 +287,19 @@ test('a token reaches none of another person’s training: their plan, its entri
     .post('/api/exercises')
     .set(writes)
     .send({ name: 'Nordic curls', groupIds: [hamstrings] })
-    .expect(400, foreignKey)
+    .expect(400, { error: 'There is no such muscle group.' })
   expect((await request(app).get('/api/exercises').set(writes).expect(200)).body.map((exercise: { name: string }) => exercise.name)).toEqual(['Dips'])
-  // Her exercise in Bea's day, or in Bea's plan: no exercise of Bea's (the foreign key), or nothing written.
+  // Her exercise in Bea's day, or in Bea's plan: no exercise of Bea's, or nothing written.
   const day = '/api/days/2026-12-23'
-  await request(app).put(`${day}/exercises/${pistols}`).set(writes).send({ setsDone: 1 }).expect(400, foreignKey)
-  await request(app).put(`${day}/exercises/${pistols}/skip`).set(writes).set('X-Pumpernickel', '1').expect(400, foreignKey)
+  await request(app).put(`${day}/exercises/${pistols}`).set(writes).send({ setsDone: 1 }).expect(400, noExercise)
+  await request(app).put(`${day}/exercises/${pistols}/skip`).set(writes).set('X-Pumpernickel', '1').expect(400, noExercise)
   await request(app).put(`${day}/efforts/${pistols}`).set(writes).send({ rpe: 5 }).expect(400, { error: 'There is no such exercise.' })
   await request(app).put(`${day}/exercises/${pistols}/sets/1`).set(writes).send({ reps: 5 }).expect(204)
   await request(app)
     .post('/api/plan')
     .set(writes)
     .send({ ...entry, exerciseId: pistols })
-    .expect(400, foreignKey)
+    .expect(400, noExercise)
   const holiday = (await request(app).post('/api/holidays').set(writes).send({ startsOn: '2027-02-01', endsOn: '2027-02-07' }).expect(201)).body
   await request(app)
     .put(`/api/holidays/${holiday.id}/apart/${pistols}`)

@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { AmountStep, defaultAmount, scaleNutrients } from './AmountStep.tsx'
 import { isYourFood, nutrientKeys, type FoodItem, type FoodNutrients, type Item, type Portion } from './diary-types.ts'
 import { FoodSearch } from './FoodSearch.tsx'
+import { amountLimit, isAmount, maxAmount } from '../../shared/diary/rules.ts'
 import { useT } from '../i18n/index.ts'
 import { foodAmountUnit, formatFoodAmount, formatKcal, getUnits, inputNumber, parseNumber, type UnitSystem, useUnits } from '../common/units.ts'
 
@@ -37,12 +38,19 @@ export function draftOf(item: Pick<Item, 'food' | 'amount' | 'portionName' | 'po
   return newDraft(item.food, portion, item.portionCount ?? 1, item.amount, units)
 }
 
-/** The amount in the food's unit (g/ml, also when typed in oz); NaN when the text is no positive number. */
+/** The amount in the food's unit (g/ml, also when typed in oz); NaN when the text is no positive number. May be over maxAmount: isAmount. */
 export function amountOf(draft: ItemDraft) {
   if (draft.saved && draft.text === draft.saved.text) return draft.saved.amount
   const typed = parseNumber(draft.text)
   const amount = draft.portion ? draft.portion.amount * typed : typed * (draft.unit?.per ?? 1)
   return amount > 0 ? amount : NaN
+}
+
+/** What is wrong with the drafts' amounts, or undefined: one over the limit, else (missing) one without an amount. */
+export function amountProblem(drafts: ItemDraft[], missing: string) {
+  const wrong = drafts.map(amountOf).filter((amount) => !isAmount(amount))
+  if (!wrong.length) return undefined
+  return wrong.some((amount) => amount > maxAmount) ? amountLimit() : missing
 }
 
 /** The item of a recipe/combo body: your food by id, a reference food by its id (the server copies it). */
@@ -57,7 +65,7 @@ export function draftTotals(drafts: ItemDraft[]): FoodNutrients {
   const total = Object.fromEntries(nutrientKeys.map((key) => [key, null])) as FoodNutrients
   for (const draft of drafts) {
     const amount = amountOf(draft)
-    if (!(amount > 0)) continue
+    if (!isAmount(amount)) continue
     const nutrients = scaleNutrients(draft.food.nutrients, amount)
     for (const key of nutrientKeys) if (nutrients[key] !== null) total[key] = (total[key] ?? 0) + nutrients[key]!
   }
@@ -82,10 +90,14 @@ export function ItemRow(props: {
       {props.leading}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{draft.food.name}</span>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {amount > 0 && kcal !== null ? t.foods.kcal(formatKcal((kcal * amount) / 100)) : t.common.unknown}
-          {draft.portion && amount > 0 ? ` · ${formatFoodAmount(amount, draft.food.unit, units)}` : ''}
-        </span>
+        {amount > maxAmount ? (
+          <span className="text-xs text-destructive">{amountLimit()}</span>
+        ) : (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {amount > 0 && kcal !== null ? t.foods.kcal(formatKcal((kcal * amount) / 100)) : t.common.unknown}
+            {draft.portion && amount > 0 ? ` · ${formatFoodAmount(amount, draft.food.unit, units)}` : ''}
+          </span>
+        )}
       </span>
       <span className="flex shrink-0 items-center gap-1.5">
         <Input
@@ -95,7 +107,7 @@ export function ItemRow(props: {
           value={draft.text}
           onChange={(e) => props.onChange({ ...draft, text: e.target.value })}
           onFocus={(e) => e.target.select()}
-          aria-invalid={!(amount > 0)}
+          aria-invalid={!isAmount(amount)}
           disabled={props.dimmed}
         />
         <span className="max-w-20 truncate text-xs text-muted-foreground">

@@ -11,8 +11,8 @@ export function registerMealRoutes(app: Express) {
 
   // Body: [{ key, name }]; an empty name goes back to the default.
   app.put('/api/meals', async (req, res) => {
-    const changes = Array.isArray(req.body) ? req.body : []
-    if (changes.some((meal) => !isMeal(meal?.key) || typeof meal.name !== 'string'))
+    const changes: unknown = req.body
+    if (!Array.isArray(changes) || changes.some((meal) => !isMeal(meal?.key) || typeof meal.name !== 'string'))
       return res.status(400).json({ error: 'Send [{ key, name }] with key breakfast, lunch, dinner or snacks.' })
     const em = requestEm()
     const defaults = defaultNames()

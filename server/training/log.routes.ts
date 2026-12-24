@@ -11,7 +11,7 @@ import { loadWeightLog } from '../body/index.ts'
 import { settingOn } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { DayEffort, DayNote, Exercise, SetLog, SkippedExercise } from './entities.ts'
-import { assertBindable, assertForeignIds, rowId, storedAlike } from '../platform/orm-types.ts'
+import { assertBindable, rowId, storedAlike } from '../platform/orm-types.ts'
 import { bodyKgOn, effortOf, noteSet, setDetails, setSetsDone, setsCsv, trainingDay, trainingHistory, trainingWeek } from './log.ts'
 
 /** Most weeks GET /api/history/:date sends (ten years; the app asks for 8). */
@@ -48,12 +48,11 @@ export function registerLogRoutes(app: Express) {
   })
 
   // INSERT OR IGNORE as before: a second time changes nothing; an :exerciseId that is no number (NULL, which the NOT
-  // NULL ignored) neither. One that is no exercise is refused (the foreign key), as before.
+  // NULL ignored) neither. One that is no exercise is refused, as before.
   app.put('/api/days/:date/exercises/:exerciseId/skip', async (req, res) => {
     if (refuseNoDate(req.params.date, res)) return
     const exerciseId = Number(req.params.exerciseId)
     if (!Number.isNaN(exerciseId)) {
-      assertForeignIds(exerciseId)
       const qb = (requestEm() as SqlEntityManager).createQueryBuilder(SkippedExercise).insert({ date: req.params.date, exerciseId }).onConflict().ignore()
       await qb.applyFilters()
       await qb.execute('run')
@@ -89,7 +88,7 @@ export function registerLogRoutes(app: Express) {
 
   app.put('/api/days/:date/note', async (req, res) => {
     if (refuseNoDate(req.params.date, res)) return
-    assertBindable(req.params.date, req.body.note)
+    assertBindable(req.body.note)
     await requestEm().upsert(DayNote, { date: req.params.date, note: req.body.note })
     res.status(204).end()
   })

@@ -45,10 +45,11 @@ them (units, language & format, adding a theme, the tests).
 - `server/platform/` — what every feature builds on. It imports none of them but the list of tables
   (`server/entities.ts`, which the ORM needs; `scripts/architecture.test.ts` checks it): `orm.ts` the ORM (options,
   migrations, conventions), `orm-types.ts` column types and helpers shared by the entities (`plainRows`, `rowId`, …),
-  `orm-sqlite.ts` its SQLite driver, `users.ts` the people (and what a username may be), `owner.ts` whose rows (see
-  Database), `request-em.ts` each request's EntityManager, `idempotency.ts` the Idempotency-Key middleware (see
-  Offline), `rate-limit.ts` the rate limits' numbers, their 429, `RATE_LIMIT` and `TRUST_PROXY` (the limiters are
-  installed first thing in `app.ts`, see Rate limits), `csv.ts` CSV quoting for both exports, `backup.ts` the copy of
+  `orm-sqlite.ts` its SQLite driver, `refusals.ts` what a broken constraint says (see Database), `users.ts` the
+  people (and what a username may be), `owner.ts` whose rows (see Database), `request-em.ts` each request's
+  EntityManager, `idempotency.ts` the Idempotency-Key middleware (see Offline), `rate-limit.ts` the rate limits'
+  numbers, their 429, `RATE_LIMIT` and `TRUST_PROXY` (the limiters are installed first thing in `app.ts`, see Rate
+  limits), `csv.ts` CSV quoting for both exports, `backup.ts` the copy of
   a SQLite file, `legacy-schema.ts` the adoption of old files, `version.ts` the version this server runs
   (`APP_VERSION` if set and not empty, as a release image is built; otherwise `package.json`'s `version` plus `-dev`),
   `client.ts` the built app (after the API, behind its general rate limit; from `dist/`, or the folder `CLIENT_DIR`
@@ -335,12 +336,12 @@ them (units, language & format, adding a theme, the tests).
   the rules the model needs (per 100 g or ml, a recipe's nutrients from its ingredients and its "Portion", snapshots,
   archiving, dates in the server's time zone; kg always, also when the app shows lb, and as added to the body for
   `bodyweight` exercises; a holiday's plan on its dates and keeping apart; editing the plan of today or later, a
-  holiday's while on holiday); annotations: `readOnlyHint` on the readers; `destructiveHint` on `archive_food`,
-  `delete_entry` and every training change but `skip_exercise`, `add_plan_entry` and `create_holiday` (and the two
-  that make an exercise), as MCP means it (what takes something away or replaces it: `log_sets` drops a set's details
-  with a lower sets done and replaces those given; a note, an effort, an entry, a day's order, a holiday's dates
-  replaced; a skip, an entry, a holiday, a switch taken away), not on `update_food`, `update_recipe` and
-  `update_entry`, though they replace too; `idempotentHint` on every change but the adding ones. Tests:
+  holiday's while on holiday); annotations: `readOnlyHint` on the readers; `destructiveHint` on every
+  change but the adding ones and `skip_exercise`, as MCP means it (what takes something away or replaces it:
+  `update_food` the portions and barcodes, `update_recipe` the ingredients, `update_entry` the amount; `log_sets` drops
+  a set's details with a lower sets done and replaces those given; a note, an effort, a plan entry, a day's order, a
+  holiday's dates replaced; a food archived, a skip, an entry, a holiday, a switch taken away); `idempotentHint` on
+  every change but the adding ones. Tests:
   `adapter.test.ts` (a fake `fetch`, through the SDK's client in memory: each tool's request, answers and refusals,
   the scopes, the start, a redirect, `log_sets` failing part way; `createApi` with a fake signal for the 30 s),
   `server.test.ts` (`node mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe

@@ -9,7 +9,7 @@ import { isSetting, isTimer, type Setting, type Timer } from '../../shared/train
 import { DayEffort, Exercise, ExerciseGroup, MuscleGroup } from './entities.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
-import { assertBindable, assertForeignIds, rowId, storedAlike } from '../platform/orm-types.ts'
+import { assertBindable, rowId, storedAlike } from '../platform/orm-types.ts'
 import {
   addEntry,
   addPlan,
@@ -55,6 +55,9 @@ function entryProblem(body: Record<string, unknown> | undefined) {
   if (optional !== undefined && typeof optional !== 'boolean') return 'optional is true or false.'
   return undefined
 }
+
+/** A plan entry's exercise as a number: NaN, which names none, for text that is no id in digits ('0x1', which Number() takes for 1). */
+const exerciseIdOf = (value: unknown) => (storedAlike(value) ? Number(value) : NaN)
 
 /**
  * A holiday as sent (POST, and PUT: the whole holiday), or why it is none (400): its first and last day as dates, the
@@ -147,7 +150,7 @@ export function registerPlanRoutes(app: Express) {
   app.put('/api/groups/:id', async (req, res) => {
     const id = Number(req.params.id)
     const { name } = req.body
-    assertBindable(name, id)
+    assertBindable(name)
     const row = rowId(id) // one no row can have changes nothing, as SQLite found nothing
     if (row !== undefined) await requestEm().nativeUpdate(MuscleGroup, { id: row }, { name })
     res.json({ id, name })
@@ -366,11 +369,9 @@ export function registerPlanRoutes(app: Express) {
     const minutes = req.body.minutes ?? null
     if (!isPlanMinutes(minutes)) return res.status(400).json({ error: t().training.planMinutes })
     const em = requestEm()
-    const { planId } = req.body // an unknown plan answers before an unbindable planId or exerciseId
-    if (planId !== undefined && !(await hasPlan(em, Number(planId)))) return res.status(404).json({ error: t().training.noSuchPlan })
-    assertBindable(planId ?? null, weekday, exerciseId, sets, reps, notes)
-    assertForeignIds(exerciseId)
-    const fields = { weekday: Number(weekday), exerciseId: Number(exerciseId), sets, reps, notes, optional: !!optional, minutes }
+    const { planId } = req.body // an unknown plan answers before an unknown exercise
+    if (planId !== undefined && !(await hasPlan(em, planId))) return res.status(404).json({ error: t().training.noSuchPlan })
+    const fields = { weekday: Number(weekday), exerciseId: exerciseIdOf(exerciseId), sets, reps, notes, optional: !!optional, minutes }
     const added = await addEntry(em, planId !== undefined ? { planId: Number(planId) } : { on: localDate() }, fields)
     if ('refused' in added) return refuse(res, added)
     res.status(201).json({
@@ -394,9 +395,7 @@ export function registerPlanRoutes(app: Express) {
     const id = Number(req.params.id)
     const { weekday, exerciseId, sets, reps, notes, optional, minutes } = req.body
     if (minutes !== undefined && !isPlanMinutes(minutes)) return res.status(400).json({ error: t().training.planMinutes })
-    assertBindable(weekday, exerciseId, sets, reps, notes)
-    if (rowId(id) !== undefined) assertForeignIds(exerciseId) // one no row can have changes nothing, as SQLite found nothing
-    const fields = { weekday: Number(weekday), exerciseId: Number(exerciseId), sets, reps, notes, optional: !!optional, minutes }
+    const fields = { weekday: Number(weekday), exerciseId: exerciseIdOf(exerciseId), sets, reps, notes, optional: !!optional, minutes }
     const after = await changeEntry(requestEm(), id, fields)
     if (!after) return res.status(404).json({ error: t().training.noSuchEntry })
     res.json({ id, weekday, exerciseId, sets, reps, notes, optional, minutes: after.minutes ?? null, apart: after.apart })

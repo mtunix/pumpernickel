@@ -256,8 +256,10 @@ describeDatabases([
       },
     ]
     for (const run of refusals) await expect(run()).rejects.toThrow(ForeignKeyConstraintViolationException)
-    // An id no row has: the database's own refusal, the same exception.
-    await expect(as(a).insert(Tag, { noteId: 999 })).rejects.toThrow(ForeignKeyConstraintViolationException)
+    // An id no row has: the same exception. So is one no row can have, which Postgres would round to another row's
+    // (1.5) or refuse with another error, and SQLite would look up as it came.
+    for (const noteId of [999, 1.5, 2_147_483_648, NaN, 'abc', '1.5', true])
+      await expect(as(a).insert(Tag, { noteId } as never), String(noteId)).rejects.toThrow('no such Note')
     expect((await all('tags')).map((row) => [row.note_id, row.user_id])).toEqual([[aNote, a]])
     // A loaded one changed to name b's note, then flushed.
     const fork = as(a)

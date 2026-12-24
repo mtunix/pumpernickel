@@ -814,7 +814,7 @@ describe('invalid input', () => {
   test('an empty name is refused', async () => {
     const app = await newApp()
     const response = await request(app).post('/api/groups').send({ name: '' }).expect(400)
-    expect(response.body.error).toMatch(/constraint/)
+    expect(response.body.error).toBe('The value of "name" is not allowed.')
     await request(app).get('/api/groups').expect(200, [])
   })
 })

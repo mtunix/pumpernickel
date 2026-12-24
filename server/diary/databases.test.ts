@@ -115,7 +115,7 @@ async function diaryAnswers(database: TestDatabase) {
     { key: 'snacks', name: 'Snacks' },
   ])
   await call('put', '/api/meals', [{ key: 'tea', name: 'x' }], { status: 400 })
-  await call('put', '/api/meals', { key: 'lunch' }) // (a bug, reported: no list changes nothing and answers 200)
+  await call('put', '/api/meals', { key: 'lunch' }, { status: 400 })
   await call('put', '/api/meals', [{ key: 'lunch', name: 5 }], { status: 400 })
   await call('get', '/api/meals')
 
@@ -273,7 +273,7 @@ async function diaryAnswers(database: TestDatabase) {
   await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', quick: { name: 'x' } }, { status: 400 })
   await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', quick: { name: 'x', nutrients: { kcal: -5 } } }, { status: 400 })
   await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', quick: { name: 'x', nutrients: { kcal: 'a' } } }, { status: 400 })
-  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: true, amount: 10 }) // (a bug, reported: true is food 1, logged)
+  await call('post', '/api/days/2026-11-05/diary', { meal: 'lunch', foodId: true, amount: 10 }, { status: 404 })
   await call('post', '/api/days/2026-11-05/diary', {}, { status: 400 })
 
   // Changing and deleting entries
@@ -471,15 +471,16 @@ async function diaryAnswers(database: TestDatabase) {
   await call('get', '/api/days/2026-12-05/diary')
 
   // Day status
-  for (const date of ['2026-11-09', '2026-11-10', '2026-11-11', 'abc', '2026-13-01']) await call('get', `/api/days/${date}/status`)
+  for (const date of ['2026-11-09', '2026-11-10', '2026-11-11']) await call('get', `/api/days/${date}/status`)
+  for (const date of ['abc', '2026-13-01']) await call('get', `/api/days/${date}/status`, undefined, { status: 400 })
   await call('put', '/api/days/2026-12-07/status', { complete: true })
   await call('put', '/api/days/2026-12-07/status', { complete: false })
   await call('put', '/api/days/2026-12-08/status', { complete: true })
   await call('put', '/api/days/2026-11-09/status', { complete: false })
   await call('put', '/api/days/2026-11-09/status', { complete: 'yes' }, { status: 400 })
   await call('put', '/api/days/abc/status', { complete: true }, { status: 400 })
-  await call('get', '/api/days/abc/diary') // (a bug, reported: a day that is no date answers 200)
-  await call('get', '/api/days/2026-13-01/diary')
+  await call('get', '/api/days/abc/diary', undefined, { status: 400 })
+  await call('get', '/api/days/2026-13-01/diary', undefined, { status: 400 })
 
   // Energy, adaptive, history, check-in
   for (const date of ['2026-10-15', '2026-11-01', '2026-11-10', '2026-11-25', '2026-12-02', '2026-12-07', '2026-12-08'])
@@ -516,8 +517,8 @@ async function diaryAnswers(database: TestDatabase) {
     '{"name":"Huge","unit":"g","nutrients":{"kcal":1e300},"portions":[{"name":"Inf","amount":1e999},{"name":"Big","amount":1e300}]}',
   )
   await call('get', '/api/your-foods?q=huge')
-  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"amount":1e308}') // (a bug, reported: logged, its amount and kcal null)
-  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"portionName":"1 Becher","portionCount":1e307}') // (a bug, reported: logged, its amount and nutrients null)
+  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"amount":1e308}', { status: 400 })
+  await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","foodId":1,"portionName":"1 Becher","portionCount":1e307}', { status: 400 })
   await raw('post', '/api/days/2026-12-10/diary', '{"meal":"lunch","quick":{"name":"x","nutrients":{"kcal":1e999}}}', { status: 400 })
   await call('get', '/api/days/2026-12-10/diary')
   await call('get', '/api/energy/2026-12-10')

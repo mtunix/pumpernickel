@@ -12,7 +12,7 @@ import { NutrientPreview } from './AmountStep.tsx'
 import type { Combo } from './diary-types.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
 import { useT } from '../i18n/index.ts'
-import { amountOf, draftOf, draftTotals, itemBody, ItemPicker, ItemRow } from './ItemRows.tsx'
+import { amountProblem, draftOf, draftTotals, itemBody, ItemPicker, ItemRow } from './ItemRows.tsx'
 import { formatKcal } from '../common/units.ts'
 
 /** More → Foods → Combos: the list (active / archived) and the editor. A meal on Today can be saved as a combo too. */
@@ -91,7 +91,8 @@ function ComboEditor(props: { combo?: Combo; onDone: () => void }) {
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (drafts.some((draft) => !(amountOf(draft) > 0))) return setError(t.foods.combos.enterEveryAmount)
+    const problem = amountProblem(drafts, t.foods.combos.enterEveryAmount)
+    if (problem) return setError(problem)
     const body = { name, favourite, items: drafts.map(itemBody) }
     void run(() => send(combo ? api.put(`/api/combos/${combo.id}`, body) : api.post('/api/combos', body)))
   }

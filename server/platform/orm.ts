@@ -57,8 +57,8 @@
 //   before it goes into a query.
 // - Whole numbers from a request: Postgres rounds 1.5 to 2 in an integer column (another row's id, another set) and
 //   refuses what is beyond its integer, where SQLite stored it as it came. An id that names a row is looked up with
-//   rowId (none for such a value); one written as another row's (a foreign key) goes through assertForeignIds, other
-//   integers a request writes through storedAlike (orm-types.ts).
+//   rowId (none for such a value); one written as another row's (a foreign key) is refused by the EntityManager
+//   (owner.ts, checkReferences); other integers a request writes go through storedAlike (orm-types.ts).
 // - Raw SQL (em.execute, the connection, em.getKysely, raw(), node:sqlite): not on someone's data, as no filter reaches
 //   it; elsewhere only where the ORM can't say it, with a comment why, the same on both databases. The query builder
 //   (em.createQueryBuilder): call `await qb.applyFilters()` before running it. MikroORM's doesn't apply filters by

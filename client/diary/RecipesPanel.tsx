@@ -12,7 +12,7 @@ import { NutrientPreview } from './AmountStep.tsx'
 import type { FoodNutrients, Recipe } from './diary-types.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
 import { useT } from '../i18n/index.ts'
-import { amountOf, draftOf, draftTotals, itemBody, ItemPicker, ItemRow, type ItemDraft } from './ItemRows.tsx'
+import { amountOf, amountProblem, draftOf, draftTotals, itemBody, ItemPicker, ItemRow, type ItemDraft } from './ItemRows.tsx'
 import { foodAmountUnit, formatFoodAmount, formatKcal, formatNumber, inputNumber, parseNumber, type UnitSystem, useUnits } from '../common/units.ts'
 
 /** "500" → 500, "" → null (not given), anything else → NaN. */
@@ -137,7 +137,8 @@ function RecipeEditor(props: { recipe?: Recipe; onDone: () => void }) {
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    if (drafts.some((draft) => !(amountOf(draft) > 0))) return setError(t.foods.recipes.enterEveryAmount)
+    const problem = amountProblem(drafts, t.foods.recipes.enterEveryAmount)
+    if (problem) return setError(problem)
     if (Number.isNaN(cookedWeight) || Number.isNaN(servingCount)) return setError(t.foods.recipes.numbersOrEmpty)
     const body = { name, cookedWeight, servings: servingCount, favourite, ingredients: drafts.map(itemBody) }
     void run(() => send(recipe ? api.put(`/api/recipes/${recipe.foodId}`, body) : api.post('/api/recipes', body)))

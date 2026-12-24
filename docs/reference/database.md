@@ -123,8 +123,13 @@ Everything you enter is in one database, `training.db`: a SQLite file by default
 - **Ids of other rows**: a row written that names another row of someone's data by id (an exercise's group, a plan
   entry's exercise, a logged exercise, …) is checked against the person's own rows, by every way of writing
   (`insert`, `upsert`, `nativeUpdate`, the query builder, flushing an entity). Another person's id is refused as an id
-  no row has (the foreign-key error, 400 in a route), so an answer doesn't tell whether it exists. The database's
-  foreign keys are on the id alone and would let it through.
+  no row has (`NoSuchRow`, a foreign-key error: 400 in a route, "There is no such exercise."), so an answer doesn't tell
+  whether it exists; so is a value no row can have as its id (1.5, `abc`, beyond Postgres's integer), which the two
+  databases would store differently. The database's foreign keys are on the id alone and would let it through.
+- **What a constraint refuses** and no route checked before is a 400 with a message in the request's language, the same
+  on both databases and never the database's words (`server/platform/refusals.ts`): a name taken (UNIQUE), a row that
+  isn't there (a foreign key), `"goal" is missing.` (NOT NULL), `The value of "sex" is not allowed.` (CHECK), the field
+  as the API names it.
 - **Settings** are a person's (`user_settings`: language, theme, units, uses, setup) or the instance's
   (`instance_settings`: the food country, `setup_checked`, `instance_setup_done`, the keys of the flow cookies
   `oidc_state_key` and `passkey_flow_key` (never exported), `device_data_owner`: set once at

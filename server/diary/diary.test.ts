@@ -204,6 +204,52 @@ describe('diary entries', () => {
     await request(app).post('/api/days/10.11.2026/diary').send({ meal: 'lunch', foodId: 1, amount: 1 }).expect(400)
   })
 
+  test('a food id is a number or its digits: true, a list or an object is no food', async () => {
+    const { app } = await newApp()
+    await request(app).post('/api/your-foods').send(skyr).expect(201)
+    const items = [{ foodId: 1, amount: 100 }]
+    await request(app).post('/api/combos').send({ name: 'Morgens', items }).expect(201)
+    const post = (path: string, body: object) => request(app).post(path).send(body)
+    for (const id of [true, [1], { id: 1 }, null]) {
+      await post('/api/days/2026-11-10/diary', { meal: 'lunch', foodId: id, amount: 100 }).expect(404, { error: 'No such food.' })
+      await post('/api/combos', { name: 'X', items: [{ foodId: id, amount: 100 }] }).expect(400, { error: 'A food could not be found.' })
+      await post('/api/days/2026-11-10/diary/combo', { comboId: id, meal: 'lunch' }).expect(404, { error: 'No such combo.' })
+      await post('/api/days/2026-11-10/diary/combo', { comboId: 1, meal: 'lunch', items: [{ foodId: id, amount: 100 }] }).expect(400)
+    }
+    await post('/api/days/2026-11-10/diary', { meal: 'lunch', foodId: '1', amount: 100 }).expect(201)
+  })
+
+  test('a refused log leaves your foods as they were: no copy made, an archived one not restored', async () => {
+    const { app } = await newApp()
+    const refused = () => request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: -1 }).expect(400)
+    const names = async (query = '') => (await request(app).get(`/api/your-foods${query}`).expect(200)).body.map((food: { name: string }) => food.name)
+    await refused()
+    expect(await names()).toEqual([])
+
+    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: 50 }).expect(201)
+    await request(app).put('/api/your-foods/1').send({ archived: true }).expect(200)
+    await refused()
+    expect(await names()).toEqual([])
+    expect(await names('?archived=1')).toEqual(['Kernige Haferflocken'])
+  })
+
+  // A row written stays locked until its transaction ends: on Postgres two saves naming the same two foods in opposite
+  // order would wait for each other.
+  test('a reference food copied before is only read when it is logged again, unless its copy is archived', async () => {
+    const { app, orm } = await testApp({ dbPath: foodsDb, fetch: offline })
+    const log = () => request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: 50 }).expect(201)
+    await log()
+    const queries = captureQueries(orm)
+    const updates = () => queries.filter((query) => /update [`"]foods[`"]/.test(query)).length
+    await log()
+    expect(updates()).toBe(0)
+    await request(app).put('/api/your-foods/1').send({ archived: true }).expect(200)
+    const before = updates()
+    await log()
+    expect(updates()).toBe(before + 1)
+    expect((await request(app).get('/api/your-foods').expect(200)).body).toMatchObject([{ foodId: 1, archived: false }])
+  })
+
   test('a live OFF product is copied too', async () => {
     const product = {
       code: '8001',
@@ -308,6 +354,20 @@ describe('diary entries', () => {
     expect(energy.eaten).toMatchObject({ kcal: 800, fat: 30 })
     expect(energy.week.eaten).toBe(1000)
   })
+})
+
+test('an entry stored above the limit of an amount before there was one: shown, moved and deleted, but no part of a combo', async () => {
+  const { app, em } = await newApp()
+  await request(app).post('/api/your-foods').send(skyr).expect(201)
+  const { id } = (await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'breakfast', foodId: 1, amount: 100 }).expect(201)).body
+  await em.nativeUpdate(DiaryEntry, { id }, { amount: 1e9, kcal: 630_000_000 })
+  await request(app)
+    .post('/api/combos')
+    .send({ name: 'Zu viel', from: { date: '2026-11-10', meal: 'breakfast' } })
+    .expect(400, { error: 'An amount is at most 100,000 g or ml.' })
+  expect((await request(app).put(`/api/diary/${id}`).send({ meal: 'lunch' }).expect(200)).body).toMatchObject({ meal: 'lunch', amount: 1e9 })
+  expect((await request(app).get('/api/days/2026-11-10/diary').expect(200)).body.meals[1].entries).toMatchObject([{ id, amount: 1e9 }])
+  await request(app).delete(`/api/diary/${id}`).set('X-Pumpernickel', '1').expect(204)
 })
 
 describe('copying, day complete, suggestions', () => {
@@ -466,6 +526,10 @@ describe('copying, day complete, suggestions', () => {
       .put('/api/meals')
       .send([{ key: 'tea', name: 'Tea' }])
       .expect(400)
+    await request(app)
+      .put('/api/meals')
+      .send({ key: 'lunch', name: 'Mittag' }) // no list
+      .expect(400, { error: 'Send [{ key, name }] with key breakfast, lunch, dinner or snacks.' })
   })
 
   test('the diary downloads as CSV, one row per entry, and is in the JSON export', async () => {

@@ -281,6 +281,42 @@ describe('combos', () => {
   })
 })
 
+test('an item of a recipe or combo is at most 100,000 g or ml, by amount or by portions', async () => {
+  const app = await newApp()
+  await request(app).post('/api/your-foods').send(oats).expect(201)
+  const post = (path: string, body: object) => request(app).post(path).send(body)
+  const most = { foodId: 1, amount: 100_000 }
+  await post('/api/recipes', { name: 'Most', ingredients: [most] }).expect(201)
+  await post('/api/combos', { name: 'Most', items: [most] }).expect(201)
+  const limit = { error: 'An amount is at most 100,000 g or ml.' }
+  for (const item of [
+    { foodId: 1, amount: 100_001 },
+    { foodId: 1, portionName: 'Tasse', portionCount: 1251 }, // × 80 g
+  ]) {
+    await post('/api/recipes', { name: 'More', ingredients: [item] }).expect(400, limit)
+    await post('/api/combos', { name: 'More', items: [item] }).expect(400, limit)
+  }
+  await post('/api/days/2026-11-10/diary/combo', { comboId: 1, meal: 'lunch', items: [{ foodId: 1, amount: 100_001 }] }).expect(400, limit)
+})
+
+test('a refused recipe or combo leaves no copies of its reference foods', async () => {
+  const app = await newApp()
+  await request(app).post('/api/your-foods').send(oats).expect(201)
+  const good = [{ foodId: 1, amount: 50 }]
+  await request(app).post('/api/recipes').send({ name: 'Hafer pur', ingredients: good }).expect(201) // food 2
+  await request(app).post('/api/combos').send({ name: 'Morgens', items: good }).expect(201)
+  const bad = [
+    { refId: 'off:20283360', amount: 50 },
+    { foodId: 1, amount: 0 },
+  ] // the first is fine, the second refused
+  await request(app).post('/api/recipes').send({ name: 'X', ingredients: bad }).expect(400)
+  await request(app).put('/api/recipes/2').send({ ingredients: bad }).expect(400)
+  await request(app).post('/api/combos').send({ name: 'X', items: bad }).expect(400)
+  await request(app).put('/api/combos/1').send({ items: bad }).expect(400)
+  const foods = (await request(app).get('/api/your-foods').expect(200)).body
+  expect(foods.map((food: { name: string }) => food.name).sort()).toEqual(['Hafer pur', 'Haferflocken'])
+})
+
 describe('foods used in recipes and combos', () => {
   test('are archived instead of deleted, and say where they are used', async () => {
     const app = await newApp()

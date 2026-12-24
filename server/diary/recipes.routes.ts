@@ -5,7 +5,7 @@ import { nutrientKeys, type Nutrients } from '../../shared/food-data/item.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { createFood, searchYourFoods } from './your-foods.ts'
 import { sendInputError } from './your-foods.routes.ts'
-import { checkItems, saveItems, type RefFood } from './items.ts'
+import { checkItems, refFoodsOf, saveItems, type RefFood } from './items.ts'
 import { storeRecipeNutrients } from './recipe-nutrients.ts'
 import { InputError } from '../../shared/diary/rules.ts'
 import { t } from '../../shared/i18n/index.ts'
@@ -54,8 +54,9 @@ export function registerRecipeRoutes(app: Express, options: { refFood: RefFood }
     const body = req.body ?? {}
     try {
       const recipe = checkRecipe(body)
-      const ingredients = await checkItems(em, body.ingredients, options.refFood, { noRecipes: true })
+      const refs = await refFoodsOf(body.ingredients, options.refFood)
       const id = await em.transactional(async (em) => {
+        const ingredients = await checkItems(em, body.ingredients, refs, { noRecipes: true })
         // A food of kind 'recipe' with no nutrients yet: storeRecipeNutrients works them out from the ingredients.
         const nutrients = { ...noNutrients, kcal: 0 }
         const food = {
@@ -90,9 +91,10 @@ export function registerRecipeRoutes(app: Express, options: { refFood: RefFood }
     const id = current.foodId
     try {
       const recipe = checkRecipe(body, current)
-      const ingredients = body.ingredients === undefined ? undefined : await checkItems(em, body.ingredients, options.refFood, { noRecipes: true })
-      if (ingredients?.some((ingredient) => ingredient.foodId === id)) throw new InputError(t().diary.recipeInItself)
+      const refs = await refFoodsOf(body.ingredients, options.refFood)
       await em.transactional(async (em) => {
+        const ingredients = body.ingredients === undefined ? undefined : await checkItems(em, body.ingredients, refs, { noRecipes: true })
+        if (ingredients?.some((ingredient) => ingredient.foodId === id)) throw new InputError(t().diary.recipeInItself)
         await em.nativeUpdate(
           Food,
           { id },

@@ -15,8 +15,14 @@ export const en = {
     perWeek: (unit: string) => `${unit}/week`,
   },
 
-  /** app.ts: a UNIQUE constraint broken by a name typed. */
+  /** platform/refusals.ts: a UNIQUE constraint broken by a name typed. */
   nameTaken: 'This name is already taken.',
+  /** platform/refusals.ts: the other constraints; the field as the API names it, where it is known. */
+  refused: {
+    reference: 'Something this refers to does not exist (any more).',
+    missing: (field?: string) => (field ? `"${field}" is missing.` : 'A value is missing.'),
+    notAllowed: (field?: string) => (field ? `The value of "${field}" is not allowed.` : 'A value is not allowed.'),
+  },
   /** idempotency.ts: the same change sent again while the first is still running. */
   stillSaving: 'This change is still being saved.',
   /** rate-limit.ts: a client over a rate limit (HTTP 429); minutes until it may try again, at least 1. */
@@ -149,6 +155,7 @@ export const en = {
     pace: (min: string, max: string) => `The pace must be between ${min} and ${max} % body weight per week.`,
     deficit: (min: string, max: string) => `The deficit or surplus must be between ${min} and ${max} kcal a day.`,
     activityShare: (min: string, max: string) => `The activity kcal added must be between ${min} and ${max} %.`,
+    perKg: "Protein and fat per kg can't be less than 0.",
     macrosSum: 'Protein, carbs and fat must add up to 100 %.',
     goalWeight: (limits: string) => `The goal weight must be between ${limits}, or empty.`,
     weight: (limits: string) => `Enter a weight between ${limits}.`,
@@ -221,6 +228,7 @@ export const en = {
 
   training: {
     noSuchExercise: 'There is no such exercise.',
+    noSuchGroup: 'There is no such muscle group.',
     noSuchPlan: 'There is no such plan.',
     noSuchEntry: 'There is no such plan entry.',
     noSuchMilestone: 'There is no such milestone.',
@@ -267,6 +275,7 @@ export const en = {
     portions: 'Enter how many portions.',
     noPortion: (portion: string) => `The food has no portion "${portion}".`,
     amount: 'Enter the amount.',
+    amountLimit: (most: string) => `An amount is at most ${most} g or ml.`,
     amountOf: (food: string) => `Enter the amount of ${food}.`,
     kcalOrMacros: 'Enter the kcal or the macros.',
     enterName: 'Enter a name.',
