@@ -25,11 +25,15 @@ export async function setupLink() {
 /** A date as YYYY-MM-DD, in the time zone the browser and the server run in (playwright.config.ts). */
 const iso = (date: Date) => date.toLocaleDateString('sv-SE', { timeZone: process.env.E2E_TZ })
 
-/** Today, or `days` from it (negative: before), as the app's ?date= takes it. */
+/**
+ * Today, or `days` from it (negative: before), as the app's ?date= takes it. Today is the run's zone's; the days are
+ * counted in UTC, where noon stays on its date (read in the run's zone, which is UTC+12 for a run started in the hour
+ * after midnight UTC, noon UTC is already the next day's midnight).
+ */
 export function day(days = 0) {
   const date = new Date(`${iso(new Date())}T12:00:00Z`)
   date.setUTCDate(date.getUTCDate() + days)
-  return iso(date)
+  return date.toISOString().slice(0, 10)
 }
 
 /** The weekday of this week (Monday first, the app's week), as YYYY-MM-DD: 0 Monday, 1 Tuesday, … */
