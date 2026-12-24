@@ -13,8 +13,8 @@ export const history = {
     description: (min: number, max: number) => `Done sets per week. ${min}–${max} is the zone.`,
     table: 'Sets per muscle group and week',
     group: 'Muscle group',
-    /** A cell: "Chest, week of 2 Nov: 9 sets" (+ the zone for screen readers). */
-    cell: (group: string, week: string, sets: number) => `${group}, week of ${week}: ${sets} sets`,
+    /** A cell: "Chest, week of 2 Nov: 9 sets", "6.5 sets" (+ the zone for screen readers). */
+    cell: (group: string, week: string, sets: string) => `${group}, week of ${week}: ${sets} sets`,
     inZone: ', in zone',
     above: (max: number) => `, above ${max}`,
     /** The legend: "8–12 zone". */

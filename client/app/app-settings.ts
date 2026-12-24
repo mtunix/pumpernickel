@@ -2,6 +2,7 @@
 // (i18n/), the colour theme (common/theme.ts) and the rest timer (training/rest-state.ts). All are kept in localStorage for the first render; the server is
 // asked once per start (App), as they may have been changed on another phone. Offline: as kept.
 import { isThemeId } from '../../shared/theme.ts'
+import type { SecondarySets } from '../../shared/training/week.ts'
 import { isLanguageSetting, type LanguageSetting, setLanguage, storedLanguage } from '../i18n/index.ts'
 import { send } from '../offline/http.ts'
 import { setThemeId, storedThemeId } from '../common/theme.ts'
@@ -9,8 +10,11 @@ import { setRestTimer, storedRestTimer } from '../training/rest-state.ts'
 import { isRestTimer, type RestTimer } from '../../shared/training/rest.ts'
 import { isUnitSystem, setUnits, storedUnits, type UnitSystem } from '../common/units.ts'
 
-/** The app-wide settings as GET/PUT /api/settings send them. */
-export type AppSettings = { units: UnitSystem; language: LanguageSetting; theme: string; restTimer: RestTimer }
+/**
+ * The app-wide settings as GET/PUT /api/settings send them. secondarySets is read where it is changed (Plan's
+ * VolumeCard), not kept here: the week and the history come counted.
+ */
+export type AppSettings = { units: UnitSystem; language: LanguageSetting; theme: string; restTimer: RestTimer; secondarySets: SecondarySets }
 
 /** Shows what the server has (an answer of GET or PUT /api/settings). */
 export function applySettings(settings: Partial<AppSettings>) {

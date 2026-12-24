@@ -14,7 +14,7 @@ import { type Band, type BandOrder, bandOrderOf, combinationRange, helpOf } from
 import { bestOf } from '../../shared/training/rules.ts'
 import { combinationText } from '../training/bands.ts'
 import { BandSwatch } from '../training/exercises/BandsCard.tsx'
-import { kgToShown, useUnits, weightUnit } from '../common/units.ts'
+import { formatNumber, kgToShown, useUnits, weightUnit } from '../common/units.ts'
 import { WaistHistory } from '../body/WaistHistory.tsx'
 import { WeightHistory } from '../body/WeightHistory.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
@@ -72,6 +72,9 @@ function GroupWeeks({ history }: { history: History }) {
   const t = useT().history.groupWeeks
   const zoneLabel = { low: '', in: t.inZone, high: t.above(weeklyZone.max) }
   const groups = history.weeks[0]?.groups ?? []
+  const { min, max } = weeklyZone
+  // With half sets (secondary groups counted so) there is a 7.5 between 1–7 and 8–12.
+  const halves = history.weeks.some((week) => week.groups.some((group) => group.setsDone % 1 !== 0))
   return (
     <Card>
       <CardHeader>
@@ -99,14 +102,15 @@ function GroupWeeks({ history }: { history: History }) {
                 {history.weeks.map((week) => {
                   const sets = week.groups[row].setsDone
                   const zone = zoneOf(sets)
+                  const cell = t.cell(group.name, formatShortDay(week.start), formatNumber(sets))
                   return (
                     <td
                       key={week.start}
-                      aria-label={`${t.cell(group.name, formatShortDay(week.start), sets)}${zone ? zoneLabel[zone] : ''}`}
-                      title={t.cell(group.name, formatShortDay(week.start), sets)}
+                      aria-label={`${cell}${zone ? zoneLabel[zone] : ''}`}
+                      title={cell}
                       className={cn('h-7 min-w-7 rounded-md text-center text-xs font-medium tabular-nums', zone ? zoneStyle[zone] : 'text-muted-foreground')}
                     >
-                      {sets || '·'}
+                      {sets ? formatNumber(sets) : '·'}
                     </td>
                   )
                 })}
@@ -115,9 +119,9 @@ function GroupWeeks({ history }: { history: History }) {
           </tbody>
         </table>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <LegendSwatch zone="low" label={`1–${weeklyZone.min - 1}`} />
+          <LegendSwatch zone="low" label={halves ? `< ${min}` : `1–${min - 1}`} />
           <LegendSwatch zone="in" label={t.zone(weeklyZone.min, weeklyZone.max)} />
-          <LegendSwatch zone="high" label={`${weeklyZone.max + 1}+`} />
+          <LegendSwatch zone="high" label={halves ? `> ${max}` : `${max + 1}+`} />
         </div>
       </CardContent>
     </Card>

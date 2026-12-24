@@ -109,7 +109,8 @@ test('More → Plan in German: weekday names, rest days, the plan range and the 
   expect(plans.getByText('Aktuell')).toBeInTheDocument()
   expect(plans.getByRole('button', { name: 'Neuer Plan' })).toBeInTheDocument()
 
-  const volume = within(screen.getByRole('region', { name: 'Wochenvolumen' }))
+  const volume = within(await screen.findByRole('region', { name: 'Wochenvolumen' }))
+  expect(volume.getByRole('switch', { name: 'Sätze für mithelfende Muskeln halb zählen' })).not.toBeChecked()
   expect(volume.getByText('Geplante Sätze pro Muskelgruppe: 0 von 2 im Zielbereich 8–12.')).toBeInTheDocument()
   expect(volume.getByRole('group', { name: 'Triceps' })).toHaveTextContent('Von Dips 16.')
   const back = within(volume.getByRole('group', { name: 'Back' }))

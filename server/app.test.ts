@@ -685,9 +685,10 @@ describe('weekly totals', () => {
         ],
         sources: {
           exercises: [
-            { id: 1, groupIds: [1, 2] },
-            { id: 2, groupIds: [2] },
+            { id: 1, groupIds: [1, 2], secondaryGroupIds: [] },
+            { id: 2, groupIds: [2], secondaryGroupIds: [] },
           ],
+          counting: 'full',
           days: [
             { date: '2026-11-02', exerciseId: 1, planned: [], setsDone: 4, skipped: false },
             { date: '2026-11-08', exerciseId: 2, planned: [], setsDone: 3, skipped: false },

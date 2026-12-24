@@ -10,7 +10,7 @@ export const history: Messages['history'] = {
     description: (min, max) => `Erledigte Sätze pro Woche. ${min}–${max} ist der Zielbereich.`,
     table: 'Sätze pro Muskelgruppe und Woche',
     group: 'Muskelgruppe',
-    cell: (group, week, sets) => `${group}, Woche ab ${week}: ${sets === 1 ? '1 Satz' : `${sets} Sätze`}`,
+    cell: (group, week, sets) => `${group}, Woche ab ${week}: ${sets === '1' ? '1 Satz' : `${sets} Sätze`}`,
     inZone: ', im Zielbereich',
     above: (max) => `, über ${max}`,
     zone: (min, max) => `${min}–${max} Zielbereich`,

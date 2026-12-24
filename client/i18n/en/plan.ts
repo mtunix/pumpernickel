@@ -122,14 +122,21 @@ export const plan = {
   /** Weekly volume: planned sets per muscle group against the zone ("8–12"). */
   volume: {
     title: 'Weekly volume',
+    /** The switch: what a set counts for the groups that only help (Exercises), and its note */
+    half: "Count a helping muscle's sets as half",
+    halfNote: 'A set of dips is then 1 for the chest and 0.5 for the triceps, in Training and History too. Exercises says which muscles help.',
+    /** After an exercise to add, when that is so for the group it is offered for */
+    countsHalf: 'counts half',
     inZone: (n: number, total: number, zone: string) => `Planned sets per muscle group: ${n} of ${total} in the ${zone} zone.`,
     above: (max: number) => `Above ${max}`,
     /** Where a group's sets come from: "From Dips 16, Push-ups 8." */
     from: (list: string) => `From ${list}.`,
     allInZone: 'Every group is in the zone.',
-    optional: (n: number) => ` (+${n} optional)`,
+    optional: (sets: string) => ` (+${sets} optional)`,
     noExercise: 'No exercise trains it yet (More → Exercises).',
+    /** Before the exercises to add; addSome when they take different numbers of sets, each then says its own */
     addSets: (n: number) => `Add ${n} ${n === 1 ? 'set' : 'sets'}, e.g.:`,
+    addSome: 'Add, e.g.:',
     alreadyPlanned: 'already planned',
     newInPlan: 'new in the plan',
     alreadyAbove: (group: string) => `${group} already above`,

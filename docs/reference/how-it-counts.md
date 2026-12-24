@@ -1,7 +1,7 @@
 # How it counts
 
-- An exercise can belong to several muscle groups. Every done set counts fully for each of its groups
-  (5 sets of push-ups = 5 for Chest and 5 for Triceps).
+- An exercise can belong to several muscle groups. Every done set counts for each of its groups
+  (5 sets of push-ups = 5 for Chest and 5 for Triceps), or as half for those that only help, if you choose so:
 - **Primary and secondary groups** (`exercise_groups.secondary`): a group is one the exercise is done for (primary) or
   one that only helps (triceps in a dip). `GET /api/exercises` sends all of them as `groupIds` and the secondary ones as
   `secondaryGroupIds`, some of `groupIds`; every link from before is primary. An exercise with groups has at least one
@@ -15,6 +15,19 @@
   - More → Exercises: a tap on a group goes from off to a main one (filled), to one that helps (outlined) and off again
     (`tapGroup` in `client/training/exercises/muscles.ts`). The only main one of several stays, and the card says why; a
     group on its own goes off at once.
+- **What a set counts for a secondary group**: `full` (1, the default: as for a primary one, so nothing changes until
+  you choose) or `half` (0.5), the switch "Count a helping muscle's sets as half" on Plan's Weekly volume card. It is
+  the person's setting `secondary_sets` (`GET/PUT /api/settings`, `{ secondarySets: 'full' | 'half' }`; anything else is
+  400), in the JSON export with the others. One rule, `shareOf(exercise, groupId, counting)` in `shared/training/week.ts`
+  (0, 0.5 or 1), counts for the week (done and "+N planned", also for sets waiting offline: its `sources` carry
+  `secondaryGroupIds` and `counting`, and a week saved without them counts fully), for History's weeks and for Weekly
+  volume; weeks gone by are counted the way chosen now.
+  - Worked example: 4 sets each of narrow push-ups (triceps primary), dips, pike push-ups and military press (triceps
+    secondary) are 16 sets for the triceps at full, 4 + 2 + 2 + 2 = **10** at half.
+  - Half is a common convention, not a measured value (no study was found to cite), and the 8–12 zone is the same
+    either way. Halves show as "6.5 / 8" ("6,5" in German); 7.5 is below the zone and 12.5 above it, and History's
+    legend then reads "< 8", "8–12", "> 12".
+  - It changes only sets per muscle group: not the activity kcal, "x of y done", training days, a day's sets or records.
 - Sessions such as bouldering or light hangs are planned as `1` set, so one session counts as 1.
 - The Training screen starts with
   one line for the date, "Today" and "4 / 6" (under it on a holiday's dates its tag, see Holidays), over a segment per
@@ -251,9 +264,13 @@
       show the reps and kg of the sets with the same bands together, then those bands as a chip. The CSV fills both
       columns.
 - **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
-  at the lower end of "5–6", optional ones apart) against 8–12. Groups below get up to 3 of your exercises that train
-  them (those that push no group above 12 first, then ones not planned yet), each addable to a day with the missing
-  sets (at most 4) and the reps it is planned with elsewhere; groups above list where their sets come from.
+  at the lower end of "5–6", optional ones apart) against 8–12, those of secondary groups counted as its switch says
+  (see What a set counts for a secondary group). Groups below get up to 3 of your exercises that train them (those with
+  the group as a primary one first, then those that push no group above 12, then ones not planned yet; one that only
+  helps says "counts half" when it does), each addable to a day with the sets it takes to reach 8 (the missing ones by
+  what one of its sets counts for the group, rounded up, at most 4: at 6.5 / 8 it is 2 sets, or 3 of one that counts
+  half) and the reps it is planned with elsewhere. The number is above them ("Add 2 sets, e.g.:"), or with each when
+  they differ. Groups above list where their sets come from.
 - **Plans over time** (top of More → Plan, `plans` table, `server/training/plan.ts`): a plan applies from its start
   date until the day before the next one starts (no end date stored, so no gaps or overlaps); the first plan also
   covers the days before it. "New plan" starts one after the last, as a copy of it, with an optional note (why it

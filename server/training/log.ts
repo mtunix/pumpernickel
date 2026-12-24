@@ -14,14 +14,16 @@ import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { csvField } from '../platform/csv.ts'
 import { addDays, weekdayOf, weekOf } from '../../shared/dates.ts'
 import { loadWeightLog, type WeightLog } from '../body/index.ts'
+import { secondarySetsOf } from '../settings/index.ts'
 import type { TrainingSource } from '../../shared/activities/from-training.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
 import { calendarOf, keptApart, planIdIn, type Holiday } from './plan.ts'
 import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, SetDetail, SetLog, SkippedExercise } from './entities.ts'
+import { type Muscles, musclesOf } from './exercises.ts'
 import { recordBefore, setDetailsOf } from './records.ts'
 import { settingOn } from './setting.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
-import { weekTotals, type WeekDay, type WeekSources } from '../../shared/training/week.ts'
+import { type SecondarySets, weekTotals, type WeekDay, type WeekSources } from '../../shared/training/week.ts'
 import { bandIdsOf, fitsBands, isBandIds } from '../../shared/training/bands.ts'
 import { bandsIn, bandsOf, bandsText } from './bands.ts'
 import { assertBindable, compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
@@ -218,14 +220,19 @@ export async function noteSet(
 }
 
 /**
- * The muscle groups of each exercise (exercise id → group ids, by group id). Plain rows, not entities: read for every
- * week of the history, and entities with a key of three columns take their time.
+ * The muscle groups of each exercise that has any (exercise id → its groups, by id). Plain rows, not entities: entities
+ * with a key of three columns take their time.
  */
-async function groupsByExercise(em: EntityManager) {
-  const groups = new Map<number, number[]>()
-  const links = await plainRows(em, ExerciseGroup, {}, { fields: ['exerciseId', 'groupId'], orderBy: { groupId: 'asc', exerciseId: 'asc' } })
-  for (const link of links) groups.set(link.exerciseId, [...(groups.get(link.exerciseId) ?? []), link.groupId])
-  return groups
+async function groupsByExercise(em: EntityManager): Promise<Map<number, Muscles>> {
+  const fields = ['exerciseId', 'groupId', 'secondary'] as const
+  const links = await plainRows(em, ExerciseGroup, {}, { fields: [...fields], orderBy: { groupId: 'asc', exerciseId: 'asc' } })
+  return new Map([...groupBy(links, (link) => link.exerciseId)].map(([id, links]) => [id, musclesOf(links)]))
+}
+
+/** What sets per muscle group are counted by (weekTotals): each exercise's groups, by id, and how secondary ones count. */
+async function countedBy(em: EntityManager): Promise<{ exercises: WeekSources['exercises']; counting: SecondarySets }> {
+  const exercises = [...(await groupsByExercise(em))].map(([id, muscles]) => ({ id, ...muscles }))
+  return { exercises: exercises.sort((a, b) => a.id - b.id), counting: await secondarySetsOf(em) }
 }
 
 /**
@@ -233,7 +240,6 @@ async function groupsByExercise(em: EntityManager) {
  * and those its required plan entries ask for from `from` on (each day's plan), by date, then exercise.
  */
 async function weekSources(em: EntityManager, start: string, end: string, from: string): Promise<WeekSources> {
-  const exercises = [...(await groupsByExercise(em))].map(([id, groupIds]) => ({ id, groupIds }))
   const calendar = await calendarOf(em)
   const days = new Map<string, WeekDay>()
   const dayOf = (date: string, exerciseId: number) => {
@@ -253,19 +259,17 @@ async function weekSources(em: EntityManager, start: string, end: string, from: 
     if (day) day.skipped = true // (one with nothing done or planned to come counts nothing)
   }
   return {
-    exercises: exercises.sort((a, b) => a.id - b.id),
+    ...(await countedBy(em)),
     days: [...days.values()].sort((a, b) => compareText(a.date, b.date) || a.exerciseId - b.exerciseId),
   }
 }
 
-/** Sets done per muscle group start..end (every group, by id; 0 without any). */
-async function groupTotals(em: EntityManager, start: string, end: string) {
+/** Sets done per muscle group start..end (every group, by id; 0 without any), counted as the week's (weekTotals). */
+async function groupTotals(em: EntityManager, counted: Awaited<ReturnType<typeof countedBy>>, start: string, end: string) {
   const groups = await em.find(MuscleGroup, {}, { orderBy: { id: 'asc' } })
-  const groupsOf = await groupsByExercise(em)
-  const totals = new Map<number, number>()
-  for (const log of await plainRows(em, SetLog, { date: { $gte: start, $lte: end } }, { fields: ['exerciseId', 'setsDone'] }))
-    for (const groupId of groupsOf.get(log.exerciseId) ?? []) totals.set(groupId, (totals.get(groupId) ?? 0) + log.setsDone)
-  return groups.map(({ id, name }) => ({ id, name, setsDone: totals.get(id) ?? 0 }))
+  const logs = await plainRows(em, SetLog, { date: { $gte: start, $lte: end } }, { fields: ['date', 'exerciseId', 'setsDone'] })
+  const days = logs.map(({ date, exerciseId, setsDone }) => ({ date, exerciseId, setsDone, planned: [], skipped: false }))
+  return weekTotals(groups, { ...counted, days }).map(({ id, name, setsDone }) => ({ id, name, setsDone }))
 }
 
 /**
@@ -282,9 +286,10 @@ export async function trainingWeek(em: EntityManager, date: string, from: string
 /** The given number of weeks up to the one containing date (oldest first) and the training days in them. */
 export async function trainingHistory(em: EntityManager, date: string, weekCount: number) {
   const weeks = []
+  const counted = await countedBy(em)
   for (let back = weekCount - 1; back >= 0; back--) {
     const { start, end } = weekOf(addDays(date, -7 * back))
-    weeks.push({ start, end, groups: await groupTotals(em, start, end) })
+    weeks.push({ start, end, groups: await groupTotals(em, counted, start, end) })
   }
   // Sets done per date, oldest first; days with none left out.
   const range = { date: { $gte: weeks[0].start, $lte: weeks[weeks.length - 1].end } }
@@ -386,7 +391,7 @@ export async function setsCsv(em: EntityManager) {
     ['date', 'exercise', 'muscle groups', 'set', 'reps or seconds', 'kg', 'easier variation', 'its reps', 'setting', 'its value', 'reps in the time', 'bands'],
   ]
   for (const log of logs) {
-    const groups = (groupsOf.get(log.exerciseId) ?? []).map((id) => groupNames.get(id)).join('; ')
+    const groups = (groupsOf.get(log.exerciseId)?.groupIds ?? []).map((id) => groupNames.get(id)).join('; ')
     const logDetails = details.get(JSON.stringify([log.date, log.exerciseId])) ?? []
     const value = log.setting === null || log.setting === undefined ? undefined : (await settingOn(em, log.exerciseId, log.date))?.value
     const named = value === undefined ? '' : (JSON.parse(String(log.setting)) as Setting)

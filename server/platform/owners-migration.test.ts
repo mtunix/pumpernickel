@@ -176,7 +176,9 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
       }) as typeof fetch,
     }
     const app = appWithoutLogin(orm, offline)
-    await request(app).get('/api/settings').expect(200, { units: 'imperial', language: 'en-US', theme: 'pumpernickel', restTimer: 'silent' })
+    await request(app)
+      .get('/api/settings')
+      .expect(200, { units: 'imperial', language: 'en-US', theme: 'pumpernickel', restTimer: 'silent', secondarySets: 'full' })
     expect((await request(app).get('/api/reminders').expect(200)).body).toMatchObject({ enabled: true, weighInBy: '09:00', loggedBy: null })
     await request(app).put('/api/reminders').send({ enabled: false, serverUrl: null, topic: 'mine', weighInBy: null, loggedBy: null }).expect(200)
     expect(await connection.execute('select id, topic from reminder_settings')).toEqual([{ id: 1, topic: 'mine' }])

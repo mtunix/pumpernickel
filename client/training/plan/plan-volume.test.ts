@@ -1,4 +1,4 @@
-import { candidatesFor, planVolume, setsToAdd } from './plan-volume.ts'
+import { candidatesFor, planVolume } from './plan-volume.ts'
 import type { Exercise, PlanEntry } from '../types.ts'
 
 const groups = [
@@ -66,9 +66,10 @@ test('for a group below the zone: exercises that keep others out of the excess f
     ['Pull-ups', true, []],
     ['Muscle-ups', false, ['Triceps']],
   ])
-  expect(setsToAdd(volume[0])).toBe(4)
-  expect(setsToAdd({ ...volume[0], planned: 2 })).toBe(4) // at most 4 at once
-  expect(setsToAdd({ ...volume[0], planned: 7 })).toBe(1)
+  const sets = (planned: number) => candidatesFor({ ...volume[0], planned }, volume, exercises, plan).map((c) => c.sets)
+  expect(sets(4)).toEqual([4, 4, 4])
+  expect(sets(2)).toEqual([4, 4, 4]) // at most 4 at once
+  expect(sets(7)).toEqual([1, 1, 1])
 })
 
 test('candidates: fewest groups pushed above the zone, then new ones, then fewer other groups, then by name', () => {
@@ -83,4 +84,56 @@ test('12 sets is the top of the zone, not above it', () => {
   const volume = planVolume(twelve, exercises, groups)
   expect(volume[1].planned).toBe(12)
   expect(candidatesFor(volume[0], volume, exercises, twelve).find((c) => c.exercise.name === 'Muscle-ups')?.over).toEqual([])
+})
+
+describe('exercises that only help a group', () => {
+  // Dips and military press are for others, the triceps help; pushdowns are for them.
+  const helping = [
+    { ...exercise(1, 'Dips', [1, 2]), secondaryGroupIds: [2] },
+    { ...exercise(2, 'Military press', [2, 3]), secondaryGroupIds: [2] },
+    exercise(3, 'Pushdowns', [2]),
+  ]
+  const plan = [entry(1, '3'), entry(2, '3–4'), entry(3, '4'), entry(1, '3', true)]
+
+  test('their planned sets count as half when secondary ones do, else fully', () => {
+    const triceps = (counting?: 'full' | 'half') => planVolume(plan, helping, groups, counting)[1]
+    expect(triceps('half')).toMatchObject({ planned: 7, optional: 1.5 })
+    expect(triceps('half').from).toEqual([
+      { exerciseId: 3, sets: 4 },
+      { exerciseId: 1, sets: 1.5 },
+      { exerciseId: 2, sets: 1.5 },
+    ])
+    expect(triceps('full')).toMatchObject({ planned: 10, optional: 3 })
+    expect(triceps()).toEqual(triceps('full'))
+  })
+
+  test('come after those done for it, even one that is planned and pushes another group above the zone', () => {
+    const narrow = exercise(4, 'Narrow push-ups', [2, 3])
+    const all = [...helping, narrow]
+    const busy = [entry(4, '1'), entry(2, '12')] // Calves: 13
+    const volume = planVolume(busy, all, groups, 'half')
+    expect(candidatesFor(volume[1], volume, all, busy).map((c) => [c.exercise.name, c.helps, c.planned, c.over])).toEqual([
+      ['Pushdowns', false, false, []],
+      ['Narrow push-ups', false, true, ['Calves']],
+      ['Dips', true, false, []],
+      ['Military press', true, true, ['Calves']],
+    ])
+  })
+
+  test('get as many sets as reach the zone, twice those of a main one when they count half, at most 4', () => {
+    const volume = planVolume(plan, helping, groups, 'half')
+    const sets = (planned: number, counting?: 'full' | 'half') =>
+      candidatesFor({ ...volume[1], planned }, volume, helping, plan, counting).map((c) => [c.exercise.name, c.sets])
+    const all = (main: number, helps: number) => [
+      ['Pushdowns', main],
+      ['Dips', helps],
+      ['Military press', helps],
+    ]
+    expect(sets(6.5, 'half')).toEqual(all(2, 3))
+    expect(sets(7, 'half')).toEqual(all(1, 2))
+    expect(sets(7.5, 'half')).toEqual(all(1, 1))
+    expect(sets(5, 'half')).toEqual(all(3, 4))
+    expect(sets(6, 'full')).toEqual(all(2, 2))
+    expect(sets(6)).toEqual(all(2, 2))
+  })
 })

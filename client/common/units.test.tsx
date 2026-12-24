@@ -56,7 +56,13 @@ test('More → Settings switches the units, saved for every phone, right above A
   await userEvent.click(units.getByRole('radio', { name: /^Imperial/ }))
 
   await waitFor(() => expect(units.getByRole('radio', { name: /^Imperial/ })).toHaveAttribute('aria-checked', 'true'))
-  expect((await api.get('/api/settings')).body).toEqual({ units: 'imperial', language: 'auto', theme: 'pumpernickel', restTimer: 'silent' })
+  expect((await api.get('/api/settings')).body).toEqual({
+    units: 'imperial',
+    language: 'auto',
+    theme: 'pumpernickel',
+    restTimer: 'silent',
+    secondarySets: 'full',
+  })
   expect(getUnits()).toBe('imperial')
   expect(localStorage.getItem(personalKey(me.id, 'units'))).toBe('imperial') // the next start (also offline) begins with it
 })
@@ -266,7 +272,7 @@ test('the setup asks for the units before the body, and the body is then asked i
   await userEvent.click(uses.getByRole('button', { name: /Next/ }))
 
   const you = within(await screen.findByRole('region', { name: 'About you' }))
-  const imperial = { units: 'imperial', language: 'auto', theme: 'pumpernickel', restTimer: 'silent' }
+  const imperial = { units: 'imperial', language: 'auto', theme: 'pumpernickel', restTimer: 'silent', secondarySets: 'full' }
   await waitFor(async () => expect((await api.get('/api/settings')).body).toEqual(imperial))
   expect(you.queryByRole('textbox', { name: 'Height (cm)' })).not.toBeInTheDocument()
   await userEvent.click(you.getByRole('radio', { name: 'Male' }))

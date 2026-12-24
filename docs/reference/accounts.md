@@ -129,8 +129,8 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     read, and with the training they read the body weight: `bodyKg` (the 7-day average of the date) in the day, its
     `previous` and `best`, the sessions and the records. The week (`GET /api/weeks/:date`: its start and end, per
     muscle group the sets done and still planned, and as `sources` what these are counted from: each exercise's muscle
-    groups, and per day its sets planned and done and whether it is skipped) carries nothing more than the days and
-    the exercises do.
+    groups, how the person counts secondary ones, and per day its sets planned and done and whether it is skipped)
+    carries nothing more than the days and the exercises do, but for that one setting.
   - **Training routes a token doesn't reach, and why** (they are done in the app): deleting an exercise
     (`DELETE /api/exercises/:id`: its sets, plan entries and milestones go, for good); changing one (`PUT
     /api/exercises/:id`), rare and wide: how every set of it is logged and read (`track`, `measure`, the setting), or,

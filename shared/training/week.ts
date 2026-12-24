@@ -7,22 +7,40 @@
  */
 export type WeekDay = { date: string; exerciseId: number; planned: number[]; setsDone: number; skipped: boolean }
 
-/** What a week is counted from: each exercise's muscle groups (one without any is left out) and its days. */
-export type WeekSources = { exercises: { id: number; groupIds: number[] }[]; days: WeekDay[] }
+/** What a set counts for a group that only helps (the person's setting secondary_sets): as for a primary one, or half. */
+export const secondarySets = ['full', 'half'] as const
+export type SecondarySets = (typeof secondarySets)[number]
+export const isSecondarySets = (value: unknown): value is SecondarySets => (secondarySets as readonly unknown[]).includes(value)
+
+/** The muscle groups an exercise trains, and those of them that only help (missing from before there were any: none). */
+export type TrainedGroups = { groupIds: readonly number[]; secondaryGroupIds?: readonly number[] }
+
+/** What one set of an exercise counts for a muscle group: the one rule of every count of sets per group. */
+export function shareOf(exercise: TrainedGroups, groupId: number, counting: SecondarySets = 'full'): 0 | 0.5 | 1 {
+  if (!exercise.groupIds.includes(groupId)) return 0
+  return counting === 'half' && exercise.secondaryGroupIds?.includes(groupId) ? 0.5 : 1
+}
+
+/**
+ * What a week is counted from: each exercise's muscle groups (one without any is left out), how secondary ones count
+ * (missing in a week saved on the phone before: fully) and its days.
+ */
+export type WeekSources = { exercises: ({ id: number } & TrainedGroups)[]; counting?: SecondarySets; days: WeekDay[] }
 
 /** A muscle group's week: sets done, and those of required, not skipped plan entries not done yet. */
 export type GroupWeek = { id: number; name: string; setsDone: number; setsPlanned: number }
 
-/** The week per muscle group, in the groups' order. Each set counts fully for every group of its exercise. */
-export function weekTotals(groups: readonly { id: number; name: string }[], { exercises, days }: WeekSources): GroupWeek[] {
+/** The week per muscle group, in the groups' order. Each set counts for every group of its exercise (shareOf). */
+export function weekTotals(groups: readonly { id: number; name: string }[], { exercises, counting, days }: WeekSources): GroupWeek[] {
   return groups.map(({ id, name }) => {
-    const training = new Set(exercises.filter((exercise) => exercise.groupIds.includes(id)).map((exercise) => exercise.id))
+    const shares = new Map(exercises.map((exercise) => [exercise.id, shareOf(exercise, id, counting)]))
     let setsDone = 0
     let setsPlanned = 0
     for (const day of days) {
-      if (!training.has(day.exerciseId)) continue
-      setsDone += day.setsDone
-      if (!day.skipped) for (const planned of day.planned) setsPlanned += Math.max(0, planned - day.setsDone)
+      const share = shares.get(day.exerciseId)
+      if (!share) continue
+      setsDone += share * day.setsDone
+      if (!day.skipped) for (const planned of day.planned) setsPlanned += share * Math.max(0, planned - day.setsDone)
     }
     return { id, name, setsDone, setsPlanned }
   })

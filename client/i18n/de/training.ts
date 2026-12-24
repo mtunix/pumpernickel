@@ -95,7 +95,7 @@ export const training: Messages['training'] = {
     fewer: 'Weniger',
     all: (n) => `Alle ${n}`,
     aim: (range, min, max) => `${range} · Ziel: ${min}–${max} Sätze pro Muskelgruppe`,
-    planned: (n) => `+${n} geplant`,
+    planned: (sets) => `+${sets} geplant`,
     legendDone: 'erledigt',
     legendPlanned: 'geplant',
     zone: (min, max) => `Zielbereich ${min}–${max}`,

@@ -95,7 +95,7 @@ describe('the setting and the messages', () => {
   test('auto until changed; only auto or a locale the app has', async () => {
     const app = (await testApp()).app
     await request(app).put('/api/settings').send({ language: 'fr-FR' }).expect(400)
-    const german = { units: 'metric', language: 'de-DE', theme: 'pumpernickel', restTimer: 'silent' }
+    const german = { units: 'metric', language: 'de-DE', theme: 'pumpernickel', restTimer: 'silent', secondarySets: 'full' }
     await request(app).put('/api/settings').send({ language: 'de-DE' }).expect(200, german)
     await request(app).get('/api/settings').expect(200, german)
   })

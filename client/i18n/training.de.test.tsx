@@ -2,6 +2,7 @@
 // hint, Later today, the week, a rest day and the hang timer.
 import { render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
+import { HistoryPage } from '../history/HistoryPage.tsx'
 import { TrainingPage } from '../training/TrainingPage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { setLanguage } from './index.ts'
@@ -53,6 +54,24 @@ test('the Training screen in German: Als Nächstes, sets with a decimal comma, t
   expect(screen.getByRole('button', { name: 'Extra hinzufügen' })).toBeInTheDocument()
   expect(await screen.findByRole('heading', { name: 'Diese Woche' })).toBeInTheDocument()
   expect(screen.getByText(/14\. Dez\. – 20\. Dez\. · Ziel: 8–12 Sätze pro Muskelgruppe/)).toBeInTheDocument()
+})
+
+test('half sets, of a muscle that only helps, with a decimal comma: in the week and the history', async () => {
+  const api = startTestApi()
+  await api.put('/api/settings').send({ language: 'de-DE', secondarySets: 'half' })
+  for (const name of ['Brust', 'Trizeps']) await api.post('/api/groups').send({ name })
+  await api.post('/api/exercises').send({ name: 'Dips', groupIds: [1, 2], secondaryGroupIds: [2] })
+  await api.post('/api/plan').send({ weekday: 5, exerciseId: 1, sets: '3', reps: '8', notes: '', optional: false })
+  await api.put('/api/days/2026-12-16/exercises/1').send({ setsDone: 13 })
+  setLanguage('de-DE')
+  const training = render(<TrainingPage today="2026-12-16" />)
+  const row = await screen.findByRole('row', { name: /^Trizeps/ })
+  expect(row).toHaveTextContent('6,5 / 8')
+  expect(row).toHaveTextContent('+1,5 geplant')
+  training.unmount()
+
+  render(<HistoryPage today="2026-12-16" />)
+  expect(await screen.findByRole('cell', { name: 'Trizeps, Woche ab 14. Dez.: 6,5 Sätze' })).toHaveTextContent('6,5')
 })
 
 test('the hang timer in German', async () => {

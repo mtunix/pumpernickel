@@ -112,6 +112,65 @@ test('weekly volume: groups below the zone get exercises to add, groups above sh
   expect(await volume.findByText(/1 of 2 in the 8–12 zone/)).toBeInTheDocument()
 })
 
+test('Weekly volume can count the sets of helping muscles as half, here and in the week', async () => {
+  const api = startTestApi()
+  for (const name of ['Chest', 'Triceps']) await api.post('/api/groups').send({ name })
+  await api.post('/api/exercises').send({ name: 'Dips', groupIds: [1, 2], secondaryGroupIds: [2] })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '5', reps: '8', notes: '', optional: false })
+  render(<PlanPage />)
+
+  const volume = within(await screen.findByRole('region', { name: 'Weekly volume' }))
+  const triceps = await volume.findByRole('group', { name: 'Triceps' })
+  expect(triceps).toHaveTextContent('5 / 8')
+  const half = volume.getByRole('switch', { name: "Count a helping muscle's sets as half" })
+  expect(half).not.toBeChecked()
+  await userEvent.click(half)
+  expect(half).toBeChecked()
+  expect(volume.getByRole('group', { name: 'Triceps' })).toHaveTextContent('2.5 / 8')
+  expect(volume.getByRole('group', { name: 'Triceps' })).toHaveTextContent('already planned · counts half')
+  expect(volume.getByRole('group', { name: 'Chest' })).toHaveTextContent('5 / 8')
+  await vi.waitFor(async () => expect((await api.get('/api/settings')).body.secondarySets).toBe('half'))
+})
+
+test('an exercise that counts half is added with the sets it takes, said with each when they differ', async () => {
+  const api = startTestApi()
+  for (const name of ['Chest', 'Triceps']) await api.post('/api/groups').send({ name })
+  await api.post('/api/exercises').send({ name: 'Dips', groupIds: [1, 2], secondaryGroupIds: [2] })
+  await api.post('/api/exercises').send({ name: 'Pushdowns', groupIds: [2] })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '5', reps: '8', notes: '', optional: false })
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 2, sets: '4', reps: '', notes: '', optional: false })
+  await api.put('/api/settings').send({ secondarySets: 'half' })
+  render(<PlanPage />)
+
+  const triceps = within(await screen.findByRole('group', { name: 'Triceps' }))
+  expect(triceps.getByText('6.5')).toBeInTheDocument() // 4 + 5 halves
+  expect(triceps.getByText('Add, e.g.:')).toBeInTheDocument()
+  expect(triceps.getAllByRole('listitem').map((item) => item.querySelector('div')?.textContent)).toEqual([
+    'Pushdowns2 sets · already planned',
+    'Dips3 sets · already planned · counts half',
+  ])
+  await userEvent.selectOptions(triceps.getByRole('combobox', { name: 'Day for Dips' }), '4')
+  await userEvent.click(triceps.getByRole('button', { name: 'Add Dips' }))
+  const thursday = within(await screen.findByRole('region', { name: 'Thursday' }))
+  expect(within(await thursday.findByRole('group', { name: 'Dips' })).getByRole('textbox', { name: 'Sets' })).toHaveValue('3')
+  expect(screen.queryByRole('group', { name: 'Triceps' })).not.toBeInTheDocument() // 8, in the zone
+})
+
+test('Weekly volume says so when the choice could not be saved, and counts as before', async () => {
+  const api = startTestApi()
+  await api.post('/api/groups').send({ name: 'Chest' })
+  await api.post('/api/exercises').send({ name: 'Dips', groupIds: [1] })
+  render(<PlanPage />)
+  const half = await screen.findByRole('switch', { name: "Count a helping muscle's sets as half" })
+  const toApi = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    init?.method === 'PUT' ? new Response(JSON.stringify({ error: 'Out of flour.' }), { status: 500 }) : toApi(url, init),
+  )
+  await userEvent.click(half)
+  expect(await screen.findByText('Out of flour.')).toBeInTheDocument()
+  expect(half).not.toBeChecked()
+})
+
 describe('plans over time', () => {
   test('starts a new plan as a copy of the last one, with a note; the old one keeps its entries', async () => {
     const api = await seed()

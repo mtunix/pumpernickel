@@ -3,7 +3,8 @@
 
 export const exercises = {
   title: 'Exercises',
-  description: 'Tap the muscle groups each exercise trains: once for a main one, twice for one that helps. A set counts for all of them.',
+  description:
+    'Tap the muscle groups each exercise trains: once for a main one, twice for one that helps. A set counts for all of them, or as half for the helping ones if you choose so under Plan.',
   addFromLibrary: 'Add from library',
   library: {
     found: (n: number) => (n === 1 ? '1 of yours looks like a library exercise' : `${n} of yours look like library exercises`),

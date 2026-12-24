@@ -2,7 +2,8 @@ import type { Messages } from '../en/index.ts'
 
 export const exercises: Messages['exercises'] = {
   title: 'Übungen',
-  description: 'Tippe die Muskelgruppen an, die jede Übung trainiert: einmal für einen Hauptmuskel, zweimal für einen, der mithilft. Ein Satz zählt für alle.',
+  description:
+    'Tippe die Muskelgruppen an, die jede Übung trainiert: einmal für einen Hauptmuskel, zweimal für einen, der mithilft. Ein Satz zählt für alle, oder halb für die mithelfenden, wenn du das unter Plan so wählst.',
   addFromLibrary: 'Aus der Bibliothek',
   library: {
     found: (n) => (n === 1 ? '1 deiner Übungen sieht wie eine aus der Bibliothek aus' : `${n} deiner Übungen sehen wie welche aus der Bibliothek aus`),

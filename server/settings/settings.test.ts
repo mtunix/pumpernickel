@@ -29,12 +29,12 @@ describe('as several people', () => {
     await as(first)
       .put('/api/setup', { done: true, uses: { training: true, nutrition: false } })
       .expect(200)
-    await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'auto', theme: 'pumpernickel', restTimer: 'silent' })
+    await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'auto', theme: 'pumpernickel', restTimer: 'silent', secondarySets: 'full' })
     expect((await as(second).get('/api/setup').expect(200)).body).toMatchObject({ needed: true, uses: null })
     // The same keys, each their own.
     await as(second).put('/api/settings', { units: 'metric', language: 'en-US' }).expect(200)
-    await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'en-US', theme: 'pumpernickel', restTimer: 'silent' })
-    await as(first).get('/api/settings').expect(200, { units: 'imperial', language: 'de-DE', theme: 'rye-field', restTimer: 'sound' })
+    await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'en-US', theme: 'pumpernickel', restTimer: 'silent', secondarySets: 'full' })
+    await as(first).get('/api/settings').expect(200, { units: 'imperial', language: 'de-DE', theme: 'rye-field', restTimer: 'sound', secondarySets: 'full' })
     expect((await as(first).get('/api/setup').expect(200)).body).toMatchObject({ needed: false, uses: { training: true, nutrition: false } })
   })
 

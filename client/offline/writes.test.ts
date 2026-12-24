@@ -361,6 +361,16 @@ test('the Training week: sets and skips waiting count as the server will count t
     [2, 3],
   ])
 
+  // Rows help the chest: with secondary groups counted as half, so do the sets waiting.
+  const { exercises, days } = week.sources!
+  const helping = exercises.map((exercise) => (exercise.id === 2 ? { ...exercise, secondaryGroupIds: [1] } : exercise))
+  const halves: Week = { ...week, sources: { exercises: helping, counting: 'half', days } }
+  const counted = applyPending('/api/weeks/2026-11-09', structuredClone(halves), [build.sets(at('2026-11-11', 2), 1)], context()) as Week
+  expect(counted.groups.map((g) => [g.setsDone, g.setsPlanned])).toEqual([
+    [1.5, 3.5],
+    [3, 2],
+  ])
+
   const { sources: _, ...before } = week // saved on the phone before it came with them: stays as it was
   expect(applyPending('/api/weeks/2026-11-09', structuredClone(before), [build.sets(at(tuesday, 1), 1)], context())).toEqual(before)
 })

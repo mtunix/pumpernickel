@@ -331,7 +331,7 @@ const trainingTools: Tool[] = [
   tool({
     name: 'list_exercises',
     description:
-      'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (all the muscle groups it trains, list_muscle_groups), secondaryGroupIds (those of them that only help; the others are its primary ones), measure (what a set’s reps count: reps or seconds), ' +
+      'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (all the muscle groups it trains, list_muscle_groups), secondaryGroupIds (those of them that only help; the others are its primary ones; get_week says what a set counts for them), measure (what a set’s reps count: reps or seconds), ' +
       'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands; weighted_bands kg and bands), assisted (with track bands: they help, as in assisted pull-ups, so less band is harder and a set without any the hardest; false: they resist, stronger is harder), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
       'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height), restSeconds (the app’s rest timer after a set; null: the plan’s “3 min rest”, else 120), countsReps (reps counted within a held set’s seconds: timedReps), libraryId (the exercise of the app’s own library it is, e.g. pull-up, whatever its name; null: none). ' +
       'create_exercise and copy_exercise make one; they are changed, archived and deleted in the app (More → Exercises).',
@@ -353,11 +353,13 @@ const trainingTools: Tool[] = [
       groupIds: z
         .array(z.number().int().positive())
         .optional()
-        .describe('The ids of the muscle groups it trains (list_muscle_groups); left out: none. Each done set counts fully for each.'),
+        .describe('The ids of the muscle groups it trains (list_muscle_groups); left out: none. Each done set counts for each.'),
       secondaryGroupIds: z
         .array(z.number().int().positive())
         .optional()
-        .describe('Those of groupIds that only help (triceps in a bench press); at least one of groupIds is not in it. Left out: all are primary.'),
+        .describe(
+          'Those of groupIds that only help (triceps in a bench press); at least one of groupIds is not in it. Their sets count fully or as half, as the person chose (get_week). Left out: all are primary.',
+        ),
     }),
     annotations: adds,
     run: ({ name, groupIds = [], secondaryGroupIds }, api) => api.post('/api/exercises', { name, groupIds, secondaryGroupIds }),
@@ -379,18 +381,25 @@ const trainingTools: Tool[] = [
     name: 'get_week',
     description:
       'The week (Monday to Sunday) of a date, as Training’s "This week": start, end, and per muscle group (id, name) setsDone (sets done that week) and setsPlanned (sets of required, not skipped entries of each day’s plan, from the date to Sunday, not done yet; from the lower end of "5–6"). ' +
+      'secondarySets is how a set counts for a group that only helps in its exercise (secondaryGroupIds in list_exercises), as the person chose in the app (More → Plan): full (as for a primary one) or half (0.5, so there are numbers like 6.5). ' +
       'The aim is 8–12 sets a group a week. Give today’s date for what is still to come this week: the days before the date given count as over (their planned sets are not counted).',
     inputSchema: z.strictObject({ date }),
     annotations: reads,
     async run({ date }, api) {
-      const week = (await api.get(`/api/weeks/${encodeURIComponent(date)}`)) as { start: string; end: string; groups: unknown }
-      return { start: week.start, end: week.end, groups: week.groups } // (without what the app counts them from)
+      const week = (await api.get(`/api/weeks/${encodeURIComponent(date)}`)) as {
+        start: string
+        end: string
+        groups: unknown
+        sources?: { counting?: string }
+      }
+      // (without the rest of what the app counts them from)
+      return { start: week.start, end: week.end, groups: week.groups, secondarySets: week.sources?.counting ?? 'full' }
     },
   }),
   tool({
     name: 'list_muscle_groups',
     description:
-      'The muscle groups (id, name) that exercises train (groupIds in list_exercises). Each done set counts fully for every group of its exercise; the aim is 8–12 sets a group a week (get_week). Groups are made in the app.',
+      'The muscle groups (id, name) that exercises train (groupIds in list_exercises). Each done set counts for every group of its exercise: fully, or as half for those that only help (secondaryGroupIds) if the person chose so (secondarySets in get_week); the aim is 8–12 sets a group a week (get_week). Groups are made in the app.',
     inputSchema: z.strictObject({}),
     annotations: reads,
     run: (_input, api) => api.get('/api/groups'),

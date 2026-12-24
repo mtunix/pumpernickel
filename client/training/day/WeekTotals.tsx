@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
 import { formatShortDay } from '../../common/dates.ts'
+import { formatNumber } from '../../common/units.ts'
 import { useT } from '../../i18n/index.ts'
 import { weeklyZone } from '../sets.ts'
 import type { Week } from '../types.ts'
@@ -68,10 +69,10 @@ export function WeekTotals({ week }: { week: Week }) {
                     <ZoneMeter setsDone={group.setsDone} setsPlanned={group.setsPlanned} />
                   </td>
                   <td className="py-1 pl-2 text-right whitespace-nowrap tabular-nums">
-                    <span className="font-semibold">{group.setsDone}</span> / {weeklyZone.min}
+                    <span className="font-semibold">{formatNumber(group.setsDone)}</span> / {weeklyZone.min}
                   </td>
                   <td className="py-1 pl-1.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-                    {group.setsPlanned > 0 && t.planned(group.setsPlanned)}
+                    {group.setsPlanned > 0 && t.planned(formatNumber(group.setsPlanned))}
                   </td>
                   <td className="w-4 py-1 pl-1">
                     <ZoneIcon setsDone={group.setsDone} />

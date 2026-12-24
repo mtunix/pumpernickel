@@ -30,8 +30,8 @@ The app keeps working without a connection to the server (no network, VPN down, 
   the rule it is imported, not copied: activity kcal and the rounding (`shared/energy.ts`), which set details are kept
   (`shared/training/rules.ts`; a set's bands sorted, `shared/training/bands.ts`), the Training week
   (`shared/training/week.ts`; `/api/weeks/:date` sends what it is counted from as `sources`: each exercise's muscle
-  groups, and per day its sets planned and done and whether it is skipped, so sets and skips logged offline
-  count), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
+  groups, how secondary ones count, and per day its sets planned and done and whether it is skipped, so sets
+  and skips logged offline count), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`
   sends their inputs as `training`, with each exercise's plan entry of the day and whether the date is today, so sets
   and training minutes logged offline move kcal left too, and a planned session done offline leaves Planned) and the diary's
   (`shared/diary/rules.ts`: a changed amount or portion, quick adds, rounding, meal and day totals, the search of your

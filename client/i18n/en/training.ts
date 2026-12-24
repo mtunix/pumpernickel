@@ -128,7 +128,8 @@ export const training = {
     all: (n: number) => `All ${n}`,
     /** "9 Nov – 15 Nov · aim for 8–12 sets per muscle group" (range: the week's dates) */
     aim: (range: string, min: number, max: number) => `${range} · aim for ${min}–${max} sets per muscle group`,
-    planned: (n: number) => `+${n} planned`,
+    /** sets: a number as shown, also "4.5" */
+    planned: (sets: string) => `+${sets} planned`,
     legendDone: 'done',
     legendPlanned: 'planned',
     zone: (min: number, max: number) => `${min}–${max} zone`,

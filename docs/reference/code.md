@@ -14,8 +14,8 @@ them (units, language & format, adding a theme, the tests).
     hold); `training/bands.ts`: what a band may hold (its colours, its range, how many), what a set's bands may be
     and a combination's range and strength, and whether an exercise's bands resist or help (`rules.ts` imports it, so it imports nothing of `rules.ts`);
     `training/holidays.ts`: the holiday a date lies in (`holidayOn`, compared as the databases compare text);
-  - `training/week.ts`: a week's sets per muscle group, done and still planned (`weekTotals`), also run offline by the
-    client;
+  - `training/week.ts`: what a set counts for a muscle group (`shareOf`) and a week's sets per group, done and still
+    planned (`weekTotals`), also run offline by the client;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
     the exercise library (its ids are permanent), `equipment.ts` what its exercises can need, `match.ts` finding one of
     them by its names, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the server's
@@ -66,9 +66,9 @@ them (units, language & format, adding a theme, the tests).
   that fails the test on any answer but 2xx or the status it names; `expectStatus`: the same check, for a helper
   that sends its own way).
 - `server/settings/` — key/value settings as JSON (`settings.ts`): a person's in `user_settings`, the units, the
-  language, the theme and the rest timer; the instance's in `instance_settings`, the food country, `setup_checked`,
-  `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`, `GET/PUT /api/settings` in
-  `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
+  language, the theme, the rest timer and how secondary muscle groups count; the instance's in `instance_settings`, the
+  food country, `setup_checked`, `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`,
+  `GET/PUT /api/settings` in `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
   `passwords.ts`, `cookies.ts`, `tokens.ts`, `entities.ts` (devices, sessions, invites, identities, passkeys, API tokens),
   `sessions.ts`, `api-tokens.ts` (API tokens: the Bearer sign-in, the routes a token reaches, `GET /api/me/token`; making, listing and

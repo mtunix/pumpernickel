@@ -27,6 +27,22 @@ test('shows the done sets per muscle group for the last 8 weeks', async () => {
   expect(within(grid).getByRole('cell', { name: 'Chest, week of 26 Oct: 9 sets, in zone' })).toHaveTextContent('9')
 })
 
+test('with secondary groups counted as half, sets show as 1.5 and the legend leaves no gap', async () => {
+  const api = await seed()
+  await api.post('/api/groups').send({ name: 'Triceps' })
+  const { body: exercises } = await api.get('/api/exercises')
+  const { body: groups } = await api.get('/api/groups')
+  const triceps = groups.at(-1).id
+  await api.put('/api/exercises/1').send({ ...exercises[0], groupIds: [...exercises[0].groupIds, triceps], secondaryGroupIds: [triceps] })
+  await api.put('/api/settings').send({ secondarySets: 'half' })
+  render(<HistoryPage today="2026-11-06" />)
+
+  const grid = await screen.findByRole('table', { name: 'Sets per muscle group and week' })
+  expect(await within(grid).findByRole('cell', { name: 'Triceps, week of 2 Nov: 1.5 sets' })).toHaveTextContent('1.5')
+  expect(screen.getByText('< 8')).toBeInTheDocument()
+  expect(screen.getByText('> 12')).toBeInTheDocument()
+})
+
 test('shows the training days of those weeks', async () => {
   await seed()
   render(<HistoryPage today="2026-11-06" />)

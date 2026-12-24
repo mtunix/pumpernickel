@@ -96,7 +96,7 @@ test('limits in messages are rounded inwards, so the limit shown is allowed', ()
 })
 
 /** GET/PUT /api/settings's answer with these units (the rest as on a new install). */
-const settings = (units: string) => ({ units, language: 'auto', theme: 'pumpernickel', restTimer: 'silent' })
+const settings = (units: string) => ({ units, language: 'auto', theme: 'pumpernickel', restTimer: 'silent', secondarySets: 'full' })
 
 describe('the setting', () => {
   test('metric until changed; only metric or imperial', async () => {
