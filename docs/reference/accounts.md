@@ -142,7 +142,8 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     deletes its week; rare); a day's setting (`PUT /api/days/:date/exercises/:exerciseId/setting`: from a date on,
     with its level-ups; rare); milestones (`GET` + `POST /api/milestones`, `PUT` + `DELETE /api/milestones/:id`:
     entered by hand, rarely; the records include them); the band writes (`POST /api/bands`, `PUT /api/bands/:id`:
-    rare; a band's range ranks every set with it anew); the history (`GET /api/history/:date`: a read no tool needs
+    rare; a band's range ranks every set with it anew); the gyms (`GET` + `POST /api/gyms`, `PUT /api/gyms/:id`: rare, and
+    the order of a gym's colours is what "harder" goes by); the history (`GET /api/history/:date`: a read no tool needs
     yet, so closed by default); and `GET /api/export.csv` (every set at once, closed as the export is: a leaked `read`
     token would take the whole log in one request).
 - **Read or write**: a `read` token reaches only `GET` and `HEAD`; any other method answers `403 { error, reason:

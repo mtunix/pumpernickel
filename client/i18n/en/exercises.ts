@@ -1,5 +1,5 @@
 // More → Exercises (training/exercises/ExercisesPage.tsx, training/exercises/ExerciseActivityFields.tsx,
-// training/exercises/BandsCard.tsx).
+// training/exercises/BandsCard.tsx, training/exercises/GymsCard.tsx).
 
 export const exercises = {
   title: 'Exercises',
@@ -157,6 +157,52 @@ export const exercises = {
       purple: 'Purple',
       black: 'Black',
       grey: 'Grey',
+    },
+  },
+  /** The gyms you boulder in and their colours (training/exercises/GymsCard.tsx). */
+  gyms: {
+    title: 'Gyms',
+    description: 'Where you boulder, with the colours each gym marks its boulders with, easiest first: they are the grades.',
+    empty: 'No gym yet. Add yours with the colours of its boulders, easiest first.',
+    list: 'Gyms',
+    add: 'Add gym',
+    edit: (name: string) => `Edit ${name}`,
+    /** Also of a colour, in the form. */
+    archiveName: (name: string) => `Archive ${name}`,
+    archived: 'Archived gyms',
+    restoreName: (name: string) => `Restore ${name}`,
+    restore: 'Restore',
+    /** An archived colour, where one in use may have the same name. */
+    archivedColour: (name: string) => `${name} (archived)`,
+    form: {
+      new: 'New gym',
+      edit: 'Edit gym',
+      name: 'Name of the gym',
+      colours: 'Colours, easiest first',
+      /** How a colour looks (its swatch): one of swatches below. */
+      looks: 'Looks',
+      colourName: 'Name of the colour',
+      addColour: 'Add colour',
+      /** A colour without a name yet, by its place: "colour 3". */
+      colourNumber: (place: number) => `colour ${place}`,
+      easier: (name: string) => `Move ${name} to easier`,
+      remove: (name: string) => `Remove ${name}`,
+      /** Why Save is off. */
+      nameTwice: (name: string) => `Two colours in use are called “${name}”: rename or archive one.`,
+    },
+    swatches: {
+      white: 'White',
+      yellow: 'Yellow',
+      orange: 'Orange',
+      red: 'Red',
+      pink: 'Pink',
+      purple: 'Purple',
+      blue: 'Blue',
+      turquoise: 'Turquoise',
+      green: 'Green',
+      brown: 'Brown',
+      grey: 'Grey',
+      black: 'Black',
     },
   },
 }

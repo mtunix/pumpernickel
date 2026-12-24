@@ -13,6 +13,7 @@ them (units, language & format, adding a theme, the tests).
   - `training/rules.ts`: what a set means (done at the lower end of "5–6", which details are kept, what a set may
     hold); `training/bands.ts`: what a band may hold (its colours, its range, how many), what a set's bands may be
     and a combination's range and strength, and whether an exercise's bands resist or help (`rules.ts` imports it, so it imports nothing of `rules.ts`);
+    `training/climbs.ts`: what a gym and its colours may hold;
     `training/holidays.ts`: the holiday a date lies in (`holidayOn`, compared as the databases compare text);
   - `training/week.ts`: what a set counts for a muscle group (`shareOf`) and a week's sets per group, done and still
     planned (`weekTotals`), also run offline by the client;
@@ -114,13 +115,13 @@ them (units, language & format, adding a theme, the tests).
   `log.ts` (the training log: sets done,
   set details, skips, day notes; the Training day, the week, the history, the CSV of the sets, and the minutes done
   sets count as for From training), `records.ts` (personal records), `setting.ts` (an exercise's setting over time
-  and its level-ups), `bands.ts` (the bands you own), `starter.ts` (adds the starter content as ordinary rows); their
-  rules are `shared/training/rules.ts` and `shared/training/bands.ts`. Each topic's routes are in its `.routes.ts`:
+  and its level-ups), `bands.ts` (the bands you own), `gyms.ts` (the gyms you boulder in and their colours), `starter.ts` (adds the starter content as ordinary rows); their
+  rules are `shared/training/rules.ts`, `shared/training/bands.ts` and `shared/training/climbs.ts`. Each topic's routes are in its `.routes.ts`:
   `plan.routes.ts` (`/api/groups`, `/api/plans`, `/api/holidays`, `/api/plan`), `exercises.routes.ts`
   (`/api/exercises`), `log.routes.ts` (the Training day
   `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`),
-  `records.routes.ts` (`/api/milestones`, `/api/records`), `setting.routes.ts` (a day's setting) and
-  `bands.routes.ts` (`/api/bands`). The plans over time are `plan.ts`'s,
+  `records.routes.ts` (`/api/milestones`, `/api/records`), `setting.routes.ts` (a day's setting),
+  `bands.routes.ts` (`/api/bands`) and `gyms.routes.ts` (`/api/gyms`). The plans over time are `plan.ts`'s,
   on the em they are given, and the routes keep the parsing: `addPlan` (after the last plan, as a copy of its
   entries), `changePlan` (a start date between its neighbours, a note) and `deletePlan` (the last plan, never the only
   one), each in one transaction; the holidays (`holidaysOf`, each with the exercises it keeps apart, `addHoliday` as a
@@ -207,13 +208,14 @@ them (units, language & format, adding a theme, the tests).
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one, of the
   day's holiday on one);
   `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `bands.ts` (a band's
-  swatch colours, its range and a set's bands as shown), `types.ts` (the API's shapes).
+  swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look), `Swatch` (a band's or a
+  gym's colour as a dot), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,
     `PlanEntryFields`, `VolumeCard`), `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
   - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which; `muscles.ts` what a tap on
     one does and the library's for a linked exercise), `ExerciseActivityFields` (each exercise's activity, for From
-    training), `BandsCard` (the bands you own).
+    training), `BandsCard` (the bands you own), `GymsCard` (the gyms you boulder in and their colours).
 - `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;
   its `toolbar` holds the Scan button), `FoodSearch`, `UsualCard`, `AmountStep` (amount, portion, meal, preview),
   `ComboStep` (logging a combo), `FoodForm` (own food / correction), `FoodsPage` (tabs) with `RecipesPanel` and

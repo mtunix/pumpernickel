@@ -446,7 +446,7 @@ test('a setting names what makes an exercise harder without kg, its unit and whi
   await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[0].setting).toBeNull())
 })
 
-test('the bands you own are on the page too, after the muscle groups', async () => {
+test('the bands you own and the gyms you boulder in are on the page too, after the muscle groups', async () => {
   const api = await seed()
   await api.post('/api/bands').send({ name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2 })
   render(<ExercisesPage />)
@@ -454,7 +454,7 @@ test('the bands you own are on the page too, after the muscle groups', async () 
   const bands = await screen.findByRole('list', { name: 'Bands' })
   expect(within(bands).getByRole('listitem', { name: 'Red' })).toHaveTextContent('Red7–16 kg× 2')
   const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
-  expect(headings.slice(0, 3)).toEqual(['Exercises', 'Muscle groups', 'Bands'])
+  expect(headings.slice(0, 4)).toEqual(['Exercises', 'Muscle groups', 'Bands', 'Gyms'])
 })
 
 test('exercises that look like library ones are linked one by one; a link under another name can be taken off again', async () => {

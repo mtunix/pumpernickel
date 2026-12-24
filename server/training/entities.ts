@@ -1,7 +1,7 @@
 // The training's tables: muscle groups, exercises, the plans (usual ones and holidays), their entries and the exercises
 // a holiday keeps apart (plan.ts reads and writes them); the sets done, their details, skips, day notes and efforts
-// (log.ts); milestones (records.ts); the setting changes (setting.ts); and the bands (bands.ts). The …Tables lists say
-// which of them the export holds (export.ts).
+// (log.ts); milestones (records.ts); the setting changes (setting.ts); the bands (bands.ts); and the gyms
+// with their colours (gyms.ts). The …Tables lists say which of them the export holds (export.ts).
 import { defineEntity, p } from '@mikro-orm/core'
 import { DayType, FlagType, RealType } from '../platform/orm-types.ts'
 import { owner } from '../platform/owner.ts'
@@ -279,3 +279,46 @@ export const Band = defineEntity({
 })
 
 export const bandTables = ['bands']
+
+/** A gym the person boulders in. Archived instead of deleted, as its colours are. */
+export const Gym = defineEntity({
+  name: 'Gym',
+  tableName: 'gyms',
+  properties: {
+    userId: () => owner(), // the person's (owner.ts); first, so it leads the unique key
+    id: p.integer().primary().autoincrement(),
+    name: p.text(),
+    archived: p.type(FlagType).default(0),
+  },
+  uniques: [{ name: 'gyms_name_unique', properties: ['userId', 'name'] }],
+  checks: [{ name: 'gyms_name_check', expression: "trim(name) <> ''" }],
+})
+
+/**
+ * A colour a gym marks its boulders with: its grade. Harder is a higher position, within one gym only. Archived instead
+ * of deleted, so the boulders climbed keep it. No two of a gym have one name: isGym (shared/training/climbs.ts) checks
+ * the whole list, which is always written at once (no unique key, so two can swap their names).
+ */
+export const GymColour = defineEntity({
+  name: 'GymColour',
+  tableName: 'gym_colours',
+  properties: {
+    userId: () => owner(), // the person's (owner.ts); first, so it leads the index
+    id: p.integer().primary().autoincrement(),
+    gymId: () => p.manyToOne(Gym).mapToPk().fieldName('gym_id').deleteRule('cascade').updateRule('no action'),
+    name: p.text(),
+    swatch: p.text(), // how it looks: shared/training/climbs.ts swatches
+    position: p.integer(), // its place in the gym's list: 0 the easiest
+    archived: p.type(FlagType).default(0), // no longer in the gym
+  },
+  indexes: [{ name: 'gym_colours_gym', properties: ['userId', 'gymId'] }],
+  checks: [
+    { name: 'gym_colours_name_check', expression: "trim(name) <> ''" },
+    {
+      name: 'gym_colours_swatch_check',
+      expression: "swatch IN ('white', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'turquoise', 'green', 'brown', 'grey', 'black')", // swatches
+    },
+  ],
+})
+
+export const climbTables = ['gyms', 'gym_colours']

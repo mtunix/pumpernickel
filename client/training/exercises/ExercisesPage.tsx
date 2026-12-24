@@ -23,6 +23,7 @@ import { api } from '../../common/api.ts'
 import { usePageData, type PageData } from '../../common/page-data.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import { BandsCard } from './BandsCard.tsx'
+import { GymsCard } from './GymsCard.tsx'
 import { isNamedAsLibrary, libraryName } from './library.ts'
 import { libraryMuscles, type Muscles, tapGroup } from './muscles.ts'
 import { SettingInputs } from '../SettingInputs.tsx'
@@ -268,6 +269,8 @@ export function ExercisesPage() {
       </Card>
 
       <BandsCard />
+
+      <GymsCard />
 
       <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises} onAdded={reload} />
 

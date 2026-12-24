@@ -94,6 +94,7 @@ const afterBaseline = [
   'weighted_bands',
   'library_id',
   'rest_seconds',
+  'gyms',
   'secondary_groups',
 ]
 /** The log lines of the migrations after the baseline, for a file at path. */
@@ -158,9 +159,9 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   const before = rowsOf(old)
   old.close()
   // Really every table (but users, the settings in app_settings then, and the sign-in tables; the supplement reminders
-  // sent then are now two tables, the reminder times per time of day and the ones sent; the bands and the exercises
-  // kept apart on holidays came later).
-  expect(Object.keys(before)).toHaveLength(entities.length - 5 - signInEntities.length)
+  // sent then are now two tables, the reminder times per time of day and the ones sent; the bands, the exercises
+  // kept apart on holidays and the gyms with their colours came later).
+  expect(Object.keys(before)).toHaveLength(entities.length - 7 - signInEntities.length)
   for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
   const log: string[] = []
@@ -181,7 +182,9 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   expect([devices, sessions, invites, identities, passkeys, known_devices, api_tokens]).toEqual([[], [], [], [], [], [], []]) // nobody signed in yet
   // Every row of every table, with its rowid and its columns as they were, and now the first user's.
   const first = users[0].id
-  expect(Object.keys(after).sort()).toEqual([...Object.keys(kept), 'supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands', 'kept_apart'].sort())
+  expect(Object.keys(after).sort()).toEqual(
+    [...Object.keys(kept), 'supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands', 'kept_apart', 'gyms', 'gym_colours'].sort(),
+  )
   const owners = Object.entries(after).flatMap(([table, rows]) => rows.map((row) => [table, row.user_id]))
   expect(owners.filter(([, owner]) => owner !== first)).toEqual([])
   const withoutOwner = Object.fromEntries(Object.entries(after).map(([table, rows]) => [table, rows.map(({ user_id, ...row }) => row)]))
@@ -207,6 +210,8 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
     supplement_slot_reminders_sent: [{ row_id_: 1, date: '2026-01-05', slot: 'any', sent_at: '2026-01-05T08:00:00.000Z' }],
     bands: [], // (new since)
     kept_apart: [],
+    gyms: [],
+    gym_colours: [],
   })
   // The settings split: the instance's, and the rest the first user's, each in the order they were stored.
   expect(app_settings.map((row) => row.key)).toEqual(['setup_checked', 'units', 'food_country', 'language'])

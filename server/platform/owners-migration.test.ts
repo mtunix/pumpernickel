@@ -73,7 +73,7 @@ const dataTables = entities.map((entity) => entity.meta.tableName).filter((table
  * The tables before people: the reminders per time of day (supplement_slot_reminders) replaced the ones sent per
  * supplement; the bands and the exercises kept apart on holidays came later.
  */
-const laterTables = ['supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands', 'kept_apart']
+const laterTables = ['supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands', 'kept_apart', 'gyms', 'gym_colours']
 const tablesBefore = [...dataTables.filter((table) => !laterTables.includes(table)), 'supplement_reminders_sent']
 
 /** The keys of tables no entity has any more. */
@@ -156,6 +156,8 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
       supplement_slot_reminders_sent: [{ date: sent.date, slot: 'any', sent_at: '2026-01-05T08:00:00.000Z' }],
       bands: [], // (new since)
       kept_apart: [],
+      gyms: [],
+      gym_colours: [],
     })
     // The settings: the instance's, the rest the first user's.
     expect(await connection.execute('select key, value from instance_settings order by key')).toEqual([

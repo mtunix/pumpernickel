@@ -112,8 +112,9 @@ describe.each(themes.map((theme): [string, Theme] => [theme.id, theme]))('theme 
     expect(low).toEqual([])
   })
 
-  // A band's swatch (More → Exercises → Bands) is the band's own colour in every theme: its outline makes it show where
-  // the fill would not (a black band in dark mode, a yellow one in light mode), at least 3:1 (WCAG's for a graphic).
+  // The swatch of a band or of a gym's colour (More → Exercises) is its own colour in every theme: its outline makes it
+  // show where the fill would not (a black band in dark mode, a white hold in light mode), at least 3:1 (WCAG's for a
+  // graphic).
   test.each(['light', 'dark'] as const)("%s: a band's swatch stands off the card by its outline", (mode) => {
     const colors = theme[mode]
     const outline = over(colors.foreground, bandOutline, colors.card)

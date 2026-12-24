@@ -5,13 +5,13 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
-import { cn } from '@/lib/utils'
 import { api } from '../../common/api.ts'
 import { usePageData } from '../../common/page-data.ts'
 import { useT } from '../../i18n/index.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
 import { bandColours, bandLimits, type Band, type BandColour, type BandInput, isBand, isBandRange } from '../../../shared/training/bands.ts'
-import { bandFills, bandOutline, bandRangeText } from '../bands.ts'
+import { bandFills, bandRangeText } from '../bands.ts'
+import { Swatch } from '../Swatch.tsx'
 import { loadText, parseKg } from '../sets.ts'
 
 /**
@@ -126,20 +126,9 @@ export function BandsCard() {
   )
 }
 
-/** A band's colour as a dot: its own colour in every theme, with an outline in the text colour so it always shows. */
+/** A band's colour as a dot (Swatch); undefined: a band not known on this phone, an outline only. */
 export function BandSwatch({ colour, className }: { colour: BandColour | undefined; className?: string }) {
-  return (
-    <span
-      aria-hidden
-      data-band-colour={colour}
-      className={cn('size-4 shrink-0 rounded-full border', className)}
-      // (undefined: a band not known on this phone, an outline only)
-      style={{
-        backgroundColor: colour ? bandFills[colour] : 'transparent',
-        borderColor: `color-mix(in srgb, var(--foreground) ${bandOutline * 100}%, transparent)`,
-      }}
-    />
-  )
+  return <Swatch fill={colour && bandFills[colour]} className={className} data-band-colour={colour} />
 }
 
 /** A band in one line: swatch, name, range and, of more than one, how many. */

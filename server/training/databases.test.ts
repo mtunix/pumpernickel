@@ -4,7 +4,8 @@ import { CheckConstraintViolationException, UniqueConstraintViolationException }
 import request from 'supertest'
 import { type Expected, type Method, send } from '../testing/requests.ts'
 import { appWithoutLogin, describeDatabases, firstUserEm, longTest, type TestDatabase, testDatabases } from '../testing/test-databases.ts'
-import { Band, KeptApart, Plan, PlanEntry } from './entities.ts'
+import { swatches } from '../../shared/training/climbs.ts'
+import { Band, Gym, GymColour, KeptApart, Plan, PlanEntry } from './entities.ts'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-07T12:00:00') }) // a Monday
@@ -169,6 +170,27 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/bands/99', { name: 'Red', colour: 'red', minKg: 7, maxKg: 16, owned: 2, archived: false }, { status: 404 })
   await call('post', '/api/bands', { name: 'Red', colour: 'orange', minKg: 1, maxKg: 2, owned: 1 }, { status: 400 }) // (refused by the database: the last band added)
   await call('get', '/api/bands')
+  // Gyms: a refused one (the last added) uses no id up; its colours in their order, two of them with their names swapped.
+  const hall = (
+    await call('post', '/api/gyms', {
+      name: 'Hall x😀',
+      colours: [
+        { name: 'Gelb', swatch: 'yellow' },
+        { name: 'xﬁ', swatch: 'blue' },
+      ],
+    })
+  ).body
+  await call('put', '/api/gyms/1', {
+    ...hall,
+    colours: [
+      { ...hall.colours[1], name: 'Gelb' },
+      { ...hall.colours[0], name: 'xﬁ', archived: true },
+    ],
+  })
+  await call('put', '/api/gyms/1', hall)
+  await call('put', '/api/gyms/99', hall, { status: 404 })
+  await call('post', '/api/gyms', { name: 'Hall x😀', colours: [{ name: 'Rot', swatch: 'red' }] }, { status: 400 })
+  await call('get', '/api/gyms')
   await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [3, 1, 1] }) // the archived red twice
   await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [2, 2] }, { status: 400 }) // (one of it)
   await call('put', '/api/exercises/2', { name: 'Push-ups', groupIds: [1], measure: 'reps', assisted: true, archived: false })
@@ -258,6 +280,16 @@ describeDatabases(testDatabases)('on $name', (database) => {
       expect(String(refused), JSON.stringify(change)).toContain(check)
     }
     expect((await em.fork().find(Band, {})).map((band) => band.name)).toEqual(['Fine', 'One value'])
+  })
+
+  test("a gym's checks: a name, and of its colours a name and one of the swatches", async () => {
+    const { orm } = await newApp(database)
+    const em = await firstUserEm(orm)
+    await expect(em.insert(Gym, { name: ' ' })).rejects.toThrow(/gyms_name_check/)
+    const gymId = Number(await em.insert(Gym, { name: 'Hall' }))
+    for (const swatch of swatches) await em.insert(GymColour, { gymId, name: 'One', swatch, position: 0 })
+    await expect(em.insert(GymColour, { gymId, name: '', swatch: 'red', position: 0 })).rejects.toThrow(/gym_colours_name_check/)
+    await expect(em.insert(GymColour, { gymId, name: 'Beige', swatch: 'beige', position: 0 })).rejects.toThrow(/gym_colours_swatch_check/)
   })
 
   test("a plan's checks: usual or a holiday, only a holiday has an end, not before its start; one start per kind", async () => {

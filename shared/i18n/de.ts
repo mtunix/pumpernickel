@@ -202,6 +202,9 @@ export const de: ServerMessages = {
     setBands: 'Die Bänder eines Satzes sind bis zu 3 deiner Bänder, jedes höchstens so oft, wie du es hast.',
     noSuchBand: 'Dieses Band gibt es nicht.',
     band: 'Ein Band braucht einen Namen (bis 40 Zeichen), eine Farbe, seinen Bereich in kg (das untere Ende nicht über dem oberen) und wie viele du hast (1 bis 4).',
+    gym: 'Eine Halle braucht einen Namen (bis 40 Zeichen) und 1 bis 20 Farben, jede mit einem eigenen Namen und einer der Farben, in der sie gezeigt wird.',
+    noSuchGym: 'Diese Halle gibt es nicht.',
+    gymChanged: 'Die Farben der Halle haben sich geändert, seit du sie geöffnet hast. Prüfe sie und speichere noch einmal.',
     levelUp: (setting, value, before) => `Schwerer: ${setting} ${value} (vorher ${before})`,
   },
 

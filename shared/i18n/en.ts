@@ -258,6 +258,9 @@ export const en = {
     setBands: "A set's bands are up to 3 of your bands, each at most as often as you have it.",
     noSuchBand: 'There is no such band.',
     band: 'A band needs a name (up to 40 characters), a colour, its range in kg (the lower end not above the upper) and how many you have (1 to 4).',
+    gym: 'A gym needs a name (up to 40 characters) and 1 to 20 colours, each with a name of its own and one of the colours to show it.',
+    noSuchGym: 'There is no such gym.',
+    gymChanged: "The gym's colours have changed since you opened them. Check them and save again.",
     /** The note of a level-up milestone (stored): the setting's name, its new and old value ("55 cm"). */
     levelUp: (setting: string, value: string, before: string) => `Harder: ${setting.toLowerCase()} ${value} (was ${before})`,
   },

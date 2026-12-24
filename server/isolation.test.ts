@@ -125,6 +125,15 @@ async function seed(as: Client, who: 'A' | 'B') {
   const band = (await ok(call('post', '/api/bands', { name: `${M} Red`, colour: 'red', minKg: 7 + n, maxKg: 16 + n, owned: 2 }))).id
   const blue = (await ok(call('post', '/api/bands', { name: `${M} Blue`, colour: 'blue', minKg: 11, maxKg: 23, owned: 1 }))).id
   await ok(call('put', `/api/bands/${blue}`, { name: `${M} Blue`, colour: 'blue', minKg: 11, maxKg: 23, owned: 1, archived: true }))
+  const gym = await ok(
+    call('post', '/api/gyms', {
+      name: `${M} hall`,
+      colours: [
+        { name: `${M} yellow`, swatch: 'yellow' },
+        { name: `${M} blue`, swatch: 'blue' },
+      ],
+    }),
+  )
   await ok(call('put', `/api/days/2026-12-07/exercises/${copy}/sets/1`, { reps: 8 + n, bands: [blue, band, band] }))
   await ok(call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 25 + n }))
 
@@ -237,6 +246,8 @@ async function seed(as: Client, who: 'A' | 'B') {
     entries: [entry, other],
     milestone,
     band,
+    gym: gym.id,
+    gymColours: gym.colours.map((colour: { id: number }) => colour.id) as number[],
     activity,
     foods: [skyr, oats, spare],
     recipe,
@@ -273,6 +284,7 @@ function reads(ids: Ids, afterSameKeys = false): Call[] {
     '/api/milestones',
     '/api/records',
     '/api/bands',
+    '/api/gyms',
     '/api/export.csv',
     '/api/profile',
     '/api/profile?date=2026-11-15',
@@ -390,6 +402,18 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     refused(400, call('put', `/api/milestones/${b.milestone}`, { date, exerciseId: aPull, reps: 1 })),
     call('delete', `/api/milestones/${a.milestone}`),
     refused(404, call('put', `/api/bands/${a.band}`, { name: 'Bea took it', colour: 'blue', minKg: 5, maxKg: 10, owned: 1, archived: true })),
+    refused(
+      404,
+      call('put', `/api/gyms/${a.gym}`, { name: 'Bea took it', archived: true, colours: [{ id: a.gymColours[0], name: 'x', swatch: 'red', archived: true }] }),
+    ),
+    refused(
+      409,
+      call('put', `/api/gyms/${b.gym}`, {
+        name: 'Bea hall',
+        archived: false,
+        colours: [...b.gymColours, a.gymColours[0]].map((id) => ({ id, name: `Bea ${id}`, swatch: 'red', archived: false })),
+      }),
+    ),
     call('delete', `/api/activities/${a.activity}`),
     // food
     refused(404, call('get', `/api/your-foods/${aSkyr}`)),
@@ -450,6 +474,7 @@ function sameKeys(a: Ids, b: Ids): Call[] {
     call('delete', '/api/days/2026-11-30/training-minutes/02054'),
     call('post', '/api/milestones', { date: '2026-11-01', note: 'Ann first climb' }),
     call('post', '/api/bands', { name: 'Ann Blue', colour: 'blue', minKg: 11, maxKg: 23, owned: 1 }),
+    call('post', '/api/gyms', { name: 'Ann hall', colours: [{ name: 'Ann yellow', swatch: 'yellow' }] }),
     call('put', `/api/bands/${b.band}`, { name: 'Ann Red', colour: 'red', minKg: 7, maxKg: 16, owned: 1, archived: false }),
     call('put', '/api/profile', { validFrom: '2026-11-20', sex: 'female', birthDate: '1990-01-01', heightCm: 183 }),
     call('post', `/api/adaptive-tdee/${date}/accept`),
@@ -750,6 +775,8 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
     entries: [1, 2],
     milestone: 1,
     band: 1,
+    gym: 1,
+    gymColours: [1, 2],
     activity: 1,
     foods: [1, 2, 3],
     recipe: 4,
@@ -793,6 +820,7 @@ test('every route of the app is in the isolation suite, or exempt with the reaso
     'PUT /api/recipes/:id',
     'POST /api/combos',
     'PUT /api/combos/:id',
+    'PUT /api/gyms/:id',
     'POST /api/days/:date/diary/combo',
   ]
   expect(

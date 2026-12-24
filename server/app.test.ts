@@ -776,6 +776,8 @@ describe('export', () => {
       'milestones',
       'setting_changes',
       'bands',
+      'gyms',
+      'gym_colours',
       'profile',
       'weights',
       'activities',

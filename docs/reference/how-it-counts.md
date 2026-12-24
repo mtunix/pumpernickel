@@ -263,6 +263,27 @@
     - History charts the heaviest set (or % of body weight), the best set's bands by name in the tooltip; the sessions
       show the reps and kg of the sets with the same bands together, then those bands as a chip. The CSV fills both
       columns.
+- **Gyms** (More → Exercises → Gyms, after the bands; `gyms` and `gym_colours` tables, `server/training/gyms.ts`,
+  `client/training/exercises/GymsCard.tsx`): the gyms you boulder in, each with the colours it marks its boulders
+  with, easiest first. A colour is the grade, and it means what that gym means by it: no other scale is stored or
+  shown, and "harder" is a later place in the list of one gym, never compared between two. A gym has a name (trimmed,
+  1–40 characters, unique among yours) and 1–20 colours; a colour has a name (1–40 characters, unique among the gym's
+  colours in use: an archived one's is free again, and where both can show it reads "Blue (archived)") and
+  how it looks (`swatch`: white, yellow, orange, red, pink, purple, blue, turquoise, green, brown, grey or black; two
+  may look the same, "Blue" and "Dark blue"), shown as a band's swatch is. The form holds the whole gym: choosing how
+  a colour looks names one still unnamed after it, a button moves one towards easier, rows left empty are none, and
+  Save stays off until it is a gym (`isGym` in `shared/training/climbs.ts`, which the server checks too) and while it
+  is being sent; two colours in use with one name, also by restoring one, are named as the reason. Nothing is
+  made up: a gym starts without colours. Gyms and colours are never deleted but archived (and restored), so the
+  boulders climbed keep their colour; an archived colour keeps its place in the order. `GET /api/gyms` (archived ones
+  too, in the order they were added), `POST /api/gyms` (`archived` left out: no) and `PUT /api/gyms/:id` (the whole
+  gym, `archived` of it and of each colour included) send and answer
+  `{ id, name, archived, colours: [{ id, name, swatch, archived }] }`, the colours in their order; a new one is sent
+  without `id`. A gym that is none is 400, a name another of your gyms has 400 "This name is already taken.", a gym
+  that isn't yours or no gym's id 404, and a list that lacks one of the gym's colours, or has an id that is not one of
+  them, 409 (it was changed elsewhere since): nothing written in each case. After a 409 the open form takes the gym in
+  as it is now: new colours come in at their place, what the person changed stays, the rest follows, and Save works
+  again. Gym writes need a connection (not queued offline).
 - **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
   at the lower end of "5–6", optional ones apart) against 8–12, those of secondary groups counted as its switch says
   (see What a set counts for a secondary group). Groups below get up to 3 of your exercises that train them (those with

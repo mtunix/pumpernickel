@@ -12,6 +12,7 @@
 //   rest / rest day                       Pause / Ruhetag
 //   easier variation / hold               leichtere Variante / Halten
 //   (resistance) band, bands              (Widerstands-)Band, Bänder
+//   gym (bouldering) / boulder           Halle / Boulder
 //   effort (RPE)                          Anstrengung (RPE)
 //   record / New best / milestone         Rekord / Neue Bestleistung / Meilenstein
 //   Up next / Later today                 Als Nächstes / Später heute
