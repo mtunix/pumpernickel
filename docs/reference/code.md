@@ -333,12 +333,12 @@ them (units, language & format, adding a theme, the tests).
   the rules the model needs (per 100 g or ml, a recipe's nutrients from its ingredients and its "Portion", snapshots,
   archiving, dates in the server's time zone; kg always, also when the app shows lb, and as added to the body for
   `bodyweight` exercises; a holiday's plan on its dates and keeping apart; editing the plan of today or later, a
-  holiday's while on holiday); annotations: `readOnlyHint` on the readers; `destructiveHint` on `archive_food`,
-  `delete_entry` and every training change but `skip_exercise`, `add_plan_entry` and `create_holiday` (and the two
-  that make an exercise), as MCP means it (what takes something away or replaces it: `log_sets` drops a set's details
-  with a lower sets done and replaces those given; a note, an effort, an entry, a day's order, a holiday's dates
-  replaced; a skip, an entry, a holiday, a switch taken away), not on `update_food`, `update_recipe` and
-  `update_entry`, though they replace too; `idempotentHint` on every change but the adding ones. Tests:
+  holiday's while on holiday); annotations: `readOnlyHint` on the readers; `destructiveHint` on every
+  change but the adding ones and `skip_exercise`, as MCP means it (what takes something away or replaces it:
+  `update_food` the portions and barcodes, `update_recipe` the ingredients, `update_entry` the amount; `log_sets` drops
+  a set's details with a lower sets done and replaces those given; a note, an effort, a plan entry, a day's order, a
+  holiday's dates replaced; a food archived, a skip, an entry, a holiday, a switch taken away); `idempotentHint` on
+  every change but the adding ones. Tests:
   `adapter.test.ts` (a fake `fetch`, through the SDK's client in memory: each tool's request, answers and refusals,
   the scopes, the start, a redirect, `log_sets` failing part way; `createApi` with a fake signal for the 30 s),
   `server.test.ts` (`node mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe

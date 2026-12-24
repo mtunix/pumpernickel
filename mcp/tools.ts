@@ -60,7 +60,7 @@ const reads: ToolAnnotations = { readOnlyHint: true, openWorldHint: false }
 const adds: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 const changes: ToolAnnotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 const removes: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
-/** A change that replaces what was there (a set's details, a note, a holiday's dates): destructive, as MCP means it. */
+/** A change that replaces what was there (a set's details, a food's portions, a recipe's ingredients): destructive, as MCP means it. */
 const overwrites: ToolAnnotations = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false }
 
 /** The meals of a day, by their keys (server/diary/meals.ts mealKeys). */
@@ -610,7 +610,7 @@ export const tools: Tool[] = [
       favourite: z.boolean().optional(),
       archived: z.boolean().optional(),
     }),
-    annotations: changes,
+    annotations: overwrites,
     async run({ id, nutrients, ...fields }, api) {
       const path = `/api/your-foods/${id}`
       if (!nutrients) return api.put(path, fields)
@@ -688,7 +688,7 @@ export const tools: Tool[] = [
       favourite: z.boolean().optional(),
       ingredients: z.array(ingredient).optional().describe('The whole list, at least one.'),
     }),
-    annotations: changes,
+    annotations: overwrites,
     run: ({ id, ...fields }, api) => api.put(`/api/recipes/${id}`, fields),
   }),
   tool({
@@ -721,7 +721,7 @@ export const tools: Tool[] = [
         portionCount: which.portionCount,
       }),
     ),
-    annotations: changes,
+    annotations: overwrites,
     run: ({ id, ...change }, api) => api.put(`/api/diary/${id}`, change),
   }),
   tool({

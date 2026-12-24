@@ -613,6 +613,23 @@ test('a read token gets only the reading tools; a write token, and no token, eve
   expect(await toolsFor(null)).toEqual({ names: [...readers, ...writers].sort(), sent: [`GET ${base}/api/me`] })
 })
 
+test('what replaces or takes away something says so (destructiveHint): every change but an adding one and a skip', async () => {
+  const { fetch } = fakeFetch(() => undefined)
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  const { tools } = await client.listTools()
+  const harmless = tools.filter((tool) => !tool.annotations?.readOnlyHint && tool.annotations?.destructiveHint === false).map((tool) => tool.name)
+  expect(harmless.sort()).toEqual([
+    'add_plan_entry',
+    'copy_exercise',
+    'create_exercise',
+    'create_food',
+    'create_holiday',
+    'create_recipe',
+    'log_food',
+    'skip_exercise',
+  ])
+})
+
 test('without a token, a server that wants one stops the start, saying how to make one', async () => {
   const { fetch } = fakeFetch(() => ({ status: 401, body: { error: 'Sign in first.', reason: 'person' } }))
   await expect(createAdapter({ PUMPERNICKEL_URL: base }, fetch)).rejects.toThrow(
