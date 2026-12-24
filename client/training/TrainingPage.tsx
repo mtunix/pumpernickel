@@ -322,7 +322,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
           />
         </div>
       )}
-      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises.map((exercise) => exercise.name)} onAdded={exercisesRead.reload} />
+      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises} onAdded={exercisesRead.reload} />
 
       {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={saveEffort} onSaveNote={saveNote} />}
 

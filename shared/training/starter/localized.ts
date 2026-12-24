@@ -5,14 +5,14 @@
 // again) and by the client (the setup's plan cards, Add from library, the standard groups).
 import { currentLocale, type Language, languageOf } from '../../locale.ts'
 import { de } from './de.ts'
-import type { StarterEasierName, StarterExercise, StarterExerciseName } from './exercises.ts'
+import type { StarterEasierName, StarterExercise, StarterExerciseId, StarterExerciseName } from './exercises.ts'
 import { starterExercises } from './exercises.ts'
 import type { StarterGroup } from './groups.ts'
 import { starterGroups } from './groups.ts'
 import { starterTemplates, type StarterReps, type StarterTemplate, type StarterTemplateText } from './templates.ts'
 
-/** A library exercise with its groups named in the language now. */
-export type LocalStarterExercise = Omit<StarterExercise, 'groups'> & { groups: string[] }
+/** A library exercise with its groups named in the language now; its other names are also the English ones. */
+export type LocalStarterExercise = Omit<StarterExercise, 'primary' | 'secondary'> & { primary: string[]; secondary: string[] }
 
 export type LocalStarter = {
   groups: string[] // the 12 standard groups, in order
@@ -24,6 +24,8 @@ export type LocalStarter = {
 export type StarterTranslation = {
   groups: Record<StarterGroup, string>
   exercises: Record<StarterExerciseName, string>
+  /** Other names of an exercise in the language, by its id; most have none. */
+  aliases: Partial<Record<StarterExerciseId, string[]>>
   easier: Record<StarterEasierName, string>
   /** The templates' names and descriptions, the days' names and the entries' notes. */
   texts: Record<StarterTemplateText, string>
@@ -41,6 +43,7 @@ function translated(translation: StarterTranslation): LocalStarter {
   const group = lookup(translation.groups)
   const exercise = lookup(translation.exercises)
   const easier = lookup(translation.easier)
+  const aliases = translation.aliases as Record<string, string[] | undefined>
   const text = lookup(translation.texts)
   const reps = lookup(translation.reps as Record<string, string>)
   return {
@@ -48,7 +51,9 @@ function translated(translation: StarterTranslation): LocalStarter {
     exercises: starterExercises.map((e) => ({
       ...e,
       name: exercise(e.name),
-      groups: e.groups.map(group),
+      aliases: [...(aliases[e.id] ?? []), e.name, ...(e.aliases ?? [])],
+      primary: e.primary.map(group),
+      secondary: e.secondary.map(group),
       ...(e.easier && { easier: easier(e.easier) }),
     })),
     templates: starterTemplates.map((template) => ({

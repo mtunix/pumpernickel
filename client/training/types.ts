@@ -20,6 +20,7 @@ export type Exercise = {
   timer: Timer | null // the hang timer's settings; null = from the plan's reps
   setting: Setting | null // what makes it harder without kg (feet closer), noted per day; null = none
   countsReps: boolean // held exercises (measure seconds): each set also notes the reps done in that time (hip dips)
+  libraryId?: string | null // the library exercise it is (starter/exercises.ts); null: your own (missing in a list saved on the phone before)
 }
 
 /** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg or bands. */

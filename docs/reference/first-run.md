@@ -20,7 +20,11 @@ hand:
 
 - 12 muscle groups: Chest, Shoulders, Triceps, Back & lats, Biceps, Quads, Glutes, Hamstrings, Calves, Core,
   Fingers & forearms, Rotator cuff.
-- A library of 46 exercises with their groups, what Today asks per set, easier variations (push-up → knee push-ups,
+- A library of 46 exercises. Each has a permanent id (`back-squat`; never renamed, never used again: an exercise added
+  from it keeps the id, `exercises.library_id`), other names it goes by, the muscle groups it is done for (`primary`) and
+  those that help (`secondary`; adding it links both, and a set counts for each alike), all the equipment it needs
+  (`equipment.ts`; none: an empty list), its movement pattern (squat, hinge, horizontal pull, …), what Today asks per
+  set, easier variations (push-up → knee push-ups,
   pull-up → negative pull-ups), % of body weight (dips, max hangs) and the activity a set counts as: weights `02054`
   (3–4 min a set), bodyweight `02022` (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set =
   a 90 min session, own effort).
@@ -30,10 +34,15 @@ hand:
 
 `POST /api/setup/starter` adds them in one transaction: `{ template, library }` the 12 groups, the template's
 exercises (the whole library with `library: true`) and the template's days into the plan that applies today, but only
-while that plan has no entries (else 409, and nothing is added); `{ exercises: [names] }` those library exercises
-and the groups they train; `{ groups: true }` the 12 groups. Everything is added by name: a group or exercise of
-the same name is left exactly as it is (its groups and settings too) and the plan uses it, an archived one stays out
-of the plan, and asking twice changes nothing the second time.
+while that plan has no entries (else 409, and nothing is added); `{ exercises: [ids] }` those library exercises
+and the groups they train (their names in the language of the request too, as an app still open on a version before the
+ids sends them; anything else is 400); `{ groups: true }` the 12 groups. What you have already is left exactly as it is
+(its groups and settings too) and the plan uses it, an archived one stays out of the plan, and asking twice changes
+nothing the second time. A group is yours by its name. A library exercise is by its id first, so one you renamed, or
+added in another language, is not added again; else by its name, which links nothing. A name that another library
+exercise of yours has by now (Dumbbell bench press, renamed "Bench press") doesn't count: the Bench press is then added
+under the first of its other names that is free, so a plan never has one exercise twice a day. With several of one id
+(a copy keeps it) it is one not archived, of these the one with the library's name, else the oldest.
 
 **The setup** (`/welcome`, `client/setup/WelcomePage.tsx`): `App` asks `GET /api/setup` once per start and, while it
 says `needed`, opens `/welcome` in place of the page (full screen, no bottom bar). Only a fresh answer of the server
@@ -65,7 +74,7 @@ Overhead press +3"; on a holiday of the holiday's week, see Holidays). An empty 
 template** (the five starter plans, the picked one
 with its week) instead of seven empty days, and "Add exercises first" while there are none. Exercises has **Add from
 library** (a centred sheet like "Add an extra": search, group filter, one tap adds and the sheet stays open; one you
-have already, same name in any case, shows as added) and, without groups, "Add the 12 standard groups"; its long
+have already, added from here under whatever name or of the same name in any case, shows as added) and, without groups, "Add the 12 standard groups"; its long
 explanation is folded behind "How exercises work". The "Add an extra" picker offers the library while there are no
 exercises at all. Without `foods.db` the food search says where food data comes from and that your own foods,
 barcodes (looked up online) and quick add work meanwhile. A new profile has no sex and goal picked; Save waits for

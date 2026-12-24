@@ -9,7 +9,7 @@ import { t } from '../shared/i18n/index.ts'
 import { reminderChecker } from './reminders/reminders.ts'
 import { setSetting } from './settings/settings.ts'
 import { localeWithoutRequest, storedLocale, withLocale } from './settings/request-locale.ts'
-import { starterExercises } from '../shared/training/starter/exercises.ts'
+import { groupsOf, starterExercises } from '../shared/training/starter/exercises.ts'
 import { starterGroups } from '../shared/training/starter/groups.ts'
 import { localStarter } from '../shared/training/starter/localized.ts'
 import { starterTemplates } from '../shared/training/starter/templates.ts'
@@ -243,7 +243,7 @@ describe('starter content', () => {
     expect(new Set(de.groups).size).toBe(de.groups.length)
     const names = de.exercises.map((e) => e.name)
     expect(new Set(names).size).toBe(names.length)
-    for (const exercise of de.exercises) for (const group of exercise.groups) expect(de.groups).toContain(group)
+    for (const exercise of de.exercises) for (const group of groupsOf(exercise)) expect(de.groups).toContain(group)
     for (const template of de.templates)
       for (const entry of template.days.flatMap((day) => day.entries)) {
         expect(names).toContain(entry.exercise)
@@ -307,10 +307,28 @@ describe('starter content', () => {
       .expect(400)
     await request(app)
       .post('/api/setup/starter')
-      .send({ exercises: ['Back squat'] })
-      .expect(200, { groups: 2, exercises: 1, entries: 0 })
+      .send({ exercises: ['Dip'] })
+      .expect(200, { groups: 3, exercises: 1, entries: 0 })
     const names = (await request(app).get('/api/exercises')).body.map((e: { name: string }) => e.name)
-    expect(names.toSorted()).toEqual(['Back squat', 'Klimmzug', 'Kniebeuge'])
+    expect(names.toSorted()).toEqual(['Dip', 'Klimmzug', 'Kniebeuge'])
+  })
+
+  test('added in German by its id, a library exercise is there in English too', async () => {
+    const { app } = await setup()
+    await request(app)
+      .post('/api/setup/starter')
+      .set(german)
+      .send({ exercises: ['back-squat'] })
+      .expect(200, { groups: 2, exercises: 1, entries: 0 })
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['back-squat', 'pull-up'] })
+      .expect(200, { groups: 4, exercises: 1, entries: 0 }) // (the groups are the names of the language)
+    const exercises = (await request(app).get('/api/exercises')).body
+    expect(exercises.map((e: { name: string; libraryId: string }) => [e.name, e.libraryId])).toEqual([
+      ['Kniebeuge', 'back-squat'],
+      ['Pull-up', 'pull-up'],
+    ])
   })
 
   test('English when English', async () => {

@@ -37,15 +37,16 @@ export function registerSetupRoutes(app: Express, options: { foodsStatus: () => 
     res.json(await setup(em))
   })
 
-  // Starter content: { template, library } (wizard, empty Plan), { exercises: [names] } (Add from library) or
-  // { groups: true } (the standard groups). 409 when a template's days would go into a plan that has entries.
+  // Starter content: { template, library } (wizard, empty Plan), { exercises: [ids] } (Add from library; or their names,
+  // which an app still open on a version before the ids sends) or { groups: true } (the standard groups). 409 when a
+  // template's days would go into a plan that has entries.
   app.post('/api/setup/starter', async (req, res) => {
     const { template, library, exercises, groups } = (req.body ?? {}) as Record<string, unknown>
     if (template !== undefined && !isTemplateId(template)) return res.status(400).json({ error: t().setup.noSuchTemplate })
     if (library !== undefined && typeof library !== 'boolean') return res.status(400).json({ error: 'library is true or false.' })
     if (groups !== undefined && typeof groups !== 'boolean') return res.status(400).json({ error: 'groups is true or false.' })
     if (exercises !== undefined && !(Array.isArray(exercises) && exercises.every(isLibraryExercise)))
-      return res.status(400).json({ error: 'exercises are names from the library.' })
+      return res.status(400).json({ error: 'exercises are ids from the library.' })
     const added = await addStarter(requestEm(), { template, library, exercises, groups } as StarterRequest)
     if ('refused' in added) return res.status(409).json({ error: t().setup.planNotEmpty })
     res.json(added)

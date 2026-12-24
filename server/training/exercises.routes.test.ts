@@ -1,7 +1,8 @@
 // What the exercises' routes decide (exercises.routes.ts): what they are sent, checked, and the statuses. Their older
 // tests are in plan.routes.test.ts, extras.test.ts and app.test.ts.
 import request from 'supertest'
-import { testApp } from '../testing/test-databases.ts'
+import { firstUserEm, testApp } from '../testing/test-databases.ts'
+import { Exercise } from './entities.ts'
 
 test('a name of more than 80 characters is refused (400) by adding, copying and changing, nothing written', async () => {
   const app = (await testApp()).app
@@ -31,6 +32,32 @@ test('a name of more than 80 characters is refused (400) by adding, copying and 
     .send({ ...dips, name: `${longest}N` })
     .expect(400, { error: 'Der Name einer Übung hat höchstens 80 Zeichen.' })
   expect((await request(app).get('/api/exercises').expect(200)).body).toEqual([dips])
+})
+
+test('an exercise added from the library says which it is; a copy and a change keep it, an id not in this version is none', async () => {
+  const { app, orm } = await testApp()
+  await request(app)
+    .post('/api/setup/starter')
+    .send({ exercises: ['pull-up'] })
+    .expect(200)
+  const [pullUp] = (await request(app).get('/api/exercises')).body
+  expect(pullUp.libraryId).toBe('pull-up')
+
+  const { body: copy } = await request(app).post(`/api/exercises/${pullUp.id}/copy`).send({ name: 'Weighted pull-up 1RM' }).expect(201)
+  expect(copy).toMatchObject({ name: 'Weighted pull-up 1RM', libraryId: 'pull-up' })
+  const { libraryId: _, ...change } = copy // as an app from before the ids sends it
+  await request(app)
+    .put(`/api/exercises/${copy.id}`)
+    .send({ ...change, name: 'Pull-up 1RM' })
+    .expect(200)
+
+  await (await firstUserEm(orm)).insert(Exercise, { name: 'From later', libraryId: 'not-in-this-version' })
+  const exercises = (await request(app).get('/api/exercises')).body
+  expect(exercises.map((e: { name: string; libraryId: string | null }) => [e.name, e.libraryId])).toEqual([
+    ['Pull-up', 'pull-up'],
+    ['Pull-up 1RM', 'pull-up'],
+    ['From later', null],
+  ])
 })
 
 test("a changed exercise's name is trimmed; a blank one or none is refused (400), nothing written", async () => {

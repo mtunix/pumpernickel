@@ -73,6 +73,53 @@ export const de: StarterTranslation = {
     Bouldering: 'Bouldern',
   },
 
+  aliases: {
+    // Legs
+    'back-squat': ['Kniebeugen', 'Langhantel-Kniebeuge', 'Kniebeuge mit Langhantel'],
+    'goblet-squat': ['Goblet-Kniebeuge'],
+    'bulgarian-split-squat': ['Bulgarische Split Squats', 'Bulgarische Kniebeugen'],
+    'dumbbell-walking-lunge': ['Gehende Ausfallschritte'],
+    'leg-extension': ['Beinstrecker'],
+    deadlift: ['Kreuzheben mit Langhantel', 'Langhantel-Kreuzheben'],
+    'romanian-deadlift': ['Rumänisches Kreuzheben mit Langhantel'],
+    'leg-curl': ['Beinbeuger', 'Beincurl'],
+    'hip-thrust': ['Hüftstoß', 'Hüftschub', 'Hüftstoßen', 'Hüftheben mit Langhantel'],
+    'standing-calf-raise': ['Wadenheben an der Maschine'],
+    'bodyweight-squat': ['Kniebeugen ohne Gewicht', 'Kniebeuge mit Körpergewicht'],
+    'reverse-lunge': ['Ausfallschritt rückwärts'],
+    'glute-bridge': ['Hüftheben', 'Brücke'],
+    'single-leg-calf-raise': ['Einbeiniges Wadenheben'],
+    // Push
+    'bench-press': ['Flachbankdrücken', 'Bankdrücken mit Langhantel', 'Langhantel-Bankdrücken'],
+    'dumbbell-bench-press': ['Bankdrücken mit Kurzhanteln'],
+    'incline-dumbbell-press': ['Kurzhantel-Schrägbankdrücken'],
+    'overhead-press': ['Schulterdrücken mit Langhantel', 'Langhantel-Schulterdrücken', 'Militärdrücken'],
+    'dumbbell-shoulder-press': ['Schulterdrücken mit Kurzhanteln'],
+    'lateral-raise': ['Seitheben mit Kurzhanteln', 'Kurzhantel-Seitheben'],
+    'triceps-pushdown': ['Trizepsdrücken'],
+    'overhead-triceps-extension': ['Trizepsdrücken über Kopf', 'Trizepsstrecken über Kopf mit Kurzhantel'],
+    dip: ['Dips am Barren', 'Barrenstütz', 'Barrendips'],
+    'push-up': ['Liegestütze', 'Liegestützen'],
+    'pike-push-up': ['Pike-Liegestütz', 'Pike-Liegestütze'],
+    // Pull
+    'barbell-row': ['Rudern mit Langhantel', 'Vorgebeugtes Rudern', 'Rudern vorgebeugt'],
+    'one-arm-dumbbell-row': ['Kurzhantelrudern', 'Kurzhantelrudern einarmig'],
+    'lat-pulldown': ['Latziehen', 'Lat-Zug'],
+    'seated-cable-row': ['Kabelrudern', 'Rudern am Kabelzug', 'Rudern sitzend am Kabel'],
+    'biceps-curl': ['Kurzhantelcurl', 'Bizepscurls mit Kurzhanteln'],
+    'pull-up': ['Klimmzüge', 'Klimmzug im Obergriff', 'Klimmzüge im Obergriff'],
+    'chin-up': ['Klimmzüge im Untergriff'],
+    'band-external-rotation': ['Außenrotation mit dem Band', 'Außenrotation mit Theraband'],
+    // Core
+    plank: ['Planke'],
+    'side-plank': ['Seitliche Planke', 'Seitlicher Unterarmstütz'],
+    'hanging-knee-raise': ['Hängendes Knieheben'],
+    // Grip and climbing
+    'dead-hang': ['Aushängen', 'Hängen an der Stange'],
+    'reverse-wrist-curl': ['Handgelenkstrecken'],
+    bouldering: ['Boulder-Einheit'],
+  },
+
   easier: {
     'Knee push-ups': 'Knieliegestütze',
     'Push-ups': 'Liegestütze',

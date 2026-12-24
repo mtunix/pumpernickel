@@ -4,6 +4,7 @@
 // nativeDelete) and read with find.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import { exerciseNameProblem, type Setting, type Timer } from '../../shared/training/rules.ts'
+import { starterExercises } from '../../shared/training/starter/exercises.ts'
 import { plainRows, rowId } from '../platform/orm-types.ts'
 import { DayEffort, Exercise, ExerciseGroup, SetLog } from './entities.ts'
 import { type Refusal, takeOutOfPlansFrom } from './plan.ts'
@@ -32,6 +33,11 @@ export type ExerciseChange = {
 /** Only the timer's own fields are stored. */
 const pickTimer = ({ work, reps, restRep, restSet }: Timer): Timer => ({ work, reps, restRep, restSet })
 
+const libraryIds = new Set(starterExercises.map((exercise) => exercise.id))
+
+/** Whether id is a library exercise's in this version. */
+export const isLibraryId = (id: unknown): id is string => typeof id === 'string' && libraryIds.has(id)
+
 /** An exercise as the API sends it. */
 function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
   return {
@@ -48,6 +54,7 @@ function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
     timer: row.timer === null || row.timer === undefined ? null : (JSON.parse(String(row.timer)) as Timer),
     setting: row.setting === null || row.setting === undefined ? null : (JSON.parse(String(row.setting)) as Setting),
     countsReps: row.countsReps === 1,
+    libraryId: isLibraryId(row.libraryId) ? row.libraryId : null, // (one this version doesn't know: none)
   }
 }
 export type ExerciseSummary = ReturnType<typeof exerciseOf>
@@ -89,17 +96,17 @@ export async function addExercise(em: EntityManager, { name, groupIds }: Pick<Ex
 /**
  * A new exercise like the one of id, under another name: its groups, what Today asks per set, the easier variation, the
  * activity it counts as and its minutes, % of body weight, own effort, timer, what its setting is called and whether it
- * counts reps in the time. Not its plan entries, logged sets, setting values or milestones. One transaction.
+ * counts reps in the time, and the library exercise it is. Not its plan entries, logged sets, setting values or
+ * milestones. One transaction.
  */
 export async function copyExercise(em: EntityManager, id: unknown, name: string): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
   const from = rowId(id)
   const original = from === undefined ? null : await em.findOne(Exercise, { id: from })
   if (!original) return { refused: 'no such exercise' }
   const copy = await em.transactional(async (em) => {
-    const { measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps } = original
-    const id = Number(
-      await em.insert(Exercise, { name, measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps }),
-    )
+    const { measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps, libraryId } = original
+    const settings = { measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps, libraryId }
+    const id = Number(await em.insert(Exercise, { name, ...settings }))
     await setExerciseGroups(em, id, await groupIdsOf(em, original.id))
     return id
   })

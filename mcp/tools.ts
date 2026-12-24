@@ -333,7 +333,7 @@ const trainingTools: Tool[] = [
     description:
       'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (list_muscle_groups), measure (what a set’s reps count: reps or seconds), ' +
       'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands; weighted_bands kg and bands), assisted (with track bands: they help, as in assisted pull-ups, so less band is harder and a set without any the hardest; false: they resist, stronger is harder), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
-      'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height) and countsReps (reps counted within a held set’s seconds: timedReps). ' +
+      'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height) and countsReps (reps counted within a held set’s seconds: timedReps), libraryId (the exercise of the app’s own library it is, e.g. pull-up, whatever its name; null: none). ' +
       'create_exercise and copy_exercise make one; they are changed, archived and deleted in the app (More → Exercises).',
     inputSchema: z.strictObject({}),
     annotations: reads,

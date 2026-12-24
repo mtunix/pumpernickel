@@ -247,7 +247,7 @@ export function ExercisesPage() {
 
       <BandsCard />
 
-      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises.map((exercise) => exercise.name)} onAdded={reload} />
+      <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises} onAdded={reload} />
 
       {archived.length > 0 && (
         <Card>

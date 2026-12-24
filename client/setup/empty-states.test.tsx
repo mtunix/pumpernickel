@@ -104,6 +104,22 @@ describe('Exercises', () => {
   })
 })
 
+describe('Add from library', () => {
+  test('one you added and renamed shows as added', async () => {
+    const api = startTestApi()
+    await api.post('/api/setup/starter').send({ exercises: ['side-plank'] })
+    const [added] = (await api.get('/api/exercises')).body
+    await api.put(`/api/exercises/${added.id}`).send({ ...added, name: 'Side hold' })
+    render(<ExercisesPage />)
+    await screen.findByRole('group', { name: 'Side hold' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add from library' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add from library' })
+    await userEvent.type(within(sheet).getByRole('searchbox', { name: 'Find an exercise' }), 'side plank')
+    expect(within(sheet).getByRole('button', { name: 'Side plank, added' })).toBeDisabled()
+  })
+})
+
 describe('Training', () => {
   test('no plan at all: "No plan yet" with the way to a starter plan or your own', async () => {
     startTestApi()

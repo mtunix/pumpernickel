@@ -45,6 +45,9 @@ export const Exercise = defineEntity({
     // With track 'bands': the bands help (band-assisted pull-ups), so less band is harder and none the hardest. 0: they
     // resist, the stronger the harder.
     assisted: p.type(FlagType).default(0),
+    // The library exercise it is (shared/training/starter/exercises.ts, its id); NULL = the person's own. Several may be
+    // the same one (a copy keeps it), and there is no foreign key: an id this version doesn't know counts as none.
+    libraryId: p.text().nullable(),
     userId: owner, // the person's (owner.ts)
   },
   uniques: [{ name: 'exercises_name_unique', properties: ['userId', 'name'] }],

@@ -61,6 +61,7 @@ describe('exercises', () => {
         timer: null,
         setting: null,
         countsReps: false,
+        libraryId: null,
       })
 
     await request(app)
@@ -80,6 +81,7 @@ describe('exercises', () => {
           timer: null,
           setting: null,
           countsReps: false,
+          libraryId: null,
         },
       ])
   })
@@ -136,6 +138,7 @@ describe('exercises', () => {
         timer: null,
         setting: null,
         countsReps: false,
+        libraryId: null,
       })
 
     await request(app)
@@ -155,6 +158,7 @@ describe('exercises', () => {
           timer: null,
           setting: null,
           countsReps: false,
+          libraryId: null,
         },
       ])
   })
@@ -475,6 +479,7 @@ describe('set details', () => {
       timer: null,
       setting: null,
       countsReps: false,
+      libraryId: null,
     }
     await request(app)
       .put('/api/exercises/1')
@@ -495,7 +500,18 @@ describe('set details', () => {
     await request(app)
       .put('/api/exercises/1')
       .send({ ...plank, countsReps: true })
-      .expect(200, { id: 1, ...plank, assisted: false, easier: null, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: true })
+      .expect(200, {
+        id: 1,
+        ...plank,
+        assisted: false,
+        easier: null,
+        bodyweight: false,
+        ownEffort: false,
+        timer: null,
+        setting: null,
+        countsReps: true,
+        libraryId: null,
+      })
     await request(app).put('/api/exercises/1').send(plank).expect(200) // left out: stays
     expect((await request(app).get('/api/exercises')).body[0].countsReps).toBe(true)
     await request(app)
@@ -534,7 +550,7 @@ describe('set details', () => {
   test('an easier variation per exercise; each set notes its reps too, in the CSV as well', async () => {
     const app = await appWithLoggedPullUps()
     const exercise = { name: 'Weighted pull-ups', groupIds: [], measure: 'reps', archived: false }
-    const flags = { assisted: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false }
+    const flags = { assisted: false, bodyweight: false, ownEffort: false, timer: null, setting: null, countsReps: false, libraryId: null }
     await request(app)
       .put('/api/exercises/1')
       .send({ ...exercise, track: 'amount', easier: ' Band pull-ups ' })

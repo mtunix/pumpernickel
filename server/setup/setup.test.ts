@@ -219,6 +219,63 @@ describe('starter content', () => {
     await request(app).post('/api/setup/starter').send({ groups: true }).expect(200, { groups: 9, exercises: 0, entries: 0 })
   })
 
+  test('a library exercise is known by its id: renamed by you it is not added again, and a plan uses it', async () => {
+    const app = await newApp()
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['push-up'] })
+      .expect(200, { groups: 3, exercises: 1, entries: 0 })
+    const [pushUp] = (await request(app).get('/api/exercises')).body
+    expect(pushUp).toMatchObject({ id: 1, name: 'Push-up', libraryId: 'push-up' })
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...pushUp, name: 'Floor press-ups' })
+      .expect(200)
+
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['push-up'] })
+      .expect(200, { groups: 0, exercises: 0, entries: 0 })
+    await request(app).post('/api/setup/starter').send({ template: 'bodyweight' }).expect(200)
+    expect((await request(app).get('/api/exercises')).body.map((e: { name: string }) => e.name)).not.toContain('Push-up')
+    const plan = (await request(app).get('/api/plan')).body
+    expect(plan.filter((e: { exerciseId: number }) => e.exerciseId === 1).map((e: { weekday: number }) => e.weekday)).toEqual([1, 5])
+  })
+
+  test('a name taken by another library exercise you renamed: the one of the name is added under another name of it', async () => {
+    const app = await newApp()
+    const starter = (body: object) => request(app).post('/api/setup/starter').send(body).expect(200)
+    await starter({ exercises: ['dumbbell-bench-press'] })
+    const [dumbbells] = (await request(app).get('/api/exercises')).body
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...dumbbells, name: 'Bench press' })
+      .expect(200)
+
+    await starter({ template: 'upper-lower' })
+    const exercises: { id: number; name: string; libraryId: string }[] = (await request(app).get('/api/exercises')).body
+    expect(exercises.find((e) => e.id === 1)).toMatchObject({ name: 'Bench press', libraryId: 'dumbbell-bench-press' }) // left as it is
+    const barbell = exercises.find((e) => e.libraryId === 'bench-press')!
+    expect(barbell.name).toBe('Barbell bench press')
+    const plan: { weekday: number; exerciseId: number }[] = (await request(app).get('/api/plan')).body
+    expect(plan).toHaveLength(22)
+    expect(new Set(plan.map((e) => `${e.weekday} ${e.exerciseId}`)).size).toBe(plan.length) // each once a day
+    expect(plan.filter((e) => e.exerciseId === barbell.id).length).toBeGreaterThan(0)
+
+    // Asking again finds it by its id.
+    expect((await starter({ exercises: ['bench-press'] })).body).toEqual({ groups: 0, exercises: 0, entries: 0 })
+  })
+
+  test('an exercise you have by its name alone is not added again, nor linked', async () => {
+    const app = await newApp()
+    await request(app).post('/api/exercises').send({ name: 'Plank', groupIds: [] }).expect(201)
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['plank'] })
+      .expect(200, { groups: 1, exercises: 0, entries: 0 })
+    expect((await request(app).get('/api/exercises')).body).toMatchObject([{ name: 'Plank', groupIds: [], libraryId: null }])
+  })
+
   test('a template goes into the plan that applies today, not a later or earlier one', async () => {
     const app = await newApp()
     await request(app).put('/api/plans/1').send({ startsOn: '2026-12-01' })
@@ -279,6 +336,28 @@ describeDatabases(testDatabases)('on $name', (database) => {
     expect(await counts()).toEqual(before)
     expect(await addStarter(em, { exercises: ['Back squat', 'Bench press'] })).toEqual({ groups: 0, exercises: 0, entries: 0 })
     expect(await counts()).toEqual(before)
+  })
+
+  test('of several exercises linked to one of the library, a plan takes one not archived, of these the one of its name, else the oldest', async () => {
+    const { orm } = await database.open()
+    const em = await firstUserEm(orm)
+    const insert = async (name: string, libraryId: string, archived = 0) => Number(await em.insert(Exercise, { name, libraryId, archived }))
+    await insert('Squat, paused', 'back-squat')
+    const squat = await insert('Back squat', 'back-squat')
+    await insert('Old bench', 'bench-press', 1)
+    const bench = await insert('Bench', 'bench-press')
+    await insert('Bench, narrow', 'bench-press')
+    await insert('Rows', 'barbell-row', 1) // its only one, archived: out of the plan
+    await insert('Plank', 'plank', 1)
+    await insert('Plank on the elbows', 'plank') // (the one of its name is archived)
+    await insert('Lateral raise', 'not-in-this-version') // its name is taken, though linked to none known: used by its name
+
+    expect(await addStarter(em, { template: 'full-body' })).toEqual({ groups: 12, exercises: 11, entries: 15 })
+    const read = await firstUserEm(orm)
+    const names = new Map((await read.find(Exercise, {})).map((e) => [e.id, e.name]))
+    const monday = await read.find(PlanEntry, { weekday: 1 }, { orderBy: { position: 'asc' } })
+    expect(monday.map((e) => names.get(e.exerciseId))).toEqual(['Back squat', 'Bench', 'Lateral raise', 'Plank on the elbows'])
+    expect(monday.slice(0, 2).map((e) => e.exerciseId)).toEqual([squat, bench])
   })
 
   test('a database in use skips the setup', async () => {

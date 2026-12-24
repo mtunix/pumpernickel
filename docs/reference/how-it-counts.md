@@ -89,8 +89,12 @@
   A copy's name and a changed one (`PUT /api/exercises/:id`) keep to the same limit; a longer name stored before there
   was a limit stays, and the exercise's other changes save with it.
 - **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
-  easier variation, activity and minutes, body weight, own effort and timer; not its plan entries, sets or milestones
-  (`POST /api/exercises/:id/copy`).
+  easier variation, activity and minutes, body weight, own effort and timer, and the same library exercise; not its plan
+  entries, sets or milestones (`POST /api/exercises/:id/copy`).
+- **Library exercise** (`exercises.library_id`, sent as `libraryId`): the exercise of the library (see First run) one of
+  yours is, or null for your own. Adding it from the library sets it; name, muscle groups and logging are yours to change
+  and stay. Several of yours may be the same one. `PUT /api/exercises/:id` doesn't take it, so an app from before it wipes
+  nothing. An id this version doesn't know (stored by a later one) is sent as null and stays stored.
 - **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
   `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
   Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,
