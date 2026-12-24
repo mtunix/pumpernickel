@@ -37,8 +37,8 @@
   "0 / 1–2 sets · Last time …", a tile per planned set (today's values over
   "was" last time's; sets over the lower end of "5–6" dashed), the hint in one line (tap for all of it), the next set
   with − and + (reps by 1, seconds by 5, kg by 1 below 10 kg and 2.5 from there, lb by 1 below 20 lb and 5 from there, `loadStep` in `shared/units.ts`; one amount sits beside the
-  button, more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; Skip at the top, Undo set and Details (the
-  done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
+  button, more get a labelled row) and one "Log set 3 · 12 × 20 kg" button; swap (arrows) and Skip at the top, Undo set
+  and Details (the done sets' fields, adding a setting) under it. An exercise logged there stays on top once done ("Just done"), with
   "Next: …" to go on. The others are 44 px lines in one card: "Later today" (tap to bring up; exercises without reps
   to note log a set with +), "Done · 4" (sets on the right; tap to open it in place, Fold closes it; skipped ones with
   Undo skip) and "Add an extra" (a sheet from the bottom: filter, one tap adds it). Then effort (rows without a header, a one-line note) and "This week" (one row per
@@ -51,7 +51,7 @@
   "5–6", less the sets done that day), by the plan of each date, a holiday's on its dates (`GET /api/weeks/:date`,
   from `?from`, else the date).
 - The day's "x of y done" leaves out optional exercises until they are done, and skipped ones. A planned exercise
-  without done sets can be skipped on purpose for that date (and the skip undone).
+  without done sets can be skipped on purpose for that date (and the skip undone), one with some swapped (see Swaps).
 - The week card also shows "+N planned": sets of required, not skipped plan entries from today to Sunday that are
   not done yet (from the lower end of "5–6").
 - Reps and kg per set: each exercise says what Today asks for per set (More → Exercises → "Per set, log": just the
@@ -123,6 +123,9 @@
     off make a lighter week, no lighter body: +20 at 80 kg → +19 at 74 kg is 1 % less. A session from before the first
     weigh-in takes the body weight of the one it is compared with; when neither has one the added kg count alone, so
     +20 → +19 kg starts again then.
+  - A session **cut short**, the exercise skipped that day after some sets (as a swap halfway does, see Swaps), counts
+    only when it was progress; else it is passed over, as if it had not been: neither one without progress nor a lighter
+    one that starts the run again or is the lighter week.
   - It goes by the sessions before the date shown, like Last time and Best: a set logged that day changes nothing until
     the next day, so the hint stays while you train, and a past day shows what it showed then. 21 days or more after the
     last session there is none. Sessions kept apart on a holiday are a run of their own, as for Last time. Milestones
@@ -273,7 +276,7 @@
     as itself. An exercise linked before helping muscles were told apart (none of its groups helps) doesn't count
     those the library says only help; one without groups counts the library's.
   - **The best first**: one of yours that doesn't say what it needs comes last (it may not fit). Then the same family
-    (the library's easier and harder variations of one exercise, given from easy to hard), the nearest first and the
+    (the library's easier and harder variations of one exercise, from easy to hard, see Variations), the nearest first and the
     easier of two; the same movement pattern; more main muscles shared; yours before the library's; the library's common
     ones; by name. An unlinked exercise called like a library one (by any of its names: the match that hides the
     library's) ranks as that one, and while it doesn't say what it needs it counts as needing what that one does:
@@ -286,6 +289,19 @@
   - Example, a holiday with bands, a pull-up bar and a 20 mm edge (a hangboard): for a military press (barbell) Pike
     push-up, Band overhead press, Elevated pike push-up; for single-leg Romanian deadlifts (dumbbells) Band Romanian
     deadlift, Band leg curl, Nordic curl negatives, which come second when they are yours.
+  - **For a day**: the arrows beside Skip on a card of Training (planned, not done yet) open a sheet
+    (`client/training/SwapSheet.tsx`) with what the exercise needs, to untick what is missing, and what to do instead: six
+    at first, then more. There is what you usually have, on a holiday what there is there; what is missing by
+    that is unticked already, what stays ticked counts as there. One tap swaps: the planned one is skipped and the other
+    added as an extra, on top. These are two changes of the offline queue, shown together: the extra is sent first,
+    and when either is refused neither stays. (Made offline, each is sent later by itself; one refused then is shown as
+    any change is, the other stays.) Undo skip and the extra's × take back one each. One of the library is added to
+    yours first, which needs a connection; without one the sheet stays open and says so, and nothing is swapped.
+  - Sets logged before the swap stay and count; the skipped line shows them ("2 sets"). The sheet says so. An extra has
+    no target, so a swapped-in exercise shows no "0 / 4 sets" and no next-step hint for the plan's reps, and the
+    week's "+N planned" is less until its sets are done. The rest timer goes on. The activity kcal count those sets too
+    (From training in [Body & energy](body-and-energy.md)), a session cut short like that is none without progress (see
+    Stall), and the day counts as planned in the weekly check-in.
 - **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
   `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
   Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,

@@ -4,7 +4,7 @@ import type { EntityManager } from '@mikro-orm/core'
 import { firstUserEm, testDatabase } from '../testing/test-databases.ts'
 import { addDays } from '../../shared/dates.ts'
 import { putWeighIn } from '../body/index.ts'
-import { DayEffort, Exercise, Plan, PlanEntry } from './entities.ts'
+import { DayEffort, Exercise, Plan, PlanEntry, SkippedExercise } from './entities.ts'
 import { noteSet, setSetsDone, trainingDay } from './log.ts'
 import { addHoliday, keepApart } from './plan.ts'
 
@@ -58,6 +58,16 @@ test.each([
   expect(await stallOn(em, '2026-11-09')).toMatchObject({ hard: true })
   await em.nativeDelete(DayEffort, { date: dates[1], exerciseId })
   expect(await stallOn(em, '2026-11-09')).toMatchObject({ hard: false })
+})
+
+test('one cut short, as the exercise was skipped after its first sets, is no session without progress', async () => {
+  const em = await withDips()
+  const dates = mondays('2026-10-05', 5)
+  for (const date of dates) await log(em, date, 8, 20)
+  await em.insert(SkippedExercise, { date: dates[4], exerciseId: dips })
+  expect(await stallOn(em, '2026-11-09')).toBeNull()
+  await log(em, '2026-11-09', 8, 20)
+  expect(await stallOn(em, '2026-11-16')).toMatchObject({ sessions: 4 })
 })
 
 test('sessions kept apart on a holiday are a run of their own', async () => {

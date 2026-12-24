@@ -2,12 +2,13 @@
 // layout. Its parts are in day/: the exercise card (EntryCard.tsx) with its fields (set-inputs.tsx), the lines
 // (rows.tsx), the add-an-exercise sheet (AddExtraForm.tsx), the end of the day (FinishCard.tsx, DayNote.tsx), the
 // week's sets per muscle group (WeekTotals.tsx) and the rest timer's bar (RestBar.tsx).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import type { AppSettings } from '../app/app-settings.ts'
 import { api } from '../common/api.ts'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
@@ -19,6 +20,7 @@ import { planRange } from './plan/plan-dates.ts'
 import { NotLoaded } from '../common/NotLoaded.tsx'
 import { harderName } from './exercises/library.ts'
 import { useT } from '../i18n/index.ts'
+import { SwapSheet } from './SwapSheet.tsx'
 import { AddExtraForm } from './day/AddExtraForm.tsx'
 import { EntryCard } from './day/EntryCard.tsx'
 import { FinishCard } from './day/FinishCard.tsx'
@@ -33,10 +35,11 @@ import { weekOf } from '../../shared/dates.ts'
 import { isDone as setsAreDone, type SetValues } from '../../shared/training/rules.ts'
 import type { Band } from '../../shared/training/bands.ts'
 import type { Climbs, Gym } from '../../shared/training/climbs.ts'
-import type { Day, DayEntry, Exercise, SetDetail, Setting, Timer, Week } from './types.ts'
+import type { Day, DayEntry, Exercise, Group, SetDetail, Setting, Timer, Week } from './types.ts'
 
-/** No bands (yet): the same list each time, so nothing that depends on it changes. */
+/** No bands or groups (yet): the same list each time, so nothing that depends on it changes. */
 const noBands: Band[] = []
+const noGroups: Group[] = []
 
 /** Entries that count for the day's progress: not skipped, and optional ones only once done. */
 const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone(entry))
@@ -106,6 +109,11 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     day.reload()
     week.reload()
   })
+  // For a swap: the muscle groups, and what you usually have (a holiday says what there is; not loaded: everything).
+  const groups = usePageData<Group[]>('/api/groups').data ?? noGroups
+  const usualKit = usePageData<Partial<AppSettings>>('/api/settings').data?.equipment ?? null
+  const [swapping, setSwapping] = useState<number>() // the exercise to swap: its sheet is open
+  const onDay = useMemo(() => shownDay?.entries.map((entry) => entry.exerciseId) ?? [], [shownDay])
 
   /**
    * Sends a change of the day: shown at once (a change, PendingWrite) or once the server has it (a promise, through
@@ -222,6 +230,31 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     send(writes.skip({ date, exerciseId }, skipped), { afterwards: week.reload })
   }
 
+  /**
+   * Another exercise instead of a planned one, for this day: it is skipped and the other added as an extra, two changes
+   * shown at once. Either refused, neither stays. Each is undone as any skip and extra. The sets logged already stay.
+   */
+  function swap(exerciseId: number, instead: Exercise) {
+    if (!exerciseOf(instead.id)) setExercises((list) => [...list, instead]) // just added from the library
+    exercisesRead.reload()
+    const added = { date, exerciseId: instead.id }
+    const extra = writes.sets(added, 0, instead.name)
+    const skip = writes.skip({ date, exerciseId }, true)
+    async function both() {
+      await api.send(extra)
+      try {
+        await api.send(skip)
+      } catch (refused) {
+        await api.send(writes.sets(added, null))
+        throw refused
+      }
+    }
+    day.show(extra)
+    day.show(skip)
+    send(both(), { reload: true, afterwards: week.reload })
+    open(instead.id)
+  }
+
   const exerciseOf = (exerciseId: number) => exercises.find((exercise) => exercise.id === exerciseId)
   const trackOf = (exerciseId: number) => exerciseOf(exerciseId)?.track ?? 'sets' // (not loaded: as its card shows it)
 
@@ -331,6 +364,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         onRemove={() => removeExtra(entry.exerciseId)}
         onSkip={(skipped) => setSkipped(entry.exerciseId, skipped)}
         onExerciseAdded={exercisesRead.reload}
+        onSwap={exerciseOf(entry.exerciseId) && (() => setSwapping(entry.exerciseId))}
         onChangeDetail={(detail) => changeDetail(entry.exerciseId, detail)}
         onChangeClimbs={(row) => {
           if (variant === 'focus') setFocusId(entry.exerciseId) // logged on top, it stays there
@@ -451,6 +485,20 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         </div>
       )}
       <LibrarySheet open={libraryOpen} onOpenChange={setLibraryOpen} have={exercises} onAdded={exercisesRead.reload} />
+
+      {shownDay && (
+        <SwapSheet
+          exercise={swapping === undefined ? undefined : exerciseOf(swapping)}
+          text={t.training.swap.forDay(entries.find((entry) => entry.exerciseId === swapping)?.setsDone ?? 0)}
+          exercises={exercises}
+          groups={groups}
+          have={shownDay.holiday?.equipment ?? usualKit}
+          onDay={onDay}
+          onPick={(instead) => swap(swapping!, instead)}
+          onClose={() => setSwapping(undefined)}
+          focusAfter={() => focusLog(focusId ?? 0, false)}
+        />
+      )}
 
       {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={saveEffort} onSaveNote={saveNote} />}
 

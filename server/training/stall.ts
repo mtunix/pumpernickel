@@ -7,7 +7,7 @@ import { weekdayOf } from '../../shared/dates.ts'
 import { repRange } from '../../shared/training/rules.ts'
 import type { WeightLog } from '../body/index.ts'
 import { plainRows } from '../platform/orm-types.ts'
-import { DayEffort, PlanEntry, type Exercise } from './entities.ts'
+import { DayEffort, PlanEntry, SkippedExercise, type Exercise } from './entities.ts'
 import { planIdIn, type Calendar } from './plan.ts'
 import type { RecordSet } from './records.ts'
 import { settingFrom } from './setting.ts'
@@ -34,6 +34,13 @@ export async function effortsBefore(em: EntityManager, before: string) {
   return (date: string, { effortId }: Logging) => efforts.get(`${date} ${effortId}`) ?? null
 }
 
+/** Whether an exercise was skipped on a date (with sets done then: cut short); the skips of the exercises are read at once. */
+export async function skippedIn(em: EntityManager, exerciseIds: number[]) {
+  const rows = await plainRows(em, SkippedExercise, { exerciseId: { $in: exerciseIds } }, { fields: ['date', 'exerciseId'] })
+  const skips = new Set(rows.map((row) => `${row.date} ${row.exerciseId}`))
+  return (exerciseId: number) => (date: string) => skips.has(`${date} ${exerciseId}`)
+}
+
 /**
  * Whether other reps than these (as a range: "5–8") were planned for an exercise on a date, by the plan in force then
  * (calendar): those of that weekday, or else of the plan's other days. False when either has none to compare: an
@@ -53,12 +60,14 @@ export async function othersPlannedIn(em: EntityManager, calendar: Calendar, exe
 
 /**
  * The sessions among an exercise's sets (recordSets, oldest first): the logged ones by date, the milestones left out.
- * With the effort of each when rpeOn is given (whether a stall was hard), and the body weight its kg were added to.
+ * With whether it was cut short (skippedOn), the body weight its kg were added to, and the effort of each when rpeOn is
+ * given (whether a stall was hard).
  */
 export function sessionsOf(
   sets: readonly RecordSet[],
   logging: Logging,
   weights: WeightLog,
+  skippedOn: (date: string) => boolean,
   rpeOn?: (date: string, logging: Logging) => number | null,
 ): StallSession[] {
   const sessions: StallSession[] = []
@@ -69,7 +78,7 @@ export function sessionsOf(
     else {
       const { date, setting } = set
       const bodyKg = logging.bodyweight ? (weights.current(date)?.kg ?? null) : null
-      sessions.push({ date, sets: [set], setting, rpe: rpeOn?.(date, logging) ?? null, bodyKg })
+      sessions.push({ date, sets: [set], setting, rpe: rpeOn?.(date, logging) ?? null, bodyKg, cutShort: skippedOn(date) })
     }
   }
   return sessions

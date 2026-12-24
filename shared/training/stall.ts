@@ -19,9 +19,9 @@ export const hardEffort = 9
 /**
  * A day's sets of an exercise with something noted, the setting then and the effort that applied (null: none).
  * bodyKg: the body weight then, of an exercise whose kg are added to it (none for any other, or before the first
- * weigh-in).
+ * weigh-in). cutShort: the exercise was skipped that day after these sets, as a swap halfway does.
  */
-export type StallSession = { date: string; sets: SetValues[]; setting: number | null; rpe: number | null; bodyKg?: number | null }
+export type StallSession = { date: string; sets: SetValues[]; setting: number | null; rpe: number | null; bodyKg?: number | null; cutShort?: boolean }
 
 /** What an exercise logs per set now, and which way its setting is harder. */
 export type StallExercise = {
@@ -47,7 +47,8 @@ export const setsOf = ({ sets, setting, bodyKg }: StallSession): SessionSet[] =>
  * lighter or more than that, has a harder setting than the one before or comes 21 days or more after it, and after one
  * that holds what the exercise no longer logs. Within the run a session at a lighter load or an easier setting than
  * its best is progress too when it does more than any before it there: a better best set, or more reps in total; unless
- * one at a heavier load or harder setting had at least both already.
+ * one at a heavier load or harder setting had at least both already. A session cut short counts only when it is progress:
+ * else it is as if it had not been.
  */
 export function stallOf(sessions: readonly StallSession[], exercise: StallExercise, bands: readonly BandEnds[], on: string): Stall | null {
   if (!isRanked(exercise.track)) return null
@@ -66,12 +67,14 @@ export function stallOf(sessions: readonly StallSession[], exercise: StallExerci
       continue
     }
     const total = totalAt(best, sets, bands, order)
+    if (!run && session.cutShort) continue
     if (
       !run ||
-      session.date >= addDays(run.last.date, breakDays) ||
-      (harder && isHarder(session.setting, run.last.setting, harder)) ||
-      isLighter(best, run.best, bands, order) ||
-      beats(best, run.best, harder, bands, order)
+      beats(best, run.best, harder, bands, order) ||
+      (!session.cutShort &&
+        (session.date >= addDays(run.last.date, breakDays) ||
+          (harder && isHarder(session.setting, run.last.setting, harder)) ||
+          isLighter(best, run.best, bands, order)))
     ) {
       run = { best, levels: [{ best, total }], since: session.date, stuck: [], last: session }
       continue
@@ -84,12 +87,14 @@ export function stallOf(sessions: readonly StallSession[], exercise: StallExerci
     const wasDoneHarder: boolean = run.levels.some(
       (at) => compareLoad(at.best, best, bands, order) >= 0 && !isMore(repsOf(best), repsOf(at.best)) && !isMore(total, at.total),
     )
+    const isProgress: boolean = (better || more) && !wasDoneHarder
+    if (session.cutShort && !isProgress) continue
     if (!level) run.levels.push({ best, total })
     else {
       if (better) level.best = best
       if (more) level.total = total
     }
-    run = { ...run, last: session, ...((better || more) && !wasDoneHarder ? { since: session.date, stuck: [] } : { stuck: [...run.stuck, session] }) }
+    run = { ...run, last: session, ...(isProgress ? { since: session.date, stuck: [] } : { stuck: [...run.stuck, session] }) }
   }
   if (!run || run.stuck.length < stallSessions || on >= addDays(run.last.date, breakDays)) return null
   const hard = run.stuck.filter((session) => session.rpe !== null && session.rpe >= hardEffort).length
@@ -101,7 +106,8 @@ export function stallOf(sessions: readonly StallSession[], exercise: StallExerci
  * first session those of its last one; then (over) the heaviest of the session that stalled, until 14 days after the
  * first. It lasts as long as every session since the stall was 5 % lighter or more than that one, with less kg; those
  * without any count only where the kg are added to body weight (elsewhere they were forgotten). Null without one, and
- * when other reps were planned on the date it stalled than on `on` (othersPlanned): that load was for those.
+ * when other reps were planned on the date it stalled than on `on` (othersPlanned): that load was for those. Sessions
+ * cut short are left out.
  */
 export function lighterWeek(
   sessions: readonly StallSession[],
@@ -117,7 +123,8 @@ export function lighterWeek(
     const [set, than] = [best(session), best(stalled)]
     return !!set && !!than && heaviest(session) < heaviest(stalled) && isLighter(set, than, bands, order)
   }
-  const withKg = exercise.bodyweight ? sessions : sessions.filter(({ sets }) => sets.some((set) => set.weightKg))
+  const whole = sessions.filter(({ cutShort }) => !cutShort)
+  const withKg = exercise.bodyweight ? whole : whole.filter(({ sets }) => sets.some((set) => set.weightKg))
   // The first such stall: light sessions can stall as well.
   const at = withKg.findIndex((stalled, i) => {
     const first = withKg.at(i + 1)

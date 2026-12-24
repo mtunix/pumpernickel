@@ -80,8 +80,9 @@
   existing database, these were set once: strength exercises 02054 at 3 min, exercises measured in seconds 02024
   (calisthenics, light) at 2 min, Bouldering 15537 (rock climbing, low-to-moderate, 5.8 MET; a session is mostly rest, "free boulder" 15534 at 8.8 MET would overcount) at 90 min (1 set = a session), Light hangs
   02024 at 10 min, Max hangs 02022 (calisthenics, moderate) at 3.5 min. Per date the done sets give per activity type
-  minutes = Σ sets × minutes per set, and kcal with the current weight, computed live. Not done and skipped exercises
-  count nothing. The minutes can be overridden for a date (kept when sets change) and reset.
+  minutes = Σ sets × minutes per set, and kcal with the current weight, computed live. An exercise
+  without done sets counts nothing; one skipped after some, as a swap halfway does (see Swaps in
+  [How it counts](how-it-counts.md)), counts those. The minutes can be overridden for a date (kept when sets change) and reset.
 - **Minutes in all** of a plan entry (Plan page, entries of exercises that count as activity; `plan_entries.minutes`,
   NULL = none): what that entry takes on its weekday, e.g. bouldering `1` × 165 min on Thursday and 45 on Tuesday
   where the exercise has 90 min per set. They replace the exercise's minutes per set on the days of that plan:

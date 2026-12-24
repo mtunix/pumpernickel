@@ -102,10 +102,9 @@ describe('from training', () => {
     ])
   })
 
-  test('not done, skipped and uncounted exercises count nothing', async () => {
+  test('exercises not done (skipped or not) and uncounted ones count nothing', async () => {
     const app = await seed()
     await request(app).put('/api/days/2026-11-10/exercises/1').send({ setsDone: 0 })
-    await request(app).put('/api/days/2026-11-10/exercises/2').send({ setsDone: 3 })
     await request(app).put('/api/days/2026-11-10/exercises/2/skip').send({})
     await request(app).put('/api/days/2026-11-10/exercises/3').send({ setsDone: 1 })
     await request(app).put('/api/training-activities/3').send({ activityCode: null, minutesPerSet: 90 })

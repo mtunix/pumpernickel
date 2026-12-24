@@ -2,7 +2,7 @@
 // opened in its row. Its fields are in set-inputs.tsx and BandPicker.tsx, the hang timer in HangTimer.tsx.
 import { useState } from 'react'
 import { Slot } from 'radix-ui'
-import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, Info, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, Info, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -90,6 +90,7 @@ export function EntryCard({
   onRemove,
   onSkip,
   onExerciseAdded,
+  onSwap,
   onChangeDetail,
   onChangeClimbs,
   onLeaveField,
@@ -114,6 +115,7 @@ export function EntryCard({
   onRemove: () => void
   onSkip: (skipped: boolean) => void
   onExerciseAdded: () => void // a variation, from the exercise's info
+  onSwap?: () => void // to another exercise, for this day
   onChangeDetail: (detail: SetDetail) => void
   onChangeClimbs: (row: Climbs) => void
   onLeaveField: () => void
@@ -263,8 +265,9 @@ export function EntryCard({
         )}
       >
         <CardContent className="flex flex-col gap-2.5">
-          <div className="flex items-start gap-1">
-            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
+          <div className="flex flex-wrap items-start justify-end gap-1">
+            {/* (at least a third of a small phone: the buttons go below it when they don't fit beside it) */}
+            <div className="flex min-w-28 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1 pt-1">
               {focus && (
                 <h3 className={cn('text-[11px] font-bold tracking-wider uppercase', done ? 'text-success' : 'text-primary')}>
                   {done ? tt.justDone : tt.upNext}
@@ -288,6 +291,11 @@ export function EntryCard({
             {hasTimer && (
               <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={!canLog} onClick={() => setTimerOpen(true)}>
                 <TimerIcon /> {tt.timer}
+              </Button>
+            )}
+            {onSwap && !entry.extra && !done && (
+              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.swap.title(entry.name)} onClick={onSwap}>
+                <ArrowLeftRight />
               </Button>
             )}
             {canSkip && (

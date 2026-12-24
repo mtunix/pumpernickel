@@ -307,3 +307,36 @@ describe('null, nothing to say', () => {
     expect((await weekBefore())!.days).toEqual({ done: 1, planned: 3 })
   })
 })
+
+describe('beside a swap: skipped after some sets, another done instead', () => {
+  /** Squats swapped for pistols on the Monday of the week, after so many reps at 60 kg. */
+  async function swapped(em: EntityManager, reps: number | null) {
+    if (reps !== null) await log(em, '2026-12-14', squats, 1, reps, 60)
+    await em.insert(SkippedExercise, { date: '2026-12-14', exerciseId: squats })
+    await log(em, '2026-12-14', pistols, 4, 5)
+  }
+
+  test('a session cut short makes no lift weaker and no stall, as a whole one in the week does; its progress counts', async () => {
+    const em = await planned()
+    for (const date of mondaysBefore.slice(1)) await log(em, date, squats, 4, 5, 60) // one short of a stall
+    await swapped(em, 3)
+    expect(await lastWeek(em)).toMatchObject({ stalled: [], weaker: false })
+    await log(em, '2026-12-18', squats, 4, 4, 60)
+    expect(await lastWeek(em)).toMatchObject({ stalled: [{ name: 'Squats', sessions: 4 }], weaker: true })
+    await noteSet(em, '2026-12-14', squats, 1, { reps: 6, weightKg: 60 })
+    expect(await lastWeek(em)).toMatchObject({ bests: [{ name: 'Squats', reps: 6 }], stalled: [], weaker: false })
+  })
+
+  test('a planned day with sets done is a planned one, with all of its exercises swapped; an unplanned one is not', async () => {
+    const em = await planned()
+    await swapped(em, null)
+    await em.insert(SkippedExercise, { date: '2026-12-14', exerciseId: dips })
+    expect((await lastWeek(em))!.days).toEqual({ done: 1, planned: 3 }) // Monday, Wednesday and Friday
+    await em.insert(SkippedExercise, { date: '2026-12-16', exerciseId: dips }) // skipped, and nothing done instead
+    await em.insert(SkippedExercise, { date: '2026-12-20', exerciseId: pistols }) // optional, dips instead
+    await log(em, '2026-12-20', dips, 1, 8, 20)
+    expect((await lastWeek(em))!.days).toEqual({ done: 2, planned: 3 }) // Monday, Friday and Sunday
+    await log(em, '2026-12-15', dips, 1, 8, 20)
+    expect((await lastWeek(em))!.days).toEqual({ done: 3, planned: 3 })
+  })
+})

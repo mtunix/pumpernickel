@@ -10,11 +10,11 @@ import { fits, isLighter, setsOf, stallOf, type StallSession } from '../../share
 import type { GroupWeek, WeekDay } from '../../shared/training/week.ts'
 import { loadWeightLog } from '../body/index.ts'
 import { bandsOf } from './bands.ts'
-import { Exercise, Milestone, PlanEntry } from './entities.ts'
+import { Exercise, Milestone, PlanEntry, SkippedExercise } from './entities.ts'
 import { trainingWeek } from './log.ts'
 import { calendarOf, keptApart, planIdIn } from './plan.ts'
 import { recordSetsOf, recordSteps } from './records.ts'
-import { loggingOf, sessionsOf, type Logging } from './stall.ts'
+import { loggingOf, sessionsOf, skippedIn, type Logging } from './stall.ts'
 
 /** Weeks before the week whose best sets last week's are held against ("weaker"). */
 const weeksBefore = 4
@@ -22,7 +22,7 @@ const weeksBefore = 4
 type Named = { exerciseId: number; name: string }
 
 export type TrainingReview = {
-  days: { done: number; planned: number } // with sets done; planned (isPlanned)
+  days: { done: number; planned: number } // with sets done; planned (isPlanned, or done with something planned skipped)
   groups: GroupWeek[] // planned: what was left undone
   bests: (Named & SetValues & { setting: number | null })[] // the record of each exercise that went up
   stalled: (Named & { sessions: number; since: string })[]
@@ -43,6 +43,9 @@ export async function trainingReview(em: EntityManager, from: string, to: string
     !skipped && entriesOn(date, exerciseId).some((entry) => entry.optional === 0 || isDone(setsDone, entry.sets))
   const done = new Set(sources.days.filter((day) => day.setsDone > 0).map((day) => day.date))
   const planned = new Set(sources.days.filter(isPlanned).map((day) => day.date))
+  // Something else done instead of what was planned (a swap): a planned day too.
+  const skips = await em.find(SkippedExercise, { date: { $in: [...done] } })
+  for (const { date, exerciseId } of skips) if (entriesOn(date, exerciseId).length) planned.add(date)
   // The first plan covers the days before it started too (planIdIn), but nobody missed those: a week before it, with
   // nothing done, has no plan either.
   const isBefore = (date: string) => date < calendar.plans[0].startsOn && !holidayOn(calendar.holidays, date)
@@ -59,6 +62,7 @@ export async function trainingReview(em: EntityManager, from: string, to: string
     exercises.map((exercise) => exercise.id),
     after,
   )
+  const skippedOn = await skippedIn(em, [...ids])
   const review: TrainingReview = { days: { done: done.size, planned: planned.size }, groups, bests: [], stalled: [], weaker: false }
   for (const exercise of exercises) {
     const named = { exerciseId: exercise.id, name: exercise.name }
@@ -71,7 +75,7 @@ export async function trainingReview(em: EntityManager, from: string, to: string
       review.bests.push({ ...named, reps, weightKg, easierReps, timedReps, bands, setting })
     }
     // Sessions kept apart on a holiday are a run of their own, and held against each other only.
-    const sessions = sessionsOf(sets, logging, weights)
+    const sessions = sessionsOf(sets, logging, weights, skippedOn(exercise.id))
     const isApart = (session: StallSession) => keptApart(calendar.holidays, session.date, exercise.id)
     const runs = [true, false].map((apart) => sessions.filter((session) => isApart(session) === apart)).filter((run) => (run.at(-1)?.date ?? '') >= from)
     // Only what the Training page has a next step for: not "hold" or "~10 min", and nothing the week had no plan for.
@@ -91,13 +95,16 @@ export async function trainingReview(em: EntityManager, from: string, to: string
 
 /**
  * Whether the best set from `from` on is below the best of the four weeks before (false without one in either). Not
- * when it is as much lighter as a lighter week on purpose is (stall.ts isLighter).
+ * when it is as much lighter as a lighter week on purpose is (stall.ts isLighter), nor when every session since was cut
+ * short, by a swap.
  */
 function gotWeaker(sessions: StallSession[], logging: Logging, bands: readonly BandEnds[], from: string) {
   const harder = logging.setting?.harder ?? null
   const order = bandOrderOf(logging)
   const best = (some: StallSession[]) => bestOf(some.filter((session) => fits(session.sets, logging)).flatMap(setsOf), harder, bands, order)
-  const now = best(sessions.filter((session) => session.date >= from))
+  const since = sessions.filter((session) => session.date >= from)
+  if (since.every((session) => session.cutShort)) return false
+  const now = best(since)
   const before = best(sessions.filter((session) => session.date >= addDays(from, -7 * weeksBefore) && session.date < from))
   return !!now && !!before && beats(before, now, harder, bands, order) && !isLighter(now, before, bands, order)
 }

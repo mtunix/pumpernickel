@@ -167,13 +167,19 @@ export function DoneRow({
   )
 }
 
+/** A skipped exercise, with the sets logged before it was (swapped halfway): they stay. */
 export function SkippedRow({ entry, onUndo }: { entry: DayEntry; onUndo: () => void }) {
   const t = useT()
   return (
     <li aria-label={entry.name} className="flex min-h-11 items-center gap-2.5 pr-2 pl-3.5 text-muted-foreground">
       <X className="size-5 shrink-0 rounded-full border-2 border-dashed p-0.5" aria-hidden="true" />
-      <span className="flex-1 truncate font-semibold">{entry.name}</span>
-      <Badge variant="outline">{t.training.badges.skipped}</Badge>
+      <span className="min-w-0 flex-1 py-1.5">
+        <span className="block truncate font-semibold">{entry.name}</span>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs whitespace-nowrap tabular-nums">
+          <Badge variant="outline">{t.training.badges.skipped}</Badge>
+          {entry.setsDone > 0 && <span>{t.sets.done(entry.setsDone)}</span>}
+        </span>
+      </span>
       <Button variant="ghost" size="sm" onClick={onUndo}>
         <Undo2 /> {t.training.undoSkip}
       </Button>

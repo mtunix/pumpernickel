@@ -23,6 +23,21 @@ export const training = {
   timer: 'Timer',
   skip: 'Skip',
   removeExtra: 'Remove extra',
+  /** Doing another exercise instead (training/SwapSheet.tsx): for a day, or in a holiday's week */
+  swap: {
+    title: (name: string) => `Swap ${name}`,
+    /** sets: those logged already */
+    forDay: (sets: number) =>
+      `For this day only: it is skipped, and the one you pick is added as an extra.${sets ? ` Its ${sets === 1 ? 'logged set stays' : `${sets} logged sets stay`}.` : ''}`,
+    untick: 'Untick what is missing:',
+    instead: 'Instead',
+    noEquipment: 'No equipment',
+    notSaid: 'Equipment not said',
+    fromLibrary: 'from the library',
+    libraryNote: 'From the library: added to your exercises first, which needs a connection.',
+    none: 'Nothing else for its main muscles works with what is there.',
+    more: 'Show more',
+  },
   fold: 'Fold',
   /** "Last time, Wed 9 Dec: " (then the sets) */
   lastTime: (date: string) => `Last time, ${date}: `,

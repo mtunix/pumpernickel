@@ -50,7 +50,7 @@ export type TrainingActivity = {
 export function fromTraining({ sources, overrides, codes }: TrainingInputs, kg: number | undefined): TrainingActivity[] {
   const done = new Map<string, { minutes: number; exercises: string[] }>()
   for (const source of sources.toSorted((a, b) => a.exerciseId - b.exerciseId)) {
-    if (source.setsDone <= 0 || source.skipped) continue
+    if (source.setsDone <= 0) continue // (skipped after some sets, as a swap does: those were done)
     const sum = done.get(source.code) ?? { minutes: 0, exercises: [] }
     sum.minutes += source.setsDone * minutesPerSetOf(source)
     sum.exercises.push(source.name)

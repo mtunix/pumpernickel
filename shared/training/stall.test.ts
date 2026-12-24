@@ -14,12 +14,12 @@ const kg = (weightKg: number, ...reps: number[]) => reps.map((n) => set(n, weigh
 const banded = (bands: number[] | null, ...reps: number[]) => reps.map((n) => set(n, null, { bands }))
 
 /** A session a week from Tuesday 6 October on, unless a date is given with it. */
-type Given = SetValues[] | { sets: SetValues[]; date?: string; setting?: number; rpe?: number; bodyKg?: number }
+type Given = SetValues[] | { sets: SetValues[]; date?: string; setting?: number; rpe?: number; bodyKg?: number; cutShort?: boolean }
 const weeks = ['2026-10-06', '2026-10-13', '2026-10-20', '2026-10-27', '2026-11-03', '2026-11-10', '2026-11-17', '2026-11-24']
 const sessions = (...list: Given[]): StallSession[] =>
   list.map((given, i) => {
-    const { sets, date = weeks[i], setting = null, rpe = null, bodyKg = null } = Array.isArray(given) ? { sets: given } : given
-    return { date, sets, setting, rpe, bodyKg }
+    const { sets, date = weeks[i], setting = null, rpe = null, bodyKg = null, cutShort = false } = Array.isArray(given) ? { sets: given } : given
+    return { date, sets, setting, rpe, bodyKg, cutShort }
   })
 
 const weighted: StallExercise = { track: 'weighted' }
@@ -314,5 +314,25 @@ describe('the lighter week after a hard stall: 7 days at its load, then back to 
     const stalled = [20, 20, 20, 20, 20].map((added) => pullUps(added, 80))
     expect(week([...stalled, pullUps(10, 80)], '2026-11-17')).toEqual({ kg: 20, over: true })
     expect(week([...stalled, pullUps(19, 74)], '2026-11-17')).toBeNull()
+  })
+})
+
+describe('a session cut short: the exercise was skipped that day after some sets, as a swap does', () => {
+  const short = (...sets: SetValues[]) => ({ sets, cutShort: true })
+
+  test('is none without progress, nor a lighter one that starts the run again, but progress when it was some', () => {
+    expect(stall(sessions(same, same, same, same, short(...kg(40, 8))), weighted, '2026-11-10')).toBeNull()
+    expect(stall(sessions(same, same, same, same, short(...kg(40, 8)), same), weighted, '2026-11-17')).toMatchObject({ sessions: 4, since: '2026-10-06' })
+    expect(stall(sessions(same, same, same, same, short(...kg(20, 10)), same), weighted, '2026-11-17')).toMatchObject({ sessions: 4, since: '2026-10-06' })
+    // a better best set, or more there than before
+    expect(stall(sessions(same, same, same, same, short(...kg(41, 5)), same), weighted, '2026-11-17')).toBeNull()
+    expect(stall(sessions(kg(42, 3), kg(40, 7), kg(40, 7), kg(40, 7), short(...kg(40, 8)), kg(40, 7)), weighted, '2026-11-17')).toBeNull()
+  })
+
+  test('is not the lighter week a hard stall asked for', () => {
+    const hard = { sets: same, rpe: 9 }
+    const list = sessions(hard, hard, hard, hard, hard, short(...kg(20, 10)))
+    expect(lighterWeek(list, weighted, [], '2026-11-12', () => false)).toBeNull()
+    expect(stall(list, weighted, '2026-11-12')).toMatchObject({ sessions: 4, hard: true })
   })
 })

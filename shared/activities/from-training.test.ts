@@ -103,6 +103,12 @@ describe('from training', () => {
     expect(fromTraining(inputs(), undefined).map((a) => a.kcal)).toEqual([null, null]) // before the first weigh-in
   })
 
+  test('the sets done of an exercise skipped after them (swapped halfway) count, one skipped without any not', () => {
+    const { sources, ...rest } = inputs()
+    const swapped = { ...rest, sources: sources.map((source) => ({ ...source, skipped: ['Squats', 'Dips'].includes(source.name) })) }
+    expect(fromTraining(swapped, 80)).toEqual(fromTraining(inputs(), 80))
+  })
+
   test('minutes set by hand win, also for a type without done sets; types without a Compendium entry are left out', () => {
     const activities = fromTraining(
       inputs([

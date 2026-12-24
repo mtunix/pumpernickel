@@ -22,7 +22,7 @@ import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, Se
 import { type Muscles, musclesOf } from './exercises.ts'
 import { recordOf, recordSetsOf } from './records.ts'
 import { settingOn } from './setting.ts'
-import { effortsBefore, loggingOf, othersPlannedIn, sessionsOf } from './stall.ts'
+import { effortsBefore, loggingOf, othersPlannedIn, sessionsOf, skippedIn } from './stall.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
 import { lighterWeek, stallOf, type StallSession } from '../../shared/training/stall.ts'
 import { type SecondarySets, weekTotals, type WeekDay, type WeekSources } from '../../shared/training/week.ts'
@@ -161,6 +161,7 @@ export async function trainingDay(em: EntityManager, date: string) {
   const rpeOn = await effortsBefore(em, date)
   const setsBefore = await recordSetsOf(em, [...exercise.keys()], date) // read once: the records, last time and the stalls
   const othersPlanned = await othersPlannedIn(em, calendar, [...planned])
+  const skippedOn = await skippedIn(em, [...exercise.keys()])
   const dayEntries = []
   for (const row of rows) {
     const logging = loggingOf(exercise.get(row.exerciseId)!)
@@ -169,7 +170,9 @@ export async function trainingDay(em: EntityManager, date: string) {
     // Last time and the stall go by the sessions of the same kind: one kept apart on a holiday (keptApart) goes on from
     // those kept apart, of any holiday; every other one skips them.
     const apart = keptApart(calendar.holidays, date, row.exerciseId)
-    const sessions = sessionsOf(sets, logging, weights, rpeOn).filter((s) => keptApart(calendar.holidays, s.date, row.exerciseId) === apart)
+    const sessions = sessionsOf(sets, logging, weights, skippedOn(row.exerciseId), rpeOn).filter(
+      (s) => keptApart(calendar.holidays, s.date, row.exerciseId) === apart,
+    )
     const last = sessions.at(-1)
     const others = othersPlanned(row.exerciseId, row.reps) // planned with other reps then: a stall says nothing about these
     dayEntries.push({
