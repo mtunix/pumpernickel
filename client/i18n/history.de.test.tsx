@@ -4,8 +4,8 @@ import { act, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { api } from '../common/api.ts'
 import { addDays } from '../common/dates.ts'
+import { forgetKept } from '../common/person.ts'
 import { HistoryPage } from '../history/HistoryPage.tsx'
-import { resetLocalData } from '../offline/local-data.ts'
 import { flush, resetQueue } from '../offline/queue.ts'
 import { setStatus } from '../offline/status.ts'
 import { labelOf, writes } from '../offline/writes.ts'
@@ -37,7 +37,7 @@ async function seed() {
 
 beforeEach(async () => {
   await resetQueue()
-  resetLocalData()
+  forgetKept()
   setStatus({ online: true, stale: false })
 })
 

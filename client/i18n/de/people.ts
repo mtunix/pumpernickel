@@ -65,8 +65,6 @@ export const people: Messages['people'] = {
     cancel: 'Abbrechen',
   },
   proof: {
-    password: 'Dein Passwort',
-    passwordHint: 'Deine Anmeldung ist mehr als 15 Minuten her, oder seitdem wurde zu dir gewechselt: um sicher zu sein, dass du es bist.',
     signInAgain: 'Deine Anmeldung ist mehr als 15 Minuten her, oder seitdem wurde zu dir gewechselt: Melde dich zuerst nochmal an, dann erstell den Link.',
     submit: 'Link erstellen',
   },

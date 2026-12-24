@@ -6,7 +6,7 @@ import type { Energy } from '../energy/nutrition-types.ts'
 import { optimisticQuick } from './optimistic.ts'
 import { userEvent } from '@testing-library/user-event'
 import { discard, flush, resetQueue } from './queue.ts'
-import { resetLocalData } from './local-data.ts'
+import { forgetKept } from '../common/person.ts'
 import { getStatus, setStatus } from './status.ts'
 import { SyncStatus } from '../app/SyncStatus.tsx'
 import { startTestApi } from '../testing/test-api.ts'
@@ -20,7 +20,7 @@ const noNetwork = (async () => {
 
 beforeEach(async () => {
   await resetQueue()
-  resetLocalData()
+  forgetKept()
   setStatus({ online: true, stale: false })
 })
 
@@ -121,6 +121,17 @@ test('offline search in the add sheet: your foods only, the rest needs a connect
   await userEvent.type(sheet.getByRole('searchbox', { name: 'Search foods' }), 'muesli')
   expect(await sheet.findByText(/Offline: only your foods are searched/)).toBeInTheDocument()
   expect(sheet.getByRole('region', { name: 'Yours' })).toHaveTextContent('Müsli Schoko')
+})
+
+test('offline activity search: says it needs a connection, not that nothing was found', async () => {
+  const { goOffline } = await seed()
+  renderToday()
+  expect(await kcalLeft('2,010')).toBeInTheDocument()
+  goOffline()
+  await userEvent.click(screen.getByRole('button', { name: 'Add activity' }))
+  const found = within(await screen.findByRole('list', { name: 'Activities found' }))
+  expect(await found.findByText("No connection, and this wasn't loaded before.")).toBeInTheDocument()
+  expect(found.queryByText('Nothing found.')).not.toBeInTheDocument()
 })
 
 test('a queued change the server refuses shows its error and can be discarded', async () => {

@@ -309,13 +309,15 @@ reason: "reauth" }` (no password asked of them: sign in again) or 403 "The curre
 or a login being added is refused at its finish too (403 `reauth`, `?oidc=reauth`) when the switcher switched into the
 session after the flow began: the one who answers the authenticator or the provider then need not
 be the one who began it. The app then
-asks the password, or offers "Sign in again" with a passkey or the provider (`client/accounts/signin/SignInAgain.tsx`), after
-which it works. Someone using a session left open (a shared device) so can't add their own way in, nor make a link that
-would. Wrong passwords there count per address and per signed-in person (`reauthLimits`, Rate limits), never per a
-username in the body; on an admin's reset link and invite only a wrong password counts, per person only
-(`linkLimits`). The command line's links and API tokens don't ask (whoever runs it has the server). Not asked: removing a
-passkey or a login (not the last way in), revoking an API token, a PIN, the name, deleting one's own account without a password (it asks the
-password where there is one; someone without one can delete from any session of theirs, also an old one: the account
+asks the password, or offers "Sign in again" with a passkey or the provider, after which it works: the same everywhere
+(`client/accounts/proof.tsx`), and only once the server refused, so nobody is asked for a password it doesn't need.
+Someone using a session left open (a shared device) so can't add their own way in, nor make a link that would.
+Wrong passwords there count per address and per signed-in person (`reauthLimits`, Rate limits), never per a username in
+the body; on an admin's reset link and invite only a wrong password counts, per person only (`linkLimits`). A request
+without a password (or with an empty one) is refused with the same 403, but is no guess and counts nothing: the app
+sends one first, to learn whether it has to ask. The command line's links and API tokens don't ask (whoever runs it
+has the server). Not asked: removing a passkey or a login (not the last way in), revoking an API token, a PIN, the name,
+deleting one's own account without a password (it asks the password where there is one; someone without one can delete from any session of theirs, also an old one: the account
 is only marked deleted, and an admin can undo it for 30 days).
 
 **Passkeys** (`server/auth/passkeys.ts`, WebAuthn with `@simplewebauthn/server` 13.3.3, the page
@@ -559,7 +561,8 @@ one that names someone else (`namesSomeoneElse`). Who sends no header
   listing and revoking (only one's own)),
   `api-tokens-cli.test.ts` (the command line's `api-token`, `api-tokens`, `revoke-token` on the file the server has
   open, their refusals and usage),
-  `links.test.ts` (making and checking links: lifetimes, a reset link replacing the one before, the maker an admin),
+  `links.test.ts` (making and checking links: lifetimes, a reset or sign-in link replacing the one before,
+  the maker an admin),
   `redeem.test.ts` (at the module: using a link of each kind once, unknown, used, expired, two at once; the setup
   closed, before and as it is used; the invited person, their role and start; a reset ending every session and
   revoking every API token, with a password or a passkey; each way in stored, a username or a way in taken), `ways-in.test.ts` (at the module: re-authentication
@@ -625,9 +628,10 @@ asked once more; then as signing out: the person's data on the device deleted, t
 sign-in there is no password card; with `AUTH=header` neither password, linked sign-ins nor devices, and instead of
 **Sign out** (at the bottom of More) a line: the proxy signs you out. **Passkeys** (where they work): the list (name,
 added, last used, "synced"), Rename, Remove (asked first; off with a note on the last way in), and Add (named after
-the browser; the device's own "already has a passkey for you" said as such); adding and linking ask "Your password"
-of someone who has one, and offer **Sign in again** (a passkey or the provider: `SignInAgain.tsx`) to someone who
-hasn't, when the server answers `reauth`. Setting a first password does the same. **PIN for switching**: set or
+the browser; the device's own "already has a passkey for you" said as such). More than 15 minutes after signing in,
+adding and linking ask "Your password" of someone who has one, once the server wants it, and offer **Sign in again** (a
+passkey or the provider: `SignInAgain.tsx`) to someone who hasn't, when the server answers `reauth`. Setting a first
+password offers signing in again too (changing one asks the current password in the form itself). **PIN for switching**: set or
 change (twice, 4 to 6 digits), remove; it says what it protects and what not (The switcher). The invite, setup and
 reset pages have "Sign up with a passkey", "Set up with a passkey" and "Use a passkey instead" (the names checked
 first; alone with password sign-in off); the sign-in link's page "Add a passkey".
@@ -686,7 +690,8 @@ and the food data, but only an admin changes the country or starts the import.
   signing in first, another admin too, gets none of it (it waits for that account). The
   first start after the update needs a connection (nobody is known on the device yet). `AUTH=none` works the same,
   for the first person.
-- Tests: `client/accounts/account.test.tsx` (signing in, a session ending mid-way, someone else signing in, another tab, offline,
+- Tests: `client/accounts/proof.test.tsx` (what is asked before adding a way in or making a link, for all cards),
+  `client/accounts/account.test.tsx` (signing in, a session ending mid-way, someone else signing in, another tab, offline,
   AUTH=none, German), `client/accounts/signin/passkeys.test.tsx` (every page's passkey with the software authenticator in
   place of the browser's: signing in, up, set up, reset, adding and its password or "Sign in again", the list,
   another origin, no WebAuthn, German), `client/accounts/Switcher.test.tsx` (the switcher and chooser: switching with and

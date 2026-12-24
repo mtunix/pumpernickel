@@ -1,12 +1,9 @@
 // Whose data the page shows (common/person.ts keeps who): switching to a person, the move of what a device kept before
 // there were people to its first admin, and deleting a person's data from the device when they sign out.
-import { forgetSeen } from '../common/api.ts'
 import { showStoredPreferences } from '../app/app-settings.ts'
-import { forgetPersonal, legacyKeys, type Me, personalKey, setActivePerson, storage, takeLegacySettings } from '../common/person.ts'
+import { forgetKept, forgetPersonal, legacyKeys, type Me, personalKey, setActivePerson, storage, takeLegacySettings } from '../common/person.ts'
 import * as idb from './idb.ts'
-import { resetLocalData } from './local-data.ts'
 import { type QueuedWrite, resumeSync, unloadQueue } from './queue.ts'
-import { setStatus } from './status.ts'
 
 /** The service worker's cache of a person's API answers (sw.js), and the one of before there were people. */
 export const apiCacheName = (personId: string) => `api-${personId}`
@@ -43,9 +40,7 @@ async function switchTo(me: Me | null) {
     return
   }
   await unloadQueue() // nothing of the one before is sent from now on (and the status bar's count is theirs no more)
-  resetLocalData()
-  forgetSeen()
-  setStatus({ stale: false }) // (whether the last answer shown was a saved one: the one before's)
+  forgetKept() // (what else a module keeps of a person in memory registers itself there: common/person.ts)
   setActivePerson(me)
   idb.setDatabasePerson(me?.id ?? null)
   showing = me?.id ?? null

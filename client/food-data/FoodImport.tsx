@@ -1,18 +1,20 @@
 // The food import run by the server (GET/POST /api/foods/import, server/food-data/import-runner.ts): its state, asked
 // again every 2 s while it runs, and what More → Data → Food database and the setup's food step show of it.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, RefreshCw } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import type { FoodImportStatus } from '../diary/diary-types.ts'
 import { getLocale, getT, useT } from '../i18n/index.ts'
 import { HttpError } from '../offline/http.ts'
 import { formatCount, formatNumber } from '../common/units.ts'
 import { languageOf } from '../../shared/locale.ts'
 
-export const importPollMs = 2000
+const importUrl = '/api/foods/import'
+const importPollMs = 2000
 
 /** "the United Kingdom" → "United Kingdom", for the list. */
 const listName = (name: string) => name.replace(/^the /, '')
@@ -44,54 +46,26 @@ export function countryName(country: { code: string; name: string }, list = fals
  * shows that one). onFinished: called when a running import ends (the food database status has changed).
  */
 export function useFoodImport(onFinished?: () => void) {
-  const [status, setStatus] = useState<FoodImportStatus>()
-  const [retries, setRetries] = useState(0) // a poll that failed (no connection) is tried again
-  const [startError, setStartError] = useState('')
-  const alive = useRef(true)
+  const {
+    data: status,
+    error: startError,
+    save,
+  } = usePageData<FoodImportStatus>(importUrl, { pollMs: ({ state }) => (state === 'running' ? importPollMs : undefined) })
   const last = useRef<FoodImportStatus>(undefined)
   const finished = useRef(onFinished)
   finished.current = onFinished
 
-  const show = useCallback((loaded: FoodImportStatus) => {
-    if (last.current?.state === 'running' && loaded.state !== 'running') finished.current?.()
-    last.current = loaded
-    setStatus(loaded)
-  }, [])
-
-  const load = useCallback(async () => {
-    try {
-      const loaded = await api.get<FoodImportStatus>('/api/foods/import')
-      if (alive.current) show(loaded)
-    } catch {
-      if (alive.current) setRetries((n) => n + 1)
-    }
-  }, [show])
-
   useEffect(() => {
-    alive.current = true
-    void load()
-    return () => {
-      alive.current = false
-    }
-  }, [load])
+    if (last.current?.state === 'running' && status?.state !== 'running') finished.current?.()
+    last.current = status
+  }, [status])
 
-  useEffect(() => {
-    if (status?.state !== 'running') return
-    const timer = setTimeout(() => void load(), importPollMs)
-    return () => clearTimeout(timer)
-  }, [status, retries, load])
-
-  async function start(trigger: 'manual' | 'country' = 'manual') {
-    setStartError('')
-    try {
-      const started = await api.post<FoodImportStatus>('/api/foods/import', { trigger })
-      if (alive.current) show(started)
-    } catch (error) {
-      if (!alive.current) return
-      if (error instanceof HttpError && error.status === 409)
-        await load() // running already: show that one
-      else setStartError((error as Error).message)
-    }
+  function start(trigger: 'manual' | 'country' = 'manual') {
+    const started = api.post<FoodImportStatus>(importUrl, { trigger }).catch((error: unknown) => {
+      if (error instanceof HttpError && error.status === 409) return api.get<FoodImportStatus>(importUrl) // running already: show that one
+      throw error
+    })
+    return save(started, { answer: true })
   }
 
   return { status, start, startError }

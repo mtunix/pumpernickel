@@ -4,6 +4,7 @@
 // BLS/USDA/OFF need the connection.
 import { findCombos, findFoods } from '../../shared/diary/rules.ts'
 import type { Combo, FoodSearch, Suggestions, YourFood } from '../diary/diary-types.ts'
+import { keptOfPerson } from '../common/person.ts'
 import * as idb from './idb.ts'
 
 type Saved<T> = { key: string; value: T }
@@ -48,6 +49,11 @@ export function keepForOffline(url: string, data: unknown) {
 }
 
 let lastRefresh = 0
+
+keptOfPerson(() => {
+  memory.clear()
+  lastRefresh = 0
+})
 
 /**
  * Loads your foods and combos (api.get keeps them, see keepForOffline): when the app starts, after syncing, and when
@@ -109,7 +115,6 @@ export async function offlineAnswer(url: string): Promise<unknown> {
     return saved ?? suggestionsFrom((await load<YourFood[]>('foods')) ?? [], params.get('date') ?? new Date().toISOString().slice(0, 10))
   }
   if (path === '/api/combos/suggestions') return (await load<Combo[]>(`comboSuggestions:${params.get('meal')}`)) ?? []
-  if (path === '/api/activities/search') return []
   const key = savedKeyOf(url)
   return key ? load(key) : undefined
 }
@@ -119,10 +124,4 @@ export async function offlineBarcode(code: string): Promise<YourFood | null> {
   const key = code.replace(/^0+/, '')
   const foods = (await load<YourFood[]>('foods')) ?? []
   return foods.find((food) => !food.archived && food.barcodes.some((barcode) => barcode.replace(/^0+/, '') === key)) ?? null
-}
-
-/** For tests: forget what is in memory. */
-export function resetLocalData() {
-  memory.clear()
-  lastRefresh = 0
 }

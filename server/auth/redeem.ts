@@ -162,7 +162,8 @@ export async function redeemLink(
       const used = await useLink(tx, link.kind, link.token, now)
       if (!used.ok) return used
       // Disabled since the link was made: as if it never was (and it is spent).
-      const person = await tx.findOne(User, { id: used.personId, disabledAt: null })
+      // (As linkPerson: past the identity map, which outlives the transaction, so the caller reads the new password.)
+      const person = await tx.findOne(User, { id: used.personId, disabledAt: null }, { disableIdentityMap: true })
       if (!person || (link.kind === 'reset' && link.personId && person.id !== link.personId)) return { ok: false, problem: 'unknown' }
       const role = person.role as Role
       if (link.kind === 'login') return { ok: true, personId: person.id, username: person.username, role, wayIn: {} }

@@ -4,7 +4,7 @@ import { configure } from '@testing-library/react'
 import { setDatabasePerson } from '../offline/idb.ts'
 import { resetShown, shownPerson } from '../offline/person-data.ts'
 import { resetQueue } from '../offline/queue.ts'
-import { activePerson, setActivePerson } from '../common/person.ts'
+import { activePerson, forgetKept, setActivePerson } from '../common/person.ts'
 import { settleRequests } from './test-requests.ts'
 import { loadLanguage, setLanguage } from '../i18n/index.ts'
 import { setUnits } from '../common/units.ts'
@@ -20,6 +20,7 @@ afterEach(async () => {
   if (activePerson() === null && shownPerson() === undefined) return
   // a test showed a person, or nobody (showTestPerson, the sign-in tests): as at the start again, with the stand-in's
   // queue, sending
+  forgetKept()
   setActivePerson(null)
   resetShown()
   setDatabasePerson('tests')

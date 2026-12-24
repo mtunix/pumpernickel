@@ -2,7 +2,7 @@
 // against the real API with OIDC, whose provider is the tests' own on this machine (server/auth/fake-oidc.ts). The
 // browser's trip to the provider and back is done by hand: the page asks to leave (away.to), the test asks the
 // provider (who signs in whoever the test says) and then the server's callback, and opens the page it sends back to.
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { startFakeProvider, type FakeProvider, type ProviderUser } from '../../../server/auth/fake-oidc.ts'
 import { authSettings } from '../../../server/auth/settings.ts'
@@ -12,6 +12,7 @@ import { User } from '../../../server/platform/users.ts'
 import { away, getAccount, resetAccount, startAccount } from '../account.ts'
 import { setLanguage } from '../../i18n/index.ts'
 import { resetQueue } from '../../offline/queue.ts'
+import { notifySynced } from '../../offline/status.ts'
 import { Root } from '../../app/Root.tsx'
 import { startAccountsTestApi } from '../../testing/test-api.ts'
 
@@ -133,12 +134,14 @@ test('the setup link completed with the provider: the admin, named from the logi
   await vi.waitFor(() => expect(getAccount()).toMatchObject({ status: 'signedIn', me: { username: 'ann', displayName: 'Ann A.', role: 'admin' } }))
 })
 
-test('More → Account: linking the login (the provider, then back with what came of it), unlinking it; the last way in stays', async () => {
+test('More → Account: linking the login (the password asked 16 minutes after signing in; the provider, then back with what came of it), unlinking it; the last way in stays', async () => {
   const server = await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc() })
   await server.api
     .put('/api/setup')
     .set('Cookie', await signedInCookie(server.orm, server.ids.ann))
     .send({ done: true })
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date() })
+  onTestFinished(() => void vi.useRealTimers())
   await open('/more/account')
   const form = within(await screen.findByRole('form', { name: 'Sign in' }))
   await userEvent.type(form.getByLabelText('Username'), 'ann')
@@ -146,6 +149,11 @@ test('More → Account: linking the login (the provider, then back with what cam
   await userEvent.click(form.getByRole('button', { name: 'Sign in' }))
   const card = within(await screen.findByRole('region', { name: 'Linked sign-ins' }))
   expect(await card.findByText('No Example ID login is linked.')).toBeInTheDocument()
+  vi.setSystemTime(Date.now() + 16 * 60_000)
+  expect(card.queryByLabelText('Your password')).not.toBeInTheDocument()
+  await userEvent.click(card.getByRole('button', { name: 'Link my Example ID login' }))
+  await userEvent.type(await card.findByLabelText('Your password'), 'anns password')
+  expect(left).toEqual([])
   await userEvent.click(card.getByRole('button', { name: 'Link my Example ID login' }))
   expect(await atProvider(ann)).toBe('/more/account?oidc=linked')
   const linked = within(await screen.findByRole('region', { name: 'Linked sign-ins' }))
@@ -165,6 +173,34 @@ test('More → Account: linking the login (the provider, then back with what cam
   const again = within(await screen.findByRole('region', { name: 'Linked sign-ins' }))
   await userEvent.click(await again.findByRole('button', { name: 'Unlink ann@example.com' }))
   expect(await again.findByText('No Example ID login is linked.')).toBeInTheDocument()
+})
+
+test('More → Account: why an unlink was refused is gone once linking starts', async () => {
+  const server = await startAccountsTestApi({ ann: 'anns password' }, { auth: oidc() })
+  await linkAnn(server)
+  await server.api
+    .put('/api/setup')
+    .set('Cookie', await signedInCookie(server.orm, server.ids.ann))
+    .send({ done: true })
+  await open('/more/account')
+  const form = within(await screen.findByRole('form', { name: 'Sign in' }))
+  await userEvent.type(form.getByLabelText('Username'), 'ann')
+  await userEvent.type(form.getByLabelText('Password'), 'anns password')
+  await userEvent.click(form.getByRole('button', { name: 'Sign in' }))
+  const card = within(await screen.findByRole('region', { name: 'Linked sign-ins' }))
+  const unlink = await card.findByRole('button', { name: 'Unlink ann@example.com' })
+  const toApi = globalThis.fetch
+  vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
+  await userEvent.click(unlink)
+  expect(await card.findByRole('alert')).toHaveTextContent("You're offline. This needs a connection.")
+
+  // Unlinked on another device meanwhile, and this page read again.
+  await server.orm.em.fork().nativeDelete(Identity, { personId: server.ids.ann })
+  vi.stubGlobal('fetch', toApi)
+  act(() => notifySynced())
+  await userEvent.click(await card.findByRole('button', { name: 'Link my Example ID login' }))
+  await vi.waitFor(() => expect(left).toHaveLength(1))
+  expect(card.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 test('"Sign in again" with the provider (a first password, 16 minutes after signing in): the provider is asked to ask anew; one that doesn\'t is refused as stale; then the password is set', async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, CircleCheck } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { AdaptiveTdeeCard } from '../energy/AdaptiveTdeeCard.tsx'
 import { api } from '../common/api.ts'
 import { usePageData } from '../common/page-data.ts'
+import { NotLoaded } from '../common/NotLoaded.tsx'
 import { formatShortDay } from '../common/dates.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { dailyDeficit, paceKgPerWeek, type Goal } from '../../shared/energy.ts'
@@ -31,7 +32,7 @@ import {
 
 // The form keeps every value as typed text, in the units shown (imperial: the height in feet and inches, the goal
 // weight in lb, macros in g/lb); numbers are converted when saving.
-type Form = Record<keyof ProfileSettings, string> & { validFrom: string; heightFt: string; heightIn: string }
+type Form = Record<Exclude<keyof ProfileSettings, 'validFrom'>, string> & { heightFt: string; heightIn: string }
 
 const textFields = ['sex', 'birthDate', 'goal', 'goalMode', 'macroMode', 'tdeeMode'] as const
 
@@ -43,10 +44,10 @@ const converted = {
 } as const
 const isConverted = (key: string): key is keyof typeof converted => key in converted
 
-function toForm(settings: Partial<ProfileSettings>, validFrom: string, units: UnitSystem): Form {
-  const form = { validFrom, heightFt: '', heightIn: '' } as Form
+function toForm(settings: Partial<ProfileSettings>, units: UnitSystem): Form {
+  const form = { heightFt: '', heightIn: '' } as Form
   for (const [key, value] of Object.entries(settings)) {
-    if (key === 'validFrom') continue // a change applies from the date chosen now
+    if (key === 'validFrom') continue // (a change applies from the date chosen on the page)
     // The activity share is entered in %; with imperial some are shown converted, to 2 decimals. Numbers as a field
     // holds them (a decimal comma in German).
     const shown =
@@ -55,7 +56,7 @@ function toForm(settings: Partial<ProfileSettings>, validFrom: string, units: Un
         : isConverted(key) && typeof value === 'number' && units === 'imperial'
           ? inputNumber(converted[key].shown(value, units), 2)
           : value
-    form[key as keyof ProfileSettings] = shown === null || shown === undefined ? '' : typeof shown === 'number' ? inputNumber(shown, 6) : String(shown)
+    form[key as keyof Form] = shown === null || shown === undefined ? '' : typeof shown === 'number' ? inputNumber(shown, 6) : String(shown)
   }
   if (units === 'imperial' && typeof settings.heightCm === 'number') {
     const { feet, inches } = feetAndInches(settings.heightCm)
@@ -68,21 +69,21 @@ function toForm(settings: Partial<ProfileSettings>, validFrom: string, units: Un
  * The profile to save. A converted field left as it was shown keeps its stored value (so saving in imperial doesn't
  * move 175 cm to 175.01 cm); one that was changed is converted exactly (5′ 11″ = 180.34 cm).
  */
-function fromForm(form: Form, units: UnitSystem, initial?: { form: Form; profile: Partial<ProfileSettings> }) {
-  const profile: Record<string, unknown> = { validFrom: form.validFrom }
+function fromForm(form: Form, validFrom: string, units: UnitSystem, initial: { form: Form; profile: Partial<ProfileSettings> }) {
+  const profile: Record<string, unknown> = { validFrom }
   const number = (text: string) => Number(text.replace(',', '.'))
   for (const [key, value] of Object.entries(form)) {
-    if (key === 'validFrom' || key === 'heightFt' || key === 'heightIn') continue
+    if (key === 'heightFt' || key === 'heightIn') continue
     if ((textFields as readonly string[]).includes(key)) profile[key] = value
     else if (key === 'adaptiveBaseKcal' || key === 'adaptiveActivityKcal' || key === 'goalWeightKg') profile[key] = value.trim() === '' ? null : number(value)
     else profile[key] = number(value)
     if (units === 'imperial' && isConverted(key) && typeof profile[key] === 'number') {
-      const unchanged = initial && initial.form[key] === value && typeof initial.profile[key] === 'number'
+      const unchanged = initial.form[key] === value && typeof initial.profile[key] === 'number'
       profile[key] = unchanged ? initial.profile[key] : converted[key].stored(profile[key] as number, units)
     }
   }
   if (units === 'imperial') {
-    const unchanged = initial && initial.form.heightFt === form.heightFt && initial.form.heightIn === form.heightIn
+    const unchanged = initial.form.heightFt === form.heightFt && initial.form.heightIn === form.heightIn
     profile.heightCm =
       unchanged && initial.profile.heightCm !== undefined
         ? initial.profile.heightCm
@@ -117,50 +118,52 @@ export function paceHint(goal: string, goalMode: string, value: string, weight: 
 
 /** Body, goal, macros, nutrient targets and daily base. Saving starts a new version from the "applies from" date. */
 export function ProfilePage({ today }: { today: string }) {
-  const [form, setForm] = useState<Form>()
-  const [saved, setSaved] = useState<Profile | null>()
-  const [error, setError] = useState('')
+  // saved: null before the profile was filled in (then the form starts from the defaults).
+  const { data: saved, failed, error, save, reload } = usePageData<Profile | null>('/api/profile')
+  const defaults = usePageData<Partial<ProfileSettings>>(saved === null ? '/api/profile/defaults' : null)
+  // The fields changed and not saved yet (in the units they were typed in), over what is loaded: reading it again (after a
+  // sync, or once the adaptive card saved a version) never undoes them, and the other fields follow it.
+  const [typed, setTyped] = useState<{ units: UnitSystem; fields: Partial<Form> }>()
+  const sent = useRef<Form>(undefined) // saved so, and not read again since
+  const [chosenDate, setChosenDate] = useState<string>()
   const [message, setMessage] = useState('')
-  const [version, setVersion] = useState(0) // reloads the form after the adaptive card saved a version
   const weight = usePageData<WeightInfo | null>(`/api/weight/${today}`).data ?? null // for the pace hint
-  const [initial, setInitial] = useState<{ form: Form; profile: Partial<ProfileSettings> }>() // as loaded
   const units = useUnits()
   const t = useT()
   const p = t.profile
 
-  // The form as loaded (two urls, read by hand: read again after a sync, it would undo what is being typed). Offline
-  // and never loaded: nothing to show.
+  // Read again after a save: the page shows the version in force (another one, when a past date was saved before it), so
+  // what was saved goes. What was typed since it was sent isn't saved yet: it stays.
   useEffect(() => {
-    Promise.all([api.get<Profile | null>('/api/profile'), api.get<Partial<ProfileSettings>>('/api/profile/defaults')]).then(
-      ([profile, defaults]) => {
-        setSaved(profile)
-        // A new profile: sex and goal are chosen, not preselected (Save waits for both).
-        const empty = { sex: '', goal: '', birthDate: '', heightCm: undefined } as unknown as Partial<ProfileSettings>
-        const loaded = profile ?? { ...defaults, ...empty }
-        const shown = toForm(loaded, today, units)
-        setForm(shown)
-        setInitial({ form: shown, profile: loaded })
-      },
-      () => {},
-    )
-  }, [today, version, units])
+    const form = sent.current
+    sent.current = undefined
+    if (!form) return
+    const unsaved = ([key, value]: [string, string]) => form[key as keyof Form] !== value
+    setTyped((typed) => typed && { ...typed, fields: Object.fromEntries(Object.entries(typed.fields).filter(unsaved)) })
+  }, [saved])
 
-  if (!form) return null
+  if (failed || defaults.failed) return <NotLoaded onRetry={failed ? reload : defaults.reload} />
+  if (saved === undefined || (!saved && !defaults.data)) return null
+
+  // A new profile: sex and goal are chosen, not preselected (Save waits for both).
+  const empty = { sex: '', goal: '', birthDate: '', heightCm: undefined } as unknown as Partial<ProfileSettings>
+  const profile = saved ?? { ...defaults.data, ...empty }
+  const initial = toForm(profile, units)
+  const form: Form = { ...initial, ...(typed?.units === units && typed.fields) }
+  const validFrom = chosenDate ?? today
 
   const chosen = !!form.sex && !!form.goal
-  const set = (key: keyof Form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [key]: event.target.value })
+  const set = (key: keyof Form) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const { value } = event.target
+    setTyped((typed) => ({ units, fields: { ...(typed?.units === units && typed.fields), [key]: value } }))
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
-    try {
-      const profile = await api.put<Profile>('/api/profile', fromForm(form!, units, initial))
-      setSaved(profile)
-      setError('')
-      setMessage(p.savedFrom(formatShortDay(profile.validFrom)))
-    } catch (e) {
-      setMessage('')
-      setError((e as Error).message)
-    }
+    const done = await save(api.put<Profile>('/api/profile', fromForm(form, validFrom, units, { form: initial, profile })))
+    setMessage(done ? p.savedFrom(formatShortDay(validFrom)) : '')
+    if (!done) return
+    sent.current = form
   }
 
   return (
@@ -311,12 +314,12 @@ export function ProfilePage({ today }: { today: string }) {
         </CardContent>
       </Card>
 
-      {saved && <AdaptiveTdeeCard today={today} onChange={() => setVersion(version + 1)} />}
+      {saved && <AdaptiveTdeeCard today={today} onChange={reload} />}
 
       <Card>
         <CardContent className="flex flex-col gap-3">
           <Field label={p.appliesFrom} hint={p.appliesFromHint}>
-            <Input type="date" value={form.validFrom} onChange={set('validFrom')} required />
+            <Input type="date" value={validFrom} onChange={(e) => setChosenDate(e.target.value)} required />
           </Field>
           {saved && <p className="text-sm text-muted-foreground">{p.currentFrom(formatShortDay(saved.validFrom))}</p>}
           {/* Next to Save: on a phone the top of this long form is out of sight when saving. */}

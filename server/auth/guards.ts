@@ -61,7 +61,9 @@ export function refuseAdding(res: Response, refusal: AddRefusal) {
   if (refusal === 'person') return res.status(401).json({ error: t().auth.otherPerson, reason: 'person' })
   if (refusal === 'signedOut') return res.status(401).json({ error: t().auth.passkeySignedOut, reason: 'signed-out' })
   if (refusal === 'reauth') return res.status(403).json({ error: t().auth.reauth, reason: 'reauth' })
-  res.locals.wrongPassword = true // (counts as a failed sign-in: app.ts)
+  // A wrong one counts as a failed sign-in (app.ts); none given is no guess: the app asks for it only after this answer.
+  const { password } = (res.req.body ?? {}) as { password?: unknown }
+  if (typeof password === 'string' && password) res.locals.wrongPassword = true
   return res.status(403).json({ error: t().auth.wrongCurrent })
 }
 

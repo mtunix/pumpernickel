@@ -170,16 +170,20 @@ them (units, language & format, adding a theme, the tests).
   the units, the language and the theme once per start).
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
   `page-data.ts` (`usePageData`) loads what a page or card shows from one url (Today's numbers, meals and waist, the
-  Training day and week, History, most of More; a form takes only its first answer, not to undo what is typed): again
-  after a change sent with its `save` (a refused one becomes the error line) and once offline changes have synced;
+  Training day and week, History, most of More with the account cards and Users, a food import's progress, asked again
+  while it runs; a form takes only its first answer, or keeps what is typed over the latest (Profile & targets), not to
+  undo what is typed): again after a change sent with its `save` (a refused one becomes the error line, a read the server
+  refused says why where a page shows it) and once offline changes have synced;
   an answer shown is always read after the changes its `save` sent are on the server or queued. A
   queueable change given to `save` as itself (`offline/writes.ts`) shows at once, as the overlay shows it. Only the
   latest answer is shown, so a slower answer for a day already left (quick taps on the arrows) never replaces the day
   shown.
   `dates.ts` (every date and time shown, through Intl in the locale shown), `units.ts` (the unit system app-wide),
-  `person.ts` (the active person, each person's localStorage keys), `theme.ts` (see `client/themes/`),
-  `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time), `NotLoaded` (a page or
-  card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More → Foods), `LineChart`.
+  `person.ts` (the active person, each person's localStorage keys; `keptOfPerson`, where a
+  module that keeps something of them in memory registers how to forget it when someone else is shown), `theme.ts` (see
+  `client/themes/`), `user-agent.ts` (a device's name, for More → Account), `use-busy.ts` (one submit at a time),
+  `NotLoaded` (a page or card never loaded on this phone, offline), `ArchivedToggle` (Active / Archived on More →
+  Foods), `LineChart`.
 - `client/testing/` — the client tests' helpers: `test-api.ts` (the real API with an in-memory database),
   `test-foods.ts`, `test-setup.ts`, `test-requests.ts`, `test-caches.ts` (see Tests).
 - `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).

@@ -125,8 +125,9 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   // (Sign-in's own: on its routes, after the body is read, auth/auth.routes.ts.)
   // (A passkey's sign-in has no username: it counts per address only, with the same count as passwords.)
   // On the routes of a signed-in person (res.locals.onlyWrongPassword) only a wrong password counts
-  // (res.locals.wrongPassword, set where one is refused): a 403 reauth, a 400, a 401 person or a passkey being added
-  // that fails is no guess, and must not spend the household's failed sign-ins at the address.
+  // (res.locals.wrongPassword, set where one is refused): a 403 reauth, a 403 for want of the password (none given:
+  // auth/guards.ts), a 400, a 401 person or a passkey being added that fails is no guess, and must not spend the
+  // household's failed sign-ins at the address.
   const countsOnlyWrongPassword = (_req: Request, res: Response) => (res.locals.onlyWrongPassword ? res.locals.wrongPassword !== true : res.statusCode < 400)
   const onlyWrongPassword = (_req: Request, res: Response, next: NextFunction) => {
     res.locals.onlyWrongPassword = true

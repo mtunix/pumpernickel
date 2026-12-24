@@ -1,10 +1,9 @@
 // More → Supplements: the list and its state. Its parts are next to it: a supplement's card (SupplementCard.tsx) with
 // its form (SupplementForm.tsx, also adding one) and its history (History.tsx, PeriodForm.tsx), the timing hints
 // (TimingHints.tsx) and the reminders per time of day (SlotReminders.tsx). Today's card is SupplementsCard.tsx.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { api } from '../common/api.ts'
 import { usePageData } from '../common/page-data.ts'
 import { ArchivedToggle } from '../common/ArchivedToggle.tsx'
 import { localToday } from '../common/dates.ts'
@@ -23,7 +22,8 @@ export function SupplementsPage() {
   const today = localToday()
   const [archived, setArchived] = useState(false)
   const [open, setOpen] = useState<number>()
-  const [slots, setSlots] = useSlots()
+  // The times of day in their order, with their names and reminders; [] until loaded (the form then has no times to pick).
+  const { data: slots = [], error: slotsError, save: saveSlots } = usePageData<Slot[]>('/api/supplements/slots')
   // run sends a change and loads the list again; a refused one says why at the top (error).
   const {
     data: list,
@@ -35,10 +35,10 @@ export function SupplementsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      {error && (
+      {(error || slotsError) && (
         <Alert variant="destructive" className="sticky top-16 z-10">
           <CircleAlert />
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{error || slotsError}</AlertDescription>
         </Alert>
       )}
       <ArchivedToggle value={archived} onChange={setArchived} />
@@ -57,7 +57,7 @@ export function SupplementsPage() {
         />
       ))}
       {!archived && <AddSupplement run={run} slots={slots} others={list ?? []} />}
-      {!archived && list && <SlotReminders slots={slots} inUse={new Set(list.map((item) => item.slot ?? 'any'))} onSaved={setSlots} />}
+      {!archived && list && <SlotReminders slots={slots} inUse={new Set(list.map((item) => item.slot ?? 'any'))} save={saveSlots} />}
       <CreatineNote />
     </div>
   )
@@ -76,13 +76,4 @@ function CreatineNote() {
       </div>
     </details>
   )
-}
-
-/** The times of day in their order, with their names and reminders; [] until loaded (the form then has no times to pick). */
-function useSlots() {
-  const [slots, setSlots] = useState<Slot[]>([])
-  useEffect(() => {
-    api.get<Slot[]>('/api/supplements/slots').then(setSlots, () => {})
-  }, [])
-  return [slots, setSlots] as const
 }

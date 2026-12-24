@@ -85,12 +85,14 @@ export const account: Messages['account'] = {
         `Du kannst dich nicht mehr mit „${name}“ anmelden. Der Passkey bleibt auf deinem Gerät oder in deinem Passwort-Manager, bis du ihn dort löschst.`,
       keep: 'Behalten',
       last: 'Deine letzte Möglichkeit, dich anzumelden: Sie bleibt, bis du eine andere hast (ein Passwort, einen weiteren Passkey oder eine verknüpfte Anmeldung).',
-      password: 'Dein Passwort',
-      passwordHint: 'Innerhalb von 15 Minuten nach der Anmeldung nicht nötig, außer seitdem wurde zu dir gewechselt.',
       reauth: 'Deine Anmeldung ist mehr als 15 Minuten her, oder seitdem wurde zu dir gewechselt: Melde dich zuerst nochmal an, dann füg ihn hinzu.',
       signInAgain: 'Nochmal mit Passkey anmelden',
       signInAgainWith: (name) => `Nochmal mit ${name} anmelden`,
     },
+  },
+  proof: {
+    password: 'Dein Passwort',
+    passwordHint: 'Deine Anmeldung ist mehr als 15 Minuten her, oder seitdem wurde zu dir gewechselt: um sicher zu sein, dass du es bist.',
   },
   header: {
     title: 'Nicht angemeldet',
