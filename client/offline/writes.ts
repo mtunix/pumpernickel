@@ -11,6 +11,7 @@ import { round } from '../../shared/food-data/item.ts'
 import { detailsWithin, withSetDetail, type SetValues } from '../../shared/training/rules.ts'
 import { weekTotals, type WeekSources } from '../../shared/training/week.ts'
 import { bandIdsOf, isBandIds } from '../../shared/training/bands.ts'
+import { climbsWithin, isClimbCounts, withClimbs, type Climbs, type ClimbSession } from '../../shared/training/climbs.ts'
 import type { Waist, WaistRow } from '../body/body-types.ts'
 import type { DiaryDay, DiaryEntry } from '../diary/diary-types.ts'
 import { getT, type Messages } from '../i18n/index.ts'
@@ -63,8 +64,20 @@ const at = (pattern: string) =>
       .replace(':id', '(?<id>-?\\d+)')
       .replace(':exerciseId', '(?<exerciseId>\\d+)')
       .replace(':setNumber', '(?<setNumber>\\d+)')
+      .replace(':colourId', '(?<colourId>\\d+)')
       .replace(':code', '(?<code>[^/]+)'),
   )
+
+/** A session with a waiting row of boulders in it; as it was when the server would refuse the row. */
+const climbed = (write: Write, session: ClimbSession) =>
+  isClimbCounts(write.body) ? withClimbs(session, { ...write.body, colourId: Number(write.params.colourId) }) : session
+
+/** Puts a session into its entry of the day, without climbs when it has none, as the server sends it. */
+function setSession(entry: DayEntry, { setsDone, climbs }: ClimbSession) {
+  entry.setsDone = setsDone
+  if (climbs.length) entry.climbs = climbs
+  else delete entry.climbs
+}
 
 const kinds = {
   logFood: {
@@ -218,8 +231,10 @@ const kinds = {
         const entry = day.entries.find((e) => e.exerciseId === exerciseId)
         if (write.method === 'PUT') {
           const setsDone = Number(write.body.setsDone)
-          if (entry) Object.assign(entry, { setsDone, details: detailsWithin(entry.details, setsDone) })
-          else {
+          if (entry) {
+            entry.details = detailsWithin(entry.details, setsDone)
+            setSession(entry, { setsDone, climbs: climbsWithin(entry.climbs ?? [], setsDone) })
+          } else {
             const name = (write.optimistic as { name?: string } | undefined)?.name ?? getT().offline.writes.extra
             const extra: DayEntry = {
               exerciseId,
@@ -237,7 +252,10 @@ const kinds = {
             day.entries.push(extra)
           }
         } else if (entry?.extra) day.entries = day.entries.filter((e) => e !== entry)
-        else if (entry) Object.assign(entry, { setsDone: 0, details: [] })
+        else if (entry) {
+          entry.details = []
+          setSession(entry, { setsDone: 0, climbs: [] })
+        }
       },
       week(sources, write, { from, to }) {
         const { date } = write.params
@@ -288,6 +306,31 @@ const kinds = {
         const bands = isBandIds(write.body.bands) ? bandIdsOf(write.body.bands) : null // sorted, as the server keeps them
         const detail = { setNumber: Number(write.params.setNumber), reps, weightKg, easierReps, timedReps, bands }
         entry.details = withSetDetail(entry.details, entry.setsDone, detail)
+      },
+    },
+  },
+  climbs: {
+    // The first boulders of a session log it, as on the server (shared/training/climbs.ts).
+    label: 'climbs',
+    methods: ['PUT'],
+    path: 'days/:date/exercises/:exerciseId/climbs/:colourId',
+    effects: {
+      training(day, write, date) {
+        const entry = write.params.date === date && day.entries.find((e) => e.exerciseId === Number(write.params.exerciseId))
+        if (entry) setSession(entry, climbed(write, { setsDone: entry.setsDone, climbs: entry.climbs ?? [] }))
+      },
+      week(sources, write, { from, to }) {
+        const { date } = write.params
+        if (date < from || date > to) return
+        const exerciseId = Number(write.params.exerciseId)
+        const day = sources.days.find((d) => d.date === date && d.exerciseId === exerciseId)
+        const { setsDone } = climbed(write, { setsDone: day?.setsDone ?? 0, climbs: [] })
+        if (day) day.setsDone = setsDone
+        else sources.days.push({ date, exerciseId, planned: [], setsDone, skipped: false }) // an extra
+      },
+      energy(energy, write, date) {
+        const source = write.params.date === date && energy.training?.sources.find((s) => s.exerciseId === Number(write.params.exerciseId))
+        if (source) source.setsDone = climbed(write, { setsDone: source.setsDone, climbs: [] }).setsDone
       },
     },
   },
@@ -382,6 +425,8 @@ export const writes = {
   sets: (at: AtExercise, setsDone: number | null, name?: string) =>
     setsDone === null ? make(kinds.sets, 'DELETE', at) : make(kinds.sets, 'PUT', at, { setsDone }, name === undefined ? undefined : { name }),
   setDetail: (at: AtExercise & { setNumber: number }, values: SetValues) => make(kinds.setDetail, 'PUT', at, values),
+  /** The boulders of one colour, the whole row (all 0: none). */
+  climbs: (at: AtExercise, { colourId, ...counts }: Climbs) => make(kinds.climbs, 'PUT', { ...at, colourId }, counts),
   skip: (at: AtExercise, skipped: boolean) => (skipped ? make(kinds.skip, 'PUT', at, {}) : make(kinds.skip, 'DELETE', at)),
   /** value null takes this date's change back; before: what it was until now, for the sessions logged before. */
   setting: (at: AtExercise, value: number | null, before?: number) => make(kinds.setting, 'PUT', at, before === undefined ? { value } : { value, before }),

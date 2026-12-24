@@ -205,6 +205,8 @@ export const de: ServerMessages = {
     gym: 'Eine Halle braucht einen Namen (bis 40 Zeichen) und 1 bis 20 Farben, jede mit einem eigenen Namen und einer der Farben, in der sie gezeigt wird.',
     noSuchGym: 'Diese Halle gibt es nicht.',
     gymChanged: 'Die Farben der Halle haben sich geändert, seit du sie geöffnet hast. Prüfe sie und speichere noch einmal.',
+    noSuchColour: 'Diese Farbe gibt es nicht.',
+    climbs: 'Boulder sind drei ganze Zahlen von 0 bis 99: Flashes, geschaffte und versuchte.',
     levelUp: (setting, value, before) => `Schwerer: ${setting} ${value} (vorher ${before})`,
   },
 

@@ -24,7 +24,7 @@ export const restFor = (exercise: Pick<Exercise, 'restSeconds'> | undefined, pla
 export const longer = (rest: Rest, seconds: number): Rest => ({ ...rest, seconds: within(rest.seconds + seconds) })
 
 /** The tracks whose set, logged as an extra, is a whole session (bouldering, a run): nothing to rest for after it. */
-const sessionTracks: readonly Track[] = ['sets']
+const sessionTracks: readonly Track[] = ['sets', 'climbs']
 
 type SetLogged = { exerciseId: number; setsDone: number; track: Track; byHangTimer: boolean } // setsDone: with this set
 type DayLogged = { date: string; entries: Pick<DayEntry, 'exerciseId' | 'sets' | 'setsDone' | 'skipped'>[] } // as before it

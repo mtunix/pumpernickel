@@ -261,6 +261,8 @@ export const en = {
     gym: 'A gym needs a name (up to 40 characters) and 1 to 20 colours, each with a name of its own and one of the colours to show it.',
     noSuchGym: 'There is no such gym.',
     gymChanged: "The gym's colours have changed since you opened them. Check them and save again.",
+    noSuchColour: 'There is no such colour.',
+    climbs: 'Boulders are three whole numbers from 0 to 99: flashes, sends and tries.',
     /** The note of a level-up milestone (stored): the setting's name, its new and old value ("55 cm"). */
     levelUp: (setting: string, value: string, before: string) => `Harder: ${setting.toLowerCase()} ${value} (was ${before})`,
   },

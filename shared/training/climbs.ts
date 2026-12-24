@@ -1,6 +1,6 @@
 // Bouldering: the gyms a person climbs in and the colours each marks its boulders with, easiest first (the only grades:
-// what a colour means is the gym's). The rules of a gym as the server keeps it and the client's form checks it, so both
-// refuse the same.
+// what a colour means is the gym's); and the boulders of a session, counted per colour. The rules of both as the server
+// keeps them, and the client's form, card and offline overlay use them.
 
 /** How a gym's colour can look (its swatch: client/training/gyms.ts swatchFills); its name is the person's. */
 export const swatches = ['white', 'yellow', 'orange', 'red', 'pink', 'purple', 'blue', 'turquoise', 'green', 'brown', 'grey', 'black'] as const
@@ -51,3 +51,69 @@ export function isGym(value: unknown): value is GymInput {
     allDifferent(colours.flatMap((colour) => (colour.id === undefined ? [] : [colour.id])))
   )
 }
+
+/**
+ * The boulders of one colour climbed in a session: flashes topped at the first try, sends after more than one, tries
+ * not topped. A colour without any has no row.
+ */
+export type Climbs = { colourId: number; flashes: number; sends: number; tries: number }
+export type ClimbCounts = Omit<Climbs, 'colourId'>
+
+export const climbKinds = ['flashes', 'sends', 'tries'] as const
+export type ClimbKind = (typeof climbKinds)[number]
+
+/** The most of each kind in a colour's row. */
+export const maxClimbs = 99
+
+/** Whether value is a colour's whole row: each of the three a whole number from 0 to 99. */
+export function isClimbCounts(value: unknown): value is ClimbCounts {
+  if (typeof value !== 'object' || value === null) return false
+  const counts = value as Record<string, unknown>
+  return climbKinds.every((kind) => Number.isInteger(counts[kind]) && Number(counts[kind]) >= 0 && Number(counts[kind]) <= maxClimbs)
+}
+
+/** What was climbed in a session: its sets done, and a row per colour with any, by the colours' ids. */
+export type ClimbSession = { setsDone: number; climbs: Climbs[] }
+
+/** A session once its sets done change: one taken back (0) loses its boulders, as it does its set details. */
+export const climbsWithin = (climbs: Climbs[], setsDone: number) => (setsDone >= 1 ? climbs : [])
+
+/**
+ * A session after noting a colour's row: it replaces the one before, and goes when it holds nothing. The first boulder
+ * logs the session (one set); taking the last one off leaves it logged.
+ */
+export function withClimbs({ setsDone, climbs }: ClimbSession, { colourId, flashes, sends, tries }: Climbs): ClimbSession {
+  const others = climbs.filter((row) => row.colourId !== colourId)
+  if (flashes + sends + tries === 0) return { setsDone, climbs: others }
+  return {
+    setsDone: Math.max(setsDone, 1),
+    climbs: [...others, { colourId, flashes, sends, tries }].sort((a, b) => a.colourId - b.colourId),
+  }
+}
+
+/** The boulders topped, flashed or sent. */
+export const topped = (counts: ClimbCounts) => counts.flashes + counts.sends
+
+type Colours = Pick<Gym, 'colours'>
+
+/**
+ * The hardest colour of a gym among the rows with at least one flash ('flashed'), or one topped in whatever number of
+ * tries ('topped'); undefined: none. Harder is later in the gym's list; colours of other gyms don't count.
+ */
+export function hardest(climbs: readonly Climbs[], gym: Colours, by: 'flashed' | 'topped' = 'topped'): GymColour | undefined {
+  const done = new Set(climbs.filter((row) => (by === 'flashed' ? row.flashes : topped(row)) > 0).map((row) => row.colourId))
+  return gym.colours.findLast((colour) => done.has(colour.id))
+}
+
+/**
+ * The colour a session topped that is a new best in the gym: harder than the hardest before it (before: its id).
+ * Undefined where there is no earlier one: the first session in a gym has nothing to beat yet, as with sets.
+ */
+export function newHardest(climbs: readonly Climbs[], gym: Colours, before: number | undefined): GymColour | undefined {
+  const now = hardest(climbs, gym)
+  const place = (id: number | undefined) => gym.colours.findIndex((colour) => colour.id === id)
+  return now && place(before) !== -1 && place(now.id) > place(before) ? now : undefined
+}
+
+/** What was climbed before a day: the gym of the last session, and per gym its hardest colour topped (ids). */
+export type ClimbedBefore = { gymId: number; hardest: { gymId: number; colourId: number }[] }

@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { useT } from '../../i18n/index.ts'
 import { isDone as setsAreDone, newRecord, setRange } from '../../../shared/training/rules.ts'
-import { detailsLabel, setsLabel, settingText } from '../sets.ts'
+import { detailsLabel, notesSets, setsLabel, settingText } from '../sets.ts'
 import { type Band, bandOrderOf } from '../../../shared/training/bands.ts'
+import type { ClimbedBefore, Gym } from '../../../shared/training/climbs.ts'
+import { climbsText, newBestOf } from '../gyms.ts'
 import type { DayEntry, Exercise } from '../types.ts'
 
 export const isDone = (entry: DayEntry) => setsAreDone(entry.setsDone, entry.sets)
@@ -38,7 +40,7 @@ export const targetOf = (entry: DayEntry) => [entry.sets, entry.reps].filter(Boo
 
 /** Today's set that beat the record before today, at today's setting (null: none); sets with bands rank by them, as the exercise takes them. */
 export function recordOf(entry: DayEntry, exercise: Exercise | undefined, bands: readonly Band[]) {
-  if ((exercise?.track ?? 'sets') === 'sets') return null
+  if (!notesSets(exercise?.track)) return null
   const todaysSets = entry.details.map((detail) => ({ ...detail, setting: entry.setting?.value ?? null }))
   return newRecord(todaysSets, entry.best ?? null, exercise?.setting?.harder ?? null, bands, bandOrderOf(exercise))
 }
@@ -128,10 +130,29 @@ export function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntr
 }
 
 /** A done exercise in one line, what was done on the right; tapping it opens it here, to correct or add a set. */
-export function DoneRow({ entry, exercise, bands, onOpen }: { entry: DayEntry; exercise?: Exercise; bands: readonly Band[]; onOpen: () => void }) {
+export function DoneRow({
+  entry,
+  exercise,
+  bands,
+  gyms,
+  climbedBefore,
+  onOpen,
+}: {
+  entry: DayEntry
+  exercise?: Exercise
+  bands: readonly Band[]
+  gyms: readonly Gym[]
+  climbedBefore: ClimbedBefore | undefined // before the day
+  onOpen: () => void
+}) {
   const measure = exercise?.measure ?? 'reps'
   const t = useT()
-  const sets = detailsLabel(entry.details, measure, undefined, bands, bandOrderOf(exercise) === 'least help first') || setsLabel(entry.setsDone, entry.sets)
+  const climbs = entry.climbs ?? []
+  const newBest = recordOf(entry, exercise, bands) || newBestOf(gyms, climbs, climbedBefore)
+  const sets =
+    climbsText(climbs, gyms) ||
+    detailsLabel(entry.details, measure, undefined, bands, bandOrderOf(exercise) === 'least help first') ||
+    setsLabel(entry.setsDone, entry.sets)
   const summary = [sets, settingText(entry.setting?.value, exercise?.setting)].filter(Boolean).join(' · ')
   return (
     <li aria-label={entry.name} className="flex items-center gap-2.5 pr-3 pl-3.5">
@@ -139,7 +160,7 @@ export function DoneRow({ entry, exercise, bands, onOpen }: { entry: DayEntry; e
       <button type="button" aria-expanded={false} className={rowButton} onClick={onOpen}>
         <span className="max-w-[62%] shrink-0 truncate font-semibold">{entry.name}</span>
         <NameBadges entry={entry} />
-        {recordOf(entry, exercise, bands) && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}
+        {newBest && <Trophy role="img" aria-label={t.training.badges.newBest} className="size-4 shrink-0 text-success" />}
         <span className="min-w-0 flex-1 truncate text-right text-muted-foreground tabular-nums">{summary}</span>
       </button>
     </li>

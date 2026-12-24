@@ -1,5 +1,5 @@
 // The training log's routes (log.ts reads and writes it): the Training day of a date and what is done in it
-// (/api/days/:date: sets, set details, skips, efforts, the note), the week (/api/weeks/:date), the history
+// (/api/days/:date: sets, set details, boulders, skips, efforts, the note), the week (/api/weeks/:date), the history
 // (/api/history/:date), an exercise's sessions, and the sets done as CSV (/api/export.csv).
 import type { Express, Response } from 'express'
 import type { SqlEntityManager } from '@mikro-orm/sql'
@@ -12,6 +12,7 @@ import { settingOn } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { DayEffort, DayNote, Exercise, SetLog, SkippedExercise } from './entities.ts'
 import { assertBindable, rowId, storedAlike } from '../platform/orm-types.ts'
+import { noteClimbs } from './climbs.ts'
 import { bodyKgOn, effortOf, noteSet, setDetails, setSetsDone, setsCsv, trainingDay, trainingHistory, trainingWeek } from './log.ts'
 
 /** Most weeks GET /api/history/:date sends (ten years; the app asks for 8). */
@@ -44,6 +45,17 @@ export function registerLogRoutes(app: Express) {
     const wrong = await noteSet(requestEm(), date, Number(exerciseId), Number(setNumber), req.body ?? {})
     if (wrong === 'values') return res.status(400).json({ error: t().training.reps(weightUnit(await unitsOf(requestEm()))) })
     if (wrong === 'bands') return res.status(400).json({ error: t().training.setBands })
+    res.status(204).end()
+  })
+
+  // A colour's whole row, so it can be sent twice; the first boulders log the session with it, in one request.
+  app.put('/api/days/:date/exercises/:exerciseId/climbs/:colourId', async (req, res) => {
+    const { date, exerciseId, colourId } = req.params
+    if (refuseNoDate(date, res)) return
+    const wrong = await noteClimbs(requestEm(), date, exerciseId, colourId, req.body)
+    if (wrong === 'counts') return res.status(400).json({ error: t().training.climbs })
+    if (wrong === 'exercise') return res.status(404).json({ error: t().training.noSuchExercise })
+    if (wrong === 'colour') return res.status(404).json({ error: t().training.noSuchColour })
     res.status(204).end()
   })
 
@@ -93,7 +105,7 @@ export function registerLogRoutes(app: Express) {
     res.status(204).end()
   })
 
-  // Takes the exercise out of the date's log (an extra disappears); its details go with it (ON DELETE CASCADE).
+  // Takes the exercise out of the date's log (an extra disappears); its details and boulders go with it (ON DELETE CASCADE).
   app.delete('/api/days/:date/exercises/:exerciseId', async (req, res) => {
     const exerciseId = rowId(req.params.exerciseId)
     if (exerciseId !== undefined) await requestEm().nativeDelete(SetLog, { date: req.params.date, exerciseId })

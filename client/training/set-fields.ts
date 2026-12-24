@@ -6,7 +6,7 @@
 import { bandOrderOf } from '../../shared/training/bands.ts'
 import type { SetValues } from '../../shared/training/rules.ts'
 import { getUnits, type UnitSystem } from '../common/units.ts'
-import { fieldText, loadText, parseAmount, parseKg } from './sets.ts'
+import { fieldText, loadText, notesSets, parseAmount, parseKg } from './sets.ts'
 import type { Exercise } from './types.ts'
 
 /** Which fields a set of an exercise has, besides its reps (or seconds). An exercise may have kg and bands both. */
@@ -27,7 +27,7 @@ export function setFields(exercise: Pick<Exercise, 'measure' | 'track' | 'assist
     seconds,
     easier: exercise?.easier ?? null,
     timed: seconds && !!exercise?.countsReps,
-    kg: track === 'sets' || track === 'weighted' || track === 'weighted_bands',
+    kg: !notesSets(track) || track === 'weighted' || track === 'weighted_bands',
     bands: track === 'bands' || track === 'weighted_bands',
     assisted: bandOrderOf(exercise) === 'least help first',
   }

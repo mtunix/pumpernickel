@@ -2,13 +2,16 @@
 // hold) is in shared/training/rules.ts, shared with the server.
 import { isKg, isReps, setRange } from '../../shared/training/rules.ts'
 import { getT } from '../i18n/index.ts'
-import type { DayEntry, Exercise, SetDetail, Setting } from './types.ts'
+import type { DayEntry, Exercise, SetDetail, Setting, Track } from './types.ts'
 import { formatWeight, getUnits, inputNumber, kgToShown, shownToKg, type UnitSystem, weightUnit } from '../common/units.ts'
 import { type Band, type BandOrder, compareHelp, fitsBands } from '../../shared/training/bands.ts'
 import { combinationText } from './bands.ts'
 
 /** Sets per muscle group and week that count as enough: the 8–12 "goldilocks" zone. */
 export const weeklyZone = { min: 8, max: 12 }
+
+/** Whether an exercise notes something per set: not one logged as sets alone, nor bouldering (its boulders are the session's). */
+export const notesSets = (track: Track | undefined) => track !== undefined && track !== 'sets' && track !== 'climbs'
 
 /** "0 / 1 set", "2 / 5–6 sets", "1 set" (no plan) */
 export function setsLabel(setsDone: number, sets: string) {

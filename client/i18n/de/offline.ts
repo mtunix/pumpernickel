@@ -25,6 +25,7 @@ export const offline: Messages['offline'] = {
     deleteActivity: 'Aktivität löschen',
     trainingMinutes: 'Trainingsminuten',
     sets: 'Sätze',
+    climbs: 'Boulder',
     setting: 'Einstellung',
     dayNote: 'Tagesnotiz',
     effort: 'Anstrengung',

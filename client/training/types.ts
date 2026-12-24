@@ -1,5 +1,6 @@
 // Shapes of the API's JSON (see server/training/).
 import type { SetDetail, Setting, SetValues, Timer } from '../../shared/training/rules.ts'
+import type { ClimbedBefore, Climbs } from '../../shared/training/climbs.ts'
 import type { GroupWeek, WeekSources } from '../../shared/training/week.ts'
 
 export type { SetDetail, Setting, SetValues, Timer }
@@ -25,8 +26,8 @@ export type Exercise = {
   libraryId?: string | null // the library exercise it is (starter/exercises.ts); null: your own (missing in a list saved on the phone before)
 }
 
-/** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg or bands. */
-export type Track = 'sets' | 'amount' | 'weighted' | 'bands' | 'weighted_bands'
+/** What Today asks for per done set: just the count, the reps (or seconds, see measure), or those and the kg or bands; or, per session, the boulders climbed. */
+export type Track = 'sets' | 'amount' | 'weighted' | 'bands' | 'weighted_bands' | 'climbs'
 
 /** A plan applies from startsOn until endsOn (the day before the next one starts; null: still going). */
 export type Plan = {
@@ -70,13 +71,23 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> &
   previous: { date: string; details: SetDetail[]; rpe?: number | null; bodyKg?: number | null; setting?: number | null } | null
   // the personal record before this date (missing on an extra added offline), with the body weight and setting then
   best?: (SetValues & { date: string; bodyKg?: number | null; setting?: number | null }) | null
+  climbs?: Climbs[] // the boulders of the session, by colour id (missing without any)
 }
 
 /** How hard a day felt, session RPE 1–10: exerciseId 0 is all exercises without an effort of their own. */
 export type Effort = { exerciseId: number; rpe: number }
 
 // holiday: the holiday the date lies in (null: none; missing in a day saved on the phone before holidays)
-export type Day = { date: string; entries: DayEntry[]; note: string; efforts: Effort[]; bodyKg: number | null; holiday?: Holiday | null }
+// climbedBefore: the last session's gym and the hardest colours before the date (missing: nothing climbed before it)
+export type Day = {
+  date: string
+  entries: DayEntry[]
+  note: string
+  efforts: Effort[]
+  bodyKg: number | null
+  holiday?: Holiday | null
+  climbedBefore?: ClimbedBefore
+}
 
 export type Week = {
   start: string

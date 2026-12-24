@@ -96,6 +96,7 @@ const afterBaseline = [
   'rest_seconds',
   'gyms',
   'secondary_groups',
+  'climbs',
 ]
 /** The log lines of the migrations after the baseline, for a file at path. */
 const appliedAfterBaseline = (path: string) =>
@@ -160,8 +161,8 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   old.close()
   // Really every table (but users, the settings in app_settings then, and the sign-in tables; the supplement reminders
   // sent then are now two tables, the reminder times per time of day and the ones sent; the bands, the exercises
-  // kept apart on holidays and the gyms with their colours came later).
-  expect(Object.keys(before)).toHaveLength(entities.length - 7 - signInEntities.length)
+  // kept apart on holidays and the gyms with their colours and the boulders climbed came later).
+  expect(Object.keys(before)).toHaveLength(entities.length - 8 - signInEntities.length)
   for (const [table, rows] of Object.entries(before)) expect(rows, table).not.toHaveLength(0)
 
   const log: string[] = []
@@ -183,7 +184,7 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
   // Every row of every table, with its rowid and its columns as they were, and now the first user's.
   const first = users[0].id
   expect(Object.keys(after).sort()).toEqual(
-    [...Object.keys(kept), 'supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands', 'kept_apart', 'gyms', 'gym_colours'].sort(),
+    [...Object.keys(kept), 'supplement_slot_reminders', 'supplement_slot_reminders_sent', 'bands', 'kept_apart', 'gyms', 'gym_colours', 'climbs'].sort(),
   )
   const owners = Object.entries(after).flatMap(([table, rows]) => rows.map((row) => [table, row.user_id]))
   expect(owners.filter(([, owner]) => owner !== first)).toEqual([])
@@ -212,6 +213,7 @@ test('a file from v0.1.0 with rows in every table: adopted once, made as the mig
     kept_apart: [],
     gyms: [],
     gym_colours: [],
+    climbs: [],
   })
   // The settings split: the instance's, and the rest the first user's, each in the order they were stored.
   expect(app_settings.map((row) => row.key)).toEqual(['setup_checked', 'units', 'food_country', 'language'])

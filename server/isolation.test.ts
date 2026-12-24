@@ -135,6 +135,7 @@ async function seed(as: Client, who: 'A' | 'B') {
     }),
   )
   await ok(call('put', `/api/days/2026-12-07/exercises/${copy}/sets/1`, { reps: 8 + n, bands: [blue, band, band] }))
+  await ok(call('put', `/api/days/2026-12-07/exercises/${pull}/climbs/${gym.colours[1].id}`, { flashes: 1 + n, sends: 2, tries: 3 }))
   await ok(call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 25 + n }))
 
   // Body
@@ -391,6 +392,8 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     refused(400, call('put', `/api/days/${date}/exercises/${aPull}`, { setsDone: 3 })),
     call('put', `/api/days/${date}/exercises/${aPull}/sets/1`, { reps: 9 }),
     refused(400, call('put', `/api/days/${date}/exercises/${bPull}/sets/1`, { reps: 9, bands: [a.band] })),
+    refused(404, call('put', `/api/days/${date}/exercises/${aPull}/climbs/${b.gymColours[0]}`, { flashes: 1, sends: 0, tries: 0 })),
+    refused(404, call('put', `/api/days/${date}/exercises/${bPull}/climbs/${a.gymColours[0]}`, { flashes: 1, sends: 0, tries: 0 })),
     refused(400, call('put', `/api/days/${date}/exercises/${aPull}/skip`)),
     call('delete', `/api/days/2026-11-30/exercises/${aSquat}/skip`),
     refused(400, call('put', `/api/days/${date}/efforts/${aPull}`, { rpe: 3 })),
@@ -468,6 +471,7 @@ function sameKeys(a: Ids, b: Ids): Call[] {
     call('post', '/api/holidays', { startsOn: '2027-02-01', endsOn: '2027-02-07', note: 'Ann ski' }),
     call('put', `/api/holidays/${b.holiday}/apart/${b.exercises[2]}`), // B's own, kept apart already
     call('put', `/api/days/2026-11-30/exercises/${b.exercises[1]}`, { setsDone: 1 }),
+    call('put', `/api/days/2026-12-07/exercises/${b.exercises[0]}/climbs/${b.gymColours[1]}`, { flashes: 0, sends: 1, tries: 0 }),
     call('put', '/api/days/2026-11-30/note', { note: 'Ann felt strong' }),
     call('put', '/api/days/2026-11-30/efforts/0', { rpe: 9 }),
     call('put', '/api/days/2026-11-30/training-minutes/02054', { minutes: 38 }),

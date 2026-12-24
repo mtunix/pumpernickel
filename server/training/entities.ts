@@ -1,7 +1,7 @@
 // The training's tables: muscle groups, exercises, the plans (usual ones and holidays), their entries and the exercises
 // a holiday keeps apart (plan.ts reads and writes them); the sets done, their details, skips, day notes and efforts
-// (log.ts); milestones (records.ts); the setting changes (setting.ts); the bands (bands.ts); and the gyms
-// with their colours (gyms.ts). The …Tables lists say which of them the export holds (export.ts).
+// (log.ts); milestones (records.ts); the setting changes (setting.ts); the bands (bands.ts); the gyms
+// with their colours (gyms.ts); and the boulders climbed (climbs.ts). The …Tables lists say which of them the export holds (export.ts).
 import { defineEntity, p } from '@mikro-orm/core'
 import { DayType, FlagType, RealType } from '../platform/orm-types.ts'
 import { owner } from '../platform/owner.ts'
@@ -31,7 +31,8 @@ export const Exercise = defineEntity({
     activityCode: p.text().nullable().default('02054'), // Compendium code its sets count as; NULL = not counted
     minutesPerSet: p.type(RealType).default(3), // incl. rest
     // What Today asks for per done set: just the count ('sets'), its reps (or seconds, see measure: 'amount'), or those
-    // and the kg ('weighted'), the bands used ('bands') or both ('weighted_bands').
+    // and the kg ('weighted'), the bands used ('bands') or both ('weighted_bands'); for bouldering what was climbed in the
+    // session ('climbs': ClimbCount).
     track: p.text().default('sets'),
     // An easier variation each set ends with (pistols, then box pistols): its reps are noted per set too. NULL = none.
     easier: p.text().nullable(),
@@ -56,7 +57,7 @@ export const Exercise = defineEntity({
     { name: 'exercises_name_check', expression: "name <> ''" },
     { name: 'exercises_measure_check', expression: "measure IN ('reps', 'seconds')" },
     { name: 'exercises_minutes_per_set_check', expression: 'minutes_per_set >= 0' },
-    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands')" },
+    { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands', 'climbs')" },
     { name: 'exercises_easier_check', expression: "easier <> ''" },
     { name: 'exercises_rest_seconds_check', expression: 'rest_seconds BETWEEN 5 AND 1800' }, // restLimits
   ],
@@ -321,4 +322,27 @@ export const GymColour = defineEntity({
   ],
 })
 
-export const climbTables = ['gyms', 'gym_colours']
+/**
+ * The boulders of one colour climbed in a session (a SetLog; its one set is the whole session), removed with it. What a
+ * row holds: shared/training/climbs.ts Climbs; one of nothing isn't kept.
+ */
+export const ClimbCount = defineEntity({
+  name: 'ClimbCount',
+  tableName: 'climbs',
+  properties: {
+    // [user id, date, exercise id]: the SetLog it belongs to, as a SetDetail's.
+    setLog: () => p.manyToOne(SetLog).mapToPk().fieldNames('user_id', 'date', 'exercise_id').primary().deleteRule('cascade').updateRule('no action'),
+    colourId: () => p.manyToOne(GymColour).mapToPk().fieldName('colour_id').primary().deleteRule('cascade').updateRule('no action'),
+    flashes: p.integer(), // topped at the first try
+    sends: p.integer(), // topped after more than one
+    tries: p.integer(), // not topped
+    userId: owner, // the person's (owner.ts); the same column as setLog's first
+  },
+  checks: [
+    { name: 'climbs_flashes_check', expression: 'flashes BETWEEN 0 AND 99' }, // maxClimbs
+    { name: 'climbs_sends_check', expression: 'sends BETWEEN 0 AND 99' },
+    { name: 'climbs_tries_check', expression: 'tries BETWEEN 0 AND 99' },
+  ],
+})
+
+export const climbTables = ['gyms', 'gym_colours', 'climbs']

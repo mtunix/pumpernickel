@@ -10,8 +10,8 @@ import { DayEffort, Exercise, ExerciseGroup, SetLog } from './entities.ts'
 import { type Refusal, takeOutOfPlansFrom } from './plan.ts'
 import { pickSetting, syncLevelUps } from './setting.ts'
 
-/** What Today asks per set (exercises.track): nothing, reps, reps and kg, reps and bands. */
-export const tracks = ['sets', 'amount', 'weighted', 'bands', 'weighted_bands'] as const
+/** What Today asks per set (exercises.track): nothing, reps, reps and kg, reps and bands, both; or a session's boulders. */
+export const tracks = ['sets', 'amount', 'weighted', 'bands', 'weighted_bands', 'climbs'] as const
 export type Track = (typeof tracks)[number]
 
 /** An exercise's fields as the routes checked and converted what was sent; one left out stays as it is. */

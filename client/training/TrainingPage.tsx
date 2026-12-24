@@ -11,6 +11,8 @@ import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
 import { addDays, formatWeekdayShort } from '../common/dates.ts'
 import { usePageData } from '../common/page-data.ts'
+import { pendingWrites } from '../offline/queue.ts'
+import { getStatus } from '../offline/status.ts'
 import { writes, type PendingWrite } from '../offline/writes.ts'
 import { EmptyDay } from './EmptyDay.tsx'
 import { planRange } from './plan/plan-dates.ts'
@@ -29,6 +31,7 @@ import { LibrarySheet } from '../setup/LibrarySheet.tsx'
 import { weekOf } from '../../shared/dates.ts'
 import { isDone as setsAreDone, type SetValues } from '../../shared/training/rules.ts'
 import type { Band } from '../../shared/training/bands.ts'
+import type { Climbs, Gym } from '../../shared/training/climbs.ts'
 import type { Day, DayEntry, Exercise, SetDetail, Setting, Timer, Week } from './types.ts'
 
 /** No bands (yet): the same list each time, so nothing that depends on it changes. */
@@ -42,6 +45,17 @@ const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone
  * list (saved on the phone, changed elsewhere since) takes back nothing beyond these.
  */
 const always = ({ name, groupIds, measure, archived }: Exercise) => ({ name, groupIds, measure, archived })
+
+/** Runs what is given when the page comes to the front again. */
+function useOnVisible(run: () => void) {
+  const latest = useRef(run)
+  latest.current = run
+  useEffect(() => {
+    const onVisible = () => document.visibilityState === 'visible' && latest.current()
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+}
 
 /** The Training tab. The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at today. */
 export function TrainingPage({ today, ...props }: { today: string; date?: string; onDateChange?: (date: string) => void }) {
@@ -74,6 +88,23 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   }, [exercisesRead.data])
   // All of them, archived ones too: the sets done with one name it. Offline and never loaded: none ("Band 3").
   const bands = usePageData<Band[]>('/api/bands').data ?? noBands
+  const gyms = usePageData<Gym[]>('/api/gyms').data // undefined: offline and never loaded
+
+  // Back on the page: what Claude or another device logged meanwhile is loaded, since a tap on a boulder's count sends
+  // the whole row. Only from the server: without a network the answer is the one saved when the day was last loaded,
+  // without what was logged here since. Changes still waiting load the day themselves once they are sent.
+  useOnVisible(async () => {
+    const url = `/api/days/${date}`
+    const waiting = () => pendingDetails.current.size > 0 || pendingWrites().some((write) => write.url.startsWith(`${url}/`))
+    if (waiting()) return
+    const answered = await api.get(url).then(
+      () => !getStatus().stale,
+      () => false,
+    )
+    if (!answered || waiting()) return
+    day.reload()
+    week.reload()
+  })
 
   /**
    * Sends a change of the day: shown at once (a change, PendingWrite) or once the server has it (a promise, through
@@ -164,6 +195,12 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
       send(write)
     }
     pendingDetails.current.set(key, { timer: setTimeout(run, 800), run })
+  }
+
+  /** The boulders of one colour in a session; the first ones log it, which ends a rest under way, as every session does. */
+  function changeClimbs(entry: DayEntry, row: Climbs) {
+    if (entry.setsDone < 1 && date === today) setRest(null)
+    send(writes.climbs({ date, exerciseId: entry.exerciseId }, row), { afterwards: entry.setsDone < 1 ? week.reload : undefined })
   }
 
   // An extra is a log entry for this date only: it never touches the plan. It comes up on top: added to be done now.
@@ -275,6 +312,8 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         entry={entry}
         exercise={exerciseOf(entry.exerciseId)}
         bands={bands}
+        gyms={gyms}
+        climbedBefore={shownDay?.climbedBefore}
         bodyKg={shownDay?.bodyKg ?? null}
         date={date}
         onChange={(setsDone, values, byHangTimer) => {
@@ -289,6 +328,10 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         onRemove={() => removeExtra(entry.exerciseId)}
         onSkip={(skipped) => setSkipped(entry.exerciseId, skipped)}
         onChangeDetail={(detail) => changeDetail(entry.exerciseId, detail)}
+        onChangeClimbs={(row) => {
+          if (variant === 'focus') setFocusId(entry.exerciseId) // logged on top, it stays there
+          changeClimbs(entry, row)
+        }}
         onLeaveField={flushDetails}
         onFold={variant === 'inline' ? () => setExpanded((ids) => ids.filter((id) => id !== entry.exerciseId)) : undefined}
         next={variant === 'focus' && after ? { name: after.name, onGo: () => open(after.exerciseId) } : undefined}
@@ -384,6 +427,8 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
                       entry={entry}
                       exercise={exerciseOf(entry.exerciseId)}
                       bands={bands}
+                      gyms={gyms ?? []}
+                      climbedBefore={shownDay.climbedBefore}
                       onOpen={() => setExpanded((ids) => [...ids, entry.exerciseId])}
                     />
                   ),

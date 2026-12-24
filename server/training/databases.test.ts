@@ -191,6 +191,17 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/gyms/99', hall, { status: 404 })
   await call('post', '/api/gyms', { name: 'Hall x😀', colours: [{ name: 'Rot', swatch: 'red' }] }, { status: 400 })
   await call('get', '/api/gyms')
+  // Boulders on two dates, a row noted twice and one taken off; the session taken back on the first.
+  const climbs = (date: string, colourId: number) => `/api/days/${date}/exercises/5/climbs/${colourId}`
+  await call('put', climbs('2026-12-01', 2), { flashes: 3, sends: 0, tries: 1 })
+  await call('put', climbs('2026-12-08', 2), { flashes: 0, sends: 1, tries: 0 })
+  await call('put', climbs('2026-12-08', 1), { flashes: 5, sends: 0, tries: 0 })
+  await call('put', climbs('2026-12-08', 1), { flashes: 5, sends: 1, tries: 0 })
+  await call('get', '/api/days/2026-12-08')
+  await call('put', climbs('2026-12-08', 2), { flashes: 0, sends: 0, tries: 0 })
+  await call('put', climbs('2026-12-08', 99), { flashes: 1, sends: 0, tries: 0 }, { status: 404 })
+  await call('put', '/api/days/2026-12-01/exercises/5', { setsDone: 0 })
+  await call('get', '/api/days/2026-12-08')
   await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [3, 1, 1] }) // the archived red twice
   await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [2, 2] }, { status: 400 }) // (one of it)
   await call('put', '/api/exercises/2', { name: 'Push-ups', groupIds: [1], measure: 'reps', assisted: true, archived: false })

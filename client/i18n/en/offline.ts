@@ -30,6 +30,7 @@ export const offline = {
     deleteActivity: 'Delete activity',
     trainingMinutes: 'Training minutes',
     sets: 'Sets',
+    climbs: 'Boulders',
     setting: 'Setting',
     dayNote: 'Day note',
     effort: 'Effort',

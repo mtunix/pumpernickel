@@ -80,6 +80,32 @@ export const training = {
     pickBands: 'Pick the bands that help, or No band',
     noBandsYet: 'No bands yet: add yours under More → Exercises.',
   },
+  /** What was climbed in a session (training/day/ClimbCounters.tsx); colours are the user's, as named in their gym. */
+  climbs: {
+    /** The counts' name: "Boulders: Bouldering" */
+    group: (name: string) => `Boulders: ${name}`,
+    gym: 'Gym',
+    /** Topped at the first try, topped after more, not topped */
+    kinds: { flashes: 'Flash', sends: 'Sent', tries: 'Tried' },
+    /** A count's button: "Blue, Flash: 2"; with Take back on: "Blue, Flash: 2, take one back" */
+    count: (colour: string, kind: string, n: number) => `${colour}, ${kind}: ${n}`,
+    takeOne: (colour: string, kind: string, n: number) => `${colour}, ${kind}: ${n}, take one back`,
+    takeBack: 'Take back',
+    hardestBefore: (colour: string) => `Hardest before: ${colour}`,
+    noGym: 'To note what you climb, add your gym with the colours of its boulders.',
+    setUp: 'Set up your gym',
+    /** A done session in short: "9 topped, hardest Blue"; without its gym: "9 topped" */
+    topped: (n: number, hardest?: string) => (hardest ? `${n} topped, hardest ${hardest}` : `${n} topped`),
+    tried: (n: number) => `${n} tried`,
+    /** One gym's part, climbed in several that day: "Hall: 5 topped, hardest Green" */
+    inGym: (gym: string, climbed: string) => `${gym}: ${climbed}`,
+    /** Taking a session with boulders back: the button, and the question it asks first. */
+    takeSessionBack: 'Take the session back',
+    takeSessionBackTitle: 'Take the session back?',
+    bouldersGo: (n: number) => (n === 1 ? 'Its boulder goes with it.' : `Its ${n} boulders go with it.`),
+    keepSession: 'Keep',
+    confirmBack: 'Take back',
+  },
   /** A setting on the card (feet to hands: 55 cm) */
   setting: {
     /** The field's name: "Feet distance of Pike push-up" */

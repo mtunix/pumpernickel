@@ -553,6 +553,11 @@ test("each builder's write is recognised as its kind: its url, its body and its 
       { method: 'POST', url: `${diaryUrl}/combo`, body: { comboId: 2, meal: 'lunch', items: [] }, optimistic: { entries: [logged] } },
       'Log combo · 2026-11-10',
     ],
+    [
+      build.climbs(exercise, { colourId: 3, flashes: 1, sends: 0, tries: 2 }),
+      { method: 'PUT', url: '/api/days/2026-11-10/exercises/4/climbs/3', body: { flashes: 1, sends: 0, tries: 2 } },
+      'Boulders · 2026-11-10',
+    ],
     [build.changeEntry({ id: -6 }, { amount: 50 }), { method: 'PUT', url: '/api/diary/-6', body: { amount: 50 } }, 'Change entry'],
     [build.deleteEntry({ id: 2 }), { method: 'DELETE', url: '/api/diary/2' }, 'Delete entry'],
     [build.dayComplete({ date }, true), { method: 'PUT', url: '/api/days/2026-11-10/status', body: { complete: true } }, 'Day complete · 2026-11-10'],
@@ -621,4 +626,47 @@ test("each builder's write is recognised as its kind: its url, its body and its 
     [1, 50],
     [-5, 200],
   ])
+})
+
+describe('boulders of a session', () => {
+  const bouldering = { name: 'Bouldering', sets: '1', reps: 'session', notes: '', optional: false, extra: false, skipped: false, details: [], previous: null }
+  const at = { date: '2026-11-10', exerciseId: 7 }
+  const row = (colourId: number, flashes: number, sends = 0, tries = 0) => ({ colourId, flashes, sends, tries })
+  const dayWith = (session: Partial<Day['entries'][number]>, writes: PendingWrite[]) => {
+    const day: Day = { date: at.date, note: '', efforts: [], bodyKg: null, entries: [{ exerciseId: 7, setsDone: 0, ...bouldering, ...session }] }
+    return (applyPending('/api/days/2026-11-10', day, writes, context()) as Day).entries[0]
+  }
+
+  test('the first logs the session, the same twice counts once; taking the session back takes them', () => {
+    const climbed = [build.climbs(at, row(3, 1)), build.climbs(at, row(3, 1)), build.climbs(at, row(2, 0, 2))]
+    expect(dayWith({}, climbed)).toMatchObject({ setsDone: 1, climbs: [row(2, 0, 2), row(3, 1)] })
+    const without = { exerciseId: 7, ...bouldering }
+    expect(dayWith({}, [...climbed, build.sets(at, 0)])).toEqual({ ...without, setsDone: 0 })
+    expect(dayWith({}, [...climbed, build.sets(at, null)])).toEqual({ ...without, setsDone: 0 })
+    expect(dayWith({}, [...climbed, build.sets(at, 2)])).toMatchObject({ setsDone: 2, climbs: [row(2, 0, 2), row(3, 1)] })
+  })
+
+  test('a row of 0 goes, the session stays; what the server refuses changes nothing', () => {
+    expect(dayWith({ setsDone: 1, climbs: [row(3, 1)] }, [build.climbs(at, row(3, 0))])).toEqual({ exerciseId: 7, ...bouldering, setsDone: 1 })
+    expect(dayWith({}, [build.climbs(at, row(3, 0))])).toEqual({ exerciseId: 7, ...bouldering, setsDone: 0 })
+    expect(dayWith({}, [build.climbs(at, row(3, 100))])).toEqual({ exerciseId: 7, ...bouldering, setsDone: 0 })
+  })
+
+  test('the week counts the session as one set, however many boulders', () => {
+    const week = (setsDone: number, planned: number[]): Week => ({
+      start: '2026-11-09',
+      end: '2026-11-15',
+      groups: [{ id: 1, name: 'Forearms', setsDone: 0, setsPlanned: 0 }],
+      sources: { exercises: [{ id: 7, groupIds: [1] }], days: planned.length ? [{ date: at.date, exerciseId: 7, planned, setsDone, skipped: false }] : [] },
+    })
+    const counted = (data: Week, writes: PendingWrite[]) => {
+      const [group] = (applyPending('/api/weeks/2026-11-09', data, writes, context()) as Week).groups
+      return [group.setsDone, group.setsPlanned]
+    }
+    const climbed = [build.climbs(at, row(3, 1)), build.climbs(at, row(2, 5))]
+    expect(counted(week(0, [1]), climbed)).toEqual([1, 0])
+    expect(counted(week(0, []), climbed)).toEqual([1, 0]) // an extra
+    expect(counted(week(2, [1]), climbed)).toEqual([2, 0])
+    expect(counted(week(0, [1]), [build.climbs(at, row(3, 0))])).toEqual([0, 1])
+  })
 })

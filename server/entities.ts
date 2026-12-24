@@ -13,6 +13,7 @@ import { Supplement, SupplementIntake, SupplementSlotReminder, SupplementSlotRem
 import { User } from './platform/users.ts'
 import {
   Band,
+  ClimbCount,
   DayEffort,
   DayNote,
   Exercise,
@@ -49,6 +50,7 @@ export const entities = [
   Band,
   Gym,
   GymColour,
+  ClimbCount,
   Profile,
   Weight,
   Waist,

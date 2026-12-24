@@ -27,6 +27,7 @@ import { GymsCard } from './GymsCard.tsx'
 import { isNamedAsLibrary, libraryName } from './library.ts'
 import { libraryMuscles, type Muscles, tapGroup } from './muscles.ts'
 import { SettingInputs } from '../SettingInputs.tsx'
+import { notesSets } from '../sets.ts'
 import { LibrarySheet } from '../../setup/LibrarySheet.tsx'
 import { exerciseNameProblem, maxExerciseName } from '../../../shared/training/rules.ts'
 import { isRestSeconds, restLimits } from '../../../shared/training/rest.ts'
@@ -52,13 +53,14 @@ const perSetChoices = (unit: string, t: Messages['exercises']['perSet']) => [
   { value: 'weighted_bands reps', label: t.weightedBandsReps(unit) },
   { value: 'weighted_bands seconds', label: t.weightedBandsSeconds(unit) },
   { value: 'weighted_bands seconds reps', label: t.weightedBandsSecondsReps(unit) },
+  { value: 'climbs', label: t.climbs },
 ]
 const perSetOf = (exercise: Exercise) =>
-  exercise.track === 'sets' ? 'sets' : `${exercise.track} ${exercise.measure}${exercise.measure === 'seconds' && exercise.countsReps ? ' reps' : ''}`
+  !notesSets(exercise.track) ? exercise.track : `${exercise.track} ${exercise.measure}${exercise.measure === 'seconds' && exercise.countsReps ? ' reps' : ''}`
 
 function withPerSet(exercise: Exercise, choice: string): Exercise {
   const [track, measure = exercise.measure, reps] = choice.split(' ') as [Exercise['track'], Exercise['measure']?, string?]
-  return { ...exercise, track, measure, countsReps: track === 'sets' ? exercise.countsReps : reps === 'reps' }
+  return { ...exercise, track, measure, countsReps: !notesSets(track) ? exercise.countsReps : reps === 'reps' }
 }
 
 export function ExercisesPage() {
@@ -203,8 +205,8 @@ export function ExercisesPage() {
                   ))}
                 </NativeSelect>
               </label>
-              {exercise.track !== 'sets' && <EasierInput easier={exercise.easier} onSave={(easier) => saveExercise({ ...exercise, easier })} />}
-              {exercise.track !== 'sets' && <SettingInputs setting={exercise.setting} onSave={(setting) => saveExercise({ ...exercise, setting })} />}
+              {notesSets(exercise.track) && <EasierInput easier={exercise.easier} onSave={(easier) => saveExercise({ ...exercise, easier })} />}
+              {notesSets(exercise.track) && <SettingInputs setting={exercise.setting} onSave={(setting) => saveExercise({ ...exercise, setting })} />}
               <RestInput
                 key={`rest ${exercise.restSeconds}`}
                 rest={exercise.restSeconds ?? null}

@@ -26,6 +26,7 @@ import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as
 import { type SecondarySets, weekTotals, type WeekDay, type WeekSources } from '../../shared/training/week.ts'
 import { bandIdsOf, fitsBands, isBandIds } from '../../shared/training/bands.ts'
 import { bandsIn, bandsOf, bandsText } from './bands.ts'
+import { climbedBefore, climbsOfDay, dropClimbs } from './climbs.ts'
 import { assertBindable, compareText, groupBy, plainRows, rowId } from '../platform/orm-types.ts'
 import { userOf } from '../platform/owner.ts'
 
@@ -129,7 +130,7 @@ type DayRow = {
 /**
  * The Training day: entries of the weekday in the plan that applies on date (with sets done, skipped), extras,
  * details, the setting that day (and since when), whether it is kept apart and last time, record, note; the holiday
- * the date lies in (or null).
+ * the date lies in (or null). Boulders only where there are any: an entry's climbs, and what was climbed before the day.
  */
 export async function trainingDay(em: EntityManager, date: string) {
   const calendar = await calendarOf(em)
@@ -164,6 +165,8 @@ export async function trainingDay(em: EntityManager, date: string) {
   ]
   const note = (await em.findOne(DayNote, { date }))?.note ?? ''
   const weights = await loadWeightLog(em)
+  const climbs = await climbsOfDay(em, date)
+  const before = await climbedBefore(em, date)
   const dayEntries = []
   for (const row of rows) {
     const best = await recordBefore(em, row.exerciseId, date) // the personal record to beat
@@ -177,6 +180,7 @@ export async function trainingDay(em: EntityManager, date: string) {
       apart: keptApart(calendar.holidays, date, row.exerciseId),
       previous: await previousSession(em, weights, calendar.holidays, date, row.exerciseId),
       best: best && { ...best, bodyKg: bodyKgOn(weights, best.date) },
+      ...(climbs.has(row.exerciseId) && { climbs: climbs.get(row.exerciseId) }),
     })
   }
   return {
@@ -186,15 +190,17 @@ export async function trainingDay(em: EntityManager, date: string) {
     note,
     efforts: await effortsOn(em, date),
     bodyKg: bodyKgOn(weights, date),
+    ...(before && { climbedBefore: before }),
   }
 }
 
-/** Sets done of an exercise on a date (an extra when it isn't planned then); details of sets taken back go. */
+/** Sets done of an exercise on a date (an extra when it isn't planned then); details of sets taken back go, and a session's boulders with it. */
 export async function setSetsDone(em: EntityManager, date: string, exerciseId: number, setsDone: number) {
   assertBindable(setsDone)
   await em.upsert(SetLog, { date, exerciseId, setsDone })
   const before = await setDetails(em, date, exerciseId)
   await storeDetails(em, date, exerciseId, before, detailsWithin(before, setsDone))
+  await dropClimbs(em, date, exerciseId, setsDone)
 }
 
 /**

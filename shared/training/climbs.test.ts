@@ -1,4 +1,4 @@
-import { isGym } from './climbs.ts'
+import { type Climbs, climbsWithin, type GymColour, hardest, isClimbCounts, isGym, newHardest, withClimbs } from './climbs.ts'
 
 const yellow = { name: 'Yellow', swatch: 'yellow' }
 const blue = { name: 'Blue', swatch: 'blue' }
@@ -40,5 +40,68 @@ describe('isGym', () => {
     ],
   ])('%s is no gym', (_, value) => {
     expect(isGym(value)).toBe(false)
+  })
+})
+
+const colour = (id: number, name: string): GymColour => ({ id, name, swatch: 'white', archived: false })
+// Easiest first: the ids don't tell the order.
+const hall = { colours: [colour(4, 'Yellow'), colour(2, 'Green'), colour(3, 'Blue'), colour(1, 'Red')] }
+const row = (colourId: number, flashes: number, sends = 0, tries = 0): Climbs => ({ colourId, flashes, sends, tries })
+
+describe('isClimbCounts', () => {
+  test('three whole numbers from 0 to 99, all of them there', () => {
+    expect(isClimbCounts({ flashes: 0, sends: 99, tries: 3 })).toBe(true)
+    for (const counts of [
+      null,
+      {},
+      { flashes: 1, sends: 1 },
+      { flashes: -1, sends: 0, tries: 0 },
+      { flashes: 100, sends: 0, tries: 0 },
+      { flashes: 1.5, sends: 0, tries: 0 },
+      { flashes: '1', sends: 0, tries: 0 },
+    ])
+      expect(isClimbCounts(counts), JSON.stringify(counts)).toBe(false)
+  })
+})
+
+describe('withClimbs', () => {
+  test('the first boulder logs the session as one set; a session logged keeps its sets', () => {
+    expect(withClimbs({ setsDone: 0, climbs: [] }, row(2, 0, 0, 1))).toEqual({ setsDone: 1, climbs: [row(2, 0, 0, 1)] })
+    expect(withClimbs({ setsDone: 2, climbs: [] }, row(2, 1))).toEqual({ setsDone: 2, climbs: [row(2, 1)] })
+  })
+
+  test("a colour's row replaces the one before (the same twice changes nothing), rows by colour id", () => {
+    const session = { setsDone: 1, climbs: [row(1, 1), row(3, 2, 1)] }
+    const after = { setsDone: 1, climbs: [row(1, 1), row(2, 0, 1), row(3, 2, 1)] }
+    expect(withClimbs(session, row(2, 0, 1))).toEqual(after)
+    expect(withClimbs(after, row(2, 0, 1))).toEqual(after)
+    expect(withClimbs(after, row(3, 2, 2, 4))).toEqual({ setsDone: 1, climbs: [row(1, 1), row(2, 0, 1), row(3, 2, 2, 4)] })
+  })
+
+  test('a row of nothing goes; it neither logs a session nor takes one back', () => {
+    expect(withClimbs({ setsDone: 1, climbs: [row(2, 1)] }, row(2, 0))).toEqual({ setsDone: 1, climbs: [] })
+    expect(withClimbs({ setsDone: 0, climbs: [] }, row(2, 0))).toEqual({ setsDone: 0, climbs: [] })
+  })
+})
+
+test('climbsWithin: a session taken back loses its boulders, one with fewer sets keeps them', () => {
+  expect(climbsWithin([row(1, 1)], 0)).toEqual([])
+  expect(climbsWithin([row(1, 1)], 1)).toEqual([row(1, 1)])
+})
+
+describe('the hardest colour', () => {
+  test("goes by the gym's order, flashed or topped at all; a try is no top, another gym's colour doesn't count", () => {
+    const climbs = [row(1, 0, 0, 3), row(2, 2), row(3, 0, 1), row(4, 5), row(9, 1)]
+    expect(hardest(climbs, hall)?.name).toBe('Blue')
+    expect(hardest(climbs, hall, 'flashed')?.name).toBe('Green')
+    expect(hardest([row(1, 0, 0, 3), row(9, 1)], hall)).toBeUndefined()
+  })
+
+  test('new when harder than the hardest before in the gym; not the same again, not easier, and not where nothing was topped before', () => {
+    expect(newHardest([row(3, 0, 1)], hall, 2)?.name).toBe('Blue')
+    expect(newHardest([row(3, 1)], hall, 3)).toBeUndefined()
+    expect(newHardest([row(4, 1)], hall, 3)).toBeUndefined()
+    expect(newHardest([row(1, 0, 0, 9)], hall, 3)).toBeUndefined()
+    expect(newHardest([row(3, 1)], hall, undefined)).toBeUndefined()
   })
 })

@@ -17,7 +17,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   week keeps it on screen.
 - **Writing**: the common changes go through a queue (`client/offline/queue.ts`, kept in IndexedDB): logging food
   (food, reference food, quick add, combo), changing and deleting entries, day complete, weigh-ins, waist, sets/skips/
-  details/note on Training, manual activities and training minutes. With nothing waiting and a connection they are
+  details/boulders/note on Training, manual activities and training minutes. With nothing waiting and a connection they are
   sent at once, one after another; otherwise, or when the request fails for lack of a network (15 s timeout; a 502/503/504
   without the app's JSON, i.e. a reverse proxy while the container restarts, counts as that too; a 429 of the rate
   limit is queued too and sent after its `Retry-After`), they are queued and the app
@@ -28,7 +28,7 @@ The app keeps working without a connection to the server (no network, VPN down, 
   meal and day totals, eaten and kcal left, weigh-in, waist, activities, sets, the Training week's sets per muscle
   group, From training). Where the server has
   the rule it is imported, not copied: activity kcal and the rounding (`shared/energy.ts`), which set details are kept
-  (`shared/training/rules.ts`; a set's bands sorted, `shared/training/bands.ts`), the Training week
+  (`shared/training/rules.ts`; a set's bands sorted, `shared/training/bands.ts`), what boulders do to a session (`shared/training/climbs.ts`), the Training week
   (`shared/training/week.ts`; `/api/weeks/:date` sends what it is counted from as `sources`: each exercise's muscle
   groups, how secondary ones count, and per day its sets planned and done and whether it is skipped, so sets
   and skips logged offline count), From training and Planned (`shared/activities/from-training.ts`; `/api/energy/:date`

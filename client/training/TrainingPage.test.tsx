@@ -1031,6 +1031,27 @@ describe('rest timer', () => {
     expect(bar()).not.toBeInTheDocument()
   })
 
+  test('the first boulder, which logs its session, ends the rest under way; the next ones leave one alone', async () => {
+    const api = await seedMondayPlan()
+    await api.put('/api/exercises/3').send({ ...dips, name: 'Bouldering', track: 'climbs' })
+    await api
+      .post('/api/gyms')
+      .send({ name: 'Hall', colours: [{ name: 'Blue', swatch: 'blue' }] })
+      .expect(201)
+    await api.put('/api/days/2026-11-02/exercises/3').send({ setsDone: 0 })
+    render(<TrainingPage today="2026-11-02" />)
+    await userEvent.click((await pushUps()).getByRole('button', { name: 'Log set 1' }))
+    const session = await bringUp('Bouldering')
+    expect(bar()).toBeInTheDocument()
+    await userEvent.click(await session.findByRole('button', { name: 'Blue, Flash: 0' }))
+    expect(session.getByRole('button', { name: 'Take the session back' })).toBeInTheDocument()
+    expect(bar()).not.toBeInTheDocument()
+
+    act(() => setRest({ exerciseId: 1, date: '2026-11-02', startedAt: Date.now(), seconds: 120, usual: 120 }))
+    await userEvent.click(session.getByRole('button', { name: 'Blue, Flash: 1' }))
+    expect(bar()).toBeInTheDocument()
+  })
+
   test('removing the extra ends its rest', async () => {
     const api = await seedMondayPlan()
     await api.put('/api/exercises/3').send(dips)
@@ -1335,4 +1356,244 @@ test('on a holiday the date line says so, and a session it keeps apart says it i
   expect(pushUps).toHaveTextContent('4 × 4–8 · Alternate with split squats · Kept apart from your usual Push-ups')
   expect(screen.getByText('Holiday 2 Nov 2026 – 8 Nov 2026')).toBeVisible() // its dates as text, for touch and screen readers too
   expect(screen.getByRole('listitem', { name: 'Bulgarian split squats' })).not.toHaveTextContent('Kept apart')
+})
+
+describe('bouldering, with the colours of the gym', () => {
+  const hall = {
+    name: 'Hall',
+    colours: [
+      { name: 'Yellow', swatch: 'yellow' },
+      { name: 'Green', swatch: 'green' },
+      { name: 'Blue', swatch: 'blue' },
+    ],
+  }
+  /** Bouldering (1) alone on Mondays, noting boulders per colour; the hall's colours are 1 Yellow, 2 Green, 3 Blue. */
+  async function seedBouldering(...gyms: object[]) {
+    const api = startTestApi()
+    await api.post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+    await api.put('/api/exercises/1').send({ name: 'Bouldering', groupIds: [], measure: 'reps', archived: false, track: 'climbs' })
+    await api.post('/api/plan').send({ weekday: 1, exerciseId: 1, sets: '1', reps: 'session', notes: '', optional: false })
+    for (const gym of gyms) await api.post('/api/gyms').send(gym).expect(201)
+    return api
+  }
+  const climb = (api: Awaited<ReturnType<typeof seedBouldering>>, date: string, colourId: number, flashes: number, sends = 0, tries = 0) =>
+    api.put(`/api/days/${date}/exercises/1/climbs/${colourId}`).send({ flashes, sends, tries }).expect(204)
+  const card = async () => within(await screen.findByRole('listitem', { name: 'Bouldering' }))
+
+  /** The page comes to the front again. */
+  function backOnPage() {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+
+  test('each tap counts a boulder and the first logs the session; Take back takes one off', async () => {
+    const api = await seedBouldering(hall)
+    render(<TrainingPage today="2026-11-02" />)
+    const bouldering = await card()
+    const boulders = within(await bouldering.findByRole('group', { name: 'Boulders: Bouldering' }))
+    expect(boulders.getAllByRole('group').map((row) => row.getAttribute('aria-label'))).toEqual(['Yellow', 'Green', 'Blue'])
+    expect(bouldering.queryByRole('textbox')).not.toBeInTheDocument() // no reps to note
+
+    await userEvent.click(boulders.getByRole('button', { name: 'Yellow, Flash: 0' }))
+    await userEvent.click(boulders.getByRole('button', { name: 'Yellow, Flash: 1' }))
+    await userEvent.click(boulders.getByRole('button', { name: 'Green, Sent: 0' }))
+    await userEvent.click(boulders.getByRole('button', { name: 'Blue, Tried: 0' }))
+    expect(bouldering.getByText('Just done')).toBeInTheDocument()
+    expect(bouldering.queryByText('New best')).not.toBeInTheDocument() // the first session: nothing to beat yet
+
+    const takeBack = boulders.getByRole('button', { name: 'Take back' })
+    await userEvent.click(takeBack)
+    expect(boulders.getByRole('button', { name: 'Yellow, Tried: 0, take one back' })).toBeDisabled()
+    await userEvent.click(boulders.getByRole('button', { name: 'Yellow, Flash: 2, take one back' }))
+    await userEvent.click(takeBack)
+    await vi.waitFor(async () =>
+      expect((await api.get('/api/days/2026-11-02')).body.entries).toMatchObject([
+        {
+          setsDone: 1,
+          climbs: [
+            { colourId: 1, flashes: 1, sends: 0, tries: 0 },
+            { colourId: 2, flashes: 0, sends: 1, tries: 0 },
+            { colourId: 3, flashes: 0, sends: 0, tries: 1 },
+          ],
+        },
+      ]),
+    )
+  })
+
+  test('the first top of a harder colour is a new best, not one only tried; a done session shows it in its row', async () => {
+    const api = await seedBouldering(hall)
+    await climb(api, '2026-10-26', 1, 0, 2)
+    await climb(api, '2026-11-02', 1, 3)
+    await climb(api, '2026-11-02', 3, 0, 0, 4)
+    const page = render(<TrainingPage today="2026-11-02" />)
+    let row = await card()
+    expect(await row.findByText('3 topped, hardest Yellow')).toBeInTheDocument()
+    expect(row.queryByRole('img', { name: 'New best' })).not.toBeInTheDocument()
+
+    await userEvent.click(row.getByRole('button', { name: /Bouldering/ }))
+    row = await card()
+    expect(row.getByText('Hardest before: Yellow')).toBeInTheDocument()
+    await userEvent.click(row.getByRole('button', { name: 'Green, Sent: 0' }))
+    expect(row.getByText('New best')).toBeInTheDocument()
+    page.unmount()
+    render(<TrainingPage today="2026-11-02" />)
+    expect(await (await card()).findByText('4 topped, hardest Green')).toBeInTheDocument()
+    expect((await card()).getByRole('img', { name: 'New best' })).toBeInTheDocument()
+  })
+
+  test("with several gyms the card starts with the last session's, and another can be picked; one alone is not asked for", async () => {
+    const api = await seedBouldering(hall, { name: 'Cellar', colours: [{ name: 'Purple', swatch: 'purple' }] })
+    await climb(api, '2026-10-26', 4, 1)
+    render(<TrainingPage today="2026-11-02" />)
+    const bouldering = await card()
+    const gym = await bouldering.findByRole('combobox', { name: 'Gym' })
+    expect(gym).toHaveDisplayValue('Cellar')
+    expect(bouldering.getByRole('group', { name: 'Purple' })).toBeInTheDocument()
+    await userEvent.selectOptions(gym, 'Hall')
+    expect(bouldering.queryByRole('group', { name: 'Purple' })).not.toBeInTheDocument()
+    await userEvent.click(bouldering.getByRole('button', { name: 'Blue, Flash: 0' }))
+    expect(gym).toHaveDisplayValue('Hall')
+    cleanup()
+
+    const [, cellar] = (await api.get('/api/gyms')).body
+    await api
+      .put('/api/gyms/2')
+      .send({ ...cellar, archived: true })
+      .expect(200)
+    render(<TrainingPage today="2026-11-09" />)
+    expect(await (await card()).findByRole('group', { name: 'Blue' })).toBeInTheDocument()
+    expect((await card()).queryByRole('combobox', { name: 'Gym' })).not.toBeInTheDocument()
+  })
+
+  test('an archived colour is not offered, but stays on a day with boulders of it', async () => {
+    const api = await seedBouldering(hall)
+    await climb(api, '2026-10-26', 3, 1)
+    const [gym] = (await api.get('/api/gyms')).body
+    gym.colours[2].archived = true
+    await api.put('/api/gyms/1').send(gym).expect(200)
+    render(<TrainingPage today="2026-11-02" />)
+    expect(await (await card()).findByRole('group', { name: 'Green' })).toBeInTheDocument()
+    expect((await card()).queryByRole('group', { name: 'Blue' })).not.toBeInTheDocument()
+    cleanup()
+    render(<TrainingPage today="2026-10-26" />)
+    await userEvent.click((await card()).getByRole('button', { name: /Bouldering/ }))
+    expect(await (await card()).findByRole('button', { name: 'Blue, Flash: 1' })).toBeInTheDocument()
+  })
+
+  test('a day with boulders of a gym archived since shows them and starts with that gym', async () => {
+    const api = await seedBouldering(hall, { name: 'Cellar', colours: [{ name: 'Purple', swatch: 'purple' }] })
+    await climb(api, '2026-10-26', 4, 2)
+    const [, cellar] = (await api.get('/api/gyms')).body
+    await api
+      .put('/api/gyms/2')
+      .send({ ...cellar, archived: true })
+      .expect(200)
+    render(<TrainingPage today="2026-10-26" />)
+    expect(await (await card()).findByText('2 topped, hardest Purple')).toBeInTheDocument()
+    await userEvent.click((await card()).getByRole('button', { name: /Bouldering/ }))
+    expect(await (await card()).findByRole('combobox', { name: 'Gym' })).toHaveDisplayValue('Cellar')
+    expect((await card()).getByRole('button', { name: 'Purple, Flash: 2' })).toBeInTheDocument()
+  })
+
+  test('taking a session with boulders back asks first; one without does not', async () => {
+    const api = await seedBouldering(hall)
+    await climb(api, '2026-11-02', 1, 3, 1, 2)
+    render(<TrainingPage today="2026-11-02" />)
+    await userEvent.click((await card()).getByRole('button', { name: /Bouldering/ }))
+    const setsDone = async () => (await api.get('/api/days/2026-11-02')).body.entries[0].setsDone
+
+    await userEvent.click((await card()).getByRole('button', { name: 'Take the session back' }))
+    let dialog = within(await screen.findByRole('alertdialog', { name: 'Take the session back?' }))
+    expect(dialog.getByText('Its 6 boulders go with it.')).toBeInTheDocument()
+    await userEvent.click(dialog.getByRole('button', { name: 'Keep' }))
+    expect(await setsDone()).toBe(1)
+    await userEvent.click((await card()).getByRole('button', { name: 'Take the session back' }))
+    dialog = within(await screen.findByRole('alertdialog'))
+    await userEvent.click(dialog.getByRole('button', { name: 'Take back' }))
+    await vi.waitFor(async () => expect(await setsDone()).toBe(0))
+
+    await userEvent.click((await card()).getByRole('button', { name: 'Log set 1' }))
+    await userEvent.click((await card()).getByRole('button', { name: 'Undo set 1' }))
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    await vi.waitFor(async () => expect(await setsDone()).toBe(0))
+  })
+
+  test('back on the page the day is loaded again, so a tap adds to what another device noted; a note left as it was stays theirs', async () => {
+    const api = await seedBouldering(hall)
+    await climb(api, '2026-11-02', 1, 1)
+    render(<TrainingPage today="2026-11-02" />)
+    await userEvent.click((await card()).getByRole('button', { name: /Bouldering/ }))
+    const note = screen.getByRole('textbox', { name: 'Note for the day' })
+    await climb(api, '2026-11-02', 1, 4, 2)
+    await api.put('/api/days/2026-11-02/note').send({ note: 'Slabs' }).expect(204)
+    backOnPage()
+    await userEvent.click(await (await card()).findByRole('button', { name: 'Yellow, Flash: 4' }))
+    expect(note).toHaveValue('Slabs')
+    await userEvent.click(note)
+    await userEvent.tab()
+    await vi.waitFor(async () =>
+      expect((await api.get('/api/days/2026-11-02')).body).toMatchObject({
+        note: 'Slabs',
+        entries: [{ climbs: [{ colourId: 1, flashes: 5, sends: 2, tries: 0 }] }],
+      }),
+    )
+  })
+
+  test('back on the page without a connection the boulders tapped since the day was loaded stay', async () => {
+    const api = await seedBouldering(hall)
+    render(<TrainingPage today="2026-11-02" />)
+    await userEvent.click(await (await card()).findByRole('button', { name: 'Yellow, Flash: 0' }))
+    await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].climbs).toHaveLength(1))
+    const refused = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
+    vi.stubGlobal('fetch', refused)
+    backOnPage()
+    await vi.waitFor(() => expect(refused).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 50)) // (the saved answer, from before the tap, would show by now)
+    expect((await card()).getByRole('button', { name: 'Yellow, Flash: 1' })).toBeInTheDocument()
+  })
+
+  test('taking an extra with boulders out of the day asks first too', async () => {
+    const api = await seedBouldering(hall)
+    await climb(api, '2026-11-03', 1, 1) // a Tuesday: not planned
+    render(<TrainingPage today="2026-11-03" />)
+    await userEvent.click((await card()).getByRole('button', { name: /Bouldering/ }))
+    await userEvent.click((await card()).getByRole('button', { name: 'Remove extra' }))
+    const dialog = within(await screen.findByRole('alertdialog', { name: 'Take the session back?' }))
+    expect(dialog.getByText('Its boulder goes with it.')).toBeInTheDocument()
+    await userEvent.click(dialog.getByRole('button', { name: 'Take back' }))
+    await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-03')).body.entries).toEqual([]))
+  })
+
+  test('boulders of two gyms on one day: a part per gym, each with its own hardest', async () => {
+    const api = await seedBouldering(hall, { name: 'Cellar', colours: [{ name: 'Purple', swatch: 'purple' }] })
+    await climb(api, '2026-11-02', 1, 3)
+    await climb(api, '2026-11-02', 2, 0, 2)
+    await climb(api, '2026-11-02', 4, 0, 0, 1)
+    render(<TrainingPage today="2026-11-02" />)
+    expect(await (await card()).findByText('Hall: 5 topped, hardest Green · Cellar: 1 tried')).toBeInTheDocument()
+  })
+
+  test('an archived colour whose name is used again is told apart', async () => {
+    const api = await seedBouldering(hall)
+    await climb(api, '2026-11-02', 3, 1)
+    const [gym] = (await api.get('/api/gyms')).body
+    gym.colours[2].archived = true
+    gym.colours.push({ name: 'Blue', swatch: 'blue', archived: false })
+    await api.put('/api/gyms/1').send(gym).expect(200)
+    render(<TrainingPage today="2026-11-02" />)
+    expect(await (await card()).findByText('1 topped, hardest Blue (archived)')).toBeInTheDocument()
+    await userEvent.click((await card()).getByRole('button', { name: /Bouldering/ }))
+    const rows = within(await (await card()).findByRole('group', { name: 'Boulders: Bouldering' })).getAllByRole('group')
+    expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Yellow', 'Green', 'Blue (archived)', 'Blue'])
+  })
+
+  test('without a gym the card offers to set one up; the session can be logged all the same', async () => {
+    const api = await seedBouldering()
+    render(<TrainingPage today="2026-11-02" />)
+    const bouldering = await card()
+    await userEvent.click(await bouldering.findByRole('button', { name: 'Set up your gym' }))
+    expect(window.location.pathname).toBe('/more/exercises')
+    await userEvent.click(bouldering.getByRole('button', { name: 'Log set 1' }))
+    await vi.waitFor(async () => expect((await api.get('/api/days/2026-11-02')).body.entries[0].setsDone).toBe(1))
+  })
 })

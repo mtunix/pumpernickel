@@ -55,8 +55,8 @@
 - The week card also shows "+N planned": sets of required, not skipped plan entries from today to Sunday that are
   not done yet (from the lower end of "5–6").
 - Reps and kg per set: each exercise says what Today asks for per set (More → Exercises → "Per set, log": just the
-  set, reps, seconds, reps + kg, seconds + kg, reps + bands, seconds + bands, reps + kg + bands, seconds + kg + bands;
-  `exercises.track` = `sets`/`amount`/`weighted`/`bands`/`weighted_bands` plus `measure`; bands per set: see Bands). Tracked
+  set, reps, seconds, reps + kg, seconds + kg, reps + bands, seconds + bands, reps + kg + bands, seconds + kg + bands, or boulders per colour;
+  `exercises.track` = `sets`/`amount`/`weighted`/`bands`/`weighted_bands`/`climbs` plus `measure`; bands per set: see Bands; boulders: see Gyms). Tracked
   exercises list their done sets with fields and a next set filled in from the set before it today, else the same set
   last time (or its last set), else the planned reps if they are one number (`suggestedSet` in `client/training/sets.ts`); +
   "Log set" logs it as it stands. The card shows "Last time, Tue 17 Nov: 3, 3 × 25 kg" (the last earlier date with
@@ -121,10 +121,10 @@
     so do the muscle groups and which of them help).
   - **It does not start** on another date than today, for a set the hang timer logged (it has its own rest; starting the
     hang timer ends the rest), after a session (an exercise planned as `1` set, such as bouldering, or an extra with
-    nothing to note per set, `track` `sets`), or once nothing is left to do that day: no exercise still to do, optional
+    nothing to note per set or with boulders, `track` `sets` or `climbs`), or once nothing is left to do that day: no exercise still to do, optional
     ones included, and no more of this one, up to the upper end of "5–6". Any other extra has no planned sets, so one
     more may always follow.
-  - **It ends** early with a set that starts no rest, with Undo set of its exercise (another's leaves it), removing the
+  - **It ends** early with a set that starts no rest, with the first boulder of a session (which logs it), with Undo set of its exercise (another's leaves it), removing the
     extra, a set the server refuses, and skipping an exercise when nothing is left to do then. After Skip rest the focus
     is on its exercise's Log button.
   - **The setting** (More → Settings → Rest timer): Off, Silent (default; vibrates at the end where the phone can) or
@@ -284,6 +284,34 @@
   them, 409 (it was changed elsewhere since): nothing written in each case. After a 409 the open form takes the gym in
   as it is now: new colours come in at their place, what the person changed stays, the rest follows, and Save works
   again. Gym writes need a connection (not queued offline).
+  - **Boulders of a session**: an exercise whose "Per set, log" is "boulders per colour" (`track` `climbs`) asks Today
+    for what was climbed, not for reps: a row per colour of the gym, with a counter each for Flash (topped at the
+    first try), Sent (topped after more than one) and Tried (not topped), counting boulders, 0–99
+    (`client/training/day/ClimbCounters.tsx`). A tap adds one, with "Take back" pressed it takes one off. The session
+    stays what it was, one set of its planned minutes (without: its activity's per set) with its own effort: the
+    weekly sets, "x of y done" and the kcal don't change with the boulders. The first tap logs the session, "Log set
+    1" logs it without boulders; taking it back takes its boulders too, so with any noted "Take the session back" (and
+    the × of an extra) asks first; taking the last boulder off leaves it logged
+    (`withClimbs`, `climbsWithin` in `shared/training/climbs.ts`, used by the server and the offline writes). With one
+    gym the card never asks which; with several a picker starts with the one climbed in that day, else the last
+    session's, else the first. A done session reads "9 topped, hardest Blue" ("3 tried" without a top); with boulders
+    of several gyms, a part for each: "Hall: 5 topped, hardest Green · Cellar: 1 tried".
+    Archived gyms and colours show only on a day with boulders of them. Without a gym the
+    card offers to set one up. Changing `track` changes nothing logged: sessions from before keep their sets and reps,
+    and boulders noted stay (and show) when the exercise logs something else again.
+    A tap sends the colour's row as the page knows it plus one. So Training loads its day and week again when it comes
+    back to the front (nothing typed or waiting to be sent, and only from the server: the saved answer may be older than
+    what is shown), and what Claude or another device noted meanwhile is counted on. The limit: a page that stayed in
+    front all along doesn't know of it, and its next tap on the same colour replaces that row.
+    `PUT /api/days/:date/exercises/:exerciseId/climbs/:colourId` sends a colour's whole row (`flashes`, `sends`,
+    `tries`; sent twice it is the same, all 0 removes it), whatever the exercise's `track` and also for an archived
+    colour (a row noted offline before a change is not lost); values that are none are 400, an exercise or a colour
+    that isn't yours 404, nothing written. Stored in `climbs` (`server/training/climbs.ts`), a row per session and
+    colour, removed with the session as set details are. `GET /api/days/:date` carries it as `climbs` of the entry
+    (missing without any), and as `climbedBefore` what was climbed before that date (missing: nothing): the gym of the
+    last session (`gymId`) and per gym the hardest colour topped (`hardest`: `gymId`, `colourId`). A flash is a top
+    too, a try isn't. A harder colour than that, of the same gym, is a "New best" with the trophy (`newHardest`); the
+    first session in a gym has nothing to beat yet.
 - **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
   at the lower end of "5–6", optional ones apart) against 8–12, those of secondary groups counted as its switch says
   (see What a set counts for a secondary group). Groups below get up to 3 of your exercises that train them (those with

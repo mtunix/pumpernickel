@@ -294,3 +294,46 @@ test('a waist measured offline shows its body fat (worked out by the server) on 
   await act(() => flush())
   expect(await screen.findByRole('img', { name: 'Body fat, Navy method (%)' })).toBeInTheDocument()
 })
+
+test('a bouldering session noted offline shows as the server has it once synced: the day, its week and the energy', async () => {
+  const { server, goOffline, goOnline } = await seed()
+  await server.post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+  await server.put('/api/exercises/1').send({ name: 'Bouldering', groupIds: [], measure: 'reps', archived: false, track: 'climbs' })
+  await server.put('/api/training-activities/1').send({ activityCode: '15537', minutesPerSet: 90 })
+  await server.post('/api/plan').send({ weekday: 2, exerciseId: 1, sets: '1', reps: 'session', notes: '', optional: false, minutes: 165 })
+  const colours = ['yellow', 'blue'].map((swatch) => ({ name: swatch, swatch }))
+  await server.post('/api/gyms').send({ name: 'Hall', colours }).expect(201)
+  const urls = ['/api/days/2026-11-10', '/api/weeks/2026-11-09?from=2026-11-10']
+  const energyUrl = '/api/energy/2026-11-10'
+  await api.get('/api/days/2026-11-10/diary')
+  for (const url of urls) await api.get(url)
+  const before = await api.get<Extract<Energy, { ready: true }>>(energyUrl)
+
+  goOffline()
+  const at = { date: '2026-11-10', exerciseId: 1 }
+  await api.send(writes.climbs(at, { colourId: 2, flashes: 0, sends: 0, tries: 1 }))
+  await api.send(writes.climbs(at, { colourId: 1, flashes: 2, sends: 0, tries: 0 }))
+  await api.send(writes.climbs(at, { colourId: 2, flashes: 0, sends: 1, tries: 1 }))
+  const offline = []
+  for (const url of urls) offline.push(await api.get<object>(url))
+  const energy = await api.get<Extract<Energy, { ready: true }>>(energyUrl)
+  expect(energy.target).toBeGreaterThan(before.target)
+  expect(offline[0]).toMatchObject({
+    entries: [
+      {
+        setsDone: 1,
+        climbs: [
+          { colourId: 1, flashes: 2 },
+          { colourId: 2, sends: 1 },
+        ],
+      },
+    ],
+  })
+
+  goOnline()
+  await act(() => flush())
+  for (const [i, url] of urls.entries()) expect(offline[i]).toEqual((await server.get(url)).body)
+  const synced = (await server.get(energyUrl)).body
+  for (const key of ['activities', 'training', 'activityKcal', 'creditedActivityKcal', 'target', 'left', 'week'] as const)
+    expect([key, energy[key]]).toEqual([key, synced[key]])
+})

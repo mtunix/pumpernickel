@@ -83,6 +83,26 @@ test('one linked to the library with other muscles is offered the library’s', 
   await waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ groupIds: [1, 2, 3, 4], secondaryGroupIds: [2, 3] }))
 })
 
+test('the library’s muscles change nothing else: bouldering logs what it did, just sessions or boulders', async () => {
+  const api = startTestApi()
+  for (const name of ['Fingers & forearms', 'Back & lats']) await api.post('/api/groups').send({ name })
+  for (const track of ['sets', 'climbs']) {
+    const { body } = await api.post('/api/exercises').send({ name: `Boulders (${track})`, groupIds: [2] })
+    await api.put(`/api/exercises/${body.id}`).send({ name: body.name, groupIds: [2], measure: 'reps', archived: false, track, ownEffort: true })
+  }
+  await api.put('/api/exercises/1/library').send({ libraryId: 'bouldering' })
+  await api.put('/api/exercises/2/library').send({ libraryId: 'bouldering' })
+  render(<ExercisesPage />)
+  for (const track of ['sets', 'climbs'])
+    await userEvent.click(await screen.findByRole('button', { name: `Use the library's muscles for Boulders (${track})` }))
+  await waitFor(async () =>
+    expect((await api.get('/api/exercises')).body).toMatchObject([
+      { track: 'sets', ownEffort: true, groupIds: [1, 2], secondaryGroupIds: [2] },
+      { track: 'climbs', ownEffort: true, groupIds: [1, 2], secondaryGroupIds: [2] },
+    ]),
+  )
+})
+
 test('the groups and which of them help are saved together, as shown', async () => {
   const api = await seed()
   await api.post('/api/groups').send({ name: 'Shoulders' })

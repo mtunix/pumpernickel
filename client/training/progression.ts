@@ -7,7 +7,7 @@ import { combinationRange, compareHelp, compareStrength, helpOf, nextCombination
 import { isHarder, nextHarder } from '../../shared/training/rules.ts'
 import { getT } from '../i18n/index.ts'
 import { bandRangeText, combinationText } from './bands.ts'
-import { loadOf, settingText } from './sets.ts'
+import { loadOf, notesSets, settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
 import { formatWeight, getUnits, heavierKg, loadStep, type UnitSystem } from '../common/units.ts'
 
@@ -52,7 +52,7 @@ export function progressionHint(
 ): Hint | null {
   const range = repRange(entry.reps)
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
-  if (!range || track === 'sets' || !last.length) return null
+  if (!range || !notesSets(track) || !last.length) return null
   const t = getT().sets.hint
   const seconds = measure === 'seconds'
   const planned = t.planned(range.min, range.max, seconds)

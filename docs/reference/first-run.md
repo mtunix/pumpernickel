@@ -27,8 +27,8 @@ hand:
   names it goes by, the muscle groups it is done for (`primary`) and those that help (`secondary`; adding it links both,
   each as what it is, see How it counts), all the equipment it needs (`equipment.ts`; none: an empty list), its movement
   pattern (squat, hinge, horizontal pull, …), what Today asks per set (the band exercises their bands; assisted pull-ups
-  with bands that help), easier variations (push-up → knee push-ups, pull-up → negative pull-ups), % of body weight
-  (dips, max hangs), whether its number is for one side (`perSide`: 10 pistols are 10 with each leg; the library says
+  with bands that help; bouldering its boulders per colour of the gym), easier variations (push-up → knee push-ups,
+  pull-up → negative pull-ups), % of body weight (dips, max hangs), whether its number is for one side (`perSide`: 10 pistols are 10 with each leg; the library says
   "per side") and the activity a set counts as: weights `02054` (3–4 min a set) and bands (2.5 min), bodyweight `02022`
   (2.5 min), holds and light work `02024` (2 min), bouldering `15537` (one set = a 90 min session, own effort). 46 of
   them are the common ones (`common`), which the setup offers to add at once.

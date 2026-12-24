@@ -46,8 +46,8 @@ export type StarterExercise = {
   /** All the equipment it takes; empty: none. */
   needs: Equipment[]
   pattern: Pattern
-  /** What Today asks per set: just the set, its reps (or seconds), or those and the kg or the bands. */
-  track: 'sets' | 'amount' | 'weighted' | 'bands'
+  /** What Today asks per set: just the set, its reps (or seconds), those and the kg or the bands, or the boulders. */
+  track: 'sets' | 'amount' | 'weighted' | 'bands' | 'climbs'
   /** Its bands help (assisted pull-ups), so less band is harder. */
   assisted?: boolean
   /** What its number counts; default reps. */
@@ -1824,7 +1824,7 @@ const exercises = library([
     secondary: ['Back & lats'],
     needs: ['climbing-wall'],
     pattern: 'climbing',
-    track: 'sets',
+    track: 'climbs',
     ownEffort: true,
     activityCode: '15537',
     minutesPerSet: 90,

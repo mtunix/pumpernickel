@@ -1,7 +1,19 @@
 // The exercise card of the Training screen (TrainingPage.tsx): on top, the exercise to log now; under Done, one
 // opened in its row. Its fields are in set-inputs.tsx and BandPicker.tsx, the hang timer in HangTimer.tsx.
 import { useState } from 'react'
+import { Slot } from 'radix-ui'
 import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, Timer as TimerIcon, TrendingUp, Trophy, Undo2, X } from 'lucide-react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -14,9 +26,12 @@ import { offersTimer, timerFor } from '../timer.ts'
 import { setRange, type SetValues } from '../../../shared/training/rules.ts'
 import { bandIdsOf, type Band } from '../../../shared/training/bands.ts'
 import { combinationText } from '../bands.ts'
+import type { ClimbedBefore, Climbs, Gym } from '../../../shared/training/climbs.ts'
+import { newBestOf } from '../gyms.ts'
 import { BandDots, BandPicker } from './BandPicker.tsx'
+import { ClimbCounters } from './ClimbCounters.tsx'
 import { setFields, type TypedSet, typedOf, valuesOf } from '../set-fields.ts'
-import { detailsLabel, loadText, parseAmount, parseLoad, setLabel, setsLabel, settingText, suggestedBands, suggestedSet } from '../sets.ts'
+import { detailsLabel, loadText, notesSets, parseAmount, parseLoad, setLabel, setsLabel, settingText, suggestedBands, suggestedSet } from '../sets.ts'
 import { formatNumber, loadStep, type UnitSystem, useUnits, weightUnit } from '../../common/units.ts'
 import { NameBadges, isDone, recordOf, targetOf } from './rows.tsx'
 import { DoneSetRow, SettingField, Stepper } from './set-inputs.tsx'
@@ -59,6 +74,8 @@ export function EntryCard({
   entry,
   exercise,
   bands,
+  gyms,
+  climbedBefore,
   bodyKg,
   date,
   onChange,
@@ -69,6 +86,7 @@ export function EntryCard({
   onRemove,
   onSkip,
   onChangeDetail,
+  onChangeClimbs,
   onLeaveField,
   onFold,
   next,
@@ -77,6 +95,8 @@ export function EntryCard({
   entry: DayEntry
   exercise?: Exercise
   bands: readonly Band[] // the person's, archived ones too (the sets done with them name them)
+  gyms: readonly Gym[] | undefined // the person's, archived ones too; undefined: not loaded
+  climbedBefore: ClimbedBefore | undefined // before this date
   bodyKg: number | null // on this date, for % of body weight
   date: string
   onChange: (setsDone: number, values?: SetValues, byHangTimer?: boolean) => void
@@ -87,6 +107,7 @@ export function EntryCard({
   onRemove: () => void
   onSkip: (skipped: boolean) => void
   onChangeDetail: (detail: SetDetail) => void
+  onChangeClimbs: (row: Climbs) => void
   onLeaveField: () => void
   onFold?: () => void // an inline card folds back into its row
   next?: { name: string; onGo: () => void } // once done on top: the exercise to go on to
@@ -111,7 +132,11 @@ export function EntryCard({
   const { min, max } = setRange(entry.sets)
   const done = isDone(entry)
   const focus = variant === 'focus'
-  const tracked = track !== 'sets'
+  const tracked = notesSets(track)
+  // Boulders per colour: of a bouldering session, and of one noted before its exercise logged something else.
+  const climbs = entry.climbs ?? []
+  const climbing = track === 'climbs' || climbs.length > 0
+  const goWithSet = entry.setsDone === 1 ? climbs : [] // the boulders the last set takes with it (climbsWithin)
   const suggestion = suggestedSet(entry)
   const nextTyped: TypedSet = {
     ...(typedNext ?? typedOf(suggestion, units)),
@@ -123,12 +148,14 @@ export function EntryCard({
   const canSkip = entry.setsDone === 0 && !entry.extra
   const setting = exercise?.setting ?? null // what makes it harder without kg; its value is the day's, not per set
   // done sets to correct, or a setting to add (kept open while it is filled in: its name alone already saves it)
-  const hasDetails = entry.setsDone > 0 || (tracked && !!exercise && (!setting || addingSetting))
+  // (a bouldering session has no reps to note: only those from before it noted boulders)
+  const hasDetails = (entry.setsDone > 0 && (track !== 'climbs' || entry.details.length > 0)) || (tracked && !!exercise && (!setting || addingSetting))
   const withSetting = (text: string, value: number | null | undefined) => [text, settingText(value, setting)].filter(Boolean).join(' · ')
   const lastTime = tracked && entry.previous ? withSetting(detailsLabel(entry.previous.details, measure, units, bands, assisted), entry.previous.setting) : ''
   // The personal record before today, to beat; not repeated when it was set last time (that line shows it).
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
   const record = recordOf(entry, exercise, bands)
+  const newBest = !!record || !!newBestOf(gyms ?? [], climbs, climbedBefore)
   const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands, assisted)
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
@@ -233,7 +260,7 @@ export function EntryCard({
                 </h3>
               )}
               <span className="text-base leading-snug font-semibold">{entry.name}</span>
-              <NameBadges entry={entry} record={!!record} />
+              <NameBadges entry={entry} record={newBest} />
             </div>
             {hasTimer && (
               <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={!canLog} onClick={() => setTimerOpen(true)}>
@@ -247,9 +274,11 @@ export function EntryCard({
             )}
             {done && <CircleCheck role="img" aria-label={tt.done} className="mt-1 size-5 shrink-0 text-success" />}
             {entry.extra && (
-              <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.removeExtra} onClick={onRemove}>
-                <X />
-              </Button>
+              <TakeSessionBack climbs={climbs} onTakeBack={onRemove}>
+                <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.removeExtra}>
+                  <X />
+                </Button>
+              </TakeSessionBack>
             )}
             {onFold && (
               <Button variant="ghost" size="icon-sm" className="text-muted-foreground" aria-label={tt.fold} onClick={onFold}>
@@ -385,6 +414,7 @@ export function EntryCard({
           {fields.bands && (
             <BandPicker name={names.of(names.bands, names.nextSet)} ids={nextTyped.bands} bands={bands} assisted={assisted} onChange={setPickedBands} />
           )}
+          {climbing && <ClimbCounters name={entry.name} climbs={climbs} gyms={gyms} before={climbedBefore} onChange={onChangeClimbs} />}
           <div className="flex items-center gap-2">
             {beside && <div className="[&_.stepper-label]:sr-only">{steppers}</div>}
             <Button
@@ -403,12 +433,20 @@ export function EntryCard({
           {(entry.setsDone > 0 || hasDetails) && (
             <div className="-my-1 flex justify-center gap-1">
               {entry.setsDone > 0 && (
-                <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => onChange(entry.setsDone - 1)}>
-                  <Undo2 /> {tt.undoSet(entry.setsDone)}
-                </Button>
+                <TakeSessionBack climbs={goWithSet} onTakeBack={() => onChange(entry.setsDone - 1)}>
+                  <Button variant="ghost" size="sm" className={cn('text-muted-foreground', climbing && 'h-11')}>
+                    <Undo2 /> {goWithSet.length ? tt.climbs.takeSessionBack : tt.undoSet(entry.setsDone)}
+                  </Button>
+                </TakeSessionBack>
               )}
               {hasDetails && (
-                <Button variant="ghost" size="sm" className="text-muted-foreground" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={cn('text-muted-foreground', climbing && 'h-11')}
+                  aria-expanded={showDetails}
+                  onClick={() => setShowDetails(!showDetails)}
+                >
                   {tt.details} {showDetails ? <ChevronUp /> : <ChevronDown />}
                 </Button>
               )}
@@ -470,5 +508,28 @@ export function EntryCard({
         />
       )}
     </li>
+  )
+}
+
+/** A button that takes a session out of the day: with boulders noted it asks first, since they go with it. */
+function TakeSessionBack({ climbs, onTakeBack, children }: { climbs: readonly Climbs[]; onTakeBack: () => void; children: React.ReactElement }) {
+  const t = useT().training.climbs
+  if (!climbs.length) return <Slot.Root onClick={onTakeBack}>{children}</Slot.Root>
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t.takeSessionBackTitle}</AlertDialogTitle>
+          <AlertDialogDescription>{t.bouldersGo(climbs.reduce((sum, row) => sum + row.flashes + row.sends + row.tries, 0))}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t.keepSession}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" onClick={onTakeBack}>
+            {t.confirmBack}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

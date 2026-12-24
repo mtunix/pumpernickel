@@ -49,6 +49,7 @@ describe('which sets start it', () => {
 
   test('not after a session logged as an extra: one without anything to note per set', () => {
     expect(startsRest(logged(1, false, 'sets'), day(entry(1, ''), entry(2, '3')), today)).toBe(false)
+    expect(startsRest(logged(1, false, 'climbs'), day(entry(1, ''), entry(2, '3')), today)).toBe(false) // bouldering
     expect(startsRest(logged(1, false, 'sets'), day(entry(1, '4')), today)).toBe(true) // planned: sets that are only counted
   })
 

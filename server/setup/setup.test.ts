@@ -199,6 +199,26 @@ describe('starter content', () => {
     expect(plan.filter((e: { exerciseId: number }) => e.exerciseId === 1).map((e: { weekday: number }) => e.weekday)).toEqual([1, 5])
   })
 
+  test('bouldering added from the library notes boulders per colour; one you have keeps what it logs', async () => {
+    const app = await newApp()
+    const bouldering = async () => (await request(app).get('/api/exercises')).body[0]
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['bouldering'] })
+      .expect(200)
+    expect(await bouldering()).toMatchObject({ name: 'Bouldering', libraryId: 'bouldering', track: 'climbs', ownEffort: true })
+
+    await request(app)
+      .put('/api/exercises/1')
+      .send({ ...(await bouldering()), track: 'sets' })
+      .expect(200)
+    await request(app)
+      .post('/api/setup/starter')
+      .send({ exercises: ['bouldering'] })
+      .expect(200)
+    expect(await bouldering()).toMatchObject({ id: 1, track: 'sets' })
+  })
+
   test('an archived exercise of the same name stays out of the plan', async () => {
     const app = await newApp()
     await request(app).post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })

@@ -579,6 +579,206 @@
       "comment": null
     },
     {
+      "name": "climbs",
+      "columns": {
+        "colour_id": {
+          "name": "colour_id",
+          "type": "integer",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "date": {
+          "name": "date",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "text"
+        },
+        "exercise_id": {
+          "name": "exercise_id",
+          "type": "integer",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "flashes": {
+          "name": "flashes",
+          "type": "integer",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "sends": {
+          "name": "sends",
+          "type": "integer",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "tries": {
+          "name": "tries",
+          "type": "integer",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": true,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "text"
+        }
+      },
+      "indexes": [
+        {
+          "columnNames": [
+            "user_id",
+            "date",
+            "exercise_id",
+            "colour_id"
+          ],
+          "composite": true,
+          "constraint": true,
+          "keyName": "primary",
+          "primary": true,
+          "unique": true
+        }
+      ],
+      "checks": [
+        {
+          "name": "climbs_flashes_check",
+          "expression": "flashes BETWEEN 0 AND 99",
+          "definition": "check (flashes BETWEEN 0 AND 99)"
+        },
+        {
+          "name": "climbs_sends_check",
+          "expression": "sends BETWEEN 0 AND 99",
+          "definition": "check (sends BETWEEN 0 AND 99)"
+        },
+        {
+          "name": "climbs_tries_check",
+          "expression": "tries BETWEEN 0 AND 99",
+          "definition": "check (tries BETWEEN 0 AND 99)"
+        }
+      ],
+      "triggers": [],
+      "foreignKeys": {
+        "climbs_colour_id_foreign": {
+          "columnNames": [
+            "colour_id"
+          ],
+          "constraintName": "climbs_colour_id_foreign",
+          "localTableName": "climbs",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "gym_colours",
+          "deleteRule": "cascade"
+        },
+        "climbs_user_id_date_exercise_id_foreign": {
+          "columnNames": [
+            "user_id",
+            "date",
+            "exercise_id"
+          ],
+          "constraintName": "climbs_user_id_date_exercise_id_foreign",
+          "localTableName": "climbs",
+          "referencedColumnNames": [
+            "user_id",
+            "date",
+            "exercise_id"
+          ],
+          "referencedTableName": "set_logs",
+          "deleteRule": "cascade"
+        },
+        "climbs_user_id_foreign": {
+          "columnNames": [
+            "user_id"
+          ],
+          "constraintName": "climbs_user_id_foreign",
+          "localTableName": "climbs",
+          "referencedColumnNames": [
+            "id"
+          ],
+          "referencedTableName": "users",
+          "deleteRule": "cascade"
+        }
+      },
+      "comment": null
+    },
+    {
       "name": "combo_items",
       "columns": {
         "amount": {
@@ -2374,8 +2574,8 @@
         },
         {
           "name": "exercises_track_check",
-          "expression": "track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands')",
-          "definition": "check (track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands'))"
+          "expression": "track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands', 'climbs')",
+          "definition": "check (track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands', 'climbs'))"
         }
       ],
       "triggers": [],
