@@ -10,6 +10,7 @@ export type Exercise = {
   id: number
   name: string
   groupIds: number[]
+  secondaryGroupIds?: number[] // those of groupIds that only help, never all (missing in a list saved on the phone before)
   measure: 'reps' | 'seconds' // what the reps field of set details counts
   track: Track
   assisted?: boolean // with track bands: they help, less is harder (missing in a list saved on the phone before)

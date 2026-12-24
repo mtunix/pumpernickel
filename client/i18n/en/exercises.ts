@@ -3,7 +3,7 @@
 
 export const exercises = {
   title: 'Exercises',
-  description: 'Tick the muscle groups each exercise trains: a set counts for all of them.',
+  description: 'Tap the muscle groups each exercise trains: once for a main one, twice for one that helps. A set counts for all of them.',
   addFromLibrary: 'Add from library',
   library: {
     found: (n: number) => (n === 1 ? '1 of yours looks like a library exercise' : `${n} of yours look like library exercises`),
@@ -12,6 +12,16 @@ export const exercises = {
     in: (name: string) => `Library: ${name}`,
     unlink: 'Unlink',
     unlinkName: (yours: string, name: string) => `Unlink ${yours} from ${name}`,
+  },
+  /** An exercise's muscle groups: main ones (it is done for them) and those that help. */
+  muscles: {
+    /** After a group's name, for screen readers: "Triceps, helps" */
+    helps: ', helps',
+    onlyMain: (name: string) => `${name} is its only main muscle: make another one main first.`,
+    /** What the library says of a linked exercise that has other ones; helping: '' for none */
+    library: (main: string, helping: string) => `Library muscles: ${main}${helping && `, helped by ${helping}`}`,
+    useLibrary: "Use the library's",
+    useLibraryName: (name: string) => `Use the library's muscles for ${name}`,
   },
   /** The "How exercises work" fold-out; unit: kg or lb. Names in quotes are the labels below each exercise. */
   howTitle: 'How exercises work',

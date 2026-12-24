@@ -211,8 +211,9 @@ them (units, language & format, adding a theme, the tests).
   - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,
     `PlanEntryFields`, `VolumeCard`), `plan-dates.ts` (the usual plan of a date and how plans' and holidays' dates are
     written, for Training too), `plan-volume.ts` (Plan's weekly volume).
-  - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which), `ExerciseActivityFields`
-    (each exercise's activity, for From training), `BandsCard` (the bands you own).
+  - `exercises/`: `ExercisesPage` (exercises, muscle groups and which belongs to which; `muscles.ts` what a tap on
+    one does and the library's for a linked exercise), `ExerciseActivityFields` (each exercise's activity, for From
+    training), `BandsCard` (the bands you own).
 - `client/diary/` — `DiaryMeals` (meals on Today, entry edit sheet, "Save as combo"), `AddFoodSheet` (the add sheet;
   its `toolbar` holds the Scan button), `FoodSearch`, `UsualCard`, `AmountStep` (amount, portion, meal, preview),
   `ComboStep` (logging a combo), `FoodForm` (own food / correction), `FoodsPage` (tabs) with `RecipesPanel` and

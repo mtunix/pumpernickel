@@ -1953,6 +1953,23 @@
           "enumItems": [],
           "mappedType": "integer"
         },
+        "secondary": {
+          "name": "secondary",
+          "type": "smallint",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": false,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": "0",
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "smallint"
+        },
         "user_id": {
           "name": "user_id",
           "type": "uuid",

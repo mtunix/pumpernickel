@@ -331,7 +331,7 @@ const trainingTools: Tool[] = [
   tool({
     name: 'list_exercises',
     description:
-      'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (list_muscle_groups), measure (what a set’s reps count: reps or seconds), ' +
+      'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (all the muscle groups it trains, list_muscle_groups), secondaryGroupIds (those of them that only help; the others are its primary ones), measure (what a set’s reps count: reps or seconds), ' +
       'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands; weighted_bands kg and bands), assisted (with track bands: they help, as in assisted pull-ups, so less band is harder and a set without any the hardest; false: they resist, stronger is harder), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
       'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height), restSeconds (the app’s rest timer after a set; null: the plan’s “3 min rest”, else 120), countsReps (reps counted within a held set’s seconds: timedReps), libraryId (the exercise of the app’s own library it is, e.g. pull-up, whatever its name; null: none). ' +
       'create_exercise and copy_exercise make one; they are changed, archived and deleted in the app (More → Exercises).',
@@ -354,9 +354,13 @@ const trainingTools: Tool[] = [
         .array(z.number().int().positive())
         .optional()
         .describe('The ids of the muscle groups it trains (list_muscle_groups); left out: none. Each done set counts fully for each.'),
+      secondaryGroupIds: z
+        .array(z.number().int().positive())
+        .optional()
+        .describe('Those of groupIds that only help (triceps in a bench press); at least one of groupIds is not in it. Left out: all are primary.'),
     }),
     annotations: adds,
-    run: ({ name, groupIds = [] }, api) => api.post('/api/exercises', { name, groupIds }),
+    run: ({ name, groupIds = [], secondaryGroupIds }, api) => api.post('/api/exercises', { name, groupIds, secondaryGroupIds }),
   }),
   tool({
     name: 'copy_exercise',

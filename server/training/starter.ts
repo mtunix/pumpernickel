@@ -136,7 +136,8 @@ export async function addStarter(em: EntityManager, request: StarterRequest): Pr
         own.set(e.id, named)
         if (id === undefined) break // one of its name is there already: left as it is too, linked to nothing
         result.exercises++
-        for (const group of groupsOf(e)) await em.insert(ExerciseGroup, { exerciseId: id, groupId: groupIds.get(group)! })
+        for (const group of groupsOf(e))
+          await em.insert(ExerciseGroup, { exerciseId: id, groupId: groupIds.get(group)!, secondary: e.secondary.includes(group) ? 1 : 0 })
         break
       }
     }

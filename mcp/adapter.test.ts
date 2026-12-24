@@ -134,6 +134,13 @@ const requests: [string, Record<string, unknown>, string, string, unknown][] = [
   ['list_exercises', {}, 'GET', '/api/exercises', undefined],
   ['create_exercise', { name: ' Nordic curl negatives ' }, 'POST', '/api/exercises', { name: 'Nordic curl negatives', groupIds: [] }],
   ['create_exercise', { name: 'Nordic curl negatives', groupIds: [5, 6] }, 'POST', '/api/exercises', { name: 'Nordic curl negatives', groupIds: [5, 6] }],
+  [
+    'create_exercise',
+    { name: 'Dips', groupIds: [1, 2], secondaryGroupIds: [2] },
+    'POST',
+    '/api/exercises',
+    { name: 'Dips', groupIds: [1, 2], secondaryGroupIds: [2] },
+  ],
   ['copy_exercise', { exerciseId: 4, name: 'Ring dips' }, 'POST', '/api/exercises/4/copy', { name: 'Ring dips' }],
   ['get_week', { date: '2026-12-23' }, 'GET', '/api/weeks/2026-12-23', undefined],
   ['list_muscle_groups', {}, 'GET', '/api/groups', undefined],

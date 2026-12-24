@@ -33,18 +33,77 @@ test('lists the exercises A–Z, upper and lower case alike', async () => {
   expect(names).toEqual(['band pull-aparts', 'Dips', 'Push-ups'])
 })
 
-test('ticking a muscle group adds the exercise to it, unticking removes it', async () => {
+test('a muscle group is tapped to a main one, to one that helps and off again, each saved', async () => {
   const api = await seed()
   render(<ExercisesPage />)
-  const dips = await screen.findByRole('group', { name: 'Dips' })
+  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  const saved = async () => (await api.get('/api/exercises')).body[1]
+  const chest = () => dips.getByRole('checkbox', { name: /^Chest/ })
 
-  await userEvent.click(within(dips).getByRole('checkbox', { name: 'Chest' }))
-  await userEvent.click(within(dips).getByRole('checkbox', { name: 'Triceps' }))
+  await userEvent.click(chest())
+  expect(chest()).toBeChecked()
+  await waitFor(async () => expect(await saved()).toMatchObject({ name: 'Dips', groupIds: [1, 2], secondaryGroupIds: [] }))
+  await userEvent.click(chest())
+  expect(chest()).toBePartiallyChecked()
+  expect(chest()).toHaveAccessibleName('Chest, helps')
+  await waitFor(async () => expect(await saved()).toMatchObject({ groupIds: [1, 2], secondaryGroupIds: [1] }))
+  await userEvent.click(chest())
+  expect(chest()).not.toBeChecked()
+  await waitFor(async () => expect(await saved()).toMatchObject({ groupIds: [2], secondaryGroupIds: [] }))
+})
 
-  expect(within(dips).getByRole('checkbox', { name: 'Chest' })).toBeChecked()
-  expect(within(dips).getByRole('checkbox', { name: 'Triceps' })).not.toBeChecked()
-  const saved = await api.get('/api/exercises')
-  expect(saved.body[1]).toMatchObject({ id: 2, name: 'Dips', groupIds: [1] })
+test('the only main muscle stays while others help, and the card says why', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const pushUps = within(await screen.findByRole('group', { name: 'Push-ups' }))
+  await userEvent.click(pushUps.getByRole('checkbox', { name: 'Chest' }))
+  await userEvent.click(pushUps.getByRole('checkbox', { name: 'Triceps' }))
+  expect(pushUps.getByRole('checkbox', { name: 'Triceps' })).toBeChecked()
+  expect(pushUps.getByRole('status')).toHaveTextContent('Triceps is its only main muscle: make another one main first.')
+  await userEvent.click(pushUps.getByRole('checkbox', { name: 'Chest, helps' }))
+  expect(pushUps.queryByRole('status')).not.toBeInTheDocument()
+  await waitFor(async () => expect((await api.get('/api/exercises')).body[0]).toMatchObject({ groupIds: [2], secondaryGroupIds: [] }))
+})
+
+test('one linked to the library with other muscles is offered the library’s', async () => {
+  const api = await seed()
+  await api.post('/api/groups').send({ name: 'Shoulders' })
+  await api.post('/api/groups').send({ name: 'Neck' }) // one of your own: not the library's, and kept
+  await api.put('/api/exercises/2').send({ name: 'Dips', groupIds: [2, 4], measure: 'reps', archived: false })
+  await api.put('/api/exercises/2/library').send({ libraryId: 'dip' })
+  render(<ExercisesPage />)
+  const dips = within(await screen.findByRole('group', { name: 'Dips' }))
+  expect(dips.getByText('Library muscles: Chest, helped by Triceps, Shoulders')).toBeInTheDocument()
+  await userEvent.click(dips.getByRole('button', { name: "Use the library's muscles for Dips" }))
+  expect(dips.getByRole('checkbox', { name: 'Chest' })).toHaveFocus() // its button is gone
+
+  expect(dips.getByRole('checkbox', { name: 'Chest' })).toBeChecked()
+  expect(dips.getByRole('checkbox', { name: 'Shoulders, helps' })).toBePartiallyChecked()
+  expect(dips.queryByText(/^Library muscles/)).not.toBeInTheDocument()
+  await waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ groupIds: [1, 2, 3, 4], secondaryGroupIds: [2, 3] }))
+})
+
+test('the groups and which of them help are saved together, as shown', async () => {
+  const api = await seed()
+  await api.post('/api/groups').send({ name: 'Shoulders' })
+  const dips = { name: 'Dips', groupIds: [1, 2], measure: 'reps', archived: false }
+  await api.put('/api/exercises/2').send({ ...dips, secondaryGroupIds: [2] })
+  render(<ExercisesPage />)
+  const card = within(await screen.findByRole('group', { name: 'Dips' }))
+  await api.put('/api/exercises/2').send({ ...dips, secondaryGroupIds: [1] }) // changed since, on another phone
+  const saved = async () => (await api.get('/api/exercises')).body[1]
+
+  await userEvent.click(card.getByRole('checkbox', { name: 'Shoulders' }))
+  await waitFor(async () => expect(await saved()).toMatchObject({ groupIds: [1, 2, 3], secondaryGroupIds: [2] }))
+})
+
+test('another change leaves which groups help as the server has it', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const pushUps = within(await screen.findByRole('group', { name: 'Push-ups' }))
+  await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1, 2], secondaryGroupIds: [2], measure: 'reps', archived: false }) // on another phone
+  await userEvent.click(pushUps.getByRole('switch', { name: /own effort/i }))
+  await waitFor(async () => expect((await api.get('/api/exercises')).body[0]).toMatchObject({ ownEffort: true, groupIds: [1, 2], secondaryGroupIds: [2] }))
 })
 
 test('a tick while the exercises are read again (after a sync) stays, and the next one builds on it', async () => {
@@ -72,7 +131,7 @@ test('a tick while the exercises are read again (after a sync) stays, and the ne
   await userEvent.click(within(screen.getByRole('group', { name: 'Dips' })).getByRole('checkbox', { name: 'Triceps' }))
 
   expect(within(screen.getByRole('group', { name: 'Dips' })).getByRole('checkbox', { name: 'Chest' })).toBeChecked()
-  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ name: 'Dips', groupIds: [1] }))
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[1]).toMatchObject({ groupIds: [1, 2], secondaryGroupIds: [2] }))
 })
 
 test('adds a new exercise', async () => {

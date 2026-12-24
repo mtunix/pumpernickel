@@ -40,7 +40,7 @@ export type StarterExercise = {
   name: string
   /** Other names of it, to find it and to know a person's own by (match.ts). */
   aliases?: string[]
-  /** The muscles it is done for, and those that help. Adding it links both. */
+  /** The muscles it is done for, and those that help. Adding it links both, each as what it is. */
   primary: StarterGroup[]
   secondary: StarterGroup[]
   /** All the equipment it takes; empty: none. */

@@ -55,6 +55,7 @@ describe('copying an exercise', () => {
       restSeconds: 240,
       countsReps: true,
       libraryId: 'dead-hang',
+      secondaryGroupIds: [],
     })
     const activities = (await request(app).get('/api/training-activities')).body
     expect(activities.find((a: { exerciseId: number }) => a.exerciseId === 4)).toEqual({ exerciseId: 4, activityCode: '02022', minutesPerSet: 3.5 })

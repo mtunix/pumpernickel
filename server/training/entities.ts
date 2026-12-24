@@ -62,7 +62,7 @@ export const Exercise = defineEntity({
   ],
 })
 
-/** Which muscle groups an exercise trains. */
+/** Which muscle groups an exercise trains, and whether each is a primary one or only helps (secondary). */
 export const ExerciseGroup = defineEntity({
   name: 'ExerciseGroup',
   tableName: 'exercise_groups',
@@ -70,6 +70,7 @@ export const ExerciseGroup = defineEntity({
     userId: () => owner().primary(), // the person's (owner.ts); first, so it leads the primary key
     exerciseId: () => p.manyToOne(Exercise).mapToPk().fieldName('exercise_id').primary().deleteRule('cascade').updateRule('no action'),
     groupId: () => p.manyToOne(MuscleGroup).mapToPk().fieldName('group_id').primary().deleteRule('cascade').updateRule('no action'),
+    secondary: p.type(FlagType).default(0), // it only helps; 0, as every link from before the column: it is done for it
   },
 })
 

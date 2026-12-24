@@ -17,7 +17,8 @@ export type Track = (typeof tracks)[number]
 /** An exercise's fields as the routes checked and converted what was sent; one left out stays as it is. */
 export type ExerciseChange = {
   name: string // trimmed when it is a new one
-  groupIds: number[]
+  groupIds: number[] // all its groups
+  secondaryGroupIds?: number[] // those of them that only help, never all
   measure: string
   archived: boolean
   track?: Track
@@ -39,12 +40,25 @@ const libraryIds = new Set(starterExercises.map((exercise) => exercise.id))
 /** Whether id is a library exercise's in this version. */
 export const isLibraryId = (id: unknown): id is string => typeof id === 'string' && libraryIds.has(id)
 
+/** An exercise's muscle groups as the API sends them: all of them, and those that only help (never all). */
+export type Muscles = { groupIds: number[]; secondaryGroupIds: number[] }
+
+/**
+ * The muscle groups of an exercise from its links. With every primary one gone (deleted, or taken off by an app from
+ * before there were secondary ones) the rest are primary: an exercise is always done for something.
+ */
+export function musclesOf(links: { groupId: number; secondary: number }[]): Muscles {
+  const secondary = links.filter((link) => link.secondary === 1)
+  return { groupIds: links.map((link) => link.groupId), secondaryGroupIds: secondary.length < links.length ? secondary.map((link) => link.groupId) : [] }
+}
+
 /** An exercise as the API sends it. */
-function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
+function exerciseOf(row: InferEntity<typeof Exercise>, { groupIds, secondaryGroupIds }: Muscles) {
   return {
     id: row.id,
     name: row.name,
     groupIds,
+    secondaryGroupIds,
     measure: row.measure,
     track: row.track,
     assisted: row.assisted === 1,
@@ -61,38 +75,45 @@ function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
 }
 export type ExerciseSummary = ReturnType<typeof exerciseOf>
 
-/** The links of an exercise to its groups, as given, each once (the old ones go first). */
-async function setExerciseGroups(em: EntityManager, exerciseId: number, groupIds: number[]) {
+/**
+ * The links of an exercise to its groups, as given, each once (the old ones go first). Secondary ones that are none of
+ * them are left out. Not given: the groups that stay keep what they are, and new ones are primary.
+ */
+async function setExerciseGroups(em: EntityManager, exerciseId: number, groupIds: number[], secondaryGroupIds?: number[]): Promise<Muscles> {
+  const secondary = new Set((secondaryGroupIds ?? (await exerciseMuscles(em, exerciseId)).secondaryGroupIds).map(String))
+  const links = groupIds.map((groupId) => ({ groupId, secondary: secondary.has(String(groupId)) ? 1 : 0 }))
+  const muscles = musclesOf(links)
+  const only = new Set(muscles.secondaryGroupIds)
   await em.nativeDelete(ExerciseGroup, { exerciseId })
-  for (const groupId of new Map(groupIds.map((id) => [String(id), id])).values()) await em.insert(ExerciseGroup, { exerciseId, groupId })
+  for (const groupId of new Map(groupIds.map((id) => [String(id), id])).values())
+    await em.insert(ExerciseGroup, { exerciseId, groupId, secondary: only.has(groupId) ? 1 : 0 })
+  return muscles
 }
 
-const groupIdsOf = async (em: EntityManager, exerciseId: number) =>
-  (await em.find(ExerciseGroup, { exerciseId }, { orderBy: { groupId: 'asc' } })).map((link) => link.groupId)
+/** One exercise's muscle groups, by id (plain rows: read again after they changed). */
+const exerciseMuscles = async (em: EntityManager, exerciseId: number) =>
+  musclesOf(await plainRows(em, ExerciseGroup, { exerciseId }, { fields: ['groupId', 'secondary'], orderBy: { groupId: 'asc' } }))
 
 /** Every exercise, archived ones too, by id; its groups by id. */
 export async function exercisesOf(em: EntityManager): Promise<ExerciseSummary[]> {
   const exercises = await em.find(Exercise, {}, { orderBy: { id: 'asc' } })
   const links = await em.find(ExerciseGroup, {}, { orderBy: { groupId: 'asc', exerciseId: 'asc' } })
-  return exercises.map((exercise) =>
-    exerciseOf(
-      exercise,
-      links.filter((link) => link.exerciseId === exercise.id).map((link) => link.groupId),
-    ),
-  )
+  return exercises.map((exercise) => exerciseOf(exercise, musclesOf(links.filter((link) => link.exerciseId === exercise.id))))
 }
 
 /**
  * A new exercise of this name with its groups. One transaction: a group that can't be linked (none of that id, another
  * person's) leaves no exercise behind, so asking again with the groups put right makes it.
  */
-export async function addExercise(em: EntityManager, { name, groupIds }: Pick<ExerciseChange, 'name' | 'groupIds'>): Promise<ExerciseSummary> {
-  const id = await em.transactional(async (em) => {
+export async function addExercise(
+  em: EntityManager,
+  { name, groupIds, secondaryGroupIds = [] }: Pick<ExerciseChange, 'name' | 'groupIds' | 'secondaryGroupIds'>,
+): Promise<ExerciseSummary> {
+  const { id, muscles } = await em.transactional(async (em) => {
     const id = Number(await em.insert(Exercise, { name }))
-    await setExerciseGroups(em, id, groupIds)
-    return id
+    return { id, muscles: await setExerciseGroups(em, id, groupIds, secondaryGroupIds) }
   })
-  return exerciseOf((await em.findOne(Exercise, { id }))!, groupIds)
+  return exerciseOf((await em.findOne(Exercise, { id }))!, muscles)
 }
 
 /**
@@ -124,10 +145,11 @@ export async function copyExercise(em: EntityManager, id: unknown, name: string)
       libraryId,
     }
     const id = Number(await em.insert(Exercise, { name, ...settings }))
-    await setExerciseGroups(em, id, await groupIdsOf(em, original.id))
+    const { groupIds, secondaryGroupIds } = await exerciseMuscles(em, original.id)
+    await setExerciseGroups(em, id, groupIds, secondaryGroupIds)
     return id
   })
-  return exerciseOf((await em.findOne(Exercise, { id: copy }))!, await groupIdsOf(em, copy))
+  return exerciseOf((await em.findOne(Exercise, { id: copy }))!, await exerciseMuscles(em, copy))
 }
 
 /** The columns a change writes: those of the fields left out are not in it. */
@@ -168,8 +190,8 @@ export async function changeExercise(
     if (problem) return { refused: 'name', problem } as const
     const changed = await em.nativeUpdate(Exercise, { id: row }, columnsOf(renamed ? { ...change, name: change.name.trim() } : change))
     if (!changed) return { refused: 'no such exercise' } as const // (deleted since it was read, on Postgres)
-    const exercise = exerciseOf((await em.findOne(Exercise, { id: row }))!, change.groupIds) // as it is now: first read here
-    await setExerciseGroups(em, row, change.groupIds)
+    const muscles = await setExerciseGroups(em, row, change.groupIds, change.secondaryGroupIds)
+    const exercise = exerciseOf((await em.findOne(Exercise, { id: row }))!, muscles) // as it is now: first read here
     if (change.setting !== undefined) await syncLevelUps(em, row)
     if (change.archived) await takeOutOfPlansFrom(em, row, today)
     return exercise
@@ -180,7 +202,7 @@ export async function changeExercise(
 export async function linkExercise(em: EntityManager, id: unknown, libraryId: string | null): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
   const row = rowId(id)
   if (row === undefined || !(await em.nativeUpdate(Exercise, { id: row }, { libraryId }))) return { refused: 'no such exercise' }
-  return exerciseOf((await em.findOne(Exercise, { id: row }))!, await groupIdsOf(em, row))
+  return exerciseOf((await em.findOne(Exercise, { id: row }))!, await exerciseMuscles(em, row))
 }
 
 /** Deletes an exercise; its groups, plan entries and logged sets go with it (ON DELETE CASCADE). One transaction. */

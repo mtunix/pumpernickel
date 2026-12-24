@@ -51,6 +51,7 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('put', '/api/exercises/4', {
     name: 'Dips',
     groupIds: [2, 1],
+    secondaryGroupIds: [1],
     measure: 'reps',
     archived: false,
     setting: { name: 'Band', unit: '', harder: 'less' },

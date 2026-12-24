@@ -25,7 +25,7 @@ hand:
   and one for a gym, where there can be one (`starter.test.ts` lists what is missing). Each has a permanent id
   (`back-squat`; never renamed, never used again: an exercise added from it keeps the id, `exercises.library_id`), other
   names it goes by, the muscle groups it is done for (`primary`) and those that help (`secondary`; adding it links both,
-  and a set counts for each alike), all the equipment it needs (`equipment.ts`; none: an empty list), its movement
+  each as what it is, see How it counts), all the equipment it needs (`equipment.ts`; none: an empty list), its movement
   pattern (squat, hinge, horizontal pull, …), what Today asks per set (the band exercises their bands; assisted pull-ups
   with bands that help), easier variations (push-up → knee push-ups, pull-up → negative pull-ups), % of body weight
   (dips, max hangs), whether its number is for one side (`perSide`: 10 pistols are 10 with each leg; the library says

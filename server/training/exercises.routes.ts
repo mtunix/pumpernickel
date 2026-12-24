@@ -11,7 +11,29 @@ import { addExercise, changeExercise, copyExercise, deleteExercise, type Exercis
 
 /** An exercise's groups as a request gives them: a list of ids (numbers, or digits as text; none: an empty list). */
 const isGroupIds = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => typeof id === 'number' || typeof id === 'string')
-const groupIdsError = 'groupIds is a list of muscle group ids (none: an empty list).'
+const idsError = (field: string) => `${field} is a list of muscle group ids (none: an empty list).`
+
+/** Why a body's muscle groups are none (400), or undefined: groupIds and secondaryGroupIds (may be left out) are lists. */
+function groupsProblem({ groupIds, secondaryGroupIds }: Record<string, unknown>) {
+  if (!isGroupIds(groupIds)) return idsError('groupIds')
+  return secondaryGroupIds === undefined || isGroupIds(secondaryGroupIds) ? undefined : idsError('secondaryGroupIds')
+}
+
+/**
+ * The same for a new exercise, whose secondary groups (those that only help) are also some of its groups, but not all:
+ * it is done for at least one. A change isn't refused for them: an app still open from before there were any sends the
+ * old list along with the groups changed (musclesOf puts it right).
+ */
+function newGroupsProblem(body: Record<string, unknown>) {
+  const problem = groupsProblem(body)
+  if (problem) return problem
+  const { groupIds, secondaryGroupIds = [] } = body as { groupIds: number[]; secondaryGroupIds?: number[] }
+  const all = new Set(groupIds.map(String))
+  if (!secondaryGroupIds.every((id) => all.has(String(id)))) return 'secondaryGroupIds is a list of ids out of groupIds.'
+  if (all.size > 0 && new Set(secondaryGroupIds.map(String)).size === all.size)
+    return 'An exercise with muscle groups has at least one that is not in secondaryGroupIds.'
+  return undefined
+}
 
 /** What a name that can't be answers (400): `blank` for a blank one or no text, else the limit. */
 const nameError = (problem: 'blank' | 'long', blank: string) => (problem === 'blank' ? blank : t().training.exerciseNameLong(maxExerciseName))
@@ -21,7 +43,8 @@ const nameError = (problem: 'blank' | 'long', blank: string) => (problem === 'bl
  * says whether it may have it); the rest may be left out.
  */
 function changeProblem(body: Record<string, unknown>) {
-  if (!isGroupIds(body.groupIds)) return groupIdsError
+  const groups = groupsProblem(body)
+  if (groups) return groups
   if (typeof body.name !== 'string') return t().training.exerciseName
   if (body.track !== undefined && !(tracks as readonly unknown[]).includes(body.track)) return `track must be one of ${tracks.join(', ')}.`
   if (body.easier !== undefined && body.easier !== null && typeof body.easier !== 'string') return 'easier must be a name or null.'
@@ -39,13 +62,14 @@ export function registerExerciseRoutes(app: Express) {
     res.json(await exercisesOf(requestEm()))
   })
 
-  // Its name trimmed, 1–80 characters; its groups a list of ids.
+  // Its name trimmed, 1–80 characters; its groups a list of ids, and which of them only help (left out: none).
   app.post('/api/exercises', async (req, res) => {
     const problem = exerciseNameProblem(req.body?.name)
     if (problem) return res.status(400).json({ error: nameError(problem, t().training.exerciseName) })
-    const { name, groupIds } = req.body
-    if (!isGroupIds(groupIds)) return res.status(400).json({ error: groupIdsError })
-    res.status(201).json(await addExercise(requestEm(), { name: name.trim(), groupIds }))
+    const groups = newGroupsProblem(req.body)
+    if (groups) return res.status(400).json({ error: groups })
+    const { name, groupIds, secondaryGroupIds } = req.body
+    res.status(201).json(await addExercise(requestEm(), { name: name.trim(), groupIds, secondaryGroupIds }))
   })
 
   app.post('/api/exercises/:id/copy', async (req, res) => {
@@ -60,11 +84,13 @@ export function registerExerciseRoutes(app: Express) {
   app.put('/api/exercises/:id', async (req, res) => {
     const problem = changeProblem(req.body)
     if (problem) return res.status(400).json({ error: problem })
-    const { name, groupIds, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, restSeconds, countsReps } = req.body
+    const { name, groupIds, secondaryGroupIds, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, restSeconds, countsReps } =
+      req.body
     assertBindable(measure) // (the rest are checked above, or made here)
     const change: ExerciseChange = {
       name,
       groupIds,
+      secondaryGroupIds,
       measure,
       archived: !!archived,
       track,

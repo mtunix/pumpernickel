@@ -2,6 +2,19 @@
 
 - An exercise can belong to several muscle groups. Every done set counts fully for each of its groups
   (5 sets of push-ups = 5 for Chest and 5 for Triceps).
+- **Primary and secondary groups** (`exercise_groups.secondary`): a group is one the exercise is done for (primary) or
+  one that only helps (triceps in a dip). `GET /api/exercises` sends all of them as `groupIds` and the secondary ones as
+  `secondaryGroupIds`, some of `groupIds`; every link from before is primary. An exercise with groups has at least one
+  primary one:
+  - `POST /api/exercises` refuses `secondaryGroupIds` that are none of `groupIds`, or all of them (400, nothing
+    written); without it all are primary.
+  - `PUT /api/exercises/:id` leaves out those that are none of `groupIds`, and takes all of them as all primary: an app
+    still open from before sends the old list back with the groups it changed. Without it (an even older app) the groups
+    that stay keep what they are, and new ones are primary.
+  - With the primary ones gone (deleted under Exercises, or taken off by an app from before), the rest are primary.
+  - More → Exercises: a tap on a group goes from off to a main one (filled), to one that helps (outlined) and off again
+    (`tapGroup` in `client/training/exercises/muscles.ts`). The only main one of several stays, and the card says why; a
+    group on its own goes off at once.
 - Sessions such as bouldering or light hangs are planned as `1` set, so one session counts as 1.
 - The Training screen starts with
   one line for the date, "Today" and "4 / 6" (under it on a holiday's dates its tag, see Holidays), over a segment per
@@ -91,7 +104,8 @@
     made longer with `+30 s` offers "Keep 3:00", which makes it the exercise's own (needs a connection; under 375 px a
     pin and the time). Keep, the hang timer's settings and a setting added on Training send only that and what a `PUT`
     always needs (name, groups, measure, archived), so an older list on the phone takes back nothing beyond those four;
-    a change on More → Exercises does the same (what to log per set goes as one: `track`, `measure`, `countsReps`).
+    a change on More → Exercises does the same (what to log per set goes as one: `track`, `measure`, `countsReps`;
+    so do the muscle groups and which of them help).
   - **It does not start** on another date than today, for a set the hang timer logged (it has its own rest; starting the
     hang timer ends the rest), after a session (an exercise planned as `1` set, such as bouldering, or an extra with
     nothing to note per set, `track` `sets`), or once nothing is left to do that day: no exercise still to do, optional
@@ -112,15 +126,16 @@
   - **Known limit**: with the screen off or another app in front, a browser may delay the signal or drop it, and it comes
     only while Training is open. A signal that would come 10 s late or more is left out.
 - **New exercise** (More → Exercises): `POST /api/exercises` with `name` (trimmed, 1–80 characters,
-  `exerciseNameProblem` in `shared/training/rules.ts`; blank: 400 "Give the exercise a name.", longer: 400) and
+  `exerciseNameProblem` in `shared/training/rules.ts`; blank: 400 "Give the exercise a name.", longer: 400),
   `groupIds` (the muscle groups it trains, a list of ids, empty for none; anything else is 400, as `PUT
-  /api/exercises/:id` answers it). It is made in one transaction with its groups: one that can't be linked (no group
-  of that id, another person's) is 400, nothing written. It starts logged as a count of sets.
+  /api/exercises/:id` answers it) and `secondaryGroupIds` (left out: none). It is made in one transaction with its
+  groups: one that can't be linked (no group of that id, another person's) is 400, nothing written. It starts
+  logged as a count of sets.
   A copy's name and a changed one (`PUT /api/exercises/:id`) keep to the same limit; a longer name stored before there
   was a limit stays, and the exercise's other changes save with it.
-- **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
-  easier variation, activity and minutes, body weight, own effort, timer and rest, and the same library exercise; not its plan
-  entries, sets or milestones (`POST /api/exercises/:id/copy`).
+- **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups (the same
+  ones secondary), per-set logging, easier variation, activity and minutes, body weight, own effort, timer and rest, and
+  the same library exercise; not its plan entries, sets or milestones (`POST /api/exercises/:id/copy`).
 - **Library exercise** (`exercises.library_id`, sent as `libraryId`): the exercise of the library (see First run) one of
   yours is, or null for your own. Adding it from the library sets it; name, muscle groups and logging are yours to change
   and stay. Several of yours may be the same one. `PUT /api/exercises/:id` doesn't take it, so an app from before it wipes
@@ -136,6 +151,12 @@
     `{ libraryId }`, an id of the library or null to take the link off (anything else 400, no such exercise 404); it
     answers the exercise. One linked under a name the library doesn't call it by in any language shows "Library: Overhead
     press" on Exercises, with **Unlink**.
+  - **Use the library's**: a linked exercise that trains other groups than the library says, or others as secondary,
+    shows them ("Library muscles: Chest, helped by Triceps, Shoulders") with a button that takes them over
+    (`libraryMuscles` in `client/training/exercises/muscles.ts`). Your groups are known by the standard names, in any
+    language (of two for the same muscle, Chest and Brust, the one it has already, else the first); those with a name of
+    your own stay as they are (the line names only the library's), and the library's you don't have are left out. With no
+    group for one of its primary muscles nothing is offered. The focus then is on the exercise's first group.
 - **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
   `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
   Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,

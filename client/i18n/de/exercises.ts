@@ -2,7 +2,7 @@ import type { Messages } from '../en/index.ts'
 
 export const exercises: Messages['exercises'] = {
   title: 'Übungen',
-  description: 'Hake die Muskelgruppen an, die jede Übung trainiert: Ein Satz zählt für alle.',
+  description: 'Tippe die Muskelgruppen an, die jede Übung trainiert: einmal für einen Hauptmuskel, zweimal für einen, der mithilft. Ein Satz zählt für alle.',
   addFromLibrary: 'Aus der Bibliothek',
   library: {
     found: (n) => (n === 1 ? '1 deiner Übungen sieht wie eine aus der Bibliothek aus' : `${n} deiner Übungen sehen wie welche aus der Bibliothek aus`),
@@ -11,6 +11,13 @@ export const exercises: Messages['exercises'] = {
     in: (name) => `Bibliothek: ${name}`,
     unlink: 'Verknüpfung lösen',
     unlinkName: (yours, name) => `Verknüpfung von ${yours} mit ${name} lösen`,
+  },
+  muscles: {
+    helps: ', hilft mit',
+    onlyMain: (name) => `${name} ist ihr einziger Hauptmuskel: Mach zuerst einen anderen zum Hauptmuskel.`,
+    library: (main, helping) => `Muskeln laut Bibliothek: ${main}${helping && `, mit Hilfe von ${helping}`}`,
+    useLibrary: 'Übernehmen',
+    useLibraryName: (name) => `Muskeln der Bibliothek für ${name} übernehmen`,
   },
   howTitle: 'So funktionieren Übungen',
   how: (unit) =>
