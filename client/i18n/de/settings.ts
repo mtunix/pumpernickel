@@ -20,4 +20,13 @@ export const settings: Messages['settings'] = {
     title: 'Farbschema',
     description: 'Die Farben der App. Hell oder dunkel folgt deinem Handy.',
   },
+  restTimer: {
+    title: 'Pausentimer',
+    description:
+      'Zählt nach jedem Satz, den du im Training einträgst, deine Pause herunter. Ihre Länge ist die der Übung (Mehr → Übungen), sonst die im Plan („3 min rest“), sonst 2:00.',
+    off: { label: 'Aus' },
+    silent: { label: 'Lautlos', hint: 'Vibriert am Ende, wenn das Handy es kann' },
+    sound: { label: 'Mit Ton', hint: 'Piept in den letzten 3 Sekunden und am Ende und vibriert' },
+    note: 'Bei ausgeschaltetem Bildschirm oder mit einer anderen App davor kann das Handy das Signal verzögern oder weglassen. Die Restzeit stimmt trotzdem.',
+  },
 }

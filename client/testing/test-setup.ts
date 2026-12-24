@@ -10,6 +10,8 @@ import { loadLanguage, setLanguage } from '../i18n/index.ts'
 import { setUnits } from '../common/units.ts'
 import { setThemeId } from '../common/theme.ts'
 import { defaultThemeId } from '../../shared/theme.ts'
+import { setRest, setRestTimer } from '../training/rest-state.ts'
+import { defaultRestTimer } from '../../shared/training/rest.ts'
 
 // The offline queue and food data are a person's (offline/idb.ts): the tests that render pages without signing in keep
 // theirs in one database of a stand-in person. Nobody is the active person (common/person.ts) there, so no request says
@@ -48,6 +50,12 @@ afterEach(() => setUnits('metric'))
 
 // So is the colour theme (common/theme.ts): each test starts with the default, as a new install does.
 afterEach(() => setThemeId(defaultThemeId))
+
+// And the rest timer (training/rest-state.ts): none under way, its setting as on a new install.
+afterEach(() => {
+  setRest(null)
+  setRestTimer(defaultRestTimer)
+})
 
 // The language & format is kept app-wide (i18n/): tests run in en-GB (they look for the English texts and en-GB
 // numbers and dates), whatever the machine's language. The browser says en-GB, so 'auto' (a new install, and what

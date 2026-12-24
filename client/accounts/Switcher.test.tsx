@@ -25,6 +25,7 @@ import { passkeys } from './signin/webauthn.ts'
 import { startAccountsTestApi } from '../testing/test-api.ts'
 import { getThemeId } from '../common/theme.ts'
 import { getUnits } from '../common/units.ts'
+import { changeRest, getRest, setRest, storedRestTimer } from '../training/rest-state.ts'
 
 const noNetwork = (async () => {
   throw new TypeError('Failed to fetch')
@@ -113,8 +114,10 @@ test('Ann and Bea on one device: the switcher lists both; a tap switches to Ann 
   await api.send(writes.weighIn({ date: '2026-11-10' }, 62))
   goOnline()
   expect(getStatus().pending).toBe(1)
-  applySettings(await api.put<AppSettings>('/api/settings', { units: 'imperial', language: 'de-DE', theme: 'rye-field' }))
-  expect([getUnits(), getLanguageSetting(), getThemeId()]).toEqual(['imperial', 'de-DE', 'rye-field'])
+  applySettings(await api.put<AppSettings>('/api/settings', { units: 'imperial', language: 'de-DE', theme: 'rye-field', restTimer: 'sound' }))
+  expect([getUnits(), getLanguageSetting(), getThemeId(), storedRestTimer()]).toEqual(['imperial', 'de-DE', 'rye-field', 'sound'])
+  const rest = { exerciseId: 1, date: today, startedAt: Date.now(), seconds: 600, usual: 600 } // under way after a set
+  setRest(rest)
   window.history.replaceState(null, '', '/more/settings')
   setLanguage('en-GB') // (the sheet's texts in English for the test; German: below)
 
@@ -129,7 +132,10 @@ test('Ann and Bea on one device: the switcher lists both; a tap switches to Ann 
   // The modules: Ann's person, database, preferences; nothing of Bea's answers, foods or queue.
   expect(activePerson()?.id).toBe(ids.ann)
   expect(databasePerson()).toBe(ids.ann)
-  expect([getUnits(), getLanguageSetting(), getThemeId()]).toEqual(['metric', 'auto', 'pumpernickel'])
+  expect([getUnits(), getLanguageSetting(), getThemeId(), storedRestTimer()]).toEqual(['metric', 'auto', 'pumpernickel', 'silent'])
+  expect(getRest()).toBeNull()
+  changeRest(rest, null) // Bea's page, ending her rest a moment late, ends it for nobody
+  expect(JSON.parse(localStorage.getItem(personalKey(ids.bea, 'rest'))!)).toEqual(rest)
   await queueLoaded()
   expect(pendingWrites()).toEqual([])
   expect(getStatus()).toMatchObject({ pending: 0, failed: null, stale: false })

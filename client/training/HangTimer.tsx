@@ -5,7 +5,8 @@ import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { getT, useT } from '../i18n/index.ts'
-import { clock, nextPhase, type Phase, type Timer } from './timer.ts'
+import { useBeeper, useWakeLock } from './timer-hooks.ts'
+import { clock, clockText, nextPhase, type Phase, type Timer } from './timer.ts'
 
 /** Seconds of "get ready" before the first hang. */
 const readySeconds = 5
@@ -28,6 +29,7 @@ export function HangTimer(props: {
   setsPlanned: number | null // stops after this many; null = until closed
   load: string // shown under the hang: "with 25 kg"
   onSetDone: (seconds: number | null) => void
+  onStart: () => void
 }) {
   const { timer } = props
   const [running, setRunning] = useState<Running | null>(null)
@@ -47,6 +49,7 @@ export function HangTimer(props: {
 
   function start() {
     sound.unlock()
+    props.onStart()
     setShowSettings(false)
     setRunning({ phase: 'ready', rep: 1, startedAt: performance.now() })
   }
@@ -168,7 +171,7 @@ export function HangTimer(props: {
 /** "10 s hang, 3:00 rest", "6 × 7 s on / 3 s off, 3:00 rest", "Count up, 2:00 rest". */
 export function timerSummary(timer: Timer) {
   const t = getT().training.hang
-  const rest = t.rest(`${clock(timer.restSet)}${timer.restSet < 60 ? ' s' : ''}`)
+  const rest = t.rest(clockText(timer.restSet))
   if (timer.work === null) return t.countUp(rest)
   if (timer.reps === 1) return t.single(timer.work, rest)
   return t.repeaters(timer.reps, timer.work, timer.restRep, rest)
@@ -218,57 +221,4 @@ function NumberField(props: { label: string; value: number | null; onSave: (valu
       <Input inputMode="numeric" className="h-9 bg-background tabular-nums" value={text} onChange={(e) => setText(e.target.value)} onBlur={save} />
     </label>
   )
-}
-
-/** Short beeps through Web Audio; unlock() on the tap that starts the timer, as phones only allow sound after one. */
-function useBeeper() {
-  const context = useRef<AudioContext | null>(null)
-  return {
-    unlock() {
-      try {
-        context.current ??= new AudioContext()
-        void context.current.resume()
-      } catch {
-        context.current = null // no sound then; the screen and vibration still work
-      }
-    },
-    beep(frequency: number, seconds: number) {
-      const audio = context.current
-      if (!audio) return
-      try {
-        const oscillator = audio.createOscillator()
-        const gain = audio.createGain()
-        oscillator.frequency.value = frequency
-        gain.gain.setValueAtTime(0.3, audio.currentTime)
-        gain.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + seconds)
-        oscillator.connect(gain).connect(audio.destination)
-        oscillator.start()
-        oscillator.stop(audio.currentTime + seconds)
-      } catch {
-        // a beep less is no reason to stop the timer
-      }
-    },
-  }
-}
-
-/** Keeps the screen on while active (where the browser can), and again after the app comes back to the front. */
-function useWakeLock(active: boolean) {
-  useEffect(() => {
-    if (!active || !('wakeLock' in navigator)) return
-    let lock: WakeLockSentinel | null = null
-    let ended = false
-    const request = () =>
-      navigator.wakeLock.request('screen').then(
-        (sentinel) => (ended ? void sentinel.release() : (lock = sentinel)),
-        () => {},
-      )
-    const onVisible = () => document.visibilityState === 'visible' && request()
-    request()
-    document.addEventListener('visibilitychange', onVisible)
-    return () => {
-      ended = true
-      document.removeEventListener('visibilitychange', onVisible)
-      void lock?.release()
-    }
-  }, [active])
 }

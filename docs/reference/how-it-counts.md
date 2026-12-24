@@ -81,6 +81,35 @@
   under the clock); it stops after the planned sets. Its settings start from
   the plan's reps ("10 s, 3 min rest"; "~10 min, 10 s on / 20 s off" → 20 hangs) and are saved with the exercise
   (`exercises.timer`, JSON) once changed under Settings.
+- **Rest timer** (`client/training/rest.ts`, `rest-state.ts`, `day/RestBar.tsx`): logging a set on Training starts a rest
+  bar above the bottom bar: "Rest 1:42" ("Rest 42 s" in the last minute), `+30 s` and × (Skip rest). The next set can
+  be logged meanwhile, which starts the rest again; the page scrolls the tapped button out from under the bar if it is
+  there, and its end can be scrolled above the bar. At the end the bar says "Rest over" for 10 s and goes.
+  - **Length**, the first there is: the exercise's own (`exercises.rest_seconds`, whole seconds from 5 to 1,800 or NULL,
+    sent as `restSeconds`; left out of a `PUT /api/exercises/:id` it stays, anything else is 400; More → Exercises →
+    "Rest after a set"), "3 min rest" in the plan's reps (read as the hang timer does, cut to 5 s–30 min), 2:00. A rest
+    made longer with `+30 s` offers "Keep 3:00", which makes it the exercise's own (needs a connection; under 375 px a
+    pin and the time). Keep, the hang timer's settings and a setting added on Training send only that and what a `PUT`
+    always needs (name, groups, measure, archived), so an older list on the phone takes back nothing beyond those four.
+  - **It does not start** on another date than today, for a set the hang timer logged (it has its own rest; starting the
+    hang timer ends the rest), after a session (an exercise planned as `1` set, such as bouldering, or an extra with
+    nothing to note per set, `track` `sets`), or once nothing is left to do that day: no exercise still to do, optional
+    ones included, and no more of this one, up to the upper end of "5–6". Any other extra has no planned sets, so one
+    more may always follow.
+  - **It ends** early with a set that starts no rest, with Undo set of its exercise (another's leaves it), removing the
+    extra, a set the server refuses, and skipping an exercise when nothing is left to do then. After Skip rest the focus
+    is on its exercise's Log button.
+  - **The setting** (More → Settings → Rest timer): Off, Silent (default; vibrates at the end where the phone can) or
+    With sound (also beeps in the last 3 seconds and at the end, as the hang timer does before a hang). The `rest_timer`
+    key of the person's settings (`GET/PUT /api/settings`, `{ restTimer: 'off' | 'silent' | 'sound' }`), kept on the
+    device like the units.
+  - It goes by the wall clock and is kept on the device as the person's own (`person:<id>:rest`), so after a reload, a
+    locked phone or a switch to someone else and back it shows the time really left, and it runs without a connection.
+    With the clock moved back past its start it starts over from there; it never shows more than its length. The screen
+    stays on while the bar shows (Wake Lock). Two tabs share the rest: `+30 s` and Skip in one count in the other, and
+    a tab whose own rest ended leaves the newer one.
+  - **Known limit**: with the screen off or another app in front, a browser may delay the signal or drop it, and it comes
+    only while Training is open. A signal that would come 10 s late or more is left out.
 - **New exercise** (More → Exercises): `POST /api/exercises` with `name` (trimmed, 1–80 characters,
   `exerciseNameProblem` in `shared/training/rules.ts`; blank: 400 "Give the exercise a name.", longer: 400) and
   `groupIds` (the muscle groups it trains, a list of ids, empty for none; anything else is 400, as `PUT
@@ -89,7 +118,7 @@
   A copy's name and a changed one (`PUT /api/exercises/:id`) keep to the same limit; a longer name stored before there
   was a limit stays, and the exercise's other changes save with it.
 - **Copy** (More → Exercises, copy icon): a new exercise under the name given with the same groups, per-set logging,
-  easier variation, activity and minutes, body weight, own effort and timer, and the same library exercise; not its plan
+  easier variation, activity and minutes, body weight, own effort, timer and rest, and the same library exercise; not its plan
   entries, sets or milestones (`POST /api/exercises/:id/copy`).
 - **Library exercise** (`exercises.library_id`, sent as `libraryId`): the exercise of the library (see First run) one of
   yours is, or null for your own. Adding it from the library sets it; name, muscle groups and logging are yours to change

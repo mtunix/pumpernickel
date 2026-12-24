@@ -4,6 +4,7 @@ import type { Express } from 'express'
 import { localDate } from '../../shared/dates.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { exerciseNameProblem, isSetting, isTimer, maxExerciseName } from '../../shared/training/rules.ts'
+import { isRestSeconds, restLimits } from '../../shared/training/rest.ts'
 import { assertBindable } from '../platform/orm-types.ts'
 import { requestEm } from '../platform/request-em.ts'
 import { addExercise, changeExercise, copyExercise, deleteExercise, type ExerciseChange, exercisesOf, isLibraryId, linkExercise, tracks } from './exercises.ts'
@@ -28,6 +29,8 @@ function changeProblem(body: Record<string, unknown>) {
     if (body[flag] !== undefined && typeof body[flag] !== 'boolean') return `${flag} is true or false.`
   if (body.timer !== undefined && body.timer !== null && !isTimer(body.timer)) return t().training.timer
   if (body.setting !== undefined && body.setting !== null && !isSetting(body.setting)) return t().training.setting
+  if (body.restSeconds !== undefined && body.restSeconds !== null && !isRestSeconds(body.restSeconds))
+    return `restSeconds is a whole number of seconds from ${restLimits.min} to ${restLimits.max}, or null.`
   return undefined
 }
 
@@ -57,9 +60,23 @@ export function registerExerciseRoutes(app: Express) {
   app.put('/api/exercises/:id', async (req, res) => {
     const problem = changeProblem(req.body)
     if (problem) return res.status(400).json({ error: problem })
-    const { name, groupIds, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, countsReps } = req.body
+    const { name, groupIds, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, restSeconds, countsReps } = req.body
     assertBindable(measure) // (the rest are checked above, or made here)
-    const change: ExerciseChange = { name, groupIds, measure, archived: !!archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, countsReps }
+    const change: ExerciseChange = {
+      name,
+      groupIds,
+      measure,
+      archived: !!archived,
+      track,
+      assisted,
+      easier,
+      bodyweight,
+      ownEffort,
+      timer,
+      setting,
+      restSeconds,
+      countsReps,
+    }
     const exercise = await changeExercise(requestEm(), req.params.id, change, localDate())
     if ('refused' in exercise) {
       if (exercise.refused === 'name') return res.status(400).json({ error: nameError(exercise.problem, t().training.exerciseName) })

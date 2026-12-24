@@ -4,6 +4,12 @@ import type { Exercise } from './types.ts'
 
 export type { Timer }
 
+/** The rest between sets the plan's reps name, in seconds: "10 s, 3 min rest" → 180; null when they name none. */
+export function plannedRest(plannedReps: string) {
+  const rest = plannedReps.toLowerCase().match(/(\d+(?:[.,]\d+)?)\s*min\s*rest/)
+  return rest && Math.round(Number(rest[1].replace(',', '.')) * 60)
+}
+
 /**
  * The timer an exercise starts with: its saved one, else what the plan's reps say ("10 s, 3 min rest" → hang 10 s,
  * 3 min rest; "~10 min, 10 s on / 20 s off" → 20 hangs of 10 s with 20 s off), else count up with 2 min rest.
@@ -20,12 +26,11 @@ export function timerFor(exercise: Pick<Exercise, 'timer'> | undefined, plannedR
     return { work, reps, restRep, restSet: 180 }
   }
   const work = text.match(/^\s*(\d+)\s*s\b/)
-  const rest = text.match(/(\d+(?:[.,]\d+)?)\s*min\s*rest/)
   return {
     work: work ? Number(work[1]) : null,
     reps: 1,
     restRep: 0,
-    restSet: rest ? Math.round(Number(rest[1].replace(',', '.')) * 60) : 120,
+    restSet: plannedRest(plannedReps) ?? 120,
   }
 }
 
@@ -48,3 +53,6 @@ export function clock(seconds: number) {
   if (whole < 60) return String(whole)
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
 }
+
+/** A time in a text: "3:00", "45 s". */
+export const clockText = (seconds: number) => `${clock(seconds)}${Math.ceil(seconds) < 60 ? ' s' : ''}`

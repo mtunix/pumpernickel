@@ -27,6 +27,7 @@ export type ExerciseChange = {
   ownEffort?: boolean
   timer?: Timer | null
   setting?: Setting | null
+  restSeconds?: number | null
   countsReps?: boolean
 }
 
@@ -53,6 +54,7 @@ function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
     ownEffort: row.ownEffort === 1,
     timer: row.timer === null || row.timer === undefined ? null : (JSON.parse(String(row.timer)) as Timer),
     setting: row.setting === null || row.setting === undefined ? null : (JSON.parse(String(row.setting)) as Setting),
+    restSeconds: row.restSeconds ?? null,
     countsReps: row.countsReps === 1,
     libraryId: isLibraryId(row.libraryId) ? row.libraryId : null, // (one this version doesn't know: none)
   }
@@ -95,17 +97,32 @@ export async function addExercise(em: EntityManager, { name, groupIds }: Pick<Ex
 
 /**
  * A new exercise like the one of id, under another name: its groups, what Today asks per set, the easier variation, the
- * activity it counts as and its minutes, % of body weight, own effort, timer, what its setting is called and whether it
- * counts reps in the time, and the library exercise it is. Not its plan entries, logged sets, setting values or
- * milestones. One transaction.
+ * activity it counts as and its minutes, % of body weight, own effort, timer, rest, what its setting is called and
+ * whether it counts reps in the time, and the library exercise it is. Not its plan entries, logged sets, setting values
+ * or milestones. One transaction.
  */
 export async function copyExercise(em: EntityManager, id: unknown, name: string): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
   const from = rowId(id)
   const original = from === undefined ? null : await em.findOne(Exercise, { id: from })
   if (!original) return { refused: 'no such exercise' }
   const copy = await em.transactional(async (em) => {
-    const { measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps, libraryId } = original
-    const settings = { measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps, libraryId }
+    const { measure, track, assisted, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, restSeconds, countsReps, libraryId } =
+      original
+    const settings = {
+      measure,
+      track,
+      assisted,
+      easier,
+      activityCode,
+      minutesPerSet,
+      bodyweight,
+      ownEffort,
+      timer,
+      setting,
+      restSeconds,
+      countsReps,
+      libraryId,
+    }
     const id = Number(await em.insert(Exercise, { name, ...settings }))
     await setExerciseGroups(em, id, await groupIdsOf(em, original.id))
     return id
@@ -114,7 +131,7 @@ export async function copyExercise(em: EntityManager, id: unknown, name: string)
 }
 
 /** The columns a change writes: those of the fields left out are not in it. */
-const columnsOf = ({ name, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, countsReps }: ExerciseChange) => ({
+const columnsOf = ({ name, measure, archived, track, assisted, easier, bodyweight, ownEffort, timer, setting, restSeconds, countsReps }: ExerciseChange) => ({
   name,
   measure,
   archived: archived ? 1 : 0,
@@ -125,6 +142,7 @@ const columnsOf = ({ name, measure, archived, track, assisted, easier, bodyweigh
   ...(ownEffort !== undefined ? { ownEffort: ownEffort ? 1 : 0 } : {}),
   ...(timer !== undefined ? { timer: timer && JSON.stringify(pickTimer(timer)) } : {}),
   ...(setting !== undefined ? { setting: setting && JSON.stringify(pickSetting(setting)) } : {}),
+  ...(restSeconds !== undefined ? { restSeconds } : {}),
   ...(countsReps !== undefined ? { countsReps: countsReps ? 1 : 0 } : {}),
 })
 

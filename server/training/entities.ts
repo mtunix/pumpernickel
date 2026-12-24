@@ -42,6 +42,7 @@ export const Exercise = defineEntity({
     ownEffort: p.type(FlagType).default(0), // its own effort (RPE) per day, apart from the rest of the day's training
     timer: p.text().nullable(), // the hang timer's settings as JSON (shared/training/rules.ts Timer); NULL = from the plan's reps
     setting: p.text().nullable(), // what makes it harder without kg, as JSON (shared/training/rules.ts Setting); NULL = none
+    restSeconds: p.integer().nullable(), // the rest timer's length after a set; NULL = the plan's ("3 min rest"), else 2 min
     // With track 'bands': the bands help (band-assisted pull-ups), so less band is harder and none the hardest. 0: they
     // resist, the stronger the harder.
     assisted: p.type(FlagType).default(0),
@@ -57,6 +58,7 @@ export const Exercise = defineEntity({
     { name: 'exercises_minutes_per_set_check', expression: 'minutes_per_set >= 0' },
     { name: 'exercises_track_check', expression: "track IN ('sets', 'amount', 'weighted', 'bands', 'weighted_bands')" },
     { name: 'exercises_easier_check', expression: "easier <> ''" },
+    { name: 'exercises_rest_seconds_check', expression: 'rest_seconds BETWEEN 5 AND 1800' }, // restLimits
   ],
 })
 

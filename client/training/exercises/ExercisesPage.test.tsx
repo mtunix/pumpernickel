@@ -452,3 +452,24 @@ test('one like a library exercise that an archived one of yours is linked to is 
   await userEvent.click(await screen.findByText('1 of yours looks like a library exercise')) // the push-ups alone
   expect(screen.getByRole('button', { name: 'Link Push-ups to Push-up' })).toBeInTheDocument()
 })
+
+test('the rest after a set is typed in seconds; a number that is no rest is marked and not saved', async () => {
+  const api = await seed()
+  render(<ExercisesPage />)
+  const field = async () => within(await screen.findByRole('group', { name: 'Dips' })).getByRole('textbox', { name: 'Rest after a set in seconds' })
+  const saved = async () => (await api.get('/api/exercises')).body[1].restSeconds
+  await userEvent.type(await field(), '180')
+  await userEvent.tab()
+  await vi.waitFor(async () => expect(await saved()).toBe(180))
+
+  await userEvent.type(await field(), '0') // 1800
+  expect(await field()).toBeValid()
+  await userEvent.type(await field(), '0')
+  expect(await field()).toBeInvalid()
+  await userEvent.tab()
+  expect(await saved()).toBe(180)
+
+  await userEvent.clear(await field())
+  await userEvent.tab()
+  await vi.waitFor(async () => expect(await saved()).toBeNull())
+})

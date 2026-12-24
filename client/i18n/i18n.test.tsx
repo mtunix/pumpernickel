@@ -80,7 +80,7 @@ test('More → Settings switches the language at once, saved for every phone and
   expect(german.getByRole('radio', { name: 'Deutsch' })).toHaveAttribute('aria-checked', 'true')
   expect(screen.getByRole('region', { name: 'Sprache & Format' })).toHaveTextContent('1.234,5')
   expect(screen.getByRole('radiogroup', { name: 'Einheiten' })).toBeInTheDocument()
-  const saved = { units: 'metric', language: 'de-DE', theme: 'pumpernickel' }
+  const saved = { units: 'metric', language: 'de-DE', theme: 'pumpernickel', restTimer: 'silent' }
   await waitFor(async () => expect((await api.get('/api/settings')).body).toEqual(saved))
   expect(localStorage.getItem('language')).toBe('de-DE') // the next start (also offline) begins in German
   expect(document.documentElement.lang).toBe('de-DE')

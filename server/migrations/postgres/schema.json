@@ -2235,6 +2235,23 @@
           "enumItems": [],
           "mappedType": "smallint"
         },
+        "rest_seconds": {
+          "name": "rest_seconds",
+          "type": "int",
+          "unsigned": false,
+          "autoincrement": false,
+          "primary": false,
+          "nullable": true,
+          "unique": false,
+          "length": null,
+          "precision": null,
+          "scale": null,
+          "default": null,
+          "comment": null,
+          "collation": null,
+          "enumItems": [],
+          "mappedType": "integer"
+        },
         "setting": {
           "name": "setting",
           "type": "text",
@@ -2347,6 +2364,11 @@
           "name": "exercises_name_check",
           "expression": "name <> ''",
           "definition": "check (name <> '')"
+        },
+        {
+          "name": "exercises_rest_seconds_check",
+          "expression": "rest_seconds BETWEEN 5 AND 1800",
+          "definition": "check (rest_seconds BETWEEN 5 AND 1800)"
         },
         {
           "name": "exercises_track_check",

@@ -1,20 +1,23 @@
 // The app-wide settings of More → Settings (GET/PUT /api/settings): the units (common/units.ts), the language & format
-// (i18n/) and the colour theme (common/theme.ts). All are kept in localStorage for the first render; the server is
+// (i18n/), the colour theme (common/theme.ts) and the rest timer (training/rest-state.ts). All are kept in localStorage for the first render; the server is
 // asked once per start (App), as they may have been changed on another phone. Offline: as kept.
 import { isThemeId } from '../../shared/theme.ts'
 import { isLanguageSetting, type LanguageSetting, setLanguage, storedLanguage } from '../i18n/index.ts'
 import { send } from '../offline/http.ts'
 import { setThemeId, storedThemeId } from '../common/theme.ts'
+import { setRestTimer, storedRestTimer } from '../training/rest-state.ts'
+import { isRestTimer, type RestTimer } from '../../shared/training/rest.ts'
 import { isUnitSystem, setUnits, storedUnits, type UnitSystem } from '../common/units.ts'
 
 /** The app-wide settings as GET/PUT /api/settings send them. */
-export type AppSettings = { units: UnitSystem; language: LanguageSetting; theme: string }
+export type AppSettings = { units: UnitSystem; language: LanguageSetting; theme: string; restTimer: RestTimer }
 
 /** Shows what the server has (an answer of GET or PUT /api/settings). */
 export function applySettings(settings: Partial<AppSettings>) {
   if (isUnitSystem(settings.units)) setUnits(settings.units)
   if (isLanguageSetting(settings.language)) setLanguage(settings.language)
   if (isThemeId(settings.theme)) setThemeId(settings.theme)
+  if (isRestTimer(settings.restTimer)) setRestTimer(settings.restTimer)
 }
 
 /**
@@ -25,6 +28,7 @@ export function showStoredPreferences() {
   setUnits(storedUnits())
   setLanguage(storedLanguage())
   setThemeId(storedThemeId())
+  setRestTimer(storedRestTimer())
 }
 
 /** Asks the server (once per start, App). No answer: the last known stay. */

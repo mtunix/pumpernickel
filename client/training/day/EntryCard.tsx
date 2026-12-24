@@ -62,6 +62,7 @@ export function EntryCard({
   bodyKg,
   date,
   onChange,
+  onStartTimer,
   onSaveTimer,
   onSaveSetting,
   onAddSetting,
@@ -78,7 +79,8 @@ export function EntryCard({
   bands: readonly Band[] // the person's, archived ones too (the sets done with them name them)
   bodyKg: number | null // on this date, for % of body weight
   date: string
-  onChange: (setsDone: number, values?: SetValues) => void
+  onChange: (setsDone: number, values?: SetValues, byHangTimer?: boolean) => void
+  onStartTimer: () => void // the hang timer
   onSaveTimer: (timer: Timer) => void
   onSaveSetting: (value: number | null, before?: number) => void
   onAddSetting: (setting: Setting | null) => Promise<boolean>
@@ -385,7 +387,14 @@ export function EntryCard({
           )}
           <div className="flex items-center gap-2">
             {beside && <div className="[&_.stepper-label]:sr-only">{steppers}</div>}
-            <Button size="lg" variant={done ? 'outline' : 'default'} className="h-11 min-w-0 flex-1 text-[15px]" disabled={!canLog} onClick={addSet}>
+            <Button
+              data-log={entry.exerciseId}
+              size="lg"
+              variant={done ? 'outline' : 'default'}
+              className="h-11 min-w-0 flex-1 text-[15px]"
+              disabled={!canLog}
+              onClick={addSet}
+            >
               <Check />
               <span className="truncate">{tt.logSet(nextSet, nextLabel)}</span>
             </Button>
@@ -452,11 +461,12 @@ export function EntryCard({
           name={entry.name}
           timer={timer}
           onSaveTimer={onSaveTimer}
+          onStart={onStartTimer}
           setsDone={entry.setsDone}
           setsPlanned={entry.sets ? max : null}
           load={timerLoad ? tt.withLoad(timerLoad) : ''}
           // (not open while a field holds no number) The seconds held, when it says them, instead of the ones typed.
-          onSetDone={(held) => onChange(nextSet, tracked && nextValues ? { ...nextValues, reps: held ?? nextValues.reps } : undefined)}
+          onSetDone={(held) => onChange(nextSet, tracked && nextValues ? { ...nextValues, reps: held ?? nextValues.reps } : undefined, true)}
         />
       )}
     </li>

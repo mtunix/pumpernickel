@@ -60,6 +60,8 @@ choices (buttons, the selected tab or option, Up next and the next set, links, m
 grid and kcal bars use the theme's ramp. Warnings stay amber (the offline banner has an amber border so it reads as a
 warning on the warm backgrounds), errors red.
 
+**Rest timer** (More → Settings, below Theme): Off, Silent (default) or With sound, see How it counts, "Rest timer".
+
 The open page is in the URL, so a reload, a bookmark or the phone's back button keeps it (`client/app/router.ts`, no library):
 `/` Today, `/training`, `/history`, `/more`, `/more/<plan|exercises|foods|profile|supplements|data|settings|about>`,
 `/more/foods/<recipes|combos>`, `/welcome` (the first-run setup, see First run); another day than today on Today and Training is `?date=YYYY-MM-DD`. Opening a page is a

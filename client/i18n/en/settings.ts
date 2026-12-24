@@ -20,4 +20,13 @@ export const settings = {
     title: 'Theme',
     description: 'The colours of the app. Light or dark follows your phone.',
   },
+  restTimer: {
+    title: 'Rest timer',
+    description:
+      'Counts down your rest after each set you log on Training. Its length is the exercise’s own (More → Exercises), else what the plan says (“3 min rest”), else 2:00.',
+    off: { label: 'Off' },
+    silent: { label: 'Silent', hint: 'Vibrates at the end, where the phone can' },
+    sound: { label: 'With sound', hint: 'Beeps for the last 3 seconds and at the end, and vibrates' },
+    note: 'With the screen off or another app in front, the phone may delay the signal or leave it out. The time left stays right.',
+  },
 }

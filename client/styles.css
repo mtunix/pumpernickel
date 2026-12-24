@@ -87,6 +87,10 @@
 [data-keyboard] .main-nav {
   display: none;
 }
+/* (the rest timer's bar, above the tab bar otherwise) */
+[data-keyboard] .rest-bar {
+  bottom: 0;
+}
 [data-keyboard] .keyboard-bar {
   position: sticky;
   bottom: 0;

@@ -142,11 +142,11 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
     // (supplement_slots, supplement_schedules): none, any time and every day on the rows from before. The supplement's
     // reminder at 08:00 became its time's (any time), and the reminder sent that day the time's (supplement_slot_reminders).
     // A set's bands came later too (band_sets): none. So did holidays: every plan from before is a usual one, without an
-    // end; and assisted exercises, and those of the library: none is.
+    // end; assisted exercises, and those of the library: none is; and an exercise's rest: none has one.
     expect(withoutOwner).toEqual({
       ...data,
       plans: data.plans.map((row) => ({ ...row, kind: 'usual', ends_on: null })),
-      exercises: data.exercises.map((row) => ({ ...row, assisted: 0, library_id: null })),
+      exercises: data.exercises.map((row) => ({ ...row, assisted: 0, library_id: null, rest_seconds: null })),
       plan_entries: data.plan_entries.map((row) => ({ ...row, minutes: null })),
       set_details: data.set_details.map((row) => ({ ...row, bands: null })),
       supplements: data.supplements.map(({ remind_at, ...row }) => ({ ...row, slot: 'any', schedule: 'daily', weekdays: null })),
@@ -174,7 +174,7 @@ test.each(Object.keys(kinds) as (keyof typeof kinds)[])(
       }) as typeof fetch,
     }
     const app = appWithoutLogin(orm, offline)
-    await request(app).get('/api/settings').expect(200, { units: 'imperial', language: 'en-US', theme: 'pumpernickel' })
+    await request(app).get('/api/settings').expect(200, { units: 'imperial', language: 'en-US', theme: 'pumpernickel', restTimer: 'silent' })
     expect((await request(app).get('/api/reminders').expect(200)).body).toMatchObject({ enabled: true, weighInBy: '09:00', loggedBy: null })
     await request(app).put('/api/reminders').send({ enabled: false, serverUrl: null, topic: 'mine', weighInBy: null, loggedBy: null }).expect(200)
     expect(await connection.execute('select id, topic from reminder_settings')).toEqual([{ id: 1, topic: 'mine' }])

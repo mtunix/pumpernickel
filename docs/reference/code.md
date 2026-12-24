@@ -66,7 +66,7 @@ them (units, language & format, adding a theme, the tests).
   that fails the test on any answer but 2xx or the status it names; `expectStatus`: the same check, for a helper
   that sends its own way).
 - `server/settings/` — key/value settings as JSON (`settings.ts`): a person's in `user_settings`, the units, the
-  language and the theme; the instance's in `instance_settings`, the food country, `setup_checked`,
+  language, the theme and the rest timer; the instance's in `instance_settings`, the food country, `setup_checked`,
   `instance_setup_done` and `device_data_owner`. The two tables are in `entities.ts`, `GET/PUT /api/settings` in
   `settings.routes.ts`. `request-locale.ts`: each request runs in its locale (see Language & format).
 - `server/auth/` — signing in (see Accounts and sign-in): `settings.ts` (how people sign in, from the environment),
@@ -174,7 +174,7 @@ them (units, language & format, adding a theme, the tests).
 - `client/app/` — the frame: `Root.tsx` (the app or a page outside it; see Accounts and sign-in, "The app"), `App`
   (the bottom bar), `router.ts` (the open page in the URL, see Screens), `pages.ts` (the lazy pages), `MorePage`,
   `SyncStatus` (the bar under the header), `keyboard.ts` (the phone's on-screen keyboard), `app-settings.ts` (loads
-  the units, the language and the theme once per start).
+  the units, the language, the theme and the rest timer's setting once per start).
 - `client/common/` — what several features use: `api.ts` (puts the `offline/` modules together),
   `page-data.ts` (`usePageData`) loads what a page or card shows from one url (Today's numbers, meals and waist, the
   Training day and week, History, most of More with the account cards and Users, a food import's progress, asked again
@@ -196,12 +196,14 @@ them (units, language & format, adding a theme, the tests).
 - `client/today/` — `TodayOverview`, the Today screen (+ `WeightCard`, `ActivitiesCard` and the other features' cards).
 - `client/training/` — `TrainingPage` (the Training screen: Up next card, Later today and Done lines, finish the day,
   week totals), its parts in `day/` (`EntryCard.tsx` the exercise card with its fields in `set-inputs.tsx` and its bands
-  in `BandPicker.tsx`, `rows.tsx`
-  the lines, `AddExtraForm.tsx`, `FinishCard.tsx` with `DayNote.tsx`, `WeekTotals.tsx`). Set changes on the Training
+  in `BandPicker.tsx`, `rows.tsx` the lines, `AddExtraForm.tsx`, `RestBar.tsx` the rest timer's bar, `FinishCard.tsx`
+  with `DayNote.tsx`, `WeekTotals.tsx`). Set changes on the Training
   screen are sent one after another (a queue), so quick taps arrive in order; a failed save shows an error and
   reloads the day. `sets.ts` shows and parses sets (labels, fields, the suggested next set) and holds the weekly zone;
   `set-fields.ts` which fields a set of an exercise has, their text and the values of what is typed;
-  `progression.ts` the next-step hint and the % of body weight; `timer.ts` + `HangTimer.tsx` the hang timer;
+  `progression.ts` the next-step hint and the % of body weight; `timer.ts` + `HangTimer.tsx` the hang timer,
+  `timer-hooks.ts` the timers' beeps and the screen kept on; `rest.ts` the rest timer's rules, `rest-state.ts` the rest
+  under way and its setting;
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one, of the
   day's holiday on one);
   `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `bands.ts` (a band's
@@ -231,7 +233,8 @@ them (units, language & format, adding a theme, the tests).
 - `client/reminders/` — `RemindersCard`.
 - `client/history/` — `HistoryPage` (+ `LineChart`).
 - `client/data/` — `DataPage`, `OntImportCard` (More → Data).
-- `client/settings/` — `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme),
+- `client/settings/` — `SettingsPage` (More → Settings, a card per section: Language & format, Units, Theme, Rest
+  timer),
   `AboutPage` (version, licence, source link, data credits; the source URL comes from `package.json` through Vite's
   `define`, `client/globals.d.ts`; the version from `GET /api/health`, which the service worker never keeps, so
   offline it shows the last version seen, kept in `localStorage` as `appVersion`, or none).

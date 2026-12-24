@@ -26,6 +26,7 @@ import { isNamedAsLibrary, libraryName } from './library.ts'
 import { SettingInputs } from '../SettingInputs.tsx'
 import { LibrarySheet } from '../../setup/LibrarySheet.tsx'
 import { exerciseNameProblem, maxExerciseName } from '../../../shared/training/rules.ts'
+import { isRestSeconds, restLimits } from '../../../shared/training/rest.ts'
 import { localStarter } from '../../../shared/training/starter/localized.ts'
 import { librarySuggestions } from '../../../shared/training/starter/match.ts'
 import { getLocale, type Messages, useT } from '../../i18n/index.ts'
@@ -199,6 +200,11 @@ export function ExercisesPage() {
               </label>
               {exercise.track !== 'sets' && <EasierInput easier={exercise.easier} onSave={(easier) => saveExercise({ ...exercise, easier })} />}
               {exercise.track !== 'sets' && <SettingInputs setting={exercise.setting} onSave={(setting) => saveExercise({ ...exercise, setting })} />}
+              <RestInput
+                key={`rest ${exercise.restSeconds}`}
+                rest={exercise.restSeconds ?? null}
+                onSave={(restSeconds) => saveExercise({ ...exercise, restSeconds })}
+              />
               <ExerciseActivityFields setting={training.of(exercise.id)} options={training.options} onSave={training.save} />
               <div className="flex flex-wrap gap-x-4 gap-y-2">
                 {(exercise.track === 'weighted' || exercise.track === 'weighted_bands') && (
@@ -532,6 +538,36 @@ function EasierInput(props: { easier: string | null; onSave: (easier: string | n
         onChange={(e) => setValue(e.target.value)}
         onBlur={save}
       />
+    </label>
+  )
+}
+
+/** How long the rest timer runs after a set, in seconds; empty: as planned. Saved when the field is left, if it is a rest. */
+function RestInput(props: { rest: number | null; onSave: (rest: number | null) => Promise<boolean> }) {
+  const t = useT().exercises.rest
+  const kept = props.rest === null ? '' : String(props.rest)
+  const [text, setText] = useState(kept)
+  const rest = text.trim() === '' ? null : Number(text)
+  const ok = rest === null || isRestSeconds(rest)
+
+  async function save() {
+    if (ok && rest !== props.rest && !(await props.onSave(rest))) setText(kept)
+  }
+
+  return (
+    <label className="flex items-center gap-2 text-xs text-muted-foreground">
+      <span className="shrink-0">{t.label}</span>
+      <Input
+        aria-label={t.seconds}
+        inputMode="numeric"
+        placeholder={t.placeholder}
+        className="h-8 w-40 text-sm text-foreground tabular-nums"
+        aria-invalid={!ok}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+      />
+      s{!ok && <span className="text-destructive">{t.limits(restLimits.min, restLimits.max)}</span>}
     </label>
   )
 }

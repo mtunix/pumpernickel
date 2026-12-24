@@ -19,6 +19,7 @@ export type Exercise = {
   ownEffort: boolean // its own effort (RPE) per day, apart from the rest of the day (bouldering)
   timer: Timer | null // the hang timer's settings; null = from the plan's reps
   setting: Setting | null // what makes it harder without kg (feet closer), noted per day; null = none
+  restSeconds?: number | null // the rest timer's length after a set; null = the plan's, else 2 min (missing in a list saved on the phone before)
   countsReps: boolean // held exercises (measure seconds): each set also notes the reps done in that time (hip dips)
   libraryId?: string | null // the library exercise it is (starter/exercises.ts); null: your own (missing in a list saved on the phone before)
 }

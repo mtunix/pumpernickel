@@ -1,7 +1,10 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { TrainingPage } from './TrainingPage.tsx'
-import { startTestApi } from '../testing/test-api.ts'
+import { showTestPerson, startTestApi } from '../testing/test-api.ts'
+import { forgetKept } from '../common/person.ts'
+import { flush } from '../offline/queue.ts'
+import { setRest, setRestTimer } from './rest-state.ts'
 
 /** The Log button of the card on top: "Log set 2", "Log set 2 · 8 × 20 kg". */
 const logSet = /^Log set \d+( ·|$)/
@@ -944,6 +947,206 @@ describe('progression and % of body weight', () => {
   })
 })
 
+describe('rest timer', () => {
+  const bar = () => screen.queryByRole('group', { name: 'Rest timer', hidden: true })
+  const pushUps = async () => within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+
+  test("logging a set starts it, with the plan's rest; the next one again; Undo set ends it", async () => {
+    const api = await seedMondayPlan()
+    await api.put('/api/plan/1').send({ weekday: 1, exerciseId: 1, sets: '4', reps: '4–8, 3 min rest', notes: '', optional: false })
+    render(<TrainingPage today="2026-11-02" />)
+    const card = await pushUps()
+    expect(bar()).not.toBeInTheDocument()
+    await userEvent.click(card.getByRole('button', { name: 'Log set 1' }))
+    expect(within(bar()!).getByRole('timer')).toHaveTextContent(/^Rest (3:00|2:5\d)$/)
+    await userEvent.click(within(bar()!).getByRole('button', { name: 'Skip rest' }))
+    expect(bar()).not.toBeInTheDocument()
+
+    await userEvent.click(card.getByRole('button', { name: 'Log set 2' }))
+    expect(bar()).toBeInTheDocument()
+    await userEvent.click(card.getByRole('button', { name: 'Undo set 2' }))
+    expect(bar()).not.toBeInTheDocument()
+  })
+
+  test('without a connection too', async () => {
+    await seedMondayPlan()
+    render(<TrainingPage today="2026-11-02" />)
+    const card = await pushUps()
+    const online = globalThis.fetch
+    vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
+    await userEvent.click(card.getByRole('button', { name: 'Log set 1' }))
+    expect(bar()).toBeInTheDocument()
+    vi.stubGlobal('fetch', online)
+    await act(() => flush())
+  })
+
+  test('off, no set starts it', async () => {
+    setRestTimer('off')
+    await seedMondayPlan()
+    render(<TrainingPage today="2026-11-02" />)
+    const card = await pushUps()
+    await userEvent.click(card.getByRole('button', { name: 'Log set 1' }))
+    expect(card.getByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+    expect(bar()).not.toBeInTheDocument()
+  })
+
+  test('goes on after a reload, with the time left', async () => {
+    const api = await seedMondayPlan()
+    await showTestPerson(api)
+    setRest({ exerciseId: 1, date: '2026-11-02', startedAt: Date.now() - 60_000, seconds: 180, usual: 180 })
+    forgetKept() // what the page had in memory
+    render(<TrainingPage today="2026-11-02" />)
+    expect(within(bar()!).getByRole('timer')).toHaveTextContent(/^Rest (2:00|1:5\d)$/)
+  })
+
+  test("made longer, it can be kept as the exercise's own", async () => {
+    const api = await seedMondayPlan()
+    render(<TrainingPage today="2026-11-02" />)
+    const card = await pushUps()
+    await userEvent.click(card.getByRole('button', { name: 'Log set 1' }))
+    expect(within(bar()!).queryByRole('button', { name: /^Keep/ })).not.toBeInTheDocument()
+    await userEvent.click(within(bar()!).getByRole('button', { name: '+30 s' }))
+    await userEvent.click(within(bar()!).getByRole('button', { name: 'Keep 2:30' }))
+    await waitFor(() => expect(within(bar()!).queryByRole('button', { name: /^Keep/ })).not.toBeInTheDocument())
+    expect((await api.get('/api/exercises')).body[0]).toMatchObject({ name: 'Push-ups', restSeconds: 150 })
+
+    await userEvent.click(card.getByRole('button', { name: 'Log set 2' }))
+    expect(within(bar()!).getByRole('timer')).toHaveTextContent(/^Rest 2:(30|2\d)$/)
+  })
+
+  const dips = { name: 'Dips', groupIds: [1], measure: 'reps', track: 'amount', archived: false }
+  async function addDips() {
+    await userEvent.click(within(await openExtras()).getByRole('button', { name: 'Dips' }))
+    return within(await screen.findByRole('listitem', { name: 'Dips' }))
+  }
+
+  test('a session logged as an extra starts none, and ends the one under way', async () => {
+    await seedMondayPlan() // Dips: only its sets are counted
+    render(<TrainingPage today="2026-11-02" />)
+    await userEvent.click((await pushUps()).getByRole('button', { name: 'Log set 1' }))
+    const session = await addDips()
+    expect(bar()).toBeInTheDocument()
+    await userEvent.click(session.getByRole('button', { name: 'Log set 1' }))
+    expect(session.getByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+    expect(bar()).not.toBeInTheDocument()
+  })
+
+  test('removing the extra ends its rest', async () => {
+    const api = await seedMondayPlan()
+    await api.put('/api/exercises/3').send(dips)
+    render(<TrainingPage today="2026-11-02" />)
+    await pushUps()
+    const extra = await addDips()
+    await userEvent.click(extra.getByRole('button', { name: logSet }))
+    expect(bar()).toBeInTheDocument()
+    await userEvent.click(extra.getByRole('button', { name: 'Remove extra' }))
+    expect(bar()).not.toBeInTheDocument()
+  })
+
+  test('Undo set of another exercise leaves it; starting the hang timer ends it', async () => {
+    const api = await seedMondayPlan()
+    await api.put('/api/exercises/3').send({ ...dips, measure: 'seconds' })
+    await api.post('/api/plan').send({ weekday: 1, exerciseId: 3, sets: '2', reps: 'hold', notes: '', optional: false })
+    await api.put('/api/days/2026-11-02/exercises/2').send({ setsDone: 1 })
+    render(<TrainingPage today="2026-11-02" />)
+    await userEvent.click((await pushUps()).getByRole('button', { name: 'Log set 1' }))
+    await userEvent.click((await bringUp('Bulgarian split squats')).getByRole('button', { name: 'Undo set 1' }))
+    expect(bar()).toBeInTheDocument()
+
+    await userEvent.click((await bringUp('Dips')).getByRole('button', { name: 'Timer' }))
+    const sheet = within(await screen.findByRole('dialog'))
+    expect(bar()).toBeInTheDocument()
+    await userEvent.click(sheet.getByRole('button', { name: 'Start' }))
+    expect(bar()).not.toBeInTheDocument()
+  })
+
+  test('skipping the last exercise still to do ends it, not while more sets of its own are left', async () => {
+    const api = await seedMondayPlan()
+    await api.put('/api/plan/1').send({ weekday: 1, exerciseId: 1, sets: '2', reps: '4–8', notes: '', optional: false })
+    render(<TrainingPage today="2026-11-02" />)
+    await userEvent.click((await pushUps()).getByRole('button', { name: 'Log set 1' }))
+    await userEvent.click((await bringUp('Bulgarian split squats')).getByRole('button', { name: 'Skip' }))
+    expect(bar()).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo skip' }))
+    await userEvent.click((await bringUp('Push-ups')).getByRole('button', { name: 'Log set 2' }))
+    expect(bar()).toBeInTheDocument()
+    await userEvent.click((await bringUp('Bulgarian split squats')).getByRole('button', { name: 'Skip' }))
+    expect(bar()).not.toBeInTheDocument()
+  })
+
+  test('a set the server refuses takes its rest back', async () => {
+    await seedMondayPlan()
+    render(<TrainingPage today="2026-11-02" />)
+    const card = await pushUps()
+    const answered = globalThis.fetch
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+      init?.method === 'PUT' && String(url).endsWith('/exercises/1') ? Response.json({ error: 'No.' }, { status: 400 }) : answered(url, init),
+    )
+    await userEvent.click(card.getByRole('button', { name: 'Log set 1' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    await waitFor(() => expect(bar()).not.toBeInTheDocument())
+  })
+
+  test('after Skip the focus is on the Log button of its exercise', async () => {
+    await seedMondayPlan()
+    render(<TrainingPage today="2026-11-02" />)
+    const card = await pushUps()
+    await userEvent.click(card.getByRole('button', { name: 'Log set 1' }))
+    await userEvent.click(within(bar()!).getByRole('button', { name: 'Skip rest' }))
+    expect(card.getByRole('button', { name: 'Log set 2' })).toHaveFocus()
+  })
+
+  test('with sound, Log is the tap that allows it; leaving the page closes the audio', async () => {
+    const audio = { resume: vi.fn(async () => {}), close: vi.fn(async () => {}) }
+    const made = vi.fn(function () {
+      return audio
+    })
+    vi.stubGlobal('AudioContext', made)
+    onTestFinished(() => void Reflect.deleteProperty(globalThis, 'AudioContext'))
+    setRestTimer('sound')
+    await seedMondayPlan()
+    const page = render(<TrainingPage today="2026-11-02" />)
+    await userEvent.click((await pushUps()).getByRole('button', { name: 'Log set 1' }))
+    expect(made).toHaveBeenCalledOnce()
+    expect(audio.resume).toHaveBeenCalled()
+    expect(audio.close).not.toHaveBeenCalled()
+    page.unmount()
+    expect(audio.close).toHaveBeenCalledOnce()
+  })
+})
+
+test('a change made here to an exercise leaves the rest of it as the server has it, also from an older list', async () => {
+  const api = await seedMondayPlan()
+  const dips = { name: 'Dips', groupIds: [1], measure: 'seconds', track: 'amount', archived: false }
+  await api.put('/api/exercises/3').send(dips)
+  await api.post('/api/plan').send({ weekday: 1, exerciseId: 3, sets: '5', reps: '10 s', notes: '', optional: false })
+  render(<TrainingPage today="2026-11-02" />)
+  const card = await bringUp('Dips')
+  // changed since, on another phone
+  const setting = { name: 'Edge', unit: 'mm', harder: 'less' }
+  await api.put('/api/exercises/3').send({ ...dips, restSeconds: 210, setting, easier: 'Knees up' })
+
+  await userEvent.click(card.getByRole('button', { name: 'Timer' }))
+  const sheet = within(await screen.findByRole('dialog'))
+  await userEvent.click(sheet.getByRole('button', { name: 'Settings' }))
+  const hang = sheet.getByRole('textbox', { name: 'Hang (s, empty: count up)' })
+  await userEvent.clear(hang)
+  await userEvent.type(hang, '7')
+  await userEvent.tab()
+  const timer = { work: 7, reps: 1, restRep: 0, restSet: 120 }
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[2].timer).toEqual(timer))
+  expect((await api.get('/api/exercises')).body[2]).toMatchObject({ restSeconds: 210, setting, easier: 'Knees up' })
+  await userEvent.keyboard('{Escape}')
+
+  await userEvent.click(card.getByRole('button', { name: logSet }))
+  const bar = within(screen.getByRole('group', { name: 'Rest timer' }))
+  await userEvent.click(bar.getByRole('button', { name: '+30 s' }))
+  await userEvent.click(bar.getByRole('button', { name: /^Keep/ }))
+  await vi.waitFor(async () => expect((await api.get('/api/exercises')).body[2].restSeconds).toBe(150))
+  expect((await api.get('/api/exercises')).body[2]).toMatchObject({ timer, setting, easier: 'Knees up' })
+})
+
 describe('hang timer', () => {
   test('offered for holds; a counted-up hang logs the set with its seconds', async () => {
     const api = await seedMondayPlan()
@@ -963,6 +1166,7 @@ describe('hang timer', () => {
     await userEvent.click(sheet.getByRole('button', { name: 'Done' }))
     expect(sheet.getByText('Rest')).toBeInTheDocument()
     expect(sheet.getByText('Set 2 of 2')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Rest timer', hidden: true })).not.toBeInTheDocument() // it has its own rest
 
     await vi.waitFor(async () => {
       const entry = (await api.get('/api/days/2026-11-02')).body.entries.find((e: { exerciseId: number }) => e.exerciseId === 3)

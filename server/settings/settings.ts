@@ -1,6 +1,6 @@
 // Settings as key/value pairs (values are JSON), of two kinds:
 // - A person's (user_settings): whether their first-run setup is done and what they use the app for (setup/setup.ts),
-//   their unit system, language & format and colour theme (GET/PUT /api/settings, More → Settings). Every key not
+//   their unit system, language & format, colour theme and rest timer (GET/PUT /api/settings, More → Settings). Every key not
 //   listed in instanceKeys is a person's.
 // - The instance's (instance_settings), the same for everyone: the food country (food-data/country.ts, one food import
 //   for all), setup_checked (db.ts: the one-time check of the data from before the setup wizard) and
@@ -12,6 +12,7 @@
 import { isLanguageSetting, type LanguageSetting } from '../../shared/locale.ts'
 import { defaultThemeId, isThemeId } from '../../shared/theme.ts'
 import { isUnitSystem, type UnitSystem } from '../../shared/units.ts'
+import { defaultRestTimer, isRestTimer, type RestTimer } from '../../shared/training/rest.ts'
 import type { EntityManager } from '@mikro-orm/core'
 import { InstanceSetting, UserSetting } from './entities.ts'
 
@@ -61,4 +62,10 @@ export async function languageSettingOf(em: EntityManager): Promise<LanguageSett
 export async function themeOf(em: EntityManager): Promise<string> {
   const theme = await getSetting<unknown>(em, 'theme')
   return isThemeId(theme) ? theme : defaultThemeId
+}
+
+/** The rest timer after a set (shared/training/rest.ts): silent until changed. */
+export async function restTimerOf(em: EntityManager): Promise<RestTimer> {
+  const restTimer = await getSetting<unknown>(em, 'rest_timer')
+  return isRestTimer(restTimer) ? restTimer : defaultRestTimer
 }

@@ -1,5 +1,5 @@
 // The Training screen (training/TrainingPage.tsx and its parts in training/day/), a day without anything planned
-// (training/EmptyDay.tsx) and the hang timer (training/HangTimer.tsx). Exercise, group, variation and setting names
+// (training/EmptyDay.tsx), the rest timer (training/day/RestBar.tsx) and the hang timer (training/HangTimer.tsx). Exercise, group, variation and setting names
 // are the user's: put in as they are.
 
 export const training = {
@@ -148,6 +148,16 @@ export const training = {
     /** The same weekday a week on: "next Wednesday" */
     nextWeek: (weekday: string) => `next ${weekday}`,
     nothing: 'Nothing planned.',
+  },
+  /** The bar that counts down the rest after a set (training/day/RestBar.tsx); times are "1:42" or "45 s" */
+  rest: {
+    label: 'Rest timer',
+    left: (time: string) => `Rest ${time}`,
+    over: 'Rest over',
+    more: (seconds: number) => `+${seconds} s`,
+    /** Makes the rest now the exercise's own: "Keep 3:00" */
+    keep: (time: string) => `Keep ${time}`,
+    skip: 'Skip rest',
   },
   /** The hang timer (training/HangTimer.tsx) */
   hang: {

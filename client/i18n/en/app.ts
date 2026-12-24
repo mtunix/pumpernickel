@@ -23,7 +23,7 @@ export const app = {
     profile: 'Body, goal, macros, nutrient targets and meals',
     supplements: 'What you take, creatine and its water, past periods',
     data: 'Download your data, import from OpenNutriTracker, food database',
-    settings: 'Language & format, units, theme',
+    settings: 'Language & format, units, theme, rest timer',
     about: 'Licence, source code and data sources',
     account: 'Name, password, signed-in devices, your data',
     users: 'Invite people, reset links, accounts',

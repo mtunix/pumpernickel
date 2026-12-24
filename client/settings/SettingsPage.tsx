@@ -11,14 +11,17 @@ import { unitsExample } from '../setup/WelcomePage.tsx'
 import { setThemeId, useDarkMode, useThemeId } from '../common/theme.ts'
 import { themeById, themes } from '../themes/index.ts'
 import { formatNumber, type UnitSystem, useUnits } from '../common/units.ts'
+import { useRestTimer } from '../training/rest-state.ts'
+import { restTimers } from '../../shared/training/rest.ts'
 
-/** More → Settings: app-wide settings, one section each (language & format, units, theme). */
+/** More → Settings: app-wide settings, one section each (language & format, units, theme, rest timer). */
 export function SettingsPage() {
   return (
     <div className="flex flex-col gap-4">
       <LanguageSection />
       <UnitsSection />
       <ThemeSection />
+      <RestTimerSection />
     </div>
   )
 }
@@ -171,6 +174,25 @@ function ThemeSection() {
           <Choice key={theme.id} label={theme.name} preview={<ThemeSwatches id={theme.id} />} checked={chosen === theme.id} onChoose={() => choose(theme.id)} />
         ))}
       </div>
+      <ErrorLine error={error} />
+    </Section>
+  )
+}
+
+/** The rest timer after a set: off, silent or with sound; saved on the server (every phone does the same). */
+function RestTimerSection() {
+  const t = useT().settings.restTimer
+  const chosen = useRestTimer()
+  const { error, save } = useSaveSettings()
+
+  return (
+    <Section title={t.title} description={t.description}>
+      <div role="radiogroup" aria-label={t.title} className="flex flex-col gap-2">
+        {restTimers.map((value) => (
+          <Choice key={value} {...t[value]} checked={chosen === value} onChoose={() => value !== chosen && save({ restTimer: value })} />
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">{t.note}</p>
       <ErrorLine error={error} />
     </Section>
   )

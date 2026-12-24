@@ -45,6 +45,7 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
     ...hangs,
     timer: { work: 7, reps: 6, restRep: 3, restSet: 180 },
     countsReps: true,
+    restSeconds: 240,
     setting: { name: ' Edge ', unit: 'mm', harder: 'less', step: 2.5 },
   })
   await call('put', '/api/exercises/4', {

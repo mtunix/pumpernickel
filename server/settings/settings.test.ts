@@ -23,18 +23,18 @@ describe('as several people', () => {
     return { orm, first, second, as }
   }
 
-  test("a person's settings are theirs: language, theme and units, setup and uses", async () => {
+  test("a person's settings are theirs: language, theme, units and rest timer, setup and uses", async () => {
     const { first, second, as } = await twoPeople()
-    await as(first).put('/api/settings', { units: 'imperial', language: 'de-DE', theme: 'rye-field' }).expect(200)
+    await as(first).put('/api/settings', { units: 'imperial', language: 'de-DE', theme: 'rye-field', restTimer: 'sound' }).expect(200)
     await as(first)
       .put('/api/setup', { done: true, uses: { training: true, nutrition: false } })
       .expect(200)
-    await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'auto', theme: 'pumpernickel' })
+    await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'auto', theme: 'pumpernickel', restTimer: 'silent' })
     expect((await as(second).get('/api/setup').expect(200)).body).toMatchObject({ needed: true, uses: null })
     // The same keys, each their own.
     await as(second).put('/api/settings', { units: 'metric', language: 'en-US' }).expect(200)
-    await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'en-US', theme: 'pumpernickel' })
-    await as(first).get('/api/settings').expect(200, { units: 'imperial', language: 'de-DE', theme: 'rye-field' })
+    await as(second).get('/api/settings').expect(200, { units: 'metric', language: 'en-US', theme: 'pumpernickel', restTimer: 'silent' })
+    await as(first).get('/api/settings').expect(200, { units: 'imperial', language: 'de-DE', theme: 'rye-field', restTimer: 'sound' })
     expect((await as(first).get('/api/setup').expect(200)).body).toMatchObject({ needed: false, uses: { training: true, nutrition: false } })
   })
 

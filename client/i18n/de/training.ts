@@ -113,6 +113,14 @@ export const training: Messages['training'] = {
     nextWeek: (weekday) => `${weekday} nächste Woche`,
     nothing: 'Nichts geplant.',
   },
+  rest: {
+    label: 'Pausentimer',
+    left: (time) => `Pause ${time}`,
+    over: 'Pause vorbei',
+    more: (seconds) => `+${seconds} s`,
+    keep: (time) => `${time} merken`,
+    skip: 'Pause überspringen',
+  },
   hang: {
     phase: { ready: 'Mach dich bereit', hang: 'Hängen', rest: 'Pause', setRest: 'Satzpause' },
     title: (name) => `Timer: ${name}`,

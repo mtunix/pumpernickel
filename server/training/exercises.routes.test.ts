@@ -91,3 +91,18 @@ test("a changed exercise's name is trimmed; a blank one or none is refused (400)
     .expect(200)
   expect(renamed.name).toBe('Ring dips')
 })
+
+test("an exercise's rest after a set: 5 to 1,800 whole seconds or null; left out it stays", async () => {
+  const app = (await testApp()).app
+  const { body: dips } = await request(app).post('/api/exercises').send({ name: 'Dips', groupIds: [] }).expect(201)
+  expect(dips.restSeconds).toBeNull()
+  const put = (change: object) =>
+    request(app)
+      .put(`/api/exercises/${dips.id}`)
+      .send({ name: 'Dips', groupIds: [], measure: 'reps', archived: false, ...change })
+  for (const restSeconds of [5, 1800]) expect((await put({ restSeconds }).expect(200)).body.restSeconds).toBe(restSeconds)
+  for (const restSeconds of [4, 1801, 90.5, '90', false])
+    await put({ restSeconds }).expect(400, { error: 'restSeconds is a whole number of seconds from 5 to 1800, or null.' })
+  expect((await put({}).expect(200)).body.restSeconds).toBe(1800)
+  expect((await put({ restSeconds: null }).expect(200)).body.restSeconds).toBeNull()
+})

@@ -111,6 +111,7 @@ export function LaterRow({ entry, exercise, onOpen, onLogSet }: { entry: DayEntr
       </button>
       {quick ? (
         <Button
+          data-log={entry.exerciseId}
           variant="outline"
           size="icon-lg"
           className="rounded-full text-primary"

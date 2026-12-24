@@ -1,7 +1,7 @@
 // The Training screen: the day's state (the exercise on top, the rows opened, the reps being typed) and its
 // layout. Its parts are in day/: the exercise card (EntryCard.tsx) with its fields (set-inputs.tsx), the lines
-// (rows.tsx), the add-an-exercise sheet (AddExtraForm.tsx), the end of the day (FinishCard.tsx, DayNote.tsx) and the
-// week's sets per muscle group (WeekTotals.tsx).
+// (rows.tsx), the add-an-exercise sheet (AddExtraForm.tsx), the end of the day (FinishCard.tsx, DayNote.tsx), the
+// week's sets per muscle group (WeekTotals.tsx) and the rest timer's bar (RestBar.tsx).
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, CircleAlert } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -19,8 +19,12 @@ import { useT } from '../i18n/index.ts'
 import { AddExtraForm } from './day/AddExtraForm.tsx'
 import { EntryCard } from './day/EntryCard.tsx'
 import { FinishCard } from './day/FinishCard.tsx'
+import { RestBar } from './day/RestBar.tsx'
 import { DaySegments, DoneRow, LaterRow, SkippedRow, isDone } from './day/rows.tsx'
 import { WeekTotals } from './day/WeekTotals.tsx'
+import { restFor, startsRest } from './rest.ts'
+import { changeRest, getRest, setRest, startRest, useRest, useRestTimer } from './rest-state.ts'
+import { useBeeper } from './timer-hooks.ts'
 import { LibrarySheet } from '../setup/LibrarySheet.tsx'
 import { weekOf } from '../../shared/dates.ts'
 import { isDone as setsAreDone, type SetValues } from '../../shared/training/rules.ts'
@@ -33,6 +37,12 @@ const noBands: Band[] = []
 /** Entries that count for the day's progress: not skipped, and optional ones only once done. */
 const counts = (entry: DayEntry) => !entry.skipped && (!entry.optional || isDone(entry))
 
+/**
+ * What a change of an exercise always sends. What is left out stays as the server has it: a change made from an older
+ * list (saved on the phone, changed elsewhere since) takes back nothing beyond these.
+ */
+const always = ({ name, groupIds, measure, archived }: Exercise) => ({ name, groupIds, measure, archived })
+
 /** The Training tab. The day shown is `date` with `onDateChange` (the app keeps it in the URL), else its own, starting at today. */
 export function TrainingPage({ today, ...props }: { today: string; date?: string; onDateChange?: (date: string) => void }) {
   const [ownDate, setOwnDate] = useState(today)
@@ -42,6 +52,11 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   const [error, setError] = useState('')
   const [focusId, setFocusId] = useState<number | null>(null) // picked, or being logged; null: the first still to do
   const [expanded, setExpanded] = useState<number[]>([]) // done exercises opened in their row
+  const rest = useRest()
+  const restTimer = useRestTimer()
+  const beeper = useBeeper()
+  const tapped = useRef<Element | null>(null) // the button tapped last (RestBar keeps it in view)
+  const page = useRef<HTMLDivElement>(null)
   const t = useT()
 
   // The day's changes are shown at once and sent through the queue (offline/queue.ts), one after another, so a quick
@@ -64,20 +79,65 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
    * Sends a change of the day: shown at once (a change, PendingWrite) or once the server has it (a promise, through
    * the day's reload). A refused one says so and loads the day and the week again.
    */
-  function send(change: PendingWrite | Promise<unknown>, { reload = false, afterwards = () => {} } = {}) {
+  function send(change: PendingWrite | Promise<unknown>, { reload = false, afterwards = () => {}, refused = () => {} } = {}) {
     void day.save(change, { reload }).then((saved) => {
       setError(saved ? '' : t.training.saveFailed)
-      if (saved) afterwards()
-      else week.reload()
+      if (saved) return afterwards()
+      refused()
+      week.reload()
     })
   }
 
   /** Sets done; with values, the new last set's reps/kg (or bands) too (logging a set of an exercise that tracks them). */
-  function changeSetsDone(exerciseId: number, setsDone: number, values?: SetValues) {
+  function changeSetsDone(exerciseId: number, setsDone: number, values?: SetValues, byHangTimer = false) {
+    const started = restAfter(exerciseId, setsDone, byHangTimer)
     flushDetails() // typed reps of a set that is now taken back reach the server first, so they go with it
-    send(writes.sets({ date, exerciseId }, setsDone), { afterwards: week.reload })
+    // Refused, the set is not there any more, nor its rest (unless a later set started another).
+    const refused = () => started && getRest()?.startedAt === started.startedAt && setRest(null)
+    send(writes.sets({ date, exerciseId }, setsDone), { afterwards: week.reload, refused })
     if (values && (values.reps !== null || values.weightKg !== null || values.easierReps !== null || values.timedReps !== null || values.bands?.length))
       send(writes.setDetail({ date, exerciseId, setNumber: setsDone }, values))
+  }
+
+  /**
+   * The rest timer after a change of the sets done: a set logged today starts it (answered) or ends it, one taken back
+   * ends its rest.
+   */
+  function restAfter(exerciseId: number, setsDone: number, byHangTimer: boolean) {
+    const entry = shownDay?.entries.find((entry) => entry.exerciseId === exerciseId)
+    if (!shownDay || !entry) return
+    if (setsDone < entry.setsDone) endRestOf(exerciseId)
+    else if (restTimer !== 'off' && startsRest({ exerciseId, setsDone, track: trackOf(exerciseId), byHangTimer }, shownDay, today)) {
+      if (restTimer === 'sound') beeper.unlock()
+      const seconds = restFor(exerciseOf(exerciseId), entry.reps)
+      startRest({ exerciseId, date, seconds, usual: seconds })
+      return getRest()
+    } else if (date === today) setRest(null)
+  }
+
+  /** Ends the rest under way if it is this exercise's, of the date shown. */
+  function endRestOf(exerciseId: number) {
+    const rest = getRest()
+    if (rest?.exerciseId === exerciseId && rest.date === date) setRest(null)
+  }
+
+  /** Skipping an exercise ends the rest under way when nothing is left to rest for, as startsRest says. */
+  function restAfterSkip(skippedId: number) {
+    const rest = getRest()
+    if (!shownDay || rest?.date !== date) return
+    const entries = shownDay.entries.map((entry) => (entry.exerciseId === skippedId ? { ...entry, skipped: true } : entry))
+    const { exerciseId } = rest
+    const setsDone = entries.find((entry) => entry.exerciseId === exerciseId)?.setsDone ?? 0
+    if (!startsRest({ exerciseId, setsDone, track: trackOf(exerciseId), byHangTimer: false }, { date, entries }, today)) setRest(null)
+  }
+
+  /**
+   * After the bar's Skip: the focus goes to the Log button of the exercise rested from, else (its card closed) to the
+   * one on top. After a tap the page stays where it is.
+   */
+  function focusLog(exerciseId: number, byKey: boolean) {
+    const log = (of: string) => page.current?.querySelector<HTMLElement>(`[data-log${of}]:not(:disabled)`)
+    ;(log(`="${exerciseId}"`) ?? log(''))?.focus({ preventScroll: !byKey })
   }
 
   // Reps and kg are saved while typing: a moment after the last key, at once when the field is left, the day changes
@@ -115,14 +175,17 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   }
 
   function removeExtra(exerciseId: number) {
+    endRestOf(exerciseId)
     send(api.send(writes.sets({ date, exerciseId }, null)), { reload: true, afterwards: week.reload })
   }
 
   function setSkipped(exerciseId: number, skipped: boolean) {
+    if (skipped) restAfterSkip(exerciseId)
     send(writes.skip({ date, exerciseId }, skipped), { afterwards: week.reload })
   }
 
   const exerciseOf = (exerciseId: number) => exercises.find((exercise) => exercise.id === exerciseId)
+  const trackOf = (exerciseId: number) => exerciseOf(exerciseId)?.track ?? 'sets' // (not loaded: as its card shows it)
 
   function saveNote(note: string) {
     send(writes.dayNote({ date }, note))
@@ -141,14 +204,24 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     send(writes.setting({ date, exerciseId }, value, before), { reload: true })
   }
 
-  /** What makes an exercise harder without kg, added from its card (needs a connection, like on More → Exercises). */
-  async function saveExerciseSetting(exerciseId: number, setting: Setting | null) {
+  /** What makes an exercise harder without kg, added from its card. */
+  const saveExerciseSetting = (exerciseId: number, setting: Setting | null) => saveExercise(exerciseId, { setting })
+
+  /** The rest under way becomes the exercise's own ("Keep 3:00"). */
+  async function keepRest(exerciseId: number, restSeconds: number) {
+    if (!(await saveExercise(exerciseId, { restSeconds }))) return
+    const now = getRest()
+    if (now?.exerciseId === exerciseId) changeRest(now, { ...now, usual: restSeconds })
+  }
+
+  /** Changes an exercise itself (needs a connection, like on More → Exercises). */
+  async function saveExercise(exerciseId: number, change: Partial<Exercise>) {
     const exercise = exerciseOf(exerciseId)
     if (!exercise) return false
     // Through the exercises' save: no read answered before it then replaces it.
     let saved: Exercise | undefined
     let refusal = ''
-    const request = api.put<Exercise>(`/api/exercises/${exerciseId}`, { ...exercise, setting })
+    const request = api.put<Exercise>(`/api/exercises/${exerciseId}`, { ...always(exercise), ...change })
     await exercisesRead.save(
       request.then(
         (answer) => void (saved = answer),
@@ -168,7 +241,7 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
     const exercise = exerciseOf(exerciseId)
     if (exercise)
       void exercisesRead.save(
-        api.put(`/api/exercises/${exerciseId}`, { ...exercise, timer }).catch((e: Error) => setError(e.message)),
+        api.put(`/api/exercises/${exerciseId}`, { ...always(exercise), timer }).catch((e: Error) => setError(e.message)),
         { reload: false },
       )
   }
@@ -204,11 +277,12 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
         bands={bands}
         bodyKg={shownDay?.bodyKg ?? null}
         date={date}
-        onChange={(setsDone, values) => {
+        onChange={(setsDone, values, byHangTimer) => {
           // Logged on top, it stays there once done; a done one opened under Done and taken back below done comes up.
           if (variant === 'focus' || !setsAreDone(setsDone, entry.sets)) setFocusId(entry.exerciseId)
-          changeSetsDone(entry.exerciseId, setsDone, values)
+          changeSetsDone(entry.exerciseId, setsDone, values, byHangTimer)
         }}
+        onStartTimer={() => setRest(null)} // it has a rest of its own
         onSaveTimer={(timer) => saveTimer(entry.exerciseId, timer)}
         onSaveSetting={(value, before) => saveSetting(entry.exerciseId, value, before)}
         onAddSetting={(setting) => saveExerciseSetting(entry.exerciseId, setting)}
@@ -225,8 +299,13 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
   const counted = entries.filter(counts)
   const listed = later.length + finished.length
 
+  function onTap(event: React.MouseEvent) {
+    tapped.current = (event.target as Element).closest('button')
+    if (rest && restTimer === 'sound') beeper.unlock() // (after a reload there was no tap yet to allow the sound)
+  }
+
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={page} className="flex flex-col gap-3" onClickCapture={onTap}>
       {error && (
         <Alert variant="destructive" className="sticky top-16 z-10">
           <CircleAlert />
@@ -327,6 +406,17 @@ export function TrainingPage({ today, ...props }: { today: string; date?: string
       {shownDay && <FinishCard key={date} day={shownDay} exercises={exercises} onSaveEffort={saveEffort} onSaveNote={saveNote} />}
 
       {week.data && <WeekTotals week={week.data} />}
+
+      {rest && restTimer !== 'off' && (
+        <RestBar
+          rest={rest}
+          sound={restTimer === 'sound'}
+          beeper={beeper}
+          tapped={tapped}
+          onKeep={exerciseOf(rest.exerciseId) && ((seconds) => void keepRest(rest.exerciseId, seconds))}
+          onSkip={(byKey) => focusLog(rest.exerciseId, byKey)}
+        />
+      )}
     </div>
   )
 }
