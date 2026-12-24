@@ -1,6 +1,7 @@
 // Column types of the ORM's entities that keep the tables exactly as node:sqlite made them, so an existing SQLite file
 // fits the entities as it is (orm.ts adopts it), while Postgres gets its own proper types.
 import {
+  CheckConstraintViolationException,
   DateType,
   ForeignKeyConstraintViolationException,
   raw,
@@ -105,8 +106,8 @@ export function storedAlike(value: unknown) {
 
 /**
  * Refuses ids from a request that are to be written as another row's (exercise_id, group_id, …) but would not be
- * stored alike (storedAlike) as no row has them: with the error SQLite's foreign key gave for them, so a 400
- * "FOREIGN KEY constraint failed" on both databases, before anything is written.
+ * stored alike (storedAlike) as no row has them: with the error SQLite's foreign key gave for them, so a 400 on both
+ * databases (refusals.ts), before anything is written.
  */
 export function assertForeignIds(...values: unknown[]) {
   if (!values.every(storedAlike)) throw new ForeignKeyConstraintViolationException(new Error('FOREIGN KEY constraint failed'))
@@ -119,11 +120,13 @@ export const isBindable = (value: unknown) => value === null || ['number', 'bigi
  * Throws what node:sqlite threw for a value from a request it could not bind (undefined, true, an object): a TypeError,
  * so a 500 as before the ORM, before anything is written. values: the parameters of the statement the module ran
  * before, in their order. (The ORM would leave an undefined out, so the column's default or its NOT NULL would answer
- * instead; for an object node:sqlite's message was another one, still a 500.)
+ * instead; for an object node:sqlite's message was another one, still a 500.) An infinite number
+ * (JSON's 1e999) is refused as a CHECK would (400): written into the SQL text, it was no value at all.
  */
 export function assertBindable(...values: unknown[]) {
   const unbound = values.findIndex((value) => !isBindable(value))
   if (unbound >= 0) throw new TypeError(`Provided value cannot be bound to SQLite parameter ${unbound + 1}.`)
+  if (values.some((value) => value === Infinity || value === -Infinity)) throw new CheckConstraintViolationException(new Error('An infinite number'))
 }
 
 /**

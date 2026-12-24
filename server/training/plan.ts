@@ -319,10 +319,10 @@ export async function keepApart(
   })
 }
 
-/** The links of an exercise to its groups, as given (the old ones go first). */
+/** The links of an exercise to its groups, as given, each once (the old ones go first). */
 export async function setExerciseGroups(em: EntityManager, exerciseId: number, groupIds: number[]) {
   await em.nativeDelete(ExerciseGroup, { exerciseId })
-  for (const groupId of groupIds) {
+  for (const groupId of new Map(groupIds.map((id) => [String(id), id])).values()) {
     assertBindable(exerciseId, groupId)
     assertForeignIds(groupId)
     await em.insert(ExerciseGroup, { exerciseId, groupId })

@@ -1,9 +1,3 @@
-import {
-  CheckConstraintViolationException,
-  ForeignKeyConstraintViolationException,
-  NotNullConstraintViolationException,
-  UniqueConstraintViolationException,
-} from '@mikro-orm/core'
 import express, { type NextFunction, type Request, type Response } from 'express'
 import { rateLimit, type Options as RateLimitGroup } from 'express-rate-limit'
 import { registerActivityRoutes } from './activities/activities.routes.ts'
@@ -23,6 +17,7 @@ import { registerFoodRoutes, type FoodOptions } from './food-data/foods.routes.t
 import { registerOntImportRoutes } from './import-ont/import.routes.ts'
 import { registerNutritionHistoryRoutes } from './energy/nutrition-history.routes.ts'
 import type { Orm } from './platform/orm.ts'
+import { refusalText } from './platform/refusals.ts'
 import { idempotency } from './platform/idempotency.ts'
 import { withSecurityHeaders } from './platform/headers.ts'
 import { registerReminderRoutes } from './reminders/reminders.routes.ts'
@@ -213,28 +208,12 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   registerSetupRoutes(app, { foodsStatus })
   registerAppSettingsRoutes(app, { languageChanged: options.languageChanged })
 
-  // Constraint violations (duplicate or empty names) are the user's input, not a server fault.
-  app.use((error: Error & { code?: string }, _req: Request, res: Response, next: NextFunction) => {
-    const failed = sqliteMessage(error)
-    if (failed === undefined) return next(error)
-    const message = failed.startsWith('UNIQUE') ? t().nameTaken : failed
+  // Constraint violations (duplicate or empty names) are the user's input, not a server fault: said in words.
+  app.use((error: Error, _req: Request, res: Response, next: NextFunction) => {
+    const message = refusalText(error, orm.getMetadata())
+    if (message === undefined) return next(error)
     res.status(400).json({ error: message })
   })
 
   return app
-}
-
-/**
- * The message of a database error the handler above answers with a 400: any error of SQLite's (node:sqlite's
- * message, which the ORM keeps), and Postgres's constraint violations in SQLite's words, so an answer does not
- * depend on the database (and shows no SQL). undefined for anything else: a server fault.
- */
-function sqliteMessage(error: Error & { code?: string }) {
-  if (error.code === 'ERR_SQLITE_ERROR') return error.message
-  const { constraint, table, column } = error as { constraint?: string; table?: string; column?: string }
-  if (error instanceof UniqueConstraintViolationException) return `UNIQUE constraint failed: ${table}`
-  if (error instanceof CheckConstraintViolationException) return `CHECK constraint failed: ${constraint}`
-  if (error instanceof NotNullConstraintViolationException) return `NOT NULL constraint failed: ${table}.${column}`
-  if (error instanceof ForeignKeyConstraintViolationException) return 'FOREIGN KEY constraint failed'
-  return undefined
 }

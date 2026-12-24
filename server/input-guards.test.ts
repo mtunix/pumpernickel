@@ -69,7 +69,7 @@ async function setup(database: TestDatabase) {
     )
   const plan = async () =>
     (await read('/api/plan')).map((entry: { id: number; exerciseId: number; weekday: number }) => [entry.id, entry.exerciseId, entry.weekday])
-  return { answer, read, day, plan }
+  return { app, answer, read, day, plan }
 }
 
 /** The date of every test here. */
@@ -83,7 +83,7 @@ function onTheSeventh() {
 describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
   onTheSeventh()
 
-  const fkFailed = [400, '{"error":"FOREIGN KEY constraint failed"}']
+  const fkFailed = [400, '{"error":"Something this refers to does not exist (any more)."}']
 
   test('an id Postgres would round or refuse is refused before anything is written', async () => {
     const { answer, read, day, plan } = await setup(database)
@@ -94,10 +94,7 @@ describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
     }
     expect(await day()).toEqual([[2, 3, false, [[2, 5]]]])
     // As before: one that is no number is NULL (refused by the NOT NULL), or for a skip nothing at all.
-    expect(await answer('put', '/api/days/2026-12-01/exercises/abc', { setsDone: 1 })).toEqual([
-      400,
-      '{"error":"NOT NULL constraint failed: set_logs.exercise_id"}',
-    ])
+    expect(await answer('put', '/api/days/2026-12-01/exercises/abc', { setsDone: 1 })).toEqual([400, '{"error":"\\"exerciseId\\" is missing."}'])
     expect(await answer('put', '/api/days/2026-12-01/exercises/abc/skip', {})).toEqual([204, ''])
 
     // In bodies: a plan entry's exercise, an exercise's groups.
@@ -120,6 +117,40 @@ describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
     // Digits are still that id, on both.
     const [status, text] = await answer('post', '/api/plan', { weekday: 2, exerciseId: '2', sets: '1', reps: '1', notes: '', optional: false })
     expect([status, JSON.parse(text).exerciseId]).toEqual([201, '2'])
+  })
+
+  test("what a constraint refuses is said in words, in the request's language, never the database's", async () => {
+    const { answer, app } = await setup(database)
+    const refused = (error: string) => [400, JSON.stringify({ error })]
+    const entry = { weekday: 2, sets: '1', reps: '1', notes: '', optional: false }
+    expect(await answer('post', '/api/plan', { ...entry, exerciseId: 99 })).toEqual(refused('There is no such exercise.'))
+    expect(await answer('put', '/api/days/2026-12-01/exercises/99', { setsDone: 1 })).toEqual(refused('There is no such exercise.'))
+    expect(await answer('post', '/api/exercises', { name: 'Dips', groupIds: [99] })).toEqual(refused('There is no such muscle group.'))
+    expect(await answer('post', '/api/groups', { name: '' })).toEqual(refused('The value of "name" is not allowed.')) // a CHECK
+    expect(await answer('post', '/api/groups', { name: null })).toEqual(refused('"name" is missing.')) // a NOT NULL
+    expect(await answer('post', '/api/groups', { name: 'Back' })).toEqual(refused('This name is already taken.')) // a UNIQUE
+    const german = async (path: string, body: object) => (await request(app).post(path).set('Accept-Language', 'de-DE').send(body).expect(400)).body.error
+    expect(await german('/api/exercises', { name: 'Dips', groupIds: [99] })).toBe('Diese Muskelgruppe gibt es nicht.')
+    expect(await german('/api/groups', { name: '' })).toBe('Der Wert von „name“ ist nicht erlaubt.')
+    expect(await german('/api/groups', { name: null })).toBe('„name“ fehlt.')
+  })
+
+  test('a number too large for any (1e999 in JSON) is refused where text is stored, in the same words', async () => {
+    const { app, read } = await setup(database)
+    for (const [method, path, body] of [
+      ['post', '/api/groups', '{"name":1e999}'],
+      ['put', '/api/groups/1', '{"name":-1e999}'],
+      ['put', '/api/exercises/1', '{"name":1e999,"groupIds":[1],"measure":"reps","archived":false}'],
+      ['put', '/api/exercises/1', '{"name":"Row","groupIds":[1],"measure":1e999,"archived":false}'],
+      ['put', '/api/days/2026-12-01/note', '{"note":1e999}'],
+    ] as const) {
+      const response = await request(app)[method](path).set('Content-Type', 'application/json').send(body)
+      expect([response.status, response.body], `${path} ${body}`).toEqual([400, { error: 'A value is not allowed.' }])
+    }
+    expect(await read('/api/groups')).toEqual([
+      { id: 1, name: 'Back' },
+      { id: 2, name: 'Legs' },
+    ])
   })
 
   test('a weekday, sets done or a set number that is no whole number is refused, or no set', async () => {

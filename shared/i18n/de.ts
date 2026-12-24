@@ -18,6 +18,11 @@ export const de: ServerMessages = {
   },
 
   nameTaken: 'Dieser Name ist schon vergeben.',
+  refused: {
+    reference: 'Etwas, worauf sich das bezieht, gibt es nicht (mehr).',
+    missing: (field) => (field ? `„${field}“ fehlt.` : 'Ein Wert fehlt.'),
+    notAllowed: (field) => (field ? `Der Wert von „${field}“ ist nicht erlaubt.` : 'Ein Wert ist nicht erlaubt.'),
+  },
   stillSaving: 'Diese Änderung wird noch gespeichert.',
   adminOnly: 'Das kann nur ein Admin ändern, weil es hier für alle gleich ist.',
   tooManyRequests: (minutes: number) =>
@@ -99,6 +104,7 @@ export const de: ServerMessages = {
     pace: (min, max) => `Das Tempo muss zwischen ${min} und ${max} % des Körpergewichts pro Woche liegen.`,
     deficit: (min, max) => `Das Defizit oder der Überschuss muss zwischen ${min} und ${max} kcal am Tag liegen.`,
     activityShare: (min, max) => `Der Anteil der Aktivitäts-kcal muss zwischen ${min} und ${max} % liegen.`,
+    perKg: 'Eiweiß und Fett pro kg können nicht unter 0 liegen.',
     macrosSum: 'Eiweiß, Kohlenhydrate und Fett müssen zusammen 100 % ergeben.',
     goalWeight: (limits) => `Das Zielgewicht muss zwischen ${limits} liegen oder leer sein.`,
     weight: (limits) => `Gib ein Gewicht zwischen ${limits} ein.`,
@@ -170,6 +176,7 @@ export const de: ServerMessages = {
 
   training: {
     noSuchExercise: 'Diese Übung gibt es nicht.',
+    noSuchGroup: 'Diese Muskelgruppe gibt es nicht.',
     noSuchPlan: 'Diesen Plan gibt es nicht.',
     noSuchEntry: 'Diesen Planeintrag gibt es nicht.',
     noSuchMilestone: 'Diesen Meilenstein gibt es nicht.',

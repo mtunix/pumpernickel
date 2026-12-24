@@ -264,7 +264,7 @@ test('an exercise is made whole or not at all: a group that is none, or no id, r
   await request(app)
     .post('/api/exercises')
     .send({ name: 'Nordic curls', groupIds: [1, 9999] })
-    .expect(400, { error: 'FOREIGN KEY constraint failed' })
+    .expect(400, { error: 'There is no such muscle group.' })
   for (const groupIds of [[{}], [1, [1]], [true]])
     await request(app)
       .post('/api/exercises')
@@ -280,6 +280,16 @@ test('an exercise is made whole or not at all: a group that is none, or no id, r
         .expect(201)
     ).body,
   ).toMatchObject({ name: 'Nordic curls', groupIds: [1] })
+})
+
+test('a group given twice is linked once', async () => {
+  const app = (await testApp()).app
+  await request(app).post('/api/groups').send({ name: 'Hamstrings' }).expect(201)
+  await request(app)
+    .post('/api/exercises')
+    .send({ name: 'Nordic curls', groupIds: [1, 1, '1'] })
+    .expect(201)
+  expect((await request(app).get('/api/exercises').expect(200)).body).toMatchObject([{ name: 'Nordic curls', groupIds: [1] }])
 })
 
 test('an exercise’s name is trimmed; a blank one is refused (400), nothing written', async () => {

@@ -170,8 +170,10 @@ describeDatabases(testDatabases)('$name', (database) => {
         request(app)
           .put('/api/profile')
           .send({ validFrom: '2026-11-01', ...person, ...settings })
-      expect((await put({ sex: 'other', pal: 2 }).expect(400)).body).toEqual({ error: 'CHECK constraint failed: profile_sex_check' })
-      expect((await put({ goal: null }).expect(400)).body).toEqual({ error: 'NOT NULL constraint failed: profile.goal' })
+      expect((await put({ sex: 'other', pal: 2 }).expect(400)).body).toEqual({ error: 'The value of "sex" is not allowed.' })
+      expect((await put({ goal: null }).expect(400)).body).toEqual({ error: '"goal" is missing.' })
+      expect((await put({ proteinPerKg: -1 }).expect(400)).body).toEqual({ error: "Protein and fat per kg can't be less than 0." })
+      expect((await put({ fatPerKg: -0.5 }).expect(400)).body).toEqual({ error: "Protein and fat per kg can't be less than 0." })
       // What node:sqlite could not bind stays a server error.
       await put({ macroMode: true }).expect(500)
       const versions = (await request(app).get('/api/profile/versions')).body

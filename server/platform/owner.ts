@@ -10,13 +10,12 @@
 //   Changes and deletes of loaded entities (flush) are checked too (OwnerCheck).
 // - Ids of other rows a write names (a set's exerciseId, an ingredient's foodId, a link's groupId, …): looked up
 //   through the same filter before anything is written (checkReferences), so one of another person's rows is refused
-//   as the database refuses an id no row has (FOREIGN KEY constraint failed). The foreign keys are on the id alone
+//   as an id no row has (NoSuchRow, a foreign-key error: refusals.ts). The foreign keys are on the id alone
 //   (a composite one with user_id breaks MikroORM's queries), so the database itself would take another person's.
 // What goes around all of it: SQL by hand (em.execute, em.getKysely, the connection's execute) and the query builder's
 // getQuery/getFormattedQuery/as a subquery. Such SQL must name user_id itself (none of the app's does: orm.ts).
 import {
   EntityManager,
-  ForeignKeyConstraintViolationException,
   ReferenceKind,
   Utils,
   type EntityMetadata,
@@ -29,6 +28,7 @@ import {
 import { QueryType, SqlEntityManager, type QueryBuilder } from '@mikro-orm/sql'
 import { p } from '@mikro-orm/core'
 import { rowId } from './orm-types.ts'
+import { NoSuchRow } from './refusals.ts'
 import { User } from './users.ts'
 import type { Orm } from './orm.ts'
 
@@ -154,8 +154,8 @@ const referencesOf = (meta: EntityMetadata): EntityProperty[] =>
 /**
  * Refuses rows that name another person's row: every id in a relation of referencesOf(meta) is looked up through em,
  * whose owner filter finds only the person's rows (one query per relation, for all rows at once). One that isn't
- * found is refused with the error the database gives for an id no row has, so the answer is the same as for one
- * (400 "FOREIGN KEY constraint failed"), before anything is written. Values that are no id (NaN, 1.5, 'abc', null)
+ * found is refused as an id no row has is (NoSuchRow: 400, "There is no such exercise."), so the answer doesn't tell
+ * whether it is someone else's, before anything is written. Values that are no id (NaN, 1.5, 'abc', null)
  * name no row: left to what refuses them already (the NOT NULL, the foreign key, assertForeignIds).
  */
 async function checkReferences(em: EntityManager, meta: EntityMetadata, rows: Data[]) {
@@ -168,7 +168,7 @@ async function checkReferences(em: EntityManager, meta: EntityMetadata, rows: Da
     if (!ids.size) continue
     const target = prop.targetMeta!
     const found = await em.count(target.class, { [target.primaryKeys[0]]: { $in: [...ids] } })
-    if (found < ids.size) throw new ForeignKeyConstraintViolationException(new Error('FOREIGN KEY constraint failed'))
+    if (found < ids.size) throw new NoSuchRow(target.className)
   }
 }
 
