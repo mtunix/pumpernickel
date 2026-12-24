@@ -226,8 +226,9 @@ describe('diary entries', () => {
     await refused()
     expect(await names()).toEqual([])
 
-    await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: 50 }).expect(201)
-    await request(app).put('/api/your-foods/1').send({ archived: true }).expect(200)
+    const logged = await request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: 50 }).expect(201)
+    // (its id as answered: on Postgres the refused one, undone, has used one up)
+    await request(app).put(`/api/your-foods/${logged.body.foodId}`).send({ archived: true }).expect(200)
     await refused()
     expect(await names()).toEqual([])
     expect(await names('?archived=1')).toEqual(['Kernige Haferflocken'])

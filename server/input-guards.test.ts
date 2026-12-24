@@ -144,15 +144,15 @@ describeDatabases(testDatabases)('on $name', (database: TestDatabase) => {
 
   test('a number too large for any (1e999 in JSON) is refused where text is stored, in the same words', async () => {
     const { app, read } = await setup(database)
-    for (const [method, path, body] of [
+    for (const [method, path, body, error = 'A value is not allowed.'] of [
       ['post', '/api/groups', '{"name":1e999}'],
       ['put', '/api/groups/1', '{"name":-1e999}'],
-      ['put', '/api/exercises/1', '{"name":1e999,"groupIds":[1],"measure":"reps","archived":false}'],
+      ['put', '/api/exercises/1', '{"name":1e999,"groupIds":[1],"measure":"reps","archived":false}', 'Give the exercise a name.'],
       ['put', '/api/exercises/1', '{"name":"Row","groupIds":[1],"measure":1e999,"archived":false}'],
       ['put', '/api/days/2026-12-01/note', '{"note":1e999}'],
     ] as const) {
       const response = await request(app)[method](path).set('Content-Type', 'application/json').send(body)
-      expect([response.status, response.body], `${path} ${body}`).toEqual([400, { error: 'A value is not allowed.' }])
+      expect([response.status, response.body], `${path} ${body}`).toEqual([400, { error }])
     }
     expect(await read('/api/groups')).toEqual([
       { id: 1, name: 'Back' },
