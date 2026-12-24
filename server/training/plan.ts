@@ -1,15 +1,14 @@
-// The training plan: muscle groups, exercises (which groups they train, what Today asks per set, archived), the plans
-// (each from a start date until the next one starts, with an optional note), the holidays (a plan of their own from
-// their first to their last day instead, and the exercises each keeps apart) and the plans' weekly entries (sets and
-// reps as free text like "5–6"). What was done is in log.ts. The tables are in entities.ts, the routes in
-// plan.routes.ts. Through the ORM, as log.ts says: rows are written natively (insert, nativeUpdate, nativeDelete) and
-// read with find.
+// The training plan: the plans (each from a start date until the next one starts, with an optional note), the holidays
+// (a plan of their own from their first to their last day instead, and the exercises each keeps apart) and the plans'
+// weekly entries (sets and reps as free text like "5–6"). The exercises are in exercises.ts, what was done is in
+// log.ts. The tables are in entities.ts, the routes in plan.routes.ts. Through the ORM, as log.ts says: rows are
+// written natively (insert, nativeUpdate, nativeDelete) and read with find.
 import type { EntityManager, InferEntity } from '@mikro-orm/core'
 import type { SqlEntityManager } from '@mikro-orm/sql'
 import { addDays, localDate } from '../../shared/dates.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
-import { Exercise, ExerciseGroup, KeptApart, Plan, PlanEntry, SetLog } from './entities.ts'
-import { assertBindable, assertForeignIds, compareText, rowId } from '../platform/orm-types.ts'
+import { Exercise, KeptApart, Plan, PlanEntry, SetLog } from './entities.ts'
+import { compareText, rowId } from '../platform/orm-types.ts'
 
 type PlanRow = { id: number; startsOn: string; note: string }
 
@@ -84,7 +83,7 @@ export async function usualPlanIdOn(em: EntityManager, date: string): Promise<nu
 export type PlanSummary = { id: number; startsOn: string; endsOn: string | null; note: string }
 
 /**
- * Why a change to the plans was refused; nothing was written. plan.routes.ts turns each into a status. 'out of order':
+ * Why a change to the plans was refused; nothing was written. The routes turn each into a status. 'out of order':
  * a start date not after the plan before it and before the plan after it. Holidays: 'dates', an end before the start;
  * 'overlaps', a day of another holiday (the holiday); 'ended', deleting one that has ended.
  */
@@ -100,7 +99,7 @@ export type Refused =
   | { refused: 'overlaps'; holiday: Holiday }
   | { refused: 'ended' }
   | { refused: 'no such exercise' }
-type Refusal<Why extends Refused['refused']> = Extract<Refused, { refused: Why }>
+export type Refusal<Why extends Refused['refused']> = Extract<Refused, { refused: Why }>
 
 /** The plans oldest first, each with the day it ends (the day before the next one starts; null: still going). */
 export async function plansOf(em: EntityManager): Promise<PlanSummary[]> {
@@ -184,8 +183,8 @@ export async function changePlan(
 
 /**
  * An archived exercise leaves the usual plan that applies on date and the later ones, and the holidays not ended by
- * then; earlier plans and ended holidays keep it. With the em it is given: the exercise's update calls it in its
- * transaction.
+ * then; earlier plans and ended holidays keep it. With the em it is given: changeExercise (exercises.ts) calls it in
+ * its transaction.
  */
 export async function takeOutOfPlansFrom(em: EntityManager, exerciseId: number, date: string) {
   const plans = await plansByStart(em)
@@ -317,35 +316,6 @@ export async function keepApart(
     }
     return 'kept' as const
   })
-}
-
-/** The links of an exercise to its groups, as given (the old ones go first). */
-export async function setExerciseGroups(em: EntityManager, exerciseId: number, groupIds: number[]) {
-  await em.nativeDelete(ExerciseGroup, { exerciseId })
-  for (const groupId of groupIds) {
-    assertBindable(exerciseId, groupId)
-    assertForeignIds(groupId)
-    await em.insert(ExerciseGroup, { exerciseId, groupId })
-  }
-}
-
-export const groupIdsOf = async (em: EntityManager, exerciseId: number) =>
-  (await em.find(ExerciseGroup, { exerciseId }, { orderBy: { groupId: 'asc' } })).map((link) => link.groupId)
-
-/** Each exercise's activity, by id: the code its sets count as (null: not counted) and the minutes per set. */
-export async function exerciseActivities(em: EntityManager) {
-  const exercises = await em.find(Exercise, {}, { orderBy: { id: 'asc' } })
-  return exercises.map(({ id, activityCode, minutesPerSet }) => ({ id, activityCode, minutesPerSet }))
-}
-
-/** Sets the activity an exercise's sets count as and its minutes per set; an id no exercise has changes nothing. */
-export async function setExerciseActivity(em: EntityManager, id: number, activityCode: string | null, minutesPerSet: number) {
-  await em.nativeUpdate(Exercise, { id }, { activityCode, minutesPerSet })
-}
-
-/** Whether an exercise or a logged set is stored. */
-export async function hasExercisesOrSets(em: EntityManager) {
-  return (await em.find(Exercise, {}, { limit: 1 })).length > 0 || (await em.find(SetLog, {}, { limit: 1 })).length > 0
 }
 
 /** The entries of a plan's weekday (as Number() of what was sent; one no row can have: none, as SQLite found none). */

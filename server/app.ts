@@ -47,6 +47,7 @@ import { registerAppSettingsRoutes, type SettingsOptions } from './settings/sett
 import { registerSetupRoutes } from './setup/setup.routes.ts'
 import { registerSupplementRoutes } from './supplements/supplements.routes.ts'
 import { registerBandRoutes } from './training/bands.routes.ts'
+import { registerExerciseRoutes } from './training/exercises.routes.ts'
 import { registerLogRoutes } from './training/log.routes.ts'
 import { trainingDates } from './training/log.ts'
 import { registerPlanRoutes } from './training/plan.routes.ts'
@@ -187,6 +188,7 @@ export function createApp(orm: Orm, foods: FoodOptions = {}, options: AppOptions
   app.use(idempotency()) // replayed offline writes are answered from the table instead of run twice (per person)
 
   registerExportRoutes(app)
+  registerExerciseRoutes(app)
   registerPlanRoutes(app)
   registerLogRoutes(app)
   registerRecordRoutes(app)

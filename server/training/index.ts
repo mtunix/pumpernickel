@@ -3,7 +3,7 @@
 // content and whether exercises or sets are stored (the setup), and the lists of tables the export takes. Not the
 // tables: other features read and write them through these functions.
 export { bandTables, logTables, planTables, recordTables, settingTables } from './entities.ts'
+export { exerciseActivities, hasExercisesOrSets, setExerciseActivity } from './exercises.ts'
 export { trainingDates, trainingSources, trainingSourcesFrom } from './log.ts'
-export { exerciseActivities, hasExercisesOrSets, setExerciseActivity } from './plan.ts'
-export { addStarter, isLibraryExercise, PlanNotEmpty } from './starter.ts'
+export { addStarter, isLibraryExercise } from './starter.ts'
 export type { StarterRequest } from './starter.ts'

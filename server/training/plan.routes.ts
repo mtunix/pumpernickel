@@ -1,13 +1,10 @@
-// The plan's routes (plan.ts reads and writes it): the muscle groups (/api/groups), the exercises (/api/exercises, and
-// copying one), the plans (/api/plans), the holidays (/api/holidays) and their entries (/api/plan, and a day's order);
-// with the checks of what they are sent and the shapes they answer with.
+// The plan's routes (plan.ts reads and writes it): the muscle groups (/api/groups), the plans (/api/plans), the holidays
+// (/api/holidays) and their entries (/api/plan, and a day's order); with the checks of what they are sent and the
+// shapes they answer with. The exercises' are in exercises.routes.ts.
 import type { Express, Response } from 'express'
-import type { InferEntity } from '@mikro-orm/core'
 import { isDate, localDate } from '../../shared/dates.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { isSetting, isTimer, type Setting, type Timer } from '../../shared/training/rules.ts'
-import { DayEffort, Exercise, ExerciseGroup, MuscleGroup } from './entities.ts'
-import { pickSetting, syncLevelUps } from './setting.ts'
+import { MuscleGroup } from './entities.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { assertBindable, assertForeignIds, rowId, storedAlike } from '../platform/orm-types.ts'
 import {
@@ -18,7 +15,6 @@ import {
   deleteEntry,
   deletePlan,
   entriesOf,
-  groupIdsOf,
   hasPlan,
   type HolidayDates,
   holidaysOf,
@@ -30,8 +26,6 @@ import {
   orderDay,
   plansOf,
   type Refused,
-  setExerciseGroups,
-  takeOutOfPlansFrom,
 } from './plan.ts'
 
 /** A plan entry's minutes: none (null), or more than 0 and at most a day. */
@@ -65,31 +59,6 @@ function holidayOf(body: Record<string, unknown> | undefined): HolidayDates | { 
   if (!isDate(startsOn) || !isDate(endsOn) || endsOn < startsOn) return { problem: t().training.holidayDates }
   if (typeof note !== 'string') return { problem: 'note is text.' }
   return { startsOn, endsOn, note: note.trim() }
-}
-
-/** Only the timer's own fields are stored. */
-const pickTimer = ({ work, reps, restRep, restSet }: Timer): Timer => ({ work, reps, restRep, restSet })
-
-/** An exercise as the API sends it. */
-/** An exercise's groups as a request gives them: a list of ids (numbers, or digits as text; none: an empty list). */
-const isGroupIds = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => typeof id === 'number' || typeof id === 'string')
-const groupIdsError = 'groupIds is a list of muscle group ids (none: an empty list).'
-
-function exerciseOf(row: InferEntity<typeof Exercise>, groupIds: number[]) {
-  return {
-    id: row.id,
-    name: row.name,
-    groupIds,
-    measure: row.measure,
-    track: row.track,
-    easier: row.easier ?? null,
-    archived: row.archived === 1,
-    bodyweight: row.bodyweight === 1,
-    ownEffort: row.ownEffort === 1,
-    timer: row.timer === null || row.timer === undefined ? null : (JSON.parse(String(row.timer)) as Timer),
-    setting: row.setting === null || row.setting === undefined ? null : (JSON.parse(String(row.setting)) as Setting),
-    countsReps: row.countsReps === 1,
-  }
 }
 
 /** A plan entry as the API sends it (optional as true or false; apart: whether its plan keeps its exercise apart). */
@@ -156,118 +125,6 @@ export function registerPlanRoutes(app: Express) {
   app.delete('/api/groups/:id', async (req, res) => {
     const id = rowId(req.params.id)
     if (id !== undefined) await requestEm().nativeDelete(MuscleGroup, { id })
-    res.status(204).end()
-  })
-
-  const tracks = ['sets', 'amount', 'weighted', 'bands']
-
-  app.get('/api/exercises', async (_req, res) => {
-    const em = requestEm()
-    const exercises = await em.find(Exercise, {}, { orderBy: { id: 'asc' } })
-    const links = await em.find(ExerciseGroup, {}, { orderBy: { groupId: 'asc', exerciseId: 'asc' } })
-    res.json(
-      exercises.map((exercise) =>
-        exerciseOf(
-          exercise,
-          links.filter((link) => link.exerciseId === exercise.id).map((link) => link.groupId),
-        ),
-      ),
-    )
-  })
-
-  // Its name trimmed, not blank; its groups a list of ids. One transaction: a group that can't be linked (none of that
-  // id, another person's) leaves no exercise behind, so asking again with the groups put right makes it.
-  app.post('/api/exercises', async (req, res) => {
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
-    if (!name) return res.status(400).json({ error: t().training.exerciseName })
-    const { groupIds } = req.body
-    if (!isGroupIds(groupIds)) return res.status(400).json({ error: groupIdsError })
-    const id = await requestEm().transactional(async (em) => {
-      const id = Number(await em.insert(Exercise, { name }))
-      await setExerciseGroups(em, id, groupIds)
-      return id
-    })
-    res.status(201).json(exerciseOf((await requestEm().findOne(Exercise, { id }))!, groupIds))
-  })
-
-  // A new exercise like an existing one under another name: its groups, what Today asks per set, the easier
-  // variation, the activity it counts as and its minutes, % of body weight, own effort, timer, what its setting is
-  // called and whether it counts reps in the time. Not its plan entries, logged sets, setting values or milestones.
-  app.post('/api/exercises/:id/copy', async (req, res) => {
-    const from = rowId(req.params.id)
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : ''
-    if (!name) return res.status(400).json({ error: t().training.copyName })
-    const em = requestEm()
-    const original = from === undefined ? null : await em.findOne(Exercise, { id: from })
-    if (!original) return res.status(404).json({ error: t().training.noSuchExercise })
-    const id = await em.transactional(async (em) => {
-      const { measure, track, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps } = original
-      const id = Number(
-        await em.insert(Exercise, { name, measure, track, easier, activityCode, minutesPerSet, bodyweight, ownEffort, timer, setting, countsReps }),
-      )
-      await setExerciseGroups(em, id, await groupIdsOf(em, original.id))
-      return id
-    })
-    res.status(201).json(exerciseOf((await em.findOne(Exercise, { id }))!, await groupIdsOf(em, id)))
-  })
-
-  app.put('/api/exercises/:id', async (req, res) => {
-    const id = Number(req.params.id)
-    const { name, groupIds, measure, archived } = req.body
-    if (!isGroupIds(groupIds)) return res.status(400).json({ error: groupIdsError })
-    if (req.body.track !== undefined && !tracks.includes(req.body.track)) return res.status(400).json({ error: `track must be one of ${tracks.join(', ')}.` })
-    if (req.body.easier !== undefined && req.body.easier !== null && typeof req.body.easier !== 'string')
-      return res.status(400).json({ error: 'easier must be a name or null.' })
-    for (const flag of ['bodyweight', 'ownEffort', 'countsReps'])
-      if (req.body[flag] !== undefined && typeof req.body[flag] !== 'boolean') return res.status(400).json({ error: `${flag} is true or false.` })
-    if (req.body.timer !== undefined && req.body.timer !== null && !isTimer(req.body.timer)) return res.status(400).json({ error: t().training.timer })
-    if (req.body.setting !== undefined && req.body.setting !== null && !isSetting(req.body.setting))
-      return res.status(400).json({ error: t().training.setting })
-    assertBindable(name, measure) // (the rest are checked above, or made here)
-    // Left out: stays as it is. A blank easier variation is none.
-    const given = (field: string) => req.body[field] !== undefined
-    const flag = (field: string) => (req.body[field] ? 1 : 0)
-    // One transaction: a refused part (a group deleted meanwhile) leaves the exercise as it was, name and groups.
-    const exercise = await requestEm().transactional(async (em) => {
-      const row = rowId(id)
-      const changed =
-        row !== undefined &&
-        (await em.nativeUpdate(
-          Exercise,
-          { id: row },
-          {
-            name,
-            measure,
-            ...(given('track') ? { track: req.body.track } : {}),
-            ...(given('easier') ? { easier: req.body.easier?.trim() || null } : {}),
-            archived: archived ? 1 : 0,
-            ...(given('bodyweight') ? { bodyweight: flag('bodyweight') } : {}),
-            ...(given('ownEffort') ? { ownEffort: flag('ownEffort') } : {}),
-            ...(given('timer') ? { timer: req.body.timer ? JSON.stringify(pickTimer(req.body.timer)) : null } : {}),
-            ...(given('setting') ? { setting: req.body.setting ? JSON.stringify(pickSetting(req.body.setting)) : null } : {}),
-            ...(given('countsReps') ? { countsReps: flag('countsReps') } : {}),
-          },
-        ))
-      if (!changed) return undefined
-      const exercise = exerciseOf((await em.findOne(Exercise, { id: row }))!, groupIds) // as it is now: first read here
-      await setExerciseGroups(em, row, groupIds)
-      if (req.body.setting !== undefined) await syncLevelUps(em, row) // renamed, turned around or removed: its level-ups follow
-      // An archived exercise leaves the plan of today and later ones; earlier plans and its logged sets keep it.
-      if (archived) await takeOutOfPlansFrom(em, row, localDate())
-      return exercise
-    })
-    if (!exercise) return res.status(404).json({ error: t().training.noSuchExercise })
-    res.json(exercise)
-  })
-
-  // Its groups, plan entries and logged sets go with it (ON DELETE CASCADE).
-  app.delete('/api/exercises/:id', async (req, res) => {
-    const id = rowId(req.params.id) // one no row can have deletes nothing, as SQLite found nothing
-    if (id !== undefined)
-      await requestEm().transactional(async (em) => {
-        await em.nativeDelete(DayEffort, { exerciseId: id }) // its own effort (0 is the rest's)
-        await em.nativeDelete(Exercise, { id })
-      })
     res.status(204).end()
   })
 
