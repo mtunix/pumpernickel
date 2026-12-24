@@ -229,3 +229,95 @@ test('with keep, the last answer stays while the next url loads, then only the l
   await settle()
   expect(result.current.data?.date).toBe('2026-11-09')
 })
+
+test("a read the server refuses says why, in the server's words, over what is shown; gone once one goes through", async () => {
+  startTestApi()
+  const { result } = renderHook(() => usePageData<Day>(monday))
+  await waitFor(() => expect(result.current.data?.date).toBe('2026-11-02'))
+  expect(result.current.readError).toBe('')
+  const toApi = globalThis.fetch
+  vi.stubGlobal('fetch', async () => Response.json({ error: 'Only an admin sees this.' }, { status: 403 }))
+  act(() => result.current.reload())
+  await waitFor(() => expect(result.current.readError).toBe('Only an admin sees this.'))
+  expect(result.current).toMatchObject({ data: { date: '2026-11-02' }, failed: false, error: '' })
+  vi.stubGlobal('fetch', toApi)
+  act(() => result.current.reload())
+  await waitFor(() => expect(result.current.readError).toBe(''))
+})
+
+test("answer: a change's answer is shown as the url's, without reading it again", async () => {
+  startTestApi()
+  const { result } = renderHook(() => usePageData<Day>(monday))
+  await waitFor(() => expect(result.current.data?.note).toBe(''))
+  const toApi = globalThis.fetch
+  const asked: string[] = []
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (asked.push(url), toApi(url, init)))
+  await act(() => result.current.save(Promise.resolve({ ...result.current.data, note: 'Answered' }), { answer: true }))
+  expect(result.current.data?.note).toBe('Answered')
+  await settle()
+  expect(asked).toEqual([])
+})
+
+test("answer: one that arrives once the url is left is dropped: never the next url's, nor there on coming back from none", async () => {
+  startTestApi()
+  const { result, rerender } = renderHook(({ url }) => usePageData<Day>(url), { initialProps: { url: monday as string | null } })
+  await waitFor(() => expect(result.current.data?.date).toBe('2026-11-02'))
+  const { data } = result.current
+  async function answeredAfterLeavingFor(next: string | null) {
+    let answer = (_: unknown) => {}
+    let saved: Promise<boolean> = Promise.resolve(false)
+    act(() => void (saved = result.current.save(new Promise((resolve) => (answer = resolve)), { answer: true })))
+    rerender({ url: next })
+    answer(data)
+    await act(() => saved)
+  }
+
+  const releaseSunday = holdBack(sunday)
+  await answeredAfterLeavingFor(sunday)
+  expect(result.current.data).toBeUndefined()
+  releaseSunday()
+  await waitFor(() => expect(result.current.data?.date).toBe('2026-11-08'))
+
+  rerender({ url: monday })
+  await waitFor(() => expect(result.current.data?.date).toBe('2026-11-02'))
+  await answeredAfterLeavingFor(null)
+  const releaseMonday = holdBack(monday)
+  rerender({ url: monday })
+  expect(result.current.data).toBeUndefined()
+  releaseMonday()
+  await waitFor(() => expect(result.current.data?.date).toBe('2026-11-02'))
+})
+
+test('pollMs: read again that long after each answer while it says so, also after a read that failed; never once the page is gone', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+  onTestFinished(() => void vi.useRealTimers())
+  // 1: running, 2: no answer, 3: running, 4: done
+  const answers = [{ running: true }, undefined, { running: true }, { running: false }]
+  let asked = 0
+  vi.stubGlobal('fetch', async () => {
+    const answer = answers[asked++]
+    if (!answer) return Response.json({ error: 'Not now.' }, { status: 500 })
+    return Response.json(answer)
+  })
+  const usePoll = () => usePageData<{ running: boolean }>('/api/foods/import', { pollMs: ({ running }) => (running ? 60_000 : undefined) })
+  const { result, unmount } = renderHook(usePoll)
+  await waitFor(() => expect(result.current.data).toEqual({ running: true }))
+  const next = () => act(() => vi.advanceTimersByTimeAsync(60_000))
+  await next()
+  await waitFor(() => expect(result.current.readError).toBe('Not now.'))
+  expect(result.current.data).toEqual({ running: true })
+  await next()
+  expect(asked).toBe(3)
+  await next()
+  await waitFor(() => expect(result.current.data).toEqual({ running: false }))
+  await next()
+  expect(asked).toBe(4)
+  unmount()
+
+  answers.push({ running: true })
+  const again = renderHook(usePoll)
+  await waitFor(() => expect(again.result.current.data).toEqual({ running: true }))
+  again.unmount()
+  await next()
+  expect(asked).toBe(5)
+})

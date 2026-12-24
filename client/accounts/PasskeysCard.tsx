@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input'
 import { addPasskey, authConfig, passkeysHere, type AuthConfig, type PasskeyRow } from './account.ts'
 import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { useT } from '../i18n/index.ts'
 import { Field } from './signin/Frame.tsx'
 import { PasskeyOutcome, PasskeysElsewhere, usePasskeyOutcome } from './signin/Passkey.tsx'
@@ -35,63 +36,52 @@ export function PasskeysCard() {
   const all = useT().account
   const t = all.passkeys.card
   const [config, setConfig] = useState<AuthConfig>()
-  const [rows, setRows] = useState<PasskeyRow[]>()
-  const [error, setError] = useState('')
+  const { data: rows, error, readError, clearError, save, reload } = usePageData<PasskeyRow[]>('/api/auth/passkeys')
+  const [signInError, setSignInError] = useState('') // signing in again with the provider
   const proof = useProof()
   const [added, setAdded] = useState(false)
   const [editing, setEditing] = useState<{ id: string; name: string }>()
   const [removing, setRemoving] = useState<PasskeyRow>()
-  const [outcome, attempt] = usePasskeyOutcome()
+  const [outcome, attempt, setOutcome] = usePasskeyOutcome()
   const [busy, run] = useBusy()
-
-  const load = () =>
-    api
-      .get<PasskeyRow[]>('/api/auth/passkeys')
-      .then(setRows)
-      .catch((e: Error) => setError(e.message))
 
   useEffect(() => {
     void authConfig().then(setConfig)
-    void load()
   }, [])
 
+  /** As each action starts: what the last one came to goes, whichever it was. */
+  function start() {
+    setSignInError('')
+    clearError()
+    setOutcome({})
+    setAdded(false)
+  }
+
   const add = () =>
-    void run(() =>
-      attempt(async () => {
-        setError('')
-        setAdded(false)
+    void run(() => {
+      start()
+      return attempt(async () => {
         await addPasskey(proof.password)
         proof.done()
         setAdded(true)
-        await load()
-      }, proof.handled),
-    )
+        reload()
+      }, proof.handled)
+    })
 
   const rename = (event: React.FormEvent) => {
     event.preventDefault()
     if (!editing) return
     void run(async () => {
-      try {
-        setError('')
-        await api.put('/api/auth/passkeys/' + editing.id, { name: editing.name })
-        setEditing(undefined)
-        await load()
-      } catch (e) {
-        setError((e as Error).message)
-      }
+      start()
+      if (await save(api.put('/api/auth/passkeys/' + editing.id, { name: editing.name }))) setEditing(undefined)
     })
   }
 
   const remove = () =>
     run(async () => {
       if (!removing) return
-      try {
-        setError('')
-        await api.delete('/api/auth/passkeys/' + removing.id)
-        await load()
-      } catch (e) {
-        setError((e as Error).message)
-      }
+      start()
+      await save(api.delete('/api/auth/passkeys/' + removing.id))
       setRemoving(undefined)
     })
 
@@ -159,7 +149,7 @@ export function PasskeysCard() {
         )}
         {here === 'here' && (
           <>
-            <ProofFields proof={proof} config={config} text={t.reauth} onError={setError} />
+            <ProofFields proof={proof} config={config} text={t.reauth} onError={setSignInError} />
             <Button type="button" variant="outline" className="self-start" disabled={busy} onClick={add}>
               {all.passkeys.add}
             </Button>
@@ -168,7 +158,7 @@ export function PasskeysCard() {
         )}
         {config && !here && config.passkeys && <p className="text-sm text-muted-foreground">{t.unsupported}</p>}
         <PasskeysElsewhere config={config} />
-        <ErrorLine error={error} />
+        <ErrorLine error={signInError || error || readError} />
       </CardContent>
       <AlertDialog open={!!removing} onOpenChange={(open) => !open && setRemoving(undefined)}>
         <AlertDialogContent>

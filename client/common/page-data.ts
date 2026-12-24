@@ -14,14 +14,22 @@ export type PageData<T> = {
   loading: boolean
   /** The read failed and there is nothing to show (offline, never loaded on this phone): show NotLoaded. */
   failed: boolean
-  /** Why the last change sent with save was refused; empty once one goes through. */
+  /**
+   * Why the last read failed, in the server's words or the app's (no connection and nothing saved); empty once one
+   * goes through. For a page that says so while it goes on showing what it has.
+   */
+  readError: string
+  /** Why the last change sent with save was refused; empty once one goes through, or with clearError. */
   error: string
+  /** Forgets error: a page that does something else than save starts it with this. */
+  clearError: () => void
   /**
    * Sends a change, then loads again (on a refusal always; else unless reload is false). A queueable change (a
    * PendingWrite, offline/writes.ts) is shown at once as the overlay shows it and sent through the queue; a promise is
-   * a change sent some other way. Resolves to whether it went through; a refused one sets error.
+   * a change sent some other way. Resolves to whether it went through; a refused one sets error. answer: the change's
+   * answer is what the url answers now, so it is shown as it is, and not read again.
    */
-  save: (change: PendingWrite | Promise<unknown>, options?: { reload?: boolean }) => Promise<boolean>
+  save: (change: PendingWrite | Promise<unknown>, options?: { reload?: boolean; answer?: boolean }) => Promise<boolean>
   /** Shows a queueable change on the loaded data before the server has it, sent some other way (Today's save). */
   show: (write: PendingWrite) => void
   /** Loads again, e.g. after a change sent some other way. */
@@ -39,23 +47,45 @@ export type PageData<T> = {
  * url null: nothing to load yet (no exercise chosen), and the last answer is forgotten: back to the url, it shows only
  * once read afresh (the add sheet's suggestions, each time it opens). keep: show the last answer while the next one loads (searches,
  * Active/Archived), with `loading` to dim it. `beforeRead`: what to do before each read, e.g. send the reps still being
- * typed (the Training day). A failed read never rejects: it sets `failed` when there is nothing to show.
+ * typed (the Training day). pollMs: how long after an answer to read again (undefined: not), e.g. while an import runs; a
+ * poll that fails is tried again as long after. A failed read never rejects: it sets `readError`, and `failed` when there
+ * is nothing to show.
+ *
+ * A form keeps what is typed apart from the answer, over it (More → Profile), so that reading again never undoes it.
  */
-export function usePageData<T>(url: string | null, options: { keep?: boolean; beforeRead?: () => void } = {}): PageData<T> {
+export function usePageData<T>(
+  url: string | null,
+  options: { keep?: boolean; beforeRead?: () => void; pollMs?: (data: T) => number | undefined } = {},
+): PageData<T> {
   const [loaded, setLoaded] = useState<{ url: string; data: T }>()
   const [error, setError] = useState('')
-  const [failedUrl, setFailedUrl] = useState<string>()
-  const current = useRef({ url, beforeRead: options.beforeRead, request: 0 })
-  current.current.url = url
-  current.current.beforeRead = options.beforeRead
+  const [failure, setFailure] = useState<{ url: string; message: string }>()
+  const failedUrl = failure?.url
+  const current = useRef({ url, loaded, options, request: 0 })
+  Object.assign(current.current, { url, loaded, options })
   const sending = useRef(new Set<Promise<unknown>>()) // this hook's saves on their way
   const reading = useRef(false) // the latest read is on its way
+  const poll = useRef<{ on: boolean; timer?: ReturnType<typeof setTimeout> }>({ on: false }) // on: the page is there
+
+  /** An answer of url to show. */
+  function answered(url: string, data: T) {
+    setLoaded({ url, data })
+    setFailure(undefined)
+    pollAfter(data)
+  }
+
+  function pollAfter(data: T) {
+    clearTimeout(poll.current.timer)
+    const ms = current.current.options.pollMs?.(data)
+    if (ms !== undefined && poll.current.on) poll.current.timer = setTimeout(reload, ms)
+  }
 
   function reload() {
-    const { url, beforeRead } = current.current
+    const { url, options } = current.current
     const request = ++current.current.request
+    clearTimeout(poll.current.timer)
     if (url === null) return setLoaded(undefined) // nothing to load (yet); an answer on its way is dropped, the last forgotten
-    beforeRead?.()
+    options.beforeRead?.()
     reading.current = true
     Promise.all(sending.current)
       .then(() => api.get<T>(url))
@@ -63,25 +93,34 @@ export function usePageData<T>(url: string | null, options: { keep?: boolean; be
         (data) => {
           if (request !== current.current.request) return
           reading.current = false
-          setLoaded({ url, data })
-          setFailedUrl(undefined)
+          answered(url, data)
         },
-        () => {
+        (error: Error) => {
           if (request !== current.current.request) return
           reading.current = false
-          setFailedUrl(url)
+          setFailure({ url, message: error.message })
+          const { loaded } = current.current
+          if (loaded?.url === url) pollAfter(loaded.data)
         },
       )
   }
 
-  useEffect(reload, [url])
+  useEffect(() => {
+    poll.current.on = true
+    reload()
+    return () => {
+      poll.current.on = false
+      clearTimeout(poll.current.timer)
+    }
+  }, [url])
   useOnSynced(reload)
 
   function show(write: PendingWrite) {
     setLoaded((loaded) => (loaded?.url === current.current.url ? { url: loaded.url, data: withWrite(loaded.url, loaded.data, write) } : loaded))
   }
 
-  async function save(change: PendingWrite | Promise<unknown>, { reload: reloadAfter = true } = {}) {
+  async function save(change: PendingWrite | Promise<unknown>, { answer = false, reload: reloadAfter = !answer }: { reload?: boolean; answer?: boolean } = {}) {
+    const { url } = current.current
     // A read on its way may have been answered before this change: dropped, and read again once the change is sent.
     if (reading.current) {
       current.current.request++
@@ -96,8 +135,9 @@ export function usePageData<T>(url: string | null, options: { keep?: boolean; be
     const sent = request.catch(() => {})
     sending.current.add(sent)
     try {
-      await request
+      const data = await request
       setError('')
+      if (answer && url !== null && url === current.current.url) answered(url, data as T)
       return true
     } catch (e) {
       setError((e as Error).message)
@@ -112,5 +152,6 @@ export function usePageData<T>(url: string | null, options: { keep?: boolean; be
   // keep: another url's answer only while this one loads; once its read failed, nothing (failed: NotLoaded)
   const data = loaded?.url === url ? loaded.data : options.keep && url !== null && failedUrl !== url ? loaded?.data : undefined
   const loading = url !== null && loaded?.url !== url && failedUrl !== url
-  return { data, loading, failed: data === undefined && failedUrl === url, error, save, show, reload }
+  const readError = failure && failedUrl === url ? failure.message : ''
+  return { data, loading, failed: data === undefined && failedUrl === url, readError, error, clearError: () => setError(''), save, show, reload }
 }

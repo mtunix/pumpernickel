@@ -3,15 +3,16 @@ import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
-import { usePageData } from '../common/page-data.ts'
+import { type PageData, usePageData } from '../common/page-data.ts'
 import { useT } from '../i18n/index.ts'
 import type { Slot } from './supplement-types.ts'
 
 /**
  * Reminders per time of day: the times in use (and any with a reminder), each with its Remind by (empty: none), saved
- * when the field is left. While the ntfy reminders are off it says where to switch them on.
+ * when the field is left (with save: the answer is every time of day). While the ntfy reminders are off it says where to
+ * switch them on.
  */
-export function SlotReminders(props: { slots: Slot[]; inUse: Set<string>; onSaved: (slots: Slot[]) => void }) {
+export function SlotReminders(props: { slots: Slot[]; inUse: Set<string>; save: PageData<Slot[]>['save'] }) {
   const t = useT()
   const remindersOn = useRemindersOn()
   const shown = props.slots.filter((slot) => props.inUse.has(slot.key) || slot.remindBy)
@@ -27,7 +28,7 @@ export function SlotReminders(props: { slots: Slot[]; inUse: Set<string>; onSave
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {shown.map((slot) => (
-            <SlotReminder key={slot.key} slot={slot} onSaved={props.onSaved} />
+            <SlotReminder key={slot.key} slot={slot} save={props.save} />
           ))}
           {remindersOn === false && <p className="text-xs text-muted-foreground">{t.supplements.reminders.off(t.app.morePages.profile)}</p>}
         </CardContent>
@@ -36,14 +37,14 @@ export function SlotReminders(props: { slots: Slot[]; inUse: Set<string>; onSave
   )
 }
 
-function SlotReminder(props: { slot: Slot; onSaved: (slots: Slot[]) => void }) {
+function SlotReminder(props: { slot: Slot; save: PageData<Slot[]>['save'] }) {
   const t = useT()
   const [value, setValue] = useState(props.slot.remindBy ?? '')
   useEffect(() => setValue(props.slot.remindBy ?? ''), [props.slot.remindBy])
 
   function save() {
     if (value === (props.slot.remindBy ?? '')) return
-    api.put<Slot[]>(`/api/supplements/slots/${props.slot.key}`, { remindBy: value || null }).then(props.onSaved, () => {})
+    void props.save(api.put<Slot[]>(`/api/supplements/slots/${props.slot.key}`, { remindBy: value || null }), { answer: true })
   }
 
   return (

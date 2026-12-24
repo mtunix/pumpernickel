@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils'
 import { authConfig, useMe, type AuthConfig } from './account.ts'
 import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
+import { type PageData, usePageData } from '../common/page-data.ts'
 import { formatMomentDate } from '../common/dates.ts'
 import { type Messages, useT } from '../i18n/index.ts'
 import { ErrorLine, Field, Note } from './signin/Frame.tsx'
@@ -55,37 +56,30 @@ const date = (iso: string) => formatMomentDate(iso, 'short')
 const wholeLink = (link: string) => new URL(link, window.location.origin).href
 
 export function UsersPage() {
-  const [people, setPeople] = useState<Person[]>()
-  const [invites, setInvites] = useState<Invite[]>()
-  const [error, setError] = useState('')
   const [config, setConfig] = useState<AuthConfig>()
   // AUTH=header: the proxy lets people in and AUTH_ADMINS says who is an admin: no invites, roles or reset links here.
   const proxy = useMe()?.auth === 'header'
+  const people = usePageData<Person[]>('/api/admin/users')
+  const invites = usePageData<Invite[]>(proxy ? null : '/api/admin/invites')
   const oidcMessage = useOidcMessage(useOidcResult()) // (back from signing in again with the provider: what went wrong)
 
-  async function load() {
-    try {
-      const [loadedPeople, loadedInvites] = await Promise.all([api.get<Person[]>('/api/admin/users'), proxy ? [] : api.get<Invite[]>('/api/admin/invites')])
-      setPeople(loadedPeople)
-      setInvites(loadedInvites)
-      setError('')
-    } catch (e) {
-      setError((e as Error).message)
-    }
+  /** After a change of a person (an admin's invites end with their account). */
+  const reload = () => {
+    people.reload()
+    invites.reload()
   }
 
   useEffect(() => {
-    void load()
     if (!proxy) void authConfig().then(setConfig)
   }, [])
 
   return (
     <div className="flex flex-col gap-4">
       <ErrorLine error={oidcMessage} />
-      {!proxy && <InviteCard config={config} onMade={() => void load()} />}
-      {!proxy && invites && <InvitesCard invites={invites} onChanged={() => void load()} />}
-      <PeopleCard people={people} proxy={proxy} config={config} onChanged={() => void load()} />
-      <ErrorLine error={error} />
+      {!proxy && <InviteCard config={config} onMade={invites.reload} />}
+      {invites.data && <InvitesCard invites={invites.data} error={invites.error} save={invites.save} />}
+      <PeopleCard people={people.data} proxy={proxy} config={config} onChanged={reload} />
+      <ErrorLine error={people.readError || invites.readError} />
     </div>
   )
 }
@@ -211,20 +205,9 @@ function InviteCard({ config, onMade }: { config: AuthConfig | undefined; onMade
 }
 
 /** The invites not used, withdrawn or expired yet; each can be withdrawn. */
-function InvitesCard({ invites, onChanged }: { invites: Invite[]; onChanged: () => void }) {
+function InvitesCard({ invites, error, save }: { invites: Invite[] } & Pick<PageData<Invite[]>, 'error' | 'save'>) {
   const all = useT().people
   const t = all.invites
-  const [error, setError] = useState('')
-
-  async function withdraw(id: string) {
-    try {
-      setError('')
-      await api.delete(`/api/admin/invites/${id}`)
-      onChanged()
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
 
   return (
     <Card role="region" aria-label={t.title}>
@@ -245,7 +228,12 @@ function InvitesCard({ invites, onChanged }: { invites: Invite[]; onChanged: () 
                     <span className="font-medium">{name}</span>
                     <span className="text-sm text-muted-foreground">{t.line(invite.note ? role : null, date(invite.expiresAt), invite.createdBy)}</span>
                   </span>
-                  <Button variant="outline" size="sm" aria-label={t.withdrawNamed(name)} onClick={() => void withdraw(invite.id)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={t.withdrawNamed(name)}
+                    onClick={() => void save(api.delete(`/api/admin/invites/${invite.id}`))}
+                  >
                     {t.withdraw}
                   </Button>
                 </li>

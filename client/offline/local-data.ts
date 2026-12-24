@@ -109,7 +109,6 @@ export async function offlineAnswer(url: string): Promise<unknown> {
     return saved ?? suggestionsFrom((await load<YourFood[]>('foods')) ?? [], params.get('date') ?? new Date().toISOString().slice(0, 10))
   }
   if (path === '/api/combos/suggestions') return (await load<Combo[]>(`comboSuggestions:${params.get('meal')}`)) ?? []
-  if (path === '/api/activities/search') return []
   const key = savedKeyOf(url)
   return key ? load(key) : undefined
 }

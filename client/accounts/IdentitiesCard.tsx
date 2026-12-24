@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/
 import { authConfig, startOidc, type AuthConfig } from './account.ts'
 import { ProofFields, useProof } from './proof.tsx'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { useT } from '../i18n/index.ts'
 import { useOidcMessage, useOidcResult } from './signin/oidc-result.ts'
 import { useBusy } from '../common/use-busy.ts'
@@ -24,44 +25,38 @@ export function IdentitiesCard() {
   const t = all.identities
   const [config, setConfig] = useState<AuthConfig>()
   const proof = useProof()
-  const [identities, setIdentities] = useState<Identity[]>()
-  const [error, setError] = useState('')
+  const { data: identities, error, readError, clearError, save } = usePageData<Identity[]>('/api/auth/identities')
+  const [linkError, setLinkError] = useState('')
   const result = useOidcResult()
   const resultMessage = useOidcMessage(result)
   const [busy, run] = useBusy()
 
-  const load = () =>
-    api
-      .get<Identity[]>('/api/auth/identities')
-      .then(setIdentities)
-      .catch((e: Error) => setError(e.message))
-
   useEffect(() => {
     void authConfig().then(setConfig)
-    void load()
   }, [])
+
+  /** As linking or unlinking starts: why the last one failed goes, whichever it was. */
+  function start() {
+    setLinkError('')
+    clearError()
+  }
 
   const name = config?.oidc?.name ?? ''
   // (Signing in again with the provider links nothing: Link works then.)
   const link = () =>
     void run(async () => {
       try {
-        setError('')
+        start()
         await startOidc('link', undefined, proof.password)
         proof.done()
       } catch (e) {
-        if (!proof.handled(e)) setError((e as Error).message)
+        if (!proof.handled(e)) setLinkError((e as Error).message)
       }
     })
 
-  async function unlink(id: string) {
-    try {
-      setError('')
-      await api.delete(`/api/auth/identities/${id}`)
-      await load()
-    } catch (e) {
-      setError((e as Error).message)
-    }
+  const unlink = (identity: Identity) => {
+    start()
+    void save(api.delete(`/api/auth/identities/${identity.id}`))
   }
 
   return (
@@ -90,7 +85,7 @@ export function IdentitiesCard() {
                     <span className="text-sm text-muted-foreground">{identity.removable ? t.linked(formatMoment(identity.createdAt)) : t.last}</span>
                   </span>
                   {identity.removable && (
-                    <Button variant="outline" size="sm" aria-label={t.unlinkNamed(what)} onClick={() => void unlink(identity.id)}>
+                    <Button variant="outline" size="sm" aria-label={t.unlinkNamed(what)} onClick={() => unlink(identity)}>
                       {t.unlink}
                     </Button>
                   )}
@@ -101,14 +96,14 @@ export function IdentitiesCard() {
         )}
         {identities && identities.length === 0 && config?.oidc && (
           <>
-            <ProofFields proof={proof} config={config} text={all.passkeys.card.reauth} onError={setError} />
+            <ProofFields proof={proof} config={config} text={all.passkeys.card.reauth} onError={setLinkError} />
             <Button type="button" variant="outline" className="self-start" disabled={busy || !config.oidc.available} onClick={link}>
               {t.link(name)}
             </Button>
           </>
         )}
         {config?.oidc && !config.oidc.available && <p className="text-sm text-muted-foreground">{all.oidc.unavailable(name)}</p>}
-        <ErrorLine error={error} />
+        <ErrorLine error={linkError || error || readError} />
       </CardContent>
     </Card>
   )

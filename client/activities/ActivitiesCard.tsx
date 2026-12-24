@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { CalendarClock, Dumbbell, Plus, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { api } from '../common/api.ts'
+import { usePageData } from '../common/page-data.ts'
 import { getT, useT } from '../i18n/index.ts'
 import { useBusy } from '../common/use-busy.ts'
 import type { CompendiumActivity, DayActivity, PlannedActivity } from '../energy/nutrition-types.ts'
@@ -174,23 +175,12 @@ function AddActivityForm(props: {
   onAdd: (body: { code: string; minutes: number; note: string }, activity: CompendiumActivity) => unknown
 }) {
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<CompendiumActivity[]>([])
+  const { data: results = [], readError } = usePageData<CompendiumActivity[]>(`/api/activities/search?q=${encodeURIComponent(query)}`, { keep: true })
   const [chosen, setChosen] = useState<CompendiumActivity>()
   const [minutes, setMinutes] = useState('')
   const [note, setNote] = useState('')
   const [busy, run] = useBusy()
   const t = useT()
-
-  useEffect(() => {
-    let current = true // a slower answer to an older query must not replace a newer one
-    api
-      .get<CompendiumActivity[]>(`/api/activities/search?q=${encodeURIComponent(query)}`)
-      .then((found) => current && setResults(found))
-      .catch(() => {})
-    return () => {
-      current = false
-    }
-  }, [query])
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -266,7 +256,7 @@ function AddActivityForm(props: {
             </button>
           </li>
         ))}
-        {results.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">{t.today.activities.nothingFound}</li>}
+        {results.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">{readError || t.today.activities.nothingFound}</li>}
       </ul>
     </div>
   )

@@ -235,6 +235,36 @@ test('More → Account: adding with the password after 15 minutes (a wrong one r
   expect(await server.orm.em.fork().count(Passkey, { personId: server.ids.ann })).toBe(1)
 })
 
+test('More → Account: what an action came to goes when the next one starts: no old error beside a passkey added, nor the other way round', async () => {
+  const server = await withPasskeys()
+  await givePasskey(server, 'bea', 'beas password')
+  await open('/more/account')
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign in with a passkey' }))
+  const remove = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Remove Phone' }))
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Remove' }))
+  }
+  const toApi = globalThis.fetch
+  const offline = () => vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
+  await screen.findByRole('button', { name: 'Remove Phone' })
+  offline()
+  await remove()
+  await vi.waitFor(() => expect(card().getByRole('alert')).toHaveTextContent("You're offline. This needs a connection."))
+
+  vi.stubGlobal('fetch', toApi)
+  const second = fakeAuthenticator(origin) // (a security key: another authenticator)
+  vi.mocked(passkeys.create).mockImplementation(async (options) => second.create(options))
+  await userEvent.click(card().getByRole('button', { name: 'Add a passkey' }))
+  expect(await screen.findByText('Passkey added: you can sign in with it now.')).toBeInTheDocument()
+  expect(card().queryByRole('alert')).not.toBeInTheDocument()
+
+  await vi.waitFor(() => expect(card().getAllByRole('listitem')).toHaveLength(2))
+  offline()
+  await remove()
+  await vi.waitFor(() => expect(card().getByRole('alert')).toHaveTextContent("You're offline. This needs a connection."))
+  expect(screen.queryByText('Passkey added: you can sign in with it now.')).not.toBeInTheDocument()
+})
+
 test('without a password, after 15 minutes: "sign in again" with the passkey, then adding works', async () => {
   const server = await withPasskeys({ PASSWORD_LOGIN: 'false' })
   vi.useFakeTimers({ toFake: ['Date'], now: new Date() })

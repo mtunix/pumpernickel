@@ -123,6 +123,17 @@ test('offline search in the add sheet: your foods only, the rest needs a connect
   expect(sheet.getByRole('region', { name: 'Yours' })).toHaveTextContent('Müsli Schoko')
 })
 
+test('offline activity search: says it needs a connection, not that nothing was found', async () => {
+  const { goOffline } = await seed()
+  renderToday()
+  expect(await kcalLeft('2,010')).toBeInTheDocument()
+  goOffline()
+  await userEvent.click(screen.getByRole('button', { name: 'Add activity' }))
+  const found = within(await screen.findByRole('list', { name: 'Activities found' }))
+  expect(await found.findByText("No connection, and this wasn't loaded before.")).toBeInTheDocument()
+  expect(found.queryByText('Nothing found.')).not.toBeInTheDocument()
+})
+
 test('a queued change the server refuses shows its error and can be discarded', async () => {
   const { server, goOffline, goOnline } = await seed()
   renderToday()

@@ -1,6 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
+import { forgetSeen } from '../common/api.ts'
 import { paceHint, ProfilePage } from './ProfilePage.tsx'
+import { notifySynced } from '../offline/status.ts'
 import { startTestApi } from '../testing/test-api.ts'
 
 /** A new profile has no sex and goal picked: Save waits for both. */
@@ -101,6 +103,62 @@ test('a change applies from the chosen date; earlier days keep the old settings'
   expect(await screen.findByText('Current settings apply from 17 Nov.')).toBeInTheDocument()
   expect((await api.get('/api/profile?date=2026-11-16')).body).toMatchObject({ goal: 'cut', macroMode: 'perKg' })
   expect((await api.get('/api/profile?date=2026-11-17')).body).toMatchObject({ goal: 'maintain', macroMode: 'ratio', proteinPct: 35 })
+})
+
+test('read again after a sync, what is typed and not saved stays, the other fields follow; saved, they follow too', async () => {
+  const api = startTestApi()
+  const stored = { validFrom: '2026-11-01', sex: 'male', birthDate: '1990-01-01', heightCm: 180, pal: 1.4, goalWeightKg: 80 }
+  await api.put('/api/profile').send(stored)
+  render(<ProfilePage today="2026-11-17" />)
+  const goal = await screen.findByRole('textbox', { name: 'Goal weight (kg)' })
+  const pal = screen.getByRole('textbox', { name: 'Activity level (PAL)' })
+  await userEvent.clear(goal)
+  await userEvent.type(goal, '77')
+
+  await api.put('/api/profile').send({ ...stored, pal: 1.6, goalWeightKg: 79 }) // on another device
+  act(() => notifySynced())
+  await vi.waitFor(() => expect(pal).toHaveValue('1.6'))
+  expect(goal).toHaveValue('77')
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Saved. Applies from 17 Nov.')
+  expect((await api.get('/api/profile')).body).toMatchObject({ validFrom: '2026-11-17', pal: 1.6, goalWeightKg: 77 })
+
+  await api.put('/api/profile').send({ ...stored, validFrom: '2026-11-17', goalWeightKg: 75 })
+  act(() => notifySynced())
+  await vi.waitFor(() => expect(goal).toHaveValue('75'))
+})
+
+test('saved for a date before a later version: the page goes back to the version in force, once it is read again', async () => {
+  const api = startTestApi()
+  const stored = { sex: 'male', birthDate: '1990-01-01', heightCm: 180 }
+  await api.put('/api/profile').send({ ...stored, validFrom: '2026-11-10', pal: 1.6 })
+  render(<ProfilePage today="2026-11-17" />)
+  const pal = await screen.findByRole('textbox', { name: 'Activity level (PAL)' })
+  await userEvent.clear(pal)
+  await userEvent.type(pal, '1.5')
+  fireEvent.change(screen.getByLabelText('Applies from'), { target: { value: '2026-11-05' } })
+  const toApi = globalThis.fetch
+  let readAgain = () => {}
+  const held = new Promise<void>((resolve) => (readAgain = resolve))
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') === 'GET') await held
+    return toApi(url, init)
+  })
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('status')).toHaveTextContent('Saved. Applies from 5 Nov.')
+  expect(pal).toHaveValue('1.5') // (what was saved, until it is read again: never the values before for a moment)
+  readAgain()
+  await vi.waitFor(() => expect(pal).toHaveValue('1.6'))
+  expect(screen.getByText('Current settings apply from 10 Nov.')).toBeInTheDocument()
+  expect((await api.get('/api/profile?date=2026-11-06')).body).toMatchObject({ validFrom: '2026-11-05', pal: 1.5 })
+})
+
+test('offline and never loaded: says so, instead of an empty page', async () => {
+  startTestApi()
+  vi.stubGlobal('fetch', async () => Promise.reject(new TypeError('Failed to fetch')))
+  forgetSeen()
+  render(<ProfilePage today="2026-11-17" />)
+  expect(await screen.findByText(/hasn't been loaded on this phone yet/)).toBeInTheDocument()
 })
 
 test('says why a profile is refused', async () => {

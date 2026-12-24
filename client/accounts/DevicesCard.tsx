@@ -1,10 +1,10 @@
 // More → Account's devices signed in (AccountPage.tsx). Also formatMoment, as the cards show a moment.
-import { useEffect, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { api } from '../common/api.ts'
 import { formatMomentDate, formatTime } from '../common/dates.ts'
+import { usePageData } from '../common/page-data.ts'
 import { useT } from '../i18n/index.ts'
 import { deviceOf } from '../common/user-agent.ts'
 import { ErrorLine } from './DeleteCard.tsx'
@@ -21,28 +21,7 @@ export function formatMoment(iso: string) {
 /** The person's sessions on every device (GET /api/auth/sessions), last used first; another one can be signed out. */
 export function DevicesCard() {
   const t = useT().account.devices
-  const [sessions, setSessions] = useState<Session[]>()
-  const [error, setError] = useState('')
-
-  const load = () =>
-    api
-      .get<Session[]>('/api/auth/sessions')
-      .then(setSessions)
-      .catch((e: Error) => setError(e.message))
-
-  useEffect(() => {
-    void load()
-  }, [])
-
-  async function end(id: string) {
-    try {
-      setError('')
-      await api.delete(`/api/auth/sessions/${id}`)
-      await load()
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
+  const { data: sessions, error, readError, save } = usePageData<Session[]>('/api/auth/sessions')
 
   const nameOf = (session: Session) => {
     const { browser, system } = deviceOf(session.userAgent ?? '')
@@ -70,7 +49,12 @@ export function DevicesCard() {
                   </span>
                 </span>
                 {!session.current && (
-                  <Button variant="outline" size="sm" aria-label={t.signOutNamed(nameOf(session))} onClick={() => void end(session.id)}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    aria-label={t.signOutNamed(nameOf(session))}
+                    onClick={() => void save(api.delete(`/api/auth/sessions/${session.id}`))}
+                  >
                     {t.signOut}
                   </Button>
                 )}
@@ -78,7 +62,7 @@ export function DevicesCard() {
             ))}
           </ul>
         )}
-        <ErrorLine error={error} />
+        <ErrorLine error={error || readError} />
       </CardContent>
     </Card>
   )
