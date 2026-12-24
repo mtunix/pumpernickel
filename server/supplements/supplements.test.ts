@@ -351,6 +351,19 @@ describe('doses in steps', () => {
     expect((await request(app).put('/api/supplements/1').send({ step: 1 })).body).toMatchObject({ step: 1 })
   })
 
+  test('a dose reached but for a rounding error is not reminded of', async () => {
+    const { app, orm } = await testApp()
+    await send(app, 'post', '/api/supplements', { name: 'Iodine', dose: 0.8, unit: 'mg', slot: 'lunch' })
+    await send(app, 'put', '/api/supplements/slots/lunch', { remindBy: '14:00' })
+    const open = async (amount: number) => {
+      await send(app, 'put', `/api/supplements/1/intake/${today}`, { amount })
+      const slots = await dueSlotReminders(await firstUserEm(orm), today, '14:00', new Date(`${today}T13:00:00Z`), trainingDates)
+      return slots.flatMap((slot) => slot.supplements.map((s) => s.name))
+    }
+    expect(await open(0.7)).toEqual(['Iodine'])
+    expect(await open(0.7 + 0.1)).toEqual([]) // 0.7999999999999999
+  })
+
   test('the check-in counts last week per supplement', async () => {
     const app = await newApp()
     await request(app).post('/api/supplements').send({ name: 'Omega-3', dose: 2, unit: 'capsule', step: 1 })

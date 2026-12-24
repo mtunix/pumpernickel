@@ -7,7 +7,8 @@ import { usePageData } from '../common/page-data.ts'
 import { addDays, formatShortDay, formatWeekdayShort } from '../common/dates.ts'
 import { useT } from '../i18n/index.ts'
 import { LineChart } from '../common/LineChart.tsx'
-import { amountText, statusOf, type Supplement, type SupplementIntake } from './supplement-types.ts'
+import { amountText, type Supplement, type SupplementIntake } from './supplement-types.ts'
+import { doseStatus, isAboveDose } from '../../shared/supplements.ts'
 import { formatWeight, useUnits } from '../common/units.ts'
 import type { Run } from './SupplementForm.tsx'
 import { PeriodForm } from './PeriodForm.tsx'
@@ -113,7 +114,7 @@ function Week(props: { monday: string; today: string; taken: Map<string, number>
       {Array.from({ length: 7 }, (_, i) => {
         const date = addDays(props.monday, i)
         const amount = props.taken.get(date)
-        const status = statusOf(amount, props.dose)
+        const status = doseStatus(amount, props.dose)
         const future = date > props.today
         const skipped = amount === undefined && props.notDue.has(date) // not due: no missed day
         const said = amount !== undefined ? amountText(amount, props.unit) : skipped ? t.supplements.history.notDue : t.supplements.history.notTaken
@@ -132,7 +133,7 @@ function Week(props: { monday: string; today: string; taken: Map<string, number>
                     : skipped
                       ? 'scale-50 bg-muted'
                       : 'bg-muted',
-              amount !== undefined && amount > props.dose && 'ring-2 ring-success/40 ring-offset-1 ring-offset-card',
+              amount !== undefined && isAboveDose(amount, props.dose) && 'ring-2 ring-success/40 ring-offset-1 ring-offset-card',
             )}
           />
         )

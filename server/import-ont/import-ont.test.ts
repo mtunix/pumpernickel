@@ -12,6 +12,7 @@ import { fixtureFiles, ontFixtureZip, zipFiles } from './fixture-zip.ts'
 import { matchActivity } from './import.ts'
 import { ImportedItem } from './entities.ts'
 import { ontDay, parseCsv } from './ont.ts'
+import { send } from '../testing/requests.ts'
 import { testApp } from '../testing/test-databases.ts'
 import { userEm } from '../platform/owner.ts'
 import { firstUserId } from '../platform/users.ts'
@@ -184,6 +185,89 @@ test('importing again does not bring back what you deleted since', async () => {
   expect((await entries()).map((entry) => entry.name)).not.toContain('Kernige Haferflocken')
   expect(await em().count(Activity)).toBe(2)
   expect(await em().count(Food, { name: 'Chili sin Carne' })).toBe(0)
+})
+
+describe('the import does what the dry run says', () => {
+  /** What is stored, a line per row: a row made or changed shows as a line that wasn't there. */
+  async function rows(em: EntityManager) {
+    const lines = async (table: Promise<object[]>) => (await table).map((row) => JSON.stringify(row))
+    return {
+      entries: await lines(plainRows(em, DiaryEntry, {}, { fields: ['id', 'name', 'date'] })),
+      foods: await lines(plainRows(em, Food, {}, { fields: ['id', 'name'] })),
+      weights: await lines(plainRows(em, Weight, {}, { fields: ['date', 'kg'] })),
+      activities: await lines(plainRows(em, Activity, {}, { fields: ['id', 'date', 'note'] })),
+    }
+  }
+
+  /** A dry run, then the import with every clash replaced: the counts of both and of the rows made are the same; those counts. */
+  async function dryRunThenImport({ app, em }: Awaited<ReturnType<typeof setup>>, zip: ReturnType<typeof ontFixtureZip>) {
+    const dry = (await upload(app, '?dryRun=1', zip).expect(200)).body
+    const before = await rows(em())
+    const { entries, foods, weights, activities } = (await upload(app, '?diary=replace&weights=replace&activities=replace', zip).expect(200)).body
+    const after = await rows(em())
+    const made = (kind: keyof typeof after) => after[kind].filter((row) => !before[kind].includes(row)).length
+    const said = {
+      entries: dry.diary.new,
+      foods: dry.diary.newFoods,
+      weights: dry.weights.new + dry.weights.conflictDates.length,
+      activities: dry.activities.new,
+    }
+    expect({ entries, foods, weights, activities }).toEqual(said)
+    expect({ entries: made('entries'), foods: made('foods'), weights: made('weights'), activities: made('activities') }).toEqual(said)
+    return said
+  }
+
+  /** Deletes every food, their entries first: a food with entries would only be archived. */
+  async function deleteFoods({ app, em }: Awaited<ReturnType<typeof setup>>) {
+    for (const { id } of await plainRows(em(), DiaryEntry, { foodId: { $ne: null } }, { fields: ['id'] })) await send(app, 'delete', `/api/diary/${id}`)
+    for (const { id } of await plainRows(em(), Food, {}, { fields: ['id'] })) await send(app, 'delete', `/api/your-foods/${id}`)
+    expect(await em().count(Food)).toBe(0)
+  }
+
+  const nothing = { entries: 0, foods: 0, weights: 0, activities: 0 }
+
+  test.each([
+    { format: 'json', first: { entries: 9, foods: 2, weights: 3, activities: 3 } },
+    { format: 'csv', first: { entries: 3, foods: 1, weights: 0, activities: 1 } },
+  ] as const)('$format: the first time, again, and after its foods were deleted', async ({ format, first }) => {
+    const s = await setup()
+    const zip = ontFixtureZip(format)
+    expect(await dryRunThenImport(s, zip)).toEqual(first)
+    expect(await dryRunThenImport(s, zip)).toEqual(nothing)
+    await deleteFoods(s)
+    expect(await dryRunThenImport(s, zip)).toEqual(nothing)
+  })
+
+  test('a food deleted since that a new entry needs is made again', async () => {
+    const s = await setup()
+    await dryRunThenImport(s, ontFixtureZip('csv')) // one entry of the soup
+    await deleteFoods(s)
+    // The soup, for its second entry, and the chili, never imported.
+    expect(await dryRunThenImport(s, ontFixtureZip('json'))).toEqual({ entries: 6, foods: 2, weights: 3, activities: 2 })
+  })
+
+  test('skipping a date, a deleted food only its entries need is not made again', async () => {
+    const s = await setup()
+    await dryRunThenImport(s, ontFixtureZip('csv'))
+    // ONT's second soup is on the 6th, the chili on the 5th. Yours comes before the soup's entry goes: after it, SQLite
+    // would give yours that entry's id, and the import take it for its own.
+    await send(s.app, 'post', '/api/days/2026-10-06/diary', { meal: 'lunch', quick: { name: 'Mine', nutrients: { kcal: 500 } } })
+    await deleteFoods(s)
+    const { body } = await upload(s.app, '?diary=skip', ontFixtureZip()).expect(200)
+    expect(body).toMatchObject({ foods: 1, skippedDates: ['2026-10-06'] })
+    expect(await plainRows(s.em(), Food, {}, { fields: ['name'] })).toEqual([{ name: 'Chili sin Carne' }])
+  })
+
+  test('with rows of yours on its dates', async () => {
+    const s = await setup()
+    await send(s.app, 'post', '/api/days/2026-10-05/diary', { meal: 'lunch', quick: { name: 'Mine', nutrients: { kcal: 500 } } })
+    await send(s.app, 'put', '/api/weights/2026-10-06', { kg: 80 })
+    await send(s.app, 'put', '/api/weights/2026-10-05', { kg: 82.4 }) // the same as ONT's: stays
+    await send(s.app, 'post', '/api/days/2026-10-05/activities', { code: '12150', minutes: 10 })
+    expect(await dryRunThenImport(s, ontFixtureZip())).toEqual({ entries: 9, foods: 2, weights: 2, activities: 3 })
+    expect((await rows(s.em())).entries.join()).not.toContain('Mine')
+    expect(await s.em().count(Activity)).toBe(3)
+  })
 })
 
 test('a recipe never logged in ONT becomes one of your foods too', async () => {

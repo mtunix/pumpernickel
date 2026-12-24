@@ -8,13 +8,14 @@
   app knew; a loading phase is a period of its own), archive (a supplement ever taken is archived instead of deleted; its
   days stay and still count for the water) and delete for good from Archived. Protein powder belongs in the diary (kcal).
 - **Doses in steps** (`supplements.step`, "Per tap"; NULL = the whole dose): one tap on Today adds a step (e.g. 1 of 2
-  capsules) up to the dose, the minus takes one back, the pencil sets any amount. A day is **complete** at the dose (or
-  above), **partial** below it: a ring fills on Today ("1 of 2 capsules · tap for the next", header "2 of 3 complete ·
-  1 partial"), half dots in the 8-week grid, "full on 24, partly on 3 of the last 28 days" (`full28`). Each tap sends the
-  day's new total (PUT), so a queued tap sent twice can't count twice. Complete ones shrink to chips under the rest
-  ("✓ Creatine 3 g", the creatine stores named below them); a chip opens its row (minus, pencil) to correct a wrong
-  tick, a tap on the row folds it back. With every supplement complete the card folds to "✓ All 3 taken" (the chevron
-  opens it).
+  capsules) up to the dose, the minus takes one back, the pencil sets any amount. A day is **complete** at the dose
+  (or above), **partial** below it (one rule, `shared/supplements.ts`, for Today, the dots, the 28 days, the check-in
+  and the reminders; an amount within 1e-9 of the dose is the dose): a ring fills on Today ("1 of 2 capsules · tap for
+  the next", header "2 of 3 complete · 1 partial"), half dots in the 8-week grid, "full on 24, partly on 3 of the last
+  28 days" (`full28`). Each tap sends the day's new total (PUT), so a queued tap sent twice can't count twice.
+  Complete ones shrink to chips under the rest ("✓ Creatine 3 g", the creatine stores named below them); a chip opens
+  its row (minus, pencil) to correct a wrong tick, a tap on the row folds it back. With every supplement complete the
+  card folds to "✓ All 3 taken" (the chevron opens it).
 - **Times of day** (`supplements.slot`, "When"): On waking, Breakfast, Lunch, Dinner (named as the meals are, Profile &
   targets → Meals), Before bed, or Any time (`waking`, `breakfast`, `lunch`, `dinner`, `bed`, `any`; the default). Today
   lists the supplements by their time in the order of the day (then by their order), those not complete under the

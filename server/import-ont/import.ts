@@ -1,27 +1,17 @@
 // The ONT import: a dry run that says what would happen (counts, date range, conflicts, profile values), and the
-// import itself in one transaction. Every imported diary entry, activity and food is recorded in imported_items
+// import itself in one transaction. What an import does is decided once (actionsOf): the dry run counts those actions,
+// the import carries them out. Every imported diary entry, activity and food is recorded in imported_items
 // with its ONT key, so importing the same file again adds nothing. The rows themselves are written by the modules
 // that own them (the diary, your foods, the weigh-ins, the activities), as the app's own routes write them, and the
 // rows already there are read through them too.
 // The table is in entities.ts, the routes in import.routes.ts.
 import type { EntityManager } from '@mikro-orm/core'
-import { activityIdsAndDates, activityIdsOn, compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/index.ts'
-import {
-  createFood,
-  deleteEntry,
-  entryIdsAndDates,
-  entryIdsOn,
-  insertEntry,
-  isMarked,
-  setDayComplete,
-  yourFoodIds,
-  type FoodInput,
-  type NewEntry,
-} from '../diary/index.ts'
+import { activityIdsAndDates, compendium, compendiumActivity, deleteActivity, insertActivity } from '../activities/index.ts'
+import { createFood, deleteEntry, entryIdsAndDates, insertEntry, isMarked, setDayComplete, yourFoodIds, type FoodInput, type NewEntry } from '../diary/index.ts'
 import type { Nutrients } from '../../shared/food-data/item.ts'
 import { plainRows } from '../platform/orm-types.ts'
-import { putWeighIn, weighInOn, weighIns } from '../body/index.ts'
-import type { OntActivity, OntExport, OntIntake, OntRecipe } from './ont.ts'
+import { putWeighIn, weighIns } from '../body/index.ts'
+import type { OntActivity, OntExport, OntIntake, OntRecipe, OntWeight } from './ont.ts'
 import { ImportedItem } from './entities.ts'
 
 export type Choice = 'skip' | 'replace'
@@ -30,14 +20,12 @@ export type ImportOptions = { diary: Choice; weights: Choice; activities: Choice
 type Kind = 'intake' | 'activity' | 'food' | 'weight'
 
 /**
- * The rows an earlier import created for kind, by key (the row's id; null for weigh-ins, whose key is their date).
- * With existing (foods), only those still there (a food deleted since is made again when a new entry needs it);
- * without, also the deleted ones, so an entry or activity you deleted after importing it does not come back.
+ * The rows an earlier import created for kind, by key (the row's id; null for weigh-ins, whose key is their date), also
+ * those deleted since.
  */
-async function importedRows(em: EntityManager, kind: Kind, existing = false) {
+async function importedRows(em: EntityManager, kind: Kind) {
   const rows = await plainRows(em, ImportedItem, { source: 'ont', kind }, { fields: ['key', 'rowId'] })
-  const kept = existing ? new Set(await yourFoodIds(em)) : undefined
-  return new Map(rows.filter((row) => !kept || kept.has(row.rowId!)).map((row) => [row.key, row.rowId ?? null]))
+  return new Map(rows.map((row) => [row.key, row.rowId ?? null]))
 }
 
 async function remember(em: EntityManager, kind: Kind, key: string, rowId: number | null) {
@@ -148,32 +136,96 @@ function entryOf(intake: OntIntake, foodId: number | null): NewEntry {
   }
 }
 
-// Dry run and import ------------------------------------------------------------------------------------------
+// What an import does -----------------------------------------------------------------------------------------
 
-/** Dates (sorted) of items that have something of ours (rows: every entry's or activity's id and date) that no import created. */
-function datesWithOwnRows(rows: { id: number; date: string }[], dates: Set<string>, imported: Set<number | null>) {
-  const result = new Set<string>()
-  for (const row of rows) if (dates.has(row.date) && !imported.has(row.id)) result.add(row.date)
-  return [...result].sort()
+/** What is there already: your rows, and those earlier imports made (importedRows). */
+async function readState(em: EntityManager) {
+  return {
+    entries: await entryIdsAndDates(em),
+    activities: await activityIdsAndDates(em),
+    foodIds: new Set(await yourFoodIds(em)),
+    weighIns: new Map((await weighIns(em)).map((row) => [row.date, row.kg])),
+    imported: {
+      intakes: await importedRows(em, 'intake'),
+      foods: await importedRows(em, 'food'),
+      weights: await importedRows(em, 'weight'),
+      activities: await importedRows(em, 'activity'),
+    },
+  }
 }
 
-/** What an import would do with this export, without writing anything. */
+type State = Awaited<ReturnType<typeof readState>>
+
+/**
+ * Of dated items, those to add: the ones never imported (one you deleted after importing it does not come back). A date
+ * that gets some and has rows of yours, which no import made, is a clash: skip leaves its items out, replace removes
+ * your rows.
+ */
+function datedActions<T extends { key: string; date: string }>(items: T[], imported: Map<string, number | null>, rows: State['entries'], choice: Choice) {
+  const fresh = items.filter((item) => !imported.has(item.key))
+  const dates = new Set(fresh.map((item) => item.date))
+  const made = new Set(imported.values())
+  const yours = rows.filter((row) => dates.has(row.date) && !made.has(row.id))
+  const clashes = new Set(yours.map((row) => row.date))
+  return {
+    add: choice === 'replace' ? fresh : fresh.filter((item) => !clashes.has(item.date)),
+    remove: choice === 'replace' ? yours.map((row) => row.id) : [],
+    conflictDates: [...clashes].sort(),
+  }
+}
+
+/** Weights to store: new dates, and with replace those where you have another weight; dates imported before stay as they are now. */
+function weightActions(weights: OntWeight[], state: State, choice: Choice) {
+  const fresh = weights.filter((w) => !state.imported.weights.has(w.date))
+  const isNew = (w: OntWeight) => !state.weighIns.has(w.date)
+  const isChanged = (w: OntWeight) => !isNew(w) && Math.abs(state.weighIns.get(w.date)! - w.kg) > 1e-6
+  return {
+    put: fresh.filter((w) => isNew(w) || (choice === 'replace' && isChanged(w))),
+    conflictDates: fresh.filter(isChanged).map((w) => w.date),
+  }
+}
+
+/**
+ * The foods to create, those the new entries need first: one never imported, needed or not (a recipe not logged, a food
+ * of skipped entries); one deleted since only when a new entry needs it.
+ */
+function foodActions(data: OntExport, newIntakes: OntIntake[], state: State) {
+  const foods = new Map(foodsOf(data).map((food) => [food.key, food]))
+  const needed = new Set(newIntakes.map(foodKeyOf).filter((key) => key !== null))
+  const { imported, foodIds } = state
+  const isThere = (key: string) => foodIds.has(imported.foods.get(key)!)
+  const create = [...new Set([...needed, ...foods.keys()])].filter((key) => !imported.foods.has(key) || (needed.has(key) && !isThere(key)))
+  return create.map((key) => foods.get(key)!)
+}
+
+type Choices = Pick<ImportOptions, 'diary' | 'weights' | 'activities'>
+
+/** Everything an import of data does with these choices, given what is there: the one place that decides it. Pure. */
+function actionsOf(data: OntExport, state: State, choices: Choices) {
+  const { imported } = state
+  const diary = datedActions(data.intakes, imported.intakes, state.entries, choices.diary)
+  const activities = datedActions(data.activities, imported.activities, state.activities, choices.activities)
+  const inDiary = new Set(diary.add)
+  return {
+    diary,
+    foods: foodActions(data, diary.add, state),
+    weights: weightActions(data.weights, state, choices.weights),
+    activities: { ...activities, add: activities.add.map((activity) => ({ ...activity, match: matchActivity(activity) })) },
+    // The days with entries of the export, from this import or an earlier one: those marked complete or incomplete.
+    days: [...new Set(data.intakes.filter((intake) => inDiary.has(intake) || imported.intakes.has(intake.key)).map((intake) => intake.date))],
+  }
+}
+
+// Dry run and import ------------------------------------------------------------------------------------------
+
+/**
+ * What an import would do with this export, without writing anything. The choices aren't made yet: it counts the import
+ * that replaces every clash, and names the dates that clash (for the weights, counted apart from the new ones).
+ */
 export async function planImport(em: EntityManager, data: OntExport) {
-  const intakeRows = await importedRows(em, 'intake')
-  const activityRows = await importedRows(em, 'activity')
-  const foodRows = await importedRows(em, 'food', true)
-  const foodKeys = await importedRows(em, 'food')
-  const newIntakes = data.intakes.filter((intake) => !intakeRows.has(intake.key))
-  const newActivities = data.activities.filter((activity) => !activityRows.has(activity.key))
-  const foods = foodsOf(data)
-  const existingWeights = new Map((await weighIns(em)).map((row) => [row.date, row.kg]))
-  // A weigh-in imported before is skipped, also when you changed or deleted it since.
-  const weightKeys = await importedRows(em, 'weight')
-  const notImported = data.weights.filter((w) => !weightKeys.has(w.date))
-  const newWeights = notImported.filter((w) => !existingWeights.has(w.date))
-  const changedWeights = notImported.filter((w) => existingWeights.has(w.date) && Math.abs(existingWeights.get(w.date)! - w.kg) > 1e-6)
+  const state = await readState(em)
+  const { diary, foods, weights, activities } = actionsOf(data, state, { diary: 'replace', weights: 'replace', activities: 'replace' })
   const allDates = [...data.intakes, ...data.weights, ...data.activities].map((item) => item.date).sort()
-  const matched = newActivities.map((activity) => ({ activity, ...matchActivity(activity) }))
   const lastDay = data.trackedDays[data.trackedDays.length - 1]
   const lastWeight = data.weights[data.weights.length - 1]
   return {
@@ -183,29 +235,27 @@ export async function planImport(em: EntityManager, data: OntExport) {
     to: allDates[allDates.length - 1] ?? null,
     diary: {
       total: data.intakes.length,
-      new: newIntakes.length,
-      alreadyImported: data.intakes.length - newIntakes.length,
+      new: diary.add.length,
+      alreadyImported: data.intakes.length - diary.add.length,
       days: new Set(data.intakes.map((intake) => intake.date)).size,
-      withFood: newIntakes.filter((intake) => foodKeyOf(intake)).length,
-      quickAdds: newIntakes.filter((intake) => intake.quickAdd).length,
-      // Never imported, or deleted since and needed by a new entry (see runImport).
-      newFoods: foods.filter((food) => !foodKeys.has(food.key) || (!foodRows.has(food.key) && newIntakes.some((intake) => foodKeyOf(intake) === food.key)))
-        .length,
-      conflictDates: datesWithOwnRows(await entryIdsAndDates(em), new Set(newIntakes.map((i) => i.date)), new Set(intakeRows.values())),
+      withFood: diary.add.filter((intake) => foodKeyOf(intake)).length,
+      quickAdds: diary.add.filter((intake) => intake.quickAdd).length,
+      newFoods: foods.length,
+      conflictDates: diary.conflictDates,
     },
     weights: {
       total: data.weights.length,
-      new: newWeights.length,
-      same: data.weights.length - newWeights.length - changedWeights.length, // incl. those imported before
-      alreadyImported: data.weights.length - notImported.length,
-      conflictDates: changedWeights.map((w) => w.date),
+      new: weights.put.length - weights.conflictDates.length,
+      same: data.weights.length - weights.put.length, // incl. those imported before
+      alreadyImported: data.weights.filter((w) => state.imported.weights.has(w.date)).length,
+      conflictDates: weights.conflictDates,
     },
     activities: {
       total: data.activities.length,
-      new: newActivities.length,
-      alreadyImported: data.activities.length - newActivities.length,
-      approximate: matched.filter((m) => !m.exact).map((m) => ({ name: m.activity.name, ontCode: m.activity.code, code: m.code })),
-      conflictDates: datesWithOwnRows(await activityIdsAndDates(em), new Set(newActivities.map((a) => a.date)), new Set(activityRows.values())),
+      new: activities.add.length,
+      alreadyImported: data.activities.length - activities.add.length,
+      approximate: activities.add.filter((a) => !a.match.exact).map((a) => ({ name: a.name, ontCode: a.code, code: a.match.code })),
+      conflictDates: activities.conflictDates,
     },
     // Shown only: ONT exports no height, birthday or PAL, but its goals and the last weight are a starting point.
     profile: {
@@ -218,85 +268,51 @@ export async function planImport(em: EntityManager, data: OntExport) {
   }
 }
 
-export type ImportPlan = Awaited<ReturnType<typeof planImport>>
-
 /**
  * Imports the export: new items only; on a conflicting date per type keep ours (skip) or replace ours. All or nothing:
  * one transaction, through the modules' own functions (each nested one a savepoint in it).
  */
 export async function runImport(em: EntityManager, data: OntExport, options: ImportOptions) {
-  const plan = await planImport(em, data)
   return em.transactional(async (em) => {
-    const result = { entries: 0, foods: 0, weights: 0, activities: 0, completeDays: 0, skippedDates: [] as string[] }
-    const intakeRows = await importedRows(em, 'intake')
-    const foodRows = await importedRows(em, 'food', true)
-    const foodKeys = await importedRows(em, 'food')
+    const state = await readState(em)
+    const { diary, foods, weights, activities, days } = actionsOf(data, state, options)
 
-    // Diary: the dates with entries of yours are skipped, or those entries deleted first.
-    const conflicts = new Set(plan.diary.conflictDates)
-    const ours = new Set(intakeRows.values())
-    if (options.diary === 'replace') for (const date of conflicts) for (const id of await entryIdsOn(em, date)) if (!ours.has(id)) await deleteEntry(em, id)
-    const foods = new Map(foodsOf(data).map((food) => [food.key, food]))
-    const foodId = async (key: string) => {
-      if (!foodRows.has(key)) {
-        foodRows.set(key, await createOntFood(em, foods.get(key)!))
-        await remember(em, 'food', key, foodRows.get(key)!)
-        result.foods++
-      }
-      return foodRows.get(key)!
+    for (const id of diary.remove) await deleteEntry(em, id)
+    const foodIds = new Map(state.imported.foods)
+    for (const food of foods) {
+      const id = await createOntFood(em, food)
+      foodIds.set(food.key, id)
+      await remember(em, 'food', food.key, id)
     }
-    const diaryDates = new Set<string>()
-    for (const intake of data.intakes) {
-      if (intakeRows.has(intake.key)) {
-        diaryDates.add(intake.date)
-        continue
-      }
-      if (options.diary === 'skip' && conflicts.has(intake.date)) continue
+    for (const intake of diary.add) {
       const key = foodKeyOf(intake)
-      await remember(em, 'intake', intake.key, await insertEntry(em, entryOf(intake, key ? await foodId(key) : null)))
-      diaryDates.add(intake.date)
-      result.entries++
+      await remember(em, 'intake', intake.key, await insertEntry(em, entryOf(intake, key ? foodIds.get(key)! : null)))
     }
-    if (options.diary === 'skip') result.skippedDates.push(...conflicts)
-    // The other foods (recipes not logged, foods of skipped entries), unless an earlier import made them.
-    for (const key of foods.keys()) if (!foodKeys.has(key)) await foodId(key)
 
-    // Weights: new dates are added; a different weight on a date you have is kept or replaced; imported ones are skipped.
-    const changed = new Set(plan.weights.conflictDates)
-    const weightKeys = await importedRows(em, 'weight')
-    for (const weight of data.weights) {
-      if (weightKeys.has(weight.date)) continue
-      const exists = await weighInOn(em, weight.date)
-      if (exists && (!changed.has(weight.date) || options.weights === 'skip')) continue
-      await putWeighIn(em, weight.date, weight.kg)
-      await remember(em, 'weight', weight.date, null) // the weigh-in is the one on its date
-      result.weights++
+    for (const { date, kg } of weights.put) {
+      await putWeighIn(em, date, kg)
+      await remember(em, 'weight', date, null) // the weigh-in is the one on its date
     }
 
     // Activities: ONT's minutes and kcal with the closest Compendium code.
-    const activityRows = await importedRows(em, 'activity')
-    const activityConflicts = new Set(plan.activities.conflictDates)
-    const ourActivities = new Set(activityRows.values())
-    if (options.activities === 'replace')
-      for (const date of activityConflicts) for (const id of await activityIdsOn(em, date)) if (!ourActivities.has(id)) await deleteActivity(em, id)
-    for (const activity of data.activities) {
-      if (activityRows.has(activity.key)) continue
-      if (options.activities === 'skip' && activityConflicts.has(activity.date)) continue
-      const { code } = matchActivity(activity)
-      const note = `ONT: ${activity.name}${activity.description ? ` (${activity.description})` : ''}`
+    for (const id of activities.remove) await deleteActivity(em, id)
+    for (const { key, date, name, description, minutes, kcal, match } of activities.add) {
+      const note = `ONT: ${name}${description ? ` (${description})` : ''}`
       // ONT's custom activity is a kcal figure without minutes; ours need some.
-      const minutes = activity.minutes > 0 ? activity.minutes : 1
-      await remember(em, 'activity', activity.key, await insertActivity(em, { date: activity.date, code, minutes, kcal: activity.kcal, note }))
-      result.activities++
+      await remember(em, 'activity', key, await insertActivity(em, { date, code: match.code, minutes: minutes > 0 ? minutes : 1, kcal, note }))
     }
 
     // Day complete only on request: old logging may have gaps. Otherwise imported days without a mark are marked
     // incomplete, so they aren't completed automatically for being over (completePastDays).
-    for (const date of diaryDates)
-      if (options.markComplete) {
-        await setDayComplete(em, date, true)
-        result.completeDays++
-      } else if (!(await isMarked(em, date))) await setDayComplete(em, date, false)
-    return result
+    for (const date of days) if (options.markComplete || !(await isMarked(em, date))) await setDayComplete(em, date, options.markComplete)
+
+    return {
+      entries: diary.add.length,
+      foods: foods.length,
+      weights: weights.put.length,
+      activities: activities.add.length,
+      completeDays: options.markComplete ? days.length : 0,
+      skippedDates: options.diary === 'skip' ? diary.conflictDates : [],
+    }
   })
 }

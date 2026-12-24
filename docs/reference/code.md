@@ -20,6 +20,7 @@ them (units, language & format, adding a theme, the tests).
   - `diary/rules.ts`: scaling an entry's nutrients and how the API rounds them, a changed amount or portion (also the
     portion an entry was logged with), a quick add's name and nutrients, meal and day totals, and how your foods and
     combos are matched and ordered in a search;
+  - `supplements.ts`: whether a day's amount of a supplement is complete, partial or above its dose;
   - `food-data/`: `item.ts`, a food item and its nutrients; `normalize.ts`, the folding for search;
   - `activities/from-training.ts`: From training (done sets → minutes → kcal), also run offline by the client.
 - `server/` — the Express API; `training.db` through the ORM (see Database). Node runs the `.ts` files directly.
@@ -142,11 +143,12 @@ them (units, language & format, adding a theme, the tests).
   `adaptive.routes.ts` (`/api/adaptive-tdee/:date`) and `nutrition-history.routes.ts` (`/api/nutrition-history`,
   `/api/check-in/:date`).
 - `server/reminders/` — `reminders.ts`: the settings, the minute check, ntfy; its routes in `reminders.routes.ts`.
-- `server/import-ont/` — `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (dry run, import, activity
-  matching, conflicts, `imported_items`; the entries, foods, weigh-ins, activities and day complete go in through the
-  diary, your foods, `body/weight.ts` and `activities.ts`, as the app's own routes write them, and what is there
-  already is read through them too), `import.routes.ts` (its route), `entities.ts` (the `imported_items` table),
-  `fixture-zip.ts` and `fixtures/` (a made-up export in ONT's format).
+- `server/import-ont/` — `ont.ts` (reading ONT's export, JSON and CSV), `import.ts` (what an import does, worked out
+  once: the dry run counts it, the import carries it out; activity matching, conflicts, `imported_items`; the entries,
+  foods, weigh-ins, activities and day complete go in through the diary, your foods, `body/weight.ts` and
+  `activities.ts`, as the app's own routes write them, and what is there already is read through them too),
+  `import.routes.ts` (its route), `entities.ts` (the `imported_items` table), `fixture-zip.ts` and `fixtures/` (a
+  made-up export in ONT's format).
 - `server/setup/` — the first run (see First run): `setup.ts` (`setup_done` and `uses`, the instance's step of the
   setup, and the one-time `setup_done` for a database that was in use before; adding the starter content); its routes
   `GET/PUT /api/setup` and `POST /api/setup/starter` in `setup.routes.ts`.

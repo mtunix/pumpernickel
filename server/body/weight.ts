@@ -21,11 +21,6 @@ export async function putWeighIn(em: EntityManager, date: string, kg: number) {
 /** Every weigh-in, as date and kg. */
 export const weighIns = (em: EntityManager) => plainRows(em, Weight, {}, { fields: ['date', 'kg'] })
 
-/** The weigh-in of date (its kg), or undefined. */
-export async function weighInOn(em: EntityManager, date: string) {
-  return (await plainRows(em, Weight, { date }, { fields: ['kg'] }))[0]
-}
-
 /** Whether any weigh-in is stored. */
 export async function hasWeighIns(em: EntityManager) {
   return (await em.find(Weight, {}, { limit: 1 })).length > 0

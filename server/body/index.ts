@@ -5,5 +5,5 @@
 export { waistTables } from './entities.ts'
 export { hasProfile, profileOn, profileVersions, saveProfile, versionOn } from './profile.ts'
 export type { Profile } from './profile.ts'
-export { hasWeighIn, hasWeighIns, loadWeightLog, putWeighIn, weighInOn, weighIns } from './weight.ts'
+export { hasWeighIn, hasWeighIns, loadWeightLog, putWeighIn, weighIns } from './weight.ts'
 export type { WeightInfo, WeightLog } from './weight.ts'
