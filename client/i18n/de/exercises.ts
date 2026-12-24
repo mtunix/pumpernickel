@@ -4,6 +4,14 @@ export const exercises: Messages['exercises'] = {
   title: 'Übungen',
   description: 'Hake die Muskelgruppen an, die jede Übung trainiert: Ein Satz zählt für alle.',
   addFromLibrary: 'Aus der Bibliothek',
+  library: {
+    found: (n) => (n === 1 ? '1 deiner Übungen sieht wie eine aus der Bibliothek aus' : `${n} deiner Übungen sehen wie welche aus der Bibliothek aus`),
+    foundText: 'Verknüpfen merkt sich nur, welche es ist, damit sie nicht noch einmal angeboten wird. Name, Muskelgruppen und Erfassung bleiben, wie sie sind.',
+    list: 'Übungen zum Verknüpfen',
+    in: (name) => `Bibliothek: ${name}`,
+    unlink: 'Verknüpfung lösen',
+    unlinkName: (yours, name) => `Verknüpfung von ${yours} mit ${name} lösen`,
+  },
   howTitle: 'So funktionieren Übungen',
   how: (unit) =>
     `„Pro Satz erfassen“ legt fest, was „Heute“ pro Satz abfragt (Wiederholungen, Sekunden, ${unit}: Es schlägt den nächsten Satz aus dem vorigen oder dem letzten Mal vor). Mit einer leichteren Variante wird jeder Satz als Wiederholungen + leichtere Wiederholungen notiert, etwa 4 Pistols + 4 Box-Pistols; „Sekunden + Wdh. in der Zeit“ notiert beides, etwa 12 Hip Dips in 45 s Seitstütz. Darunter: die Aktivität, als die ein erledigter Satz zählt, und ihre Minuten inkl. Pause. „${unit} zusätzlich zum Körpergewicht“ zeigt Sätze auch in % des Körpergewichts (Klimmzüge, Hängen); „Eigene Anstrengung“ gibt der Übung ihre eigene RPE pro Tag, getrennt vom Rest (Bouldern). „Schwerer durch“ nennt, was sie ohne ${unit} schwerer macht, etwa Füße zu Händen in cm bei Pike-Push-ups, und den Schritt einer Stufe: „Heute“ behält den Wert ab dem Tag, an dem du ihn änderst, und Rekorde zählen die schwerere Einstellung zuerst. Bei Bändern ist „Bänder helfen“ für Übungen, die sie leichter machen, etwa unterstützte Klimmzüge: Der nächste Schritt ist weniger Band, dann keins. Kopieren legt eine neue Übung mit denselben Einstellungen an.`,

@@ -6,7 +6,7 @@ import { t } from '../../shared/i18n/index.ts'
 import { exerciseNameProblem, isSetting, isTimer, maxExerciseName } from '../../shared/training/rules.ts'
 import { assertBindable } from '../platform/orm-types.ts'
 import { requestEm } from '../platform/request-em.ts'
-import { addExercise, changeExercise, copyExercise, deleteExercise, type ExerciseChange, exercisesOf, tracks } from './exercises.ts'
+import { addExercise, changeExercise, copyExercise, deleteExercise, type ExerciseChange, exercisesOf, isLibraryId, linkExercise, tracks } from './exercises.ts'
 
 /** An exercise's groups as a request gives them: a list of ids (numbers, or digits as text; none: an empty list). */
 const isGroupIds = (value: unknown): value is number[] => Array.isArray(value) && value.every((id) => typeof id === 'number' || typeof id === 'string')
@@ -65,6 +65,15 @@ export function registerExerciseRoutes(app: Express) {
       if (exercise.refused === 'name') return res.status(400).json({ error: nameError(exercise.problem, t().training.exerciseName) })
       return res.status(404).json({ error: t().training.noSuchExercise })
     }
+    res.json(exercise)
+  })
+
+  // Which library exercise it is; null: none. A route of its own, so saving an exercise can't change it.
+  app.put('/api/exercises/:id/library', async (req, res) => {
+    const libraryId: unknown = req.body?.libraryId
+    if (libraryId !== null && !isLibraryId(libraryId)) return res.status(400).json({ error: 'libraryId is the id of a library exercise, or null.' })
+    const exercise = await linkExercise(requestEm(), req.params.id, libraryId)
+    if ('refused' in exercise) return res.status(404).json({ error: t().training.noSuchExercise })
     res.json(exercise)
   })
 

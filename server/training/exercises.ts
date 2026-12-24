@@ -158,6 +158,13 @@ export async function changeExercise(
   })
 }
 
+/** Links an exercise to the library exercise it is, or to none (null). Nothing else of it changes. */
+export async function linkExercise(em: EntityManager, id: unknown, libraryId: string | null): Promise<ExerciseSummary | Refusal<'no such exercise'>> {
+  const row = rowId(id)
+  if (row === undefined || !(await em.nativeUpdate(Exercise, { id: row }, { libraryId }))) return { refused: 'no such exercise' }
+  return exerciseOf((await em.findOne(Exercise, { id: row }))!, await groupIdsOf(em, row))
+}
+
 /** Deletes an exercise; its groups, plan entries and logged sets go with it (ON DELETE CASCADE). One transaction. */
 export async function deleteExercise(em: EntityManager, id: unknown) {
   const row = rowId(id) // one no row can have deletes nothing, as SQLite found nothing

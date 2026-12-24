@@ -135,7 +135,8 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     (`DELETE /api/exercises/:id`: its sets, plan entries and milestones go, for good); changing one (`PUT
     /api/exercises/:id`), rare and wide: how every set of it is logged and read (`track`, `measure`, the setting), or,
     archived, out of the plan of today and later ones (so a token can neither fix nor delete an exercise it made
-    wrong: the person does, in the app); the muscle groups' writes (`POST /api/groups`, `PUT` + `DELETE
+    wrong: the person does, in the app); linking one to the library (`PUT /api/exercises/:id/library`: confirmed by the
+    person); the muscle groups' writes (`POST /api/groups`, `PUT` + `DELETE
     /api/groups/:id`: deleting one takes it off every exercise and out of the weekly sets); the plans over time (`POST
     /api/plans`, `PUT` + `DELETE /api/plans/:id`: a moved start re-plans the days between, deleting the last plan
     deletes its week; rare); a day's setting (`PUT /api/days/:date/exercises/:exerciseId/setting`: from a date on,

@@ -103,5 +103,10 @@ export const setup: Messages['setup'] = {
     added: (name) => `${name}, hinzugefügt`,
     add: (name) => `${name} hinzufügen`,
     none: 'Keine Übung in der Bibliothek passt.',
+    yours: (name, archived) => `Du hast sie als ${name}${archived ? ', archiviert' : ''}`,
+    link: 'Verknüpfen',
+    linkName: (yours, name) => `${yours} mit ${name} verknüpfen`,
+    addAnyway: 'Trotzdem hinzufügen',
+    addAnywayName: (name) => `${name} trotzdem hinzufügen`,
   },
 }

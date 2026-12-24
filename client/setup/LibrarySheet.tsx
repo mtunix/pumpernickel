@@ -1,20 +1,22 @@
 import { useRef, useState } from 'react'
 import { Check, Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, focusSheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 import { api } from '../common/api.ts'
-import { getLocale, useT } from '../i18n/index.ts'
+import { useT } from '../i18n/index.ts'
 import { groupsOf } from '../../shared/training/starter/exercises.ts'
 import { localStarter, type LocalStarterExercise } from '../../shared/training/starter/localized.ts'
+import { libraryFinds, librarySuggestions } from '../../shared/training/starter/match.ts'
+import { sameName } from '../training/exercises/library.ts'
 import type { Exercise } from '../training/types.ts'
-
-const sameName = (a: string, b: string) => a.localeCompare(b, getLocale(), { sensitivity: 'base' }) === 0
 
 /**
  * Common exercises to add with one tap, found by name or muscle group (shared/training/starter/exercises.ts). One you
- * have already (added from here, whatever its name is now, or of the same name) shows as added. The sheet stays open, so
- * several can be added in a row; onAdded follows each.
+ * have already (added from here, whatever its name is now, or of the same name) shows as added; one that one of yours
+ * looks like ("You have it as Dips") can be linked to it, or added anyway. The sheet stays open, so several can be added
+ * in a row; onAdded follows each.
  */
 export function LibrarySheet(props: {
   open: boolean
@@ -22,41 +24,9 @@ export function LibrarySheet(props: {
   have: Exercise[] // your exercises, archived ones too
   onAdded: () => void
 }) {
-  const t = useT().setup.library
-  const starter = localStarter() // in the language shown: the groups are names in it
-  const [query, setQuery] = useState('')
-  const [group, setGroup] = useState<string | null>(null)
-  const [added, setAdded] = useState<string[]>([]) // (ids) added while open, before the list of yours has reloaded
-  const [error, setError] = useState('')
   const search = useRef<HTMLInputElement>(null)
-  const wanted = query.trim().toLocaleLowerCase()
-  const shown = starter.exercises.filter((exercise) => exercise.name.toLocaleLowerCase().includes(wanted) && (!group || groupsOf(exercise).includes(group)))
-  const isYours = ({ id, name }: LocalStarterExercise) => added.includes(id) || props.have.some((have) => have.libraryId === id || sameName(have.name, name))
-
-  function show(open: boolean) {
-    props.onOpenChange(open)
-    if (!open) {
-      setQuery('')
-      setGroup(null)
-      setAdded([])
-      setError('')
-    }
-  }
-
-  async function add(id: string) {
-    setAdded((ids) => [...ids, id])
-    try {
-      await api.post('/api/setup/starter', { exercises: [id] })
-      setError('')
-      props.onAdded()
-    } catch (e) {
-      setAdded((ids) => ids.filter((other) => other !== id))
-      setError((e as Error).message)
-    }
-  }
-
   return (
-    <Sheet open={props.open} onOpenChange={show}>
+    <Sheet open={props.open} onOpenChange={props.onOpenChange}>
       <SheetContent
         side="center"
         className="mx-auto max-h-[80dvh] max-w-xl gap-0 overflow-hidden"
@@ -66,64 +36,124 @@ export function LibrarySheet(props: {
           search.current.focus()
         }}
       >
-        <div className="flex flex-col gap-2 border-b px-4 pt-4 pb-3">
-          <SheetTitle className="pr-8">{t.title}</SheetTitle>
-          <SheetDescription className="sr-only">{t.description}</SheetDescription>
-          <Input ref={search} type="search" aria-label={t.find} placeholder={t.find} value={query} onChange={(e) => setQuery(e.target.value)} />
-          <div role="group" aria-label={t.group} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-0.5">
-            {[null, ...starter.groups].map((name) => (
-              <button
-                key={name ?? 'all'}
-                type="button"
-                aria-pressed={group === name}
-                className={cn(
-                  'shrink-0 rounded-full border px-2.5 py-1 text-[13px] whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
-                  group === name && 'border-primary bg-primary text-primary-foreground',
-                )}
-                onClick={() => setGroup(name)}
-              >
-                {name ?? t.all}
-              </button>
-            ))}
-          </div>
-          {error && <p className="text-sm text-destructive">{error}</p>}
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {shown.length > 0 ? (
-            <ul className="divide-y">
-              {shown.map((exercise) => {
-                const yours = isYours(exercise)
-                return (
-                  <li key={exercise.id}>
-                    <button
-                      type="button"
-                      disabled={yours}
-                      aria-label={yours ? t.added(exercise.name) : t.add(exercise.name)}
-                      className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:hover:bg-transparent"
-                      onClick={() => add(exercise.id)}
-                    >
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className={cn(yours && 'text-muted-foreground')}>{exercise.name}</span>
-                        <span className="flex text-xs text-muted-foreground">
-                          <span className="truncate">{groupsOf(exercise).join(', ')}</span>
-                          {exercise.perSide && <span className="shrink-0 whitespace-pre"> · {t.perSide}</span>}
-                        </span>
-                      </span>
-                      {yours ? (
-                        <Check className="size-5 shrink-0 text-success" aria-hidden />
-                      ) : (
-                        <Plus className="size-5 shrink-0 rounded-full border border-dashed p-0.5 text-muted-foreground" aria-hidden />
-                      )}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <p className="px-4 py-6 text-center text-muted-foreground">{t.none}</p>
-          )}
-        </div>
+        <LibraryList search={search} have={props.have} onAdded={props.onAdded} />
       </SheetContent>
     </Sheet>
+  )
+}
+
+/** What is in the sheet: only there while it is open, so a closed one compares no names and forgets what was typed. */
+function LibraryList(props: { search: React.RefObject<HTMLInputElement | null>; have: Exercise[]; onAdded: () => void }) {
+  const t = useT().setup.library
+  const starter = localStarter() // in the language shown: the groups are names in it
+  const [query, setQuery] = useState('')
+  const [group, setGroup] = useState<string | null>(null)
+  const [added, setAdded] = useState<string[]>([]) // (ids) added while open, before the list of yours has reloaded
+  const [error, setError] = useState('')
+  const shown = starter.exercises.filter((exercise) => libraryFinds(exercise, query) && (!group || groupsOf(exercise).includes(group)))
+  // (One of the same name linked to another library exercise is that other one, as the server sees it: addStarter.)
+  const isYours = ({ id, name }: LocalStarterExercise) =>
+    added.includes(id) || props.have.some((have) => have.libraryId === id || (!have.libraryId && sameName(have.name, name)))
+
+  const similar = new Map(
+    librarySuggestions(props.have)
+      .toReversed()
+      .map(({ exercise, libraryId }) => [libraryId, exercise]),
+  ) // (of several, the first)
+
+  const add = (id: string) => have(id, () => api.post('/api/setup/starter', { exercises: [id] }))
+  const link = (id: string, yours: Exercise) => have(id, () => api.put(`/api/exercises/${yours.id}/library`, { libraryId: id }))
+
+  /** Shows the library exercise of this id as added at once, and no longer if the request that makes it so fails. */
+  async function have(id: string, request: () => Promise<unknown>) {
+    setAdded((ids) => [...ids, id])
+    try {
+      await request()
+      setError('')
+      props.onAdded()
+    } catch (e) {
+      setAdded((ids) => ids.filter((other) => other !== id))
+      setError((e as Error).message)
+    }
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-2 border-b px-4 pt-4 pb-3">
+        <SheetTitle className="pr-8">{t.title}</SheetTitle>
+        <SheetDescription className="sr-only">{t.description}</SheetDescription>
+        <Input ref={props.search} type="search" aria-label={t.find} placeholder={t.find} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <div role="group" aria-label={t.group} className="-mx-4 flex gap-1 overflow-x-auto px-4 pb-0.5">
+          {[null, ...starter.groups].map((name) => (
+            <button
+              key={name ?? 'all'}
+              type="button"
+              aria-pressed={group === name}
+              className={cn(
+                'shrink-0 rounded-full border px-2.5 py-1 text-[13px] whitespace-nowrap outline-none focus-visible:ring-3 focus-visible:ring-ring/50',
+                group === name && 'border-primary bg-primary text-primary-foreground',
+              )}
+              onClick={() => setGroup(name)}
+            >
+              {name ?? t.all}
+            </button>
+          ))}
+        </div>
+        {error && <p className="text-sm text-destructive">{error}</p>}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {shown.length > 0 ? (
+          <ul className="divide-y">
+            {shown.map((exercise) => {
+              const yours = isYours(exercise)
+              const like = yours ? undefined : similar.get(exercise.id)
+              if (like)
+                return (
+                  <li key={exercise.id} className="flex flex-col gap-2 px-4 py-2">
+                    <span className="flex min-w-0 flex-col">
+                      <span>{exercise.name}</span>
+                      <span className="text-xs text-muted-foreground">{t.yours(like.name, like.archived)}</span>
+                    </span>
+                    <span className="flex flex-wrap gap-2">
+                      <Button size="sm" aria-label={t.linkName(like.name, exercise.name)} onClick={() => link(exercise.id, like)}>
+                        {t.link}
+                      </Button>
+                      <Button size="sm" variant="outline" aria-label={t.addAnywayName(exercise.name)} onClick={() => add(exercise.id)}>
+                        {t.addAnyway}
+                      </Button>
+                    </span>
+                  </li>
+                )
+              return (
+                <li key={exercise.id}>
+                  <button
+                    type="button"
+                    disabled={yours}
+                    aria-label={yours ? t.added(exercise.name) : t.add(exercise.name)}
+                    className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:hover:bg-transparent"
+                    onClick={() => add(exercise.id)}
+                  >
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className={cn(yours && 'text-muted-foreground')}>{exercise.name}</span>
+                      <span className="flex text-xs text-muted-foreground">
+                        <span className="truncate">{groupsOf(exercise).join(', ')}</span>
+                        {exercise.perSide && <span className="shrink-0 whitespace-pre"> · {t.perSide}</span>}
+                      </span>
+                    </span>
+                    {yours ? (
+                      <Check className="size-5 shrink-0 text-success" aria-hidden />
+                    ) : (
+                      <Plus className="size-5 shrink-0 rounded-full border border-dashed p-0.5 text-muted-foreground" aria-hidden />
+                    )}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <p className="px-4 py-6 text-center text-muted-foreground">{t.none}</p>
+        )}
+      </div>
+    </>
   )
 }

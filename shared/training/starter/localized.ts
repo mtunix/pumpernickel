@@ -77,8 +77,12 @@ function translated(translation: StarterTranslation): LocalStarter {
 const cache = new Map<Language, LocalStarter>()
 
 /** The starter content in the language now (shared: read it, don't change it). */
-export function localStarter(): LocalStarter {
-  const language = languageOf(currentLocale())
+export const localStarter = () => starterIn(languageOf(currentLocale()))
+
+/** The starter content in every language, English first. */
+export const everyStarter = () => [english, ...(Object.keys(translations) as Language[]).map(starterIn)]
+
+function starterIn(language: Language): LocalStarter {
   const translation = translations[language]
   if (!translation) return english
   if (!cache.has(language)) cache.set(language, translated(translation))

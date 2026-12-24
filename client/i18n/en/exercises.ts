@@ -5,6 +5,14 @@ export const exercises = {
   title: 'Exercises',
   description: 'Tick the muscle groups each exercise trains: a set counts for all of them.',
   addFromLibrary: 'Add from library',
+  library: {
+    found: (n: number) => (n === 1 ? '1 of yours looks like a library exercise' : `${n} of yours look like library exercises`),
+    foundText: 'Linking only notes which one it is, so it is not offered again. Its name, muscle groups and logging stay as they are.',
+    list: 'Exercises to link',
+    in: (name: string) => `Library: ${name}`,
+    unlink: 'Unlink',
+    unlinkName: (yours: string, name: string) => `Unlink ${yours} from ${name}`,
+  },
   /** The "How exercises work" fold-out; unit: kg or lb. Names in quotes are the labels below each exercise. */
   howTitle: 'How exercises work',
   how: (unit: string) =>

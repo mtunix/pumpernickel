@@ -6,7 +6,8 @@ import { ExercisesPage } from '../training/exercises/ExercisesPage.tsx'
 import { PlanPage } from '../training/plan/PlanPage.tsx'
 import { startTestApi } from '../testing/test-api.ts'
 import { TrainingPage } from '../training/TrainingPage.tsx'
-import type { PlanEntry } from '../training/types.ts'
+import type { Exercise, PlanEntry } from '../training/types.ts'
+import { LibrarySheet } from './LibrarySheet.tsx'
 
 const names = async (api: ReturnType<typeof startTestApi>, url: string) => (await api.get(url)).body.map((row: { name: string }) => row.name)
 
@@ -127,6 +128,88 @@ test('Add from library says which exercises count per side', async () => {
   const sheet = await screen.findByRole('dialog', { name: 'Add from library' })
   expect(within(sheet).getByRole('button', { name: 'Add Split squat' })).toHaveTextContent('Quads, Glutes · per side')
   expect(within(sheet).getByRole('button', { name: 'Add Back squat' })).not.toHaveTextContent('per side')
+})
+
+test('Add from library: one that looks like yours is linked to it, or added anyway', async () => {
+  const api = startTestApi()
+  await api.post('/api/exercises').send({ name: 'Dips', groupIds: [] })
+  await api.post('/api/exercises').send({ name: 'Military press', groupIds: [] })
+  render(<ExercisesPage />)
+  await screen.findByRole('group', { name: 'Dips' })
+
+  await userEvent.click(screen.getByRole('button', { name: 'Add from library' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Add from library' })
+  const search = within(sheet).getByRole('searchbox', { name: 'Find an exercise' })
+  await userEvent.type(search, 'military') // one of its other names
+  expect(within(sheet).getByText('You have it as Military press')).toBeInTheDocument()
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Add Overhead press anyway' }))
+  expect(await within(sheet).findByRole('button', { name: 'Overhead press, added' })).toBeDisabled()
+
+  await userEvent.clear(search)
+  await userEvent.type(search, 'chest dip')
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Link Dips to Dip' }))
+  expect(await within(sheet).findByRole('button', { name: 'Dip, added' })).toBeDisabled()
+
+  await waitFor(async () =>
+    expect((await api.get('/api/exercises')).body.map((e: { name: string; libraryId: string | null }) => [e.name, e.libraryId])).toEqual([
+      ['Dips', 'dip'],
+      ['Military press', null],
+      ['Overhead press', 'overhead-press'],
+    ]),
+  )
+})
+
+test('Add from library: of several that look like one, it names one not archived, the oldest', async () => {
+  const api = startTestApi()
+  for (const name of ['OHP', 'Military press', 'Barbell shoulder press']) await api.post('/api/exercises').send({ name, groupIds: [] })
+  const [first] = (await api.get('/api/exercises')).body
+  await api.put('/api/exercises/1').send({ ...first, archived: true })
+  render(<ExercisesPage />)
+  await screen.findByRole('group', { name: 'Military press' })
+  await userEvent.click(screen.getByRole('button', { name: 'Add from library' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Add from library' })
+  expect(within(sheet).getByText('You have it as Military press')).toBeInTheDocument()
+})
+
+test('Add from library: an add or a link the server refuses is not shown as added', async () => {
+  const api = startTestApi()
+  await api.post('/api/exercises').send({ name: 'Dips', groupIds: [] })
+  render(<ExercisesPage />)
+  await screen.findByRole('group', { name: 'Dips' })
+  await userEvent.click(screen.getByRole('button', { name: 'Add from library' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Add from library' })
+
+  const toApi = globalThis.fetch
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) =>
+    (init?.method ?? 'GET') === 'GET' ? toApi(url, init) : new Response(JSON.stringify({ error: `No ${init?.method}` }), { status: 500 }),
+  )
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Add Plank' }))
+  expect(await within(sheet).findByText('No POST')).toBeInTheDocument()
+  expect(within(sheet).getByRole('button', { name: 'Add Plank' })).toBeEnabled()
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Link Dips to Dip' }))
+  expect(await within(sheet).findByText('No PUT')).toBeInTheDocument()
+  expect(within(sheet).getByRole('button', { name: 'Link Dips to Dip' })).toBeInTheDocument()
+})
+
+test('Add from library: a name you gave to another library exercise does not count as having that one', async () => {
+  const api = startTestApi()
+  await api.post('/api/setup/starter').send({ exercises: ['dumbbell-bench-press'] })
+  const [dumbbells] = (await api.get('/api/exercises')).body
+  await api.put('/api/exercises/1').send({ ...dumbbells, name: 'Bench press' })
+  render(<ExercisesPage />)
+  await screen.findByRole('group', { name: 'Bench press' })
+  await userEvent.click(screen.getByRole('button', { name: 'Add from library' }))
+  const sheet = await screen.findByRole('dialog', { name: 'Add from library' })
+  expect(within(sheet).getByRole('button', { name: 'Dumbbell bench press, added' })).toBeDisabled()
+  await userEvent.click(within(sheet).getByRole('button', { name: 'Add Bench press' }))
+  await waitFor(async () => expect(await names(api, '/api/exercises')).toEqual(['Bench press', 'Barbell bench press']))
+})
+
+test('Add from library does nothing with your exercises while it is closed', () => {
+  let reads = 0
+  const have = new Proxy<Exercise[]>([], { get: (list, key) => (reads++, Reflect.get(list, key)) })
+  render(<LibrarySheet open={false} onOpenChange={() => {}} have={have} onAdded={() => {}} />)
+  expect(reads).toBe(0)
 })
 
 describe('Training', () => {

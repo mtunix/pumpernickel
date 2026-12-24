@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Archive, ArchiveRestore, CircleAlert, Copy, Library, Plus, Trash2 } from 'lucide-react'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -21,10 +22,12 @@ import { api } from '../../common/api.ts'
 import { usePageData, type PageData } from '../../common/page-data.ts'
 import { ExerciseActivityFields, useTrainingActivities } from './ExerciseActivityFields.tsx'
 import { BandsCard } from './BandsCard.tsx'
+import { isNamedAsLibrary, libraryName } from './library.ts'
 import { SettingInputs } from '../SettingInputs.tsx'
 import { LibrarySheet } from '../../setup/LibrarySheet.tsx'
 import { exerciseNameProblem, maxExerciseName } from '../../../shared/training/rules.ts'
 import { localStarter } from '../../../shared/training/starter/localized.ts'
+import { librarySuggestions } from '../../../shared/training/starter/match.ts'
 import { getLocale, type Messages, useT } from '../../i18n/index.ts'
 import type { Exercise, Group } from '../types.ts'
 import { useUnits, weightUnit } from '../../common/units.ts'
@@ -62,6 +65,7 @@ export function ExercisesPage() {
   const [exercises, setExercises] = useState<Exercise[]>([])
   const [error, setError] = useState('')
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const addFromLibrary = useRef<HTMLButtonElement>(null)
   const training = useTrainingActivities(setError)
 
   const groupsRead = usePageData<Group[]>('/api/groups')
@@ -125,6 +129,12 @@ export function ExercisesPage() {
   const byName = [...exercises].sort((a, b) => a.name.localeCompare(b.name, getLocale(), { sensitivity: 'base' })) // A–Z
   const active = byName.filter((exercise) => !exercise.archived)
   const archived = byName.filter((exercise) => exercise.archived)
+  const suggestions = librarySuggestions(byName).filter(({ exercise }) => !exercise.archived) // (an archived one's link counts)
+
+  function link(exercise: Exercise, libraryId: string | null) {
+    setExercises((list) => list.map((other) => (other.id === exercise.id ? { ...other, libraryId } : other)))
+    return save(api.put(`/api/exercises/${exercise.id}/library`, { libraryId }))
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -140,7 +150,7 @@ export function ExercisesPage() {
           <h2 className="font-heading text-base font-semibold">{t.title}</h2>
           <CardDescription className="col-span-2">{t.description}</CardDescription>
           <CardAction className="row-span-1">
-            <Button variant="outline" size="sm" onClick={() => setLibraryOpen(true)}>
+            <Button ref={addFromLibrary} variant="outline" size="sm" onClick={() => setLibraryOpen(true)}>
               <Library /> {t.addFromLibrary}
             </Button>
           </CardAction>
@@ -150,6 +160,7 @@ export function ExercisesPage() {
             <summary className="cursor-pointer font-medium text-foreground">{t.howTitle}</summary>
             <p className="mt-2">{t.how(unit)}</p>
           </details>
+          {suggestions.length > 0 && <Suggestions suggestions={suggestions} onLink={link} next={addFromLibrary} />}
           {loaded && active.length === 0 && <p className="text-sm text-muted-foreground">{t.empty}</p>}
           {active.map((exercise) => (
             <fieldset key={exercise.id} aria-label={exercise.name} className="flex flex-col gap-2 rounded-lg border p-3">
@@ -165,6 +176,7 @@ export function ExercisesPage() {
                   onConfirm={() => saveExercise({ ...exercise, archived: true })}
                 />
               </div>
+              <LibraryLink exercise={exercise} onUnlink={() => link(exercise, null)} />
               <div className="flex flex-wrap gap-1">
                 {groups.map((group) => (
                   <GroupChip key={group.id} name={group.name} checked={exercise.groupIds.includes(group.id)} onChange={() => toggleGroup(exercise, group.id)} />
@@ -284,6 +296,81 @@ export function ExercisesPage() {
         </Card>
       )}
     </div>
+  )
+}
+
+/**
+ * Your exercises that look like library ones, folded away, each with a Link. Linking takes it off the list, and the
+ * focus goes on: to the next Link, after the last one to the summary, and with none left to `next`.
+ */
+function Suggestions(props: {
+  suggestions: { exercise: Exercise; libraryId: string }[]
+  onLink: (exercise: Exercise, libraryId: string) => void
+  next: React.RefObject<HTMLElement | null>
+}) {
+  const { exercises: t, setup } = useT()
+  const summary = useRef<HTMLElement>(null)
+  const links = useRef(new Map<number, HTMLButtonElement>())
+
+  function link({ exercise, libraryId }: { exercise: Exercise; libraryId: string }) {
+    const after = props.suggestions.slice(props.suggestions.findIndex((other) => other.exercise.id === exercise.id) + 1)
+    flushSync(() => props.onLink(exercise, libraryId)) // the list without it (and without another like it)
+    const next = after.map((other) => links.current.get(other.exercise.id)).find(Boolean)
+    ;(next ?? summary.current ?? props.next.current)?.focus()
+  }
+
+  return (
+    <details className="text-sm text-muted-foreground">
+      <summary ref={summary} className="cursor-pointer font-medium text-foreground">
+        {t.library.found(props.suggestions.length)}
+      </summary>
+      <p className="mt-2">{t.library.foundText}</p>
+      <ul aria-label={t.library.list} className="mt-2 divide-y rounded-lg border">
+        {props.suggestions.map((suggestion) => {
+          const { id, name } = suggestion.exercise
+          const called = libraryName(suggestion.libraryId)!
+          return (
+            <li key={id} className="flex items-center gap-2 px-3 py-2">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="text-foreground">{name}</span>
+                <span className="text-xs">{t.library.in(called)}</span>
+              </span>
+              <Button
+                ref={(button) => {
+                  if (button) links.current.set(id, button)
+                  else links.current.delete(id)
+                }}
+                variant="outline"
+                size="sm"
+                aria-label={setup.library.linkName(name, called)}
+                onClick={() => link(suggestion)}
+              >
+                {setup.library.link}
+              </Button>
+            </li>
+          )
+        })}
+      </ul>
+    </details>
+  )
+}
+
+/**
+ * The library exercise one of yours is linked to under another name, and the way to undo a link made by mistake. Nothing
+ * for one called as in the library, in any language: a German sees no "Kniebeuge" under a "Back squat".
+ */
+function LibraryLink(props: { exercise: Exercise; onUnlink: () => void }) {
+  const t = useT().exercises.library
+  const { libraryId } = props.exercise
+  const name = libraryName(libraryId)
+  if (!name || isNamedAsLibrary(libraryId!, props.exercise.name)) return null
+  return (
+    <p className="flex items-center gap-1 text-xs text-muted-foreground">
+      {t.in(name)}
+      <Button variant="ghost" size="sm" aria-label={t.unlinkName(props.exercise.name, name)} onClick={props.onUnlink}>
+        {t.unlink}
+      </Button>
+    </p>
   )
 }
 

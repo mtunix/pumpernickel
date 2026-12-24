@@ -1,0 +1,88 @@
+import { starterExercises } from './exercises.ts'
+import { everyStarter } from './localized.ts'
+import { libraryFinds, libraryMatch, librarySuggestions } from './match.ts'
+
+test.each([
+  ['Dips', 'dip'],
+  ['Military press', 'overhead-press'],
+  ['push ups', 'push-up'],
+  ['Pullups', 'pull-up'],
+  ['Weighted pull-ups', 'weighted-pull-up'],
+  ['Pistols', 'pistol-squat'],
+  ['Nordic curl negatives', 'negative-nordic-curl'],
+  ['Romanian deadlifts, single leg', 'single-leg-romanian-deadlift'],
+  ['Side plank hip dips', 'side-plank-hip-dip'],
+  ['Farmers carry', 'farmers-carry'],
+  ['Cable crunches', 'cable-crunch'],
+  ['Wrist pronation / supination', 'wrist-pronation-supination'],
+  ['Klimmzüge', 'pull-up'], // German names too, whatever the language shown
+  ['kniebeugen', 'back-squat'],
+  ['Bizeps-Curl', 'biceps-curl'], // written apart or together, with a word that ends in s inside
+  ['Bizeps Curls', 'biceps-curl'],
+  ['Bicepscurl', 'biceps-curl'],
+  ['Trizeps-Drücken', 'triceps-pushdown'],
+  ['Trizeps Drücken', 'triceps-pushdown'],
+  ['Farmerswalk', 'farmers-carry'],
+  ['Dumbbell flies', 'dumbbell-fly'],
+  ['Cable flyes', 'cable-fly'],
+  ['Kurzhantel-Flys', 'dumbbell-fly'],
+  ['Standing calves raise', 'standing-calf-raise'],
+  ['Lunges', 'forward-lunge'],
+  ['Ausfallschritt', 'forward-lunge'],
+  ['Ausfallschritte', 'forward-lunge'],
+  ['Kreuzheben einbeinig', 'single-leg-romanian-deadlift'],
+  ['Dips am Barren', 'dip'],
+  ['Rudern am Kabelzug', 'seated-cable-row'],
+  ['Active hang', undefined], // (another exercise than the scapular pull-up)
+  ['Assisted pull-up', undefined], // (by a band, or by a machine)
+  ['Liegestuetz', undefined], // (only accents are dropped, not spelled out)
+])('%s is %s', (name, id) => expect(libraryMatch(name)).toBe(id))
+
+test.each(['Curl', 'Press', 'Row', 'Weighted pull-up 1RM', 'Max hangs: half crimp', 'Dips and push-ups', 'Leg day', '', ' – '])(
+  '"%s" is none: the whole name must match',
+  (name) => expect(libraryMatch(name)).toBeUndefined(),
+)
+
+test('"Leg curl" and "Biceps curl" are two', () => {
+  expect(libraryMatch('Leg curls')).toBe('leg-curl')
+  expect(libraryMatch('Bicep curls')).toBe('biceps-curl')
+})
+
+test('every name and other name in every language means its own exercise alone', () => {
+  const wrong = everyStarter().flatMap(({ exercises }) =>
+    exercises.flatMap(({ id, name, aliases = [] }) => [name, ...aliases].filter((called) => libraryMatch(called) !== id).map((called) => `${called}: ${id}`)),
+  )
+  expect(wrong).toEqual([])
+})
+
+test('suggestions: the exercises that look like a library one, each once, archived ones last; not a linked one nor another like it', () => {
+  const own = [
+    { name: 'Military press', archived: true, libraryId: null },
+    { name: 'Dips', archived: false, libraryId: null },
+    { name: 'Bar work', archived: false, libraryId: 'pull-up' },
+    { name: 'Pull-ups', archived: false, libraryId: null }, // you have that one: Bar work
+    { name: 'Plank', archived: false, libraryId: 'plank' },
+    { name: 'Gardening', archived: false, libraryId: null },
+    { name: 'Push-ups', archived: false }, // (a list saved on the phone before the ids)
+  ]
+  expect(librarySuggestions(own).map(({ exercise, libraryId }) => [exercise.name, libraryId])).toEqual([
+    ['Dips', 'dip'],
+    ['Push-ups', 'push-up'],
+    ['Military press', 'overhead-press'],
+  ])
+})
+
+test('the search finds by any name, in parts, with or without hyphens and plural s', () => {
+  const finds = (query: string) => starterExercises.filter((exercise) => libraryFinds(exercise, query)).map((exercise) => exercise.id)
+  expect(finds('military')).toEqual(['overhead-press'])
+  expect(finds('one-leg squat')).toEqual(['pistol-squat'])
+  expect(finds('pullup')).toContain('weighted-pull-up')
+  expect(finds('dips')).toContain('dip')
+  expect(finds('flies')).toEqual(finds('fly'))
+  expect(finds('flyes')).toEqual(finds('fly'))
+  expect(finds('fly')).toContain('dumbbell-fly')
+  expect(finds('calves')).toContain('standing-calf-raise')
+  expect(finds('press bench')).toContain('bench-press')
+  expect(finds('  ')).toHaveLength(starterExercises.length)
+  expect(finds('zumba')).toEqual([])
+})

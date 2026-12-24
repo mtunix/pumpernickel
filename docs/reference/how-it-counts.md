@@ -95,6 +95,17 @@
   yours is, or null for your own. Adding it from the library sets it; name, muscle groups and logging are yours to change
   and stay. Several of yours may be the same one. `PUT /api/exercises/:id` doesn't take it, so an app from before it wipes
   nothing. An id this version doesn't know (stored by a later one) is sent as null and stays stored.
+  - **Linking what you have**: `libraryMatch` (`shared/training/starter/match.ts`) says which library exercise a name
+    means: the whole name, whatever its case, accents, punctuation, word order and plural (dips, flies, calves), written
+    in one word or several ("Bizeps-Curls"), by the library's other names too, in English and German alike ("Dips" is the
+    Dip, "Military press" the Overhead press; "Weighted pull-up 1RM" is none). It is only ever suggested, in Add from library ("You have it as Dips": **Link** or **Add anyway**) and on
+    Exercises ("8 of yours look like library exercises", a list with a Link each, archived ones left out), and nothing is
+    linked without a tap. One already linked is not suggested, nor one like a library exercise another of yours, archived
+    or not, is linked to.
+  - Linking stores only the id: name, muscle groups and logging stay. `PUT /api/exercises/:id/library` with
+    `{ libraryId }`, an id of the library or null to take the link off (anything else 400, no such exercise 404); it
+    answers the exercise. One linked under a name the library doesn't call it by in any language shows "Library: Overhead
+    press" on Exercises, with **Unlink**.
 - **Bands** (More → Exercises → Bands, after the muscle groups; `bands` table, `server/training/bands.ts`,
   `client/training/exercises/BandsCard.tsx`): the resistance bands you own, what makes an exercise harder without kg.
   Each has a name (trimmed, 1–40 characters, unique per person like an exercise's), a colour (yellow, orange, red,

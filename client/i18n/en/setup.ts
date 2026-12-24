@@ -115,5 +115,11 @@ export const setup = {
     added: (name: string) => `${name}, added`,
     add: (name: string) => `Add ${name}`,
     none: 'No exercise in the library matches.',
+    /** One of yours looks like this library exercise. */
+    yours: (name: string, archived: boolean) => `You have it as ${name}${archived ? ', archived' : ''}`,
+    link: 'Link',
+    linkName: (yours: string, name: string) => `Link ${yours} to ${name}`,
+    addAnyway: 'Add anyway',
+    addAnywayName: (name: string) => `Add ${name} anyway`,
   },
 }

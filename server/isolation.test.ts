@@ -357,6 +357,7 @@ function foreignIds(a: Ids, b: Ids): Call[] {
     refused(400, call('put', `/api/exercises/${bPull}`, { ...full, groupIds: [b.groups[0], a.groups[0]] })),
     call('delete', `/api/exercises/${aSquat}`),
     refused(404, call('post', `/api/exercises/${aPull}/copy`, { name: 'Bea copy' })),
+    refused(404, call('put', `/api/exercises/${aPull}/library`, { libraryId: 'pull-up' })),
     call('get', `/api/exercises/${aPull}/sessions`),
     call('put', `/api/training-activities/${aPull}`, { activityCode: '15534', minutesPerSet: 1 }),
     refused(404, call('get', `/api/plan?plan=${a.plans[0]}`)),

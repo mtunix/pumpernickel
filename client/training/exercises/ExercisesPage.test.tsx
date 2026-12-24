@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { userEvent } from '@testing-library/user-event'
 import { ExercisesPage } from './ExercisesPage.tsx'
 import { startTestApi } from '../../testing/test-api.ts'
@@ -396,4 +396,59 @@ test('the bands you own are on the page too, after the muscle groups', async () 
   expect(within(bands).getByRole('listitem', { name: 'Red' })).toHaveTextContent('Red7–16 kg× 2')
   const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)
   expect(headings.slice(0, 3)).toEqual(['Exercises', 'Muscle groups', 'Bands'])
+})
+
+test('exercises that look like library ones are linked one by one; a link under another name can be taken off again', async () => {
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'Military press', groupIds: [2] })
+  render(<ExercisesPage />)
+  await userEvent.click(await screen.findByText('3 of yours look like library exercises'))
+  const link = (name: string) => screen.getByRole('button', { name })
+  expect(within(screen.getByRole('list', { name: 'Exercises to link' })).getAllByRole('listitem')).toHaveLength(3)
+
+  // The focus goes on to the next one's Link, after the last one to the line that opens the list, then to the library.
+  await userEvent.click(link('Link Dips to Dip'))
+  expect(link('Link Military press to Overhead press')).toHaveFocus()
+  expect(screen.getByText('2 of yours look like library exercises')).toBeInTheDocument()
+  await userEvent.click(link('Link Push-ups to Push-up'))
+  expect(screen.getByText('1 of yours looks like a library exercise')).toHaveFocus()
+  await userEvent.click(link('Link Military press to Overhead press'))
+  expect(link('Add from library')).toHaveFocus()
+
+  const military = screen.getByRole('group', { name: 'Military press' })
+  expect(within(military).getByText('Library: Overhead press')).toBeInTheDocument()
+  expect(within(military).getByRole('checkbox', { name: 'Triceps' })).toBeChecked() // its groups stay
+  const linked = async () => (await api.get('/api/exercises')).body.map((e: { libraryId: string | null }) => e.libraryId)
+  await waitFor(async () => expect(await linked()).toEqual(['push-up', 'dip', 'overhead-press']))
+
+  await userEvent.click(within(military).getByRole('button', { name: 'Unlink Military press from Overhead press' }))
+  expect(await screen.findByText('1 of yours looks like a library exercise')).toBeInTheDocument()
+  await waitFor(async () => expect(await linked()).toEqual(['push-up', 'dip', null]))
+  expect((await api.get('/api/exercises')).body[2]).toMatchObject({ name: 'Military press', groupIds: [2] })
+})
+
+test('one linked under the library’s own name, in any language, shows no link to take off', async () => {
+  const api = startTestApi()
+  for (const [index, [name, libraryId]] of [
+    ['Plank', 'plank'],
+    ['Kniebeuge', 'back-squat'],
+    ['Squats', 'back-squat'],
+  ].entries()) {
+    await api.post('/api/exercises').send({ name, groupIds: [] })
+    await api.put(`/api/exercises/${index + 1}/library`).send({ libraryId })
+  }
+  render(<ExercisesPage />)
+  expect(within(await screen.findByRole('group', { name: 'Squats' })).getByText('Library: Back squat')).toBeInTheDocument()
+  expect(screen.getAllByText(/^Library: /)).toHaveLength(1)
+})
+
+test('one like a library exercise that an archived one of yours is linked to is not suggested', async () => {
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'Old dips', groupIds: [] })
+  await api.put('/api/exercises/3/library').send({ libraryId: 'dip' })
+  const old = (await api.get('/api/exercises')).body[2]
+  await api.put('/api/exercises/3').send({ ...old, archived: true })
+  render(<ExercisesPage />)
+  await userEvent.click(await screen.findByText('1 of yours looks like a library exercise')) // the push-ups alone
+  expect(screen.getByRole('button', { name: 'Link Push-ups to Push-up' })).toBeInTheDocument()
 })

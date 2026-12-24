@@ -17,8 +17,9 @@ them (units, language & format, adding a theme, the tests).
   - `training/week.ts`: a week's sets per muscle group, done and still planned (`weekTotals`), also run offline by the
     client;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
-    the exercise library (its ids are permanent), `equipment.ts` what its exercises can need, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the
-    server's `training/starter.ts` adds them as ordinary rows;
+    the exercise library (its ids are permanent), `equipment.ts` what its exercises can need, `match.ts` finding one of
+    them by its names, `templates.ts` the starter plans, `localized.ts` + `de.ts` (see Language & format); the server's
+    `training/starter.ts` adds them as ordinary rows;
   - `diary/rules.ts`: scaling an entry's nutrients and how the API rounds them, a changed amount or portion (also the
     portion an entry was logged with), a quick add's name and nutrients, meal and day totals, and how your foods and
     combos are matched and ordered in a search;
@@ -406,8 +407,8 @@ them (units, language & format, adding a theme, the tests).
     and fetch). Waist: `server/body/waist.test.ts`. First run:
     `server/setup/setup.test.ts` (setup_done for new and existing databases, starter content),
     `server/training/starter.test.ts` (every activity code is in the Compendium, every template entry is a library
-    exercise, every id ever released is still there, every group and
-    movement pattern has its exercises), `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units:
+    exercise, every id ever released is still there, every group and movement pattern has its exercises),
+    `client/setup/WelcomePage.test.tsx` and `client/setup/empty-states.test.tsx`. Units:
     `server/settings/units.test.ts` (conversions, round trips, the step, the setting and the server's messages) and
     `client/common/units.test.tsx` (Settings, the setup, weigh-in, sets, profile and an amount in oz with imperial).
     Language & format: `server/settings/locale.test.ts` (locale from the browser and `Accept-Language`, numbers
