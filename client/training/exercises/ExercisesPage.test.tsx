@@ -473,3 +473,24 @@ test('the rest after a set is typed in seconds; a number that is no rest is mark
   await userEvent.tab()
   await vi.waitFor(async () => expect(await saved()).toBeNull())
 })
+
+test('a change sends only itself, so one from an older list takes nothing else back', async () => {
+  const api = await seed()
+  const dips = { name: 'Dips', groupIds: [2], measure: 'seconds', track: 'amount', archived: false }
+  await api.put('/api/exercises/2').send(dips)
+  render(<ExercisesPage />)
+  const card = within(await screen.findByRole('group', { name: 'Dips' }))
+  // changed since, on another phone
+  const setting = { name: 'Edge', unit: 'mm', harder: 'less' }
+  await api.put('/api/exercises/2').send({ ...dips, restSeconds: 210, setting, countsReps: true })
+  const saved = async () => (await api.get('/api/exercises')).body[1]
+
+  await userEvent.click(card.getByRole('checkbox', { name: 'Chest' }))
+  await waitFor(async () => expect((await saved()).groupIds).toEqual([1, 2]))
+  expect(await saved()).toMatchObject({ restSeconds: 210, setting, countsReps: true })
+
+  // What a set logs is one choice of several fields: all of it is sent.
+  await userEvent.selectOptions(card.getByRole('combobox', { name: 'Per set, log' }), 'weighted seconds')
+  await waitFor(async () => expect((await saved()).track).toBe('weighted'))
+  expect(await saved()).toMatchObject({ measure: 'seconds', countsReps: false, restSeconds: 210, setting })
+})

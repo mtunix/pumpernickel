@@ -90,7 +90,8 @@
     "Rest after a set"), "3 min rest" in the plan's reps (read as the hang timer does, cut to 5 s–30 min), 2:00. A rest
     made longer with `+30 s` offers "Keep 3:00", which makes it the exercise's own (needs a connection; under 375 px a
     pin and the time). Keep, the hang timer's settings and a setting added on Training send only that and what a `PUT`
-    always needs (name, groups, measure, archived), so an older list on the phone takes back nothing beyond those four.
+    always needs (name, groups, measure, archived), so an older list on the phone takes back nothing beyond those four;
+    a change on More → Exercises does the same (what to log per set goes as one: `track`, `measure`, `countsReps`).
   - **It does not start** on another date than today, for a set the hang timer logged (it has its own rest; starting the
     hang timer ends the rest), after a session (an exercise planned as `1` set, such as bouldering, or an extra with
     nothing to note per set, `track` `sets`), or once nothing is left to do that day: no exercise still to do, optional

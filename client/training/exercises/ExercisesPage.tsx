@@ -111,10 +111,19 @@ export function ExercisesPage() {
     return saved
   }
 
+  /**
+   * Sends what differs from the list shown and the fields a change always needs. The rest stays as the server has it,
+   * so a change made from an older list (saved on the phone, changed elsewhere since) doesn't take it back.
+   */
   function saveExercise(changed: Exercise) {
+    const { name, groupIds, measure, archived, track, countsReps } = changed
+    const before = exercises.find((exercise) => exercise.id === changed.id)
+    const change = Object.fromEntries(Object.entries(changed).filter(([field, value]) => value !== before?.[field as keyof Exercise]))
+    // What a set logs is one choice (withPerSet): all of its fields go together.
+    const perSet = before && perSetOf(changed) !== perSetOf(before) ? { track, countsReps } : {}
     // Show the change right away, so a quick second tick builds on the first.
     setExercises((list) => list.map((exercise) => (exercise.id === changed.id ? changed : exercise)))
-    return save(api.put(`/api/exercises/${changed.id}`, changed))
+    return save(api.put(`/api/exercises/${changed.id}`, { name, groupIds, measure, archived, ...perSet, ...change }))
   }
 
   function saveGroup(changed: Group) {
