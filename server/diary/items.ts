@@ -41,7 +41,7 @@ export async function checkItems(em: EntityManager, items: unknown, refs: RefFoo
   if (!Array.isArray(items) || !items.length) throw new InputError(options.noRecipes ? t().diary.addIngredient : t().diary.addFood)
   const checked: ItemInput[] = []
   for (const item of items as Record<string, unknown>[]) {
-    let foodId = Number(item.foodId)
+    let foodId = item.foodId
     if (typeof item.refId === 'string') {
       const ref = refs.get(item.refId)
       if (!ref) throw new InputError(t().diary.aFoodNotFound)
@@ -50,7 +50,7 @@ export async function checkItems(em: EntityManager, items: unknown, refs: RefFoo
     const food = await foodById(em, foodId)
     if (!food) throw new InputError(t().diary.aFoodNotFound)
     if (options.noRecipes && food.kind === 'recipe') throw new InputError(t().diary.recipeAsIngredient(food.name))
-    checked.push({ foodId, ...itemAmount(item, food) })
+    checked.push({ foodId: food.foodId, ...itemAmount(item, food) })
   }
   return checked
 }

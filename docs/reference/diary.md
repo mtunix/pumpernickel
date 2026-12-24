@@ -79,6 +79,8 @@ API: `GET /api/days/:date/diary` (meals with entries and totals, day totals, com
 `GET/PUT /api/days/:date/status`, `GET /api/diary/suggestions?meal=&date=`, `GET/PUT /api/meals`,
 `GET/POST /api/your-foods` (`?q=`, `?archived=1`), `GET/PUT/DELETE /api/your-foods/:id` (PUT takes only the fields to
 change; DELETE answers `{ archived: true }` for a food that was logged or is in a recipe or combo), `GET /api/export-diary.csv`.
+A `:date` that is no date (`isDate`) is 400 on all of them, also to read; a `foodId` or `comboId` that is not a number
+(or its digits) is no food's or combo's; `PUT /api/meals` takes a list (`[{ key, name }]`), anything else is 400.
 Recipes: `GET/POST /api/recipes` (`{ name, cookedWeight?, servings?, favourite?, ingredients: [{ foodId | refId, amount |
 portionName + portionCount }] }`), `GET/PUT /api/recipes/:id` (archive and delete via `/api/your-foods/:id`).
 Combos: `GET/POST /api/combos` (`{ name, items }` or `{ name, from: { date, meal } }`), `GET /api/combos/suggestions?meal=&date=`,

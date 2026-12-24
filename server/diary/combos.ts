@@ -64,8 +64,8 @@ async function combosWhere(em: EntityManager, where: FilterQuery<ComboRow>) {
   return combos
 }
 
-/** One combo; undefined for an id no combo has (also 'abc' or 1.5 from a request, as SQLite found nothing). */
-export async function comboById(em: EntityManager, id: number) {
+/** One combo; undefined for an id no combo has (also 'abc', 1.5 or true from a request: rowId). */
+export async function comboById(em: EntityManager, id: unknown) {
   const key = rowId(id)
   return key === undefined ? undefined : (await combosWhere(em, { id: key }))[0]
 }

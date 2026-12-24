@@ -20,11 +20,14 @@ export type DiaryOptions = {
   refFood: (id: string) => Promise<FoodItem | null> // a reference food from foods.db (or live OFF)
 }
 
+const dateError = 'The date must be YYYY-MM-DD.'
+
 export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
   registerMealRoutes(app)
   registerFoodListRoutes(app)
 
   app.get('/api/days/:date/diary', async (req, res) => {
+    if (!isDate(req.params.date)) return res.status(400).json({ error: dateError })
     res.json(await diaryDay(requestEm(), req.params.date))
   })
 
@@ -36,7 +39,7 @@ export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
   app.post('/api/days/:date/diary', async (req, res) => {
     const { date } = req.params
     const body = req.body ?? {}
-    if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
+    if (!isDate(date)) return res.status(400).json({ error: dateError })
     if (!isMeal(body.meal)) return res.status(400).json({ error: t().diary.chooseMeal })
     const em = requestEm()
     try {
@@ -49,7 +52,7 @@ export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
       if (ref === null) return res.status(404).json({ error: t().diary.thisFoodNotFound })
       // The copy and the entry in one transaction: a refused amount leaves your foods as they were.
       const id = await em.transactional(async (em) => {
-        const food = await foodById(em, ref ? await copyOfRef(em, ref) : Number(body.foodId))
+        const food = await foodById(em, ref ? await copyOfRef(em, ref) : body.foodId)
         if (!food) return undefined
         const { foodId, name, brand, unit } = food
         const amount = amountFrom(body, food.portions)
@@ -123,12 +126,14 @@ export function registerDiaryRoutes(app: Express, options: DiaryOptions) {
   })
 
   app.get('/api/days/:date/status', async (req, res) => {
+    if (!isDate(req.params.date)) return res.status(400).json({ error: dateError })
     res.json({ date: req.params.date, complete: await isComplete(requestEm(), req.params.date) })
   })
 
   app.put('/api/days/:date/status', async (req, res) => {
     const { date } = req.params
-    if (!isDate(date) || typeof req.body?.complete !== 'boolean') return res.status(400).json({ error: 'Send { complete: true | false }.' })
+    if (!isDate(date)) return res.status(400).json({ error: dateError })
+    if (typeof req.body?.complete !== 'boolean') return res.status(400).json({ error: 'Send { complete: true | false }.' })
     await setDayComplete(requestEm(), date, req.body.complete)
     res.json({ date, complete: req.body.complete })
   })

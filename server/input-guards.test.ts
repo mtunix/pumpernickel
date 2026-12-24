@@ -150,11 +150,14 @@ describe('on SQLite', () => {
     const { answer } = await setup(testDatabases[0])
     const mustBe = [400, '{"error":"The date must be YYYY-MM-DD."}']
     expect((await answer('post', '/api/supplements', { name: 'Zinc', dose: 1, unit: 'mg' }))[0]).toBe(201)
-    for (const date of ['0000-01-01', '0001-01-01', '9999-12-31']) {
+    for (const date of ['0000-01-01', '0001-01-01', '9999-12-31', 'abc']) {
       expect(await answer('get', `/api/adaptive-tdee/${date}`), date).toEqual(mustBe)
       expect(await answer('get', `/api/check-in/${date}`), date).toEqual(mustBe)
       expect(await answer('get', `/api/energy/${date}`), date).toEqual(mustBe)
       expect(await answer('post', `/api/days/${date}/diary`, { meal: 'snacks', quick: { name: 'q', nutrients: { kcal: 1 } } }), date).toEqual(mustBe)
+      expect(await answer('get', `/api/days/${date}/diary`), date).toEqual(mustBe)
+      expect(await answer('get', `/api/days/${date}/status`), date).toEqual(mustBe)
+      expect(await answer('put', `/api/days/${date}/status`, { complete: true }), date).toEqual(mustBe)
       expect((await answer('get', `/api/weights?from=${date}&to=${date}`))[0], date).toBe(400)
       expect((await answer('get', `/api/nutrition-history?from=${date}&to=${date}`))[0], date).toBe(400)
       expect((await answer('post', '/api/supplements/1/period', { from: date, to: date, taken: true }))[0], date).toBe(400)
@@ -177,5 +180,5 @@ describe('on SQLite', () => {
       expect(await answer('get', `/api/history/2026-12-07?weeks=${weeks}`), weeks).toEqual([400, '{"error":"Send ?weeks= from 1 to 520."}'])
     expect(JSON.parse((await answer('get', '/api/history/2026-12-07?weeks=1'))[1]).weeks).toHaveLength(1)
     expect(JSON.parse((await answer('get', '/api/history/2026-12-07'))[1]).weeks).toHaveLength(8)
-  }, 30_000) // about 80 requests
+  }, 30_000) // about 100 requests
 })

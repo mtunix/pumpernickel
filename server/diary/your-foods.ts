@@ -125,8 +125,8 @@ export async function foodsByIds(em: EntityManager, ids: number[]): Promise<Map<
   return new Map(items.map((item) => [item.foodId, item]))
 }
 
-/** One of your foods; undefined for an id no food has (also 'abc' or 1.5 from a request, as SQLite found nothing). */
-export async function foodById(em: EntityManager, id: number) {
+/** One of your foods; undefined for an id no food has (also 'abc', 1.5 or true from a request: rowId). */
+export async function foodById(em: EntityManager, id: unknown) {
   const key = rowId(id)
   return key === undefined ? undefined : (await foodsByIds(em, [key])).get(key)
 }

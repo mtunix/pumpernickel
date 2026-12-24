@@ -104,14 +104,14 @@ export function registerComboRoutes(app: Express, options: { refFood: RefFood })
     if (!isDate(date)) return res.status(400).json({ error: 'The date must be YYYY-MM-DD.' })
     if (!isMeal(body.meal)) return res.status(400).json({ error: t().diary.chooseMeal })
     const em = requestEm()
-    const combo = await comboById(em, Number(body.comboId))
+    const combo = await comboById(em, body.comboId)
     if (!combo) return res.status(404).json({ error: t().diary.noSuchCombo })
     try {
       const items: Record<string, unknown>[] = body.items ?? combo.items
       if (!Array.isArray(items) || !items.length) throw new InputError(t().diary.chooseFood)
       const entries: NewEntry[] = []
       for (const item of items) {
-        const food = await foodById(em, Number(item.foodId))
+        const food = await foodById(em, item.foodId)
         if (!food) throw new InputError(t().diary.comboFoodNotFound)
         const amount = checkedAmount(item.amount, t().diary.amountOf(food.name))
         const portion = typeof item.portionName === 'string' && item.portionName && positive(item.portionCount)

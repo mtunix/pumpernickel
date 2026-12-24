@@ -204,6 +204,21 @@ describe('diary entries', () => {
     await request(app).post('/api/days/10.11.2026/diary').send({ meal: 'lunch', foodId: 1, amount: 1 }).expect(400)
   })
 
+  test('a food id is a number or its digits: true, a list or an object is no food', async () => {
+    const { app } = await newApp()
+    await request(app).post('/api/your-foods').send(skyr).expect(201)
+    const items = [{ foodId: 1, amount: 100 }]
+    await request(app).post('/api/combos').send({ name: 'Morgens', items }).expect(201)
+    const post = (path: string, body: object) => request(app).post(path).send(body)
+    for (const id of [true, [1], { id: 1 }, null]) {
+      await post('/api/days/2026-11-10/diary', { meal: 'lunch', foodId: id, amount: 100 }).expect(404, { error: 'No such food.' })
+      await post('/api/combos', { name: 'X', items: [{ foodId: id, amount: 100 }] }).expect(400, { error: 'A food could not be found.' })
+      await post('/api/days/2026-11-10/diary/combo', { comboId: id, meal: 'lunch' }).expect(404, { error: 'No such combo.' })
+      await post('/api/days/2026-11-10/diary/combo', { comboId: 1, meal: 'lunch', items: [{ foodId: id, amount: 100 }] }).expect(400)
+    }
+    await post('/api/days/2026-11-10/diary', { meal: 'lunch', foodId: '1', amount: 100 }).expect(201)
+  })
+
   test('a refused log leaves your foods as they were: no copy made, an archived one not restored', async () => {
     const { app } = await newApp()
     const refused = () => request(app).post('/api/days/2026-11-10/diary').send({ meal: 'lunch', refId: 'off:20283360', amount: -1 }).expect(400)
@@ -511,6 +526,10 @@ describe('copying, day complete, suggestions', () => {
       .put('/api/meals')
       .send([{ key: 'tea', name: 'Tea' }])
       .expect(400)
+    await request(app)
+      .put('/api/meals')
+      .send({ key: 'lunch', name: 'Mittag' }) // no list
+      .expect(400, { error: 'Send [{ key, name }] with key breakfast, lunch, dinner or snacks.' })
   })
 
   test('the diary downloads as CSV, one row per entry, and is in the JSON export', async () => {
