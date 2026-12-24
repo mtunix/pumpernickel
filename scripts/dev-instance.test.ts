@@ -40,6 +40,16 @@ describe('the port', () => {
     await new Promise((resolve) => server.close(resolve))
   })
 
+  test('a free one is below the ports the system hands out by itself, so no listen(0) or connection takes it first', async () => {
+    // From 32768 on, on Linux; from 49152 on, elsewhere. A test run's other files take those all the time: one took a
+    // port between freePort and the fake server's listen, which then failed with EADDRINUSE (CI, 2026-12-24).
+    for (let i = 0; i < 20; i++) {
+      const port = await freePort()
+      expect(port).toBeGreaterThanOrEqual(20_000)
+      expect(port).toBeLessThan(32_768)
+    }
+  })
+
   test('one something listens on is not free; it is again once that stopped', async () => {
     const server = createServer()
     await new Promise<void>((resolve) => server.listen(0, resolve))

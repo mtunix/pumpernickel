@@ -111,8 +111,9 @@ files byte for byte.
 [--no-build] [--keep]` makes a fresh data folder in the system's temporary folder (`pumpernickel-instance-…`), builds
 the app into it (`npm run build -- --outDir <folder>/client`; with `--no-build` it serves the checkout's `dist/`,
 which `npm run build` replaces, also while it is served) and runs it with `server/main.ts` on 127.0.0.1 only, on a
-free port (or N; one in use is refused). Several run side by side, also from one checkout. Of the shell's environment
-the server gets only `PATH` and `HOME` (no `DATABASE_URL`, no `AUTH`: never real data), and
+free port (or N; one in use is refused): one from 20000 to 32767, below those the system hands out by itself, so no
+other program's connection takes it before the server listens. Several run side by side, also from one checkout. Of
+the shell's environment the server gets only `PATH` and `HOME` (no `DATABASE_URL`, no `AUTH`: never real data), and
 `LISTEN_ADDRESS=127.0.0.1`, `DB_PATH` in the folder, `CLIENT_DIR` (its build), `PORT`,
 `PUBLIC_URL=http://localhost:<port>`, `TZ=Europe/Berlin`, `FOOD_IMPORT=off`, `RATE_LIMIT=off`, and the made-up admin
 as `ADMIN_USERNAME` and `ADMIN_PASSWORD`. Its output goes to `server.log` in the folder, its errors to stderr too.

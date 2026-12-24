@@ -65,16 +65,18 @@ export function portFree(port: number) {
   })
 }
 
-/** A port nothing listens on now, as the system picks one. */
-export function freePort() {
-  return new Promise<number>((resolve, reject) => {
-    const probe = createServer()
-    probe.once('error', reject)
-    probe.listen(0, () => {
-      const { port } = probe.address() as { port: number }
-      probe.close(() => resolve(port))
-    })
-  })
+/**
+ * A port nothing listens on now, at random from 20000 to 32767: below the ports the system hands out by itself (to a
+ * listen on port 0 and to each connection made: from 32768 on, on Linux; from 49152, elsewhere), so none of those takes
+ * it before the server listens, as one did in a test run beside busy others. Only a program that picks the same port
+ * on purpose still can.
+ */
+export async function freePort() {
+  for (let tries = 0; tries < 100; tries++) {
+    const port = 20_000 + Math.floor(Math.random() * 12_768)
+    if (await portFree(port)) return port
+  }
+  throw new Error('No port from 20000 to 32767 is free: pick one with --port.')
 }
 
 /**
