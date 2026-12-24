@@ -8,8 +8,10 @@ RUN npm run build
 
 # The tests and the type check, on the build stage. The image doesn't need this stage, so a plain build (docker build .,
 # docker compose up --build) skips it: CI has run them on the commit. By hand: docker build --target test . The Image
-# workflow builds it on each platform before a release, so arm64 is tested on arm64.
+# workflow builds it on each platform before a release, so arm64 is tested on arm64. The tests of the commit check, the
+# red check and the spec's citations make git repositories of their own; the slim image has no git.
 FROM build AS test
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 RUN npm test && npm run typecheck
 
 # The production dependencies, installed with npm here: the image the app runs in has no npm (and no shell).
