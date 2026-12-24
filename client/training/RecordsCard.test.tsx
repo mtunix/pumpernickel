@@ -136,3 +136,26 @@ test('a milestone without an exercise needs a note; milestones can be edited and
   await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
   await vi.waitFor(async () => expect((await api.get('/api/milestones')).body).toEqual([]))
 })
+
+test('bouldering: the hardest flash and the hardest top of each gym, with the date each was first done', async () => {
+  const api = await seed()
+  await api.post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+  const colours = ['Yellow', 'Green', 'Blue'].map((name) => ({ name, swatch: name.toLowerCase() }))
+  await api.post('/api/gyms').send({ name: 'Hall', colours }).expect(201)
+  await api
+    .post('/api/gyms')
+    .send({ name: 'Cellar', colours: [{ name: 'Red', swatch: 'red' }] })
+    .expect(201)
+  const climb = (date: string, colourId: number, flashes: number, sends: number, tries = 0) =>
+    api.put(`/api/days/${date}/exercises/3/climbs/${colourId}`).send({ flashes, sends, tries }).expect(204)
+  await climb('2026-11-10', 1, 4, 0)
+  await climb('2026-11-12', 2, 0, 1)
+  await climb('2026-11-17', 1, 2, 0)
+  await climb('2026-11-17', 2, 0, 2)
+  await climb('2026-11-17', 3, 0, 0, 5)
+  await climb('2026-11-19', 4, 0, 0, 1) // only tried in the cellar: no record there yet
+  render(<RecordsCard exercises={[pullUps, lSit]} today="2026-11-24" />)
+  const list = await screen.findByRole('list', { name: 'Hardest boulders' })
+  expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+  expect(within(list).getByRole('listitem', { name: 'Hall' })).toHaveTextContent('HallFlashYellow10 NovSentGreen12 Nov')
+})

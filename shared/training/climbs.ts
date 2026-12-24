@@ -117,3 +117,36 @@ export function newHardest(climbs: readonly Climbs[], gym: Colours, before: numb
 
 /** What was climbed before a day: the gym of the last session, and per gym its hardest colour topped (ids). */
 export type ClimbedBefore = { gymId: number; hardest: { gymId: number; colourId: number }[] }
+
+/** A colour's row with its session's date (GET /api/climbs; oldest first). */
+export type DatedClimbs = Climbs & { date: string; exerciseId: number }
+
+/** A colour's step of the pyramid: the boulders topped, and how many of them were flashed. */
+export type PyramidStep = { colour: GymColour; topped: number; flashes: number }
+
+/**
+ * The pyramid of a gym: per colour the boulders topped from a date on (every session's added up), the hardest first.
+ * Every colour the gym still uses has its step, an empty one too; an archived one only with boulders.
+ */
+export function pyramid(climbs: readonly DatedClimbs[], gym: Colours, from: string): PyramidStep[] {
+  const steps = gym.colours.map((colour) => {
+    const rows = climbs.filter((row) => row.colourId === colour.id && row.date >= from)
+    const sum = (of: (row: Climbs) => number) => rows.reduce((total, row) => total + of(row), 0)
+    return { colour, topped: sum(topped), flashes: sum((row) => row.flashes) }
+  })
+  return steps.filter((step) => !step.colour.archived || step.topped > 0).reverse()
+}
+
+export type ClimbRecord = { colour: GymColour; date: string }
+
+/** A gym's records: the hardest colour flashed and the hardest topped at all, each with the date it was first done. */
+export function climbRecords(climbs: readonly DatedClimbs[], gym: Colours): { flash?: ClimbRecord; send?: ClimbRecord } {
+  const record = (by: 'flashed' | 'topped'): ClimbRecord | undefined => {
+    const colour = hardest(climbs, gym, by)
+    if (!colour) return undefined
+    const dates = climbs.filter((row) => row.colourId === colour.id && (by === 'flashed' ? row.flashes : topped(row)) > 0).map((row) => row.date)
+    return { colour, date: dates.reduce((first, date) => (date < first ? date : first)) }
+  }
+  const [flash, send] = [record('flashed'), record('topped')]
+  return { ...(flash && { flash }), ...(send && { send }) }
+}

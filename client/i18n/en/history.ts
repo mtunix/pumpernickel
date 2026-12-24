@@ -53,13 +53,28 @@ export const history = {
     longestHold: 'Longest hold (s)',
     mostReps: 'Most reps in a set',
     setsPerSession: 'Sets per session',
+    toppedPerSession: 'Boulders topped per session',
     /** Units after the chart's numbers: "12 reps". */
     unitReps: 'reps',
     unitSets: 'sets',
+    unitBoulders: 'boulders',
     unitSeconds: 's',
     sessions: 'Sessions',
     sets: 'Sets',
     details: 'Details',
+  },
+  // training/ClimbHistory.tsx
+  climbs: {
+    title: 'Bouldering pyramid',
+    description: 'Boulders topped per colour, the hardest on top.',
+    gym: 'Gym',
+    period: 'Period',
+    weeks: (n: number) => `${n} weeks`,
+    table: (gym: string) => `Boulders topped per colour, ${gym}`,
+    colour: 'Colour',
+    topped: 'Topped',
+    /** Beside a colour's bar: "9 (8 flashed)", "3" */
+    step: (topped: number, flashes: number) => (flashes ? `${topped} (${flashes} flashed)` : `${topped}`),
   },
   // common/LineChart.tsx
   chart: {

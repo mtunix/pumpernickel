@@ -80,6 +80,7 @@ export const tokenRoutes = [
   'GET /api/days/:date',
   'PUT /api/days/:date/exercises/:exerciseId',
   'PUT /api/days/:date/exercises/:exerciseId/sets/:setNumber',
+  'PUT /api/days/:date/exercises/:exerciseId/climbs/:colourId',
   'PUT /api/days/:date/exercises/:exerciseId/skip',
   'DELETE /api/days/:date/exercises/:exerciseId/skip',
   'PUT /api/days/:date/efforts/:exerciseId',
@@ -87,7 +88,7 @@ export const tokenRoutes = [
   'PUT /api/days/:date/note',
   'DELETE /api/days/:date/exercises/:exerciseId',
   // What a day's writes name: the exercises (made or copied too, never changed or deleted), their groups and
-  // sessions, the week's sets per group, the bands, the records.
+  // sessions, the week's sets per group, the bands, the gyms, the records.
   'GET /api/exercises',
   'POST /api/exercises',
   'POST /api/exercises/:id/copy',
@@ -95,6 +96,7 @@ export const tokenRoutes = [
   'GET /api/weeks/:date',
   'GET /api/groups',
   'GET /api/bands',
+  'GET /api/gyms',
   'GET /api/records',
   // The plans' entries and a day's order, not the plans over time (training/plan.routes.ts).
   'GET /api/plans',

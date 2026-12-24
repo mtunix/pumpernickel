@@ -312,6 +312,15 @@
     last session (`gymId`) and per gym the hardest colour topped (`hardest`: `gymId`, `colourId`). A flash is a top
     too, a try isn't. A harder colour than that, of the same gym, is a "New best" with the trophy (`newHardest`); the
     first session in a gym has nothing to beat yet.
+  - **Boulders over time**: History shows, once anything was climbed, a pyramid (`client/training/ClimbHistory.tsx`,
+    `pyramid`): per colour of one gym the boulders topped in the last 4 or 12 weeks (28 or 84 days, today included),
+    the hardest on top, with how many of them were flashed; it starts with the gym of the last session, and asks for
+    one only when there are boulders in several. A colour in use has its row at 0 too, an archived one only with
+    boulders. The sessions of an exercise say what was climbed, as Training does, and its chart shows the boulders
+    topped per session (those with boulders noted). Records & milestones list per gym the hardest flash and the hardest top ("Sent"; a
+    flash counts), each with the date it was first done (`climbRecords`), by the order the colours have now. All are
+    counted from `GET /api/climbs` (every row: `date`, `exerciseId`, `colourId`, `flashes`, `sends`, `tries`, oldest
+    first); `GET /api/exercises/:id/sessions` carries `climbs` like the day.
 - **Weekly volume** (top of More → Plan, `client/training/plan/plan-volume.ts`): the plan's sets per muscle group (required entries
   at the lower end of "5–6", optional ones apart) against 8–12, those of secondary groups counted as its switch says
   (see What a set counts for a secondary group). Groups below get up to 3 of your exercises that train them (those with
@@ -421,7 +430,7 @@
   cache, the users or the instance's settings), `/api/export.csv` (one row per done set; its last column "bands"
   names the set's bands, "Red + Blue", empty for none) and `/api/export-diary.csv` (one row per diary entry).
 - History: sets per muscle group for the last 8 weeks, training days, and per exercise the sessions with a chart
-  (for an exercise with bands the strongest bands, or the least help, with their range, see Bands; else heaviest set if any kg was noted,
+  (the boulders topped where any are noted; for an exercise with bands the strongest bands, or the least help, with their range, see Bands; else heaviest set if any kg was noted,
   else most reps, else sets).
 - **Records & milestones** (History, `server/training/records.ts`, `client/training/RecordsCard.tsx`): an exercise's personal
   record is its best set from logged sets and milestones together — the harder setting first (exercises with one), then

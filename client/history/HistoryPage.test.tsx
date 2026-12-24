@@ -203,3 +203,85 @@ test('says when there are no weigh-ins yet', async () => {
   render(<HistoryPage today="2026-11-06" />)
   expect(await screen.findByText('No weigh-ins yet. Weigh in on Today.')).toBeInTheDocument()
 })
+
+describe('bouldering', () => {
+  /** Bouldering (3) in the hall: 1 Yellow, 2 Green, 3 Blue, easiest first. */
+  async function seedBouldering() {
+    const api = await seed()
+    await api.post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+    await api.put('/api/exercises/3').send({ name: 'Bouldering', groupIds: [], measure: 'reps', archived: false, track: 'climbs' })
+    const colours = ['Yellow', 'Green', 'Blue'].map((name) => ({ name, swatch: name.toLowerCase() }))
+    await api.post('/api/gyms').send({ name: 'Hall', colours }).expect(201)
+    await climb(api, '2026-10-08', 2, { flashes: 0, sends: 1, tries: 0 }) // 30 days before
+    await climb(api, '2026-10-12', 1, { flashes: 4, sends: 1, tries: 0 })
+    await climb(api, '2026-11-02', 1, { flashes: 3, sends: 0, tries: 0 })
+    await climb(api, '2026-11-02', 2, { flashes: 1, sends: 1, tries: 2 })
+    return api
+  }
+  const climb = (api: Awaited<ReturnType<typeof seed>>, date: string, colourId: number, counts: object) =>
+    api.put(`/api/days/${date}/exercises/3/climbs/${colourId}`).send(counts).expect(204)
+  const steps = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.textContent)
+
+  test('the pyramid shows what was topped per colour of a gym in 4 or 12 weeks, the hardest on top', async () => {
+    await seedBouldering()
+    render(<HistoryPage today="2026-11-06" />)
+    const table = await screen.findByRole('table', { name: 'Boulders topped per colour, Hall' })
+    expect(steps(table)).toEqual(['Blue0', 'Green2 (1 flashed)', 'Yellow8 (7 flashed)'])
+    await userEvent.click(screen.getByRole('button', { name: '12 weeks' }))
+    expect(steps(table)).toEqual(['Blue0', 'Green3 (1 flashed)', 'Yellow8 (7 flashed)'])
+    expect(screen.queryByRole('combobox', { name: 'Gym' })).not.toBeInTheDocument() // one gym: not asked
+  })
+
+  test('its weeks end today: 28 and 84 days, today counted', async () => {
+    const api = await seed()
+    await api.post('/api/exercises').send({ name: 'Bouldering', groupIds: [] })
+    await api
+      .post('/api/gyms')
+      .send({ name: 'Hall', colours: [{ name: 'Yellow', swatch: 'yellow' }] })
+      .expect(201)
+    await climb(api, '2026-11-06', 1, { flashes: 0, sends: 1, tries: 0 })
+    await climb(api, '2026-10-10', 1, { flashes: 0, sends: 2, tries: 0 }) // 27 days back
+    await climb(api, '2026-10-09', 1, { flashes: 0, sends: 4, tries: 0 }) // 28
+    await climb(api, '2026-08-15', 1, { flashes: 0, sends: 8, tries: 0 }) // 83
+    await climb(api, '2026-08-14', 1, { flashes: 0, sends: 16, tries: 0 }) // 84
+    render(<HistoryPage today="2026-11-06" />)
+    const table = await screen.findByRole('table', { name: 'Boulders topped per colour, Hall' })
+    expect(steps(table)).toEqual(['Yellow3'])
+    await userEvent.click(screen.getByRole('button', { name: '12 weeks' }))
+    expect(steps(table)).toEqual(['Yellow15'])
+  })
+
+  test('with several gyms the last one climbed in is shown, another can be picked', async () => {
+    const api = await seedBouldering()
+    await api
+      .post('/api/gyms')
+      .send({ name: 'Cellar', colours: [{ name: 'Red', swatch: 'red' }] })
+      .expect(201)
+    await climb(api, '2026-11-05', 4, { flashes: 0, sends: 2, tries: 0 })
+    render(<HistoryPage today="2026-11-06" />)
+    expect(steps(await screen.findByRole('table', { name: 'Boulders topped per colour, Cellar' }))).toEqual(['Red2'])
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Gym' }), 'Hall')
+    expect(screen.getByRole('table', { name: 'Boulders topped per colour, Hall' })).toBeInTheDocument()
+  })
+
+  test('the sessions show what was climbed and its hardest colour; without boulders there is no pyramid', async () => {
+    await seedBouldering()
+    const page = render(<HistoryPage today="2026-11-06" />)
+    await screen.findByRole('option', { name: 'Bouldering' })
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Exercise' }), 'Bouldering')
+    const rows = within(await screen.findByRole('table', { name: 'Sessions' })).getAllByRole('row')
+    expect(rows[1]).toHaveTextContent('Mon 2 Nov1 set5 topped, hardest Green')
+    expect(rows[2]).toHaveTextContent('Mon 12 Oct1 set5 topped, hardest Yellow')
+    expect(screen.getByRole('img', { name: 'Boulders topped per session' })).toBeInTheDocument()
+    page.unmount()
+
+    await seed()
+    render(<HistoryPage today="2026-11-06" />)
+    await screen.findByText('4 training days in 8 weeks')
+    expect(screen.queryByRole('heading', { name: 'Bouldering pyramid' })).not.toBeInTheDocument()
+  })
+})

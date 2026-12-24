@@ -10,6 +10,7 @@ export const records: Messages['records'] = {
   percentOfBody: (percent) => `${percent} % KG`,
   showFewer: 'Weniger anzeigen',
   showAll: (n) => `Alle ${n} anzeigen`,
+  boulders: 'Schwerste Boulder',
   milestones: 'Meilensteine',
   addMilestone: 'Meilenstein hinzufügen',
   milestonesEmpty: 'Ein Maximum, dein erster Muscle-up, ein Boulder-Grad: trag es mit Datum ein. Sätze von vor der App zählen für die Rekorde oben.',

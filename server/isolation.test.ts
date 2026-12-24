@@ -286,6 +286,7 @@ function reads(ids: Ids, afterSameKeys = false): Call[] {
     '/api/records',
     '/api/bands',
     '/api/gyms',
+    '/api/climbs',
     '/api/export.csv',
     '/api/profile',
     '/api/profile?date=2026-11-15',

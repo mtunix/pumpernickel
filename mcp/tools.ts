@@ -5,10 +5,10 @@
 // docs/reference/how-it-counts.md, "How it counts"). The schemas check the shape (names, types, a real date
 // (shared/dates.ts isDate), the meal keys) and refuse a field the route doesn't know, and what a route would take as
 // something other than asked (foodId with refId, amount with portionName, portionCount without portionName: `oneWay`; a
-// set's details for a set not done: log_sets), so nothing is sent for a call that couldn't mean what it says; what the
-// values may be (a name not empty, an amount over 0, a weekday 1 to 7, …) the server checks and answers with its
-// message, which the tool shows (one definition of each rule). log_sets alone, which sends a request per set, checks
-// each set's values first with the shared rules (setLimits, bandLimits), so a value the server refuses leaves nothing
+// set's details for a set not done: log_sets; a colour twice: log_climbs), so nothing is sent for a call that couldn't
+// mean what it says; what the values may be (a name not empty, an amount over 0, a weekday 1 to 7, …) the server checks and answers with its
+// message, which the tool shows (one definition of each rule). log_sets and log_climbs, which send a request per set or
+// colour, check each one's values first with the shared rules (setLimits, bandLimits, maxClimbs), so a value the server refuses leaves nothing
 // half written. A tool that changes a whole thing the route takes whole (a food's nutrients, a plan entry, a holiday)
 // reads it first and sends it with only the fields given changed; one that names something not there (an entry not in
 // the plan named) is a Refusal, nothing sent. Every change but an adding one (log_food, create_food, create_recipe,
@@ -20,6 +20,7 @@ import * as z from 'zod'
 import { isDate } from '../shared/dates.ts'
 import { nutrientKeys } from '../shared/food-data/item.ts'
 import { bandLimits } from '../shared/training/bands.ts'
+import { maxClimbs } from '../shared/training/climbs.ts'
 import { maxExerciseName, setLimits } from '../shared/training/rules.ts'
 import { ApiError, type Api } from './api.ts'
 
@@ -166,6 +167,18 @@ const setsCounted = (count: number) => (count === 1 ? '1 set' : `${count} sets`)
 /** Set numbers: "set 1", "sets 1, 2". */
 const setsNamed = (numbers: number[]) => `${numbers.length === 1 ? 'set' : 'sets'} ${numbers.join(', ')}`
 
+/** Colours: "colour 3", "colours 3, 5". */
+const coloursNamed = (ids: number[]) => `${ids.length === 1 ? 'colour' : 'colours'} ${ids.join(', ')}`
+
+/** An exercise's entry of a day, as get_training_day shows it (undefined: not in it). */
+async function entryOf(api: Api, date: string, exerciseId: number) {
+  const { entries } = (await api.get(day(date))) as { entries: { exerciseId: number }[] }
+  return entries.find((entry) => entry.exerciseId === exerciseId)
+}
+
+/** Boulders of one kind in a colour's row (shared/training/climbs.ts isClimbCounts). */
+const boulders = z.number().int().min(0).max(maxClimbs).default(0)
+
 /** Reps (or seconds) of a set, as a set may hold them (shared/training/rules.ts isReps). */
 const setReps = z.number().int().min(0).max(setLimits.maxReps)
 const oneSet = z.strictObject({
@@ -207,7 +220,7 @@ const trainingTools: Tool[] = [
     name: 'get_training_day',
     description:
       'A day of training: holiday (the holiday the date lies in, or null) and the entries: the exercises planned that weekday in the plan of the date, in the day’s order, then extras (logged that day though not planned). ' +
-      'Each: exerciseId, name, sets and reps planned (text), notes, optional, setsDone, skipped, extra, details (per done set: setNumber, reps (or seconds), weightKg, easierReps, timedReps, bands), the setting that day, apart (a session its holiday keeps apart), previous ("Last time": the last earlier session with details, to repeat or beat; kept apart on a holiday: the last session kept apart) and best (the record before the day). ' +
+      'Each: exerciseId, name, sets and reps planned (text), notes, optional, setsDone, skipped, extra, details (per done set: setNumber, reps (or seconds), weightKg, easierReps, timedReps, bands), the setting that day, apart (a session its holiday keeps apart), climbs (bouldering: per colour of the gym, list_gyms, its flashes, sends and tries; missing without any), previous ("Last time": the last earlier session with details, to repeat or beat; kept apart on a holiday: the last session kept apart) and best (the record before the day). ' +
       'Also the day’s note, its efforts (session RPE 1–10; exerciseId 0 is the one of every exercise without its own) and bodyKg (the 7-day average). Weights are in kg.',
     inputSchema: z.strictObject({ date }),
     annotations: reads,
@@ -258,14 +271,64 @@ const trainingTools: Tool[] = [
         }
         noted.push(setNumber)
       }
-      let logged: { entries: { exerciseId: number }[] }
       try {
-        logged = (await api.get(day(date))) as typeof logged
+        return (await entryOf(api, date, exerciseId)) ?? { date, exerciseId, setsDone }
       } catch (error) {
         if (!(error instanceof ApiError)) throw error
         throw new ApiError(error.status, error.detail, `${done}, but the day could not be read back: ${error.message}`)
       }
-      return logged.entries.find((entry) => entry.exerciseId === exerciseId) ?? { date, exerciseId, setsDone }
+    },
+  }),
+  tool({
+    name: 'log_climbs',
+    description:
+      'Notes the boulders climbed in a bouldering session, per colour of the gym (list_gyms), for an exercise whose track is climbs (list_exercises). A colour given is noted whole: flashes (topped at the first try), sends (topped after more than one) and tries (boulders not topped), each counting boulders, not attempts; one left out is 0, and all 0 removes the colour. Colours not given keep what they had. ' +
+      'The first boulders log the session as one set, with its planned minutes (so log_sets isn’t needed); log_sets with setsDone 0 takes the session and its boulders back. ' +
+      'Safe to repeat: the same call again sets the same values. Answers the exercise’s entry of the day, as get_training_day shows it.',
+    inputSchema: z
+      .strictObject({
+        date,
+        exerciseId,
+        climbs: z
+          .array(
+            z.strictObject({
+              colourId: id('The colour’s id (list_gyms).'),
+              flashes: boulders.describe('Boulders topped at the first try.'),
+              sends: boulders.describe('Boulders topped after more than one try.'),
+              tries: boulders.describe('Boulders tried but not topped.'),
+            }),
+          )
+          .min(1)
+          .describe('What was climbed, e.g. [{ "colourId": 3, "flashes": 4, "sends": 1 }, { "colourId": 5, "tries": 2 }].'),
+      })
+      .refine(({ climbs }) => new Set(climbs.map(({ colourId }) => colourId)).size === climbs.length, 'Each colour once: its row is noted whole.'),
+    annotations: overwrites,
+    async run({ date, exerciseId, climbs }, api) {
+      const noted: number[] = []
+      for (const [index, { colourId, ...counts }] of climbs.entries()) {
+        try {
+          await api.put(`${day(date)}/exercises/${exerciseId}/climbs/${colourId}`, counts)
+        } catch (error) {
+          if (!(error instanceof ApiError) || !noted.length) throw error // (nothing written yet: the server's own refusal)
+          const after = index < climbs.length - 1 ? ', nor any after it' : ''
+          throw new ApiError(
+            error.status,
+            error.detail,
+            `Noted for exercise ${exerciseId} on ${date}: ${coloursNamed(noted)}; colour ${colourId} was not (${error.message})${after}. Correct it and call log_climbs again with all the colours: repeating sets the same values, adding nothing.`,
+          )
+        }
+        noted.push(colourId)
+      }
+      try {
+        return (await entryOf(api, date, exerciseId)) ?? { date, exerciseId, setsDone: 0 } // (all 0, on a day without it)
+      } catch (error) {
+        if (!(error instanceof ApiError)) throw error
+        throw new ApiError(
+          error.status,
+          error.detail,
+          `Noted for exercise ${exerciseId} on ${date}: ${coloursNamed(noted)}, but the day could not be read back: ${error.message}`,
+        )
+      }
     },
   }),
   tool({
@@ -332,7 +395,7 @@ const trainingTools: Tool[] = [
     name: 'list_exercises',
     description:
       'Your exercises, archived ones too (archived: true; they leave the plans and pickers, their sets stay), by id: id, name, groupIds (all the muscle groups it trains, list_muscle_groups), secondaryGroupIds (those of them that only help; the others are its primary ones; get_week says what a set counts for them), measure (what a set’s reps count: reps or seconds), ' +
-      'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands; weighted_bands kg and bands), assisted (with track bands: they help, as in assisted pull-ups, so less band is harder and a set without any the hardest; false: they resist, stronger is harder), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
+      'track (what a set notes: sets just the count; amount its reps or seconds; weighted also kg; bands also the bands; weighted_bands kg and bands; climbs the boulders of a bouldering session, one set, per colour of the gym: log_climbs), assisted (with track bands: they help, as in assisted pull-ups, so less band is harder and a set without any the hardest; false: they resist, stronger is harder), easier (an easier variation each set ends with, its reps easierReps; null: none), ' +
       'bodyweight (kg are added to body weight), ownEffort (an effort of its own), timer, setting (a setting kept per day, e.g. a box height), restSeconds (the app’s rest timer after a set; null: the plan’s “3 min rest”, else 120), countsReps (reps counted within a held set’s seconds: timedReps), libraryId (the exercise of the app’s own library it is, e.g. pull-up, whatever its name; null: none). ' +
       'create_exercise and copy_exercise make one; they are changed, archived and deleted in the app (More → Exercises).',
     inputSchema: z.strictObject({}),
@@ -413,9 +476,17 @@ const trainingTools: Tool[] = [
     run: (_input, api) => api.get('/api/bands'),
   }),
   tool({
+    name: 'list_gyms',
+    description:
+      'The gyms you boulder in, archived ones too: id, name, archived and colours, each with its id, name, swatch (how it looks) and archived. The colours are the gym’s grades, easiest first: harder is later in this list, and only within one gym (never compare two gyms). Gyms are set up in the app.',
+    inputSchema: z.strictObject({}),
+    annotations: reads,
+    run: (_input, api) => api.get('/api/gyms'),
+  }),
+  tool({
     name: 'get_sessions',
     description:
-      'An exercise’s last 30 sessions with sets done, newest first: date, setsDone, details (per set: setNumber, reps (or seconds), weightKg, easierReps, timedReps, bands), rpe, bodyKg and the setting that day.',
+      'An exercise’s last 30 sessions with sets done, newest first: date, setsDone, details (per set: setNumber, reps (or seconds), weightKg, easierReps, timedReps, bands), rpe, bodyKg, the setting that day and, for bouldering, climbs (per colour of the gym, list_gyms: colourId, flashes, sends, tries; missing without any).',
     inputSchema: z.strictObject({ exerciseId }),
     annotations: reads,
     run: ({ exerciseId }, api) => api.get(`/api/exercises/${exerciseId}/sessions`),

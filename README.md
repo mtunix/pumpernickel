@@ -116,13 +116,13 @@ The token ends up in `~/.claude.json` and your shell history; a leading space ke
 `HISTCONTROL=ignorespace`, zsh: `setopt HIST_IGNORE_SPACE`), or read it from a file: `"$(cat ~/.pumpernickel-token)"`.
 
 Claude can then search foods, read and change your foods, recipes and food diary: make a recipe of what you eat, log
-it, archive the old food. It can read your training and log it (sets with their reps, kg or bands, skips, effort, the
+it, archive the old food. It can read your training and log it (sets with their reps, kg or bands, boulders per colour, skips, effort, the
 day's note), read your records, sessions and the week's sets per muscle group, make or copy an exercise, change your
 plans' weekly entries, and plan holidays: a week of its own while you are away, with exercises done differently there
 kept apart from your usual progression. A `read` token only reads. The training it reads carries your body weight on
 each date, for % of body weight: the 7-day average of your weigh-ins, which is a weigh-in itself when it is the only
 one in those 7 days. A token reaches no other body data (no list of weigh-ins, waist or body profile). Besides who you
-are, it reaches nothing else: no exercises changed or deleted, no new plans over time, milestones or band changes, no
+are, it reaches nothing else: no exercises changed or deleted, no new plans over time, milestones, band or gym changes, no
 passwords, passkeys, PINs, sessions or tokens, no admin, export or account deletion. A `write` token can take back
 what it can log, day by day: keep it as safe as a password, and revoke it when it may have leaked. With `AUTH=none`
 leave `PUMPERNICKEL_TOKEN` out.

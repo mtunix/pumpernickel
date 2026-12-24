@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Flag, Pencil, Plus, Trash2, Trophy } from 'lucide-react'
 import {
   AlertDialog,
@@ -25,6 +25,9 @@ import { useT } from '../i18n/index.ts'
 import { formatNumber, useUnits, weightUnit } from '../common/units.ts'
 import type { Exercise, ExerciseRecord, Milestone } from './types.ts'
 import { type Band, bandOrderOf } from '../../shared/training/bands.ts'
+import { climbRecords, type DatedClimbs, type Gym } from '../../shared/training/climbs.ts'
+import { colourLabel, swatchFills } from './gyms.ts'
+import { Swatch } from './Swatch.tsx'
 
 /** Records shown before "Show all". */
 const shownRecords = 6
@@ -43,6 +46,9 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
   const recordsRead = usePageData<ExerciseRecord[]>('/api/records')
   const milestonesRead = usePageData<Milestone[]>('/api/milestones')
   const bands = usePageData<Band[]>('/api/bands').data ?? noBands // archived ones too: the records done with them name them
+  const climbs = usePageData<DatedClimbs[]>('/api/climbs').data ?? []
+  const gyms = usePageData<Gym[]>('/api/gyms').data ?? []
+  const boulders = gyms.map((gym) => ({ gym, records: climbRecords(climbs, gym) })).filter(({ records }) => records.send)
   const records = recordsRead.data
   const milestones = milestonesRead.data
   const [editing, setEditing] = useState<Milestone | 'new'>()
@@ -95,7 +101,7 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        {records?.length === 0 && <p className="text-muted-foreground">{t.records.noneYet(weightUnit(units))}</p>}
+        {records?.length === 0 && boulders.length === 0 && <p className="text-muted-foreground">{t.records.noneYet(weightUnit(units))}</p>}
         {listed && listed.length > 0 && (
           <ul aria-label={t.records.listLabel} className="flex flex-col">
             {listed.map((record) => {
@@ -133,6 +139,39 @@ export function RecordsCard({ exercises, today }: { exercises: Exercise[]; today
           <Button variant="ghost" size="sm" className="self-center text-muted-foreground" onClick={() => setShowAll(!showAll)}>
             {showAll ? t.records.showFewer : t.records.showAll(records.length)}
           </Button>
+        )}
+
+        {boulders.length > 0 && (
+          <div className="flex flex-col gap-2 border-t pt-4">
+            <h3 className="font-heading text-sm font-semibold">{t.records.boulders}</h3>
+            <ul aria-label={t.records.boulders} className="flex flex-col">
+              {boulders.map(({ gym, records: { flash, send } }) => (
+                <li key={gym.id} aria-label={gym.name} className="border-t py-2 text-sm first:border-t-0 first:pt-0">
+                  <div className="font-medium">{gym.name}</div>
+                  <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-1">
+                    {(
+                      [
+                        ['flashes', flash],
+                        ['sends', send],
+                      ] as const
+                    ).map(
+                      ([kind, record]) =>
+                        record && (
+                          <Fragment key={kind}>
+                            <span className="text-xs text-muted-foreground">{t.training.climbs.kinds[kind]}</span>
+                            <span className="flex min-w-0 items-center gap-2">
+                              <Swatch fill={swatchFills[record.colour.swatch]} />
+                              <span className="truncate font-semibold">{colourLabel(record.colour, gym.colours)}</span>
+                            </span>
+                            <span className="text-xs text-muted-foreground">{formatDate(record.date, today)}</span>
+                          </Fragment>
+                        ),
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         <div className="flex items-center justify-between border-t pt-4">

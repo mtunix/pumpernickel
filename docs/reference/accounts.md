@@ -99,10 +99,11 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
   `GET /api/combos/suggestions`, `GET` + `PUT` + `DELETE /api/combos/:id`, `GET` + `PUT /api/meals`, `GET` + `POST
   /api/days/:date/diary`, `POST /api/days/:date/diary/copy` + `/combo`, `GET /api/diary/suggestions`, `PUT` + `DELETE
   /api/diary/:id`, `GET /api/days/:date/status`; and of training (How it counts) `GET /api/days/:date`, `PUT` +
-  `DELETE /api/days/:date/exercises/:exerciseId`, `PUT /api/days/:date/exercises/:exerciseId/sets/:setNumber`, `PUT`
-  + `DELETE /api/days/:date/exercises/:exerciseId/skip`, `PUT` + `DELETE /api/days/:date/efforts/:exerciseId`, `PUT
+  `DELETE /api/days/:date/exercises/:exerciseId`, `PUT /api/days/:date/exercises/:exerciseId/sets/:setNumber`, `PUT
+  /api/days/:date/exercises/:exerciseId/climbs/:colourId`, `PUT` + `DELETE /api/days/:date/exercises/:exerciseId/skip`, `PUT` + `DELETE /api/days/:date/efforts/:exerciseId`, `PUT
   /api/days/:date/note`, `GET` + `POST /api/exercises`, `POST /api/exercises/:id/copy`, `GET
-  /api/exercises/:id/sessions`, `GET /api/weeks/:date`, `GET /api/groups`, `GET /api/bands`, `GET /api/records`,
+  /api/exercises/:id/sessions`, `GET /api/weeks/:date`, `GET /api/groups`, `GET /api/bands`, `GET /api/gyms`, `GET
+  /api/records`,
   `GET /api/plans`, `GET` + `POST /api/plan`, `PUT` + `DELETE /api/plan/:id`, `PUT
   /api/plans/:id/days/:weekday/order`, `GET` + `POST /api/holidays`, `PUT` + `DELETE /api/holidays/:id`, `PUT` +
   `DELETE /api/holidays/:id/apart/:exerciseId`; a `GET` also answers `HEAD`. Each is
@@ -142,9 +143,9 @@ for a program (Claude's MCP adapter, `mcp/`, see Code; a script).
     deletes its week; rare); a day's setting (`PUT /api/days/:date/exercises/:exerciseId/setting`: from a date on,
     with its level-ups; rare); milestones (`GET` + `POST /api/milestones`, `PUT` + `DELETE /api/milestones/:id`:
     entered by hand, rarely; the records include them); the band writes (`POST /api/bands`, `PUT /api/bands/:id`:
-    rare; a band's range ranks every set with it anew); the gyms (`GET` + `POST /api/gyms`, `PUT /api/gyms/:id`: rare, and
-    the order of a gym's colours is what "harder" goes by); the history (`GET /api/history/:date`: a read no tool needs
-    yet, so closed by default); and `GET /api/export.csv` (every set at once, closed as the export is: a leaked `read`
+    rare; a band's range ranks every set with it anew); the gym writes (`POST /api/gyms`, `PUT /api/gyms/:id`: rare, and
+    the order of a gym's colours is what "harder" goes by); the history (`GET /api/history/:date`) and the boulders of
+    every session (`GET /api/climbs`): reads no tool needs yet, so closed by default; and `GET /api/export.csv` (every set at once, closed as the export is: a leaked `read`
     token would take the whole log in one request).
 - **Read or write**: a `read` token reaches only `GET` and `HEAD`; any other method answers `403 { error, reason:
   "read-only" }`, on the list or off it. A `write` token reaches every route on the list. The instance's routes

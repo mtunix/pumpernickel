@@ -168,3 +168,25 @@ test('a day says what was climbed before it: the gym of the last session, and pe
   expect((await day(app)).climbedBefore).toEqual({ gymId: 1, hardest: [{ gymId: 1, colourId: 2 }] })
   expect((await day(app, '2026-12-14')).climbedBefore).toEqual({ gymId: 2, hardest: [{ gymId: 1, colourId: 2 }] })
 })
+
+test('every boulder ever noted is listed, oldest first, and the sessions of an exercise carry theirs', async () => {
+  const app = await climbingApp()
+  await note(app, 2, counts(0, 1), { date: '2026-12-14' })
+  await note(app, 1, counts(6))
+  await note(app, 3, counts(0, 0, 2))
+  await request(app).put('/api/days/2026-12-01/exercises/1').send({ setsDone: 1 }).expect(204) // noted before it counted boulders
+  expect((await request(app).get('/api/climbs').expect(200)).body).toEqual([
+    { date: monday, exerciseId: 1, colourId: 1, ...counts(6) },
+    { date: monday, exerciseId: 1, colourId: 3, ...counts(0, 0, 2) },
+    { date: '2026-12-14', exerciseId: 1, colourId: 2, ...counts(0, 1) },
+  ])
+  const sessions = (await request(app).get('/api/exercises/1/sessions').expect(200)).body
+  expect(sessions.map((session: { climbs?: object[] }) => session.climbs)).toEqual([
+    [{ colourId: 2, ...counts(0, 1) }],
+    [
+      { colourId: 1, ...counts(6) },
+      { colourId: 3, ...counts(0, 0, 2) },
+    ],
+    undefined,
+  ])
+})

@@ -12,6 +12,8 @@ export const records = {
   percentOfBody: (percent: string) => `${percent} % BW`,
   showFewer: 'Show fewer',
   showAll: (n: number) => `Show all ${n}`,
+  /** The hardest colour flashed and the hardest sent, per gym (the kinds' names: training.climbs.kinds). */
+  boulders: 'Hardest boulders',
   milestones: 'Milestones',
   addMilestone: 'Add milestone',
   milestonesEmpty: 'A max you hit, a first muscle-up, a boulder grade: add it with its date. Sets from before the app count for the records above.',

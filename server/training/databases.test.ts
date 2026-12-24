@@ -200,6 +200,8 @@ async function trainingAnswers(database: TestDatabase, opened?: Awaited<ReturnTy
   await call('get', '/api/days/2026-12-08')
   await call('put', climbs('2026-12-08', 2), { flashes: 0, sends: 0, tries: 0 })
   await call('put', climbs('2026-12-08', 99), { flashes: 1, sends: 0, tries: 0 }, { status: 404 })
+  await call('get', '/api/exercises/5/sessions')
+  await call('get', '/api/climbs')
   await call('put', '/api/days/2026-12-01/exercises/5', { setsDone: 0 })
   await call('get', '/api/days/2026-12-08')
   await call('put', '/api/days/2026-12-08/exercises/2/sets/1', { reps: 12, bands: [3, 1, 1] }) // the archived red twice

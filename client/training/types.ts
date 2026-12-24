@@ -101,7 +101,15 @@ export type History = {
   trainingDays: { date: string; setsDone: number; efforts: Effort[] }[]
 }
 
-export type Session = { date: string; setsDone: number; details: SetDetail[]; rpe: number | null; bodyKg: number | null; setting: number | null }
+export type Session = {
+  date: string
+  setsDone: number
+  details: SetDetail[]
+  rpe: number | null
+  bodyKg: number | null
+  setting: number | null
+  climbs?: Climbs[] // the boulders of the session, by colour id (missing without any)
+}
 
 /** Something reached, entered by hand: a set of an exercise (e.g. a max from before the app) or just a note. */
 export type Milestone = { id: number; date: string; exerciseId: number | null; reps: number | null; weightKg: number | null; note: string }

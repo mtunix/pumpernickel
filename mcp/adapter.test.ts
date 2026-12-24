@@ -145,6 +145,7 @@ const requests: [string, Record<string, unknown>, string, string, unknown][] = [
   ['get_week', { date: '2026-12-23' }, 'GET', '/api/weeks/2026-12-23', undefined],
   ['list_muscle_groups', {}, 'GET', '/api/groups', undefined],
   ['list_bands', {}, 'GET', '/api/bands', undefined],
+  ['list_gyms', {}, 'GET', '/api/gyms', undefined],
   ['get_sessions', { exerciseId: 4 }, 'GET', '/api/exercises/4/sessions', undefined],
   ['get_records', {}, 'GET', '/api/records', undefined],
   ['list_plans', {}, 'GET', '/api/plans', undefined],
@@ -248,6 +249,33 @@ test('log_sets sets the sets done, then notes each set given (a field left out i
   sent.length = 0
   await client.callTool({ name: 'log_sets', arguments: { date: '2026-12-23', exerciseId: 4, setsDone: 0 } })
   expect(sentAs(sent).map(({ method, path }) => `${method} ${path}`)).toEqual(['PUT /api/days/2026-12-23/exercises/4', 'GET /api/days/2026-12-23'])
+})
+
+test('log_climbs notes each colour whole (a count left out is 0) and answers the day’s entry; failing part way it says what was noted', async () => {
+  const entry = { exerciseId: 4, setsDone: 1, climbs: [{ colourId: 3, flashes: 4, sends: 0, tries: 1 }] }
+  const { sent, fetch } = fakeFetch(({ method, url }) =>
+    url.endsWith('/climbs/9')
+      ? { status: 404, body: { error: 'There is no such colour.' } }
+      : method === 'GET' && url.endsWith('/api/days/2026-12-23')
+        ? { body: { entries: [entry] } }
+        : { status: 204 },
+  )
+  const client = await connect({ PUMPERNICKEL_URL: base }, fetch)
+  const log = (...climbs: object[]) => client.callTool({ name: 'log_climbs', arguments: { date: '2026-12-23', exerciseId: 4, climbs } })
+  sent.length = 0
+  expect(JSON.parse(text(await log({ colourId: 3, flashes: 4, tries: 1 }, { colourId: 5, sends: 2 })))).toEqual(entry)
+  expect(sentAs(sent)).toEqual([
+    { method: 'PUT', path: '/api/days/2026-12-23/exercises/4/climbs/3', body: { flashes: 4, sends: 0, tries: 1 } },
+    { method: 'PUT', path: '/api/days/2026-12-23/exercises/4/climbs/5', body: { flashes: 0, sends: 2, tries: 0 } },
+    { method: 'GET', path: '/api/days/2026-12-23', body: undefined },
+  ])
+  const failed = await log({ colourId: 3, flashes: 4 }, { colourId: 9, sends: 1 }, { colourId: 5, sends: 1 })
+  expect(failed.isError).toBe(true)
+  expect(text(failed)).toBe(
+    'Noted for exercise 4 on 2026-12-23: colour 3; colour 9 was not (Pumpernickel answered 404: There is no such colour.), nor any after it. ' +
+      'Correct it and call log_climbs again with all the colours: repeating sets the same values, adding nothing.',
+  )
+  expect(text(await log({ colourId: 9, sends: 1 }))).toBe('Pumpernickel answered 404: There is no such colour.')
 })
 
 test('log_sets that fails part way says what was written and what was not, and that calling it again is safe', async () => {
@@ -381,6 +409,21 @@ test('training arguments a route cannot take, or would take as something other t
     ['log_sets', { ...day, setsDone: 1, sets: [{ setNumber: 1, weightKg: -501 }] }, undefined],
     ['log_sets', { ...day, setsDone: 1, sets: [{ setNumber: 1, bands: [1, 2, 3, 4] }] }, undefined],
     ['log_sets', { ...day, setsDone: 1, sets: [{ setNumber: 1, kg: 20 }] }, undefined],
+    ['log_climbs', { ...day, climbs: [] }, undefined],
+    ['log_climbs', { ...day, climbs: [{ colourId: 3, flashes: 100 }] }, undefined],
+    ['log_climbs', { ...day, climbs: [{ colourId: 3, sends: 1.5 }] }, undefined],
+    ['log_climbs', { ...day, climbs: [{ colourId: 3, grade: '6A' }] }, undefined],
+    [
+      'log_climbs',
+      {
+        ...day,
+        climbs: [
+          { colourId: 3, flashes: 1 },
+          { colourId: 3, sends: 1 },
+        ],
+      },
+      'Each colour once: its row is noted whole.',
+    ],
     ['set_effort', { date: '2026-12-23', rpe: 7.5 }, undefined],
     ['set_effort', { date: '2026-12-23', exerciseId: 0, rpe: 7 }, undefined],
     ['add_plan_entry', { planId: 3, weekday: 3, exerciseId: 4, sets: 3, reps: '12' }, undefined],
@@ -574,6 +617,7 @@ const readers = [
   'list_exercises',
   'list_muscle_groups',
   'list_bands',
+  'list_gyms',
   'get_sessions',
   'get_records',
   'list_plans',
@@ -591,6 +635,7 @@ const writers = [
   'update_entry',
   'delete_entry',
   'log_sets',
+  'log_climbs',
   'skip_exercise',
   'unskip_exercise',
   'set_effort',

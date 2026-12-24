@@ -119,7 +119,8 @@ them (units, language & format, adding a theme, the tests).
   rules are `shared/training/rules.ts`, `shared/training/bands.ts` and `shared/training/climbs.ts`. Each topic's routes are in its `.routes.ts`:
   `plan.routes.ts` (`/api/groups`, `/api/plans`, `/api/holidays`, `/api/plan`), `exercises.routes.ts`
   (`/api/exercises`), `log.routes.ts` (the Training day
-  `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/export.csv`),
+  `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/climbs`,
+  `/api/export.csv`),
   `records.routes.ts` (`/api/milestones`, `/api/records`), `setting.routes.ts` (a day's setting),
   `bands.routes.ts` (`/api/bands`) and `gyms.routes.ts` (`/api/gyms`). The plans over time are `plan.ts`'s,
   on the em they are given, and the routes keep the parsing: `addPlan` (after the last plan, as a copy of its
@@ -207,7 +208,7 @@ them (units, language & format, adding a theme, the tests).
   under way and its setting;
   `EmptyDay.tsx` Training on a day with nothing on it (no plan yet, or a rest day and the next planned one, of the
   day's holiday on one);
-  `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `bands.ts` (a band's
+  `SettingInputs` (an exercise's setting), `RecordsCard` (records and milestones, in History), `ClimbHistory` (the bouldering pyramid, in History), `bands.ts` (a band's
   swatch colours, its range and a set's bands as shown), `gyms.ts` (how a gym's colours look, the gym a session starts with, its boulders in short), `Swatch` (a band's or a
   gym's colour as a dot), `types.ts` (the API's shapes).
   - `plan/`: `PlanPage` (More → Plan: the plans' card, the week; + `HolidayCards` the holidays' cards,
@@ -324,12 +325,13 @@ them (units, language & format, adding a theme, the tests).
   the fields given; of the nutrients only those given: it reads the food first, as the route takes them whole),
   `archive_food` (`DELETE /api/your-foods/:id`: archived, or deleted if never used), `create_recipe`, `update_recipe`,
   `log_food`, `update_entry`, `delete_entry`. Training: `get_training_day` (`GET /api/days/:date`), `list_exercises`,
-  `list_muscle_groups`, `list_bands`, `get_sessions` (an exercise's), `get_records`, `get_week` (`GET
+  `list_muscle_groups`, `list_bands`, `list_gyms`, `get_sessions` (an exercise's), `get_records`, `get_week` (`GET
   /api/weeks/:date`), `list_plans`, `get_plan` (by its id, a holiday's too), `list_holidays` (reading);
   `create_exercise` (`POST /api/exercises`, `groupIds` left out: none) and `copy_exercise` (`POST
   /api/exercises/:id/copy`); `log_sets` (the sets done, `PUT /api/days/:date/exercises/:exerciseId`, then each set
   given, `PUT …/sets/:setNumber`, whole: a field left out is none; then the day read back, answering the exercise's
-  entry), `skip_exercise`, `unskip_exercise`, `set_effort` (`rpe` null: `DELETE`; without `exerciseId` the day's
+  entry), `log_climbs` (the boulders of a session, each colour given whole, `PUT …/climbs/:colourId`: a count left out is 0;
+  answers the same entry), `skip_exercise`, `unskip_exercise`, `set_effort` (`rpe` null: `DELETE`; without `exerciseId` the day's
   effort of the rest, `0`), `set_day_note`, `remove_extra` (`DELETE /api/days/:date/exercises/:exerciseId`),
   `add_plan_entry`, `update_plan_entry` and `delete_plan_entry` (each names its plan, `planId`, needed: the usual one
   and a holiday's are told apart; the change and the delete read the plan first and refuse an entry not in it, nothing
@@ -340,13 +342,14 @@ them (units, language & format, adding a theme, the tests).
   Their input schemas (zod) are those of the routes (names, types, a real date (`isDate`), the meal keys, no unknown
   field), and refuse what a route would take as something other than asked: `foodId` with `refId` (the route takes
   `refId`), `amount` with `portionName` (the diary takes the portion, a recipe the amount), `portionCount` without
-  `portionName` (ignored: `update_entry` with only it would change nothing), a set of `log_sets` that isn't one of the
-  sets done (`setNumber` 1 to `setsDone`, once each: the route drops a detail of a set not done); the values the
-  server checks, and a refusal is a tool error with its message. Only `log_sets`, which sends a request per set,
-  checks each set's values first, with the shared rules (`setLimits`, `bandLimits`: reps 0–9,999, kg −500–1,000, up to
-  3 bands), so a value the server would refuse leaves nothing half written; one refused anyway (a band that isn't
+  `portionName` (ignored: `update_entry` with only it would change nothing), a colour given twice to
+  `log_climbs`, a set of `log_sets` that isn't one of the sets done (`setNumber` 1 to `setsDone`, once each: the route drops a detail of a set not done); the values the
+  server checks, and a refusal is a tool error with its message. Only `log_sets` and
+  `log_climbs`, which send a request per set or colour, check each one's values first, with the shared rules
+  (`setLimits`, `bandLimits`, `maxClimbs`: reps 0–9,999, kg −500–1,000, up to 3 bands, 0–99 boulders), so a value the server would refuse leaves nothing half written; one refused anyway (a band that isn't
   yours, the server unreachable) is a tool error saying how many sets are done now, which sets were noted and which
-  not, and to correct that set and call it again with all the sets (repeating sets the same values, adding nothing).
+  not, and to correct that set and call it again with all the sets (repeating sets the same values, adding nothing); so
+  with the colours of `log_climbs`.
   Retrying: every change but an adding one sets what it says (sets done, a set whole, a skip, an entry or holiday
   whole), so the same call again changes no more; the adding ones (`log_food`, `create_food`, `create_recipe`,
   `add_plan_entry`; `create_holiday` again is refused as overlapping, `create_exercise` and `copy_exercise` as a name
@@ -357,11 +360,11 @@ them (units, language & format, adding a theme, the tests).
   holiday's while on holiday); annotations: `readOnlyHint` on the readers; `destructiveHint` on every
   change but the adding ones and `skip_exercise`, as MCP means it (what takes something away or replaces it:
   `update_food` the portions and barcodes, `update_recipe` the ingredients, `update_entry` the amount; `log_sets` drops
-  a set's details with a lower sets done and replaces those given; a note, an effort, a plan entry, a day's order, a
+  a set's details with a lower sets done and replaces those given, `log_climbs` a colour's row; a note, an effort, a plan entry, a day's order, a
   holiday's dates replaced; a food archived, a skip, an entry, a holiday, a switch taken away); `idempotentHint` on
   every change but the adding ones. Tests:
   `adapter.test.ts` (a fake `fetch`, through the SDK's client in memory: each tool's request, answers and refusals,
-  the scopes, the start, a redirect, `log_sets` failing part way; `createApi` with a fake signal for the 30 s),
+  the scopes, the start, a redirect, `log_sets` and `log_climbs` failing part way; `createApi` with a fake signal for the 30 s),
   `server.test.ts` (`node mcp/server.ts` over stdio against a `testApp` on a free port with a real token: a recipe
   made, read, logged and its ingredient archived; a holiday made with dips kept apart and changed in its week only,
   its dips logged (3 × 15 and 13 at body weight), "Last time" on holiday and back home; the start without

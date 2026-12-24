@@ -18,10 +18,14 @@ import { formatNumber, kgToShown, useUnits, weightUnit } from '../common/units.t
 import { WaistHistory } from '../body/WaistHistory.tsx'
 import { WeightHistory } from '../body/WeightHistory.tsx'
 import { NotLoaded } from '../common/NotLoaded.tsx'
+import { ClimbHistory } from '../training/ClimbHistory.tsx'
+import { climbsText } from '../training/gyms.ts'
+import { type Gym, topped } from '../../shared/training/climbs.ts'
 import { RecordsCard } from '../training/RecordsCard.tsx'
 
 const weekCount = 8
 const noExercises: Exercise[] = [] // offline and never loaded: none to pick
+const noGyms: Gym[] = []
 const noBands: Band[] = [] // offline and never loaded: sets show "Band 3", charts without bands
 
 export function HistoryPage({ today }: { today: string }) {
@@ -38,6 +42,7 @@ export function HistoryPage({ today }: { today: string }) {
       {failed && <NotLoaded what={t.training.notLoaded} />}
       {history && <GroupWeeks history={history} />}
       {history && <TrainingDays history={history} today={today} />}
+      <ClimbHistory today={today} />
       <RecordsCard exercises={exercises} today={today} />
       <ExerciseProgress exercises={exercises} />
     </div>
@@ -207,6 +212,7 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
   // Only the chosen exercise's: a late answer for one chosen before never shows under it.
   const sessions = usePageData<Session[]>(exerciseId ? `/api/exercises/${exerciseId}/sessions` : null).data
   const bands = usePageData<Band[]>('/api/bands').data ?? noBands // archived ones too: the sets done with them name them
+  const gyms = usePageData<Gym[]>('/api/gyms').data ?? noGyms
   const chosen = exercises.find((exercise) => String(exercise.id) === exerciseId)
   const measure = chosen?.measure ?? 'reps'
   const order = bandOrderOf(chosen)
@@ -238,7 +244,7 @@ function ExerciseProgress({ exercises }: { exercises: Exercise[] }) {
           />
         )}
         {sessions && sessions.length > 0 && (
-          <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} bands={bands} order={order} />
+          <SessionTable sessions={sessions} measure={measure} setting={chosen?.setting ?? null} bands={bands} gyms={gyms} order={order} />
         )}
       </CardContent>
     </Card>
@@ -267,7 +273,7 @@ export function settingMarks(oldestFirst: Session[], setting: Exercise['setting'
 }
 
 /**
- * Charts the most telling measure that was logged: for exercises with bands the strongest bands of each session (its
+ * Charts the most telling measure that was logged: the boulders topped, else for exercises with bands the strongest bands of each session (its
  * best set's: their middle as the line, their range shaded; those of an assisted one help, so the least of them, with
  * less higher up and a set without any as 0), else weight if any, else reps within held sets (hip dips),
  * else reps (or seconds), else sets. The bands of an exercise with kg too are in the tooltip. Exercises whose kg are
@@ -298,6 +304,9 @@ function SessionChart({
   const oldestFirst = [...sessions].reverse()
   const marks = settingMarks(oldestFirst, setting)
   const assisted = order === 'least help first'
+  // (a session from before its boulders were noted has none to chart: left out, not 0)
+  const climbed = oldestFirst.flatMap(({ date, climbs }) => (climbs?.length ? [{ date, value: climbs.reduce((sum, row) => sum + topped(row), 0) }] : []))
+  if (climbed.length) return <LineChart label={t.toppedPerSession} unit={t.unitBoulders} points={climbed} {...marks} />
   if (banded) {
     // Each session's best set (one setting a session: by its bands, then reps), with its bands' range when known.
     const strongest = oldestFirst.flatMap((session) => {
@@ -373,12 +382,14 @@ function SessionTable({
   measure,
   setting,
   bands,
+  gyms,
   order,
 }: {
   sessions: Session[]
   measure: Exercise['measure']
   setting: Exercise['setting']
   bands: readonly Band[]
+  gyms: readonly Gym[]
   order: BandOrder
 }) {
   const {
@@ -399,7 +410,9 @@ function SessionTable({
         {sessions.map((session) => {
           const chips = order === 'kg first' && session.details.some((detail) => detail.bands?.length)
           const sets = chips ? '' : detailsLabel(session.details, measure, units, bands, order === 'least help first')
-          const more = [sets, settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : ''].filter(Boolean).join(' · ')
+          const more = [climbsText(session.climbs ?? [], gyms), sets, settingText(session.setting, setting), session.rpe ? `RPE ${session.rpe}` : '']
+            .filter(Boolean)
+            .join(' · ')
           return (
             <tr key={session.date} className="border-t">
               <td className="py-1.5 pr-3 whitespace-nowrap">{formatWeekdayShort(session.date)}</td>

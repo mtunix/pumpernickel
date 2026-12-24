@@ -2,19 +2,18 @@
 // climbed before a day. A session is its set log (log.ts); what a row holds and what noting one does to the session is
 // shared/training/climbs.ts's, shared with the client. The table is in entities.ts, the routes in log.routes.ts.
 import type { EntityManager, FilterQuery, InferEntity } from '@mikro-orm/core'
-import { type Climbs, type ClimbedBefore, climbsWithin, hardest, isClimbCounts, withClimbs } from '../../shared/training/climbs.ts'
+import { type Climbs, type ClimbedBefore, climbsWithin, type DatedClimbs, hardest, isClimbCounts, withClimbs } from '../../shared/training/climbs.ts'
 import { compareText, plainRows, rowId } from '../platform/orm-types.ts'
 import { userOf } from '../platform/owner.ts'
 import { ClimbCount, Exercise, GymColour, SetLog } from './entities.ts'
 import { gymsOf } from './gyms.ts'
 
 type Row = InferEntity<typeof ClimbCount>
-export type DatedClimbs = Climbs & { date: string; exerciseId: number }
 
-/** The rows on the session's columns given (a date, an exercise, dates before one), by date, exercise and colour. */
-async function climbsOn(em: EntityManager, session: object): Promise<DatedClimbs[]> {
+/** The rows on the session's columns given (a date, an exercise, dates before one; none: every row), by date, exercise and colour. */
+async function climbsOn(em: EntityManager, session?: object): Promise<DatedClimbs[]> {
   // (Plain rows, and a condition on the columns of the key, as records.ts setDetailsOf says.)
-  const rows = await plainRows<Row>(em, ClimbCount as never, { setLog: session } as FilterQuery<Row>)
+  const rows = await plainRows<Row>(em, ClimbCount as never, (session ? { setLog: session } : {}) as FilterQuery<Row>)
   return rows
     .map(({ setLog: [, date, exerciseId], colourId, flashes, sends, tries }) => ({
       date: String(date),
@@ -28,6 +27,16 @@ async function climbsOn(em: EntityManager, session: object): Promise<DatedClimbs
 }
 
 const withoutKey = ({ colourId, flashes, sends, tries }: DatedClimbs): Climbs => ({ colourId, flashes, sends, tries })
+
+/** Every boulder the person noted, oldest first: what History's pyramid and records are counted from. */
+export const allClimbs = (em: EntityManager) => climbsOn(em)
+
+/** What was climbed in an exercise's sessions, per date, by colour id. */
+export async function climbsOfExercise(em: EntityManager, exerciseId: number) {
+  const climbs = new Map<string, Climbs[]>()
+  for (const row of await climbsOn(em, { exerciseId })) climbs.set(row.date, [...(climbs.get(row.date) ?? []), withoutKey(row)])
+  return climbs
+}
 
 /** What was climbed on a date, per exercise (none: not in it), by colour id. */
 export async function climbsOfDay(em: EntityManager, date: string) {

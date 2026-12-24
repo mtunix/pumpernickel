@@ -1,4 +1,4 @@
-import { type Climbs, climbsWithin, type GymColour, hardest, isClimbCounts, isGym, newHardest, withClimbs } from './climbs.ts'
+import { climbRecords, type Climbs, climbsWithin, type GymColour, hardest, isClimbCounts, isGym, newHardest, pyramid, withClimbs } from './climbs.ts'
 
 const yellow = { name: 'Yellow', swatch: 'yellow' }
 const blue = { name: 'Blue', swatch: 'blue' }
@@ -103,5 +103,45 @@ describe('the hardest colour', () => {
     expect(newHardest([row(4, 1)], hall, 3)).toBeUndefined()
     expect(newHardest([row(1, 0, 0, 9)], hall, 3)).toBeUndefined()
     expect(newHardest([row(3, 1)], hall, undefined)).toBeUndefined()
+  })
+})
+
+describe('over time', () => {
+  // Yellow 4, Green 2, Blue 3, Red 1 (archived), easiest first; colour 9 is another gym's.
+  const gym = { colours: [colour(4, 'Yellow'), colour(2, 'Green'), colour(3, 'Blue'), { ...colour(1, 'Red'), archived: true }] }
+  const on = (date: string, climbs: Climbs) => ({ date, exerciseId: 1, ...climbs })
+  const log = [
+    on('2026-11-01', row(2, 0, 1)),
+    on('2026-11-08', row(4, 5, 1, 2)),
+    on('2026-11-08', row(2, 1, 2)),
+    on('2026-11-08', row(3, 0, 0, 4)),
+    on('2026-11-15', row(4, 3)),
+    on('2026-11-15', row(3, 0, 1, 1)),
+    on('2026-11-22', row(3, 0, 2)),
+    on('2026-11-22', row(2, 2)),
+    on('2026-11-22', row(9, 7)),
+  ]
+
+  test('the pyramid adds up what was topped per colour from a date on, hardest first', () => {
+    const steps = (from: string) => pyramid(log, gym, from).map((step) => [step.colour.name, step.topped, step.flashes])
+    expect(steps('2026-11-08')).toEqual([
+      ['Blue', 3, 0],
+      ['Green', 5, 3],
+      ['Yellow', 9, 8],
+    ])
+    expect(steps('2026-11-22')).toEqual([
+      ['Blue', 2, 0],
+      ['Green', 2, 2],
+      ['Yellow', 0, 0],
+    ])
+    expect(pyramid([on('2026-11-08', row(1, 1))], gym, '2026-11-08')[0]).toMatchObject({ colour: { name: 'Red' }, topped: 1 })
+  })
+
+  test('the records of a gym: its hardest flash and its hardest top, each with the first date', () => {
+    expect(climbRecords(log, gym)).toEqual({
+      flash: { colour: gym.colours[1], date: '2026-11-08' },
+      send: { colour: gym.colours[2], date: '2026-11-15' },
+    })
+    expect(climbRecords([on('2026-11-08', row(3, 0, 0, 4))], gym)).toEqual({})
   })
 })

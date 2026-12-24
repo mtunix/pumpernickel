@@ -12,7 +12,7 @@ import { settingOn } from './setting.ts'
 import { t } from '../../shared/i18n/index.ts'
 import { DayEffort, DayNote, Exercise, SetLog, SkippedExercise } from './entities.ts'
 import { assertBindable, rowId, storedAlike } from '../platform/orm-types.ts'
-import { noteClimbs } from './climbs.ts'
+import { allClimbs, climbsOfExercise, noteClimbs } from './climbs.ts'
 import { bodyKgOn, effortOf, noteSet, setDetails, setSetsDone, setsCsv, trainingDay, trainingHistory, trainingWeek } from './log.ts'
 
 /** Most weeks GET /api/history/:date sends (ten years; the app asks for 8). */
@@ -131,6 +131,7 @@ export function registerLogRoutes(app: Express) {
     const exerciseId = rowId(id) // one no row can have: none, as SQLite found none
     const sessions = exerciseId === undefined ? [] : await em.find(SetLog, { exerciseId, setsDone: { $gt: 0 } }, { orderBy: { date: 'desc' }, limit: 30 })
     const weights = await loadWeightLog(em)
+    const climbs = exerciseId === undefined ? new Map() : await climbsOfExercise(em, exerciseId)
     const answer = []
     for (const session of sessions)
       answer.push({
@@ -140,8 +141,14 @@ export function registerLogRoutes(app: Express) {
         rpe: await effortOf(em, session.date, id),
         bodyKg: bodyKgOn(weights, session.date),
         setting: (await settingOn(em, id, session.date))?.value ?? null,
+        ...(climbs.has(session.date) && { climbs: climbs.get(session.date) }),
       })
     res.json(answer)
+  })
+
+  // For History's pyramid (4 or 12 weeks) and the records per gym.
+  app.get('/api/climbs', async (_req, res) => {
+    res.json(await allClimbs(requestEm()))
   })
 
   app.get('/api/export.csv', async (_req, res) => {
