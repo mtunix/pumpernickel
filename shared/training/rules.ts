@@ -28,6 +28,21 @@ export function setRange(sets: string) {
   return { min, max }
 }
 
+/** The tracks whose sets say nothing about progress: no next step, no stall, no "weaker" and no new best in the check-in. */
+const unrankedTracks: readonly string[] = ['sets', 'climbs']
+
+/** Whether what an exercise logs per set can go up. */
+export const isRanked = (track: string) => !unrankedTracks.includes(track)
+
+/** The planned reps (or seconds) as a range: "4–8", "8-12 per leg", "10 s, 3 min rest" (10–10). Null for "hold", "~10 min". */
+export function repRange(reps: string) {
+  const match = reps.match(/^\s*(\d+)(?:\s*[–-]\s*(\d+))?/)
+  if (!match) return null
+  const min = Number(match[1])
+  const max = match[2] ? Number(match[2]) : min
+  return max >= min && min > 0 ? { min, max } : null
+}
+
 /** Done: at least the lower end of the planned sets. */
 export const isDone = (setsDone: number, sets: string) => setsDone >= setRange(sets).min
 
@@ -110,7 +125,7 @@ export const isHarder = (a: number | null | undefined, b: number | null | undefi
 export type BandEnds = Pick<Band, 'id' | 'minKg' | 'maxKg'>
 
 /** How much harder a (> 0) was than b by its bands and kg, in the order of the exercise's bands; 0 when equally hard. */
-function compareLoad(a: SetValues, b: SetValues, bands: readonly BandEnds[], order: BandOrder) {
+export function compareLoad(a: SetValues, b: SetValues, bands: readonly BandEnds[], order: BandOrder) {
   if (order === 'least help first') return -compareHelp(a, b, bands)
   const [bandsA, bandsB] = [combinationStrength(a.bands, bands), combinationStrength(b.bands, bands)]
   const byBands = bandsA.strength - bandsB.strength || bandsA.maxKg - bandsB.maxKg

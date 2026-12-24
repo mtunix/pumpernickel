@@ -18,6 +18,7 @@ export const sets: Messages['sets'] = {
   bandsJoin: ' + ',
   unknownBand: (id) => `Band ${id}`,
   noBand: 'kein Band',
+  noLoad: (unit) => `Ohne ${unit}`,
   gain: {
     reps: (n) => `+${n} Wdh.`,
     seconds: (n) => `+${n} s`,
@@ -43,6 +44,13 @@ export const sets: Messages['sets'] = {
     lessHelp: (planned, load) => `Letztes Mal hat jeder Satz ${planned} geschafft: weniger Hilfe, geh runter auf ${load}.`,
     withoutBand: (planned) => `Letztes Mal hat jeder Satz ${planned} geschafft: weniger Hilfe, mach es ohne Band.`,
     unassisted: (planned, far, name) => `Letztes Mal hat jeder Satz ${planned} ohne Band geschafft: probiere eine schwerere Variante${such(name)}${far}.`,
+    lighterWeek: (sessions, how) => `Kein Fortschritt in ${sessions} Trainings, und sie waren hart: mach eine leichtere Woche ${how}.`,
+    lighterAt: (load) => `mit ${load}`,
+    withoutAdded: 'ohne Zusatzgewicht',
+    lessAdded: 'mit deutlich weniger Zusatzgewicht',
+    lighterStay: (load) => `Leichtere Woche: ${load === null ? 'weiter ohne Zusatzgewicht' : `bleib bei ${load}`}.`,
+    backTo: (load) => `Letztes Mal war die leichtere Woche: zurück auf ${load}.`,
+    tryVariation: (sessions, name) => `Kein Fortschritt in ${sessions} Trainings: probiere eine Variante${such(name)}.`,
     more: (planned, seconds) => `Bei ${planned}: versuch pro Satz eine ${seconds ? 'Sekunde' : 'Wiederholung'} mehr als letztes Mal.`,
   },
 }

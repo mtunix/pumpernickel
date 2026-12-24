@@ -15,6 +15,7 @@ import {
   formatWeightPerWeek,
   gPerOz,
   heavierKg,
+  lighterKg,
   heightLimits,
   kgToShown,
   lengthLimits,
@@ -86,6 +87,15 @@ test('the step of a load: 1 kg below 10 kg, else 2.5; 1 lb below 20 lb, else 5',
   expect(heavierKg(8, 'metric')).toBe(9)
   expect(kgToShown(heavierKg(shownToKg(185, 'imperial'), 'imperial'), 'imperial')).toBeCloseTo(190, 10)
   expect(kgToShown(heavierKg(shownToKg(15, 'imperial'), 'imperial'), 'imperial')).toBeCloseTo(16, 10)
+  // a lighter week: 90 % in whole steps down, one at least; none that takes off more than a quarter, nor of help
+  expect([100, 41, 40, 12.5, 10, 5].map((kg) => lighterKg(kg, 'metric'))).toEqual([90, 36, 35, 10, 9, 4])
+  expect(kgToShown(lighterKg(shownToKg(185, 'imperial'), 'imperial')!, 'imperial')).toBeCloseTo(165, 10)
+  expect([4, 3, 1, 0, -20].map((kg) => lighterKg(kg, 'metric'))).toEqual([3, null, null, null, null])
+  // … of kg added to 80 kg of body weight, 90 % of both; 0: without any added
+  expect([60, 20, 12.5, 7, -20].map((kg) => lighterKg(kg, 'metric', 80))).toEqual([45, 10, 3.5, 0, -25])
+  expect([5, 4, 2.5].map((kg) => lighterKg(kg, 'metric', 80))).toEqual([0, null, null]) // without it 5 % less, or not
+  expect(lighterKg(0, 'metric', 80)).toBeNull()
+  expect(kgToShown(lighterKg(shownToKg(45, 'imperial'), 'imperial', shownToKg(175, 'imperial'))!, 'imperial')).toBeCloseTo(25, 10)
 })
 
 test('limits in messages are rounded inwards, so the limit shown is allowed', () => {

@@ -111,6 +111,23 @@ export const heavierKg = (kg: number, units: UnitSystem) => {
   return shownToKg(shown + loadStep(shown, units), units)
 }
 
+/**
+ * The load of a lighter week, in kg: 90 %, in whole steps down from what is shown (at least one, so it is lighter for
+ * the stall rule too: shared/training/stall.ts): 40 → 35 kg, 41 → 36 kg, 10 → 9 kg, 185 → 165 lb. bodyKg: the body
+ * weight the kg are added to, 90 % of both then: 20 → 10 kg at 80 kg, and 0, without any added, once none is left. Null
+ * without kg to take off, when one step takes off more than a quarter (3 → 2 kg), or all that is added is less than the
+ * 5 % that make a lighter week (2.5 kg at 80 kg).
+ */
+export const lighterKg = (kg: number, units: UnitSystem, bodyKg = 0) => {
+  const shown = loadShown(kg, units)
+  const load = shown + kgToShown(bodyKg, units)
+  if (shown === 0 || load <= 0) return null
+  const step = loadStep(shown - load * 0.1, units)
+  const lighter = shown - Math.max(1, Math.round((load * 0.1) / step)) * step
+  if (bodyKg && shown > 0 && lighter <= 0) return kg >= (kg + bodyKg) * 0.05 ? 0 : null
+  return shown - lighter > load / 4 ? null : shownToKg(lighter, units)
+}
+
 // Length: waist and neck (cm or in), height (cm or ft + in)
 
 export const lengthUnit = (units: UnitSystem) => (units === 'imperial' ? 'in' : 'cm')

@@ -945,6 +945,39 @@ describe('progression and % of body weight', () => {
     await userEvent.click(within(hint).getByRole('button', { name: 'Use 22.5 kg' }))
     expect(pushUps.getByRole('textbox', { name: 'kg of next set' })).toHaveValue('22.5')
   })
+
+  test('no progress in 4 hard sessions: a lighter week, and "Use" fills the next set', async () => {
+    const api = await seedMondayPlan()
+    await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted', archived: false })
+    for (const date of ['2026-09-28', '2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26']) {
+      await api.put(`/api/days/${date}/exercises/1`).send({ setsDone: 1 })
+      await api.put(`/api/days/${date}/exercises/1/sets/1`).send({ reps: 6, weightKg: 40 })
+      await api.put(`/api/days/${date}/efforts/0`).send({ rpe: 9 })
+    }
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const hint = await pushUps.findByLabelText('Next step')
+    expect(hint).toHaveTextContent('No progress in 4 sessions, and they were hard: do a lighter week at 35 kg.')
+    await userEvent.click(within(hint).getByRole('button', { name: 'Use 35 kg' }))
+    expect(pushUps.getByRole('textbox', { name: 'kg of next set' })).toHaveValue('35')
+  })
+
+  test('the lighter week of kg added to body weight: "No kg" empties the field once none is left', async () => {
+    const api = await seedMondayPlan()
+    await api.put('/api/exercises/1').send({ name: 'Push-ups', groupIds: [1], measure: 'reps', track: 'weighted', archived: false, bodyweight: true })
+    await api.put('/api/weights/2026-09-28').send({ kg: 80 })
+    for (const date of ['2026-09-28', '2026-10-05', '2026-10-12', '2026-10-19', '2026-10-26']) {
+      await api.put(`/api/days/${date}/exercises/1`).send({ setsDone: 1 })
+      await api.put(`/api/days/${date}/exercises/1/sets/1`).send({ reps: 6, weightKg: 5 })
+      await api.put(`/api/days/${date}/efforts/0`).send({ rpe: 9 })
+    }
+    render(<TrainingPage today="2026-11-02" />)
+    const pushUps = within(await screen.findByRole('listitem', { name: 'Push-ups' }))
+    const hint = await pushUps.findByLabelText('Next step')
+    expect(hint).toHaveTextContent('do a lighter week without added weight.No kg')
+    await userEvent.click(within(hint).getByRole('button', { name: 'No kg' }))
+    expect(pushUps.getByRole('textbox', { name: 'kg of next set' })).toHaveValue('')
+  })
 })
 
 describe('rest timer', () => {

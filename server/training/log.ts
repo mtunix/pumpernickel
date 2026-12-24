@@ -17,12 +17,14 @@ import { loadWeightLog, type WeightLog } from '../body/index.ts'
 import { secondarySetsOf } from '../settings/index.ts'
 import type { TrainingSource } from '../../shared/activities/from-training.ts'
 import { holidayOn } from '../../shared/training/holidays.ts'
-import { calendarOf, keptApart, planIdIn, type Holiday } from './plan.ts'
+import { calendarOf, keptApart, planIdIn } from './plan.ts'
 import { DayEffort, DayNote, Exercise, ExerciseGroup, MuscleGroup, PlanEntry, SetDetail, SetLog, SkippedExercise } from './entities.ts'
 import { type Muscles, musclesOf } from './exercises.ts'
-import { recordBefore, setDetailsOf } from './records.ts'
+import { recordOf, recordSetsOf } from './records.ts'
 import { settingOn } from './setting.ts'
+import { effortsBefore, loggingOf, othersPlannedIn, sessionsOf } from './stall.ts'
 import { detailsWithin, isKg, isReps, setRange, withSetDetail, type SetDetail as Detail, type Setting } from '../../shared/training/rules.ts'
+import { lighterWeek, stallOf, type StallSession } from '../../shared/training/stall.ts'
 import { type SecondarySets, weekTotals, type WeekDay, type WeekSources } from '../../shared/training/week.ts'
 import { bandIdsOf, fitsBands, isBandIds } from '../../shared/training/bands.ts'
 import { bandsIn, bandsOf, bandsText } from './bands.ts'
@@ -95,23 +97,9 @@ async function storeDetails(em: EntityManager, date: string, exerciseId: number,
   }
 }
 
-/**
- * The last session before date with reps or weight noted, to repeat or beat: also its effort, body weight and setting.
- * Of the same kind: a session kept apart on a holiday (keptApart) goes on from the last one kept apart, of any
- * holiday; every other one skips those.
- */
-async function previousSession(em: EntityManager, weights: WeightLog, holidays: Holiday[], date: string, exerciseId: number) {
-  const apart = keptApart(holidays, date, exerciseId)
-  const dates = (await setDetailsOf(em, exerciseId, date)).map((row) => String(row.setLog[1])).filter((day) => keptApart(holidays, day, exerciseId) === apart)
-  if (!dates.length) return null
-  const previous = dates.reduce((max, d) => (compareText(d, max) > 0 ? d : max)) // max(date)
-  return {
-    date: previous,
-    details: await setDetails(em, previous, exerciseId),
-    rpe: await effortOf(em, previous, exerciseId),
-    bodyKg: bodyKgOn(weights, previous),
-    setting: (await settingOn(em, exerciseId, previous))?.value ?? null,
-  }
+/** The last session before a date, as "Last time" shows it, to repeat or beat: also its effort, body weight and setting. */
+async function lastTime(em: EntityManager, weights: WeightLog, exerciseId: number, { date, rpe, setting }: StallSession) {
+  return { date, details: await setDetails(em, date, exerciseId), rpe, bodyKg: bodyKgOn(weights, date), setting }
 }
 
 /** An entry of the Training day before its details: a plan entry, or an extra. */
@@ -129,8 +117,10 @@ type DayRow = {
 
 /**
  * The Training day: entries of the weekday in the plan that applies on date (with sets done, skipped), extras,
- * details, the setting that day (and since when), whether it is kept apart and last time, record, note; the holiday
- * the date lies in (or null). Boulders only where there are any: an entry's climbs, and what was climbed before the day.
+ * details, the setting that day (and since when), whether it is kept apart and last time, record, stall (and the lighter
+ * week it asked for), note; the holiday the date lies in (or null). Last time, the record and the stall are of the
+ * sessions before date: what is logged on it changes none of them. Boulders only where there are any: an entry's
+ * climbs, and what was climbed before the day.
  */
 export async function trainingDay(em: EntityManager, date: string) {
   const calendar = await calendarOf(em)
@@ -167,9 +157,21 @@ export async function trainingDay(em: EntityManager, date: string) {
   const weights = await loadWeightLog(em)
   const climbs = await climbsOfDay(em, date)
   const before = await climbedBefore(em, date)
+  const bands = await bandsOf(em)
+  const rpeOn = await effortsBefore(em, date)
+  const setsBefore = await recordSetsOf(em, [...exercise.keys()], date) // read once: the records, last time and the stalls
+  const othersPlanned = await othersPlannedIn(em, calendar, [...planned])
   const dayEntries = []
   for (const row of rows) {
-    const best = await recordBefore(em, row.exerciseId, date) // the personal record to beat
+    const logging = loggingOf(exercise.get(row.exerciseId)!)
+    const sets = setsBefore.get(row.exerciseId)!
+    const best = await recordOf(em, row.exerciseId, sets, bands) // the personal record to beat
+    // Last time and the stall go by the sessions of the same kind: one kept apart on a holiday (keptApart) goes on from
+    // those kept apart, of any holiday; every other one skips them.
+    const apart = keptApart(calendar.holidays, date, row.exerciseId)
+    const sessions = sessionsOf(sets, logging, weights, rpeOn).filter((s) => keptApart(calendar.holidays, s.date, row.exerciseId) === apart)
+    const last = sessions.at(-1)
+    const others = othersPlanned(row.exerciseId, row.reps) // planned with other reps then: a stall says nothing about these
     dayEntries.push({
       ...row,
       optional: row.optional === 1,
@@ -177,10 +179,12 @@ export async function trainingDay(em: EntityManager, date: string) {
       skipped: row.skipped === 1,
       details: await setDetails(em, date, row.exerciseId),
       setting: await settingOn(em, row.exerciseId, date),
-      apart: keptApart(calendar.holidays, date, row.exerciseId),
-      previous: await previousSession(em, weights, calendar.holidays, date, row.exerciseId),
+      apart,
+      previous: last ? await lastTime(em, weights, row.exerciseId, last) : null,
       best: best && { ...best, bodyKg: bodyKgOn(weights, best.date) },
       ...(climbs.has(row.exerciseId) && { climbs: climbs.get(row.exerciseId) }),
+      stall: last && !others(last.date) ? stallOf(sessions, logging, bands, date) : null,
+      lighterWeek: lighterWeek(sessions, logging, bands, date, others),
     })
   }
   return {

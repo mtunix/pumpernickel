@@ -15,6 +15,8 @@ them (units, language & format, adding a theme, the tests).
     and a combination's range and strength, and whether an exercise's bands resist or help (`rules.ts` imports it, so it imports nothing of `rules.ts`);
     `training/climbs.ts`: what a gym and its colours may hold, a session's boulders per colour, and the hardest of them;
     `training/holidays.ts`: the holiday a date lies in (`holidayOn`, compared as the databases compare text);
+  - `training/stall.ts`: whether an exercise's last sessions brought no progress (`stallOf`), and the kg to use in the
+    lighter week after it and to go back to then (`lighterWeek`);
   - `training/week.ts`: what a set counts for a muscle group (`shareOf`) and a week's sets per group, done and still
     planned (`weekTotals`), also run offline by the client;
   - `training/starter/`: the starter content, plain data: `groups.ts` the 12 standard muscle groups, `exercises.ts`
@@ -117,9 +119,10 @@ them (units, language & format, adding a theme, the tests).
 - `server/training/` — `plan.ts` (the weekly plan), `exercises.ts` (the exercises and the groups they train),
   `log.ts` (the training log: sets done,
   set details, skips, day notes; the Training day, the week, the history, the CSV of the sets, and the minutes done
-  sets count as for From training), `records.ts` (personal records), `setting.ts` (an exercise's setting over time
+  sets count as for From training), `records.ts` (personal records), `stall.ts` (an exercise's sessions, for
+  whether it is in a stall), `setting.ts` (an exercise's setting over time
   and its level-ups), `bands.ts` (the bands you own), `gyms.ts` (the gyms you boulder in and their colours), `climbs.ts` (the boulders of a session), `starter.ts` (adds the starter content as ordinary rows); their
-  rules are `shared/training/rules.ts`, `shared/training/bands.ts` and `shared/training/climbs.ts`. Each topic's routes are in its `.routes.ts`:
+  rules are `shared/training/rules.ts`, `bands.ts`, `climbs.ts` and `stall.ts` there. Each topic's routes are in its `.routes.ts`:
   `plan.routes.ts` (`/api/groups`, `/api/plans`, `/api/holidays`, `/api/plan`), `exercises.routes.ts`
   (`/api/exercises`), `log.routes.ts` (the Training day
   `/api/days/:date`, the week `/api/weeks/:date`, `/api/history/:date`, an exercise's sessions, `/api/climbs`,

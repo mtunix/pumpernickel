@@ -166,7 +166,8 @@ export function EntryCard({
   const best = tracked && entry.best && entry.best.date !== entry.previous?.date ? entry.best : null
   const record = recordOf(entry, exercise, bands)
   const newBest = !!record || !!newBestOf(gyms ?? [], climbs, climbedBefore)
-  const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands, assisted, harder)
+  const hint = done ? null : progressionHint(entry, measure, track, setting, units, bands, assisted, harder, exercise?.bodyweight ? { kg: bodyKg } : null)
+  const hintKg = hint && 'kg' in hint ? hint.kg : undefined // null: without any added
   // % of body weight, for exercises whose kg are added to it: the heaviest set last time, the record.
   const ofBody = (kg: number | null, body: number | null | undefined) => {
     const percent = exercise?.bodyweight ? percentOfBody(kg, body) : null
@@ -408,8 +409,8 @@ export function EntryCard({
                 onClick={() => setHintOpen(!hintOpen)}
               >
                 {hint.text}
-                {hint.kind === 'heavier' && exercise?.bodyweight && bodyKg
-                  ? ` (${tt.percentOfBody(formatNumber(percentOfBody(hint.kg, bodyKg) ?? 0, { digits: 0 }))})`
+                {hintKg != null && exercise?.bodyweight && bodyKg
+                  ? ` (${tt.percentOfBody(formatNumber(percentOfBody(hintKg, bodyKg) ?? 0, { digits: 0 }))})`
                   : ''}
               </button>
               {hint.kind === 'setting' && (
@@ -417,9 +418,9 @@ export function EntryCard({
                   {tt.use(settingText(hint.value, setting))}
                 </Button>
               )}
-              {hint.kind === 'heavier' && (
-                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => typeNext({ kg: loadText(hint.kg, units) })}>
-                  {tt.use(`${loadText(hint.kg, units)} ${unit}`)}
+              {hintKg !== undefined && (
+                <Button variant="link" size="sm" className="h-auto shrink-0 p-0 font-semibold" onClick={() => typeNext({ kg: loadText(hintKg, units) })}>
+                  {hintKg === null ? t.sets.noLoad(unit) : tt.use(`${loadText(hintKg, units)} ${unit}`)}
                 </Button>
               )}
               {hint.kind === 'bands' && (

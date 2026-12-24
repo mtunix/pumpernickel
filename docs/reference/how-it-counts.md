@@ -96,7 +96,63 @@
   (with a nudge when 4+ above the plan). For an exercise linked to the library whose family has a harder one, that one is
   named, by your name for it if you have it: "add weight or a harder variation, such as Archer push-up" (see
   Variations). A set below the bottom → stay at that weight (or those bands); in the range → one more rep. Top reached
-  at RPE 9+ → repeat once more. No hint for reps text without a leading number ("hold", "~10 min").
+  at RPE 9+ → repeat once more. No hint for reps text without a leading number ("hold", "~10 min"). In a stall,
+  and in and after the lighter week it asked for, its own hint comes first (see Stall).
+- **Stall** (`shared/training/stall.ts`, `stallOf`): 4 sessions in a row without progress. `GET /api/days/:date` sends
+  it with each entry as `stall`, `{ sessions, since, hard }` or null: how many in a row, the date of the last progress
+  (or of the session the run started with) and whether they were hard, RPE 9+ in at least half of them (a session without
+  an effort counts as not hard).
+  - A session (a date's sets with something noted) is **progress** when its best set beats the best of the run as records
+    rank them (setting, kg or bands, reps); the run counts from it then. Below that load or setting, or at it, it is
+    progress too when it does more there than any session of the run before: a better best set, or more reps in total at
+    the load, 8, 8, 6 then 8, 8, 8, or 10, 6, 5 then 9, 8, 7. So one try at a heavier load makes no stall: 60 kg × 8, 8,
+    62.5 kg × 2, then 60 kg × 5, 5, × 6, 6 and × 7, 7 goes up. Not when a session of the run at a heavier load
+    or harder setting (the other no less) had at least that best set and that total: after 62.5 kg × 8, 8, 8 the climb from 60 kg × 5, 5, 5
+    to 8, 8, 8 is none. Of held sets the seconds add up, of sets that count reps
+    in the time those reps first. The first session, then 4 that are no better, are a stall; the third of those is none
+    yet.
+  - The run **starts again**, with that session as its best: when it is 5 % lighter or more than the best of the run (a
+    lighter week on purpose: 40 → 38 kg; weaker bands at the same kg; for bands that help, more help), when its setting
+    is harder than the session before's, and when it comes 21 days or more after it; after sets that hold what the
+    exercise no longer logs (kg on one that logs reps or bands now, bands, easier reps, reps in the time, help on one
+    whose bands resist now). An easier setting is no fresh start, only no progress. Bands count by whether they resist
+    or help now, as for records: turning that round reads the sessions anew. Heavy and light days in turn never stall,
+    each light one starts the run again: accepted.
+  - With "kg added to body weight" the 5 % are of both, the kg and the body weight (`bodyKg`): at 80 kg
+    +20 → +19 kg is 1 % less, +15 kg is 5 %. Both sessions count with the body weight of the later one, so only kg taken
+    off make a lighter week, no lighter body: +20 at 80 kg → +19 at 74 kg is 1 % less. A session from before the first
+    weigh-in takes the body weight of the one it is compared with; when neither has one the added kg count alone, so
+    +20 → +19 kg starts again then.
+  - It goes by the sessions before the date shown, like Last time and Best: a set logged that day changes nothing until
+    the next day, so the hint stays while you train, and a past day shows what it showed then. 21 days or more after the
+    last session there is none. Sessions kept apart on a holiday are a run of their own, as for Last time. Milestones
+    are no sessions. An exercise that logs only its sets, or boulders, has none (`isRanked` in `shared/training/rules.ts`).
+  - **The hint** after hard sessions with kg, also with every set at the top of the range: "No progress in 4 sessions,
+    and they were hard: do a lighter week at 35 kg" ("Use 35 kg" fills the next set): 90 % of last time's heaviest set,
+    in whole − steps down from it, at least one (`lighterKg` in `shared/units.ts`: 40 → 35, 41 → 36, 10 → 9 kg, 185 →
+    165 lb). With "kg added to body weight" 90 % of both, by the body weight of the day: at 80 kg +20 → +10 kg and −20
+    (help) → −25 kg; with nothing added left "do a lighter week without added weight" ("No kg" empties the field);
+    without a known body weight "with clearly less added weight", no number. When one step down takes off more than a
+    quarter (3 kg), when all that is added is less than the 5 % (+2.5 at 80 kg), or for help without a known body weight,
+    a variation.
+  - Otherwise, in a stall: every set at the top → the usual next step, "go up to …", also after RPE 9+ (no "repeat once
+    more"); else "No progress in 4 sessions: try a variation, such as Archer push-up", the harder one Next step names, if
+    there is one; without a name when a set was below the range, where a harder one is no help. A setting made harder since last time comes before all of
+    these: it starts anew.
+  - **The lighter week** goes on for 7 days from its first session: "Lighter week: stay at 35 kg" ("Use 35 kg"; "stay
+    without added weight", "No kg"), at the heaviest kg of the last one, with no "one more rep". From the 7th day on "Last
+    time was the lighter week: back to 40 kg" ("Use 40 kg"), the heaviest kg of the session that stalled, until 14 days
+    after the first; then the usual hints. Only after a stall that asked for one (`hard`), and while every session since
+    was 5 % lighter or more than the one that stalled, with less kg: one that isn't ends it. One without any kg is passed
+    over, they were forgotten, unless they are added to body weight. `lighterWeek` in the day's entry: `{ kg, over }`, the
+    kg to use (null: without any) and whether the 7 days are over, or null.
+  - **Other reps planned since**: a load that stalled at 5 reps says nothing about sets of 12–15. So the day sends no
+    `stall` when the plan in force on the last session's date had other reps for the exercise than the day shown, and no
+    `lighterWeek` when that of the session that stalled had (`othersPlannedIn` in `server/training/stall.ts`; holidays'
+    plans count, "5–8" and "5-8, slowly" are the same range). What was lifted doesn't matter: planned 5 and stalled at 4
+    is no change. The reps are those of the session's weekday; a session on a weekday the exercise isn't planned on goes by the reps that plan has on its other days;
+    an exercise that plan doesn't have, or one the day shown doesn't plan (an extra), has none to compare and keeps both.
+    A plan edited in place counts as if it had always been so.
 - **% of body weight**: exercises with "kg added to body weight" (weighted ones; pull-ups, hangs, lock-offs, dips are
   marked when the column is added, `exercises.bodyweight`) show sets as (body + kg) / body, with the 7-day average
   weight of the set's date (`bodyKg` in the day, last time, the record, sessions and records): on Today's "Last time"
@@ -403,7 +459,8 @@
     dates and switches, never stored per session: when they change, its sessions follow (dips logged on 23 Dec before
     the holiday from 23 Dec was noted are kept apart once it is). It changes one thing: which earlier session is "Last
     time" (`previous` in `GET /api/days/:date`), and with it the next-step hint, the next set filled in and the hang
-    timer's start. A session kept apart goes on from the last one kept apart, of this holiday or an earlier one; every
+    timer's start; and a stall is looked for among the sessions of the same kind (see Stall).
+    A session kept apart goes on from the last one kept apart, of this holiday or an earlier one; every
     other session skips them. Dips at 20 kg on 20 Dec, on holiday at 0 kg on 23 Dec: Last time on 30 Dec (holiday) is
     23 Dec, on 23 Dec none, back home on 6 Jan 20 Dec, also once the holiday's dips entries are deleted, changed or
     archived away; pistols done as at home on 23 Dec are Last time on 6 Jan. Everything else counts them as any

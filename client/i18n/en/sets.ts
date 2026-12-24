@@ -26,6 +26,8 @@ export const sets = {
   unknownBand: (id: number) => `Band ${id}`,
   /** What a set of an assisted exercise (its bands help) was done with when it had none: "5 × no band", "Use no band". */
   noBand: 'no band',
+  /** The button that empties the kg (lb) of the next set. */
+  noLoad: (unit: string) => `No ${unit}`,
   /** What a record gained: "+2 reps", "+5 s", "+1 easier rep". */
   gain: {
     reps: (n: number) => `+${n} ${n === 1 ? 'rep' : 'reps'}`,
@@ -66,6 +68,16 @@ export const sets = {
     /** … and none last time already. */
     unassisted: (planned: string, far: string, name?: string) =>
       `Every set reached ${planned} last time without a band: try a harder variation${such(name)}${far}.`,
+    /** A stall (4 sessions or more without progress): after hard ones a lighter week, how: the next three. */
+    lighterWeek: (sessions: number, how: string) => `No progress in ${sessions} sessions, and they were hard: do a lighter week ${how}.`,
+    lighterAt: (load: string) => `at ${load}`,
+    withoutAdded: 'without added weight',
+    /** Kg added to a body weight that isn't known, so no number. */
+    lessAdded: 'with clearly less added weight',
+    /** During the lighter week (load null: without added weight), then after it. */
+    lighterStay: (load: string | null) => `Lighter week: stay ${load === null ? 'without added weight' : `at ${load}`}.`,
+    backTo: (load: string) => `Last time was the lighter week: back to ${load}.`,
+    tryVariation: (sessions: number, name?: string) => `No progress in ${sessions} sessions: try a variation${such(name)}.`,
     more: (planned: string, seconds: boolean) => `In ${planned}: aim for one more ${seconds ? 'second' : 'rep'} per set than last time.`,
   },
 }

@@ -1,6 +1,7 @@
 // Shapes of the API's JSON (see server/training/).
 import type { SetDetail, Setting, SetValues, Timer } from '../../shared/training/rules.ts'
 import type { ClimbedBefore, Climbs } from '../../shared/training/climbs.ts'
+import type { Stall } from '../../shared/training/stall.ts'
 import type { GroupWeek, WeekSources } from '../../shared/training/week.ts'
 
 export type { SetDetail, Setting, SetValues, Timer }
@@ -72,6 +73,12 @@ export type DayEntry = Omit<PlanEntry, 'id' | 'weekday' | 'minutes' | 'apart'> &
   // the personal record before this date (missing on an extra added offline), with the body weight and setting then
   best?: (SetValues & { date: string; bodyKg?: number | null; setting?: number | null }) | null
   climbs?: Climbs[] // the boulders of the session, by colour id (missing without any)
+  // no progress in the last sessions before this date (null: none; missing on an extra added offline, and in a day saved
+  // on the phone before the app looked for it)
+  stall?: Stall | null
+  // the lighter week after a stall: the kg to use (null: without any), those to go back to once it is over (null: none;
+  // missing as stall is)
+  lighterWeek?: { kg: number | null; over: boolean } | null
 }
 
 /** How hard a day felt, session RPE 1–10: exerciseId 0 is all exercises without an effort of their own. */

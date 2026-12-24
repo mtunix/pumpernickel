@@ -1,36 +1,28 @@
 // What to aim for next time (double progression): the planned rep range ("4–8") against the sets of last time. Every
 // set at the top of the range → more weight, or the next bands up the ladder (or a harder variation or setting); a set
 // below its bottom → stay; else more reps. A harder setting than last time starts the range again.
+// Without progress in the last sessions (a stall, shared/training/stall.ts): a lighter week when they were hard, then
+// back to the kg before it; else a variation, or the next step up when every set reached the top.
 // With kg and bands the kg go up, and the bands stay theirs to change. Assisted exercises, whose bands help, go down the ladder instead, at last to no band.
 // Also: a set's load as % of body weight, for exercises whose kg are added to body weight (pull-ups, hangs).
 import { combinationRange, compareHelp, compareStrength, helpOf, nextCombination, nextLessHelp, type Band } from '../../shared/training/bands.ts'
-import { isHarder, nextHarder } from '../../shared/training/rules.ts'
+import { isHarder, isRanked, nextHarder, repRange } from '../../shared/training/rules.ts'
+import { hardEffort } from '../../shared/training/stall.ts'
 import { getT } from '../i18n/index.ts'
 import { bandRangeText, combinationText } from './bands.ts'
-import { loadOf, notesSets, settingText } from './sets.ts'
+import { loadOf, settingText } from './sets.ts'
 import type { DayEntry, Exercise, SetDetail } from './types.ts'
-import { formatWeight, getUnits, heavierKg, loadStep, type UnitSystem } from '../common/units.ts'
-
-/** The planned reps (or seconds) as a range: "4–8", "8-12 per leg", "10 s, 3 min rest" (10–10). Null for "hold", "~10 min". */
-export function repRange(reps: string) {
-  const match = reps.match(/^\s*(\d+)(?:\s*[–-]\s*(\d+))?/)
-  if (!match) return null
-  const min = Number(match[1])
-  const max = match[2] ? Number(match[2]) : min
-  return max >= min && min > 0 ? { min, max } : null
-}
+import { formatWeight, getUnits, heavierKg, lighterKg, loadStep, type UnitSystem } from '../common/units.ts'
 
 /** How much more weight in kg: 2.5 kg, 1 kg on light loads (dumbbell curls, wrists, under 10 kg). In lb: loadStep. */
 export const kgStep = (kg: number) => loadStep(kg, 'metric')
 
-/** An effort of 9 or 10 last time: repeat the weight once more before adding. */
-export const hardEffort = 9
-
 export type Hint =
-  | { kind: 'heavier'; text: string; kg: number } // kg: the suggested weight for the next sets
+  | { kind: 'heavier' | 'back'; text: string; kg: number } // kg: the suggested weight for the next sets
+  | { kind: 'lighter'; text: string; kg?: number | null } // null: without any added; missing: no number to suggest
   | { kind: 'setting'; text: string; value: number } // value: the suggested setting from today on (one step harder)
   | { kind: 'bands'; text: string; bands: number[] } // bands: the suggested bands for the next sets (sorted ids; none: without a band)
-  | { kind: 'harder' | 'more' | 'stay' | 'repeat'; text: string }
+  | { kind: 'harder' | 'more' | 'stay' | 'repeat' | 'variation'; text: string }
 
 const loadText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { digits: 2 })
 
@@ -40,9 +32,13 @@ const loadText = (kg: number, units: UnitSystem) => formatWeight(kg, units, { di
  * strongest they have, like the others: ones with a setting ask for a harder setting; others for a harder variation
  * (or more weight). assisted: its bands help, so the next step is the next weaker combination, then no band, and only
  * then the harder variation or setting. harder: the variation to name there (harderName, exercises/library.ts), if any.
+ * In a stall (entry.stall) a lighter week after hard sessions with kg, else a variation (named too, unless a set was
+ * below the range) in place of "stay" and "one more rep"; in the lighter week (entry.lighterWeek) to stay at its kg,
+ * then back.
+ * body: for an exercise whose kg are added to body weight, that of today (kg null: not known).
  */
 export function progressionHint(
-  entry: Pick<DayEntry, 'reps' | 'previous' | 'setting'>,
+  entry: Pick<DayEntry, 'reps' | 'previous' | 'setting' | 'stall' | 'lighterWeek'>,
   measure: Exercise['measure'],
   track: Exercise['track'],
   setting: Exercise['setting'] = null,
@@ -50,16 +46,18 @@ export function progressionHint(
   bands: readonly Band[] = [],
   assisted = false,
   harder?: string,
+  body: { kg: number | null } | null = null,
 ): Hint | null {
   const range = repRange(entry.reps)
   const last = (entry.previous?.details ?? []).filter((detail): detail is SetDetail & { reps: number } => detail.reps !== null)
-  if (!range || !notesSets(track) || !last.length) return null
+  if (!range || !isRanked(track) || !last.length) return null
   const t = getT().sets.hint
   const seconds = measure === 'seconds'
   const planned = t.planned(range.min, range.max, seconds)
   const lowest = Math.min(...last.map((detail) => detail.reps))
   const weights = last.map((detail) => detail.weightKg).filter((kg) => kg !== null)
   const kg = weights.length ? Math.max(...weights) : null
+  const hasKg = track === 'weighted' || track === 'weighted_bands'
   // With kg and bands the kg go up, the bands stay as they were: other ones are never suggested.
   const kept = track === 'weighted_bands' && last.some((detail) => detail.bands?.length)
   const kgLoad = (load: number) => (kept ? t.sameBands(loadText(load, units)) : loadText(load, units))
@@ -74,13 +72,28 @@ export function progressionHint(
     const change = `${settingText(settingThen, setting)} → ${settingText(settingNow, setting)}`
     return { kind: 'stay', text: t.harderSetting(change, planned) }
   }
+  if (hasKg && entry.lighterWeek) {
+    const { kg, over } = entry.lighterWeek
+    if (kg === null) return { kind: 'lighter', kg, text: t.lighterStay(null) }
+    return over ? { kind: 'back', kg, text: t.backTo(kgLoad(kg)) } : { kind: 'lighter', kg, text: t.lighterStay(kgLoad(kg)) }
+  }
+  if (entry.stall) {
+    const { sessions, hard } = entry.stall
+    const takeOff = hard && hasKg && kg !== null
+    if (takeOff && body?.kg === null && kg > 0) return { kind: 'lighter', text: t.lighterWeek(sessions, t.lessAdded) }
+    const lighter = takeOff && body?.kg !== null ? lighterKg(kg, units, body?.kg) : null
+    if (lighter === 0) return { kind: 'lighter', kg: null, text: t.lighterWeek(sessions, t.withoutAdded) }
+    if (lighter !== null) return { kind: 'lighter', kg: lighter, text: t.lighterWeek(sessions, t.lighterAt(kgLoad(lighter))) }
+    if (takeOff || lowest < range.max) return { kind: 'variation', text: t.tryVariation(sessions, lowest < range.min ? undefined : harder) }
+  }
   if (lowest < range.min) {
     const at = helped ? loadOf(helped, units, bands, false) : banded ? combinationText(banded, bands) : kg === null ? null : kgLoad(kg)
     return { kind: 'stay', text: t.below(planned, t.amount(lowest, seconds), at, range.min) }
   }
   if (lowest >= range.max) {
-    if (rpe !== null && rpe >= hardEffort) return { kind: 'repeat', text: t.repeat(planned, rpe) }
-    if ((track === 'weighted' || track === 'weighted_bands') && kg !== null) {
+    // An effort of 9 or 10 last time: repeat the weight once more before adding (in a stall it was, often enough).
+    if (!entry.stall && rpe !== null && rpe >= hardEffort) return { kind: 'repeat', text: t.repeat(planned, rpe) }
+    if (hasKg && kg !== null) {
       const next = heavierKg(kg, units) // one step up from what is shown: 40 → 42.5 kg, 185 → 190 lb
       return { kind: 'heavier', kg: next, text: t.heavier(planned, kgLoad(next)) }
     }
